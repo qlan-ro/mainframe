@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, type ComponentProps } from 'react';
+import { memo, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { isPlaceholder } from '../view-model/placeholder';
@@ -7,6 +7,7 @@ import { messageMeta } from '../view-model/transcript-message';
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { ProgressClockContext } from './progress-clock';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
@@ -110,7 +111,19 @@ export function PlainMessages({ components }: { components: MessageComponents })
   const children = rows.map(({ id, index, standIn }) => (
     <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
   ));
-  children.splice(progressAt(rows, loaded) + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
+  const progressIndex = progressAt(rows, loaded);
+  const anchor = rows[progressIndex];
+  const clockId = anchor && !anchor.user ? anchor.id : undefined;
+  const [clockTarget, setClockTarget] = useState<HTMLDivElement | null>(null);
+  const clock = useMemo(
+    () => (clockId && clockTarget ? { messageId: clockId, target: clockTarget } : null),
+    [clockId, clockTarget],
+  );
+  children.splice(
+    progressIndex + 1,
+    0,
+    <TurnProgress key={PROGRESS_KEY} clockRef={clockId ? setClockTarget : undefined} />,
+  );
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
@@ -128,7 +141,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
         // to come.
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
-        {children}
+        <ProgressClockContext.Provider value={clock}>{children}</ProgressClockContext.Provider>
       </div>
     </DisclosureStateProvider>
   );

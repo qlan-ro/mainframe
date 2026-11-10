@@ -79,6 +79,10 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
     expect(element).toHaveAttribute('data-phase', 'hidden');
     act(() => vi.advanceTimersByTime(200));
     expect(element).toHaveAttribute('data-phase', 'label');
+    const assistantRow = element!.previousElementSibling!;
+    const clock = element!.querySelector('time[data-testid="chat-message-timestamp"]');
+    expect(clock).toHaveTextContent('11:18');
+    expect(assistantRow.querySelector('time')).toBeNull();
     expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
     // The next step hides it again at once.
     view.rerender(
@@ -93,6 +97,10 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
       fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Done')], 'a1')], true, undefined, false),
     );
     expect(progress()).toBeNull();
+    expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
+    expect(
+      screen.getAllByTestId('chat-message-timestamp')[1]?.closest('[data-testid="chat-message-footer"]'),
+    ).not.toBeNull();
   } finally {
     vi.useRealTimers();
   }

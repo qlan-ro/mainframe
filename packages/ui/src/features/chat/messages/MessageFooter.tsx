@@ -3,10 +3,13 @@
  * on hover or keyboard focus and keeps its height, so nothing moves. The
  * tooltip has the full date, and for an agent's reply what it took.
  */
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
 import { useMessageId, useMessageSelector } from '../view-model/message-data';
+import { ProgressClockContext } from '../thread/progress-clock';
 import { MessageActionBar } from './MessageActionBar';
 import { useTurnSelector } from './turn/turn-context';
 
@@ -66,12 +69,15 @@ export function MessageTime({ user = false }: { user?: boolean }) {
 }
 
 export function MessageFooter({ user = false }: { user?: boolean }) {
+  const messageId = useMessageId();
+  const clock = useContext(ProgressClockContext);
+  const target = !user && clock?.messageId === messageId ? clock.target : null;
   return (
     <div
       data-testid="chat-message-footer"
       className={cn('mf-tr-footer mt-1 flex h-6 items-center gap-0.5', user && 'justify-end')}
     >
-      {!user && <MessageTime />}
+      {!user && (target ? createPortal(<MessageTime />, target) : <MessageTime />)}
       <MessageActionBar user={user} />
       {user && <MessageTime user />}
     </div>

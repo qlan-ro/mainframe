@@ -9,6 +9,7 @@
  * One element for the whole list (`PlainMessages` keeps it after the newest sent message), kept while hidden: a phase
  * change re-renders it alone and never rebuilds it.
  */
+import type { Ref } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,17 +27,25 @@ function useTurnLive(): boolean {
   return running || waiting || runState === 'running' || runState === 'cancelling';
 }
 
-export function TurnProgress() {
+export function TurnProgress({ clockRef }: { clockRef?: Ref<HTMLDivElement> }) {
   const live = useTurnLive();
   const phase = useTurnProgress(live);
-  return live ? <ProgressLine phase={phase} /> : null;
+  return live ? <ProgressLine phase={phase} clockRef={clockRef} /> : null;
 }
 
 /**
  * The indicator's line for a phase; one element whatever the phase, of no height while hidden. It sits on the
  * assistant column's left edge with a row's glyph size, where the turn's text and rows start, and states no time.
  */
-export function ProgressLine({ phase, testId = 'chat-turn-progress' }: { phase: TurnPhase; testId?: string }) {
+export function ProgressLine({
+  phase,
+  testId = 'chat-turn-progress',
+  clockRef,
+}: {
+  phase: TurnPhase;
+  testId?: string;
+  clockRef?: Ref<HTMLDivElement>;
+}) {
   if (phase.kind !== 'label' && phase.kind !== 'needs-you')
     return <div data-testid={testId} data-phase="hidden" aria-hidden className="h-0" />;
   const needsYou = phase.kind === 'needs-you';
@@ -51,6 +60,7 @@ export function ProgressLine({ phase, testId = 'chat-turn-progress' }: { phase: 
           {needsYou ? 'Waiting on you' : phase.text}
         </span>
       </div>
+      {clockRef && <div ref={clockRef} className="pl-5" />}
     </div>
   );
 }
