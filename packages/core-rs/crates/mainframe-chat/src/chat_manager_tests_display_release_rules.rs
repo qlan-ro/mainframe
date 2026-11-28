@@ -193,7 +193,7 @@ async fn a_chat_used_since_its_selection_keeps_the_display() {
 async fn a_view_that_falls_entirely_between_the_release_checks_keeps_the_display() {
     let f = fixture();
     let lifecycle = f.mgr.lifecycle.clone();
-    *f.viewers.1.lock().unwrap() = Some(Box::new(move || lifecycle.touch("c1")));
+    f.viewers.at_check(0, move || lifecycle.touch("c1"));
 
     releaser(&f.mgr).release("c1", now_ms() - 10 * MINUTE).await;
 

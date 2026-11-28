@@ -78,6 +78,15 @@ async fn a_reconnect_that_attached_before_the_release_keeps_its_cursor_epoch() {
         Some(old.epoch),
         "the log the reconnect took its cursor from stays"
     );
+
+    // The resume fails and the client detaches before any rebuild; the
+    // chat's next idle pass sends the notice again, now with nobody attached.
+    conn.forget_chat("chat-1");
+    hub.on_chat_surface_event(released("chat-1"));
+    assert!(
+        hub.revision_boundary("chat-1").is_none(),
+        "a repeated notice drops the log it left behind"
+    );
 }
 
 #[tokio::test]

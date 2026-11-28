@@ -275,3 +275,4 @@ mod history;
 mod projection;
 
 mod release;
+pub(crate) use release::ReleaseOutcome;

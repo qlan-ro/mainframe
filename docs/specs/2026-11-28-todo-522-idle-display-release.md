@@ -20,7 +20,7 @@ An earlier design (#1019) also dropped the raw list and read it back from the tr
 
 ### The idle display release
 
-Every minute, the idle scanner looks for chats that hold a projection and that nobody has viewed or used for the user's idle time. The default is 10 minutes. For each one it drops:
+Every minute, the idle scanner looks for chats that hold a projection (or owe the hub a release notice, below) and that nobody has viewed or used for the user's idle time. The default is 10 minutes. For each one it drops:
 
 - the projection slot;
 - the facade hub's revision log.
@@ -51,7 +51,7 @@ Viewing counts as use, so a chat the user just left waits the whole idle time. S
 
 A chat whose CLI is alive but idle is released: its raw history stays, so later output only rebuilds the projection.
 
-**The idle race.** Every use advances an activity generation under the message cache lock. The release reads it before its checks and drops nothing if it moved, so a view that starts and ends while the checks run keeps the display.
+**The idle race.** Every use moves the chat's activity token under the message cache lock. Tokens come from one counter and never repeat, and chat teardown forgets them, so a chat loaded again can't match a token read before. Every viewer touches the chat before it publishes or removes its viewer state: a socket subscription, a facade attach, a resume claim, a detach, a closing socket or connection. The release reads the token before its checks. Then, under the cache lock, it drops nothing if the token moved or a viewer is attached. So a view that starts and ends during the checks keeps the display, and so does a viewer stalled between its touch and its publish.
 
 ### The revision log and reconnects
 
@@ -59,6 +59,8 @@ The hub drops a chat's log on `DisplayReleased` only when no connection has a se
 
 - A reconnect that attached first keeps the log, and its cursor stays valid.
 - A reconnect after the drop gets a new log under a new epoch, so an old cursor replays in full.
+
+A reconnect that kept the log can fail or detach before it rebuilds the projection. The chat then has no projection for the scanner to find, but its attach and detach moved its activity token. A released chat with no projection whose token moved since its last release notice owes the hub another notice. The next idle pass sends it once the chat is idle and unviewed, and the hub drops the log.
 
 ### The idle offload
 

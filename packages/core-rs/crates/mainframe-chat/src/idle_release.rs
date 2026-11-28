@@ -11,7 +11,9 @@
 //! was used since the release read its activity generation. A chat is never
 //! released while it is working or running a turn, holds a pending permission,
 //! a queued prompt or an agent outbox entry, has a delegated task, a child
-//! chat or a live background task, or is viewed by any client.
+//! chat or a live background task, or is viewed by any client. A viewer that
+//! attached during a release and left without rebuilding the display leaves a
+//! revision log behind; the next idle pass drops that log on its own.
 
 use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
@@ -30,7 +32,8 @@ pub trait DisplayReleaser: Send + Sync {
     /// The idle time after which a chat's display state goes; `None` when the
     /// user turned the release off.
     fn release_after_ms(&self) -> BoxFuture<'_, Option<i64>>;
-    /// Whether the chat still holds a projection to release.
+    /// Whether the chat still holds display state to release: its projection,
+    /// or a revision log a viewer kept after the last release and left behind.
     fn holds_display(&self, chat_id: &str) -> bool;
     /// Whether a client is viewing the chat right now.
     fn is_viewed(&self, chat_id: &str) -> bool;
@@ -53,7 +56,7 @@ pub fn release_idle_since(
     Some(idle_since(session, last_used_at)?.max(last_used_at))
 }
 
-/// Chats holding a projection that nobody has viewed or used for longer than
+/// Chats holding display state that nobody has viewed or used for longer than
 /// `release_after_ms`. Records every chat seen on screen in `seen_viewed`, and
 /// forgets chats that left the registry. The registry is read first and the
 /// viewers asked after, so no registry lock is held across that call.

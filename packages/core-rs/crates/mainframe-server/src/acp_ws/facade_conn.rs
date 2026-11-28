@@ -131,6 +131,13 @@ impl FacadeConnection {
         self.resume_failures.lock_recover()
     }
 
+    /// Test seam: hold the lock a session attach or resume claim needs, to
+    /// stop a registering thread right at its publish.
+    #[cfg(test)]
+    pub(crate) fn hold_sessions_for_test(&self) -> impl Sized + '_ {
+        self.locked_sessions()
+    }
+
     pub(super) fn locked_sessions(
         &self,
     ) -> std::sync::MutexGuard<'_, HashMap<String, SessionSlot>> {

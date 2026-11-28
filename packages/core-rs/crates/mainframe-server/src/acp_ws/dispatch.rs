@@ -126,7 +126,7 @@ fn handle_session_method(
     if connection.is_negotiated()
         && let Some(session_id) = &session_id
     {
-        ctx.chat.facade_hub.attach(connection, session_id);
+        crate::chat_viewers::attach_facade(ctx, connection, session_id);
     }
     spawn_session_method(
         frame,
@@ -278,8 +278,7 @@ fn handle_session_detach(
     else {
         return;
     };
-    connection.forget_chat(&params.session_id);
-    crate::chat_viewers::note_view(ctx, &params.session_id);
+    crate::chat_viewers::detach_facade(ctx, connection, &params.session_id);
 }
 
 pub(super) fn wire(response: &JsonRpcResponse) -> String {

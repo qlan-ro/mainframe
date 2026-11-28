@@ -7,6 +7,7 @@ use tracing::debug;
 use super::*;
 use crate::chat_manager::ChatShared;
 use crate::lifecycle_manager::ChatLifecycleManager;
+use crate::message_cache::ReleaseOutcome;
 
 /// Releases one chat's display state at a time, built from the manager's
 /// shared state like `ChatOffload`.
@@ -22,24 +23,30 @@ impl ChatRelease {
 
     fn try_release(&self, chat_id: &str, idle_before: i64) {
         // Read before any check: a use or a view that starts and ends while
-        // the checks run still advances it, and the release then refuses.
+        // the checks run still moves it, and the release then refuses.
         let seen = self.shared.messages.lock_recover().activity(chat_id);
         if let Some(reason) = self.blocker(chat_id, idle_before) {
             debug!(chat_id, reason, "kept chat display");
             return;
         }
-        let released = self
+        // The last viewer check runs under the cache lock that every viewer's
+        // touch takes before it attaches: a viewer attached by now is seen
+        // here, and one attaching later finds the display already released.
+        let outcome = self
             .shared
             .messages
             .lock_recover()
-            .release_projection_if_unused(chat_id, seen);
-        if !released {
-            return;
+            .release_display_if(chat_id, seen, || !self.shared.is_viewed(chat_id));
+        match outcome {
+            ReleaseOutcome::Kept => return,
+            ReleaseOutcome::Released => info!(chat_id, "released chat display"),
+            ReleaseOutcome::LogOnly => {
+                debug!(chat_id, "released a revision log a viewer left behind");
+            }
         }
         // The hub drops the chat's revision log unless a connection attached
         // meanwhile; a later resume starts a new epoch.
         self.lifecycle.notify_display_released(chat_id);
-        info!(chat_id, "released chat display");
     }
 
     /// Why the chat must keep its display state, or `None` when it may go.
@@ -100,7 +107,7 @@ impl DisplayReleaser for ChatRelease {
     }
 
     fn holds_display(&self, chat_id: &str) -> bool {
-        self.shared.messages.lock_recover().has_projection(chat_id)
+        self.shared.messages.lock_recover().holds_display(chat_id)
     }
 
     fn is_viewed(&self, chat_id: &str) -> bool {

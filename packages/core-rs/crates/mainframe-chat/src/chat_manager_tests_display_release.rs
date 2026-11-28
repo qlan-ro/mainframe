@@ -38,6 +38,21 @@ impl Surface {
             )
             .count()
     }
+
+    /// The last display revision: whether it was a full delta, and its display.
+    fn last_display(&self) -> Option<(bool, Vec<mainframe_types::display::DisplayMessage>)> {
+        self.events
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .find_map(|e| match e {
+                ChatSurfaceEvent::DisplayRevision { delta, .. } => {
+                    Some((delta.full, delta.snapshot.materialize()))
+                }
+                _ => None,
+            })
+    }
 }
 
 impl ChatSurface for Surface {
@@ -52,17 +67,30 @@ impl ChatSurface for Surface {
     }
 }
 
-/// Chats on screen; `on_check` runs (once) inside the next viewer check.
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// Chats on screen, and hooks that each run inside one later viewer check.
 #[derive(Default)]
 struct Viewers(
     Mutex<HashSet<String>>,
-    Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    Mutex<std::collections::VecDeque<Option<Hook>>>,
 );
+
+impl Viewers {
+    /// Run `hook` inside the `nth` viewer check from now (0 is the next).
+    fn at_check(&self, nth: usize, hook: impl FnOnce() + Send + 'static) {
+        let mut hooks = self.1.lock().unwrap();
+        let len = hooks.len().max(nth + 1);
+        hooks.resize_with(len, || None);
+        hooks[nth] = Some(Box::new(hook));
+    }
+}
 
 impl ChatViewers for Viewers {
     fn is_viewed(&self, chat_id: &str) -> bool {
-        if let Some(on_check) = self.1.lock().unwrap().take() {
-            on_check();
+        let hook = self.1.lock().unwrap().pop_front().flatten();
+        if let Some(hook) = hook {
+            hook();
         }
         self.0.lock().unwrap().contains(chat_id)
     }
@@ -196,22 +224,6 @@ async fn a_release_drops_the_projection_and_keeps_the_raw_history_without_readin
 }
 
 #[tokio::test]
-async fn a_rebuild_after_a_release_gives_the_same_client_output() {
-    let f = fixture();
-    let before = f.mgr.get_resume_snapshot("c1").await;
-    // That read was a use; age it so the chat is idle again.
-    f.mgr
-        .set_last_used_at_for_test("c1", now_ms() - 60 * MINUTE);
-
-    scan(&f.mgr).await;
-    assert!(!projected(&f.mgr));
-    let after = f.mgr.get_resume_snapshot("c1").await;
-
-    assert_eq!(after.messages, before.messages);
-    assert!(projected(&f.mgr), "the projection is back");
-}
-
-#[tokio::test]
 async fn a_daemon_only_row_survives_the_release() {
     let f = fixture();
 
@@ -220,26 +232,6 @@ async fn a_daemon_only_row_survives_the_release() {
 
     assert!(
         display_ids(&after).iter().any(|id| id.contains("notice")),
-        "{:?}",
-        display_ids(&after)
-    );
-}
-
-#[tokio::test]
-async fn an_append_while_released_shows_after_the_rebuild() {
-    let f = fixture();
-    scan(&f.mgr).await;
-
-    f.mgr
-        .shared
-        .messages
-        .lock()
-        .unwrap()
-        .append("c1", message("late", ChatMessageType::Assistant));
-    let after = f.mgr.get_resume_snapshot("c1").await;
-
-    assert!(
-        display_ids(&after).iter().any(|id| id.contains("late")),
         "{:?}",
         display_ids(&after)
     );
@@ -288,5 +280,9 @@ async fn the_release_follows_the_idle_setting() {
     assert!(projected(&never.mgr), "never keeps it");
 }
 
+#[path = "chat_manager_tests_display_release_parity.rs"]
+mod parity;
+#[path = "chat_manager_tests_display_release_races.rs"]
+mod races;
 #[path = "chat_manager_tests_display_release_rules.rs"]
 mod rules;

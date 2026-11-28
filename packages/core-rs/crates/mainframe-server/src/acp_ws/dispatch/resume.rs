@@ -45,7 +45,7 @@ pub(super) fn start_resume(
     let session_id = params_session_id(request.params.as_ref());
     let (revision_log, resume_boundary) = session_id
         .as_deref()
-        .and_then(|id| ctx.chat.facade_hub.begin_resume(connection, id))
+        .and_then(|id| crate::chat_viewers::begin_facade_resume(ctx, connection, id))
         .map_or((None, None), |(log, boundary)| (Some(log), Some(boundary)));
     // Queued here, on the socket loop, so arrival order is acquisition order.
     let wait = session_id
