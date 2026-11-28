@@ -23,6 +23,7 @@ impl MessageCache {
             pinned: HashSet::new(),
             tool_timings: HashMap::new(),
             projections: HashMap::new(),
+            release: Default::default(),
             now_epoch_ms,
         }
     }
