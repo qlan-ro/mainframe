@@ -50,6 +50,12 @@ pub enum InputQuiescence {
     Settling(std::time::Duration),
 }
 
+/// The last check before a queued prompt is written to the provider. The
+/// adapter passes its own [`AdapterSession::input_quiescence`] at the moment of
+/// the write, read without holding a lock the check could need; `false` keeps
+/// the prompt unwritten.
+pub type QueuedWriteCheck = Box<dyn FnOnce(InputQuiescence) -> bool + Send>;
+
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is
 /// a hand-rolled `BoxFuture`.
@@ -157,11 +163,7 @@ pub trait AdapterSession: Send + Sync {
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         false
     }
-    fn guard_queued_write(
-        &self,
-        _uuid: String,
-        _should_write: Box<dyn FnOnce() -> bool + Send>,
-    ) -> bool {
+    fn guard_queued_write(&self, _uuid: String, _should_write: QueuedWriteCheck) -> bool {
         false
     }
     fn clear_queued_write_guard(&self, _uuid: &str) {}

@@ -148,7 +148,7 @@ impl AdapterSession for ClaudeSession {
     fn guard_queued_write(
         &self,
         uuid: String,
-        should_write: Box<dyn FnOnce() -> bool + Send>,
+        should_write: mainframe_adapter_api::adapter::QueuedWriteCheck,
     ) -> bool {
         self.queued_write_guards
             .lock_recover()

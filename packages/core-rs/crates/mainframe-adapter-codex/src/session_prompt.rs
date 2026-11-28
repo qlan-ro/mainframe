@@ -51,7 +51,8 @@ impl CodexSession {
         let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
         let before_write = Box::new(move || {
             let mut state = state.lock_recover();
-            if guard.is_some_and(|check| !check()) {
+            let quiescence = state.input_quiescence();
+            if guard.is_some_and(|check| !check(quiescence)) {
                 return false;
             }
             state.turn_start_pending = true;

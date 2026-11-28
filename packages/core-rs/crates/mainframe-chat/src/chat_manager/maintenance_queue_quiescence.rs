@@ -49,6 +49,11 @@ impl ChatManager {
             .is_none_or(|s| s.input_quiescence() == InputQuiescence::Quiet)
     }
 
+    /// The dispatch-time recheck: quiet, or released by the user.
+    pub(super) fn may_dispatch(&self, chat_id: &str, uuid: &str) -> bool {
+        self.shared.release_forced(chat_id, uuid) || self.provider_quiescent(chat_id)
+    }
+
     pub(super) fn queue_gate(
         &self,
         chat_id: &str,
@@ -58,10 +63,17 @@ impl ChatManager {
         if !session.ready_for_input() {
             return QueueGate::Wait(None);
         }
+        if self.shared.release_forced(chat_id, uuid) {
+            return QueueGate::Release;
+        }
         match session.input_quiescence() {
-            InputQuiescence::Quiet => QueueGate::Release,
+            InputQuiescence::Quiet => {
+                self.end_hold(chat_id);
+                QueueGate::Release
+            }
             InputQuiescence::Busy => {
                 info!(chat_id, uuid, state = "busy", "queued message held");
+                self.note_hold(chat_id, uuid);
                 QueueGate::Hold
             }
             InputQuiescence::Settling(after) => {

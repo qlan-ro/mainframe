@@ -20,12 +20,23 @@
 //!   `running`/`init`, so "no live tasks and the last state was idle" is briefly
 //!   true while a turn is about to start.
 //!
-//! So the CLI is quiet when its last state is `idle`, no task is live, and no
-//! notification is newer than that `idle`. A notification starts a short
-//! settle window, because a turn that absorbed it mid-flight starts nothing
-//! more. A CLI that never emits session states falls back to `result` as the
-//! turn end and a turn start as the end of the settle window.
+//! Only background agents (and the sub-agents and workflows they run) hold
+//! the queue. Shell tasks (`local_bash`: `run_in_background` commands, dev
+//! servers, watchers) do not, so a queued prompt goes out once the turn and
+//! its agents are done even while a server keeps running. A task type that is
+//! not a shell counts as an agent.
+//!
+//! So the CLI is quiet when its last state is `idle`, no agent is live, and no
+//! agent notification is newer than that `idle`. Such a notification holds
+//! until a fresh `idle`, which the CLI emits only once the follow-up turn (if
+//! any) has ended; no timer releases it. A CLI that never emits session states
+//! falls back to `result` as the turn end and a turn start as the end of a
+//! short settle window. That fallback assumes the follow-up turn's `init`
+//! arrives within [`FALLBACK_SETTLE`] of the later of the notification and the
+//! turn end (observed 10-80 ms); a later start can meet a queued prompt, and
+//! only the chat's recheck at write time narrows that gap.
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use mainframe_adapter_api::SessionSink;
@@ -35,12 +46,8 @@ use serde_json::Value;
 
 use crate::session::ClaudeSession;
 
-/// How long a notification may wait for its follow-up turn once the CLI is
-/// otherwise idle. With session states the follow-up's `running` arrives
-/// within ~100 ms; the window only guards against a notification that starts
-/// nothing.
-const STATE_SETTLE: Duration = Duration::from_secs(10);
-/// The same for a CLI without session states, where `init` is the only sign.
+/// How long an agent notification may wait for its follow-up turn on a CLI
+/// without session states, where `init` is the only sign of that turn.
 const FALLBACK_SETTLE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Default)]
@@ -49,8 +56,10 @@ pub(crate) struct Quiescence {
     state_events: bool,
     /// A turn is starting or running.
     busy: bool,
-    tasks: HashSet<String>,
-    /// The newest `task_notification` not yet followed by a turn or `idle`.
+    /// Live background agents. Shell tasks are not tracked: they never hold.
+    agents: HashSet<String>,
+    /// The newest agent `task_notification` not yet followed by a turn or
+    /// `idle`.
     notified_at: Option<Instant>,
     /// When the last turn ended.
     ended_at: Option<Instant>,
@@ -58,19 +67,18 @@ pub(crate) struct Quiescence {
 
 impl Quiescence {
     pub(crate) fn status(&self, now: Instant) -> InputQuiescence {
-        if self.busy || !self.tasks.is_empty() {
+        if self.busy || !self.agents.is_empty() {
             return InputQuiescence::Busy;
         }
         let Some(notified) = self.notified_at else {
             return InputQuiescence::Quiet;
         };
-        let settle = if self.state_events {
-            STATE_SETTLE
-        } else {
-            FALLBACK_SETTLE
-        };
+        if self.state_events {
+            // Only a fresh `idle` says the follow-up turn is over.
+            return InputQuiescence::Busy;
+        }
         let from = self.ended_at.map_or(notified, |ended| ended.max(notified));
-        let left = (from + settle).saturating_duration_since(now);
+        let left = (from + FALLBACK_SETTLE).saturating_duration_since(now);
         if left.is_zero() {
             InputQuiescence::Quiet
         } else {
@@ -92,16 +100,26 @@ impl Quiescence {
             }
             (Some("system"), Some("task_started")) => {
                 let id = task_id(event);
-                tracing::info!(task_id = id, "provider background task started");
-                self.tasks.insert(id.to_owned());
+                let agent = holds_queue(event);
+                tracing::info!(task_id = id, agent, "provider background task started");
+                if agent {
+                    self.agents.insert(id.to_owned());
+                }
                 false
             }
             (Some("system"), Some("task_notification")) => {
                 let id = task_id(event);
                 let status = event.get("status").and_then(Value::as_str);
-                tracing::info!(task_id = id, status, "provider background task settled");
-                self.tasks.remove(id);
-                self.notified_at = Some(now);
+                let agent = self.agents.remove(id) || holds_queue(event);
+                tracing::info!(
+                    task_id = id,
+                    status,
+                    agent,
+                    "provider background task settled"
+                );
+                if agent {
+                    self.notified_at = Some(now);
+                }
                 true
             }
             (Some("system"), Some("background_tasks_changed")) => self.replace_tasks(event),
@@ -135,12 +153,13 @@ impl Quiescence {
         let Some(tasks) = event.get("tasks").and_then(Value::as_array) else {
             return false;
         };
-        self.tasks = tasks
+        self.agents = tasks
             .iter()
+            .filter(|t| holds_queue(t))
             .filter_map(|t| t.get("task_id").and_then(Value::as_str))
             .map(str::to_owned)
             .collect();
-        self.tasks.is_empty()
+        self.agents.is_empty()
     }
 
     fn turn_started(&mut self, signal: &str) {
@@ -160,6 +179,14 @@ fn task_id(event: &Value) -> &str {
         .unwrap_or_default()
 }
 
+/// Whether a task holds a queued prompt: anything but a shell task. A task
+/// without a type holds, the safe side for an unknown kind.
+fn holds_queue(task: &Value) -> bool {
+    task.get("task_type")
+        .and_then(Value::as_str)
+        .is_none_or(|kind| !(kind.contains("bash") || kind.contains("shell")))
+}
+
 fn is_subagent(event: &Value) -> bool {
     event
         .get("parent_tool_use_id")
@@ -175,6 +202,25 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
         drop(tracker);
         sink.on_quiescent();
     }
+}
+
+/// The stdin writer's filter: a queued prompt's line passes its write check,
+/// which gets the CLI's quiescence as of now (an autonomous turn may have
+/// started since the queue released it). Other lines always pass.
+pub(crate) fn admit_line(
+    guards: &crate::session::QueuedWriteGuards,
+    quiescence: &Mutex<Quiescence>,
+    line: &[u8],
+) -> bool {
+    let mut pending = guards.lock_recover();
+    if pending.is_empty() {
+        return true;
+    }
+    let check = serde_json::from_slice::<Value>(line)
+        .ok()
+        .and_then(|payload| pending.remove(payload.get("uuid")?.as_str()?));
+    drop(pending);
+    check.is_none_or(|check| check(quiescence.lock_recover().status(Instant::now())))
 }
 
 #[cfg(test)]

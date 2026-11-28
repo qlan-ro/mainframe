@@ -8,7 +8,7 @@ use mainframe_types::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
-type WriteGuard = Box<dyn FnOnce() -> bool + Send>;
+type WriteGuard = mainframe_adapter_api::adapter::QueuedWriteCheck;
 
 pub(super) struct IdleTestSession {
     pub inner: crate::test_support::FakeSession,

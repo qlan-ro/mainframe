@@ -153,6 +153,61 @@ fn unknown_threads_do_not_hold_the_queue() {
     );
 }
 
+fn card_opened(child: &str) -> (&'static str, Value) {
+    (
+        "item/completed",
+        json!({
+            "threadId": "parent",
+            "item": {"type": "subAgentActivity", "id": "call_2", "kind": "started", "agentThreadId": child},
+        }),
+    )
+}
+
+#[test]
+fn child_that_starts_before_its_card_is_counted_once_the_card_opens() {
+    let counts = Arc::new(Counts::default());
+    let sink: Arc<dyn SessionSink> = counts.clone();
+    let mut state = CodexSessionState {
+        thread_id: Some("parent".into()),
+        ..Default::default()
+    };
+    feed(&mut state, &sink, &[started("parent", "p1")]);
+    // The child's turn starts before the parent's item names it.
+    feed(
+        &mut state,
+        &sink,
+        &[started("early", "c1"), card_opened("early")],
+    );
+    assert_eq!(
+        feed(&mut state, &sink, &[completed("parent", "p1")]),
+        InputQuiescence::Busy
+    );
+    assert_eq!(counts.wakes.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        feed(&mut state, &sink, &[completed("early", "c1")]),
+        InputQuiescence::Quiet
+    );
+    assert_eq!(counts.wakes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn child_that_settles_before_its_card_opens_does_not_hold() {
+    let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());
+    let mut state = CodexSessionState {
+        thread_id: Some("parent".into()),
+        ..Default::default()
+    };
+    feed(
+        &mut state,
+        &sink,
+        &[started("quick", "c1"), status("quick", "idle")],
+    );
+    assert_eq!(
+        feed(&mut state, &sink, &[card_opened("quick")]),
+        InputQuiescence::Quiet
+    );
+}
+
 #[test]
 fn process_exit_clears_child_work() {
     let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());

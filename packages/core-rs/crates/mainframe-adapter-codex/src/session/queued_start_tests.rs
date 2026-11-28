@@ -28,7 +28,7 @@ async fn stop_before_stdin_write_cancels_the_queued_start() {
     let check = paused.clone();
     session.guard_queued_write(
         "queued".into(),
-        Box::new(move || !check.load(Ordering::SeqCst)),
+        Box::new(move |_| !check.load(Ordering::SeqCst)),
     );
     let start =
         session.send_message_inner("queued input".into(), Vec::new(), Some("queued".into()));

@@ -156,7 +156,9 @@ async fn stop_prevents_a_queued_line_waiting_in_the_writer() {
     let (manager, session, _, _) = dispatch_with_write_guard(true).await;
     manager.interrupt_chat("c").await;
     let guard = session.write_guard.lock_recover().take().unwrap();
-    assert!(!guard());
+    assert!(!guard(
+        mainframe_adapter_api::adapter::InputQuiescence::Quiet
+    ));
     assert!(manager.get_queued_for_chat("c")[0].delivery.is_none());
     assert_eq!(
         manager.get_queued_for_chat("c")[0].pause_reason.as_deref(),

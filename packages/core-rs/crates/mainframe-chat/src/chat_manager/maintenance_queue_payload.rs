@@ -1,5 +1,6 @@
 use super::send_outgoing::Outgoing;
 use super::*;
+use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedCommand, QueuedImage, QueuedInput};
 use mainframe_types::sync::LockExt as _;
 
@@ -61,6 +62,11 @@ impl ChatManager {
 }
 
 impl ChatManager {
+    /// Registers the last check before the adapter writes `input`. Claude
+    /// writes asynchronously, so an autonomous turn can start between the
+    /// drain's release and the write: unless the session is still quiet (or
+    /// the user released the prompt), the unwritten prompt goes back to
+    /// Pending and the drain runs again.
     pub(super) fn guard_queue_write(
         &self,
         chat_id: &str,
@@ -74,7 +80,7 @@ impl ChatManager {
         let post = Arc::downgrade(post);
         session.guard_queued_write(
             input.uuid.clone(),
-            Box::new(move || {
+            Box::new(move |quiescence| {
                 let Some(manager) = manager.and_then(|weak| weak.upgrade()) else {
                     return false;
                 };
@@ -87,7 +93,20 @@ impl ChatManager {
                     return false;
                 };
                 if manager.shared.queue_pauses.contains_key(&chat_id) {
-                    manager.retain_paused_write(&chat_id, input);
+                    manager.retain_unwritten(&chat_id, input);
+                    return false;
+                }
+                if quiescence != InputQuiescence::Quiet
+                    && !manager.shared.release_forced(&chat_id, &uuid)
+                {
+                    info!(
+                        chat_id,
+                        uuid,
+                        ?quiescence,
+                        "queued message returned before write"
+                    );
+                    manager.retain_unwritten(&chat_id, input);
+                    manager.shared.schedule_maintenance_drain(&chat_id);
                     return false;
                 }
                 let Some(post) = post.upgrade() else {
@@ -98,21 +117,22 @@ impl ChatManager {
             }),
         )
     }
-    pub(super) fn queued_write_was_paused(
+    /// Whether the write check kept `uuid` unwritten (a pause, or work that
+    /// started before the write), leaving it Pending.
+    pub(super) fn queued_write_was_retained(
         &self,
         chat_id: &str,
         uuid: &str,
     ) -> Result<bool, SendError> {
-        Ok(self.shared.queue_pauses.contains_key(chat_id)
-            && self
-                .shared
-                .deps
-                .idle_queue_list(chat_id)?
-                .iter()
-                .any(|row| row.uuid == uuid && row.delivery == DeliveryState::Pending))
+        Ok(self
+            .shared
+            .deps
+            .idle_queue_list(chat_id)?
+            .iter()
+            .any(|row| row.uuid == uuid && row.delivery == DeliveryState::Pending))
     }
 
-    fn retain_paused_write(&self, chat_id: &str, mut input: QueuedInput) {
+    fn retain_unwritten(&self, chat_id: &str, mut input: QueuedInput) {
         let uuid = input.uuid.clone();
         self.shared
             .active_queue_echoes

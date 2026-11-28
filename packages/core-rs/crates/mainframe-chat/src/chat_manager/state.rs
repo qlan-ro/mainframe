@@ -12,6 +12,7 @@ pub(crate) struct ChatShared {
     pub(crate) queued_refs: QueuedRefs,
     pub(crate) active_queue_echoes: DashMap<String, String>,
     pub(crate) queue_pauses: DashMap<String, String>,
+    pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
@@ -40,6 +41,7 @@ impl ChatShared {
             queued_refs: Arc::new(Mutex::new(Vec::new())),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
+            queue_holds: DashMap::new(),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
             storage_errors: Mutex::new(HashMap::new()),
@@ -54,7 +56,8 @@ impl ChatShared {
         let pause = self
             .queue_pauses
             .get(chat_id)
-            .map(|reason| reason.value().clone());
+            .map(|reason| reason.value().clone())
+            .or_else(|| self.surfaced_hold(chat_id));
         self.queued_refs
             .lock_recover()
             .iter()

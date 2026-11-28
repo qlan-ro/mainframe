@@ -6,7 +6,10 @@
 //! and activity row (`collab_card`, `collab_activity`), so this keeps its own
 //! account of busy children from each child's `turn/started`/`turn/completed`
 //! and `thread/status/changed` (`active` vs `idle`/`notLoaded`/`systemError`,
-//! app-server protocol v2), and `thread/closed`. Queue starts its prompt with
+//! app-server protocol v2), and `thread/closed`. A child can start before the
+//! parent's item that names it opens its card; until then its thread is
+//! unknown, so its latest lifecycle state is kept by thread id and applied
+//! when the card opens (`adopt`). Queue starts its prompt with
 //! `turn/start` only once the parent has no turn and no child is busy; Steer
 //! keeps using `turn/steer` regardless.
 use std::sync::Arc;
@@ -41,10 +44,15 @@ pub(crate) fn observe(
     let child = match resolve_owner(thread, state) {
         Owner::Child(tid) => Some(tid),
         Owner::Parent => None,
-        Owner::Unknown => return,
+        Owner::Unknown => {
+            if let (Some(thread), Some(busy)) = (thread, lifecycle(method, params)) {
+                remember_unowned(thread, busy, state);
+            }
+            return;
+        }
     };
     let is_child = child.is_some();
-    let busy = match method {
+    match method {
         "turn/started" => {
             tracing::info!(
                 thread_id = thread,
@@ -52,7 +60,6 @@ pub(crate) fn observe(
                 is_child,
                 "provider turn started"
             );
-            Some(true)
         }
         "turn/completed" => {
             let status = params.pointer("/turn/status").and_then(Value::as_str);
@@ -63,16 +70,10 @@ pub(crate) fn observe(
                 status,
                 "provider turn ended"
             );
-            Some(false)
         }
-        "thread/status/changed" => {
-            let status = params.pointer("/status/type").and_then(Value::as_str);
-            Some(status == Some("active"))
-        }
-        "thread/closed" => Some(false),
-        _ => None,
-    };
-    let (Some(child), Some(busy)) = (child, busy) else {
+        _ => {}
+    }
+    let (Some(child), Some(busy)) = (child, lifecycle(method, params)) else {
         return;
     };
     if busy {
@@ -84,6 +85,39 @@ pub(crate) fn observe(
         if state.input_quiescence() == InputQuiescence::Quiet {
             sink.on_quiescent();
         }
+    }
+}
+
+/// Whether a lifecycle notification leaves its thread working.
+fn lifecycle(method: &str, params: &Value) -> Option<bool> {
+    match method {
+        "turn/started" => Some(true),
+        "turn/completed" | "thread/closed" => Some(false),
+        "thread/status/changed" => {
+            Some(params.pointer("/status/type").and_then(Value::as_str) == Some("active"))
+        }
+        _ => None,
+    }
+}
+
+/// Bounds the threads remembered before their card opens.
+const UNOWNED_LIMIT: usize = 64;
+
+fn remember_unowned(thread: &str, busy: bool, state: &mut CodexSessionState) {
+    if !busy {
+        state.unowned_busy_threads.remove(thread);
+    } else if state.unowned_busy_threads.len() < UNOWNED_LIMIT {
+        state.unowned_busy_threads.insert(thread.to_owned());
+    } else {
+        tracing::debug!(thread_id = thread, "unowned thread work not tracked");
+    }
+}
+
+/// A child's card just opened: count work it started before that.
+pub(crate) fn adopt(child: &str, state: &mut CodexSessionState) {
+    if state.unowned_busy_threads.remove(child) {
+        tracing::info!(thread_id = child, "provider child work adopted");
+        state.busy_children.insert(child.to_owned());
     }
 }
 

@@ -42,6 +42,8 @@ impl ChatShared {
 }
 
 impl ChatManager {
+    /// Resume sends the head now, also when the provider still reports work
+    /// (`maintenance_queue_hold`): a surfaced hold or a pause the user ends.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
         self.lifecycle.wait_for_interrupt(chat_id).await;
         self.lifecycle.finish_closing_session(chat_id).await?;
@@ -55,7 +57,7 @@ impl ChatManager {
             .await;
         self.shared.restore_queue_pause(chat_id)?;
         if !self.shared.queue_pauses.contains_key(chat_id) {
-            return Ok(());
+            return self.release_surfaced_hold(chat_id);
         }
         let head = self
             .shared
@@ -86,7 +88,22 @@ impl ChatManager {
         self.shared.deps.idle_queue_set_pause(chat_id, None)?;
         pause.remove();
         self.notify_queue_changed(chat_id);
-        if head.is_some() {
+        if let Some(head) = &head {
+            self.force_release(chat_id, &head.uuid);
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
+        Ok(())
+    }
+}
+
+impl ChatManager {
+    fn release_surfaced_hold(&self, chat_id: &str) -> Result<(), SendError> {
+        if self.shared.surfaced_hold(chat_id).is_none() {
+            return Ok(());
+        }
+        if let Some(head) = self.dispatchable_head(chat_id)? {
+            self.force_release(chat_id, &head.uuid);
+            self.notify_queue_changed(chat_id);
             self.shared.schedule_maintenance_drain(chat_id);
         }
         Ok(())

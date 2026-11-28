@@ -79,7 +79,8 @@ pub struct CodexScanDeps {
     pub rollout: RolloutReaderDeps,
 }
 
-type QueuedWriteGuards = std::collections::HashMap<String, Box<dyn FnOnce() -> bool + Send>>;
+type QueuedWriteGuards =
+    std::collections::HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>;
 
 pub struct CodexSession {
     span: tracing::Span,

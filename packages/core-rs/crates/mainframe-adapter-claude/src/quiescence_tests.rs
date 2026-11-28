@@ -11,11 +11,29 @@ fn system(subtype: &str) -> Value {
 fn state(state: &str) -> Value {
     json!({"type": "system", "subtype": "session_state_changed", "state": state})
 }
+/// A background agent's task event; ids keep the CLI's type prefix.
 fn task(subtype: &str, id: &str) -> Value {
-    json!({"type": "system", "subtype": subtype, "task_id": id, "task_type": "local_bash", "status": "completed"})
+    typed_task(subtype, id, "local_agent")
+}
+/// A `run_in_background` bash task's event.
+fn shell(subtype: &str, id: &str) -> Value {
+    typed_task(subtype, id, "local_bash")
+}
+fn typed_task(subtype: &str, id: &str, task_type: &str) -> Value {
+    json!({"type": "system", "subtype": subtype, "task_id": id, "task_type": task_type, "status": "completed"})
 }
 fn tasks(ids: &[&str]) -> Value {
-    let list: Vec<Value> = ids.iter().map(|id| json!({"task_id": id})).collect();
+    let list: Vec<Value> = ids
+        .iter()
+        .map(|id| {
+            let task_type = if id.starts_with('b') {
+                "local_bash"
+            } else {
+                "local_agent"
+            };
+            json!({"task_id": id, "task_type": task_type})
+        })
+        .collect();
     json!({"type": "system", "subtype": "background_tasks_changed", "tasks": list})
 }
 fn result() -> Value {
@@ -67,24 +85,23 @@ fn plain_turn_end_is_quiet_and_wakes_the_queue() {
 }
 
 #[test]
-fn background_task_holds_through_the_follow_up_turn_it_triggers() {
+fn background_agent_holds_through_the_follow_up_turn_it_triggers() {
     let mut cli = Clock::new();
     cli.feed(&[state("running"), system("init")]);
-    cli.feed(&[tasks(&["b1"]), task("task_started", "b1")]);
-    // The CLI reports idle while the background bash task still runs.
+    cli.feed(&[tasks(&["a1"]), task("task_started", "a1")]);
+    // The CLI reports idle while the background agent still runs.
     assert_eq!(cli.feed(&[result(), state("idle")]), InputQuiescence::Busy);
     let wakes = cli.wakes;
 
-    // Completion: the follow-up turn's `running` lands ~80 ms later.
+    // Completion: the follow-up turn's `running` lands ~80 ms later. Until a
+    // fresh `idle`, the prompt waits.
     let status = cli.feed(&[
-        task("task_updated", "b1"),
-        task("task_notification", "b1"),
+        task("task_updated", "a1"),
+        task("task_notification", "a1"),
         tasks(&[]),
     ]);
-    assert!(
-        settling(status),
-        "a follow-up turn may still start: {status:?}"
-    );
+    assert_eq!(status, InputQuiescence::Busy);
+    assert_eq!(cli.wakes, wakes, "no wake before the follow-up turn ends");
     assert_eq!(
         cli.feed(&[state("running"), system("init")]),
         InputQuiescence::Busy
@@ -98,11 +115,11 @@ fn background_task_holds_through_the_follow_up_turn_it_triggers() {
 #[test]
 fn notification_during_a_turn_waits_for_the_follow_up_after_its_result() {
     let mut cli = Clock::new();
-    cli.feed(&[state("running"), system("init"), task("task_started", "b1")]);
+    cli.feed(&[state("running"), system("init"), task("task_started", "a1")]);
     cli.feed(&[result(), state("idle")]);
     // A new turn runs; the task finishes inside it.
     cli.feed(&[state("running"), system("init")]);
-    cli.feed(&[task("task_notification", "b1"), tasks(&[])]);
+    cli.feed(&[task("task_notification", "a1"), tasks(&[])]);
     // No idle after this result: the CLI runs the follow-up turn next.
     assert_eq!(cli.feed(&[result()]), InputQuiescence::Busy);
     cli.feed(&[system("init")]);
@@ -110,12 +127,53 @@ fn notification_during_a_turn_waits_for_the_follow_up_after_its_result() {
 }
 
 #[test]
-fn notification_that_starts_nothing_settles_after_the_window() {
+fn agent_notification_waits_for_a_fresh_idle_not_a_timer() {
     let mut cli = Clock::new();
     cli.feed(&[state("running"), system("init"), result(), state("idle")]);
-    assert!(settling(cli.feed(&[task("task_notification", "b1")])));
-    cli.now += STATE_SETTLE;
-    assert_eq!(cli.status(), InputQuiescence::Quiet);
+    assert_eq!(
+        cli.feed(&[task("task_notification", "a1")]),
+        InputQuiescence::Busy
+    );
+    // However late the follow-up turn starts, no timer releases the prompt.
+    cli.now += Duration::from_secs(120);
+    assert_eq!(cli.status(), InputQuiescence::Busy);
+    assert_eq!(
+        cli.feed(&[state("running"), system("init"), result()]),
+        InputQuiescence::Busy
+    );
+    assert_eq!(cli.feed(&[state("idle")]), InputQuiescence::Quiet);
+}
+
+#[test]
+fn background_shell_tasks_do_not_hold_the_queue() {
+    let mut cli = Clock::new();
+    cli.feed(&[state("running"), system("init")]);
+    // A dev server started with `run_in_background` outlives the turn.
+    cli.feed(&[shell("task_started", "b1"), tasks(&["b1"])]);
+    assert_eq!(cli.feed(&[result(), state("idle")]), InputQuiescence::Quiet);
+    assert!(cli.wakes >= 1);
+    // Its notification starts no settle window either.
+    assert_eq!(
+        cli.feed(&[shell("task_notification", "b1"), tasks(&[])]),
+        InputQuiescence::Quiet
+    );
+}
+
+#[test]
+fn a_background_agent_holds_beside_a_running_shell_task() {
+    let mut cli = Clock::new();
+    cli.feed(&[state("running"), system("init"), tasks(&["b1", "a1"])]);
+    assert_eq!(cli.feed(&[result(), state("idle")]), InputQuiescence::Busy);
+    // The agent's bash task ends; the agent still holds.
+    assert_eq!(
+        cli.feed(&[shell("task_notification", "b2"), tasks(&["b1", "a1"])]),
+        InputQuiescence::Busy
+    );
+    cli.feed(&[task("task_notification", "a1"), tasks(&["b1"])]);
+    assert_eq!(
+        cli.feed(&[state("running"), system("init"), result(), state("idle")]),
+        InputQuiescence::Quiet
+    );
 }
 
 #[test]
@@ -124,9 +182,28 @@ fn without_session_states_result_ends_the_turn_and_init_ends_the_window() {
     cli.feed(&[system("init")]);
     assert_eq!(cli.feed(&[result()]), InputQuiescence::Quiet);
 
-    cli.feed(&[system("init"), task("task_started", "b1")]);
+    cli.feed(&[system("init"), task("task_started", "a1")]);
     assert_eq!(cli.feed(&[result()]), InputQuiescence::Busy);
-    assert!(settling(cli.feed(&[task("task_notification", "b1")])));
+    assert!(settling(cli.feed(&[task("task_notification", "a1")])));
+    assert_eq!(cli.feed(&[system("init")]), InputQuiescence::Busy);
+    assert_eq!(cli.feed(&[result()]), InputQuiescence::Quiet);
+}
+
+/// Legacy CLIs only: the follow-up turn is assumed to start within
+/// `FALLBACK_SETTLE` (observed 10-80 ms). A later start is not covered; the
+/// chat's writer recheck still stops a prompt not yet written when it starts.
+#[test]
+fn without_session_states_a_late_follow_up_is_outside_the_window() {
+    let mut cli = Clock::new();
+    cli.feed(&[system("init"), task("task_started", "a1"), result()]);
+    assert!(settling(cli.feed(&[task("task_notification", "a1")])));
+    // Inside the window a follow-up start holds the prompt.
+    cli.now += FALLBACK_SETTLE / 2;
+    assert!(settling(cli.status()));
+    // Past the window the CLI counts as quiet ...
+    cli.now += FALLBACK_SETTLE;
+    assert_eq!(cli.status(), InputQuiescence::Quiet);
+    // ... until the late follow-up turn's `init` makes it busy again.
     assert_eq!(cli.feed(&[system("init")]), InputQuiescence::Busy);
     assert_eq!(cli.feed(&[result()]), InputQuiescence::Quiet);
 }
@@ -134,7 +211,7 @@ fn without_session_states_result_ends_the_turn_and_init_ends_the_window() {
 #[test]
 fn without_session_states_the_window_runs_from_the_turn_end() {
     let mut cli = Clock::new();
-    cli.feed(&[system("init"), task("task_notification", "b1")]);
+    cli.feed(&[system("init"), task("task_notification", "a1")]);
     cli.now += FALLBACK_SETTLE;
     // Absorbed mid-turn or not, the follow-up could only start after the result.
     assert!(settling(cli.feed(&[result()])));
@@ -150,70 +227,5 @@ fn subagent_results_do_not_end_the_parent_turn() {
     assert_eq!(cli.feed(&[child]), InputQuiescence::Busy);
 }
 
-#[derive(Default)]
-struct WakeSink(AtomicUsize);
-impl SessionSink for WakeSink {
-    mainframe_adapter_api::forward_session_sink!(
-        on_init,
-        on_message,
-        on_tool_result,
-        on_permission,
-        on_result,
-        on_exit,
-        on_error,
-        on_compact,
-        on_compact_start,
-        on_context_usage,
-        on_plan_file,
-        on_skill_file,
-        on_queued_processed,
-        on_todo_update,
-        on_pr_detected,
-        on_cli_message,
-        on_skill_loaded,
-        on_subagent_child,
-    );
-    fn on_quiescent(&self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
-    }
-}
-
-#[test]
-fn stdout_events_drive_the_session_quiescence_and_wake() {
-    let session = std::sync::Arc::new(ClaudeSession::new(
-        mainframe_types::adapter::SessionOptions {
-            project_path: "/tmp".into(),
-            chat_id: None,
-            mainframe_chat_id: "quiescence-chat".into(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        None,
-        std::sync::Arc::new(mainframe_background_tasks::tracker::BackgroundTaskTracker::new()),
-        std::sync::Arc::new(mainframe_claude_workflows::store::ClaudeWorkflowStore::new()),
-        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
-    ));
-    session.init_weak();
-    let sink = WakeSink::default();
-    let feed = |events: &[Value]| {
-        for event in events {
-            let line = format!("{event}\n");
-            crate::events::handle_stdout(&session, line.as_bytes(), &sink);
-        }
-        session.input_quiescence()
-    };
-    feed(&[state("running"), system("init"), tasks(&["b1"])]);
-    assert_eq!(feed(&[result(), state("idle")]), InputQuiescence::Busy);
-    assert_eq!(sink.0.load(Ordering::SeqCst), 0);
-    assert!(settling(feed(&[
-        task("task_notification", "b1"),
-        tasks(&[])
-    ])));
-    assert_eq!(
-        feed(&[state("running"), system("init"), result()]),
-        InputQuiescence::Busy
-    );
-    let before = sink.0.load(Ordering::SeqCst);
-    assert_eq!(feed(&[state("idle")]), InputQuiescence::Quiet);
-    assert_eq!(sink.0.load(Ordering::SeqCst), before + 1);
-}
+#[path = "quiescence_session_tests.rs"]
+mod session;

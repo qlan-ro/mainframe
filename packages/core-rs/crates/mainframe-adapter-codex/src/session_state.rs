@@ -79,6 +79,8 @@ pub struct CodexSessionState {
     pub agent_task_names: HashMap<String, String>,
     /// Child threads still working, kept past the parent turn (`child_work`).
     pub busy_children: std::collections::HashSet<String>,
+    /// Threads seen working before a card made them children (`child_work`).
+    pub unowned_busy_threads: std::collections::HashSet<String>,
     /// The parent's own in-flight `item/agentMessage/delta`
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
@@ -118,6 +120,7 @@ impl CodexSessionState {
         self.command_state.clear();
         self.agent_message_partial.clear();
         self.busy_children.clear();
+        self.unowned_busy_threads.clear();
     }
 
     pub fn open_card_ids(&self) -> Vec<String> {

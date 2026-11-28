@@ -173,7 +173,7 @@ impl ChatManager {
             {
                 return Ok(());
             }
-            if !self.provider_quiescent(chat_id) {
+            if !self.may_dispatch(chat_id, &input.uuid) {
                 continue; // Recheck at dispatch: work started since the gate.
             }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
@@ -240,7 +240,7 @@ impl ChatManager {
             self.shared
                 .active_queue_echoes
                 .remove_if(chat_id, |_, uuid| uuid == &input.uuid);
-            if self.queued_write_was_paused(chat_id, &input.uuid)? {
+            if self.queued_write_was_retained(chat_id, &input.uuid)? {
                 return Ok(());
             }
             self.retain_failed_delivery(chat_id, post, &mut input, prior, &error)?;

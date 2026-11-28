@@ -165,3 +165,106 @@ async fn steer_still_reaches_the_running_turn_during_background_work() {
     assert_eq!(*session.steered.lock_recover(), ["steer now"]);
     assert_eq!(sent(&session), ["first"]);
 }
+
+async fn take_guard(session: &IdleTestSession) -> mainframe_adapter_api::adapter::QueuedWriteCheck {
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let Some(guard) = session.write_guard.lock_recover().take() {
+                return guard;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("queued prompt was not dispatched")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn writer_returns_a_queued_prompt_when_work_started_before_the_write() {
+    let mut fake = claude();
+    fake.capture_guard = true;
+    fake.acknowledge_by_echo = true;
+    let (manager, deps, session) = fixture(fake).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    manager
+        .enqueue_maintenance_input("c", "queued", None, None)
+        .await
+        .unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    // The CLI writes later; an autonomous turn starts before it does.
+    let guard = take_guard(&session).await;
+    set(&session, InputQuiescence::Busy);
+    assert!(
+        !guard(InputQuiescence::Busy),
+        "the line must not reach the running turn"
+    );
+    let queued = deps.idle_queue_list("c").unwrap();
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].delivery, DeliveryState::Pending);
+    assert!(manager.get_queued_for_chat("c")[0].pause_reason.is_none());
+
+    // The turn ends: the same prompt goes out again and is written.
+    set(&session, InputQuiescence::Quiet);
+    wake(&session);
+    let guard = take_guard(&session).await;
+    assert!(guard(InputQuiescence::Quiet));
+    assert_eq!(sent(&session), ["queued", "queued"]);
+}
+
+async fn settle_tasks() {
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn held_codex_prompt() -> (Arc<ChatManager>, Arc<IdleTestSession>) {
+    let (manager, _deps, session) = fixture(codex()).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    // A sub-agent keeps working after the parent turn, and its end is lost.
+    set(&session, InputQuiescence::Busy);
+    manager
+        .send_message_with_queue_id("c", "held", None, None)
+        .await
+        .unwrap()
+        .expect("queued while the child works");
+    manager.drain_scheduled_queue("c").await.unwrap();
+    settle_tasks().await;
+    (manager, session)
+}
+
+fn pause_reason(manager: &ChatManager) -> Option<String> {
+    manager.get_queued_for_chat("c")[0].pause_reason.clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn long_hold_is_surfaced_and_resume_sends_it_now() {
+    let (manager, session) = held_codex_prompt().await;
+    tokio::time::advance(Duration::from_secs(25)).await;
+    settle_tasks().await;
+    assert_eq!(pause_reason(&manager), None);
+    tokio::time::advance(Duration::from_secs(10)).await;
+    settle_tasks().await;
+    assert_eq!(
+        pause_reason(&manager).as_deref(),
+        Some(super::super::maintenance_queue_hold::HELD_REASON)
+    );
+    assert!(sent(&session).is_empty(), "the prompt stays queued");
+
+    manager.resume_maintenance_queue("c").await.unwrap();
+    wait_until_sent(&session, 1).await;
+    assert_eq!(sent(&session), ["held"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn recheck_releases_a_hold_whose_wake_was_lost() {
+    let (manager, session) = held_codex_prompt().await;
+    tokio::time::advance(Duration::from_secs(35)).await;
+    settle_tasks().await;
+    assert!(pause_reason(&manager).is_some());
+    // The work settled but no wake arrived.
+    set(&session, InputQuiescence::Quiet);
+    tokio::time::advance(Duration::from_secs(10)).await;
+    wait_until_sent(&session, 1).await;
+    assert!(manager.get_queued_for_chat("c").is_empty());
+    assert!(manager.shared.surfaced_hold("c").is_none());
+}

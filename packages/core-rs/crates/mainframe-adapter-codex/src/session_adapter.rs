@@ -1,5 +1,5 @@
 use super::*;
-use mainframe_adapter_api::{HistoryPageFuture, WindowRequest};
+use mainframe_adapter_api::{HistoryPageFuture, WindowRequest, adapter::QueuedWriteCheck};
 use tracing::Instrument as _;
 impl AdapterSession for CodexSession {
     fn supports_native_compaction(&self) -> bool {
@@ -114,7 +114,7 @@ impl AdapterSession for CodexSession {
         )
     }
 
-    fn guard_queued_write(&self, uuid: String, check: Box<dyn FnOnce() -> bool + Send>) -> bool {
+    fn guard_queued_write(&self, uuid: String, check: QueuedWriteCheck) -> bool {
         self.queued_write_guards.lock_recover().insert(uuid, check);
         true
     }
