@@ -53,6 +53,8 @@ export interface ChatRuntimeExtras {
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */
   readonly resumeQueue: () => Promise<void>;
+  /** Send the head of a queue held by the provider's work now (C10). */
+  readonly sendQueueNow: () => Promise<void>;
   readonly editQueued: (messageId: string, content: string) => Promise<void>;
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
@@ -97,6 +99,7 @@ export function buildChatExtras(
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     sendHeld: (messageId) => controller.sendHeld(messageId),
     resumeQueue: () => controller.resumeQueue(),
+    sendQueueNow: () => controller.sendQueueNow(),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),

@@ -33,6 +33,19 @@ pub(super) struct IdleTestSession {
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
+/// Runs a captured guard the way an adapter's writer does when the line goes
+/// out with `quiescence`; whether the line was written.
+pub(super) fn write_through(
+    guard: &mut WriteGuard,
+    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
+) -> bool {
+    let written = guard.prepare() && guard.admit(quiescence);
+    if written {
+        guard.committed();
+    }
+    written
+}
+
 impl IdleTestSession {
     pub fn new() -> Self {
         Self {

@@ -24,7 +24,9 @@
 //! the queue. Shell tasks (`local_bash`: `run_in_background` commands, dev
 //! servers, watchers) do not, so a queued prompt goes out once the turn and
 //! its agents are done even while a server keeps running. A task type that is
-//! not a shell counts as an agent.
+//! not a shell counts as an agent. `task_notification` carries no
+//! `task_type`, so a task's kind is kept by id from its start (or a task list)
+//! to its notification.
 //!
 //! So the CLI is quiet when its last state is `idle`, no agent is live, and no
 //! agent notification is newer than that `idle`. Such a notification holds
@@ -34,13 +36,19 @@
 //! short settle window. That fallback assumes the follow-up turn's `init`
 //! arrives within [`FALLBACK_SETTLE`] of the later of the notification and the
 //! turn end (observed 10-80 ms); a later start can meet a queued prompt, and
-//! only the chat's recheck at write time narrows that gap.
+//! only the final check at write time narrows that gap.
+//!
+//! That final check runs immediately before a queued line's first byte enters
+//! stdin (`admit_line`). It sees every event stdout has delivered, not a turn
+//! the CLI started whose events are still in the pipe: a strict guarantee
+//! would need the CLI to admit the prompt itself.
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mainframe_adapter_api::SessionSink;
-use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_adapter_api::adapter::{InputQuiescence, QueuedWriteCheck};
+use mainframe_runtime::process::{LineAdmission, WriteGate};
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
@@ -56,8 +64,12 @@ pub(crate) struct Quiescence {
     state_events: bool,
     /// A turn is starting or running.
     busy: bool,
-    /// Live background agents. Shell tasks are not tracked: they never hold.
+    /// Live background agents.
     agents: HashSet<String>,
+    /// Shell tasks by id, from the type their start or a task list carried.
+    /// The CLI's `task_notification` omits `task_type`, so this is what keeps
+    /// a shell's end from reading as an agent's.
+    shells: HashSet<String>,
     /// The newest agent `task_notification` not yet followed by a turn or
     /// `idle`.
     notified_at: Option<Instant>,
@@ -104,13 +116,16 @@ impl Quiescence {
                 tracing::info!(task_id = id, agent, "provider background task started");
                 if agent {
                     self.agents.insert(id.to_owned());
+                } else {
+                    self.shells.insert(id.to_owned());
                 }
                 false
             }
             (Some("system"), Some("task_notification")) => {
                 let id = task_id(event);
                 let status = event.get("status").and_then(Value::as_str);
-                let agent = self.agents.remove(id) || holds_queue(event);
+                let shell = self.shells.remove(id);
+                let agent = self.agents.remove(id) || (!shell && holds_queue(event));
                 tracing::info!(
                     task_id = id,
                     status,
@@ -153,10 +168,17 @@ impl Quiescence {
         let Some(tasks) = event.get("tasks").and_then(Value::as_array) else {
             return false;
         };
-        self.agents = tasks
-            .iter()
-            .filter(|t| holds_queue(t))
-            .filter_map(|t| t.get("task_id").and_then(Value::as_str))
+        let ids = |shell: bool| {
+            tasks
+                .iter()
+                .filter(move |t| holds_queue(t) != shell)
+                .filter_map(|t| t.get("task_id").and_then(Value::as_str))
+        };
+        // Kept until the task's notification, which may come after this list
+        // dropped it.
+        self.shells.extend(ids(true).map(str::to_owned));
+        self.agents = ids(false)
+            .filter(|id| !self.shells.contains(*id))
             .map(str::to_owned)
             .collect();
         self.agents.is_empty()
@@ -180,7 +202,8 @@ fn task_id(event: &Value) -> &str {
 }
 
 /// Whether a task holds a queued prompt: anything but a shell task. A task
-/// without a type holds, the safe side for an unknown kind.
+/// without a type holds, the safe side for an unknown kind, unless its id is
+/// already known as a shell.
 fn holds_queue(task: &Value) -> bool {
     task.get("task_type")
         .and_then(Value::as_str)
@@ -204,23 +227,50 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
     }
 }
 
-/// The stdin writer's filter: a queued prompt's line passes its write check,
-/// which gets the CLI's quiescence as of now (an autonomous turn may have
-/// started since the queue released it). Other lines always pass.
+/// The stdin writer's admission: a queued prompt's line runs its guard's
+/// bookkeeping now, and the guard's final check, with the CLI's quiescence,
+/// immediately before the line's first byte enters the pipe (an autonomous
+/// turn may have started since the queue released it, or while the pipe was
+/// full). Other lines always pass. A turn whose events the CLI has emitted
+/// but stdout has not delivered yet is not seen; see `QueuedWriteGuard`.
 pub(crate) fn admit_line(
     guards: &crate::session::QueuedWriteGuards,
-    quiescence: &Mutex<Quiescence>,
+    quiescence: &Arc<Mutex<Quiescence>>,
     line: &[u8],
-) -> bool {
+) -> LineAdmission {
     let mut pending = guards.lock_recover();
     if pending.is_empty() {
-        return true;
+        return LineAdmission::Write;
     }
-    let check = serde_json::from_slice::<Value>(line)
+    let guard = serde_json::from_slice::<Value>(line)
         .ok()
         .and_then(|payload| pending.remove(payload.get("uuid")?.as_str()?));
     drop(pending);
-    check.is_none_or(|check| check(quiescence.lock_recover().status(Instant::now())))
+    let Some(mut guard) = guard else {
+        return LineAdmission::Write;
+    };
+    if !guard.prepare() {
+        return LineAdmission::Skip;
+    }
+    LineAdmission::Gated(Box::new(QuietGate {
+        guard,
+        quiescence: Arc::clone(quiescence),
+    }))
+}
+
+struct QuietGate {
+    guard: QueuedWriteCheck,
+    quiescence: Arc<Mutex<Quiescence>>,
+}
+
+impl WriteGate for QuietGate {
+    fn admit(&mut self) -> bool {
+        let status = self.quiescence.lock_recover().status(Instant::now());
+        self.guard.admit(status)
+    }
+    fn committed(&mut self) {
+        self.guard.committed();
+    }
 }
 
 #[cfg(test)]

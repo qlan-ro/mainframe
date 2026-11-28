@@ -10,6 +10,7 @@ import {
   getChat,
   interruptChat,
   resumeQueuedMessages,
+  sendHeldQueueNow,
 } from '../../../lib/api/chats';
 import { emitUserSent } from './user-sent';
 import {
@@ -344,6 +345,12 @@ export class AcpChatController {
   /** Resume a paused queue: the daemon sends the oldest held prompt as the next turn. */
   public async resumeQueue(): Promise<void> {
     await resumeQueuedMessages(this.port, this.daemonId);
+    this.announceUserSend();
+  }
+
+  /** Send now on a queue held by the provider's work: the head may enter work still running. */
+  public async sendQueueNow(): Promise<void> {
+    await sendHeldQueueNow(this.port, this.daemonId);
     this.announceUserSend();
   }
 

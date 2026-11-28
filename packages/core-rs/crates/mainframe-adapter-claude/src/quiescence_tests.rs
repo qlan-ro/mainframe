@@ -159,6 +159,43 @@ fn background_shell_tasks_do_not_hold_the_queue() {
     );
 }
 
+/// The installed CLI's `task_notification` carries no `task_type`.
+fn untyped_notification(id: &str) -> Value {
+    json!({"type": "system", "subtype": "task_notification", "task_id": id, "status": "completed"})
+}
+
+#[test]
+fn an_untyped_notification_for_a_typed_shell_start_does_not_hold() {
+    let mut cli = Clock::new();
+    cli.feed(&[
+        state("running"),
+        system("init"),
+        shell("task_started", "x1"),
+    ]);
+    assert_eq!(cli.feed(&[result(), state("idle")]), InputQuiescence::Quiet);
+    assert_eq!(
+        cli.feed(&[untyped_notification("x1")]),
+        InputQuiescence::Quiet,
+        "the shell's end is not an agent's"
+    );
+    // A task the tracker never saw typed still holds, the safe side.
+    assert_eq!(
+        cli.feed(&[untyped_notification("x2")]),
+        InputQuiescence::Busy
+    );
+}
+
+#[test]
+fn a_shell_known_from_a_task_list_stays_a_shell_after_the_list_drops_it() {
+    let mut cli = Clock::new();
+    cli.feed(&[state("running"), system("init"), tasks(&["b1"])]);
+    cli.feed(&[result(), state("idle"), tasks(&[])]);
+    assert_eq!(
+        cli.feed(&[untyped_notification("b1")]),
+        InputQuiescence::Quiet
+    );
+}
+
 #[test]
 fn a_background_agent_holds_beside_a_running_shell_task() {
     let mut cli = Clock::new();

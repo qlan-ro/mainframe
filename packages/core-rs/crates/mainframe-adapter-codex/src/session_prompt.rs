@@ -48,14 +48,23 @@ impl CodexSession {
         uuid: Option<&str>,
     ) -> Result<(), AdapterError> {
         let state = self.state.clone();
-        let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
+        let mut guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
         let before_write = Box::new(move || {
+            if guard.as_mut().is_some_and(|check| !check.prepare()) {
+                return false;
+            }
+            // Quiescence is read after the bookkeeping, under the lock its
+            // notifications take.
             let mut state = state.lock_recover();
             let quiescence = state.input_quiescence();
-            if guard.is_some_and(|check| !check(quiescence)) {
+            if guard.as_mut().is_some_and(|check| !check.admit(quiescence)) {
                 return false;
             }
             state.turn_start_pending = true;
+            drop(state);
+            if let Some(check) = guard.as_mut() {
+                check.committed();
+            }
             true
         });
         let result = client

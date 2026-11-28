@@ -51,7 +51,9 @@ impl ChatManager {
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
             self.lifecycle.start_chat(chat_id).await;
         }
-        if !running {
+        if running {
+            self.watch_turn_hold(chat_id)?;
+        } else {
             self.shared.schedule_maintenance_drain(chat_id);
         }
         Ok(Some(message_id))
@@ -150,9 +152,12 @@ impl ChatManager {
             let Some(input) = self.dispatchable_head(chat_id)? else {
                 return Ok(());
             };
-            let Some((post, session)) = self.queue_session(chat_id)? else {
-                return Ok(());
-            };
+            if self.held_queue_turn_running(chat_id)
+                && !self.shared.release_forced(chat_id, &input.uuid)
+            {
+                return self.watch_turn_hold(chat_id);
+            }
+            let (post, session) = self.queue_session(chat_id)?;
             match self.queue_gate(chat_id, session.as_ref(), &input.uuid) {
                 QueueGate::Release => {}
                 QueueGate::Hold => return Ok(()),
@@ -184,18 +189,10 @@ impl ChatManager {
         }
     }
 
-    fn queue_session(
-        &self,
-        chat_id: &str,
-    ) -> Result<Option<super::send_entry::LiveSession>, SendError> {
-        if self.held_queue_turn_running(chat_id) {
-            return Ok(None);
-        }
-        self.require_live_session(chat_id)
-            .map(Some)
-            .inspect_err(|_| {
-                self.pause_failed_drain(chat_id);
-            })
+    fn queue_session(&self, chat_id: &str) -> Result<super::send_entry::LiveSession, SendError> {
+        self.require_live_session(chat_id).inspect_err(|_| {
+            self.pause_failed_drain(chat_id);
+        })
     }
 
     async fn deliver_maintenance_input(

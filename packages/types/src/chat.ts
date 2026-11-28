@@ -236,6 +236,8 @@ export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_res
 /** Tracks a message that was sent to stdin while the CLI was busy. */
 export interface QueuedMessageRef {
   pauseReason?: string;
+  /** The pause is the provider's work outlasting the queue's wait: the row offers Send now, not Resume. */
+  heldByWork?: boolean;
   delivery?: string;
   /** The display message ID (from MessageCache) */
   messageId: string;

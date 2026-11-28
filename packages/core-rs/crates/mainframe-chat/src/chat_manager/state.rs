@@ -13,6 +13,9 @@ pub(crate) struct ChatShared {
     pub(crate) active_queue_echoes: DashMap<String, String>,
     pub(crate) queue_pauses: DashMap<String, String>,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
+    /// Ticks of every hold's recheck loop, so a test can count live loops.
+    #[cfg(test)]
+    pub(crate) hold_rechecks: std::sync::atomic::AtomicUsize,
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
@@ -42,6 +45,8 @@ impl ChatShared {
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
             queue_holds: DashMap::new(),
+            #[cfg(test)]
+            hold_rechecks: Default::default(),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
             storage_errors: Mutex::new(HashMap::new()),
@@ -56,8 +61,9 @@ impl ChatShared {
         let pause = self
             .queue_pauses
             .get(chat_id)
-            .map(|reason| reason.value().clone())
-            .or_else(|| self.surfaced_hold(chat_id));
+            .map(|reason| (reason.value().clone(), None))
+            .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
+        let (pause, held_by_work) = pause.unzip();
         self.queued_refs
             .lock_recover()
             .iter()
@@ -65,6 +71,7 @@ impl ChatShared {
             .cloned()
             .map(|mut row| {
                 row.pause_reason = pause.clone();
+                row.held_by_work = held_by_work.flatten();
                 row
             })
             .collect()

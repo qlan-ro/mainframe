@@ -58,6 +58,7 @@ impl QueuedInput {
         mainframe_types::chat::QueuedMessageRef {
             delivery: self.delivery.recovery_label(),
             pause_reason: None,
+            held_by_work: None,
             message_id: self.message.id.clone(),
             chat_id: chat_id.to_owned(),
             uuid: self.uuid.clone(),

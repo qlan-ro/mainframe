@@ -12,6 +12,7 @@ fn moves_the_acked_message_to_the_end_strips_metadata_and_deletes_the_ref() {
     let refs = vec![QueuedMessageRef {
         delivery: None,
         pause_reason: None,
+        held_by_work: None,
         message_id: "q".to_string(),
         chat_id: "c1".to_string(),
         uuid: "u1".to_string(),

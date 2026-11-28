@@ -15,6 +15,7 @@ export const cancelQueued = vi.fn().mockResolvedValue(undefined);
 export const editQueued = vi.fn().mockResolvedValue(undefined);
 export const sendHeld = vi.fn().mockResolvedValue(undefined);
 export const resumeQueue = vi.fn().mockResolvedValue(undefined);
+export const sendQueueNow = vi.fn().mockResolvedValue(undefined);
 const confirmQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const cancelQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock('@/lib/api/chats', () => ({
@@ -30,6 +31,7 @@ vi.mock('../../../runtime/chat-extras', () => ({
     editQueued,
     sendHeld,
     resumeQueue,
+    sendQueueNow,
   }),
 }));
 

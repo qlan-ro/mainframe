@@ -239,6 +239,23 @@ async fn queue_resume(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) ->
     }
 }
 
+/// Send now on a queue held by the provider's work.
+async fn queue_send_now(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
+    match chat_exists(&ctx, &id).await {
+        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
+        Ok(true) => {}
+        Err(resp) => return resp.into_response(),
+    }
+    match ctx.chat.chat_manager.send_held_queue_now(&id).await {
+        Ok(()) => ok_empty(),
+        Err(err) => crate::respond::fail_internal(
+            format!("queue.send_now failed chat_id={id}"),
+            &err,
+            err.to_string(),
+        ),
+    }
+}
+
 async fn queue_recovery(
     State(ctx): State<Arc<AppCtx>>,
     Path((id, message_id, action)): Path<(String, String, String)>,
@@ -268,6 +285,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/interrupt", post(interrupt))
         .route("/api/chats/{id}/resume", post(resume))
         .route("/api/chats/{id}/queue/resume", post(queue_resume))
+        .route("/api/chats/{id}/queue/send-now", post(queue_send_now))
         .route("/api/chats/{id}/trust-workspace", post(trust_workspace))
         .route(
             "/api/chats/{id}/queue/{messageId}",

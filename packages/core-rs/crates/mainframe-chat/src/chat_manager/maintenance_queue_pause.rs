@@ -42,8 +42,8 @@ impl ChatShared {
 }
 
 impl ChatManager {
-    /// Resume sends the head now, also when the provider still reports work
-    /// (`maintenance_queue_hold`): a surfaced hold or a pause the user ends.
+    /// Resume ends a pause. The head still waits for the provider to be
+    /// quiet; only Send now (`send_held_queue_now`) skips that wait.
     pub async fn resume_maintenance_queue(&self, chat_id: &str) -> Result<(), SendError> {
         self.lifecycle.wait_for_interrupt(chat_id).await;
         self.lifecycle.finish_closing_session(chat_id).await?;
@@ -57,7 +57,7 @@ impl ChatManager {
             .await;
         self.shared.restore_queue_pause(chat_id)?;
         if !self.shared.queue_pauses.contains_key(chat_id) {
-            return self.release_surfaced_hold(chat_id);
+            return Ok(());
         }
         let head = self
             .shared
@@ -88,8 +88,7 @@ impl ChatManager {
         self.shared.deps.idle_queue_set_pause(chat_id, None)?;
         pause.remove();
         self.notify_queue_changed(chat_id);
-        if let Some(head) = &head {
-            self.force_release(chat_id, &head.uuid);
+        if head.is_some() {
             self.shared.schedule_maintenance_drain(chat_id);
         }
         Ok(())
@@ -97,7 +96,18 @@ impl ChatManager {
 }
 
 impl ChatManager {
-    fn release_surfaced_hold(&self, chat_id: &str) -> Result<(), SendError> {
+    /// Send now, offered only on a surfaced hold ("Waiting for background
+    /// agents"): sends the head even though the provider may still be
+    /// working, so it can enter that work. A no-op once the hold has ended.
+    pub async fn send_held_queue_now(&self, chat_id: &str) -> Result<(), SendError> {
+        let _lock = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        let _queue_control = self
+            .handoff_locks
+            .acquire(&format!("queue-control:{chat_id}"))
+            .await;
         if self.shared.surfaced_hold(chat_id).is_none() {
             return Ok(());
         }

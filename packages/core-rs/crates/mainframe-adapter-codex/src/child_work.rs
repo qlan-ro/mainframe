@@ -9,7 +9,10 @@
 //! app-server protocol v2), and `thread/closed`. A child can start before the
 //! parent's item that names it opens its card; until then its thread is
 //! unknown, so its latest lifecycle state is kept by thread id and applied
-//! when the card opens (`adopt`). Queue starts its prompt with
+//! when the card opens (`adopt`). That record is bounded; once it overflowed,
+//! a child adopted without a record counts as busy and the session asks the
+//! server for its status (`thread/read`'s `thread.status`), which settles it.
+//! Queue starts its prompt with
 //! `turn/start` only once the parent has no turn and no child is busy; Steer
 //! keeps using `turn/steer` regardless.
 use std::sync::Arc;
@@ -109,7 +112,8 @@ fn remember_unowned(thread: &str, busy: bool, state: &mut CodexSessionState) {
     } else if state.unowned_busy_threads.len() < UNOWNED_LIMIT {
         state.unowned_busy_threads.insert(thread.to_owned());
     } else {
-        tracing::debug!(thread_id = thread, "unowned thread work not tracked");
+        tracing::info!(thread_id = thread, "unowned thread work not tracked");
+        state.unowned_overflowed = true;
     }
 }
 
@@ -118,6 +122,59 @@ pub(crate) fn adopt(child: &str, state: &mut CodexSessionState) {
     if state.unowned_busy_threads.remove(child) {
         tracing::info!(thread_id = child, "provider child work adopted");
         state.busy_children.insert(child.to_owned());
+    } else if state.unowned_overflowed {
+        // Its start may be one the full record dropped: busy until the
+        // server says otherwise or the child reports its own end.
+        tracing::info!(thread_id = child, "provider child status unknown");
+        state.busy_children.insert(child.to_owned());
+        state.children_to_reconcile.push(child.to_owned());
+    }
+}
+
+/// The server's answer for a child adopted without a record: settles it
+/// unless the thread is still active. Lifecycle events that arrived meanwhile
+/// already updated it, and the answer comes after them on the same stream.
+pub(crate) fn reconcile(
+    child: &str,
+    status: Option<&str>,
+    sink: &Arc<dyn SessionSink>,
+    state: &mut CodexSessionState,
+) {
+    tracing::info!(thread_id = child, status, "provider child status read");
+    if status == Some("active") || !state.busy_children.remove(child) {
+        return;
+    }
+    tracing::info!(thread_id = child, "provider child work settled");
+    if state.input_quiescence() == InputQuiescence::Quiet {
+        sink.on_quiescent();
+    }
+}
+
+/// Asks the server for each child `adopt` could not account for. A failed
+/// read leaves the child busy; the chat's bounded hold recovery covers it.
+pub(crate) fn reconcile_status(
+    children: Vec<String>,
+    client: Arc<crate::jsonrpc::JsonRpcClient>,
+    state: Arc<std::sync::Mutex<CodexSessionState>>,
+    sink: Arc<dyn SessionSink>,
+) {
+    use mainframe_types::sync::LockExt as _;
+    for child in children {
+        let (client, state, sink) = (client.clone(), state.clone(), sink.clone());
+        tokio::spawn(async move {
+            let params = serde_json::json!({"threadId": child, "includeTurns": false});
+            match client.request("thread/read", Some(params)).await {
+                Ok(result) => {
+                    let status = result
+                        .pointer("/thread/status/type")
+                        .and_then(Value::as_str);
+                    reconcile(&child, status, &sink, &mut state.lock_recover());
+                }
+                Err(error) => {
+                    tracing::warn!(thread_id = child, %error, "provider child status unread");
+                }
+            }
+        });
     }
 }
 

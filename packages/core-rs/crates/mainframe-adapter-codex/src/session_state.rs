@@ -81,6 +81,12 @@ pub struct CodexSessionState {
     pub busy_children: std::collections::HashSet<String>,
     /// Threads seen working before a card made them children (`child_work`).
     pub unowned_busy_threads: std::collections::HashSet<String>,
+    /// A thread's work went unrecorded because `unowned_busy_threads` was
+    /// full, so a child adopted without a record may still be busy.
+    pub unowned_overflowed: bool,
+    /// Children adopted without a record after an overflow, whose status the
+    /// session asks the server for (`child_work::reconcile_status`).
+    pub children_to_reconcile: Vec<String>,
     /// The parent's own in-flight `item/agentMessage/delta`
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
@@ -121,6 +127,8 @@ impl CodexSessionState {
         self.agent_message_partial.clear();
         self.busy_children.clear();
         self.unowned_busy_threads.clear();
+        self.unowned_overflowed = false;
+        self.children_to_reconcile.clear();
     }
 
     pub fn open_card_ids(&self) -> Vec<String> {

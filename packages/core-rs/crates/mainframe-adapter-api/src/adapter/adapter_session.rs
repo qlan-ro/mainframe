@@ -35,26 +35,9 @@ pub struct HistoryFiles {
     pub skills: Vec<mainframe_types::context::SkillFileEntry>,
 }
 
-/// Whether a queued prompt can go to the provider now and start a turn of its
-/// own, rather than land inside work the provider is still doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputQuiescence {
-    /// No turn, background task or follow-up turn is pending.
-    Quiet,
-    /// The provider is still working. The adapter calls
-    /// [`SessionSink::on_quiescent`](crate::SessionSink::on_quiescent) once
-    /// that work settles.
-    Busy,
-    /// Only a follow-up turn the provider may still start is pending; check
-    /// again after this long.
-    Settling(std::time::Duration),
-}
-
-/// The last check before a queued prompt is written to the provider. The
-/// adapter passes its own [`AdapterSession::input_quiescence`] at the moment of
-/// the write, read without holding a lock the check could need; `false` keeps
-/// the prompt unwritten.
-pub type QueuedWriteCheck = Box<dyn FnOnce(InputQuiescence) -> bool + Send>;
+#[path = "queued_input.rs"]
+mod queued_input;
+pub use queued_input::{InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
 
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is

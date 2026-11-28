@@ -79,6 +79,7 @@ mod maintenance_queue_pause;
 mod maintenance_queue_payload;
 mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
+mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
 mod queued_message_actions;

@@ -98,11 +98,21 @@ impl CodexSession {
                 return;
             }
             let sink = sink.lock_recover().clone();
-            let interrupt = {
+            let (interrupt, reconcile) = {
                 let mut state = state.lock_recover();
                 handle_notification(&method, &params, &sink, &mut state);
-                take_start_interrupt(&mut state, &method, &params)
+                let reconcile = std::mem::take(&mut state.children_to_reconcile);
+                (
+                    take_start_interrupt(&mut state, &method, &params),
+                    reconcile,
+                )
             };
+            if !reconcile.is_empty()
+                && let Some(client) = client.lock_recover().clone()
+            {
+                let (state, sink) = (state.clone(), sink.clone());
+                crate::child_work::reconcile_status(reconcile, client, state, sink);
+            }
             if let Some((thread_id, turn_id)) = interrupt
                 && let Some(client) = client.lock_recover().clone()
             {

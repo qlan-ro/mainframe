@@ -1,32 +1,33 @@
 use super::*;
 use crate::chat_manager::{
-    idle_compaction_tests::fixture, idle_test_session::IdleTestSession,
+    idle_compaction_tests::fixture,
+    idle_test_session::{IdleTestSession, write_through},
     maintenance_queue::wait_tests::finish_turn,
 };
 use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::sync::LockExt as _;
 use std::time::Duration;
 
-fn claude() -> IdleTestSession {
+pub(in crate::chat_manager) fn claude() -> IdleTestSession {
     IdleTestSession::new()
 }
 
-fn codex() -> IdleTestSession {
+pub(in crate::chat_manager) fn codex() -> IdleTestSession {
     let mut session = IdleTestSession::new();
     session.inner.adapter = Some("codex".into());
     session
 }
 
-fn set(session: &IdleTestSession, state: InputQuiescence) {
+pub(in crate::chat_manager) fn set(session: &IdleTestSession, state: InputQuiescence) {
     *session.quiescence.lock_recover() = state;
 }
 
-fn wake(session: &IdleTestSession) {
+pub(in crate::chat_manager) fn wake(session: &IdleTestSession) {
     let sink = session.sink.lock_recover().as_ref().unwrap().clone();
     sink.on_quiescent();
 }
 
-fn sent(session: &IdleTestSession) -> Vec<String> {
+pub(in crate::chat_manager) fn sent(session: &IdleTestSession) -> Vec<String> {
     session
         .sent
         .lock_recover()
@@ -35,7 +36,7 @@ fn sent(session: &IdleTestSession) -> Vec<String> {
         .collect()
 }
 
-async fn wait_until_sent(session: &IdleTestSession, count: usize) {
+pub(in crate::chat_manager) async fn wait_until_sent(session: &IdleTestSession, count: usize) {
     tokio::time::timeout(Duration::from_secs(2), async {
         while session.sent.lock_recover().len() < count {
             tokio::task::yield_now().await;
@@ -180,7 +181,7 @@ async fn take_guard(session: &IdleTestSession) -> mainframe_adapter_api::adapter
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn writer_returns_a_queued_prompt_when_work_started_before_the_write() {
+async fn a_turn_that_starts_after_the_bookkeeping_returns_the_prompt_unwritten() {
     let mut fake = claude();
     fake.capture_guard = true;
     fake.acknowledge_by_echo = true;
@@ -191,33 +192,41 @@ async fn writer_returns_a_queued_prompt_when_work_started_before_the_write() {
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();
-    // The CLI writes later; an autonomous turn starts before it does.
-    let guard = take_guard(&session).await;
+    // The writer takes the line while the session is quiet and does the
+    // bookkeeping; an autonomous turn starts before the first byte goes.
+    let mut guard = take_guard(&session).await;
+    assert!(guard.prepare());
     set(&session, InputQuiescence::Busy);
     assert!(
-        !guard(InputQuiescence::Busy),
+        !guard.admit(InputQuiescence::Busy),
         "the line must not reach the running turn"
     );
     let queued = deps.idle_queue_list("c").unwrap();
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].delivery, DeliveryState::Pending);
     assert!(manager.get_queued_for_chat("c")[0].pause_reason.is_none());
+    assert!(
+        !manager.held_queue_turn_running("c"),
+        "an unwritten prompt does not mark the chat working"
+    );
 
     // The turn ends: the same prompt goes out again and is written.
     set(&session, InputQuiescence::Quiet);
     wake(&session);
-    let guard = take_guard(&session).await;
-    assert!(guard(InputQuiescence::Quiet));
+    let mut guard = take_guard(&session).await;
+    assert!(write_through(&mut guard, InputQuiescence::Quiet));
+    assert!(manager.held_queue_turn_running("c"));
     assert_eq!(sent(&session), ["queued", "queued"]);
 }
 
-async fn settle_tasks() {
+pub(in crate::chat_manager) async fn settle_tasks() {
     for _ in 0..20 {
         tokio::task::yield_now().await;
     }
 }
 
-async fn held_codex_prompt() -> (Arc<ChatManager>, Arc<IdleTestSession>) {
+pub(in crate::chat_manager) async fn held_codex_prompt() -> (Arc<ChatManager>, Arc<IdleTestSession>)
+{
     let (manager, _deps, session) = fixture(codex()).await;
     assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     // A sub-agent keeps working after the parent turn, and its end is lost.
@@ -232,12 +241,12 @@ async fn held_codex_prompt() -> (Arc<ChatManager>, Arc<IdleTestSession>) {
     (manager, session)
 }
 
-fn pause_reason(manager: &ChatManager) -> Option<String> {
+pub(in crate::chat_manager) fn pause_reason(manager: &ChatManager) -> Option<String> {
     manager.get_queued_for_chat("c")[0].pause_reason.clone()
 }
 
 #[tokio::test(start_paused = true)]
-async fn long_hold_is_surfaced_and_resume_sends_it_now() {
+async fn long_hold_is_surfaced_and_send_now_sends_it() {
     let (manager, session) = held_codex_prompt().await;
     tokio::time::advance(Duration::from_secs(25)).await;
     settle_tasks().await;
@@ -249,8 +258,13 @@ async fn long_hold_is_surfaced_and_resume_sends_it_now() {
         Some(super::super::maintenance_queue_hold::HELD_REASON)
     );
     assert!(sent(&session).is_empty(), "the prompt stays queued");
+    assert_eq!(manager.get_queued_for_chat("c")[0].held_by_work, Some(true));
 
+    // Resume does not skip the wait; Send now does.
     manager.resume_maintenance_queue("c").await.unwrap();
+    settle_tasks().await;
+    assert!(sent(&session).is_empty());
+    manager.send_held_queue_now("c").await.unwrap();
     wait_until_sent(&session, 1).await;
     assert_eq!(sent(&session), ["held"]);
 }

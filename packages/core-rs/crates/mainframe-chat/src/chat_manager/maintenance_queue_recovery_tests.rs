@@ -155,8 +155,9 @@ async fn acknowledgement_after_result_can_continue_before_the_timeout() {
 async fn stop_prevents_a_queued_line_waiting_in_the_writer() {
     let (manager, session, _, _) = dispatch_with_write_guard(true).await;
     manager.interrupt_chat("c").await;
-    let guard = session.write_guard.lock_recover().take().unwrap();
-    assert!(!guard(
+    let mut guard = session.write_guard.lock_recover().take().unwrap();
+    assert!(!crate::chat_manager::idle_test_session::write_through(
+        &mut guard,
         mainframe_adapter_api::adapter::InputQuiescence::Quiet
     ));
     assert!(manager.get_queued_for_chat("c")[0].delivery.is_none());

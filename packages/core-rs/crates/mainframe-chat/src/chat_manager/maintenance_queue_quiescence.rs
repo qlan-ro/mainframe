@@ -54,6 +54,20 @@ impl ChatManager {
         self.shared.release_forced(chat_id, uuid) || self.provider_quiescent(chat_id)
     }
 
+    /// The chat's running turn holds the head. A turn whose completion is
+    /// lost would hold it forever, so the head still gets a hold and its
+    /// recheck; it surfaces only while the provider reports no work, since
+    /// a long turn the provider still runs is not stuck.
+    pub(super) fn watch_turn_hold(&self, chat_id: &str) -> Result<(), SendError> {
+        if let Some(head) = self.dispatchable_head(chat_id)? {
+            let provider_idle = self
+                .get_session_for_chat(chat_id)
+                .is_none_or(|s| s.input_quiescence() != InputQuiescence::Busy);
+            self.note_hold(chat_id, &head.uuid, provider_idle);
+        }
+        Ok(())
+    }
+
     pub(super) fn queue_gate(
         &self,
         chat_id: &str,
@@ -68,12 +82,12 @@ impl ChatManager {
         }
         match session.input_quiescence() {
             InputQuiescence::Quiet => {
-                self.end_hold(chat_id);
+                self.end_hold(chat_id, uuid);
                 QueueGate::Release
             }
             InputQuiescence::Busy => {
                 info!(chat_id, uuid, state = "busy", "queued message held");
-                self.note_hold(chat_id, uuid);
+                self.note_hold(chat_id, uuid, true);
                 QueueGate::Hold
             }
             InputQuiescence::Settling(after) => {
@@ -108,4 +122,4 @@ impl ChatShared {
 
 #[cfg(test)]
 #[path = "maintenance_queue_quiescence_tests.rs"]
-mod tests;
+pub(in crate::chat_manager) mod tests;
