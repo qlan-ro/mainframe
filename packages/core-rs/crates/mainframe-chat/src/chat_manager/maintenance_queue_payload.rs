@@ -153,6 +153,19 @@ pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
 ) -> Result<(), AdapterError> {
+    let result = write(session, input).await;
+    info!(
+        chat_id = input.message.chat_id,
+        uuid = input.uuid,
+        message_id = input.message.id,
+        adapter = session.adapter_id(),
+        ok = result.is_ok(),
+        "queued message written to provider"
+    );
+    result
+}
+
+async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result<(), AdapterError> {
     let images = input
         .images
         .iter()

@@ -148,6 +148,9 @@ impl SessionSink for SessionSinkImpl {
     fn on_queued_processed(&self, uuid: &str) {
         self.handle_queued_processed(uuid);
     }
+    fn on_quiescent(&self) {
+        self.shared.wake_quiescent_queue(&self.chat_id);
+    }
     fn on_exit(&self, _code: Option<i32>) {
         self.handle_exit(_code);
     }

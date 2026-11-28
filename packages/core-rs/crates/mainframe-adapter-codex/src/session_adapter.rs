@@ -14,6 +14,9 @@ impl AdapterSession for CodexSession {
     fn ready_for_input(&self) -> bool {
         self.state.lock_recover().maintenance.ready()
     }
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().input_quiescence()
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
@@ -43,18 +46,15 @@ impl AdapterSession for CodexSession {
             .as_ref()
             .is_some_and(|client| !client.is_closing())
     }
-
     fn is_closing(&self) -> bool {
         self.client
             .lock_recover()
             .as_ref()
             .is_some_and(|client| client.is_closing())
     }
-
     fn last_activity_at(&self) -> Option<i64> {
         Some(self.last_activity_ms.load(Ordering::SeqCst))
     }
-
     fn try_reserve_idle_close(&self, idle_before: i64) -> bool {
         let intake = self.idle_intake.lock_recover().clone();
         intake.reserve(|| {

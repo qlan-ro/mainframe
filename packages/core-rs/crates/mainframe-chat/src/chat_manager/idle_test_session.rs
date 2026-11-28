@@ -31,6 +31,7 @@ pub(super) struct IdleTestSession {
     pub send_timeout: Option<std::time::Duration>,
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
+    pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
 impl IdleTestSession {
     pub fn new() -> Self {
@@ -59,6 +60,7 @@ impl IdleTestSession {
             send_timeout: None,
             hold_send: AtomicBool::new(false),
             send_started: tokio::sync::Notify::new(),
+            quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
         }
     }
 }
@@ -77,6 +79,9 @@ impl AdapterSession for IdleTestSession {
     }
     fn ready_for_input(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
+    }
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        *self.quiescence.lock_recover()
     }
     fn native_compact(
         &self,

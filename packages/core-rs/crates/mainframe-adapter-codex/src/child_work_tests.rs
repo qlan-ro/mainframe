@@ -1,0 +1,164 @@
+use super::*;
+use crate::event_mapper::handle_notification;
+use crate::session_state::SubAgentCard;
+use mainframe_types::adapter::SessionResult;
+use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[derive(Default)]
+struct Counts {
+    results: AtomicUsize,
+    wakes: AtomicUsize,
+}
+impl SessionSink for Counts {
+    mainframe_adapter_api::forward_session_sink!(
+        on_init,
+        on_message,
+        on_tool_result,
+        on_permission,
+        on_exit,
+        on_error,
+        on_compact,
+        on_compact_start,
+        on_context_usage,
+        on_plan_file,
+        on_skill_file,
+        on_queued_processed,
+        on_todo_update,
+        on_pr_detected,
+        on_cli_message,
+        on_skill_loaded,
+        on_subagent_child,
+    );
+    fn on_result(&self, _data: SessionResult) {
+        self.results.fetch_add(1, Ordering::SeqCst);
+    }
+    fn on_quiescent(&self) {
+        self.wakes.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+fn state_with_child() -> CodexSessionState {
+    let mut state = CodexSessionState {
+        thread_id: Some("parent".into()),
+        ..Default::default()
+    };
+    state.sub_agent_cards.insert(
+        "child".into(),
+        SubAgentCard {
+            card_id: "call_1".into(),
+            title: "Helper".into(),
+            open: true,
+            resolved: false,
+            last_message: None,
+        },
+    );
+    state
+}
+
+fn started(thread: &str, turn: &str) -> (&'static str, Value) {
+    (
+        "turn/started",
+        json!({"threadId": thread, "turn": {"id": turn}}),
+    )
+}
+fn completed(thread: &str, turn: &str) -> (&'static str, Value) {
+    (
+        "turn/completed",
+        json!({"threadId": thread, "turn": {"id": turn, "status": "completed", "items": []}}),
+    )
+}
+fn status(thread: &str, kind: &str) -> (&'static str, Value) {
+    (
+        "thread/status/changed",
+        json!({"threadId": thread, "status": {"type": kind, "activeFlags": []}}),
+    )
+}
+
+fn feed(
+    state: &mut CodexSessionState,
+    sink: &Arc<dyn SessionSink>,
+    events: &[(&str, Value)],
+) -> InputQuiescence {
+    for (method, params) in events {
+        handle_notification(method, params, sink, state);
+    }
+    state.input_quiescence()
+}
+
+#[test]
+fn parent_turn_end_waits_for_a_child_that_is_still_working() {
+    let counts = Arc::new(Counts::default());
+    let sink: Arc<dyn SessionSink> = counts.clone();
+    let mut state = state_with_child();
+    feed(
+        &mut state,
+        &sink,
+        &[started("parent", "p1"), started("child", "c1")],
+    );
+    // The parent's result goes out, but the child still runs.
+    assert_eq!(
+        feed(&mut state, &sink, &[completed("parent", "p1")]),
+        InputQuiescence::Busy
+    );
+    assert_eq!(counts.results.load(Ordering::SeqCst), 1);
+    assert_eq!(counts.wakes.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        feed(&mut state, &sink, &[completed("child", "c1")]),
+        InputQuiescence::Quiet
+    );
+    assert_eq!(counts.wakes.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn plain_parent_turn_end_is_quiet() {
+    let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());
+    let mut state = state_with_child();
+    assert_eq!(
+        feed(&mut state, &sink, &[started("parent", "p1")]),
+        InputQuiescence::Busy
+    );
+    assert_eq!(
+        feed(&mut state, &sink, &[completed("parent", "p1")]),
+        InputQuiescence::Quiet
+    );
+}
+
+#[test]
+fn child_thread_status_and_close_settle_child_work() {
+    let counts = Arc::new(Counts::default());
+    let sink: Arc<dyn SessionSink> = counts.clone();
+    let mut state = state_with_child();
+    assert_eq!(
+        feed(&mut state, &sink, &[status("child", "active")]),
+        InputQuiescence::Busy
+    );
+    assert_eq!(
+        feed(&mut state, &sink, &[status("child", "idle")]),
+        InputQuiescence::Quiet
+    );
+    feed(&mut state, &sink, &[status("child", "active")]);
+    let closed = ("thread/closed", json!({"threadId": "child"}));
+    assert_eq!(feed(&mut state, &sink, &[closed]), InputQuiescence::Quiet);
+    assert_eq!(counts.wakes.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn unknown_threads_do_not_hold_the_queue() {
+    let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());
+    let mut state = state_with_child();
+    assert_eq!(
+        feed(&mut state, &sink, &[status("stranger", "active")]),
+        InputQuiescence::Quiet
+    );
+}
+
+#[test]
+fn process_exit_clears_child_work() {
+    let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());
+    let mut state = state_with_child();
+    feed(&mut state, &sink, &[started("child", "c1")]);
+    assert_eq!(state.input_quiescence(), InputQuiescence::Busy);
+    state.clear_transient();
+    assert_eq!(state.input_quiescence(), InputQuiescence::Quiet);
+}

@@ -118,7 +118,13 @@ impl ChatManager {
         &self,
         chat_id: &str,
         deadline: tokio::time::Instant,
+        settle: Option<std::time::Duration>,
     ) -> Result<(), SendError> {
+        if let Some(settle) = settle {
+            // A provider settling a possible follow-up turn bounds this itself.
+            tokio::time::sleep(settle).await;
+            return Ok(());
+        }
         if tokio::time::Instant::now() >= deadline {
             self.pause_failed_drain(chat_id);
             return Err(queue_wait_expired());

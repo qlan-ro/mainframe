@@ -125,6 +125,9 @@ impl SessionSink for ParentIdSink {
     fn on_queued_processed(&self, uuid: &str) {
         self.inner.on_queued_processed(uuid);
     }
+    fn on_quiescent(&self) {
+        self.inner.on_quiescent();
+    }
     fn on_todo_update(&self, todos: Vec<TodoItem>) {
         self.inner.on_todo_update(todos);
     }

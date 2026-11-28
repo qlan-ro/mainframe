@@ -35,6 +35,21 @@ pub struct HistoryFiles {
     pub skills: Vec<mainframe_types::context::SkillFileEntry>,
 }
 
+/// Whether a queued prompt can go to the provider now and start a turn of its
+/// own, rather than land inside work the provider is still doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputQuiescence {
+    /// No turn, background task or follow-up turn is pending.
+    Quiet,
+    /// The provider is still working. The adapter calls
+    /// [`SessionSink::on_quiescent`](crate::SessionSink::on_quiescent) once
+    /// that work settles.
+    Busy,
+    /// Only a follow-up turn the provider may still start is pending; check
+    /// again after this long.
+    Settling(std::time::Duration),
+}
+
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is
 /// a hand-rolled `BoxFuture`.
@@ -48,6 +63,11 @@ pub trait AdapterSession: Send + Sync {
     fn remember_compaction_boundary(&self, _vendor_id: &str) {}
     fn ready_for_input(&self) -> bool {
         true
+    }
+    /// The release condition for a queued prompt; see [`InputQuiescence`].
+    /// Steering ignores it.
+    fn input_quiescence(&self) -> InputQuiescence {
+        InputQuiescence::Quiet
     }
     fn native_compact(
         &self,

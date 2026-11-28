@@ -1,3 +1,4 @@
+use super::maintenance_queue_quiescence::QueueGate;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
@@ -19,7 +20,8 @@ impl ChatManager {
     pub(super) fn input_reserved(&self, chat_id: &str) -> Result<bool, SendError> {
         let provider_busy = self
             .get_session_for_chat(chat_id)
-            .is_some_and(|s| !s.ready_for_input());
+            .is_some_and(|s| !s.ready_for_input())
+            || !self.provider_quiescent(chat_id);
         Ok(self.shared.maintenance.active(chat_id)
             || provider_busy
             || !self.shared.deps.idle_queue_list(chat_id)?.is_empty())
@@ -105,6 +107,7 @@ impl ChatManager {
             && self
                 .get_session_for_chat(chat_id)
                 .is_some_and(|s| s.ready_for_input())
+            && self.provider_quiescent(chat_id)
             && self
                 .shared
                 .deps
@@ -144,28 +147,21 @@ impl ChatManager {
                 .handoff_locks
                 .acquire(&format!("maintenance:{chat_id}"))
                 .await;
-            let Some(input) = self
-                .shared
-                .deps
-                .idle_queue_list(chat_id)?
-                .into_iter()
-                .next()
-            else {
+            let Some(input) = self.dispatchable_head(chat_id)? else {
                 return Ok(());
             };
-            if !input.delivery.ready_to_dispatch()
-                || self.shared.queue_pauses.contains_key(chat_id)
-                || self.shared.maintenance.active(chat_id)
-            {
-                return Ok(());
-            }
             let Some((post, session)) = self.queue_session(chat_id)? else {
                 return Ok(());
             };
-            if !session.ready_for_input() {
-                drop(lock);
-                self.wait_for_queue_readiness(chat_id, deadline).await?;
-                continue;
+            match self.queue_gate(chat_id, session.as_ref(), &input.uuid) {
+                QueueGate::Release => {}
+                QueueGate::Hold => return Ok(()),
+                QueueGate::Wait(after) => {
+                    drop(lock);
+                    self.wait_for_queue_readiness(chat_id, deadline, after)
+                        .await?;
+                    continue;
+                }
             }
             let _send = self.lifecycle.begin_send(chat_id).await;
             let queue_control = self
@@ -176,6 +172,9 @@ impl ChatManager {
                 || self.shared.queue_pauses.contains_key(chat_id)
             {
                 return Ok(());
+            }
+            if !self.provider_quiescent(chat_id) {
+                continue; // Recheck at dispatch: work started since the gate.
             }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
                 .await?;

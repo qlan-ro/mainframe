@@ -106,6 +106,11 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
 }
 
 fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    dispatch_event(session, event, sink);
+    crate::quiescence::observe(session, event, sink);
+}
+
+fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session
         .cache_evidence
         .lock_recover()
