@@ -131,6 +131,13 @@ impl FacadeConnection {
         self.resume_failures.lock_recover()
     }
 
+    /// Test seam: hold the lock a session attach or resume claim needs, to
+    /// stop a registering thread right at its publish.
+    #[cfg(test)]
+    pub(crate) fn hold_sessions_for_test(&self) -> impl Sized + '_ {
+        self.locked_sessions()
+    }
+
     pub(super) fn locked_sessions(
         &self,
     ) -> std::sync::MutexGuard<'_, HashMap<String, SessionSlot>> {
@@ -171,6 +178,11 @@ impl FacadeConnection {
     /// lifetime.
     ///
     /// Pruning weak entries never replaces a lock held by an active prompt.
+    /// The chats this connection holds a session on.
+    pub(crate) fn attached_chats(&self) -> Vec<String> {
+        self.locked_sessions().keys().cloned().collect()
+    }
+
     pub fn forget_chat(&self, chat_id: &str) {
         self.locked_sessions().remove(chat_id);
         self.locked_gates()

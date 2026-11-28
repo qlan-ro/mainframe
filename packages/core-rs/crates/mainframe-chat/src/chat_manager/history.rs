@@ -19,6 +19,8 @@ impl ChatManager {
         self.lifecycle.await_offload(chat_id).await;
 
         if let Some(cached) = self.cached_messages(chat_id) {
+            // Reading a chat's history is a use of it.
+            self.lifecycle.touch(chat_id);
             return cached;
         }
 
@@ -274,6 +276,8 @@ impl ChatManager {
         if !present {
             return Err(read);
         }
+        // Reading a chat's history is a use of it.
+        self.lifecycle.touch(chat_id);
         if let Some(mut chat) = self.get_chat(chat_id) {
             self.reconcile_transcript(&mut chat).await;
         }
