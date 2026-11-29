@@ -24,6 +24,7 @@ export interface TurnContextValue {
   model: TurnModel;
   children: LiveChildren;
   open(key: string): boolean;
+  expandSteps(key: string): boolean;
   toggle(key: string): void;
   /** Opens a turn that is folded; leaves an open one alone. */
   reveal(key: string): void;
