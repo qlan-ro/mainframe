@@ -52,12 +52,17 @@ pub(crate) struct QueueWriteGate {
 pub(crate) struct QueueEcho {
     pub(crate) uuid: String,
     pub(crate) attempt: Option<String>,
+    pub(crate) task_result: bool,
 }
 
 impl QueueEcho {
     pub(crate) fn of(input: &QueuedInput) -> Self {
         let (uuid, attempt) = (input.uuid.clone(), input.attempt.clone());
-        Self { uuid, attempt }
+        Self {
+            uuid,
+            attempt,
+            task_result: input.task_result_title().is_some(),
+        }
     }
 }
 

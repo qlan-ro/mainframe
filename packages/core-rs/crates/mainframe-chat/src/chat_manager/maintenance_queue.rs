@@ -30,7 +30,7 @@ impl ChatManager {
                 .deps
                 .idle_queue_list(chat_id)?
                 .iter()
-                .any(QueuedInput::participates_in_dispatch))
+                .any(|input| self.shared.participates_in_dispatch(chat_id, input)))
     }
 
     pub(super) async fn enqueue_when_reserved(
@@ -44,6 +44,11 @@ impl ChatManager {
         if self.shared.queue_pauses.contains_key(chat_id)
             && !self.shared.maintenance.active(chat_id)
             && !self.held_queue_turn_running(chat_id)
+            && !self
+                .shared
+                .active_queue_echoes
+                .get(chat_id)
+                .is_some_and(|echo| echo.task_result)
         {
             return Ok(None);
         }
@@ -244,7 +249,8 @@ impl ChatManager {
                 .handle_failed_queue_write(chat_id, post, session, &mut input, prior, error);
         }
         if waits_for_echo {
-            self.shared.schedule_queue_echo_timeout(chat_id, input.uuid);
+            self.shared
+                .schedule_queue_echo_timeout(chat_id, QueueEcho::of(&input));
             return Ok(());
         }
         self.finish_queue_dispatch(chat_id, &input, held_queue)

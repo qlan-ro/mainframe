@@ -23,6 +23,20 @@ pub(super) enum QueueGate {
     Wait(Option<std::time::Duration>),
 }
 
+impl ChatShared {
+    pub(super) fn awaiting_queue_echo(&self, chat_id: &str, input: &QueuedInput) -> bool {
+        self.active_queue_echoes
+            .get(chat_id)
+            .is_some_and(|echo| echo.uuid == input.uuid && echo.attempt == input.attempt)
+    }
+
+    pub(super) fn participates_in_dispatch(&self, chat_id: &str, input: &QueuedInput) -> bool {
+        input.participates_in_dispatch()
+            || (input.delivery == DeliveryState::Unconfirmed
+                && self.awaiting_queue_echo(chat_id, input))
+    }
+}
+
 impl ChatManager {
     /// The queue head, when nothing (a pause, maintenance, an earlier
     /// unconfirmed write) stops it from going out.
@@ -31,7 +45,7 @@ impl ChatManager {
         chat_id: &str,
     ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuedInput>, SendError> {
         let mut queue = self.shared.deps.idle_queue_list(chat_id)?;
-        queue.retain(QueuedInput::participates_in_dispatch);
+        queue.retain(|input| self.shared.participates_in_dispatch(chat_id, input));
         if queue
             .iter()
             .any(|input| input.delivery == DeliveryState::Unconfirmed)

@@ -74,24 +74,42 @@ async fn cold_restore_leaves_task_result_dispatchable() {
     assert_eq!(sent(&session), ["first", "result"]);
 }
 
-#[tokio::test]
-async fn unconfirmed_task_result_leaves_prompt_dispatchable() {
-    use mainframe_db::idle_compaction_queue::DeliveryState;
+#[tokio::test(start_paused = true)]
+async fn unconfirmed_task_result_holds_prompt_until_stalled() {
+    use mainframe_types::orchestration::OutboxDelivery;
+    use std::time::Duration;
 
-    let (manager, deps, session) = fixture(claude()).await;
-    manager
-        .send_message("c", "first", None, None)
-        .await
-        .unwrap();
+    let mut fake = claude();
+    fake.acknowledge_by_echo = true;
+    fake.capture_guard = true;
+    let (manager, deps, session) = fixture(fake).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
         .enqueue_task_result("c", "result", "Review", &["task".into()])
         .await
         .unwrap();
-    manager.send_message("c", "next", None, None).await.unwrap();
-    let mut result = deps.idle_queue_list("c").unwrap().remove(0);
-    result.set_delivery(DeliveryState::Unconfirmed);
-    deps.idle_queue_put("c", &result).unwrap();
-    finish_turn(&session, false);
     manager.drain_scheduled_queue("c").await.unwrap();
-    assert_eq!(sent(&session), ["first", "next"]);
+    let delivery = || {
+        manager
+            .get_chat("c")
+            .unwrap()
+            .orchestration
+            .agent_outbox
+            .unwrap()[0]
+            .delivery
+    };
+    assert_eq!(delivery(), Some(OutboxDelivery::Delivering));
+
+    manager.send_message("c", "next", None, None).await.unwrap();
+    tokio::time::advance(Duration::from_secs(29)).await;
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["result"]);
+    assert_eq!(deps.idle_queue_list("c").unwrap()[1].content, "next");
+    assert_eq!(delivery(), Some(OutboxDelivery::Delivering));
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(delivery(), Some(OutboxDelivery::Stalled));
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["result", "next"]);
 }

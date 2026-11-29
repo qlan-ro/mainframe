@@ -1,3 +1,4 @@
+use super::maintenance_queue_write::QueueEcho;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
@@ -105,7 +106,7 @@ impl ChatShared {
         changed
     }
 
-    pub(super) fn schedule_queue_echo_timeout(&self, chat_id: &str, uuid: String) {
+    pub(super) fn schedule_queue_echo_timeout(&self, chat_id: &str, echo: QueueEcho) {
         let Some(manager) = self.manager.get().and_then(|m| m.upgrade()) else {
             return;
         };
@@ -115,14 +116,15 @@ impl ChatShared {
         tokio::spawn(async move {
             tokio::time::sleep_until(deadline).await;
             if let Some(manager) = manager.upgrade() {
-                manager.handle_queue_echo_timeout(&chat_id, &uuid);
+                manager.handle_queue_echo_timeout(&chat_id, &echo);
             }
         });
     }
 }
 
 impl ChatManager {
-    fn handle_queue_echo_timeout(&self, chat_id: &str, uuid: &str) {
+    fn handle_queue_echo_timeout(&self, chat_id: &str, echo: &QueueEcho) {
+        let uuid = echo.uuid.as_str();
         if self.shared.expose_uncertain_delivery(chat_id, Some(uuid)) {
             self.notify_queue_changed(chat_id);
         }
@@ -134,13 +136,17 @@ impl ChatManager {
                 queue.iter().any(|input| {
                     input.uuid == uuid
                         && input.delivery == DeliveryState::Unconfirmed
-                        && input.task_result_title().is_some()
+                        && input.attempt == echo.attempt
+                        && echo.task_result
                 })
             });
-        if system_result {
-            self.shared
+        if system_result
+            && self
+                .shared
                 .active_queue_echoes
-                .remove_if(chat_id, |_, echo| echo.uuid == uuid);
+                .remove_if(chat_id, |_, active| active == echo)
+                .is_some()
+        {
             self.emit_chat_updated(chat_id);
             self.shared.schedule_maintenance_drain(chat_id);
         }

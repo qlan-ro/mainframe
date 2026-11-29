@@ -58,12 +58,7 @@ impl ChatShared {
     fn task_result_delivery(&self, chat_id: &str, input: &QueuedInput) -> Option<OutboxDelivery> {
         match input.delivery {
             DeliveryState::Pending if !self.queue_input_paused(chat_id, true) => None,
-            DeliveryState::Unconfirmed
-                if self
-                    .active_queue_echoes
-                    .get(chat_id)
-                    .is_some_and(|echo| echo.uuid == input.uuid) =>
-            {
+            DeliveryState::Unconfirmed if self.awaiting_queue_echo(chat_id, input) => {
                 Some(OutboxDelivery::Delivering)
             }
             _ => Some(OutboxDelivery::Stalled),

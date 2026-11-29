@@ -78,7 +78,7 @@ impl ChatManager {
             .deps
             .idle_queue_list(chat_id)?
             .into_iter()
-            .find(mainframe_db::idle_compaction_queue::QueuedInput::participates_in_dispatch);
+            .find(|input| self.shared.participates_in_dispatch(chat_id, input));
         if let Some(head) = &head {
             if !head.delivery.ready_to_dispatch() {
                 return Ok(());
