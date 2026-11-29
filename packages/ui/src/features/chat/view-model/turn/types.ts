@@ -4,11 +4,11 @@
  * and its final text (`answer`). Rows render per message, so a long turn stays
  * virtualized and a streamed chunk re-renders only the message it touched.
  */
-import type { MessagePartState, ThreadMessage } from '@assistant-ui/react';
 import type { TaskStatus, TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
+import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
-export type ToolPart = Extract<MessagePartState, { type: 'tool-call' }>;
+export type ToolPart = ToolCallPartState;
 export type ToolStatus = 'running' | 'success' | 'failed' | 'stopped' | 'declined' | 'awaiting-approval' | 'unknown';
 export type DiffStats = { added: number; removed: number };
 
@@ -28,7 +28,7 @@ export interface TurnUnit {
   readonly key: string;
   readonly messageId: string;
   readonly index: number;
-  readonly part: MessagePartState;
+  readonly part: TranscriptPartState;
   readonly presentation?: TranscriptPresentation;
   /** The daemon's transcript item, when the part carries one. */
   readonly itemId?: string;
@@ -125,4 +125,4 @@ export interface TurnModel {
   readonly runningKey?: string;
 }
 
-export type TranscriptMessages = readonly ThreadMessage[];
+export type TranscriptMessages = readonly TranscriptMessage[];

@@ -20,11 +20,12 @@ import { createAttachmentAdapter } from '../composer/attachment-adapter';
  *  ExternalThread client with the same adapter. */
 export const CHAT_ATTACHMENT_ADAPTER = createAttachmentAdapter();
 const ATTACHMENT_ADAPTER = CHAT_ATTACHMENT_ADAPTER;
-import type { AppendMessage, AssistantRuntime, ThreadMessage } from '@assistant-ui/react';
+import type { AppendMessage, AssistantRuntime } from '@assistant-ui/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import type { ChatThreadState } from '../controller/chat-thread-state';
 import { TranscriptProjector } from '../controller/transcript-projector';
+import type { StoreMessage } from '../view-model/aui-bridge';
 import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-extras';
 import { createForLocal } from '../../sessions/runtime/new-thread-coordinator';
 import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-registry';
@@ -175,7 +176,7 @@ export function useChatThreadRuntime(
     [controller, port],
   );
 
-  const runtime = useExternalStoreRuntime<ThreadMessage>({
+  const runtime = useExternalStoreRuntime<StoreMessage>({
     isLoading: state.loadState.type === 'loading',
     isRunning,
     messageRepository,

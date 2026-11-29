@@ -18,7 +18,7 @@
  * - **Budget.** Entries are sized by an estimate of what they hold. Past the budget the least
  *   recently used entries go, never one a mounted view holds.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { buildTurns } from './build-turns';
 import { TurnCache } from './turn-cache';
 import type { TurnModel, TurnScope } from './types';
@@ -36,14 +36,14 @@ const BYTES_PER_MESSAGE = 768;
 const BYTES_PER_PART = 384;
 
 export interface ViewModelInputs {
-  readonly messages: readonly ThreadMessage[];
+  readonly messages: readonly TranscriptMessage[];
   readonly scope: TurnScope;
   /** The display settings the view is drawn with. */
   readonly presentation: string;
 }
 
 interface Built {
-  readonly messages: readonly ThreadMessage[];
+  readonly messages: readonly TranscriptMessage[];
   readonly scopeKey: string;
   readonly presentation: string;
   readonly model: TurnModel;
@@ -74,13 +74,13 @@ function scopeKey(scope: TurnScope): string {
   ]);
 }
 
-function sameMessages(a: readonly ThreadMessage[], b: readonly ThreadMessage[]): boolean {
+function sameMessages(a: readonly TranscriptMessage[], b: readonly TranscriptMessage[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
 
-function estimate(messages: readonly ThreadMessage[]): number {
+function estimate(messages: readonly TranscriptMessage[]): number {
   let bytes = 0;
   for (const message of messages) bytes += BYTES_PER_MESSAGE + message.content.length * BYTES_PER_PART;
   return bytes;

@@ -5,27 +5,27 @@
  * (`partKeys`). The part-source table is rebuilt for the joined parts, for readers that look a
  * part's source up by its position.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
 import type { NativePartSource, PartSources } from '@/features/chat/view-model/transcript-presentation';
 
-type Part = ThreadMessage['content'][number];
+type Part = TranscriptMessage['content'][number];
 interface Entry {
   part: Part;
   key: string;
   sources: readonly NativePartSource[] | undefined;
 }
 
-const metaOf = (message: ThreadMessage) => message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
+const metaOf = (message: TranscriptMessage) => message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
 
-function entriesOf(message: ThreadMessage): Entry[] | null {
+function entriesOf(message: TranscriptMessage): Entry[] | null {
   const meta = metaOf(message);
   const parts = message.content as readonly Part[];
   if (!meta?.partKeys || meta.partKeys.length !== parts.length) return null;
   return parts.map((part, index) => ({ part, key: meta.partKeys![index]!, sources: meta.partSources?.[index] }));
 }
 
-function join(fetched: ThreadMessage, live: ThreadMessage): ThreadMessage {
+function join(fetched: TranscriptMessage, live: TranscriptMessage): TranscriptMessage {
   const older = entriesOf(fetched);
   const newer = entriesOf(live);
   if (!older || !newer || live.role !== 'assistant') return live;
@@ -71,14 +71,14 @@ function join(fetched: ThreadMessage, live: ThreadMessage): ThreadMessage {
         },
       },
     },
-  } as ThreadMessage;
+  } as TranscriptMessage;
 }
 
 /** The steps of both copies, in order: the stream's where it has a step, the fetched copy's for the rest. */
 export function mergeSteps(
-  fetched: readonly ThreadMessage[] = [],
-  live: readonly ThreadMessage[] = [],
-): readonly ThreadMessage[] {
+  fetched: readonly TranscriptMessage[] = [],
+  live: readonly TranscriptMessage[] = [],
+): readonly TranscriptMessage[] {
   if (fetched.length === 0) return live;
   if (live.length === 0) return fetched;
   const liveById = new Map(live.map((step) => [step.id, step]));

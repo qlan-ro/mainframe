@@ -26,7 +26,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta } from '../view-model/message-data';
 import { extTint, fileExtMeta } from './file-ext-colors';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';

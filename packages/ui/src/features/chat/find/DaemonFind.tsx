@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAuiState, type ThreadMessage } from '@assistant-ui/react';
+import { useThreadMessages } from '../view-model/message-data';
+import type { TranscriptMessage } from '../view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
@@ -12,7 +13,7 @@ export function DaemonFind() {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const enabled = extras?.canSearchHistory === true;
-  const messages = useAuiState((s) => s.thread.messages);
+  const messages = useThreadMessages();
   const previous = useRef(messages);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -108,7 +109,7 @@ function useDaemonSearch(
 function useDaemonStep(
   enabled: boolean,
   chatId: string | undefined,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   load: ((target?: string) => Promise<boolean>) | undefined,
 ) {
   const messagesRef = useRef(messages);
@@ -174,7 +175,7 @@ async function revealMatch(
   chatId: string,
   match: FindMatch,
   query: string,
-  messages: () => readonly ThreadMessage[],
+  messages: () => readonly TranscriptMessage[],
   load: ((target?: string) => Promise<boolean>) | undefined,
   isCancelled: () => boolean,
   paint: () => void,

@@ -71,7 +71,7 @@ describe('pending turn previews', () => {
         status: { type: 'complete' },
       },
     ]);
-    expect(message!.metadata.custom.mainframe).toMatchObject({
+    expect(message!.metadata!.custom!.mainframe).toMatchObject({
       pending: true,
       attachmentPreviews: [{ name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' }],
     });
@@ -106,7 +106,7 @@ describe('steered turn previews', () => {
       { type: 'text', text: 'queued text' },
       { type: 'image', image: 'data:image/png;base64,aGVsbG8=' },
     ]);
-    expect(message!.metadata.custom.mainframe).toMatchObject({ queued: true });
+    expect(message!.metadata!.custom!.mainframe).toMatchObject({ queued: true });
   });
 
   it('a steered ref with unknown attachment ids renders text only', () => {

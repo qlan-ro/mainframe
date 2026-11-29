@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
 import type { SubagentCall } from './find-subagent-call';
@@ -11,7 +11,7 @@ import type { SubagentCall } from './find-subagent-call';
 export function useLoadParentCall(
   controller: AcpChatController,
   state: ChatThreadState,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   call: SubagentCall | null,
   target: { toolCallId: string; messageId?: string; nested: boolean; fallback: boolean },
 ): string | null {

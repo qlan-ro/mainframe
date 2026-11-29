@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { AcpItemAccumulator } from '../acp-item-accumulator';
 import { TranscriptConverter } from '../convert-acp-item';
 import type { MainframeMessageMeta } from '../message-meta';
-import { normalizeNativeMessage } from '../normalize-native-messages';
+import { normalizeMessage } from '../aui-bridge';
 
 const META = '_mainframe.dev';
 const child = { created: true, parentToolCallId: 'task' };
@@ -45,7 +45,7 @@ it('names every step of a sub-agent uniquely, whatever its kind and however many
   ] as never);
   const [message] = new TranscriptConverter()
     .convert(accumulator.itemsInOrder, () => new Date(0))
-    .map(normalizeNativeMessage);
+    .map(normalizeMessage);
   const call = message!.content.find((part) => part.type === 'tool-call')!;
   const transcript = (
     call as unknown as { messages: { id: string; metadata: { custom: { mainframe?: MainframeMessageMeta } } }[] }

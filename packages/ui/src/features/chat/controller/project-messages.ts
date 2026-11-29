@@ -9,14 +9,9 @@
  * The identity-preserving native projection (`TranscriptProjector`,
  * `transcript-projector.ts`) is built on the pieces exported here.
  */
-import type {
-  ExportedMessageRepository,
-  ThreadMessage,
-  ThreadMessageLike,
-  ThreadUserMessage,
-} from '@assistant-ui/react';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
-import { normalizeNativeRepository } from '../view-model/normalize-native-messages';
+import { normalizeRepository } from '../view-model/aui-bridge';
+import type { TranscriptMessageLike, TranscriptMessageStatus } from '../view-model/transcript-message';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from './chat-thread-state';
 import { projectLocalAttachments, type LocalAttachmentPreview } from './local-attachments';
@@ -26,17 +21,23 @@ import { projectLocalAttachments, type LocalAttachmentPreview } from './local-at
 // ---------------------------------------------------------------------------
 
 /**
- * Typed factory for non-assistant messages. Returning `ThreadUserMessage` —
- * which structurally has no `status` field — makes a future re-introduction
- * of `status` on user/system messages a compile error rather than the runtime
- * throw ("status is only supported for assistant messages") that assistant-ui
- * raises inside `fromThreadMessageLike` for non-assistant roles.
+ * A user message as the projection builds it. It has no `status` field, so a
+ * future re-introduction of `status` on user/system messages is a compile
+ * error rather than the runtime throw ("status is only supported for assistant
+ * messages") the normalizer raises for non-assistant roles.
  */
-function makeUserMessage(fields: Omit<ThreadUserMessage, 'role'>): ThreadUserMessage {
+type ProjectedUserMessage = Omit<TranscriptMessageLike, 'role' | 'status' | 'id' | 'createdAt' | 'metadata'> & {
+  readonly role: 'user';
+  readonly id: string;
+  readonly createdAt: Date;
+  readonly metadata: { readonly custom: Record<string, unknown> };
+};
+
+function makeUserMessage(fields: Omit<ProjectedUserMessage, 'role'>): ProjectedUserMessage {
   return { role: 'user', ...fields };
 }
 
-function projectPendingMessage(pending: PendingUserMessage): ThreadUserMessage {
+function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessage {
   const local = projectLocalAttachments(pending.attachments ?? []);
   return makeUserMessage({
     id: `local:${pending.clientId}`,
@@ -73,7 +74,7 @@ function projectPendingMessage(pending: PendingUserMessage): ThreadUserMessage {
 function projectSteeredMessage(
   ref: QueuedMessageRef,
   previews: Readonly<Record<string, LocalAttachmentPreview>>,
-): ThreadUserMessage {
+): ProjectedUserMessage {
   const local = projectLocalAttachments((ref.attachmentIds ?? []).flatMap((id) => previews[id] ?? []));
   return makeUserMessage({
     id: ref.messageId,
@@ -98,7 +99,7 @@ function projectSteeredMessage(
  * frame and the next `queue_state` snapshot, which would otherwise render
  * the same turn twice.
  */
-function projectSteeredMessages(state: ChatThreadState, serverMessageIds: ReadonlySet<string>): ThreadUserMessage[] {
+function projectSteeredMessages(state: ChatThreadState, serverMessageIds: ReadonlySet<string>): ProjectedUserMessage[] {
   return Object.values(state.interactions.queued)
     .filter((ref) => ref.steered === true && !serverMessageIds.has(ref.messageId))
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
@@ -129,7 +130,7 @@ export function projectionInputs(state: ChatThreadState): readonly unknown[] {
 export function projectTrailingMessages(
   state: ChatThreadState,
   serverMessageIds: ReadonlySet<string>,
-): ThreadUserMessage[] {
+): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
   const pending = Object.values(state.pendingUserMessages)
     .filter((p): p is PendingUserMessage => p != null && !(p.queueing === true && p.status === 'pending'))
@@ -142,7 +143,7 @@ export function projectTrailingMessages(
 // Server-message status stamps
 // ---------------------------------------------------------------------------
 
-type AssistantStatus = NonNullable<ThreadMessageLike['status']>;
+type AssistantStatus = TranscriptMessageStatus;
 
 const COMPLETE_STATUS: AssistantStatus = Object.freeze({ type: 'complete', reason: 'unknown' });
 const RUNNING_STATUS: AssistantStatus = Object.freeze({ type: 'running' });
@@ -154,15 +155,15 @@ const RUNNING_STATUS: AssistantStatus = Object.freeze({ type: 'running' });
  */
 export class StatusStampCache {
   private readonly stamped = new WeakMap<
-    ThreadMessageLike,
-    Partial<Record<AssistantStatus['type'], ThreadMessageLike>>
+    TranscriptMessageLike,
+    Partial<Record<AssistantStatus['type'], TranscriptMessageLike>>
   >();
 
-  stamp(like: ThreadMessageLike, status: AssistantStatus): ThreadMessageLike {
+  stamp(like: TranscriptMessageLike, status: AssistantStatus): TranscriptMessageLike {
     const variants = this.stamped.get(like) ?? {};
     const existing = variants[status.type];
     if (existing) return existing;
-    const stamped: ThreadMessageLike = { ...like, status };
+    const stamped: TranscriptMessageLike = { ...like, status };
     variants[status.type] = stamped;
     this.stamped.set(like, variants);
     return stamped;
@@ -177,10 +178,10 @@ export class StatusStampCache {
  * own `running` status (D6 — never second-guessed).
  */
 export function stampServerStatuses(
-  messages: readonly ThreadMessageLike[],
+  messages: readonly TranscriptMessageLike[],
   state: ChatThreadState,
   cache: StatusStampCache = new StatusStampCache(),
-): ThreadMessageLike[] {
+): TranscriptMessageLike[] {
   if (state.authoritativeItemStreaming) {
     return messages.map((message) =>
       message.role === 'assistant' && message.status === undefined ? cache.stamp(message, COMPLETE_STATUS) : message,
@@ -205,16 +206,14 @@ export function stampServerStatuses(
 // Projection entry
 // ---------------------------------------------------------------------------
 
-export function projectChatThreadMessages(state: ChatThreadState): ThreadMessage[] {
-  // Already-converted server messages in order — a single cast suffices
-  // because the native normalizer also accepts ThreadMessageLike[], but
-  // downstream hooks want a consistent ThreadMessage[].
-  const serverMessages = stampServerStatuses(state.messages, state).map((m) => m as ThreadMessageLike as ThreadMessage);
-  const serverMessageIds = new Set(serverMessages.map((m) => m.id));
+/** The status-stamped transcript followed by the trailing turns, not yet normalized. */
+export function projectChatThreadMessages(state: ChatThreadState): TranscriptMessageLike[] {
+  const serverMessages = stampServerStatuses(state.messages, state);
+  const serverMessageIds = new Set(serverMessages.flatMap((m) => (m.id === undefined ? [] : [m.id])));
   return [...serverMessages, ...projectTrailingMessages(state, serverMessageIds)];
 }
 
-/** One-shot native projection with no identity cache — the mounted runtime uses `TranscriptProjector` instead. */
-export function projectChatThreadRepository(state: ChatThreadState): ExportedMessageRepository {
-  return normalizeNativeRepository(projectChatThreadMessages(state));
+/** One-shot repository with no identity cache — the mounted runtime uses `TranscriptProjector` instead. */
+export function projectChatThreadRepository(state: ChatThreadState): ReturnType<typeof normalizeRepository> {
+  return normalizeRepository(projectChatThreadMessages(state));
 }

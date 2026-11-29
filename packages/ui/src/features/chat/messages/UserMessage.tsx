@@ -26,7 +26,7 @@
  * chip — so both paths produce a chip, just at different levels.
  */
 import { memo, useMemo, type ReactNode } from 'react';
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
@@ -36,7 +36,7 @@ import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { withParseCache } from '../parts/markdown-parse-cache';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { MessageFooter } from './MessageFooter';
 import { useIsNestedTranscript } from './nested-transcript-context';
 import { ReadMoreBubble } from './ReadMoreBubble';
@@ -104,22 +104,20 @@ function UserMessageImpl() {
   const meta = useMainframeMeta();
   const nested = useIsNestedTranscript();
 
-  // H6: s.message is typed as MessageState (= ThreadMessage & extras) via the
-  // ScopeRegistry augmentation in @assistant-ui/core — no cast needed.
-  const messageId = useAuiState((s) => s.message.id);
+  const messageId = useMessageId();
 
   // Resolve text: prefer cleanText (pipeline-stripped) over raw part text.
-  // Read the stable content ref; derive text outside useAuiState to avoid a
+  // Read the stable content ref; derive text outside the selector to avoid a
   // fresh-array reference on every render triggering a getSnapshot loop.
-  const rawText = useAuiState((s) => {
-    const textPart = s.message.content.find((p) => p.type === 'text');
-    return textPart && 'text' in textPart ? (textPart.text as string) : '';
+  const rawText = useMessageSelector((message) => {
+    const textPart = message.content.find((p) => p.type === 'text');
+    return textPart && 'text' in textPart ? textPart.text : '';
   });
 
-  // Native image parts projected from DisplayContent images in convert-message.
-  // Select the stable content ref, then derive — a filter inside useAuiState
+  // Image parts projected from the message's image blocks by the converter.
+  // Select the stable content ref, then derive — a filter inside the selector
   // returns a fresh array each render and loops (getSnapshot).
-  const content = useAuiState((s) => s.message.content);
+  const content = useMessageSelector((message) => message.content);
   const imageParts = useMemo(
     () =>
       content.filter((p): p is { type: 'image'; image: string } => p.type === 'image' && typeof p.image === 'string'),

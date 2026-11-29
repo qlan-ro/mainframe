@@ -6,7 +6,10 @@
  * shows is left out.
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { ReadonlyThreadProvider, ThreadPrimitive, useAuiState, type ThreadMessage } from '@assistant-ui/react';
+import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
+import { toAuiMessages } from '../../view-model/aui-bridge';
+import { useMessageId, useMessageSelector } from '../../view-model/message-data';
+import type { TranscriptMessage } from '../../view-model/transcript-message';
 import { buildTurns } from '../../view-model/turn/build-turns';
 import { NestedFailedOpen } from './use-failed-open';
 import { useNestedLiveChildren } from './use-live-children';
@@ -53,7 +56,7 @@ export function Block({
 }
 
 export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'> {
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   outcome: AgentOutcome;
   prompt?: string;
   promptLabel?: string;
@@ -72,7 +75,7 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
 
 const normal = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-function userText(message: ThreadMessage): string {
+function userText(message: TranscriptMessage): string {
   const text = visibleMessageText(
     message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
   );
@@ -80,7 +83,7 @@ function userText(message: ThreadMessage): string {
 }
 
 /** A user message that says nothing but its text: no image, attachment or card is lost with it. */
-function onlyText(message: ThreadMessage): boolean {
+function onlyText(message: TranscriptMessage): boolean {
   const meta = messageMeta(message);
   return (
     message.content.every((part) => part.type === 'text') &&
@@ -92,7 +95,10 @@ function onlyText(message: ThreadMessage): boolean {
 }
 
 /** The message that says what the Prompt block shows. A bounded window may start long after it. */
-function promptMessage(messages: readonly ThreadMessage[], prompt: string | undefined): ThreadMessage | undefined {
+function promptMessage(
+  messages: readonly TranscriptMessage[],
+  prompt: string | undefined,
+): TranscriptMessage | undefined {
   const first = messages.find((message) => message.role === 'user');
   if (!first || !onlyText(first)) return undefined;
   if (prompt) return normal(userText(first)) === normal(prompt) ? first : undefined;
@@ -109,7 +115,7 @@ interface Nested {
   readonly answerTexts: readonly string[];
 }
 
-function nest(messages: readonly ThreadMessage[], scope: TurnScope, endsEarly = false): Nested {
+function nest(messages: readonly TranscriptMessage[], scope: TurnScope, endsEarly = false): Nested {
   const units = new Map(messages.map((message) => [message.id, messageUnits(message, scope)]));
   const skills = new SkillMatcher();
   const seen: TurnUnit[] = [];
@@ -141,7 +147,7 @@ interface NestedView {
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
 function useShown(): { id: string; view: NestedView; shown: boolean } {
-  const id = useAuiState((s) => s.message.id);
+  const id = useMessageId();
   const view = useContext(View);
   return { id, view, shown: !view.hidden.has(id) };
 }
@@ -154,10 +160,7 @@ function NestedSystem() {
 }
 function NestedAssistant() {
   const { id, view } = useShown();
-  const failed = useAuiState((s) => {
-    const meta = s.message.metadata?.custom?.mainframe as { errorText?: string } | undefined;
-    return Boolean(meta?.errorText);
-  });
+  const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   return (
     <MessageRenderBoundary>
       {failed ? <AssistantMessage /> : <StepList units={view.steps.get(id) ?? []} />}
@@ -226,6 +229,7 @@ function Steps({
   const children = useNestedLiveChildren(model);
   const disclosure = useMemo(() => ({ model, children }), [model, children]);
   const nested = useMemo(() => nest(messages, scope, endsEarly), [messages, scope, endsEarly]);
+  const auiMessages = useMemo(() => toAuiMessages(messages), [messages]);
   const first = useMemo(
     () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),
     [messages, prompt, bare],
@@ -250,7 +254,7 @@ function Steps({
       {rest.before}
       <View.Provider value={view}>
         <NestedSkills.Provider value={nested.skills}>
-          <ReadonlyThreadProvider messages={messages}>
+          <ReadonlyThreadProvider messages={auiMessages}>
             <NestedFailedOpen.Provider value={disclosure}>
               <ThreadPrimitive.Messages components={components} />
             </NestedFailedOpen.Provider>

@@ -3,7 +3,8 @@
  * from every moment somebody subscribes: nothing of an outcome is kept.
  */
 import { expect, it } from 'vitest';
-import type { ThreadMessage, ThreadMessageLike } from '@assistant-ui/react';
+import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import {
   createChatThreadState,
   reduceChatThreadState,
@@ -72,7 +73,7 @@ const EXPECTED = {
 const LIKES = new Map(
   TRANSCRIPT.map(({ status, content, ...rest }) => {
     const like = { ...rest, content: content.length ? content : [{ type: 'text', text: '' }] };
-    return [rest.id, (rest.role === 'assistant' ? { ...like, status } : like) as ThreadMessageLike];
+    return [rest.id, (rest.role === 'assistant' ? { ...like, status } : like) as TranscriptMessageLike];
   }),
 );
 const shows = (messages: readonly ThreadMessage[]): ChatStateEvent => ({

@@ -3,11 +3,10 @@
  * on hover or keyboard focus and keeps its height, so nothing moves. The
  * tooltip has the full date, and for an agent's reply what it took.
  */
-import { useAuiState, useMessageTiming } from '@assistant-ui/react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { MessageActionBar } from './MessageActionBar';
 import { useTurnSelector } from './turn/turn-context';
 
@@ -21,18 +20,20 @@ export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: '
 
 /** What the turn took, which its provider may say on another of its messages. */
 function useTook(): { totalMs?: number; cost?: number } {
-  const id = useAuiState((s) => s.message.id);
+  const id = useMessageId();
   const turn = useTurnSelector(({ model }) => {
     const key = model.slices.get(id)?.turnKey;
     return key === undefined ? undefined : model.turns.get(key);
   }, undefined);
-  const ownMs = useMessageTiming()?.totalStreamTime;
+  const ownMs = useMessageSelector((message) =>
+    message.role === 'assistant' ? message.metadata.timing?.totalStreamTime : undefined,
+  );
   const ownCost = useMainframeMeta().cost;
   return { totalMs: turn?.durationMs ?? ownMs, cost: turn?.costUsd ?? ownCost };
 }
 
 export function MessageTime({ user = false }: { user?: boolean }) {
-  const createdAt = useAuiState((s) => s.message.createdAt as Date | undefined);
+  const createdAt = useMessageSelector((message) => message.createdAt as Date | undefined);
   const { totalMs, cost } = useTook();
   if (!createdAt) return null;
   const date = createdAt.toLocaleString([], {

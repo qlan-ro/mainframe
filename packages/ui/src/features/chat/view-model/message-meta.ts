@@ -1,18 +1,13 @@
-'use client';
-
 /**
  * The ONE contract for the daemon-derived data we ride on a message.
  *
- * convert-message writes it under `metadata.custom.mainframe`; every consumer
- * reads it through `useMainframeMeta()` — replacing the three divergent
- * metadata shapes + ad-hoc readers the projection used to thread. The reader
- * returns a STABLE reference (the store object, or a frozen empty) so it never
- * trips the useAuiState getSnapshot loop.
+ * The converter writes it under `metadata.custom.mainframe`; pure code reads it
+ * with `messageMeta()` (`transcript-message.ts`), components with
+ * `useMainframeMeta()` (`message-data.ts`), which returns a STABLE reference (the
+ * stored object, or a frozen empty) so it never trips the store's getSnapshot loop.
  *
- * (Native `metadata.timing` stays a separate top-level field — it is assistant-ui's
- * own shape, not ours.)
+ * (`metadata.timing` stays a separate top-level field.)
  */
-import { useAuiState } from '@assistant-ui/react';
 import type { CompactionMetadata, PromptRemedy, ProviderSwitchMarker } from '@qlan-ro/mainframe-types';
 import type { PartSources } from './transcript-presentation';
 import type { CaptureRow } from './parse-captures';
@@ -69,15 +64,4 @@ export interface MainframeMessageMeta {
   readonly hiddenPromptEvent?: string;
   readonly providerSwitch?: ProviderSwitchMarker;
   readonly skillLoaded?: { readonly skillName: string; readonly path: string; readonly content: string };
-}
-
-const EMPTY_META: MainframeMessageMeta = Object.freeze({});
-
-/** The message's mainframe metadata as one typed, stable object. */
-export function useMainframeMeta(): MainframeMessageMeta {
-  return useAuiState((s) => {
-    const custom = (s as { message: { metadata?: { custom?: { mainframe?: MainframeMessageMeta } } } }).message.metadata
-      ?.custom;
-    return custom?.mainframe ?? EMPTY_META;
-  });
 }

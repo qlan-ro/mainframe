@@ -1,5 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
-import { useAuiState, type ThreadMessage } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
+import type { TranscriptMessage } from '../view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import { projectionInputs } from '../controller/project-messages';
 import { TranscriptProjector } from '../controller/transcript-projector';
@@ -7,7 +8,7 @@ import { noSubscription, useAwayFromTail, useChatController } from './use-away-f
 
 interface Projection {
   key: readonly unknown[];
-  projected: readonly ThreadMessage[];
+  projected: readonly TranscriptMessage[];
 }
 interface Entry {
   projector: TranscriptProjector;
@@ -44,7 +45,7 @@ function subscribeReader(controller: AcpChatController, listener: () => void): (
  * of what the projection reads, however many consumers read it (a streamed frame is projected once,
  * not per reader).
  */
-function liveProjection(controller: AcpChatController): readonly ThreadMessage[] {
+function liveProjection(controller: AcpChatController): readonly TranscriptMessage[] {
   const entry = entryOf(controller);
   const state = controller.getState();
   const key = projectionInputs(state);
@@ -82,10 +83,10 @@ function useSelected<S, T>(subscribe: (listener: () => void) => () => void, snap
  * the thread's own selector; away from the tail it runs over the controller's live messages
  * (projected once per frame for all consumers) through a cached selector read.
  */
-export function useLiveMessages<T>(select: (messages: readonly ThreadMessage[]) => T): T {
+export function useLiveMessages<T>(select: (messages: readonly TranscriptMessage[]) => T): T {
   // Away from the tail the thread's messages are the jump window: not read, so its changes cost nothing here.
   const away = useAwayFromTail();
-  const atTail = useAuiState((s) => (away ? undefined : select(s.thread.messages)));
+  const atTail = useThreadMessagesSelector((messages) => (away ? undefined : select(messages)));
   const controller = useChatController();
   const live = away && controller ? controller : undefined;
   const subscribe = useCallback(

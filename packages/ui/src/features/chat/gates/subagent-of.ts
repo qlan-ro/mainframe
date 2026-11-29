@@ -2,7 +2,7 @@
  * Which sub-agent a request came from. A request carries only its tool call,
  * so the sub-agent is the top-level Agent call whose own transcript holds it.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 
 export interface RequestingSubagent {
   toolCallId: string;
@@ -12,7 +12,7 @@ export interface RequestingSubagent {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-function holdsCall(messages: readonly ThreadMessage[], toolUseId: string): boolean {
+function holdsCall(messages: readonly TranscriptMessage[], toolUseId: string): boolean {
   return messages.some((message) =>
     message.content.some(
       (part) =>
@@ -21,7 +21,7 @@ function holdsCall(messages: readonly ThreadMessage[], toolUseId: string): boole
   );
 }
 
-export function subagentOf(messages: readonly ThreadMessage[], toolUseId: string): RequestingSubagent | null {
+export function subagentOf(messages: readonly TranscriptMessage[], toolUseId: string): RequestingSubagent | null {
   if (!toolUseId) return null;
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const part of messages[i]!.content) {

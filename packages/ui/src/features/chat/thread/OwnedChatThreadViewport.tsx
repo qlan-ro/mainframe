@@ -3,6 +3,7 @@ import { LaterMessages } from './LaterMessages';
 import { useTrimAtTail } from './use-trim-at-tail';
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { TurnTranscript } from '../messages/turn/TurnTranscript';
@@ -55,7 +56,7 @@ export function OwnedChatThreadViewport({
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
-  const messageCount = useAuiState((s) => s.thread.messages.length);
+  const messageCount = useThreadMessagesSelector((messages) => messages.length);
   const rootRef = useRef<HTMLDivElement>(null);
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
   const { setFooter } = owner;

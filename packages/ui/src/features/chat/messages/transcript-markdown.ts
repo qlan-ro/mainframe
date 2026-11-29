@@ -1,7 +1,7 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import { subagentFact } from '../view-model/subagent-facts';
-import { normalizeNativeMessage } from '../view-model/normalize-native-messages';
+import { normalizeMessage } from '../view-model/aui-bridge';
 
 export function downloadMarkdown(content: string, name: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
@@ -13,7 +13,7 @@ export function downloadMarkdown(content: string, name: string): void {
 }
 
 export async function transcriptMarkdown(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   exportChild: (id: string) => Promise<string>,
 ): Promise<string> {
   const sections: string[] = [];
@@ -44,7 +44,7 @@ export async function exportConversation(controller: AcpChatController): Promise
     if (next.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
     history = next;
   }
-  return transcriptMarkdown(controller.getState().messages.map(normalizeNativeMessage), (id) =>
+  return transcriptMarkdown(controller.getState().messages.map(normalizeMessage), (id) =>
     controller.subagentHistory.export(id),
   );
 }

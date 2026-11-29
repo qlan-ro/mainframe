@@ -19,6 +19,7 @@ import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
 import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { projectChatThreadRepository } from '../../controller/project-messages';
 import { useNativeThreadMessages } from '../../runtime/use-native-thread-messages';
+import { toAuiMessages } from '../../view-model/aui-bridge';
 import { isRunningFromState } from '../../runtime/chat-extras';
 
 const Remount = createContext(0);
@@ -67,7 +68,7 @@ function SplitThread({ state, epoch = 0 }: HarnessProps) {
     () =>
       AuiConfig({
         thread: ExternalThread({
-          messages,
+          messages: toAuiMessages(messages),
           isRunning: isRunningFromState(state),
           onNew: async () => {},
         }),

@@ -2,7 +2,7 @@
  * The row grammar every tool shares (T1, T1a): verb, target, where, receipt.
  * Pure; `ToolRow` adds the glyph, the live clock and the body.
  */
-import type { ToolCallTiming } from '@assistant-ui/react';
+import type { ToolTiming } from '@/features/chat/view-model/transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { resolveResultText, resultImages } from '../../tools/shared/result';
 import { toolKind, type ToolKind } from './tool-kind';
@@ -29,7 +29,7 @@ export interface ToolRowFacts extends ToolTarget {
   /** "8 lines", "exit 0", "declined"; the row appends the duration. */
   readonly receipt?: string;
   readonly diff?: DiffStats;
-  readonly timing?: ToolCallTiming;
+  readonly timing?: ToolTiming;
   readonly reportedDurationMs?: number;
 }
 
@@ -145,7 +145,7 @@ function diffStats(part: ToolPart, kind: ToolKind, status: ToolStatus): DiffStat
 const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-function suppliedTiming(value: unknown): ToolCallTiming | undefined {
+function suppliedTiming(value: unknown): ToolTiming | undefined {
   const data = record(value);
   if (!data || !nonnegative(data.startedAt)) return undefined;
   if (data.completedAt === undefined) return { startedAt: data.startedAt };

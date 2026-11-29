@@ -7,7 +7,8 @@
  * selection in it survives the next tool call.
  */
 import { memo, useMemo, type ReactNode } from 'react';
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { MessagePrimitive } from '@assistant-ui/react';
+import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { SingleStep, Step } from '../../view-model/turn/group-steps';
 import type { MessageSlice } from '../../view-model/turn/types';
 import { cn } from '@/lib/utils';
@@ -66,7 +67,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
-  const final = useAuiState(({ thread: { messages } }) => messages[messages.length - 1]?.id === slice.messageId);
+  const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
   return (
     <MessagePrimitive.Root
@@ -89,7 +90,7 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
 
 export const TurnSlice = memo(function TurnSlice({ slice }: { slice: MessageSlice }) {
   const parent = useTranscriptScope();
-  const messageId = useAuiState((s) => s.message.id);
+  const messageId = useMessageId();
   const live = useTurnSelector(({ model }) => model.turns.get(slice.turnKey)?.live ?? false, true);
   const scope = useMemo(() => ({ ...parent, messageId, live }), [parent, messageId, live]);
   return (

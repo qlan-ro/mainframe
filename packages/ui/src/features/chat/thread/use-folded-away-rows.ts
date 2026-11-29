@@ -1,5 +1,5 @@
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useMemo } from 'react';
-import { useAuiState } from '@assistant-ui/react';
 import { useTurnSelector, type TurnContextValue } from '../messages/turn/turn-context';
 import { foldsAway, leftOut } from '../view-model/turn/folded-away';
 
@@ -20,6 +20,6 @@ const toSet = (ids: string): ReadonlySet<string> => new Set(ids ? ids.split('\0'
 export function useFoldedAwayRows(): ReadonlySet<string> {
   const candidates = useTurnSelector(foldedAwayIds, '');
   const candidateSet = useMemo(() => toSet(candidates), [candidates]);
-  const ids = useAuiState((s) => leftOut(s.thread.messages, candidateSet));
+  const ids = useThreadMessagesSelector((messages) => leftOut(messages, candidateSet));
   return useMemo(() => toSet(ids), [ids]);
 }

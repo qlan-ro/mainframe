@@ -1,12 +1,12 @@
 /**
  * `TranscriptConverter` — identity across conversions. assistant-ui memoizes
  * messages and parts on object identity, so a frame that touches one item
- * must leave every other container's `ThreadMessageLike` (and its parts)
+ * must leave every other container's `TranscriptMessageLike` (and its parts)
  * referentially unchanged; only the touched container, or a subagent
  * container whose child changed, converts again.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import {
   AcpItemAccumulator,
   type AccumulatedItem,
@@ -41,7 +41,7 @@ function toolItem(id: string, meta: Record<string, unknown>): AccumulatedToolCal
 
 type PartShape = { text?: string; isError?: boolean; messages?: Array<{ content: Array<{ text?: string }> }> };
 
-function parts(message: ThreadMessageLike): PartShape[] {
+function parts(message: TranscriptMessageLike): PartShape[] {
   return message.content as unknown as PartShape[];
 }
 

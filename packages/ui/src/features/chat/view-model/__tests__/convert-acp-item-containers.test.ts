@@ -4,7 +4,7 @@
  * keep that file under the 300-line cap.
  */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { AccumulatedItem } from '../acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 import type { MainframeMessageMeta } from '../message-meta';
@@ -25,7 +25,7 @@ function itemMeta(fields: Record<string, unknown>) {
   return { '_mainframe.dev': fields };
 }
 
-function mainframeMeta(container: ThreadMessageLike): MainframeMessageMeta | undefined {
+function mainframeMeta(container: TranscriptMessageLike): MainframeMessageMeta | undefined {
   return (container.metadata?.custom as { mainframe?: MainframeMessageMeta } | undefined)?.mainframe;
 }
 

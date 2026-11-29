@@ -4,13 +4,13 @@
  * to keep that file under the 300-line cap.
  */
 import { describe, it, expect } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 
-function textMessage(id: string, role: ThreadMessageLike['role'], text: string): ThreadMessageLike {
-  return { id, role, content: [{ type: 'text', text }] } as ThreadMessageLike;
+function textMessage(id: string, role: TranscriptMessageLike['role'], text: string): TranscriptMessageLike {
+  return { id, role, content: [{ type: 'text', text }] } as TranscriptMessageLike;
 }
 
 function queuedRef(overrides: Partial<QueuedMessageRef> = {}): QueuedMessageRef {
