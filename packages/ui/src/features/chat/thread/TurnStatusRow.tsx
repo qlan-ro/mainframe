@@ -2,7 +2,8 @@
  * The turn status row: the transcript's last line while a turn runs, as in the
  * Claude and Codex desktop apps. It reports the phase, how long the turn has run,
  * and live background work, and it outlives the turn while background tasks run.
- * It never names a tool: the step's own row does.
+ * It never names a tool: the step's own row does. Only the legacy list draws it
+ * (`VirtualMessages.tsx`); the plain list has none (`PlainMessages.tsx` says why).
  *
  * `chat-thread-running` exists only while the turn runs (e2e waits read its
  * removal as the turn's end).
