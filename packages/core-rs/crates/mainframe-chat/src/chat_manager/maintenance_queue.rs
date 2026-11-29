@@ -25,7 +25,12 @@ impl ChatManager {
             || !self.provider_quiescent(chat_id);
         Ok(self.shared.maintenance.active(chat_id)
             || provider_busy
-            || !self.shared.deps.idle_queue_list(chat_id)?.is_empty())
+            || self
+                .shared
+                .deps
+                .idle_queue_list(chat_id)?
+                .iter()
+                .any(QueuedInput::participates_in_dispatch))
     }
 
     pub(super) async fn enqueue_when_reserved(
@@ -105,7 +110,6 @@ impl ChatManager {
         let result = self.drain_maintenance_queue_owned(chat_id, wait).await;
         drop(owner);
         if result.is_ok()
-            && !self.shared.queue_pauses.contains_key(chat_id)
             && !self.shared.maintenance.active(chat_id)
             && self
                 .get_session_for_chat(chat_id)
@@ -171,7 +175,9 @@ impl ChatManager {
                 .acquire(&format!("queue-control:{chat_id}"))
                 .await;
             if self.shared.maintenance.active(chat_id)
-                || self.shared.queue_pauses.contains_key(chat_id)
+                || self
+                    .shared
+                    .queue_input_paused(chat_id, input.task_result_title().is_some())
             {
                 return Ok(());
             }
@@ -229,18 +235,13 @@ impl ChatManager {
                 .insert(chat_id.to_owned(), QueueEcho::of(&input));
         }
         drop(queue_control);
+        if waits_for_echo && input.task_result_title().is_some() {
+            self.emit_chat_updated(chat_id);
+        }
         let result = super::maintenance_queue_payload::dispatch(session, &input).await;
         if let Err(error) = result {
-            session.clear_queued_write_guard(&input.uuid);
-            self.disarm_queue_write(chat_id, &input.uuid);
-            self.shared
-                .active_queue_echoes
-                .remove_if(chat_id, |_, echo| echo.uuid == input.uuid);
-            if self.queued_write_was_retained(chat_id, &input.uuid)? {
-                return Ok(());
-            }
-            self.retain_failed_delivery(chat_id, post, &mut input, prior, &error)?;
-            return Err(error.into());
+            return self
+                .handle_failed_queue_write(chat_id, post, session, &mut input, prior, error);
         }
         if waits_for_echo {
             self.shared.schedule_queue_echo_timeout(chat_id, input.uuid);

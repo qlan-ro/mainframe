@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
-use mainframe_types::orchestration::{AgentOutboxEntry, TaskDelivery};
+use mainframe_types::orchestration::{AgentOutboxEntry, OutboxDelivery, TaskDelivery};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::service::OrchestrationService;
@@ -15,11 +15,14 @@ impl OrchestrationService {
     /// target's `Chat.agent_outbox` shows it.
     #[must_use]
     pub fn agent_outbox(&self, chat_id: &str) -> Vec<AgentOutboxEntry> {
+        let held = self.is_held(chat_id);
         self.outbox
             .list_for(chat_id)
             .into_iter()
             .map(|e| AgentOutboxEntry {
                 system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
+                delivery: (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }))
+                    .then_some(OutboxDelivery::Stalled),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,

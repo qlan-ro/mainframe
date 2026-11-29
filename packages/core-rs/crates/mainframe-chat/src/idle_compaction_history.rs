@@ -129,6 +129,10 @@ impl ChatShared {
                 self.handle_queued_processed(chat_id, &input.uuid);
                 continue;
             }
+            if input.task_result_title().is_some() {
+                history.push(input.message);
+                continue;
+            }
             if restored_head
                 && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
             {
@@ -136,7 +140,7 @@ impl ChatShared {
             }
             restored_head = false;
             let mut refs = self.queued_refs.lock_recover();
-            if input.task_result_title().is_none() && !refs.iter().any(|r| r.uuid == input.uuid) {
+            if !refs.iter().any(|r| r.uuid == input.uuid) {
                 refs.push(input.queued_ref(chat_id));
             }
             history.push(input.message);

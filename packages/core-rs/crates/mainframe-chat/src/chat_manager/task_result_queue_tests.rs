@@ -15,7 +15,7 @@ async fn task_result_releases_at_parent_turn_end() {
         set(&session, InputQuiescence::Busy);
         manager.send_message("c", "user", None, None).await.unwrap();
         manager
-            .enqueue_task_result("c", "result", "Review")
+            .enqueue_task_result("c", "result", "Review", &["task".into()])
             .await
             .unwrap();
         assert_eq!(manager.get_queued_for_chat("c").len(), 1);
@@ -37,7 +37,7 @@ async fn task_result_releases_promptly_for_an_idle_parent() {
     for test_session in [claude(), codex()] {
         let (manager, _, session) = fixture(test_session).await;
         manager
-            .enqueue_task_result("c", "result", "Review")
+            .enqueue_task_result("c", "result", "Review", &["task".into()])
             .await
             .unwrap();
         manager.drain_scheduled_queue("c").await.unwrap();
@@ -52,4 +52,46 @@ async fn task_result_releases_promptly_for_an_idle_parent() {
                 .is_none()
         );
     }
+}
+
+#[tokio::test]
+async fn cold_restore_leaves_task_result_dispatchable() {
+    let (manager, deps, session) = fixture(claude()).await;
+    manager
+        .send_message("c", "first", None, None)
+        .await
+        .unwrap();
+    manager
+        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .await
+        .unwrap();
+    manager.shared.merge_idle_history("c", Vec::new()).unwrap();
+    assert!(!manager.shared.queue_pauses.contains_key("c"));
+    assert_eq!(deps.idle_queue_pause_reason("c").unwrap(), None);
+    manager.shared.pause_maintenance_queue("c", "Session ended");
+    finish_turn(&session, false);
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["first", "result"]);
+}
+
+#[tokio::test]
+async fn unconfirmed_task_result_leaves_prompt_dispatchable() {
+    use mainframe_db::idle_compaction_queue::DeliveryState;
+
+    let (manager, deps, session) = fixture(claude()).await;
+    manager
+        .send_message("c", "first", None, None)
+        .await
+        .unwrap();
+    manager
+        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .await
+        .unwrap();
+    manager.send_message("c", "next", None, None).await.unwrap();
+    let mut result = deps.idle_queue_list("c").unwrap().remove(0);
+    result.set_delivery(DeliveryState::Unconfirmed);
+    deps.idle_queue_put("c", &result).unwrap();
+    finish_turn(&session, false);
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["first", "next"]);
 }

@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_types::orchestration::OutboxDelivery;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatShared {
@@ -42,6 +44,7 @@ impl ChatShared {
             outbox.extend(queue.into_iter().filter_map(|input| {
                 let title = input.task_result_title()?.to_owned();
                 Some(mainframe_types::orchestration::AgentOutboxEntry {
+                    delivery: self.task_result_delivery(&chat.id, &input),
                     entry_id: input.uuid,
                     from_chat_id: String::new(),
                     preview: title,
@@ -50,6 +53,21 @@ impl ChatShared {
             }));
         }
         lineage.agent_outbox = (!outbox.is_empty()).then_some(outbox);
+    }
+
+    fn task_result_delivery(&self, chat_id: &str, input: &QueuedInput) -> Option<OutboxDelivery> {
+        match input.delivery {
+            DeliveryState::Pending if !self.queue_input_paused(chat_id, true) => None,
+            DeliveryState::Unconfirmed
+                if self
+                    .active_queue_echoes
+                    .get(chat_id)
+                    .is_some_and(|echo| echo.uuid == input.uuid) =>
+            {
+                Some(OutboxDelivery::Delivering)
+            }
+            _ => Some(OutboxDelivery::Stalled),
+        }
     }
 
     /// Enrich `chat.updated` / `chat.created`, then emit through the raw

@@ -31,6 +31,7 @@ impl ChatManager {
         chat_id: &str,
     ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuedInput>, SendError> {
         let mut queue = self.shared.deps.idle_queue_list(chat_id)?;
+        queue.retain(QueuedInput::participates_in_dispatch);
         if queue
             .iter()
             .any(|input| input.delivery == DeliveryState::Unconfirmed)
@@ -45,7 +46,9 @@ impl ChatManager {
             .or_else(|| queue.into_iter().next());
         Ok(head.filter(|input| {
             input.delivery.ready_to_dispatch()
-                && !self.shared.queue_pauses.contains_key(chat_id)
+                && !self
+                    .shared
+                    .queue_input_paused(chat_id, input.task_result_title().is_some())
                 && !self.shared.maintenance.active(chat_id)
         }))
     }

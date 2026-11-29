@@ -31,6 +31,7 @@ impl OrchestrationHooks for Recorder {
     fn agent_outbox(&self, chat_id: &str) -> Vec<AgentOutboxEntry> {
         vec![AgentOutboxEntry {
             system_originated: false,
+            delivery: None,
             entry_id: "ob1".into(),
             from_chat_id: chat_id.into(),
             preview: "hi".into(),

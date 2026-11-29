@@ -137,7 +137,16 @@ impl OrchestrationService {
                 .map(|entry| entry.preview.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            self.port.send_task_result(&target.id, &body, &title).await
+            let task_ids = entries
+                .iter()
+                .filter_map(|entry| match &entry.kind {
+                    OutboxKind::TaskResult { task_id } => Some(task_id.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            self.port
+                .send_task_result(&target.id, &body, &title, &task_ids)
+                .await
         } else {
             self.port.send(&target.id, &body).await
         }

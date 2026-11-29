@@ -9,6 +9,7 @@ impl ChatManager {
         chat_id: &str,
         content: &str,
         title: &str,
+        task_ids: &[String],
     ) -> Result<(), SendError> {
         let _send = self.lifecycle.begin_send(chat_id).await;
         let _input = self
@@ -23,7 +24,13 @@ impl ChatManager {
             .metadata
             .get_or_insert_default()
             .insert("taskResultTitle".to_owned(), serde_json::json!(title));
-        self.shared.deps.idle_queue_put(chat_id, &input)?;
+        if !self
+            .shared
+            .deps
+            .enqueue_task_result(chat_id, &input, task_ids)?
+        {
+            return Ok(());
+        }
         self.shared
             .messages
             .lock_recover()

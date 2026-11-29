@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { AgentOutboxEntry } from '@qlan-ro/mainframe-types';
 import { Bot, ClipboardCheck, X } from 'lucide-react';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,12 @@ function useCancel(chatId: string | null) {
   return { pending, cancel };
 }
 
+function taskResultStatus(delivery: AgentOutboxEntry['delivery'], isRunning: boolean | undefined) {
+  if (delivery === 'stalled') return 'Delivery stalled';
+  if (delivery === 'delivering' || !isRunning) return 'Delivering';
+  return 'Waiting for this turn to end';
+}
+
 export function AgentOutboxChip() {
   const custom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));
   const chatId = useAuiState((s) => s.threadListItem?.remoteId ?? null);
@@ -53,7 +60,9 @@ export function AgentOutboxChip() {
           className="mb-2 flex min-w-0 items-center gap-1.5 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground"
         >
           <ClipboardCheck aria-hidden className="size-3.5 shrink-0" />
-          <span className="min-w-0 truncate">Task result · {entry.preview} — delivered when this turn ends</span>
+          <span className="min-w-0 truncate">
+            Task result · {entry.preview} · {taskResultStatus(entry.delivery, custom?.isRunning)}
+          </span>
         </div>
       ))}
       {messages.length > 0 && (

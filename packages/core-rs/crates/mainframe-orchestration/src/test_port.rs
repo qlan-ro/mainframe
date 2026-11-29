@@ -236,6 +236,7 @@ impl OrchestrationPort for FakePort {
         chat_id: &'a str,
         text: &'a str,
         _title: &'a str,
+        _task_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), PortError>> {
         self.send(chat_id, text)
     }

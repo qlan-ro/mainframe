@@ -179,12 +179,13 @@ pub trait OrchestrationPort: Send + Sync {
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Folds `text` into the running turn at the next tool boundary.
+    /// Queues a result for the next turn boundary.
     fn send_task_result<'a>(
         &'a self,
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
+        task_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), PortError>>;
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)

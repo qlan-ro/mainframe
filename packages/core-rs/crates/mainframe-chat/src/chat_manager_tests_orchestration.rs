@@ -47,6 +47,7 @@ impl OrchestrationHooks for OutboxHooks {
         }
         vec![AgentOutboxEntry {
             system_originated: false,
+            delivery: None,
             entry_id: "ob1".into(),
             from_chat_id: "sender".into(),
             preview: "after this turn".into(),

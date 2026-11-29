@@ -195,10 +195,11 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         chat_id: &'a str,
         text: &'a str,
         title: &'a str,
+        task_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
-                .enqueue_task_result(chat_id, text, title)
+                .enqueue_task_result(chat_id, text, title, task_ids)
                 .await
                 .map_err(|err| PortError::Internal(err.to_string()))
         })
