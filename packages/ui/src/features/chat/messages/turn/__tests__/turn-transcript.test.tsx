@@ -24,7 +24,9 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 const header = () =>
-  screen.getByRole('button', { name: /^((Finished|Running|Stopped|Ended on an error|Still going): )?Work(ed|ing)/ });
+  screen.getByRole('button', {
+    name: /^((Finished|Running|Stopped|Ended on an error|Still going): )?(Work(ed|ing)|Thinking|Writing)/,
+  });
 const isOpen = () => header().getAttribute('aria-expanded') === 'true';
 const row = (id: string) => screen.queryByTestId(`chat-row-${id}`);
 
@@ -81,10 +83,20 @@ describe('the work row', () => {
   it('is open while the turn runs and folds once it ends', async () => {
     const step = bash('b', 'ls');
     const view = show([user('Hi'), assistant([step], 'a', { running: true })]);
-    expect(header()).toHaveAccessibleName(/^Running: Working/);
+    expect(header()).toHaveAccessibleName(/^Running: Thinking/);
     expect(row('b')).toBeVisible();
     view.update([user('Hi'), assistant([step, text('Done')], 'a')]);
     await waitFor(() => expect(isOpen()).toBe(false));
+  });
+
+  it.each([
+    ['Working', 'a call runs', [bash('b', 'ls', running)]],
+    ['Thinking', 'its calls are over and the model is waited on', [bash('b', 'ls')]],
+    ['Writing', 'its text streams', [bash('b', 'ls'), text('So far')]],
+  ] as const)('says %s while %s', (word, _when, parts) => {
+    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true });
+    expect(header()).toHaveAccessibleName(new RegExp(`^Running: ${word}, ran 1 command`));
+    expect(header().parentElement).toHaveTextContent(new RegExp(`^${word}`));
   });
 
   it('stays open when the setting keeps finished work open', () => {
