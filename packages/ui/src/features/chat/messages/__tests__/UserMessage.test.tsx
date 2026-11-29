@@ -434,14 +434,14 @@ describe('UserMessage — MD: metadata-driven child dispatch', () => {
   // Steered (C9): a line under the bubble, nothing else changes
   // -------------------------------------------------------------------------
 
-  it('says "Steered into the running turn" under a steered message, beside its text', () => {
+  it('shows the steered message text without a caption', () => {
     __messageFixture = makeFixture({
       content: [{ type: 'text', text: 'use the other file' }],
       mainframe: { steered: true },
     });
     renderUserMessage();
     expect(screen.getByText('use the other file')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-user-steered')).toHaveTextContent('Steered into the running turn');
+    expect(screen.queryByText('Steered into the running turn')).not.toBeInTheDocument();
   });
 
   it('shows no steered line for an ordinary message', () => {
