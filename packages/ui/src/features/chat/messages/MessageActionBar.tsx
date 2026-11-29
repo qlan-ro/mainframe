@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useRef, useState, type FC } from 'react';
-import { ActionBarPrimitive, ActionBarMorePrimitive, useAuiState } from '@assistant-ui/react';
+import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react';
+import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
 import { cn } from '@/lib/utils';
@@ -42,7 +43,9 @@ const CopyButton: FC = () => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
   };
-  const hasText = useAuiState((s) => s.message.content.some((part) => part.type === 'text' && part.text.length > 0));
+  const hasText = useMessageSelector((message) =>
+    message.content.some((part) => part.type === 'text' && part.text.length > 0),
+  );
   return (
     <ActionIconButton
       tooltip="Copy"
@@ -68,9 +71,9 @@ const ITEM_CLASS = cn(
 
 function QuoteItem() {
   const quote = useQuoteMessage();
-  const content = useAuiState((s) => s.message.content);
-  const role = useAuiState((s) => s.message.role);
-  const createdAt = useAuiState((s) => s.message.createdAt as Date | undefined);
+  const content = useMessageSelector((message) => message.content);
+  const role = useMessageSelector((message) => message.role);
+  const createdAt = useMessageSelector((message) => message.createdAt as Date | undefined);
   const replyText = useReplyText();
   const hasText = content.some((part) => part.type === 'text' && part.text.trim());
   return (
@@ -129,10 +132,8 @@ const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
 // ── Root export ──────────────────────────────────────────────────────────────
 
 export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
-  const running = useAuiState(
-    (s) => !user && (s.message.status?.type === 'running' || (s.thread.isRunning && s.message.isLast)),
-  );
-  const id = useAuiState((s) => s.message.id);
+  const running = useIsMessageRunning(!user);
+  const id = useMessageId();
   // A turn that waits on a request has not ended, though the thread reports itself idle.
   const going = useTurnSelector(({ model }) => {
     const key = model.slices.get(id)?.turnKey;

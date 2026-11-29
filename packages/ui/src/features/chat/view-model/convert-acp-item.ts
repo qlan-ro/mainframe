@@ -1,5 +1,5 @@
 /**
- * `AccumulatedItem[]` → `ThreadMessageLike[]` — the ONE message converter
+ * `AccumulatedItem[]` → `TranscriptMessageLike[]` — the ONE message converter
  * (desktop-cutover pass; the legacy `convert-message.ts` is deleted).
  *
  * Reaggregation: the encoder flattens each `DisplayMessage` into items that
@@ -10,20 +10,20 @@
  * into a `Task` tool-call part carrying nested `messages`.
  *
  * **Identity is load-bearing.** A streamed chunk touches one item, but the
- * session plane re-converts the whole accumulator on every frame, and
- * assistant-ui re-renders every message and part whose object identity
- * changed. `TranscriptConverter` therefore caches each container's message
- * against the exact item objects it was built from (the accumulator replaces
- * only the item a frame touched), so an untouched container returns the very
- * same `ThreadMessageLike` — and its parts — as last time. Conversion cost
- * and React work per frame then scale with what changed, not with the
- * transcript's length.
+ * session plane re-converts the whole accumulator on every frame, and the
+ * turn model and the rows (and assistant-ui's store, through the bridge)
+ * skip only what kept its object identity. `TranscriptConverter` therefore
+ * caches each container's message against the exact item objects it was built
+ * from (the accumulator replaces only the item a frame touched), so an
+ * untouched container returns the very same `TranscriptMessageLike` — and its
+ * parts — as last time. Conversion cost and React work per frame then scale
+ * with what changed, not with the transcript's length.
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
 import { MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-types';
 import type { AccumulatedItem } from './acp-item-accumulator';
 import { convertContainer, type ChildrenMap, type ParsedItem } from './convert-acp-container';
 import { parseItemMeta } from './parse-item-meta';
+import type { TranscriptMessageLike } from './transcript-message';
 
 interface Grouped {
   readonly containers: ReadonlyMap<string, readonly ParsedItem[]>;
@@ -33,7 +33,7 @@ interface Grouped {
 interface CacheEntry {
   /** Every item object this message was built from — the container's own items and, transitively, its tool calls' children. */
   readonly deps: readonly AccumulatedItem[];
-  readonly message: ThreadMessageLike;
+  readonly message: TranscriptMessageLike;
 }
 
 function sameDeps(a: readonly AccumulatedItem[], b: readonly AccumulatedItem[]): boolean {
@@ -57,10 +57,10 @@ export class TranscriptConverter {
   private readonly parsed = new WeakMap<AccumulatedItem, ParsedItem>();
   private cache = new Map<string, CacheEntry>();
 
-  convert(items: readonly AccumulatedItem[], createdAtFor: (id: string) => Date): ThreadMessageLike[] {
+  convert(items: readonly AccumulatedItem[], createdAtFor: (id: string) => Date): TranscriptMessageLike[] {
     const { containers, children } = this.group(items);
     const next = new Map<string, CacheEntry>();
-    const messages: ThreadMessageLike[] = [];
+    const messages: TranscriptMessageLike[] = [];
     for (const [containerId, group] of containers) {
       const deps: AccumulatedItem[] = [];
       collectDeps(group, children, deps);
@@ -110,6 +110,6 @@ export class TranscriptConverter {
 export function convertAcpItems(
   items: readonly AccumulatedItem[],
   createdAtFor: (id: string) => Date,
-): ThreadMessageLike[] {
+): TranscriptMessageLike[] {
   return new TranscriptConverter().convert(items, createdAtFor);
 }

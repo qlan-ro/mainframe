@@ -5,8 +5,8 @@
  * the current tool is its own row's job, so the
  * row never repeats a step the transcript already shows.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
-import { toMessagePartStatus } from '@assistant-ui/core/internal';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import { partStatusOf } from '../view-model/aui-bridge';
 import { isPlaceholder } from '../view-model/placeholder';
 import { resolveToolStatus } from '../view-model/turn/tool-status';
 import type { ToolPart } from '../view-model/turn/types';
@@ -26,7 +26,7 @@ export interface TurnPhaseInputs {
 export const outranksReconnect = (inputs: Omit<TurnPhaseInputs, 'reconnecting'>): boolean =>
   inputs.stopping || inputs.awaitingInput || inputs.compacting;
 
-const isQueued = (message: ThreadMessage) =>
+const isQueued = (message: TranscriptMessage) =>
   (message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined)?.queued === true;
 
 /**
@@ -34,7 +34,7 @@ const isQueued = (message: ThreadMessage) =>
  * prompt. Never assistant-ui's stand-in: its id is new on every update, which
  * would restart the row, and it comes after the queued prompts.
  */
-export function statusAnchorId(messages: readonly ThreadMessage[]): string | null {
+export function statusAnchorId(messages: readonly TranscriptMessage[]): string | null {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (!isQueued(messages[index]!) && !isPlaceholder(messages[index])) return messages[index]!.id;
   }
@@ -42,12 +42,12 @@ export function statusAnchorId(messages: readonly ThreadMessage[]): string | nul
 }
 
 /** The model-facing phase of the anchor message: reasoning, answering, or running a tool. */
-function streamPhase(message: ThreadMessage | undefined, pendingToolIds: ReadonlySet<string>): TurnPhase {
+function streamPhase(message: TranscriptMessage | undefined, pendingToolIds: ReadonlySet<string>): TurnPhase {
   if (message?.role !== 'assistant') return 'Thinking';
   for (let index = message.content.length - 1; index >= 0; index--) {
     const part = message.content[index]!;
     if (part.type === 'text' && !part.text.trim()) continue;
-    const status = toMessagePartStatus(message, index, part);
+    const status = partStatusOf(message, index, part);
     if (part.type === 'text' && status.type === 'running') return 'Writing';
     if (part.type === 'tool-call') {
       const tool = { ...part, status } as ToolPart;
@@ -60,7 +60,7 @@ function streamPhase(message: ThreadMessage | undefined, pendingToolIds: Readonl
 
 export function turnPhase(
   inputs: TurnPhaseInputs,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   pendingToolIds: ReadonlySet<string>,
 ): TurnPhase {
   if (inputs.stopping) return 'Stopping';

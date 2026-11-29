@@ -4,7 +4,7 @@
  * where the provider started another turn on its own (a task result came back).
  * Where a draft ends says nothing about whether the agent's work in it did.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
 import { SkillMatcher } from './skill-matcher';
 import type { TurnCache } from './turn-cache';
@@ -13,14 +13,14 @@ import type { TurnScope, TurnUnit } from './types';
 
 export interface Draft {
   readonly key: string;
-  readonly messages: ThreadMessage[];
+  readonly messages: TranscriptMessage[];
   readonly units: (readonly TurnUnit[])[];
   providerTurn?: string;
   turnGroup?: string;
   /** Where its last message is, and the last one that says anything. */
   index: number;
   said: number;
-  lastVisible?: ThreadMessage;
+  lastVisible?: TranscriptMessage;
   /** Where the last error message inside it is. */
   error: number;
 }
@@ -38,12 +38,12 @@ function providerTurnOf(units: readonly TurnUnit[]): string | undefined {
 }
 
 /** A queued prompt and one the daemon has not confirmed, which may have failed, are not in the transcript. */
-function sent(message: ThreadMessage): boolean {
+function sent(message: TranscriptMessage): boolean {
   const meta = messageMeta(message);
   return meta?.queued !== true && meta?.pending !== true;
 }
 
-export function draftTurns(messages: readonly ThreadMessage[], scope: TurnScope, cache: TurnCache): Drafts {
+export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnScope, cache: TurnCache): Drafts {
   const drafts: Draft[] = [];
   const skills = new SkillMatcher();
   let open: Draft | undefined;

@@ -1,5 +1,5 @@
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { useAuiState } from '@assistant-ui/react';
 import { ArrowUpIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -16,7 +16,7 @@ const SCROLL_GESTURES = ['wheel', 'touchmove', 'keydown', SCROLLBAR_DRAG_EVENT];
 export function EarlierMessages() {
   const extras = useChatExtras();
   const scroll = useTranscriptScroll();
-  const firstId = useAuiState((s) => s.thread.messages[0]?.id);
+  const firstId = useThreadMessagesSelector((messages) => messages[0]?.id);
   const history = extras?.state.historyWindow;
   const anchoring = usePrependAnchor(firstId, extras?.state.chatId, history?.floorItemId);
   const loading = history?.loading === true || anchoring;

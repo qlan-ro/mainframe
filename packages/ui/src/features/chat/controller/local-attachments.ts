@@ -8,15 +8,15 @@
  * echo — images as plain image parts, everything else as a native file
  * attachment sized via `attachmentPreviews` — so nothing jumps on reconcile.
  */
-import type { CompleteAttachment, ThreadUserMessagePart } from '@assistant-ui/react';
+import type { TranscriptAttachment, TranscriptPart } from '@/features/chat/view-model/transcript-message';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 import type { MainframeMessageMeta } from '../view-model/message-meta';
 
 export type LocalAttachmentPreview = Pick<UploadAttachmentItem, 'name' | 'mediaType' | 'data'>;
 
 export interface LocalAttachmentProjection {
-  imageParts: ThreadUserMessagePart[];
-  attachments: CompleteAttachment[];
+  imageParts: TranscriptPart[];
+  attachments: TranscriptAttachment[];
   attachmentPreviews?: MainframeMessageMeta['attachmentPreviews'];
 }
 

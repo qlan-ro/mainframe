@@ -10,8 +10,8 @@ import {
   ThreadPrimitive,
   useExternalStoreRuntime,
   type ThreadMessage,
-  type ThreadMessageLike,
 } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
@@ -74,7 +74,7 @@ export function RunThread({
 
 export const transcript = (messages: readonly ThreadMessage[]): ChatStateEvent => ({
   type: 'transcript.updated',
-  messages: messages as unknown as ThreadMessageLike[],
+  messages: messages as unknown as TranscriptMessageLike[],
 });
 export const START = { type: 'run.started' } as const;
 /** The session went idle; how the run ended never reaches the state. */

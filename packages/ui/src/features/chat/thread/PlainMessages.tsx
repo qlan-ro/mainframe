@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, type ComponentProps } from 'react';
-import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+import { ThreadPrimitive } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
@@ -39,10 +40,10 @@ const MessageRow = memo(function MessageRow({
 
 /** Ids and roles, re-read only when the rows themselves change; the status anchor is the newest sent message. */
 function useRows(): { rows: Row[]; anchorId: string | null } {
-  const serialized = useAuiState((s) =>
-    s.thread.messages.map((message) => `${message.role === 'user' ? 'u' : 'x'}${message.id}`).join('\0'),
+  const serialized = useThreadMessagesSelector((messages) =>
+    messages.map((message) => `${message.role === 'user' ? 'u' : 'x'}${message.id}`).join('\0'),
   );
-  const anchorId = useAuiState((s) => statusAnchorId(s.thread.messages));
+  const anchorId = useThreadMessagesSelector((messages) => statusAnchorId(messages));
   const rows = useMemo(
     () =>
       serialized ? serialized.split('\0').map((row, index) => ({ id: row.slice(1), index, user: row[0] === 'u' })) : [],

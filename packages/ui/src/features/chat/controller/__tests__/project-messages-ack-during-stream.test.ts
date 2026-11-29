@@ -11,16 +11,16 @@ import type { MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { AcpSessionAttachment } from '../acp-session-attachment';
 import { makeHost } from './acp-attachment-support';
 import { makeFakeAcpClient } from './acp-test-kit';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import { reduceChatThreadState, createChatThreadState } from '../chat-thread-state.js';
 import { projectChatThreadMessages } from '../project-messages.js';
 
-const asst = (id: string): ThreadMessageLike => ({
+const asst = (id: string): TranscriptMessageLike => ({
   id,
   role: 'assistant',
   content: [{ type: 'text', text: 'streaming…' }],
 });
-const user = (id: string): ThreadMessageLike => ({ id, role: 'user', content: [{ type: 'text', text: id }] });
+const user = (id: string): TranscriptMessageLike => ({ id, role: 'user', content: [{ type: 'text', text: id }] });
 
 describe('ack-during-stream — a trailing user bubble does not block the assistant running status', () => {
   it('the assistant ahead of a trailing user message still shows running; the user message never does', () => {

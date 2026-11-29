@@ -19,7 +19,8 @@ import '../transcript.css';
  * over `MarkdownBody`, held while a selection sits inside it.
  */
 import { createElement, useEffect, useRef, type ComponentType, type FC } from 'react';
-import { useAui, useAuiState, type TextMessagePartComponent } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
+import type { TranscriptTextPart } from '../view-model/transcript-message';
 import remarkGfm from 'remark-gfm';
 import { Streamdown } from 'streamdown';
 import type { PluggableList } from 'unified';
@@ -157,9 +158,10 @@ export function MarkdownBody({
   return cacheParse ? <GrowingTextContext value={growing ? text : null}>{body}</GrowingTextContext> : body;
 }
 
-// ── MarkdownText: TextMessagePartComponent ────────────────────────────────────
+// ── MarkdownText: the text part, read from the part scope it is mounted in ───────
 
-export const MarkdownText: TextMessagePartComponent = (props) => {
+/** `props` is the part itself, for its transcript item id; the text and status come from the part scope. */
+export const MarkdownText = (props: TranscriptTextPart) => {
   const text = useAuiState((s) => (s.part.type === 'text' || s.part.type === 'reasoning' ? s.part.text : ''));
   const running = useAuiState((s) => s.part.status.type === 'running');
   // The part scope's identity, not its state: another part reusing this element.

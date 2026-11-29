@@ -13,10 +13,10 @@
  *  - file attachments merge daemon previews with replay-parsed
  *    `attachedFiles`, deduped by name.
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
 import { type ContentPart, ensureNonEmpty } from './content';
 import type { MainframeMessageMeta } from './message-meta';
+import type { TranscriptMessageLike } from './transcript-message';
 import { parseSandboxCaptureBlock, type CaptureRow } from './parse-captures';
 import { parseReviewComment } from './parse-review-comment';
 
@@ -106,12 +106,12 @@ function fileAttachmentsFrom(mf: Record<string, unknown>, rawMeta: unknown): Nat
   }));
 }
 
-/** Build the user ThreadMessageLike from a user message item's blocks + raw metadata map. */
+/** Build the user message from a user message item's blocks + raw metadata map. */
 export function convertUserContainer(
   blocks: readonly ContentBlock[],
   rawMeta: unknown,
   base: { id: string; createdAt: Date },
-): ThreadMessageLike {
+): TranscriptMessageLike {
   const mf: Record<string, unknown> = { ...coerceUserMeta(rawMeta) };
 
   // The capture sentinel decides image routing, and it always rides the

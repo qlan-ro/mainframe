@@ -1,4 +1,4 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { describe, expect, it } from 'vitest';
 import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
 import { mergeSteps } from '../merge-steps';
@@ -25,7 +25,7 @@ const image = (item: string, block: number): Spec => ({
 });
 
 /** A sub-agent's steps message, as the converter builds it. */
-function steps(specs: Spec[], extra: Partial<MainframeMessageMeta> = {}): ThreadMessage {
+function steps(specs: Spec[], extra: Partial<MainframeMessageMeta> = {}): TranscriptMessage {
   const partSources: Record<number, unknown[]> = {};
   specs.forEach(({ source }, index) => {
     if (source) partSources[index] = [{ sourceMessageId: source }];
@@ -44,12 +44,12 @@ function steps(specs: Spec[], extra: Partial<MainframeMessageMeta> = {}): Thread
         },
       },
     },
-  } as unknown as ThreadMessage;
+  } as unknown as TranscriptMessage;
 }
 
-const meta = (message: ThreadMessage) => message.metadata.custom.mainframe as MainframeMessageMeta;
-const keys = (message?: ThreadMessage) => meta(message!).partKeys;
-const sourceOf = (message: ThreadMessage, index: number) =>
+const meta = (message: TranscriptMessage) => message.metadata.custom.mainframe as MainframeMessageMeta;
+const keys = (message?: TranscriptMessage) => meta(message!).partKeys;
+const sourceOf = (message: TranscriptMessage, index: number) =>
   (meta(message).partSources?.[index]?.[0] as unknown as { sourceMessageId: string } | undefined)?.sourceMessageId;
 
 describe('mergeSteps', () => {
@@ -108,7 +108,7 @@ describe('mergeSteps', () => {
   });
 
   it('takes the stream’s message whole when a copy has no keys', () => {
-    const unkeyed = { ...steps([call('s2')]), metadata: { custom: {} } } as unknown as ThreadMessage;
+    const unkeyed = { ...steps([call('s2')]), metadata: { custom: {} } } as unknown as TranscriptMessage;
     const [merged] = mergeSteps([steps([call('s1')])], [unkeyed]);
     expect(merged).toBe(unkeyed);
   });

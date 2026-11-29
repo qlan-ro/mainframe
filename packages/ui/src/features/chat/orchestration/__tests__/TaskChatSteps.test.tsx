@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TaskChatView } from '../use-task-chat';
 
@@ -13,7 +13,7 @@ vi.mock('../use-task-chat', () => ({ useTaskChat: () => view() }));
 vi.mock('../../messages/turn/AgentSteps', async (original) => {
   const { AgentSteps } = await original<typeof import('../../messages/turn/AgentSteps')>();
   return {
-    AgentSteps: (props: { messages: readonly ThreadMessage[]; before?: ReactNode; after?: ReactNode }) =>
+    AgentSteps: (props: { messages: readonly TranscriptMessage[]; before?: ReactNode; after?: ReactNode }) =>
       props.messages.some((m) => m.content) ? (
         <AgentSteps {...(props as React.ComponentProps<typeof AgentSteps>)} />
       ) : (
@@ -65,7 +65,7 @@ function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
     </TurnFixture>,
   );
 }
-const messages = (...ids: string[]) => ids.map((id) => ({ id })) as unknown as ThreadMessage[];
+const messages = (...ids: string[]) => ids.map((id) => ({ id })) as unknown as TranscriptMessage[];
 
 beforeEach(() => {
   view.mockReset();

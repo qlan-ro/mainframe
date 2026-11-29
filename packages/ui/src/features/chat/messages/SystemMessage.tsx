@@ -1,10 +1,10 @@
 'use client';
 
 import { AlertTriangleIcon, Minimize2Icon, ZapIcon } from 'lucide-react';
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { MessagePrimitive } from '@assistant-ui/react';
 import { cn } from '@/lib/utils';
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
 import type { LoadedSkill } from '../view-model/turn/types';
@@ -59,7 +59,7 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
 }
 
 export function SystemMessage() {
-  const messageId = useAuiState((s) => s.message.id);
+  const messageId = useMessageId();
   const { isCompacted, compaction, skillLoaded, providerSwitch } = useMainframeMeta();
 
   let body = (

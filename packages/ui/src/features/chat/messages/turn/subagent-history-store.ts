@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import type { ThreadMessage, ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessage, TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
-import { normalizeNativeMessage } from '../../view-model/normalize-native-messages';
+import { normalizeMessage } from '../../view-model/aui-bridge';
 import {
   firstWindow,
   hasNewer,
@@ -22,8 +22,8 @@ interface Entry {
   accumulator: AcpItemAccumulator;
   converter: TranscriptConverter;
   /** Converted → normalized message: an untouched container keeps its message object, so its row does not render again. */
-  native: WeakMap<ThreadMessageLike, ThreadMessage>;
-  messages: readonly ThreadMessage[];
+  native: WeakMap<TranscriptMessageLike, TranscriptMessage>;
+  messages: readonly TranscriptMessage[];
   window: PageWindow;
   /** The floor to page before: more is above the held window. */
   before?: string;
@@ -71,9 +71,9 @@ function emptyEntry(): Entry {
 
 /** The entry after its accumulator changed: messages converted again, cursors read off the window. */
 function settled(entry: Entry, window: PageWindow): Entry {
-  const native = (like: ThreadMessageLike) => {
+  const native = (like: TranscriptMessageLike) => {
     let message = entry.native.get(like);
-    if (!message) entry.native.set(like, (message = normalizeNativeMessage(like)));
+    if (!message) entry.native.set(like, (message = normalizeMessage(like)));
     return message;
   };
   const messages = entry.converter.convert(entry.accumulator.itemsInOrder, () => new Date(0)).map(native);

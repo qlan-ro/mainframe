@@ -12,6 +12,7 @@ import {
  */
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { BackgroundTask, HistoryAroundResult, HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
@@ -127,7 +128,7 @@ vi.mock('@/features/chat/messages/turn/AgentSteps', async (original) => {
   };
 });
 
-function StubSteps({ messages: steps }: { messages: readonly ThreadMessage[] }) {
+function StubSteps({ messages: steps }: { messages: readonly TranscriptMessage[] }) {
   const { openFile } = useOpenFile();
   return (
     <button type="button" data-testid="steps" data-chat={useChatId()} onClick={() => openFile('src/step.ts')}>

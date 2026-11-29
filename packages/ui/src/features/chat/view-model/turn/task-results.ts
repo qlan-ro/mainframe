@@ -4,7 +4,7 @@
  * result, so the message is absorbed wherever its card is in the loaded
  * history. A result without one keeps a line of its own.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { TaskStatus } from '@qlan-ro/mainframe-types';
 import { parseTaskResults, type TaskResultMarker } from '../../markers/agent-message';
 import { isTaskStatus, parseDelegateResult } from '../../orchestration/delegate-result';
@@ -17,11 +17,11 @@ interface TaskCard {
 }
 
 /** Messages keep their identity while they don't change, so each is parsed once. */
-const resultsOf = new WeakMap<ThreadMessage, readonly TaskResultMarker[]>();
-const cardsOf = new WeakMap<ThreadMessage, readonly TaskCard[]>();
+const resultsOf = new WeakMap<TranscriptMessage, readonly TaskResultMarker[]>();
+const cardsOf = new WeakMap<TranscriptMessage, readonly TaskCard[]>();
 const NONE: readonly never[] = [];
 
-function memo<T>(cache: WeakMap<ThreadMessage, T>, message: ThreadMessage, build: () => T): T {
+function memo<T>(cache: WeakMap<TranscriptMessage, T>, message: TranscriptMessage, build: () => T): T {
   const known = cache.get(message);
   if (known !== undefined) return known;
   const value = build();
@@ -29,7 +29,7 @@ function memo<T>(cache: WeakMap<ThreadMessage, T>, message: ThreadMessage, build
   return value;
 }
 
-export function taskResultsIn(message: ThreadMessage): readonly TaskResultMarker[] {
+export function taskResultsIn(message: TranscriptMessage): readonly TaskResultMarker[] {
   if (message.role !== 'user') return NONE;
   return memo(resultsOf, message, () => {
     const text = message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
@@ -37,7 +37,7 @@ export function taskResultsIn(message: ThreadMessage): readonly TaskResultMarker
   });
 }
 
-function taskCardsIn(message: ThreadMessage): readonly TaskCard[] {
+function taskCardsIn(message: TranscriptMessage): readonly TaskCard[] {
   if (message.role !== 'assistant') return NONE;
   return memo(cardsOf, message, () =>
     message.content.flatMap((part) => {
@@ -49,7 +49,7 @@ function taskCardsIn(message: ThreadMessage): readonly TaskCard[] {
 }
 
 /** Result messages whose every task has its card in the loaded history, with the cards' calls. */
-export function absorbedTaskResults(messages: readonly ThreadMessage[]): Map<string, readonly string[]> {
+export function absorbedTaskResults(messages: readonly TranscriptMessage[]): Map<string, readonly string[]> {
   const cards = new Map(messages.flatMap(taskCardsIn).map((card) => [card.taskId, card.toolCallId]));
   const absorbed = new Map<string, readonly string[]>();
   for (const message of messages) {
@@ -60,7 +60,7 @@ export function absorbedTaskResults(messages: readonly ThreadMessage[]): Map<str
 }
 
 /** Each task's status as its latest delivered result carries it. */
-export function taskResultStatuses(messages: readonly ThreadMessage[]): Map<string, TaskStatus> {
+export function taskResultStatuses(messages: readonly TranscriptMessage[]): Map<string, TaskStatus> {
   const statuses = new Map<string, TaskStatus>();
   for (const message of messages)
     for (const { taskId, status } of taskResultsIn(message)) if (isTaskStatus(status)) statuses.set(taskId, status);
@@ -68,7 +68,7 @@ export function taskResultStatuses(messages: readonly ThreadMessage[]): Map<stri
 }
 
 /** A task's latest delivered result. */
-export function taskResult(messages: readonly ThreadMessage[], taskId: string): TaskResultMarker | undefined {
+export function taskResult(messages: readonly TranscriptMessage[], taskId: string): TaskResultMarker | undefined {
   for (let index = messages.length - 1; index >= 0; index--) {
     const found = taskResultsIn(messages[index]!).filter((result) => result.taskId === taskId);
     if (found.length) return found[found.length - 1];

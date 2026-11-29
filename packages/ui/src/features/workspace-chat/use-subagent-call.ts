@@ -7,7 +7,7 @@
  * tab (`useOwnSubagentCall`) and is never merged into the parent transcript.
  */
 import { useMemo, useState } from 'react';
-import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
+import type { TranscriptMessage, TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
 import { findSubagentCall, type SubagentCall } from './find-subagent-call';
@@ -18,7 +18,7 @@ import { useOwnSubagentCall } from './use-own-subagent-call';
 export interface ResolvedCall {
   call: SubagentCall | null;
   /** The messages the call is in: the parent's, or the tab's own copy of them. */
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   /** The copy is the tab's own, outside the parent's window: older than everything in it. */
   detached: boolean;
   /** The daemon cut the oldest steps of the fetched copy short (`hasMoreDescendants`). */
@@ -29,10 +29,10 @@ export interface ResolvedCall {
 interface Options {
   controller: AcpChatController;
   state: ChatThreadState;
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   toolCallId: string;
   messageId?: string;
-  savedNestedCall?: ToolCallMessagePart;
+  savedNestedCall?: TranscriptToolCallPart;
   taskKey: string | null;
   active: boolean;
 }
@@ -54,7 +54,9 @@ export function useSubagentCall(options: Options): ResolvedCall {
   // The last copy the stream had, kept while a call that left the window is fetched. It is kept
   // with the message that holds it, which changes only when the call's own message does.
   const container = liveCall ? messages.find(({ id }) => id === liveCall.messageId) : undefined;
-  const [lastLive, setLastLive] = useState<{ call: SubagentCall; container: ThreadMessage | undefined } | null>(null);
+  const [lastLive, setLastLive] = useState<{ call: SubagentCall; container: TranscriptMessage | undefined } | null>(
+    null,
+  );
   if (liveCall && (lastLive?.call !== liveCall || lastLive.container !== container)) {
     setLastLive({ call: liveCall, container });
   }
@@ -64,7 +66,7 @@ export function useSubagentCall(options: Options): ResolvedCall {
     if (savedNestedCall) return { part: savedNestedCall, messageId: messageId ?? toolCallId };
     if (liveCall && partial && ownCall) {
       const steps = mergeSteps(ownCall.call.part.messages, liveCall.part.messages);
-      return { ...liveCall, part: { ...liveCall.part, messages: steps } as ToolCallMessagePart };
+      return { ...liveCall, part: { ...liveCall.part, messages: steps } as TranscriptToolCallPart };
     }
     if (liveCall) return liveCall;
     return ownCall?.call ?? lastLive?.call ?? null;

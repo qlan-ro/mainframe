@@ -3,7 +3,7 @@
  * messages, turns and slices a chunk did not touch keep their objects, so the
  * rows that read them do not re-render.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { messageUnits } from './turn-units';
 import type { MessageSlice, Turn, TurnScope, TurnUnit } from './types';
 
@@ -62,13 +62,13 @@ interface Built {
   readonly slices: readonly MessageSlice[];
 }
 interface CachedTurn extends Built {
-  readonly messages: readonly ThreadMessage[];
+  readonly messages: readonly TranscriptMessage[];
   readonly units: readonly (readonly TurnUnit[])[];
   /** Whatever else the turn is built from. */
   readonly state: string;
 }
 interface CachedUnits {
-  readonly message: ThreadMessage;
+  readonly message: TranscriptMessage;
   readonly units: readonly TurnUnit[];
 }
 
@@ -90,7 +90,7 @@ export class TurnCache {
     this.seenTurns.clear();
   }
 
-  units(message: ThreadMessage, scope: TurnScope): readonly TurnUnit[] {
+  units(message: TranscriptMessage, scope: TurnScope): readonly TurnUnit[] {
     this.seenMessages.add(message.id);
     const previous = this.messages.get(message.id);
     if (
@@ -116,7 +116,7 @@ export class TurnCache {
 
   turn(
     key: string,
-    messages: readonly ThreadMessage[],
+    messages: readonly TranscriptMessage[],
     units: readonly (readonly TurnUnit[])[],
     state: string,
     build: () => Built,

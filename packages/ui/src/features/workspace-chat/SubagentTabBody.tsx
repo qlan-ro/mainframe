@@ -1,7 +1,7 @@
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
 import { useCallback, useMemo, useRef, type ReactNode } from 'react';
-import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
+import type { TranscriptMessage, TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
 import { Bot } from 'lucide-react';
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
 import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
@@ -52,11 +52,11 @@ interface Place {
 
 function usePlace(
   call: SubagentCall | null,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   state: ChatThreadState,
   world: AgentWorld,
   /** The parent's window, when the call is a copy from outside it. */
-  window: readonly ThreadMessage[] | null,
+  window: readonly TranscriptMessage[] | null,
 ): Place | null {
   const cache = useMemo(() => new TurnCache(), []);
   const pending = useMemo(() => pendingCalls(state), [state]);
@@ -155,7 +155,7 @@ export interface SubagentTabBodyProps {
   chatId: string;
   toolCallId: string;
   messageId?: string;
-  savedNestedCall?: ToolCallMessagePart;
+  savedNestedCall?: TranscriptToolCallPart;
   title: string;
   active: boolean;
 }

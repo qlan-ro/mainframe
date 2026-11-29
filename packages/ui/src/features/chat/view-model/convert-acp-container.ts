@@ -1,5 +1,5 @@
 /**
- * One container's `ParsedItem[]` → one `ThreadMessageLike` — the per-container
+ * One container's `ParsedItem[]` → one `TranscriptMessageLike` — the per-container
  * half of `convert-acp-item.ts`, split out so the entry module can own the
  * container cache that keeps unchanged messages referentially stable across
  * conversions. Pure: the same inputs always produce an equivalent message.
@@ -11,14 +11,14 @@
  * per-message `uniqueId()` dedup structural: two parts can never share an id
  * because two items cannot.
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
 import type { ItemMeta } from '@qlan-ro/mainframe-types';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
 import type { AccumulatedItem } from './acp-item-accumulator';
+import { normalizeMessages } from './aui-bridge';
 import { type ContentPart, ensureNonEmpty, toJsonArgs } from './content';
 import { convertUserContainer } from './convert-acp-user';
 import type { MainframeMessageMeta } from './message-meta';
-import { normalizeNativeRepository } from './normalize-native-messages';
+import type { TranscriptMessageLike } from './transcript-message';
 import { toolCallResult } from './tool-call-result';
 import { mapPresentationSources } from './transcript-presentation';
 import { projectToolLifecycle } from './tool-call-lifecycle';
@@ -107,7 +107,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * assistant turn.
  */
 function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>, children: ChildrenMap) {
-  const likes: ThreadMessageLike[] = [];
+  const likes: TranscriptMessageLike[] = [];
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
   const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
   if (prompt) {
@@ -122,7 +122,7 @@ function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
     ...(mainframe && { metadata: { custom: { mainframe } } }),
   });
   // Normalized, so blank parts drop with their keys and sources re-indexed.
-  return normalizeNativeRepository(likes).messages.map((m) => m.message);
+  return normalizeMessages(likes);
 }
 
 /** Items → parts in item order, plus where each part came from. */
@@ -134,7 +134,7 @@ function assistantParts(
 ): {
   parts: ContentPart[];
   mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys'> | undefined;
-  /** True when any part in this container is the one the overlay is currently streaming (D6) — the container's own `ThreadMessageLike.status`. */
+  /** True when any part in this container is the one the overlay is currently streaming (D6) — the container's own message `status`. */
   streaming: boolean;
 } {
   const partSources = mapPresentationSources(items);
@@ -176,7 +176,7 @@ function assistantContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   base: { id: string; createdAt: Date },
-): ThreadMessageLike {
+): TranscriptMessageLike {
   const { parts, mainframe, streaming } = assistantParts(items, children);
   const messageMeta = items.find((p) => p.meta.messageMeta)?.meta.messageMeta;
   const costUsd = typeof messageMeta?.cost_usd === 'number' ? messageMeta.cost_usd : undefined;
@@ -203,7 +203,7 @@ function assistantContainer(
   };
 }
 
-function systemContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): ThreadMessageLike {
+function systemContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
   const message = items.find((p) => p.item.kind === 'message');
   const blocks = message && message.item.kind !== 'tool-call' ? message.item.content : [];
   const textParts: ContentPart[] = blocks.flatMap((block) =>
@@ -224,7 +224,7 @@ function systemContainer(items: readonly ParsedItem[], base: { id: string; creat
   };
 }
 
-function errorContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): ThreadMessageLike {
+function errorContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
   // A container can hold several message segments, so the marker is looked up
   // across all of them rather than on the first — an error container carries
   // no tool calls today and therefore never segments, but nothing here should
@@ -249,7 +249,7 @@ export function convertContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   createdAtFor: (id: string) => Date,
-): ThreadMessageLike {
+): TranscriptMessageLike {
   const first = items[0]!;
   const timestamp = items.find((p) => p.meta.timestamp)?.meta.timestamp;
   const base = {

@@ -1,4 +1,4 @@
-import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { AlertTriangleIcon } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
@@ -34,7 +34,7 @@ export function ChatThreadLoadingSpinner() {
   const extras = useChatExtras();
   const threadId = useSideAwareThreadId();
   // assistant-ui's stand-in for the coming reply is no history.
-  const messages = useAuiState((s) => messageCount(s.thread.messages));
+  const messages = useThreadMessagesSelector(messageCount);
   const isDraft = threadId?.startsWith('__LOCALID_') === true;
   const loadState = extras?.state.loadState.type;
   const loading = loadState === 'loading' && messages === 0 && !isDraft;

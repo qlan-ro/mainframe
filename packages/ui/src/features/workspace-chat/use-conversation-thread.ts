@@ -20,6 +20,7 @@ import { buildChatExtras, isRunningFromState, useChatExtrasState } from '@/featu
 import { CHAT_ATTACHMENT_ADAPTER, useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '@/features/chat/runtime/use-native-thread-messages';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { toAuiMessages } from '@/features/chat/view-model/aui-bridge';
 
 /** Loaded, live, and attached to its transcript stream while the caller is mounted. */
 export function useKeepAttached(controller: AcpChatController | null): void {
@@ -55,7 +56,7 @@ export function useConversationThread(controller: AcpChatController, itemId?: st
 
   return useMemo(() => {
     const thread = ExternalThread({
-      messages,
+      messages: toAuiMessages(messages),
       isRunning,
       isLoading: state.loadState.type === 'loading',
       extras,

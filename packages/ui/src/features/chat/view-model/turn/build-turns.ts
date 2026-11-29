@@ -3,7 +3,7 @@
  * read from the session; how a part ended only from its own messages (`endOf`),
  * so no part can be given another's end.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { verifiedTurnTiming, turnDuration } from './turn-timing';
 import { answerUnits, failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
 import { turnSummary } from './turn-summary';
@@ -57,7 +57,7 @@ function pendingIn(draft: Draft, pending: ReadonlySet<string>): { own: boolean; 
  */
 function standings(
   { drafts, last }: Drafts,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   { pendingToolIds, isRunning: session = false, runAfter }: TurnScope,
 ): Map<Draft, Standing> {
   const held = new Map(drafts.map((draft) => [draft, pendingIn(draft, pendingToolIds)]));
@@ -144,7 +144,7 @@ function slicesOf(draft: Draft, running: boolean): MessageSlice[] {
 }
 
 export function buildTurns(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   scope: TurnScope,
   cache = new TurnCache(),
   now = Date.now(),

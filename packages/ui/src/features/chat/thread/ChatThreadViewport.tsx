@@ -1,6 +1,7 @@
 import { EarlierMessages } from './EarlierMessages';
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { TurnTranscript } from '../messages/turn/TurnTranscript';
@@ -49,7 +50,7 @@ function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: React
     },
     [footerRef],
   );
-  const messageCount = useAuiState((s) => s.thread.messages.length);
+  const messageCount = useThreadMessagesSelector((messages) => messages.length);
   const chatId = useChatExtras()?.state.chatId;
   const rootRef = useRef<HTMLDivElement>(null);
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);

@@ -9,6 +9,7 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
@@ -43,7 +44,7 @@ function usePhase() {
     awaitingInput: Object.keys(permissions ?? {}).length > 0,
     reconnecting: retryLabel !== null,
   };
-  const phase = useAuiState((s) => turnPhase(inputs, s.thread.messages, pending));
+  const phase = useThreadMessagesSelector((messages) => turnPhase(inputs, messages, pending));
   // A phase shows for at least a second, so tool gaps don't flicker Working/Thinking. The reconnect
   // phase carries its numbers as text: a new count under the same identity replaces the label at once.
   return useStableLabel({ identity: phase, text: phase === 'Reconnecting' ? (retryLabel ?? phase) : phase });

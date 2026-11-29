@@ -4,7 +4,7 @@
  * they can show the same chat at once from another projection, and one shared entry would thrash.
  */
 import { useContext, useEffect, useMemo } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
@@ -48,7 +48,7 @@ export function releaseTranscriptViewModels(controller: AcpChatController): void
 
 /** `controllerOf` is asked only in the chat column: other views never touch the registry. */
 export function useTranscriptTurns(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   scope: TurnScope,
   controllerOf: () => AcpChatController | undefined,
 ): TurnModel {
