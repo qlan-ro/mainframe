@@ -3,7 +3,7 @@ import type { ThreadMessage } from '@assistant-ui/react';
 import { buildTurns } from '../build-turns';
 import { TurnCache } from '../turn-cache';
 import type { TurnModel, TurnScope, TurnUnit } from '../types';
-import { assistant, bash, presented, scope, sources, system, text, user } from './fixtures';
+import { assistant, bash, call, presented, scope, sources, system, text, user } from './fixtures';
 
 function timed(message: ThreadMessage, totalStreamTime: number) {
   if (message.role !== 'assistant') throw new Error('Expected an assistant fixture');
@@ -41,9 +41,9 @@ it('preserves both answers and the event when a page supplies the earlier prompt
   const paged = build([user('u1'), first, later], {}, cache);
   expect(roles(paged, 'a1')).toEqual({ work: ['Bash'], markers: [], answer: ['Full earlier answer'] });
   expect(roles(paged, 'a2')).toEqual({ work: [], markers: [], answer: ['Task reply'] });
-  expect(paged.slices.get('a1')?.footer).toBe(true);
-  expect(paged.slices.get('a2')).toMatchObject({ header: true, footer: true, hiddenPromptEvent: 'Tests finished' });
-  expect([...paged.turns.values()].map((turn) => turn.durationMs)).toEqual([3200, 700]);
+  expect(paged.slices.get('a1')?.footer).toBe(false);
+  expect(paged.slices.get('a2')).toMatchObject({ header: false, footer: true, hiddenPromptEvent: 'Tests finished' });
+  expect([...paged.turns.values()].map((turn) => turn.durationMs)).toEqual([3900]);
 });
 
 it('keeps the earlier answer when a live Claude epoch arrives and then carries its notification', () => {
@@ -55,7 +55,7 @@ it('keeps the earlier answer when a live Claude epoch arrives and then carries i
   });
   const cache = new TurnCache();
   const active = build([user('u1'), first, pending], { isRunning: true, runAfter: 'a1' }, cache);
-  expect(active.turns.size).toBe(2);
+  expect(active.turns.size).toBe(1);
   expect(roles(active, 'a1').answer).toEqual(['Earlier answer']);
   const final = assistant('a2', [text('Follow-up')], {
     partSources: sources(1, presented({ provider: 'claude', turnId: 't2' })),
@@ -88,14 +88,44 @@ it('keeps ordinary visible and unknown turns in their original structure', () =>
 it('keeps steer and compaction inside the turn until a queued prompt is delivered', () => {
   const first = [
     user('prompt'),
-    assistant('work', [bash('pwd')], { turnGroup: 'first' }),
+    assistant('work', [bash('pwd'), text('First pass')], { turnGroup: 'first' }),
     user('steer', 'Use the other directory', { steered: true }),
     system('compact', { compaction: {} }),
     assistant('answer', [text('Done')], { turnGroup: 'first' }),
   ];
   const waiting = build([...first, user('next', 'Continue', { queued: true })]);
   expect(waiting.turns.size).toBe(1);
+  expect(roles(waiting, 'work').answer).toEqual(['First pass']);
   expect(waiting.slices.get('answer')?.answer).toHaveLength(1);
   const delivered = build([...first, user('next'), assistant('reply', [text('Continued')], { turnGroup: 'second' })]);
   expect(delivered.turns.size).toBe(2);
+});
+
+it.each(['claude', 'codex'] as const)('keeps the same answers in live and replayed %s transcripts', (provider) => {
+  const messages = (history: boolean) => [
+    user('prompt'),
+    ...[
+      [bash('check'), text('Files checked')],
+      [text('Choose a target'), call('AskUserQuestion', {}), bash('run'), text('Checks passed')],
+    ].map((parts, index) =>
+      assistant(
+        `part-${index}`,
+        parts,
+        history && provider === 'claude'
+          ? { turnGroup: `prompt-${index}` }
+          : { partSources: sources(parts.length, presented({ provider, turnId: `turn-${index}` })) },
+      ),
+    ),
+  ];
+  const replayed = build(messages(true));
+  const live = build(messages(false), { isRunning: true });
+  for (const model of [live, replayed]) {
+    expect(model.turns.size).toBe(1);
+    expect(roles(model, 'part-0')).toEqual({ work: ['Bash'], markers: [], answer: ['Files checked'] });
+    expect(roles(model, 'part-1')).toEqual({
+      work: ['Bash'],
+      markers: ['AskUserQuestion'],
+      answer: ['Choose a target', 'Checks passed'],
+    });
+  }
 });

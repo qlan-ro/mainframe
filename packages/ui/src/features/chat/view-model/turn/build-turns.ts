@@ -5,10 +5,11 @@
  */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { verifiedTurnTiming, turnDuration } from './turn-timing';
-import { answerUnits, failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
+import { failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
 import { turnSummary } from './turn-summary';
 import { TurnCache } from './turn-cache';
 import { draftTurns, type Draft, type Drafts } from './turn-drafts';
+import { answersOf } from './turn-answers';
 import { endOf, isOpenStep } from './turn-end';
 import type { MainframeMessageMeta } from '../message-meta';
 import { isMarkerUnit, messageMeta } from './turn-units';
@@ -78,8 +79,19 @@ function standings(
 }
 
 function durationOf(draft: Draft, units: readonly TurnUnit[], now: number): number | undefined {
-  const provider = turnDuration(verifiedTurnTiming(units, now), false, now);
-  if (provider !== undefined) return provider;
+  const groups = new Map<string, TurnUnit[]>();
+  for (const unit of units) {
+    const presentation = unit.presentation;
+    if (!presentation) continue;
+    const key = JSON.stringify([presentation.provider, presentation.turnId]);
+    const group = groups.get(key);
+    if (group) group.push(unit);
+    else groups.set(key, [unit]);
+  }
+  const durations = [...groups.values()].map((part) => turnDuration(verifiedTurnTiming(part, now), false, now));
+  if (durations.length && durations.every((duration) => duration !== undefined)) {
+    return durations.reduce((sum, duration) => sum + duration, 0);
+  }
   const streamed = draft.messages.flatMap((message) => message.metadata?.timing?.totalStreamTime ?? []);
   return streamed.length ? streamed.reduce((sum, ms) => sum + ms, 0) : undefined;
 }
@@ -90,10 +102,9 @@ function costOf(draft: Draft): number | undefined {
   return costs.length ? costs.reduce((sum, usd) => sum + usd, 0) : undefined;
 }
 
-function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number): Turn {
+function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number, answer: ReadonlySet<TurnUnit>): Turn {
   const { running, needsYou, inRun, session } = standing;
   const units = draft.units.flat();
-  const answer = answerUnits(units, running);
   const work = units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit));
   const tools = workTools(work);
   const liveStep =
@@ -118,27 +129,24 @@ function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number)
   };
 }
 
-function slicesOf(draft: Draft, running: boolean): MessageSlice[] {
-  const answer = answerUnits(draft.units.flat(), running);
-  const hiddenPromptEvent = draft.messages.map((message) => messageMeta(message)?.hiddenPromptEvent).find(Boolean);
+function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
   const parts = draft.messages.map((message, index) => {
     const units = draft.units[index]!;
     return {
       messageId: message.id,
+      hiddenPromptEvent: messageMeta(message)?.hiddenPromptEvent,
       work: units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit)),
       markers: units.filter(isMarkerUnit),
       answer: units.filter((unit) => answer.has(unit)),
     };
   });
   const workHeader = parts.findIndex((part) => part.work.length > 0);
-  const header = workHeader < 0 && hiddenPromptEvent ? 0 : workHeader;
   let footer = parts.length - 1;
   while (footer >= 0 && !parts[footer]!.answer.length) footer--;
   return parts.map((part, index) => ({
     ...part,
     turnKey: draft.key,
-    ...(index === 0 && hiddenPromptEvent && { hiddenPromptEvent }),
-    header: index === header,
+    header: index === workHeader,
     footer: index === (footer < 0 ? parts.length - 1 : footer),
   }));
 }
@@ -157,11 +165,11 @@ export function buildTurns(
   const standing = standings(drafted, messages, scope);
   for (const draft of drafts) {
     const stand = standing.get(draft)!;
-    const state = JSON.stringify([stand, draft.error > draft.said]);
-    const built = cache.turn(draft.key, draft.messages, draft.units, state, () => ({
-      turn: turnOf(draft, stand, scope, now),
-      slices: slicesOf(draft, stand.running),
-    }));
+    const state = JSON.stringify([stand, draft.error > draft.said, draft.partStarts]);
+    const built = cache.turn(draft.key, draft.messages, draft.units, state, () => {
+      const answer = answersOf(draft, stand.running, scope.pendingToolIds);
+      return { turn: turnOf(draft, stand, scope, now, answer), slices: slicesOf(draft, answer) };
+    });
     turns.set(draft.key, built.turn);
     for (const slice of built.slices) slices.set(slice.messageId, slice);
   }

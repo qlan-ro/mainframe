@@ -1,9 +1,3 @@
-/**
- * Messages → drafts of turns, by structure alone, so it holds for every adapter
- * and for history: the assistant messages between two user messages, also split
- * where the provider started another turn on its own (a task result came back).
- * Where a draft ends says nothing about whether the agent's work in it did.
- */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
 import { SkillMatcher } from './skill-matcher';
@@ -15,6 +9,7 @@ export interface Draft {
   readonly key: string;
   readonly messages: TranscriptMessage[];
   readonly units: (readonly TurnUnit[])[];
+  readonly partStarts: number[];
   providerTurn?: string;
   turnGroup?: string;
   /** Where its last message is, and the last one that says anything. */
@@ -50,7 +45,11 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
   for (const [index, message] of messages.entries()) {
     if (isPlaceholder(message)) continue;
     if (message.role === 'user') {
-      if (!sent(message) || messageMeta(message)?.steered) continue;
+      if (messageMeta(message)?.steered) {
+        if (open) open.partStarts.push(open.messages.length);
+        continue;
+      }
+      if (!sent(message)) continue;
       open = undefined;
       continue;
     }
@@ -67,19 +66,18 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
     const units = cache.units(message, scope);
     const providerTurn = providerTurnOf(units);
     const group = messageMeta(message)?.turnGroup;
-    if (
-      open?.turnGroup && group
-        ? open.turnGroup !== group
-        : open?.providerTurn && providerTurn && open.providerTurn !== providerTurn
-    )
-      open = undefined;
     if (!open) {
       const key = JSON.stringify([scope.rootThreadId, scope.ancestors, message.id]);
-      open = { key, messages: [], units: [], index, said: -1, error: -1 };
+      open = { key, messages: [], units: [], partStarts: [], index, said: -1, error: -1 };
       drafts.push(open);
     }
-    open.providerTurn ??= providerTurn;
-    open.turnGroup ??= group;
+    const changedGroup =
+      open.turnGroup && group
+        ? open.turnGroup !== group
+        : open.providerTurn && providerTurn && open.providerTurn !== providerTurn;
+    if (changedGroup || messageMeta(message)?.hiddenPromptEvent) open.partStarts.push(open.messages.length);
+    open.providerTurn = providerTurn ?? open.providerTurn;
+    open.turnGroup = group ?? open.turnGroup;
     open.messages.push(message);
     open.units.push(units);
     open.index = index;
