@@ -15,6 +15,10 @@ beforeEach(() => localStorage.clear());
 it('opens running steps when the saved preferences predate the setting', async () => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: {}, version: 9 }));
   expect((await reloadStore()).getState().showRunningSteps).toBe(true);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject({
+    version: 10,
+    state: { showRunningSteps: true },
+  });
 });
 
 it('keeps running steps folded after reloading the preference', async () => {
