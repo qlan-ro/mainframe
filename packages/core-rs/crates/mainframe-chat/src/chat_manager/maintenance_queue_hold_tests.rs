@@ -5,6 +5,7 @@ use crate::chat_manager::maintenance_queue_quiescence::tests::{
     claude, codex, held_codex_prompt, pause_reason, sent, set, settle_tasks, wait_until_sent, wake,
 };
 use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_types::sync::LockExt as _;
 
 async fn advance(seconds: u64) {
     tokio::time::advance(Duration::from_secs(seconds)).await;
@@ -97,4 +98,46 @@ async fn resume_after_a_pause_still_waits_for_quiescence() {
     wake(&session);
     wait_until_sent(&session, 1).await;
     assert_eq!(sent(&session), ["queued"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn send_now_checks_for_a_pause_under_the_write_gate() {
+    let (manager, session) = held_codex_prompt().await;
+    advance(35).await;
+    let head = manager.get_queued_for_chat("c")[0].message_id.clone();
+    // A provider callback installs a pause just before the click takes the
+    // write gate.
+    *manager.shared.before_send_now_gate.lock_recover() = Some(Box::new(|shared| {
+        assert!(shared.pause_maintenance_queue("c", "Provider unavailable"));
+    }));
+    let result = manager.send_held_queue_now("c", &head).await;
+    assert!(matches!(result, Err(SendError::SendNowStale)), "{result:?}");
+    let uuid = manager.shared.deps.idle_queue_list("c").unwrap()[0]
+        .uuid
+        .clone();
+    assert!(!manager.shared.release_forced("c", &uuid));
+    advance(1).await;
+    assert!(sent(&session).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_drops_an_unused_send_now_so_resume_still_waits() {
+    let (manager, session) = held_codex_prompt().await;
+    advance(35).await;
+    let head = manager.get_queued_for_chat("c")[0].message_id.clone();
+    manager.send_held_queue_now("c", &head).await.unwrap();
+    // Stop lands before the drain uses the release.
+    assert!(manager.shared.pause_maintenance_queue("c", "Stopped"));
+    settle_tasks().await;
+    assert!(sent(&session).is_empty());
+    manager.resume_maintenance_queue("c").await.unwrap();
+    advance(1).await;
+    assert!(
+        sent(&session).is_empty(),
+        "Resume after Stop waits for quiescence, even after a Send now"
+    );
+    set(&session, InputQuiescence::Quiet);
+    wake(&session);
+    wait_until_sent(&session, 1).await;
+    assert_eq!(sent(&session), ["held"]);
 }

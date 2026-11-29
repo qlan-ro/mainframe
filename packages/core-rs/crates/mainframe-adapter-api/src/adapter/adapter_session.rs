@@ -37,7 +37,7 @@ pub struct HistoryFiles {
 
 #[path = "queued_input.rs"]
 mod queued_input;
-pub use queued_input::{InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
+pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
 
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is

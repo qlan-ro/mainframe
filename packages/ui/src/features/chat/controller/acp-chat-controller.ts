@@ -5,7 +5,6 @@ import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-plane';
 import {
-  cancelQueuedMessage,
   editQueuedMessage,
   getChat,
   interruptChat,
@@ -32,6 +31,7 @@ import {
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
+import { removeQueuedMessage } from './remove-queued';
 import { matchQueued } from '../composer/queue/sent-order';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
@@ -354,8 +354,9 @@ export class AcpChatController {
     this.announceUserSend();
   }
 
-  public async cancelQueued(messageId: string): Promise<void> {
-    await cancelQueuedMessage(this.port, this.daemonId, messageId);
+  /** Remove a queued row; when it could not be taken back, tells the user whether it was sent or may have been. */
+  public cancelQueued(messageId: string): Promise<boolean> {
+    return removeQueuedMessage(this.actionHost, messageId);
   }
 
   public async editQueued(messageId: string, content: string): Promise<void> {

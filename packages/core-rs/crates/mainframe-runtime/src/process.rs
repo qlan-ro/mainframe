@@ -4,6 +4,7 @@
 //! to broadcast, which registry to update) and call in here for the mechanics.
 
 mod capture;
+mod gated_writer;
 pub mod inspect;
 mod managed;
 mod pumps;
@@ -12,6 +13,7 @@ mod signal;
 pub use capture::{
     ExecCode, ExecError, RetainedOutput, run_captured, run_captured_limited, run_captured_prefix,
 };
+pub use gated_writer::{FirstWrite, LineAdmission, WriteGate, spawn_gated_writer};
 pub use managed::{ExitLatch, ManagedProcess, TailBuffer};
 pub use pumps::{
     PUMP_DRAIN_GRACE, PumpTasks, STDIN_QUEUE_CAPACITY, StdinWriteError, StdinWriter, finish_pumps,

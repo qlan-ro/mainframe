@@ -47,25 +47,10 @@ impl CodexSession {
         params: Map<String, Value>,
         uuid: Option<&str>,
     ) -> Result<(), AdapterError> {
-        let state = self.state.clone();
-        let mut guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
-        // The final check and the decision to write are one step under the
-        // state lock that child and turn notifications take, and the
-        // jsonrpc writer sends the line right after it returns. A turn the
-        // server started but has not reported yet, or a write that blocks on
-        // a full pipe, is not seen (`QueuedWriteGuard`).
-        let before_write = Box::new(move || {
-            let mut state = state.lock_recover();
-            let quiescence = state.input_quiescence();
-            if guard.as_mut().is_some_and(|check| !check.admit(quiescence)) {
-                return false;
-            }
-            state.turn_start_pending = true;
-            drop(state);
-            if let Some(check) = guard.as_mut() {
-                check.committed();
-            }
-            true
+        let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
+        let before_write = Box::new(TurnStartGate {
+            state: self.state.clone(),
+            guard,
         });
         let result = client
             .request_guarded(
@@ -163,6 +148,38 @@ impl CodexSession {
                 "images not delivered"
             );
             self.sink.lock_recover().clone().on_cli_message(&notice);
+        }
+    }
+}
+
+/// The `turn/start` line on its way to stdin. The final check and the line's
+/// first nonblocking write are one step under the state lock that child and
+/// turn notifications take. A turn the server started but has not reported
+/// yet is not seen, and the rest of a line the pipe took only in part goes
+/// out once the server reads again (`QueuedWriteGuard`).
+struct TurnStartGate {
+    state: Arc<Mutex<CodexSessionState>>,
+    guard: Option<mainframe_adapter_api::adapter::QueuedWriteCheck>,
+}
+
+impl mainframe_runtime::process::WriteGate for TurnStartGate {
+    fn admit(&mut self, write: &mut dyn FnMut() -> mainframe_runtime::process::FirstWrite) {
+        use mainframe_runtime::process::FirstWrite;
+        let mut state = self.state.lock_recover();
+        let quiescence = state.input_quiescence();
+        let mut outcome = None;
+        match self.guard.as_mut() {
+            Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
+            None => outcome = Some(write()),
+        }
+        if outcome == Some(FirstWrite::Accepted) {
+            state.turn_start_pending = true;
+        }
+    }
+
+    fn committed(&mut self) {
+        if let Some(guard) = self.guard.as_mut() {
+            guard.committed();
         }
     }
 }

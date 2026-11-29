@@ -11,7 +11,7 @@ vi.mock('@assistant-ui/react', () => ({
     select({ thread: { messages: mockChat.transcriptIds.map((id) => ({ id })) } }),
 }));
 
-export const cancelQueued = vi.fn().mockResolvedValue(undefined);
+export const cancelQueued = vi.fn().mockResolvedValue(true);
 export const editQueued = vi.fn().mockResolvedValue(undefined);
 export const sendHeld = vi.fn().mockResolvedValue(undefined);
 export const resumeQueue = vi.fn().mockResolvedValue(undefined);

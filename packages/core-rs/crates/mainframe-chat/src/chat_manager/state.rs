@@ -2,6 +2,9 @@ use super::*;
 use crate::orchestration_hooks::OrchestrationSlot;
 use mainframe_types::sync::LockExt as _;
 
+#[cfg(test)]
+pub(crate) type SharedHook = Box<dyn FnOnce(&ChatShared) + Send>;
+
 pub(crate) struct ChatShared {
     pub(crate) deps: Arc<dyn ChatManagerDeps>,
     pub(crate) maintenance: crate::idle_compaction::MaintenanceState,
@@ -18,6 +21,9 @@ pub(crate) struct ChatShared {
     /// Ticks of every hold's recheck loop, so a test can count live loops.
     #[cfg(test)]
     pub(crate) hold_rechecks: std::sync::atomic::AtomicUsize,
+    /// Runs once as Send now is about to take the write gate.
+    #[cfg(test)]
+    pub(crate) before_send_now_gate: Mutex<Option<SharedHook>>,
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
@@ -50,6 +56,8 @@ impl ChatShared {
             queue_write_gates: DashMap::new(),
             #[cfg(test)]
             hold_rechecks: Default::default(),
+            #[cfg(test)]
+            before_send_now_gate: Mutex::new(None),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
             storage_errors: Mutex::new(HashMap::new()),

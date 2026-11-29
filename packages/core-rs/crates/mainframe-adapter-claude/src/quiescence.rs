@@ -38,18 +38,20 @@
 //! turn end (observed 10-80 ms); a later start can meet a queued prompt, and
 //! only the final check at write time narrows that gap.
 //!
-//! The final check runs in the stdin writer, under the tracker's lock, right
-//! before the queued line is written (`admit_line`). It sees every event
-//! stdout has delivered, not a turn the CLI started whose events are still in
-//! the pipe, and a write that blocks on a full stdin pipe still goes out once
-//! the CLI reads again: a strict guarantee would need the CLI to admit the
-//! prompt itself.
+//! The final check runs in the stdin writer, under the tracker's lock, and
+//! the line's first nonblocking write is attempted inside it (`admit_line`).
+//! It sees every event stdout has delivered, not a turn the CLI started whose
+//! events are still in the pipe. A pipe with no room releases the lock and
+//! checks again once there is room; the rest of a line the pipe took only in
+//! part goes out once the CLI reads again. A strict guarantee would need the
+//! CLI to admit the prompt itself.
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mainframe_adapter_api::SessionSink;
-use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteCheck};
+use mainframe_runtime::process::{LineAdmission, WriteGate};
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
@@ -228,38 +230,52 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
     }
 }
 
-/// The stdin writer's filter for one line. A queued prompt's line runs its
-/// guard's final check with the CLI's quiescence, and the tracker stays
-/// locked until that check returns, so no stdout event lands between the
-/// check and the write that follows it. Other lines always pass.
+/// The stdin writer's admission for one line. A queued prompt's line is
+/// gated by its guard: the final check runs with the CLI's quiescence while
+/// the tracker stays locked, and the line's first bytes are written inside
+/// that check, so no stdout event lands between the check and the write.
+/// Other lines always pass.
 ///
 /// Two limits remain (see `QueuedWriteGuard`): a turn whose events the CLI
-/// has emitted but stdout has not delivered yet is not seen, and a write that
-/// blocks on a full stdin pipe goes out once the CLI reads again.
+/// has emitted but stdout has not delivered yet is not seen, and the rest of
+/// a line the pipe took only in part goes out once the CLI reads again.
 pub(crate) fn admit_line(
     guards: &crate::session::QueuedWriteGuards,
-    quiescence: &Mutex<Quiescence>,
+    quiescence: &Arc<Mutex<Quiescence>>,
     line: &[u8],
-) -> bool {
+) -> LineAdmission {
     let mut pending = guards.lock_recover();
     if pending.is_empty() {
-        return true;
+        return LineAdmission::Write;
     }
     let guard = serde_json::from_slice::<Value>(line)
         .ok()
         .and_then(|payload| pending.remove(payload.get("uuid")?.as_str()?));
     drop(pending);
-    let Some(mut guard) = guard else {
-        return true;
-    };
-    let admitted = {
-        let tracker = quiescence.lock_recover();
-        guard.admit(tracker.status(Instant::now()))
-    };
-    if admitted {
-        guard.committed();
+    match guard {
+        Some(guard) => LineAdmission::Gated(Box::new(QueuedLine {
+            tracker: Arc::clone(quiescence),
+            guard,
+        })),
+        None => LineAdmission::Write,
     }
-    admitted
+}
+
+/// A queued prompt's line on its way to stdin.
+struct QueuedLine {
+    tracker: Arc<Mutex<Quiescence>>,
+    guard: QueuedWriteCheck,
+}
+
+impl WriteGate for QueuedLine {
+    fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
+        let tracker = self.tracker.lock_recover();
+        self.guard.admit(tracker.status(Instant::now()), write);
+    }
+
+    fn committed(&mut self) {
+        self.guard.committed();
+    }
 }
 
 #[cfg(test)]

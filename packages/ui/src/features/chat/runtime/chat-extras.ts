@@ -48,7 +48,7 @@ export interface ChatRuntimeExtras {
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  readonly cancelQueued: (messageId: string) => Promise<void>;
+  readonly cancelQueued: (messageId: string) => Promise<boolean>;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */

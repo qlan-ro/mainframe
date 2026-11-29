@@ -20,6 +20,9 @@ impl ChatShared {
         // Under the write gate: a final check sees the pause, or ran before it.
         let gate = self.queue_write_gate(chat_id);
         let _gate = gate.lock_recover();
+        // A Send now the drain has not used yet ends with the pause, so it
+        // cannot carry over into Resume and skip the wait for quiescence.
+        self.drop_forced_release(chat_id);
         let persist = || {
             if self
                 .deps
@@ -119,17 +122,21 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        let head = self
-            .dispatchable_head(chat_id)?
-            .filter(|head| head.message.id == message_id);
+        // Under the write gate, which a pause also takes: a pause either
+        // landed before this check and refuses the click, or comes after the
+        // release is armed and clears it.
+        #[cfg(test)]
+        if let Some(hook) = self.shared.before_send_now_gate.lock_recover().take() {
+            hook(&self.shared);
+        }
+        let gate = self.shared.queue_write_gate(chat_id);
+        let gate = gate.lock_recover();
+        let head = self.dispatchable_head(chat_id)?.filter(|head| {
+            head.message.id == message_id && self.shared.surfaced_hold_for(chat_id, &head.uuid)
+        });
         let Some(head) = head else {
             return Err(SendError::SendNowStale);
         };
-        let gate = self.shared.queue_write_gate(chat_id);
-        let gate = gate.lock_recover();
-        if !self.shared.surfaced_hold_for(chat_id, &head.uuid) {
-            return Err(SendError::SendNowStale);
-        }
         self.force_release(chat_id, &head.uuid);
         drop(gate);
         self.notify_queue_changed(chat_id);

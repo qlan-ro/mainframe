@@ -53,6 +53,18 @@ impl ChatShared {
             .is_some_and(|hold| hold.surfaced && !hold.forced && hold.uuid == uuid)
     }
 
+    /// Drops a Send now release, if any; its prompt waits for quiescence
+    /// again.
+    pub(crate) fn drop_forced_release(&self, chat_id: &str) {
+        if self
+            .queue_holds
+            .remove_if(chat_id, |_, hold| hold.forced)
+            .is_some()
+        {
+            tracing::info!(chat_id, "queued message release dropped by pause");
+        }
+    }
+
     /// Whether the user released `uuid` regardless of provider quiescence.
     pub(crate) fn release_forced(&self, chat_id: &str, uuid: &str) -> bool {
         self.queue_holds
