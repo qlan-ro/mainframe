@@ -13,7 +13,7 @@ import {
   wantsDown,
   type OwnerState,
 } from './scroll-owner-state';
-import { startTrace, type PinReason, type ReleaseReason } from './scroll-owner-trace';
+import { registerTraceOwner, type PinReason, type ReleaseReason } from './scroll-owner-trace';
 
 interface Actions {
   publish: () => void;
@@ -125,7 +125,9 @@ export function observeScrollOwner(
   footer: HTMLElement | null = null,
 ) {
   seen(current, viewport);
-  current.trace = startTrace(viewport, current);
+  const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
+    ? registerTraceOwner(viewport, content, current)
+    : undefined;
   const onScroll = scrollHandler(viewport, current, actions);
   const stale = staleHandler(current);
   const sample = () => {
@@ -160,8 +162,7 @@ export function observeScrollOwner(
   return () => {
     cancelRecovery(current);
     current.pressing = false;
-    current.trace?.stop();
-    current.trace = null;
+    unregisterTrace?.();
     observer.disconnect();
     mutations.disconnect();
     footerMutations.disconnect();

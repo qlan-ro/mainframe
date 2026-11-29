@@ -45,7 +45,7 @@ let owner: ReturnType<typeof useScrollOwner>;
 function Harness() {
   owner = useScrollOwner('thread', 'chat');
   return (
-    <div ref={owner.setViewport} data-testid="viewport" tabIndex={-1}>
+    <div ref={owner.setViewport} data-testid="viewport" data-mf-chat-thread data-mf-chat-id="chat" tabIndex={-1}>
       <div ref={owner.setContent}>
         <p>Read</p>
       </div>

@@ -37,7 +37,8 @@ function AssistantSlice() {
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   // Nothing to say yet: the status row above it does. Never zero-height, which the list can't measure.
   const placeholder = useMessageSelector(isPlaceholder);
-  if (placeholder) return <div data-testid="chat-reply-placeholder" aria-hidden className="h-px" />;
+  if (placeholder)
+    return <div data-testid="chat-reply-placeholder" data-message-id={id} aria-hidden className="h-px" />;
   return (
     <MessageRenderBoundary>
       <DisclosureScope id={id}>{!slice || failed ? <AssistantMessage /> : <TurnSlice slice={slice} />}</DisclosureScope>

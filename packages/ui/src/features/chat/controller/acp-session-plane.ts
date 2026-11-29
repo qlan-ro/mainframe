@@ -1,3 +1,4 @@
+import { noteScrollTrace } from '../thread/scroll-trace-events';
 import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from './acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
@@ -130,9 +131,13 @@ export class AcpSessionPlane {
     // The daemon attaches THIS connection on the prompt path with a fresh stream even if a reconnect elsewhere beat this attachment's own gap (re-review LOW) — reconcile first, or the live turn this send starts routes into a stale window's staging and stays invisible until the late gap catches up.
     this.attachment.syncConnectionGeneration();
     const meta = Object.keys(sendMeta).length > 0 ? { _meta: { [MAINFRAME_META_NAMESPACE]: sendMeta } } : {};
-    const response = await client.prompt(this.host.getChatId(), text, meta);
+    const chatId = this.host.getChatId();
+    const response = await client.prompt(chatId, text, meta);
     const queuedState = response._meta?.[MAINFRAME_META_NAMESPACE] as
       { position?: number; messageId?: string } | undefined;
+    if (typeof queuedState?.position === 'number' || sendMeta.steer === true) {
+      noteScrollTrace(chatId, 'send.ack', queuedState?.position ?? -1, Number(sendMeta.steer === true));
+    }
     return {
       queued: queuedState?.position != null,
       ...(typeof queuedState?.messageId === 'string' && { queuedMessageId: queuedState.messageId }),

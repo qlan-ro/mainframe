@@ -191,7 +191,7 @@ export function useScrollOwner(
   useEffect(() => {
     if (!viewport || !content) return;
     return observeScrollOwner(viewport, content, state.current, { publish, release, pinToBottom: pin }, footer);
-  }, [viewport, content, footer, publish, release, pin]);
+  }, [viewport, content, footer, publish, release, pin, chatId, threadId]);
   const subscribePinned = useCallback((listener: () => void) => {
     const { listeners } = state.current;
     listeners.add(listener);

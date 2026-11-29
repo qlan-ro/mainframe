@@ -1,3 +1,4 @@
+import { traceChatDispatch } from './trace-chat-dispatch';
 import { SubagentHistoryClient } from './subagent-history-client';
 import type { AppendMessage } from '@assistant-ui/react';
 import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
@@ -424,6 +425,7 @@ export class AcpChatController {
       this.plane.history.resnapshot();
     }
     const nextState = reduceChatThreadState(this.state, event);
+    traceChatDispatch(this.daemonId, event, this.state, nextState);
     if (nextState === this.state) return;
     this.state = nextState;
     for (const listener of this.listeners) listener();

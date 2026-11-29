@@ -1,7 +1,12 @@
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
-import { saveScrollTrace, setTraceEnabled, traceEnabled } from '@/features/chat/thread/scroll-owner-trace';
+import {
+  hasScrollTraceOwner,
+  saveScrollTrace,
+  setTraceEnabled,
+  traceEnabled,
+} from '@/features/chat/thread/scroll-owner-trace';
 import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
@@ -26,7 +31,7 @@ function scrollDiagnosticsCommand(): PaletteCommand {
     run: () => {
       setTraceEnabled(!on);
       mfToast.success(on ? 'Scroll diagnostics off' : 'Scroll diagnostics on', {
-        description: on ? undefined : 'Applies to transcripts opened from now on. Written to the app log.',
+        description: on ? undefined : 'Save from ⌘K, then type >scroll. Traces are written to the app log.',
       });
     },
   };
@@ -76,7 +81,9 @@ export function getPaletteCommands(): PaletteCommand[] {
         if (saveScrollTrace()) mfToast.success('Scroll trace saved');
         else
           mfToast.info('No active scroll trace', {
-            description: 'Turn on scroll diagnostics and reopen the transcript.',
+            description: hasScrollTraceOwner()
+              ? 'To turn on diagnostics, open ⌘K, then type >scroll.'
+              : 'Scroll diagnostics only work on the plain transcript list (Settings › Chat).',
           });
       },
     },

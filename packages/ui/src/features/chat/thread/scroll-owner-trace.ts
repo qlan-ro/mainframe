@@ -1,5 +1,29 @@
+/** Opt-in plain transcript diagnostics. Enable from ⌘K, then type >scroll. */
 import { getHost } from '@/lib/host';
 import type { OwnerState } from './scroll-owner-state';
+
+import { listenForTraceEvents, type TraceEventKind } from './scroll-trace-events';
+import { trackTraceRows } from './scroll-trace-rows';
+
+const owners = new Set<(enabled: boolean) => void>();
+
+export const hasScrollTraceOwner = () => owners.size > 0;
+
+export function registerTraceOwner(viewport: HTMLElement, content: HTMLElement, current: OwnerState) {
+  const toggle = (enabled: boolean) => {
+    if (enabled) current.trace ??= startTrace(viewport, current, content);
+    else {
+      current.trace?.stop();
+      current.trace = null;
+    }
+  };
+  owners.add(toggle);
+  toggle(traceEnabled());
+  return () => {
+    owners.delete(toggle);
+    toggle(false);
+  };
+}
 
 const KEY = 'mf:scroll-owner-trace';
 /** About ten seconds of frames at 60 Hz, with the events between them. */
@@ -45,6 +69,7 @@ export function setTraceEnabled(on: boolean) {
   } catch {
     // Storage unavailable: the trace stays off.
   }
+  for (const toggle of owners) toggle(on);
 }
 
 const AUTO_INTERVAL_MS = 5000;
@@ -77,8 +102,8 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const start = performance.now();
   const entries: (number | string)[][] = [];
   const counts: Record<string, number> = {};
-  let decision: Kind | 'none' = 'none';
-  const note = (kind: Kind, detail = '') => {
+  let decision: Kind | TraceEventKind | 'rows' | 'none' = 'none';
+  const note = (kind: Kind | TraceEventKind | 'rows', detail = '') => {
     if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
     entries.push([
@@ -135,9 +160,11 @@ function listenForTraceInput(doc: Document, note: ReturnType<typeof traceBuffer>
   };
 }
 
-export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTrace | null {
+export function startTrace(viewport: HTMLElement, current: OwnerState, content = viewport): ScrollTrace | null {
   if (!traceEnabled()) return null;
   const buffer = traceBuffer(viewport, current);
+  const readRows = trackTraceRows(content, viewport.scrollHeight);
+  const stopEvents = listenForTraceEvents(() => viewport.dataset.mfChatId, buffer.note);
   let lastDump = -Infinity;
   let lastSend = -Infinity;
   let drifted = false;
@@ -157,6 +184,8 @@ export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTr
   const tick = () => {
     buffer.note('frame');
     const { clientHeight, scrollHeight, scrollTop } = viewport;
+    const rows = readRows(scrollHeight);
+    if (rows) buffer.note('rows', JSON.stringify(rows));
     const drift = current.following && clientHeight > 0 && scrollHeight - clientHeight - scrollTop > DRIFT_PX;
     if (drift && drifted && !current.recovery) autoDump('follow:drift', performance.now());
     drifted = drift;
@@ -170,6 +199,7 @@ export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTr
     note,
     stop: () => {
       manualSaves.delete(save);
+      stopEvents();
       stopInput();
       cancelAnimationFrame(frame);
     },

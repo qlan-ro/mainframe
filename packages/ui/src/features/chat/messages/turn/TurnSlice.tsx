@@ -1,3 +1,4 @@
+import { useTraceExplored } from './use-trace-turn-state';
 import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
@@ -21,6 +22,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
     [slice.work, slice.markers, slice.answer],
   );
   const steps = useSteps(ordered, turn?.running);
+  useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   if (slice.hiddenPromptEvent)
     entries.push(
@@ -71,6 +73,17 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
     <MessagePrimitive.Root
       data-testid="chat-assistant-message"
       data-message-id={slice.messageId}
+      data-trace-row-kind={
+        slice.header
+          ? 'turn-header'
+          : slice.answer.length
+            ? 'answer'
+            : slice.work.length
+              ? 'work'
+              : slice.hiddenPromptEvent || slice.markers.length
+                ? 'notification-divider'
+                : undefined
+      }
       data-tr-message
       // Never empty for real: the virtualized list can't measure a zero-height row.
       className={cn(

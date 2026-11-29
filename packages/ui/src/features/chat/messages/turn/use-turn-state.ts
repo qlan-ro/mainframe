@@ -6,6 +6,7 @@
  * them (#521), so it folds when they come back to the tail. The viewer's own
  * choice wins over all of that.
  */
+import { useTraceTurnState } from './use-trace-turn-state';
 import {
   useCallback,
   useEffect,
@@ -147,6 +148,7 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     const choice = turnDisclosureStore.get(key);
     return choice ? choice === 'open' : !folded.has(key) && !fresh.has(key);
   };
+  useTraceTurnState(model, open);
   const set = (key: string, choice: 'open' | 'closed') => {
     anchors.current.get(key)?.();
     turnDisclosureStore.set(key, choice);
