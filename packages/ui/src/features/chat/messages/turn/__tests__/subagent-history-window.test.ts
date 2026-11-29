@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import {
   historyKey,
   loadSubagentPage,
@@ -93,4 +94,19 @@ describe('a long sub-agent', () => {
     expect(request).toHaveBeenCalledExactlyOnceWith(`m${PAGE * 2}`, `m${PAGE}`);
     expect(ids()).toEqual(range(PAGE, PAGE * 4));
   });
+});
+
+it('coalesces settlement refreshes and fetches again after the pending snapshot', async () => {
+  let resolveSnapshot!: (page: HistoryPageResult) => void;
+  const stale = new Promise<HistoryPageResult>((resolve) => {
+    resolveSnapshot = resolve;
+  });
+  const request = vi.fn().mockReturnValueOnce(stale).mockResolvedValue({ hasMore: false });
+  const initial = loadSubagentPage(key, request);
+  void loadSubagentPage(key, request, 'open', true);
+  void loadSubagentPage(key, request, 'open', true);
+  expect(request).toHaveBeenCalledTimes(1);
+  resolveSnapshot({ hasMore: false });
+  await initial;
+  expect(request).toHaveBeenCalledTimes(2);
 });

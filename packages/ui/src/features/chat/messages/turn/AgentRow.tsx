@@ -1,8 +1,9 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
-import { subagentFact } from '../../view-model/subagent-facts';
+import { resumedAgentId, subagentFact } from '../../view-model/subagent-facts';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { agentLaunched, argText } from '../../view-model/turn/tool-values';
+import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { rowName } from '../../view-model/turn/tool-row';
 import { resolveResultText } from '../../tools/shared';
 import type { ToolPart } from '../../view-model/turn/types';
@@ -47,9 +48,32 @@ function AgentModel({ model }: { model: string }) {
 export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const facts = useToolFacts({ unit, part });
   const { text, truncated } = resolveResultText(part.result);
+  const resumed = resumedAgentId(part.result);
   const launched = agentLaunched(text);
+  const prompt = resumed
+    ? argText(part, 'message') || argText(part, 'content') || argText(part, 'prompt')
+    : argText(part, 'prompt');
   const { status, outcome, standing } = useAgentWork(part);
-  const historical = outcome === 'going' ? undefined : subagentFact(part);
+  const replay = subagentFact(part);
+  const historical = outcome === 'going' ? undefined : replay;
+  const nativeAgentId = replay?.nativeAgentId;
+  const hasVisibleResume = useThreadMessagesSelector(
+    (messages) =>
+      !resumed &&
+      !replay?.hasResume &&
+      Boolean(nativeAgentId) &&
+      messages.some((message) =>
+        message.content.some(
+          (entry) =>
+            entry.type === 'tool-call' &&
+            (entry.toolName === 'Task' || entry.toolName === 'SendMessage') &&
+            resumedAgentId(entry.result) === nativeAgentId,
+        ),
+      ),
+  );
+  const hasResume = replay?.hasResume || hasVisibleResume;
+  const resultRound = resumed ? 'resume' : hasResume ? 'initial' : undefined;
+  const summary = resultRound && historical?.source === 'tail' ? undefined : historical?.summary;
   const own = status === facts.status;
   const duration = useStepDuration({
     ...facts,
@@ -99,7 +123,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           : undefined,
       title: historical?.title || argText(part, 'description') || facts.verb,
     });
-  const Steps = historical && chatId && status !== 'running' ? HistoricalAgentSteps : AgentSteps;
+  const Steps = chatId && (resumed || (historical && status !== 'running')) ? HistoricalAgentSteps : AgentSteps;
   return (
     <RowDisclosure
       rowKey={unit.key}
@@ -151,11 +175,17 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         before={model && <AgentModel model={model} />}
         messageId={unit.messageId}
         toolCallId={part.toolCallId}
-        prompt={argText(part, 'prompt')}
-        {...(Steps === HistoricalAgentSteps ? { nativeAgentId: historical?.nativeAgentId } : {})}
+        prompt={prompt}
+        {...(Steps === HistoricalAgentSteps
+          ? {
+              nativeAgentId: resumed ?? historical?.nativeAgentId,
+              refreshOnOutcome: Boolean(resumed),
+            }
+          : {})}
         outcome={outcome}
-        result={historical?.summary ?? (launched ? '' : text)}
-        resultBody={truncated && <ResultText part={part} />}
+        resultRound={resultRound}
+        result={summary ?? (launched || resumed ? '' : text)}
+        resultBody={!resumed && truncated && <ResultText part={part} />}
         // Started and never heard of again: all there is to say.
         after={
           !historical?.summary && launched && status !== 'running' && !answered(part) && <BodyNote>{text}</BodyNote>
