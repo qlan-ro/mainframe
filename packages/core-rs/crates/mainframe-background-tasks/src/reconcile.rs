@@ -11,7 +11,7 @@ use mainframe_types::background_task::{
 use mainframe_types::chat::{Chat, ChatStatus};
 
 use crate::encoding::encode_cwd_segment;
-use crate::lsof::lsof_task_writers;
+use crate::lsof::lsof_writers;
 use crate::spool_root::{is_task_output_under, spool_root};
 use crate::spool_walker::{SpoolTaskEntry, walk_spool_tasks};
 use crate::tracker::BackgroundTaskTracker;
@@ -55,31 +55,30 @@ async fn reconcile_under(
         let Some(chat) = chat_by_session.get(&entry.sess) else {
             continue;
         };
-        let Some((metadata, workspace)) =
-            validated_output(chat, &project_paths, root, &entry).await
-        else {
+        let Some(metadata) = validated_output(chat, &project_paths, root, &entry).await else {
             continue;
         };
-        let Ok(writers) = lsof_task_writers(&tracker.process, &entry.fp).await else {
+        let Ok(writers) = lsof_writers(&tracker.process, &entry.fp).await else {
             continue;
         };
-        let mut writer = None;
-        for pid in writers {
-            if tracker.process.writer_in_workspace(pid, &workspace).await {
-                writer = Some(pid);
-                break;
-            }
-        }
         if !tasks_by_session.contains_key(&entry.sess) {
             let tasks = read_tasks(chat.session_file_path.as_deref(), &entry.sess).await;
             tasks_by_session.insert(entry.sess.clone(), tasks);
         }
         let call = tasks_by_session[&entry.sess].get(&entry.task_id);
-        let task = recovered_task(&entry.task_id, &entry.fp, &metadata, writer.is_some(), call);
-        if let Some(pid) = writer {
+        tracker.adopt(
+            &chat.id,
+            recovered_task(
+                &entry.task_id,
+                &entry.fp,
+                &metadata,
+                !writers.is_empty(),
+                call,
+            ),
+        );
+        if let Some(&pid) = writers.first() {
             tracker.set_pid(&chat.id, &entry.task_id, pid);
         }
-        tracker.adopt(&chat.id, task);
     }
 }
 
@@ -88,7 +87,7 @@ async fn validated_output(
     project_paths: &HashMap<String, String>,
     root: &Path,
     entry: &SpoolTaskEntry,
-) -> Option<(Metadata, std::path::PathBuf)> {
+) -> Option<Metadata> {
     let effective_path = chat
         .worktree_path
         .as_ref()
@@ -99,8 +98,7 @@ async fn validated_output(
     {
         return None;
     }
-    let metadata = regular_file_metadata(&entry.fp).await?;
-    Some((metadata, workspace))
+    regular_file_metadata(&entry.fp).await
 }
 
 /// Non-archived chats keyed by their vendor session id, the spool's `<sess>`
@@ -108,7 +106,7 @@ async fn validated_output(
 fn chats_by_session(chats: Vec<Chat>) -> HashMap<String, Chat> {
     chats
         .into_iter()
-        .filter(|chat| chat.adapter_id == "claude" && chat.status != ChatStatus::Archived)
+        .filter(|chat| chat.status != ChatStatus::Archived)
         .filter_map(|chat| Some((chat.vendor_session_id.clone()?, chat)))
         .collect()
 }

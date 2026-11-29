@@ -30,13 +30,21 @@ pub(super) async fn read_tasks(path: Option<&str>, session: &str) -> HashMap<Str
         let Some(blocks) = record["message"]["content"].as_array() else {
             continue;
         };
+        let single_result = blocks
+            .iter()
+            .filter(|block| block["type"] == "tool_result")
+            .count()
+            == 1;
+        let record_task_id = single_result
+            .then(|| record["toolUseResult"]["backgroundTaskId"].as_str())
+            .flatten();
         for block in blocks {
             if let Some(call) = bash_call(block) {
                 calls.insert(call.id.clone(), call);
             } else if block["type"].as_str() == Some("tool_result")
                 && let Some(tool_id) = block["tool_use_id"].as_str()
                 && let Some(call) = calls.remove(tool_id)
-                && let Some(task_id) = background_result(block, &record)
+                && let Some(task_id) = background_result(block, record_task_id)
             {
                 tasks.insert(task_id.to_owned(), call);
             }
@@ -65,14 +73,14 @@ fn bash_call(block: &Value) -> Option<BashCall> {
     })
 }
 
-fn background_result<'a>(block: &'a Value, record: &'a Value) -> Option<&'a str> {
+fn background_result<'a>(block: &'a Value, record_task_id: Option<&'a str>) -> Option<&'a str> {
     if block["is_error"].as_bool() == Some(true) {
         return None;
     }
     let content = &block["content"];
-    record["toolUseResult"]["backgroundTaskId"]
+    content
         .as_str()
-        .or_else(|| content.as_str().and_then(background_id))
+        .and_then(background_id)
         .or_else(|| {
             content.as_array()?.iter().find_map(|part| {
                 (part["type"].as_str()? == "text")
@@ -80,6 +88,7 @@ fn background_result<'a>(block: &'a Value, record: &'a Value) -> Option<&'a str>
                     .flatten()
             })
         })
+        .or(record_task_id)
 }
 
 fn background_id(text: &str) -> Option<&str> {

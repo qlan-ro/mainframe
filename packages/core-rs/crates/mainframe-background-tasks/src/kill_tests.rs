@@ -21,7 +21,7 @@ enum Canned {
 fn writers_stdout(pids: &[u32]) -> String {
     let mut s = String::new();
     for p in pids {
-        s.push_str(&format!("p{p}\nf1\naw\nn/p\n"));
+        s.push_str(&format!("p{p}\naw\nn/p\n"));
     }
     s
 }

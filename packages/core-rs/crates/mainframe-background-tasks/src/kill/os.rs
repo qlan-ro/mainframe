@@ -7,7 +7,7 @@ use mainframe_runtime::ResolvedPath;
 use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt;
 
-use crate::lsof::{lsof_task_writers, lsof_writers};
+use crate::lsof::lsof_writers;
 use crate::process::ProcessDeps;
 
 /// How long a tree gets between SIGTERM and SIGKILL.
@@ -161,41 +161,5 @@ pub(super) async fn signal_writers(
         Ok(())
     } else {
         Err(SignalFailure::Survivors(survivors))
-    }
-}
-
-pub(super) async fn signal_recovered_writer(
-    process: &ProcessDeps,
-    output_path: &str,
-    pid: u32,
-) -> Result<(), SignalFailure> {
-    if !is_task_writer(process, output_path, pid).await? {
-        return Err(SignalFailure::NoWriter);
-    }
-    signal_recovered(process, pid, Signal::Sigterm).await;
-    tokio::time::sleep(SIGKILL_GRACE).await;
-    if is_task_writer(process, output_path, pid).await? {
-        signal_recovered(process, pid, Signal::Sigkill).await;
-        if is_task_writer(process, output_path, pid).await? {
-            return Err(SignalFailure::Survivors(vec![pid]));
-        }
-    }
-    Ok(())
-}
-
-async fn is_task_writer(
-    process: &ProcessDeps,
-    output_path: &str,
-    pid: u32,
-) -> Result<bool, SignalFailure> {
-    Ok(lsof_task_writers(process, output_path)
-        .await
-        .map_err(SignalFailure::Probe)?
-        .contains(&pid))
-}
-
-async fn signal_recovered(process: &ProcessDeps, pid: u32, signal: Signal) {
-    if let Err(error) = tree_kill(process, pid, signal).await {
-        tracing::warn!(pid, %error, "signalling the recovered spool writer failed");
     }
 }

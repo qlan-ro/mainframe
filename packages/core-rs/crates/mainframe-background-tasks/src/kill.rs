@@ -87,9 +87,7 @@ async fn stop_task(
     session: Option<&dyn SessionLike>,
 ) -> Result<Via, KillError> {
     let mut stop_error = None;
-    if task.recovered != Some(true)
-        && let Some(session) = session
-    {
+    if let Some(session) = session {
         let stop = session.stop_background_task(&task.id).await;
         if stop.ok {
             return Ok(Via::StopTask);
@@ -100,17 +98,7 @@ async fn stop_task(
     let Some(output_path) = task.output_path.as_deref() else {
         return Err(KillError::Unreachable { stop_error });
     };
-    let outcome = if task.recovered == Some(true) {
-        let pid = tracker
-            .get_pid(chat_id, &task.id)
-            .ok_or_else(|| KillError::Unreachable {
-                stop_error: stop_error.clone(),
-            })?;
-        os::signal_recovered_writer(&tracker.process, output_path, pid).await
-    } else {
-        os::signal_writers(&tracker.process, output_path).await
-    };
-    match outcome {
+    match os::signal_writers(&tracker.process, output_path).await {
         Ok(()) => {
             mark_stopped(tracker, chat_id, &task.id, "killed via signal");
             Ok(Via::Signal)

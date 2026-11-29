@@ -36,3 +36,5 @@ The floating panel uses the updated two-layer menu shadow. The Sections button u
 
 ## Unresolved
 None.
+
+Recovered commands show their transcript title when available and have no Stop action. Their output stays available from the activity row.

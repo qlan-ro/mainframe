@@ -48,17 +48,6 @@ fn fixture_dir() -> TempDir {
     Builder::new().prefix("mf-537-").tempdir_in("/tmp").unwrap()
 }
 
-fn set_writer_workspace(tracker: &BackgroundTaskTracker, workspace: &str) {
-    let cwd = std::fs::canonicalize(workspace)
-        .unwrap()
-        .to_string_lossy()
-        .into_owned();
-    *tracker.process.cwd.lock().unwrap() = Arc::new(move |_| {
-        let cwd = cwd.clone();
-        Box::pin(async move { Some(cwd) })
-    });
-}
-
 fn new_spool() -> Spool {
     let spool = fixture_dir();
     let project = fixture_dir();

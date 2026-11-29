@@ -5,7 +5,6 @@ async fn hydrates_a_running_task_when_lsof_finds_a_writer() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers(&tracker, &[777]);
     let sp = new_spool();
-    set_writer_workspace(&tracker, &sp.project_path);
     let fp = sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
     reconcile_under(
         &tracker,
@@ -61,7 +60,6 @@ async fn emits_events_for_recovered_tasks() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers_for_path(&tracker, "run001", &[777]);
     let sp = new_spool();
-    set_writer_workspace(&tracker, &sp.project_path);
     sp.place_file(&sp.encoded_project, "sess-running", "run001.output");
     sp.place_file(&sp.encoded_project, "sess-stopped", "stop01.output");
     let mut rx = tracker.subscribe();
@@ -219,15 +217,14 @@ async fn recovers_command_from_matching_bash_result() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers(&tracker, &[777]);
     let sp = new_spool();
-    set_writer_workspace(&tracker, &sp.project_path);
     sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
     sp.place_file(&sp.encoded_project, "sess1", "tkid02.output");
     let mut chat = make_chat("sess1", None, "p1");
     let transcript = std::path::Path::new(&sp.root).join("sess1.jsonl");
     std::fs::write(&transcript, concat!(
-        r#"{"type":"assistant","sessionId":"sess1","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"sleep 30"}}]}}"#, "
+        r#"{"type":"assistant","sessionId":"sess1","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"sleep 30"}},{"type":"tool_use","id":"tool-2","name":"Bash","input":{"command":"sleep 60","description":"Second command"}}]}}"#, "
 ",
-        r#"{"type":"user","sessionId":"sess1","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"Command running in background with ID: tkid01. Output is being written to: fixture"}]}}"#, "
+        r#"{"type":"user","sessionId":"sess1","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"Command running in background with ID: tkid01. Output is being written to: fixture"},{"type":"tool_result","tool_use_id":"tool-2","content":"Command running in background with ID: tkid02. Output is being written to: fixture"}]},"toolUseResult":{"backgroundTaskId":"tkid01"}}"#, "
 ",
     )).unwrap();
     chat.session_file_path = Some(transcript.to_string_lossy().into_owned());
@@ -242,13 +239,13 @@ async fn recovers_command_from_matching_bash_result() {
     assert_eq!(task.command, "sleep 30");
     assert_eq!(task.tool_use_id, "tool-1");
     assert_eq!(
-        tracker.get("chat-sess1", "tkid02").unwrap().command,
-        "Background command (from before restart)"
+        tracker.get("chat-sess1", "tkid02").unwrap().description,
+        "Second command"
     );
 }
 
 #[tokio::test]
-async fn ignores_writers_from_another_workspace_or_unrelated_fd() {
+async fn adopts_writers_outside_the_workspace() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_for_tests(
         &tracker.process,
@@ -257,7 +254,6 @@ async fn ignores_writers_from_another_workspace_or_unrelated_fd() {
         }),
     );
     let sp = new_spool();
-    set_writer_workspace(&tracker, &sp.root);
     sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
     reconcile_under(
         &tracker,
@@ -267,7 +263,7 @@ async fn ignores_writers_from_another_workspace_or_unrelated_fd() {
     .await;
     assert_eq!(
         tracker.get("chat-sess1", "tkid01").unwrap().status,
-        BackgroundTaskStatus::Stopped
+        BackgroundTaskStatus::Running
     );
-    assert_eq!(tracker.get_pid("chat-sess1", "tkid01"), None);
+    assert_eq!(tracker.get_pid("chat-sess1", "tkid01"), Some(777));
 }

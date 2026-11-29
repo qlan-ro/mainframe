@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ActivityEntry } from '@/features/session-panel/activity-model';
+import { taskEntries, type ActivityEntry } from '@/features/session-panel/activity-model';
 import { useUiPrefs } from '@/store/ui-prefs';
 
 const threads = { getState: vi.fn() };
@@ -295,6 +295,36 @@ describe('ActivityStrip — rows', () => {
     fireEvent.click(screen.getByTestId('composer-activity-stop'));
 
     expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't9');
+  });
+
+  it('shows the recovered command title without Stop', () => {
+    mockActivity.entries = taskEntries(
+      [
+        {
+          id: 'bg-1',
+          kind: 'bash',
+          toolName: 'Bash',
+          toolUseId: 'call-1',
+          command: 'pnpm search:rebuild',
+          description: 'Rebuild search index',
+          outputPath: '/fixture/bg-1.output',
+          startedAt: NOW - 5_000,
+          endedAt: null,
+          status: 'running',
+          lastOutputLine: null,
+          summary: null,
+          usage: null,
+          recovered: true,
+        },
+      ],
+      [],
+    );
+
+    renderStrip();
+
+    const row = screen.getByTestId('composer-activity-task:bg-1');
+    expect(row).toHaveTextContent('Rebuild search index');
+    expect(within(row).queryByTestId('composer-activity-stop')).not.toBeInTheDocument();
   });
 
   it('Stop on a background agent stops that task when the adapter can', () => {
