@@ -136,10 +136,17 @@ export function PermissionSelect({
             data-planning={planning || undefined}
             aria-label={`Permission mode: ${status}`}
             title={status}
-            className={toolbarButton(open, cn('font-medium', permissionTone(mode, planning), className))}
+            className={toolbarButton(
+              open,
+              cn(
+                'shrink-0 font-medium @max-[421px]/composer:gap-1 @max-[421px]/composer:px-1',
+                permissionTone(mode, planning),
+                className,
+              ),
+            )}
           >
             <Icon className="size-4 shrink-0" />
-            <span className="min-w-0 truncate">
+            <span>
               {planning ? 'Planning' : permissionLabel(mode)}
               {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>

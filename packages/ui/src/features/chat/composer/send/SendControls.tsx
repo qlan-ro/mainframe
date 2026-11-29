@@ -120,10 +120,10 @@ function QueueSplit({ submit }: { submit: SubmitComposition }) {
           onClick={() => submit(preferred)}
           className={cn(
             half,
-            'gap-1.5 rounded-l-[14px] pr-2 pl-3 @max-[400px]/composer:pr-1.5 @max-[400px]/composer:pl-2.5',
+            'gap-1.5 rounded-l-[14px] pr-2 pl-3 @max-[480px]/composer:pr-1.5 @max-[480px]/composer:pl-2.5',
           )}
         >
-          <span className="@max-[400px]/composer:hidden">{preferred === 'steer' ? 'Steer' : 'Queue'}</span>
+          <span className="@max-[480px]/composer:hidden">{preferred === 'steer' ? 'Steer' : 'Queue'}</span>
           <CornerDownLeft className="size-4" aria-hidden />
         </button>
       </ComposerHint>

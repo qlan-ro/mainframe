@@ -48,7 +48,7 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             aria-disabled={disabled || undefined}
             aria-label={`Provider and model: ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
-            className={toolbarButton(open && !disabled, className)}
+            className={toolbarButton(open && !disabled, cn('overflow-hidden', className))}
           >
             <ProviderDot adapterId={activeId} testId="composer-model-provider-dot" />
             <span className="min-w-0 truncate" title={label}>
