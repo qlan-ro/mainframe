@@ -12,7 +12,7 @@ import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
 import { record } from '../../view-model/turn/values';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { MarkerCard } from './MarkerPill';
-import { recoverQuestionAnswers, ANSWER_PREFIX } from './question-reply';
+import { isQuestionReply, recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
 
 interface QuestionArg {
   question: string;
@@ -125,15 +125,19 @@ export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }
   const content = typeof part.result === 'string' ? part.result : result?.content;
   const reply = typeof content === 'string' ? content : '';
   const structured = result?.askUserQuestion;
+  const nativeAnswers =
+    structuredQuestionAnswers(result?.answers, questions) ??
+    structuredQuestionAnswers(record(part.args)?.answers, questions);
   const answers =
-    Array.isArray(structured) && structured.length
+    nativeAnswers ??
+    (Array.isArray(structured) && structured.length
       ? (structured as AskUserQuestionAnswer[])
-      : recoverQuestionAnswers(reply, questions);
+      : recoverQuestionAnswers(reply, questions));
   const { answered, open } = matchAnswers(answers, questions);
   const state =
     reply.trim() === 'User skipped the question'
       ? 'Skipped'
-      : !answers.length && reply.startsWith(ANSWER_PREFIX)
+      : !answers.length && isQuestionReply(reply)
         ? 'Answered'
         : pendingState;
   return (

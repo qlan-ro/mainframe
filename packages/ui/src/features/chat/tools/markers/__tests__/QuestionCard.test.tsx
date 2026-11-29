@@ -101,3 +101,20 @@ it.each([true, false])('recovers cached answers and skips (live=%s)', (live) => 
   expect(screen.getAllByTestId('chat-ask-header')[0]).toHaveTextContent('Skipped');
   expect(screen.queryByTestId('chat-ask-reply')).toBeNull();
 });
+
+it('prefers native result answers over input answers and recovered text', () => {
+  const call = part({
+    content: 'The user answered: "Which window first?"="Weekly".',
+    askUserQuestion: [{ question: 'Which window first?', answer: ['Weekly'] }],
+    answers: { 'Which window first?': 'Weekly, with a custom start' },
+  });
+  render(<QuestionCard part={{ ...call, args: { ...call.args, answers: { 'Which window first?': 'Daily' } } }} />);
+  expect(screen.getByTestId('chat-ask-answer')).toHaveTextContent('Weekly, with a custom start');
+});
+
+it('shows a neutral status when a reply cannot be anchored', () => {
+  render(<QuestionCard part={part('The user answered: "Unknown?"="Example".')} />);
+  expect(screen.getAllByTestId('chat-ask-header')[0]).toHaveTextContent('Answered');
+  expect(screen.queryByTestId('chat-ask-answer')).toBeNull();
+  expect(screen.queryByText('Example', { exact: false })).toBeNull();
+});

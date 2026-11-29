@@ -1,8 +1,11 @@
 use mainframe_types::display::AskUserQuestionAnswer;
-const PREFIXES: [&str; 3] = [
+#[path = "parse_question_reply.rs"]
+mod current;
+pub(crate) use current::structured_answers;
+
+const PREFIXES: [&str; 2] = [
     "User has answered your questions: ",
     "Your questions have been answered: ",
-    "The user answered: ",
 ];
 const SUFFIXES: [&str; 2] = [
     ". You can now continue with the user's answers in mind.",
@@ -23,11 +26,6 @@ fn strip_body(content: &str) -> Option<String> {
     let mut body = &content[prefix.len()..];
     if let Some(suffix) = SUFFIXES.iter().find(|s| body.ends_with(**s)) {
         body = &body[..body.len() - suffix.len()];
-    }
-    if *prefix == "The user answered: "
-        && let Some((answers, _)) = body.rsplit_once("\". Read the answers carefully")
-    {
-        body = &body[..answers.len() + 1];
     }
     Some(body.to_string())
 }
@@ -282,6 +280,9 @@ pub(crate) fn parse_ask_user_question_result(
     content: &str,
     questions: Option<&[KnownQuestion]>,
 ) -> Vec<AskUserQuestionAnswer> {
+    if let Some(body) = content.strip_prefix("The user answered: ") {
+        return current::parse(body, questions.unwrap_or_default()).unwrap_or_default();
+    }
     let body = match strip_body(content) {
         Some(b) => b,
         None => return Vec::new(),

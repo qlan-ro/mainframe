@@ -119,6 +119,26 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
         .collect()
 }
 
+fn question_result(content: String, sidecar: Option<&Value>) -> String {
+    let Some(answers) = sidecar
+        .and_then(|value| value.get("answers"))
+        .filter(|value| value.is_object())
+    else {
+        return content;
+    };
+    if [
+        "The user answered: ",
+        "User has answered your questions: ",
+        "Your questions have been answered: ",
+    ]
+    .iter()
+    .any(|prefix| content.starts_with(prefix))
+    {
+        return serde_json::json!({ "answers": answers }).to_string();
+    }
+    content
+}
+
 pub(crate) fn build_tool_result_blocks(
     message: &Value,
     tur: Option<&Value>,
@@ -155,7 +175,7 @@ pub(crate) fn build_tool_result_blocks(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("")
                 .to_string(),
-            content: extract_tool_result_content(block.get("content")),
+            content: question_result(extract_tool_result_content(block.get("content")), tur),
             is_error: js_truthy(block.get("is_error")),
             structured_patch: sp.clone(),
             original_file: original_file.clone(),
