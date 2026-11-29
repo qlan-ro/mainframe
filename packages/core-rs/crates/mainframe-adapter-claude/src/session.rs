@@ -232,3 +232,4 @@ pub use process::{ChildHandle, NullSink, Signal};
 use spawn::{build_args, build_spawn_command};
 pub use state::{ActiveTask, ClaudeSessionState};
 use state::{SharedSurface, now_ms, status_to_u8, u8_to_status};
+pub(crate) use state::{child_call, emit_child};

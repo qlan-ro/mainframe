@@ -18,13 +18,19 @@ impl SessionSinkImpl {
         }
     }
 
-    pub(super) fn append_timed_children(&self, parent: &str, blocks: Vec<MessageContent>) {
+    pub(super) fn append_timed_children(
+        &self,
+        parent: &str,
+        blocks: Vec<MessageContent>,
+        record: Option<(&str, bool)>,
+    ) {
         let count = blocks.len();
         let updated = self.messages.lock_recover().append_nested_live(
             &self.chat_id,
             self.session_key(),
             parent,
             blocks,
+            record,
         );
         if updated {
             self.emit_display();

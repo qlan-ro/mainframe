@@ -53,9 +53,17 @@ fn handle_task_started(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    let tool_use_id = event["tool_use_id"].as_str().map(str::to_owned);
+    let original_parent = st
+        .active_tasks
+        .get(&task_id)
+        .map_or_else(|| tool_use_id.clone(), |task| task.original_parent.clone());
     st.active_tasks.insert(
         task_id.clone(),
         crate::session::ActiveTask {
+            completed: false,
+            tool_use_id,
+            original_parent,
             task_type: event
                 .get("task_type")
                 .and_then(Value::as_str)
@@ -111,12 +119,24 @@ fn handle_task_notification(session: &ClaudeSession, event: &Value) {
             summary: text("summary"),
             usage,
         },
+        event["tool_use_id"].as_str(),
     );
 }
 
-fn finish_task(session: &ClaudeSession, payload: TaskNotificationPayload) {
+fn finish_task(session: &ClaudeSession, payload: TaskNotificationPayload, call: Option<&str>) {
     let mut st = session.state.lock_recover();
-    st.active_tasks.remove(&payload.task_id);
+    if let Some(task) = st.active_tasks.get_mut(&payload.task_id) {
+        if call.is_some() && call != task.tool_use_id.as_deref() {
+            return;
+        }
+        if task.task_type == "local_agent" && task.tool_use_id.is_some() {
+            if call.is_some() {
+                task.completed = true;
+            }
+        } else {
+            st.active_tasks.remove(&payload.task_id);
+        }
+    }
     if !st.mainframe_chat_id.is_empty() {
         let loc = crate::workflow_events::record_location(&st);
         st.task_events
@@ -187,5 +207,6 @@ pub(crate) fn handle_synthetic_task_notification(session: &ClaudeSession, event:
             summary: field("<summary>", "</summary>").map(str::to_string),
             usage: None,
         },
+        field("<tool-use-id>", "</tool-use-id>"),
     );
 }

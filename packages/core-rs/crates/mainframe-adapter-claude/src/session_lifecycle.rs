@@ -41,14 +41,20 @@ impl ClaudeSession {
 
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
-        let task_ids: Vec<String> = { self.state().active_tasks.keys().cloned().collect() };
+        let task_ids: Vec<String> = self
+            .state()
+            .active_tasks
+            .iter()
+            .filter(|(_, task)| !task.completed)
+            .map(|(id, _)| id.clone())
+            .collect();
         for task_id in &task_ids {
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
             );
         }
-        self.state().active_tasks.clear();
+        self.state().active_tasks.retain(|_, task| task.completed);
         let state = self.state.clone();
         let child_for_timer = child.clone();
         let session_id = self.id.clone();
