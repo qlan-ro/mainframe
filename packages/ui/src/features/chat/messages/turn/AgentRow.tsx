@@ -1,5 +1,6 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
 import { resumedAgentId, subagentFact } from '../../view-model/subagent-facts';
+import { resumeIndex } from '../../view-model/subagent-resume-index';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { agentLaunched, argText } from '../../view-model/turn/tool-values';
@@ -58,18 +59,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const historical = outcome === 'going' ? undefined : replay;
   const nativeAgentId = replay?.nativeAgentId;
   const hasVisibleResume = useThreadMessagesSelector(
-    (messages) =>
-      !resumed &&
-      !replay?.hasResume &&
-      Boolean(nativeAgentId) &&
-      messages.some((message) =>
-        message.content.some(
-          (entry) =>
-            entry.type === 'tool-call' &&
-            (entry.toolName === 'Task' || entry.toolName === 'SendMessage') &&
-            resumedAgentId(entry.result) === nativeAgentId,
-        ),
-      ),
+    (messages) => !resumed && !replay?.hasResume && Boolean(nativeAgentId && resumeIndex(messages).has(nativeAgentId)),
   );
   const hasResume = replay?.hasResume || hasVisibleResume;
   const resultRound = resumed ? 'resume' : hasResume ? 'initial' : undefined;

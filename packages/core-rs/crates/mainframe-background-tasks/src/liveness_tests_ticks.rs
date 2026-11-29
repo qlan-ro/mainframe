@@ -231,3 +231,25 @@ async fn dropping_the_handle_prevents_further_ticks() {
 
 #[path = "liveness_tests_budget.rs"]
 mod budget;
+
+#[tokio::test(start_paused = true)]
+async fn scheduler_waits_for_running_bash() {
+    let tracker = Arc::new(BackgroundTaskTracker::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let clock_calls = calls.clone();
+    let _scheduler = start_liveness_scheduler_with_clock(tracker.clone(), PERIOD, move || {
+        clock_calls.fetch_add(1, Ordering::SeqCst);
+        now_ms()
+    });
+    tokio::task::yield_now().await;
+    let idle_calls = calls.load(Ordering::SeqCst);
+    tokio::time::advance(PERIOD * 3).await;
+    tokio::task::yield_now().await;
+    assert_eq!(calls.load(Ordering::SeqCst), idle_calls);
+
+    seed_running(&tracker, "c1", "t1", "/p/t1.out");
+    tokio::task::yield_now().await;
+    tokio::time::advance(PERIOD * 2).await;
+    tokio::task::yield_now().await;
+    assert!(calls.load(Ordering::SeqCst) > idle_calls);
+}

@@ -139,12 +139,34 @@ fn start_liveness_scheduler_every(
     tracker: Arc<BackgroundTaskTracker>,
     period: Duration,
 ) -> LivenessSchedulerHandle {
-    let clock = mainframe_types::time::now_ms;
+    start_liveness_scheduler_with_clock(tracker, period, mainframe_types::time::now_ms)
+}
+
+fn start_liveness_scheduler_with_clock(
+    tracker: Arc<BackgroundTaskTracker>,
+    period: Duration,
+    clock: impl Fn() -> i64 + Send + 'static,
+) -> LivenessSchedulerHandle {
+    let mut events = tracker.subscribe();
     let handle = tokio::spawn(async move {
         let mut probes = Probes::new();
         let mut last_tick = clock();
         loop {
+            if !tracker.has_running_bash() {
+                probes.clear();
+                while !tracker.has_running_bash() {
+                    if let Err(tokio::sync::broadcast::error::RecvError::Closed) =
+                        events.recv().await
+                    {
+                        return;
+                    }
+                }
+                last_tick = clock();
+            }
             tokio::time::sleep(period).await;
+            if !tracker.has_running_bash() {
+                continue;
+            }
             let now = clock();
             let delta = now - last_tick;
             last_tick = now;
