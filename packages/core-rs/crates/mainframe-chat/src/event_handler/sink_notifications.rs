@@ -35,7 +35,7 @@ impl SessionSinkImpl {
         parent_tool_use_id: &str,
         blocks: Vec<MessageContent>,
     ) {
-        self.append_timed_children(parent_tool_use_id, blocks);
+        self.append_timed_children(parent_tool_use_id, blocks, None);
     }
 
     pub(super) fn handle_trust_required(&self, project_path: &str) {

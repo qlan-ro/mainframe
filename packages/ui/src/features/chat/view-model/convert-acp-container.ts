@@ -98,7 +98,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
         ...(parsed.meta.commandExecution && { codex: parsed.meta.commandExecution }),
       },
     }),
-    ...(parsed.meta.subagent ? { messages: subagentMessages(item, children) } : {}),
+    ...(parsed.meta.subagent || resumed ? { messages: subagentMessages(item, toolCallId, children) } : {}),
   };
 }
 
@@ -108,7 +108,11 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * thought, tool calls — recursively including nested Tasks) become one
  * assistant turn.
  */
-function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>, children: ChildrenMap) {
+function subagentMessages(
+  task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
+  toolCallId: string,
+  children: ChildrenMap,
+) {
   const likes: TranscriptMessageLike[] = [];
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
   const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
@@ -116,13 +120,26 @@ function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
     likes.push({ role: 'user', id: `${task.id}:prompt`, content: [{ type: 'text', text: prompt }] });
   }
 
-  const { parts, mainframe } = assistantParts(children.get(task.id) ?? [], children, true);
-  likes.push({
-    role: 'assistant',
-    id: `${task.id}:transcript`,
-    content: ensureNonEmpty(parts),
-    ...(mainframe && { metadata: { custom: { mainframe } } }),
-  });
+  const records = new Map<string, ParsedItem[]>();
+  for (const child of children.get(task.id) ?? []) {
+    const id = child.meta.containerId ?? toolCallId;
+    const record = records.get(id) ?? [];
+    record.push(child);
+    records.set(id, record);
+  }
+  for (const [id, record] of records) {
+    if (id !== toolCallId) {
+      likes.push(convertContainer(id, record, children, () => new Date(0)));
+      continue;
+    }
+    const { parts, mainframe } = assistantParts(record, children, true);
+    likes.push({
+      role: 'assistant',
+      id: `${task.id}:transcript`,
+      content: ensureNonEmpty(parts),
+      ...(mainframe && { metadata: { custom: { mainframe } } }),
+    });
+  }
   // Normalized, so blank parts drop with their keys and sources re-indexed.
   return normalizeMessages(likes);
 }

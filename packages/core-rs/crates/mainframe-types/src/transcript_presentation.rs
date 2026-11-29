@@ -91,6 +91,8 @@ impl TranscriptPresentation {
 #[serde(rename_all = "camelCase")]
 pub struct PresentationSourceIdentity {
     pub source_message_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_record: Option<bool>,
     pub source_block_index: usize,
     pub presentation: TranscriptPresentation,
     #[serde(default, skip_serializing_if = "Option::is_none")]

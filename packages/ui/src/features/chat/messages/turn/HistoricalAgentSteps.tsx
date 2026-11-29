@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { ConversationVisibility } from '../../runtime/conversation-visibility';
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { mergeResumedRecords } from './merge-resumed-records';
 import { Button } from '@/components/ui/button';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -24,12 +27,15 @@ export function HistoricalAgentSteps({
   chatId,
   nativeAgentId,
   refreshOnOutcome,
+  liveResume,
   ...props
 }: AgentStepsProps & {
   chatId: string;
   nativeAgentId?: string | null;
   refreshOnOutcome?: boolean;
+  liveResume?: boolean;
 }) {
+  const mergeLive = useUiPrefs((state) => state.plainTranscript) && liveResume === true;
   const port = useKnownDaemonPort();
   const { toolCallId } = props;
   const key = historyKey(chatId, toolCallId);
@@ -52,21 +58,34 @@ export function HistoricalAgentSteps({
             : controller.subagentHistory.page(agentId, before),
         side,
         refresh,
+        mergeLive,
       );
     },
-    [chatId, key, nativeAgentId, port, toolCallId],
+    [chatId, key, mergeLive, nativeAgentId, port, toolCallId],
   );
   const loadOlder = useCallback(() => load('older'), [load]);
   const loadNewer = useCallback(() => load('newer'), [load]);
 
   const outcome = refreshOnOutcome ? props.outcome : undefined;
+  const visible = useContext(ConversationVisibility);
+  const loaded = useRef<{ load: typeof load; outcome: typeof outcome } | undefined>(undefined);
   useEffect(() => {
+    if (mergeLive && !visible) {
+      if (outcome === 'going') loaded.current = undefined;
+      return;
+    }
+    if (loaded.current?.load === load && loaded.current.outcome === outcome) return;
+    loaded.current = { load, outcome };
     load('open', outcome !== undefined && outcome !== 'going');
-  }, [load, outcome]);
+  }, [load, mergeLive, outcome, visible]);
   const idle = entry !== undefined && !entry.loading && !entry.error;
-  useEdgePaging(top, 'older', idle && Boolean(entry?.before), loadOlder);
-  useEdgePaging(bottom, 'newer', idle && entry?.later === true, loadNewer);
+  useEdgePaging(top, 'older', visible && idle && Boolean(entry?.before), loadOlder);
+  useEdgePaging(bottom, 'newer', visible && idle && entry?.later === true, loadNewer);
   useAnnounceSubagentPages(key);
+  const messages = useMemo(
+    () => (mergeLive ? mergeResumedRecords(entry?.messages, props.messages) : (entry?.messages ?? props.messages)),
+    [entry?.messages, mergeLive, props.messages],
+  );
   const loadingNewer = entry?.loading === true && entry.side === 'newer';
 
   return (
@@ -99,7 +118,7 @@ export function HistoricalAgentSteps({
       <SubagentTranscriptScope subagentId={entry ? (nativeAgentId ?? toolCallId) : callSource}>
         <AgentSteps
           {...props}
-          messages={entry?.messages ?? props.messages}
+          messages={messages}
           startsLate={Boolean(entry?.before)}
           endsEarly={entry?.later === true}
           after={

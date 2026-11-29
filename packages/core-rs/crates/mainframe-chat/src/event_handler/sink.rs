@@ -187,6 +187,16 @@ impl SessionSink for SessionSinkImpl {
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>) {
         self.handle_subagent_child(parent_tool_use_id, blocks);
     }
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.append_timed_children(parent, blocks, Some((uuid, is_user)));
+    }
+
     fn on_trust_required(&self, project_path: &str) {
         self.handle_trust_required(project_path);
     }

@@ -25,21 +25,26 @@ pub(super) fn initialize(message: &mut ChatMessage) {
         .get("presentationStreaming")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let entries = message
-        .content
-        .iter()
-        .enumerate()
-        .filter(|(_, block)| matches_parent(block, presentation.parent_tool_use_id.as_deref()))
-        .map(|(index, _)| DisplayPresentationSource {
-            identity: PresentationSourceIdentity {
-                source_message_id: message.id.clone(),
-                source_block_index: index,
-                presentation: presentation.clone(),
-                streaming: Some(streaming),
-            },
-            path: vec![index],
-        })
-        .collect();
+    let mut entries = sources(Some(meta))
+        .map(|existing| existing.sources)
+        .unwrap_or_default();
+    entries.extend(
+        message
+            .content
+            .iter()
+            .enumerate()
+            .filter(|(_, block)| matches_parent(block, presentation.parent_tool_use_id.as_deref()))
+            .map(|(index, _)| DisplayPresentationSource {
+                identity: PresentationSourceIdentity {
+                    source_message_id: message.id.clone(),
+                    user_record: None,
+                    source_block_index: index,
+                    presentation: presentation.clone(),
+                    streaming: Some(streaming),
+                },
+                path: vec![index],
+            }),
+    );
     store(meta, entries);
 }
 

@@ -41,12 +41,23 @@ pub(super) fn encode_content(
     out: &mut Vec<EncodedItem>,
     streaming: Option<StreamingLeafKind>,
 ) {
+    encode_content_at(content, container, role, out, streaming, 0);
+}
+
+pub(super) fn encode_content_at(
+    content: &[DisplayContent],
+    container: &Container<'_>,
+    role: ItemRole,
+    out: &mut Vec<EncodedItem>,
+    streaming: Option<StreamingLeafKind>,
+    offset: usize,
+) {
     let mut message = Accum::new(AccumKind::Message(role));
     let mut thought = Accum::new(AccumKind::Thought);
 
     for (index, block) in content.iter().enumerate() {
         let mut source_container = container.clone();
-        source_container.path.push(index);
+        source_container.path.push(offset + index);
         handle_block(
             block,
             &source_container,
@@ -248,7 +259,7 @@ fn handle_task_group(
     // The overlay backs only the top-level container `encode_revision` names;
     // a subagent's own content never streams, so this nested call always
     // passes `None`.
-    encode_content(calls, &child, role, out, None);
+    presentation::encode_child_records(calls, &child, role, out);
 }
 
 fn handle_task_progress(

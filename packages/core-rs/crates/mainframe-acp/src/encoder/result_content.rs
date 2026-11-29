@@ -26,7 +26,7 @@ pub(super) fn result_content(
     };
     let mut out = vec![ToolCallContent::Content {
         content: ContentBlock::Text {
-            text: result_text(r),
+            text: r.content.clone(),
             meta: truncation_meta(r),
         },
     }];
@@ -43,23 +43,6 @@ pub(super) fn result_content(
     }));
     out.extend(diff_content(name, input, r));
     out
-}
-
-fn result_text(result: &ToolCallResult) -> String {
-    if let Some(answers) = &result.ask_user_question
-        && let Ok(envelope) = serde_json::from_str::<Value>(&result.content)
-        && envelope.get("answers").is_some()
-    {
-        if let Some(reply) = envelope.get("originalReply").and_then(Value::as_str) {
-            return reply.to_owned();
-        }
-        return answers
-            .iter()
-            .map(|entry| format!("{}: {}", entry.question, entry.answer.join(", ")))
-            .collect::<Vec<_>>()
-            .join("\n");
-    }
-    result.content.clone()
 }
 
 /// A daemon-truncated result marks its preview text block with the namespaced

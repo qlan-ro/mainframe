@@ -76,6 +76,16 @@ pub trait SessionSink: Send + Sync {
     /// `parentToolUseId` must already equal `parent_tool_use_id`. Implementations
     /// no-op silently if it matches no known tool_use block.
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>);
+
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        _uuid: &str,
+        _is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.on_subagent_child(parent, blocks);
+    }
     /// Non-fatal advisory — optional, default no-op.
     fn on_trust_required(&self, _project_path: &str) {}
     /// Account-wide provider plan quota — optional, default no-op; carries no
