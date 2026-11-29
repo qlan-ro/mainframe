@@ -198,14 +198,16 @@ fn parent_level_null_parent_takes_existing_path() {
 fn resumed_child_records_keep_stdout_uuid() {
     let s = session();
     let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({
-            "type": "system", "subtype": "task_started", "task_id": "agent",
-            "task_type": "local_agent", "tool_use_id": "resume"
-        }),
-    );
+    for call in ["launch", "resume"] {
+        feed(
+            &s,
+            &sink,
+            serde_json::json!({
+                "type": "system", "subtype": "task_started", "task_id": "agent",
+                "task_type": "local_agent", "tool_use_id": call
+            }),
+        );
+    }
     for kind in ["assistant", "user"] {
         feed(
             &s,
@@ -240,22 +242,34 @@ fn resumed_child_survives_completion_interleavings() {
             }),
         )
     };
-    let child = |id| {
+    let child = |id, agent, parent| {
         feed(
             &s,
             &sink,
             json!({
-                "type": "assistant", "uuid": id, "agent_id": "agent", "parent_tool_use_id": "launch",
+                "type": "assistant", "uuid": id, "agent_id": agent, "parent_tool_use_id": parent,
                 "message": {"role": "assistant", "content": [{"type": "text", "text": "Step"}]}
             }),
         )
     };
+    system("task_started", "launch");
+    system("task_notification", "launch");
     system("task_started", "first");
     system("task_notification", "first");
-    child("late");
+    child("late", "agent", "launch");
     system("task_started", "second");
     system("task_notification", "first");
-    child("current");
+    child("delayed", "original-agent", "launch");
+    child("different-parent", "agent", "other-launch");
+    child("current", "agent", "launch");
+    assert_eq!(
+        sink.r()
+            .subagent
+            .iter()
+            .map(|(parent, _)| parent.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "launch", "other-launch", "second"]
+    );
     assert_eq!(
         sink.r().subagent_records,
         [

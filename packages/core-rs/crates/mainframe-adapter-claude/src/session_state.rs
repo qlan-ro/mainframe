@@ -3,6 +3,7 @@ pub struct ActiveTask {
     pub(crate) completed: bool,
     pub task_type: String,
     pub command: Option<String>,
+    pub(crate) original_parent: Option<String>,
     pub(crate) tool_use_id: Option<String>,
 }
 pub(crate) fn child_call<'a>(
@@ -10,10 +11,12 @@ pub(crate) fn child_call<'a>(
     event: &Value,
     parent: &'a str,
 ) -> &'a str {
+    // Claude child envelopes have no round ID when an agent and original parent are reused.
     event
         .get("agent_id")
         .and_then(Value::as_str)
         .and_then(|id| tasks.get(id))
+        .filter(|task| task.original_parent.as_deref() == Some(parent))
         .and_then(|task| task.tool_use_id.as_deref())
         .unwrap_or(parent)
 }
@@ -89,6 +92,7 @@ mod tests {
                 completed: false,
                 task_type: "local_agent".into(),
                 command: None,
+                original_parent: Some("launch".into()),
                 tool_use_id: Some("resume".into()),
             },
         )]);

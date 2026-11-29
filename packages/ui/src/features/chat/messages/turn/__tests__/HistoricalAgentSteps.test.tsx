@@ -253,17 +253,22 @@ it('fills a stale settle gap after the sidechain grows', async () => {
       floorItemId: 'saved',
       updates: [...page('saved').updates!, ...page('growth').updates!],
     })
-    .mockResolvedValueOnce({ ...page('gap'), floorItemId: 'gap' });
+    .mockResolvedValueOnce({ ...page('gap-3', true), floorItemId: 'gap-3' })
+    .mockResolvedValueOnce({ ...page('gap-2', true), floorItemId: 'gap-2' })
+    .mockResolvedValueOnce({ ...page('gap-1', true), floorItemId: 'gap-1' })
+    .mockResolvedValueOnce({ ...page('removed'), floorItemId: 'removed' });
   await loadSubagentPage(key, request);
   await loadSubagentPage(key, request, 'open', true, true);
+  await loadSubagentPage(key, request, 'open', true, true);
   show();
-  expect(rows()).toEqual(['removed', 'saved']);
-  await act(async () => loadSubagentPage(key, request, 'open', true, true));
-  fireEvent.click(screen.getByRole('button', { name: 'Later messages' }));
-  await screen.findByText('gap');
-  expect(request).toHaveBeenLastCalledWith('agent', 'saved');
-  expect(rows()).toEqual(['removed', 'gap', 'saved', 'growth']);
-  expect(screen.queryByRole('button', { name: 'Later messages' })).toBeNull();
+  await act(async () => {
+    for (let i = 0; i < 2; i++) await loadSubagentPage(key, request, 'newer');
+  });
+  expect(rows()).toEqual(['gap-2', 'gap-3', 'saved', 'growth']);
+  await act(async () => {
+    for (let i = 0; i < 2; i++) await loadSubagentPage(key, request, 'older');
+  });
+  expect(rows()).toEqual(['removed', 'gap-1', 'gap-2']);
 });
 
 it('defers settle refresh until the conversation is visible', async () => {

@@ -53,14 +53,17 @@ fn handle_task_started(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
+    let tool_use_id = event["tool_use_id"].as_str().map(str::to_owned);
+    let original_parent = st
+        .active_tasks
+        .get(&task_id)
+        .map_or_else(|| tool_use_id.clone(), |task| task.original_parent.clone());
     st.active_tasks.insert(
         task_id.clone(),
         crate::session::ActiveTask {
             completed: false,
-            tool_use_id: event
-                .get("tool_use_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            tool_use_id,
+            original_parent,
             task_type: event
                 .get("task_type")
                 .and_then(Value::as_str)

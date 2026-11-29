@@ -112,12 +112,12 @@ export class AcpItemAccumulator {
     return incoming;
   }
 
-  insertBefore(before: string, updates: SessionUpdate[]): boolean {
+  insertBefore(before: string, updates: SessionUpdate[]): { floor?: string; overlaps: boolean } {
     const page = this.page(updates);
     const incoming = this.adopt(page);
     const anchor = this.items.get(before)!;
     this.order = mergeOrderedRecords(this.itemsInOrder, [...page.itemsInOrder, anchor]).map(({ id }) => id);
-    return incoming.length < page.order.length;
+    return { floor: page.order[0], overlaps: incoming.length < page.order.length };
   }
 
   has(id: string): boolean {
