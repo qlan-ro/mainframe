@@ -147,6 +147,16 @@ describe('the top of the plain list: failures, focus and rows still landing', ()
     expect(screen.getByTestId('chat-history-boundary')).toHaveFocus();
   });
 
+  it('waits for pending rows before requesting another page on wheel input', () => {
+    let pending = true;
+    view({ ...owned, tailPending: { ...pendingStore(true), get: () => pending } });
+    fireEvent.wheel(viewport, { deltaY: -80 });
+    expect(f.load).not.toHaveBeenCalled();
+    pending = false;
+    fireEvent.wheel(viewport, { deltaY: -80 });
+    expect(f.load).toHaveBeenCalledTimes(1);
+  });
+
   it('does not say the conversation begins while rows of the first window are still landing above', () => {
     f.hasMore = false;
     view({ ...owned, tailPending: pendingStore(true) });

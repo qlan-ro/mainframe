@@ -78,7 +78,7 @@ describe('older page slices', () => {
     expect(result.current).toEqual(rows);
   });
 
-  it('preserves the reader offset after the landing and every subsequent slice', () => {
+  it('preserves the reader offset when a page lands during a wheel burst', () => {
     let resize: () => void = () => undefined;
     vi.stubGlobal(
       'ResizeObserver',
@@ -123,8 +123,18 @@ describe('older page slices', () => {
           viewport.scrollTop += top;
         },
       });
-      act(() => window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' })));
+      const wheel = () => viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: -60 }));
+      act(() => {
+        wheel();
+        vi.advanceTimersByTime(10);
+        wheel();
+        window.dispatchEvent(new CustomEvent(HISTORY_PREPEND_EVENT, { detail: 'chat' }));
+      });
       view.rerender(<Transcript rows={make(12, 24)} />);
+      tick();
+      expect(content.children).toHaveLength(6);
+      expect(row.getBoundingClientRect().top).toBe(0);
+      act(() => vi.advanceTimersByTime(79));
       for (let count = 8; count <= 12; count += 2) {
         expect(content.children).toHaveLength(count);
         act(() => resize());
@@ -132,6 +142,7 @@ describe('older page slices', () => {
         tick();
       }
     } finally {
+      view.unmount();
       document.elementFromPoint = elementFromPoint;
     }
   });

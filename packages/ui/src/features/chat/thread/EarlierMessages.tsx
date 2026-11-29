@@ -143,7 +143,7 @@ function useOlderPageGesture(
     if (!viewport || !hasMore || loading || !load) return;
     let armed = false;
     const check = () => {
-      if (!armed || viewport.scrollTop > viewport.clientHeight) return;
+      if (!armed || scroll?.tailPending?.get() || viewport.scrollTop > viewport.clientHeight) return;
       armed = false;
       void load().catch(() => undefined);
     };

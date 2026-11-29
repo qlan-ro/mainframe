@@ -19,6 +19,7 @@ export const STEP_ROWS = 12;
 export const MAX_LAYOUT_PASSES = 8;
 const MAX_LAYOUT_STEP = 96;
 const PAGE_STEP_ROWS = 2;
+const WHEEL_IDLE_MS = 80;
 
 interface Row {
   id: string;
@@ -39,6 +40,29 @@ function resumeAt(
   let next = place === undefined ? -1 : rows.findIndex((row) => (orderOf(row.id) ?? -1) >= place);
   if (next < 0) next = rows.findIndex((row) => mounted.has(row.id));
   return next >= 0 ? next : Math.max(0, rows.length - FIRST_ROWS);
+}
+
+function useWheelIdle(viewport: HTMLElement | null | undefined) {
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = false;
+    if (!viewport) return;
+    let idle: ReturnType<typeof setTimeout>;
+    const wheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      active.current = true;
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        active.current = false;
+      }, WHEEL_IDLE_MS);
+    };
+    viewport.addEventListener('wheel', wheel, { passive: true, capture: true });
+    return () => {
+      clearTimeout(idle);
+      viewport.removeEventListener('wheel', wheel, true);
+    };
+  }, [viewport]);
+  return active;
 }
 
 /**
@@ -68,11 +92,13 @@ export function useTailFirstRows<T extends Row>(
     prependVersion,
     page: false,
   });
+  const wheelActive = useWheelIdle(scroll?.viewport);
   const previousFirst = useRef<string | undefined>(undefined);
   const findOpen = useFindInChatStore((s) => s.isOpen) && scroll?.findOwner === true;
   if (prependVersion !== state.prependVersion && rows[0]?.id !== previousFirst.current) {
     const oldStart = rows.findIndex((row) => row.id === previousFirst.current);
-    const start = Math.max(0, oldStart - PAGE_STEP_ROWS);
+    // WebKit can apply wheel deltas during a prepend correction. Keep the mounted boundary until idle.
+    const start = Math.max(0, oldStart - (wheelActive.current ? 0 : PAGE_STEP_ROWS));
     if (state.done && start > 0 && !findOpen) {
       setState({ startId: rows[start]!.id, done: false, page: true, prependVersion });
     } else {
@@ -111,9 +137,14 @@ export function useTailFirstRows<T extends Row>(
   useEffect(() => {
     if (startIndex <= 0) return;
     let frame = 0;
-    const timer = setTimeout(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
       frame = requestAnimationFrame(() => {
         frame = 0;
+        if (state.page && wheelActive.current) {
+          timer = setTimeout(schedule, 0);
+          return;
+        }
         layoutPasses.current = 0;
         const { rows: all, scroll: owner } = latest.current;
         const at = all.findIndex((row) => row.id === state.startId);
@@ -122,12 +153,13 @@ export function useTailFirstRows<T extends Row>(
         const next = Math.max(0, at - (state.page ? PAGE_STEP_ROWS : STEP_ROWS));
         flushSync(() => setState((current) => ({ ...current, startId: all[next]!.id, done: next === 0 })));
       });
-    }, 0);
+    };
+    timer = setTimeout(schedule, 0);
     return () => {
       clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [startIndex, state.startId, state.page]);
+  }, [startIndex, state.startId, state.page, wheelActive]);
   const pending = startIndex > 0;
   const shown = pending ? rows.slice(startIndex) : rows;
   useLayoutEffect(() => {
