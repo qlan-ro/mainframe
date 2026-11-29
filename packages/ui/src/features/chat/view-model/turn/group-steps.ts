@@ -31,11 +31,17 @@ function explores({ part }: TurnUnit, pending: ReadonlySet<string>): boolean {
  * `open`: the turn may still add to these steps, so its last run stays as rows
  * until something follows it, rather than folding under the viewer's eyes.
  */
-export function groupSteps(units: readonly TurnUnit[], pending: ReadonlySet<string>, open = false): Step[] {
+export function groupSteps(
+  units: readonly TurnUnit[],
+  pending: ReadonlySet<string>,
+  open = false,
+  keepExpanded = false,
+): Step[] {
   const steps: Step[] = [];
   let run: TurnUnit[] = [];
   const flush = (last: boolean) => {
-    if (run.length >= EXPLORE_MIN && !(last && open)) steps.push({ type: 'explore', key: run[0]!.key, units: run });
+    if (!keepExpanded && run.length >= EXPLORE_MIN && !(last && open))
+      steps.push({ type: 'explore', key: run[0]!.key, units: run });
     else for (const unit of run) steps.push({ type: 'single', key: unit.key, unit });
     run = [];
   };
