@@ -81,6 +81,20 @@ describe('TitleBar — sidebar segment', () => {
     expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
   });
 
+  it('hides the divider near the traffic lights during the sidebar transition', () => {
+    renderBar();
+    const divider = 'title-bar-separator-sidebar';
+    for (const edge of [84, 80, 56]) {
+      act(() => useColumnEdges.getState().report('content', edge));
+      expect(screen.queryByTestId(divider)).toBeNull();
+    }
+
+    expect(screen.getByTestId('title-bar-sidebar-segment')).toHaveStyle({ width: '81px' });
+
+    act(() => useColumnEdges.getState().report('content', 85));
+    expect(screen.getByTestId(divider)).toBeInTheDocument();
+  });
+
   it('follows the capsule while the sidebar is collapsed', () => {
     useColumnEdges.setState({ content: null });
     renderBar(false);

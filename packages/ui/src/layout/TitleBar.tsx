@@ -43,35 +43,27 @@ const CAPSULE_GAP = 12;
 function SidebarSegment({ separator, lightsWidth }: { separator: boolean; lightsWidth: number }) {
   const edge = useColumnEdges((s) => s.content);
   const aligned = edge != null;
+  const showSeparator = separator && (!aligned || edge - 1 >= lightsWidth + 4);
   return (
-    <>
+    <div
+      data-testid="title-bar-sidebar-segment"
+      data-collapsed={aligned ? undefined : ''}
+      className="flex h-full shrink-0 items-center"
+      style={aligned ? { width: Math.max(lightsWidth + 1, edge) } : undefined}
+    >
+      <div aria-hidden className="shrink-0" style={{ width: lightsWidth }} />
       <div
-        data-testid="title-bar-sidebar-segment"
-        data-collapsed={aligned ? undefined : ''}
-        className="flex h-full shrink-0 items-center"
-        style={aligned ? { width: edge } : undefined}
+        className={cn('flex min-w-0', aligned && 'flex-1 overflow-clip py-1')}
+        style={{ paddingRight: aligned ? 0 : CAPSULE_GAP }}
       >
-        <div
-          aria-hidden
-          className="shrink-0"
-          style={{ width: aligned ? Math.min(lightsWidth, Math.max(0, edge - 1)) : lightsWidth }}
-        />
-        <div
-          className={cn('flex min-w-0', aligned && 'flex-1 overflow-clip py-1')}
-          style={{ paddingRight: aligned ? 0 : CAPSULE_GAP }}
-        >
-          <UsageCapsule width={aligned ? '100%' : USAGE_CAPSULE_WIDTH} />
-        </div>
-        {separator ? (
-          <TitleBarSeparator testId="title-bar-separator-sidebar" />
-        ) : (
-          <span aria-hidden className="w-px shrink-0" />
-        )}
+        <UsageCapsule width={aligned ? '100%' : USAGE_CAPSULE_WIDTH} />
       </div>
-      {edge != null && edge < lightsWidth && (
-        <div aria-hidden className="shrink-0" style={{ width: lightsWidth - edge }} />
+      {showSeparator ? (
+        <TitleBarSeparator testId="title-bar-separator-sidebar" />
+      ) : (
+        <span aria-hidden className="w-px shrink-0" />
       )}
-    </>
+    </div>
   );
 }
 
