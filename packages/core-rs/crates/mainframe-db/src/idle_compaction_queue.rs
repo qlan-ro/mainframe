@@ -15,6 +15,11 @@ pub struct QueuedInput {
     pub attachment_ids: Option<Vec<String>>,
     pub command: Option<QueuedCommand>,
     pub message: ChatMessage,
+    /// The dispatch attempt that last marked the row Unconfirmed. A late
+    /// update from that attempt applies only while the row still carries it
+    /// ([`put_back`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +137,21 @@ pub fn replace(
     )? == 1)
 }
 
+/// Puts `input` back only while its row is still Unconfirmed by the dispatch
+/// attempt `input` carries: an edit, a retry or a settled delivery since then
+/// wins. `false` when the row moved on, is gone, or `input` has no attempt.
+pub fn put_back(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<bool, DbError> {
+    let Some(attempt) = input.attempt.as_deref() else {
+        return Ok(false);
+    };
+    Ok(db.execute(
+        "UPDATE idle_compaction_queue SET payload=?4 WHERE chat_id=?1 AND uuid=?2
+        AND json_extract(payload,'$.attempt')=?3
+        AND json_extract(payload,'$.delivery')='unconfirmed'",
+        params![chat_id, input.uuid, attempt, serde_json::to_string(input)?],
+    )? == 1)
+}
+
 pub fn list(db: &Connection, chat_id: &str) -> Result<Vec<QueuedInput>, DbError> {
     let mut stmt =
         db.prepare("SELECT payload FROM idle_compaction_queue WHERE chat_id=?1 ORDER BY rowid")?;
@@ -177,6 +197,7 @@ mod tests {
                 timestamp: "timestamp".into(),
                 metadata: None,
             },
+            attempt: None,
         }
     }
     #[test]
@@ -228,5 +249,28 @@ mod tests {
         assert!(remove(db.connection(), "c", "one").unwrap());
         assert!(!remove(db.connection(), "c", "one").unwrap());
         assert_eq!(list(db.connection(), "c").unwrap()[0].uuid, "two");
+    }
+
+    #[test]
+    fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
+        let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','')",[]).unwrap();
+        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p','claude','active','','')",[]).unwrap();
+        let mut sent = input("one");
+        sent.attempt = Some("a1".into());
+        sent.set_delivery(DeliveryState::Unconfirmed);
+        put(db.connection(), "c", &sent).unwrap();
+        let mut back = sent.clone();
+        back.set_delivery(DeliveryState::Pending);
+        back.attempt = Some("a0".into());
+        assert!(!put_back(db.connection(), "c", &back).unwrap());
+        back.attempt = Some("a1".into());
+        assert!(put_back(db.connection(), "c", &back).unwrap());
+        // Pending now: the same attempt no longer matches.
+        assert!(!put_back(db.connection(), "c", &back).unwrap());
+        assert_eq!(
+            list(db.connection(), "c").unwrap()[0].delivery,
+            DeliveryState::Pending
+        );
     }
 }

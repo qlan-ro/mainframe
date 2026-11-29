@@ -1,6 +1,7 @@
 use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
+use mainframe_db::idle_compaction_queue::QueuedInput;
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
@@ -80,6 +81,9 @@ impl ChatStore for DaemonChatDeps {
             )
         })
         .map_err(SeamError::new)
+    }
+    fn idle_queue_put_back(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
+        super::store_queue::put_back(&self.db, chat_id, input)
     }
     fn idle_queue_list(
         &self,

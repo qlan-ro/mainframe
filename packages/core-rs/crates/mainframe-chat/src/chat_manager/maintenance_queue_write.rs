@@ -20,6 +20,9 @@
 //! row is dispatched and cleared by Cancel and Stop; the Pending update after
 //! a refused check or a failed write runs in
 //! [`QueuedWriteGuard::released`], after the adapter released its lock.
+//! That update can come late (the writer may stall after the gate), so it
+//! applies only while the row is still Unconfirmed by the same dispatch
+//! attempt: a Rejected, an edit or a retry committed meanwhile wins.
 //!
 //! Two limits remain (see `QueuedWriteGuard`): a turn the provider started
 //! but has not reported yet, and the rest of a line the pipe took only in
@@ -41,6 +44,21 @@ pub(crate) struct QueueWriteGate {
     armed: HashMap<String, QueuedInput>,
     /// Rows whose line's first bytes the pipe accepted inside a final check.
     written: HashSet<String>,
+}
+
+/// The queued prompt a chat waits to see echoed, and the dispatch attempt
+/// that wrote it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct QueueEcho {
+    pub(crate) uuid: String,
+    pub(crate) attempt: Option<String>,
+}
+
+impl QueueEcho {
+    pub(crate) fn of(input: &QueuedInput) -> Self {
+        let (uuid, attempt) = (input.uuid.clone(), input.attempt.clone());
+        Self { uuid, attempt }
+    }
 }
 
 impl QueueWriteGate {
@@ -150,8 +168,7 @@ impl QueuedWriteGuard for QueueWriteGuard {
         let Some(manager) = self.manager.as_ref().and_then(Weak::upgrade) else {
             return;
         };
-        manager.retain_unwritten(&self.chat_id, input);
-        if drain {
+        if manager.retain_unwritten(&self.chat_id, input) && drain {
             manager.shared.schedule_maintenance_drain(&self.chat_id);
         }
     }
@@ -222,29 +239,45 @@ impl ChatManager {
             .any(|row| row.uuid == uuid && row.delivery == DeliveryState::Pending))
     }
 
-    fn retain_unwritten(&self, chat_id: &str, mut input: QueuedInput) {
+    /// Puts `input` back to Pending, unless its row moved on since this
+    /// dispatch attempt (Rejected, edited, retried, settled or gone): then
+    /// neither the row nor its echo or view changes. Whether the row was
+    /// still this attempt's.
+    fn retain_unwritten(&self, chat_id: &str, mut input: QueuedInput) -> bool {
         let uuid = input.uuid.clone();
+        let echo = QueueEcho::of(&input);
         self.shared
             .active_queue_echoes
-            .remove_if(chat_id, |_, expected| expected == &uuid);
+            .remove_if(chat_id, |_, expected| expected == &echo);
         input.set_delivery(DeliveryState::Pending);
-        if !self
-            .shared
-            .deps
-            .idle_queue_replace(chat_id, &uuid, &input)
-            .is_ok_and(|updated| updated)
-        {
-            self.shared.expose_uncertain_delivery(chat_id, Some(&uuid));
-        } else if let Some(row) = self
-            .shared
-            .queued_refs
-            .lock_recover()
-            .iter_mut()
-            .find(|row| row.uuid == uuid)
-        {
-            row.delivery = None;
+        match self.shared.deps.idle_queue_put_back(chat_id, &input) {
+            Ok(true) => {
+                let mut refs = self.shared.queued_refs.lock_recover();
+                if let Some(row) = refs.iter_mut().find(|row| row.uuid == uuid) {
+                    row.delivery = None;
+                }
+            }
+            Ok(false) => {
+                info!(chat_id, uuid, "queued message moved on; not put back");
+                return false;
+            }
+            Err(error) => {
+                tracing::warn!(chat_id, uuid, %error, "queued message put-back failed");
+                let current = self.shared.deps.idle_queue_list(chat_id).is_ok_and(|rows| {
+                    rows.iter().any(|row| {
+                        row.uuid == uuid
+                            && row.attempt == input.attempt
+                            && row.delivery == DeliveryState::Unconfirmed
+                    })
+                });
+                if !current {
+                    return false;
+                }
+                self.shared.expose_uncertain_delivery(chat_id, Some(&uuid));
+            }
         }
         self.notify_queue_changed(chat_id);
+        true
     }
 }
 

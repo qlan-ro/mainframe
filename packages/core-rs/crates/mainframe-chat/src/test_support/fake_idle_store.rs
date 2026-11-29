@@ -77,6 +77,21 @@ macro_rules! idle_store_methods {
             })
             .map_err(SeamError::new)
         }
+        fn idle_queue_put_back(
+            &self,
+            chat_id: &str,
+            input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        ) -> Result<bool, SeamError> {
+            crate::test_support::storage_call("idle_queue_put_back");
+            let Some(db) = self.store.idle_db.get() else {
+                return Ok(false);
+            };
+            let (chat_id, input) = (chat_id.to_owned(), input.clone());
+            db.call_blocking(move |d| {
+                mainframe_db::idle_compaction_queue::put_back(d.connection(), &chat_id, &input)
+            })
+            .map_err(SeamError::new)
+        }
         fn idle_queue_list(
             &self,
             chat_id: &str,

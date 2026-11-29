@@ -191,3 +191,47 @@ async fn a_stale_send_now_after_the_head_changed_releases_nothing() {
     advance(1).await;
     assert_eq!(sent(&session), ["second"]);
 }
+
+/// A writer that lost its first byte to the timeout stalls after the gate:
+/// the timeout persists Rejected and the user edits and retries the row
+/// before the writer's Pending update runs. That stale update must leave the
+/// edit, and the retry's dispatch attempt and echo, untouched.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stale_unwritten_update_never_overwrites_a_later_edit() {
+    let (manager, session, id) = released().await;
+    let mut stale = take_guard(&session).await;
+    {
+        let _provider_lock = crate::test_support::forbid_storage();
+        stale.admit(InputQuiescence::Quiet, &mut || FirstWrite::Failed);
+    }
+    // The timeout's failure path: disarm, then persist Rejected.
+    let mut row = manager.shared.deps.idle_queue_list("c").unwrap().remove(0);
+    manager.disarm_queue_write("c", &row.uuid);
+    row.set_delivery(DeliveryState::Rejected);
+    manager.shared.deps.idle_queue_put("c", &row).unwrap();
+    manager
+        .edit_queued_message("c", &id, "edited")
+        .await
+        .unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    let _retry = take_guard(&session).await;
+
+    stale.released();
+
+    let row = manager.shared.deps.idle_queue_list("c").unwrap().remove(0);
+    assert_eq!(row.content, "edited", "the user's edit survives");
+    assert_eq!(row.prepared_text, "edited");
+    assert_eq!(
+        row.delivery,
+        DeliveryState::Unconfirmed,
+        "the retry stays in flight"
+    );
+    assert!(
+        manager
+            .shared
+            .active_queue_echoes
+            .get("c")
+            .is_some_and(|echo| echo.uuid == row.uuid),
+        "the retry's echo is kept"
+    );
+}

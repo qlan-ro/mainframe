@@ -41,7 +41,7 @@ impl SessionSinkImpl {
             && self
                 .shared
                 .active_queue_echoes
-                .remove_if(&self.chat_id, |_, expected| expected == uuid)
+                .remove_if(&self.chat_id, |_, expected| expected.uuid == uuid)
                 .is_some();
         self.confirm_queue_echo(uuid, held, !steered && (!held || (active_echo && running)));
         self.finish_queue_echo(uuid, held && !running);

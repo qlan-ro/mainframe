@@ -13,7 +13,7 @@ pub(crate) struct ChatShared {
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
-    pub(crate) active_queue_echoes: DashMap<String, String>,
+    pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
     pub(crate) queue_write_gates:

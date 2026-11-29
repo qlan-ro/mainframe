@@ -56,6 +56,7 @@ impl ChatManager {
                 source: c.source,
                 args: c.args,
             }),
+            attempt: None,
         }
     }
 }
