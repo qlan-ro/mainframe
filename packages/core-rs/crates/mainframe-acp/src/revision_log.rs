@@ -209,24 +209,20 @@ impl RevisionLog {
         snapshot_items: &[EncodedItem],
         floor: Option<(usize, &str)>,
     ) -> ReplayPlan {
-        let snapshot_ids: HashMap<&str, &EncodedItem> = snapshot_items
-            .iter()
-            .map(|item| (item.id(), item))
-            .collect();
-        let ids = floor.map(|(floor, id)| self.containers.ids_after(floor, id));
-        let held = |id: &str| {
-            ids.as_ref().is_none_or(|ids| ids.contains(id)) || snapshot_ids.contains_key(id)
-        };
         if cursor.epoch != self.epoch
             || cursor.revision < self.floor
             || cursor.revision > self.revision
         {
             return ReplayPlan::Full;
         }
+        let snapshot_ids: HashSet<&str> = snapshot_items.iter().map(EncodedItem::id).collect();
+        let ids = floor.map(|(floor, id)| self.containers.ids_after(floor, id));
+        let held =
+            |id: &str| ids.as_ref().is_none_or(|ids| ids.contains(id)) || snapshot_ids.contains(id);
         let missing_tool_call = self.items.values().any(|(_, item)| {
             held(item.id())
                 && matches!(item, EncodedItem::ToolCall { .. })
-                && !snapshot_ids.contains_key(item.id())
+                && !snapshot_ids.contains(item.id())
         });
         if missing_tool_call {
             return ReplayPlan::Full;
@@ -236,7 +232,7 @@ impl RevisionLog {
         let mut cleared_ids: Vec<&String> = self
             .items
             .keys()
-            .filter(|id| held(id) && !snapshot_ids.contains_key(id.as_str()))
+            .filter(|id| held(id) && !snapshot_ids.contains(id.as_str()))
             .collect();
         cleared_ids.sort();
         for id in cleared_ids {
@@ -245,7 +241,7 @@ impl RevisionLog {
         }
         for (rev, item, position) in &self.tombstones {
             let in_range = floor.is_none_or(|(floor, _)| position.is_some_and(|pos| pos >= floor));
-            if in_range && *rev > cursor.revision && !snapshot_ids.contains_key(item.id()) {
+            if in_range && *rev > cursor.revision && !snapshot_ids.contains(item.id()) {
                 updates.push(clear_update(item));
             }
         }

@@ -136,7 +136,7 @@ fn is_queued(message: &DisplayMessage) -> bool {
 
 /// Encode a `DisplayMessage[]` snapshot into the ACP item list.
 pub fn encode(messages: &[DisplayMessage]) -> Vec<EncodedItem> {
-    encode_messages(messages, None)
+    encode_revision(messages, None)
 }
 
 /// Like `encode`, but for the last non-queued top-level container, marks
@@ -147,13 +147,6 @@ pub fn encode(messages: &[DisplayMessage]) -> Vec<EncodedItem> {
 /// snapshot carries the same overlay a live revision would — `streaming: None`
 /// makes the output equal to `encode`'s, so a no-overlay resume is unaffected.
 pub fn encode_revision(
-    messages: &[DisplayMessage],
-    streaming: Option<StreamingLeafKind>,
-) -> Vec<EncodedItem> {
-    encode_messages(messages, streaming)
-}
-
-fn encode_messages(
     messages: &[DisplayMessage],
     streaming: Option<StreamingLeafKind>,
 ) -> Vec<EncodedItem> {
@@ -212,7 +205,7 @@ pub fn encode_container(
 /// Encode every top-level container separately, one item list per input
 /// message, in the same order. `streaming` lands on the last non-queued
 /// container only — the "last non-queued container" rule the chat-side
-/// projector's contract also relies on. `encode_messages` is the flattened form
+/// projector's contract also relies on. `encode_revision` is the flattened form
 /// of this, so the full and incremental paths share one encoder.
 pub fn encode_containers(
     messages: &[DisplayMessage],

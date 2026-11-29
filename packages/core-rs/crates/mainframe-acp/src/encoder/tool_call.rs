@@ -21,31 +21,49 @@ pub(super) fn encode_tool_group(
     for (index, call) in calls.iter().enumerate() {
         let mut source_container = container.clone();
         source_container.path.push(index);
-        if let DisplayContent::Node(DisplayNode::ToolCall {
+        if let DisplayContent::Node(node) = call {
+            out.extend(visible_tool_call(
+                node,
+                &source_container,
+                group_id.as_deref(),
+            ));
+        }
+    }
+}
+
+/// The item for a `ToolCall` node, or `None` for any other node and for a
+/// hidden-category call, which is never encoded.
+pub(super) fn visible_tool_call(
+    node: &DisplayNode,
+    container: &Container<'_>,
+    group_id: Option<&str>,
+) -> Option<EncodedItem> {
+    let DisplayNode::ToolCall {
+        id,
+        name,
+        input,
+        category,
+        result,
+        timing,
+        command_execution,
+        ..
+    } = node
+    else {
+        return None;
+    };
+    (*category != ToolCategory::Hidden).then(|| {
+        tool_call_item(ToolCallInput {
             id,
             name,
             input,
-            category,
+            category: *category,
             result,
-            timing,
+            container,
+            group_id,
+            timing: *timing,
             command_execution,
-            ..
-        }) = call
-            && *category != ToolCategory::Hidden
-        {
-            out.push(tool_call_item(crate::encoder::tool_call::ToolCallInput {
-                id,
-                name,
-                input,
-                category: *category,
-                result,
-                container: &source_container,
-                group_id: group_id.as_deref(),
-                timing: *timing,
-                command_execution,
-            }));
-        }
-    }
+        })
+    })
 }
 
 fn category_to_kind(category: ToolCategory) -> ToolKind {
