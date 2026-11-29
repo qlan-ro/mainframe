@@ -2,6 +2,11 @@ use super::*;
 #[cfg(test)]
 use mainframe_types::sync::LockExt as _;
 
+pub(super) struct QueuePauseOutcome {
+    pub(super) changed: bool,
+    pub(super) save_result: Result<(), SendError>,
+}
+
 impl ChatShared {
     pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: bool) -> bool {
         self.queue_pauses
@@ -26,23 +31,17 @@ impl ChatShared {
     }
 
     pub(crate) fn pause_maintenance_queue(&self, chat_id: &str, reason: &str) -> bool {
-        match self.persist_queue_pause(chat_id, reason) {
-            Ok(changed) => changed,
-            Err(error) => {
-                self.emit(DaemonEvent::Error {
-                    chat_id: Some(chat_id.to_owned()),
-                    error: error.to_string(),
-                });
-                false
-            }
+        let outcome = self.persist_queue_pause(chat_id, reason);
+        if let Err(error) = outcome.save_result {
+            self.emit(DaemonEvent::Error {
+                chat_id: Some(chat_id.to_owned()),
+                error: error.to_string(),
+            });
         }
+        outcome.changed
     }
 
-    pub(super) fn persist_queue_pause(
-        &self,
-        chat_id: &str,
-        reason: &str,
-    ) -> Result<bool, SendError> {
+    pub(super) fn persist_queue_pause(&self, chat_id: &str, reason: &str) -> QueuePauseOutcome {
         let changed = self.with_queue_write_gate(chat_id, |_| {
             if reason != "Stopped" && self.queue_pauses.contains_key(chat_id) {
                 return false;
@@ -52,12 +51,15 @@ impl ChatShared {
                 .insert(chat_id.to_owned(), reason.to_owned());
             true
         });
-        if changed {
+        let save_result = if changed {
             self.deps
                 .idle_queue_set_pause(chat_id, Some(reason))
-                .inspect_err(|error| tracing::warn!(chat_id, %error, "queue pause save failed"))?;
-        }
-        Ok(changed)
+                .inspect_err(|error| tracing::warn!(chat_id, %error, "queue pause save failed"))
+                .map_err(SendError::from)
+        } else {
+            Ok(())
+        };
+        QueuePauseOutcome { changed, save_result }
     }
 }
 
