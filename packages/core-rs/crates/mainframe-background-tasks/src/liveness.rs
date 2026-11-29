@@ -9,7 +9,7 @@ use tokio::task::JoinHandle;
 
 use mainframe_types::background_task::{BackgroundTaskStatus, BackgroundWorkKind};
 
-use crate::lsof::lsof_writers;
+use crate::lsof::{lsof_task_writers, lsof_writers};
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
 
 const TICK: Duration = Duration::from_secs(60);
@@ -71,10 +71,22 @@ async fn run_liveness_sweep(
             continue;
         };
         // A failed probe proves nothing; never stop a task on it.
-        let Ok(pids) = lsof_writers(&tracker.process, &output_path).await else {
+        let probe = if task.recovered == Some(true) {
+            lsof_task_writers(&tracker.process, &output_path).await
+        } else {
+            lsof_writers(&tracker.process, &output_path).await
+        };
+        let Ok(pids) = probe else {
             continue;
         };
-        if let Some(&pid) = pids.first() {
+        let live_pid = if task.recovered == Some(true) {
+            tracker
+                .get_pid(&key.0, &key.1)
+                .filter(|pid| pids.contains(pid))
+        } else {
+            pids.first().copied()
+        };
+        if let Some(pid) = live_pid {
             tracker.set_pid(&key.0, &key.1, pid);
             suspects.remove(&key);
         } else if force_wake || suspects.contains(&key) {

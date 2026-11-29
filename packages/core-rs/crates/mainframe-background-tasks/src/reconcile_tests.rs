@@ -2,7 +2,7 @@ use super::*;
 use crate::lsof::{LsofFn, set_lsof_for_tests};
 use crate::tracker::TaskEvent;
 use std::sync::Arc;
-use tempfile::{TempDir, tempdir};
+use tempfile::{Builder, TempDir};
 use tokio::sync::broadcast;
 
 // Build from JSON so only the required fields and the ones reconcile reads
@@ -44,9 +44,24 @@ struct Spool {
     encoded_project: String,
 }
 
+fn fixture_dir() -> TempDir {
+    Builder::new().prefix("mf-537-").tempdir_in("/tmp").unwrap()
+}
+
+fn set_writer_workspace(tracker: &BackgroundTaskTracker, workspace: &str) {
+    let cwd = std::fs::canonicalize(workspace)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    *tracker.process.cwd.lock().unwrap() = Arc::new(move |_| {
+        let cwd = cwd.clone();
+        Box::pin(async move { Some(cwd) })
+    });
+}
+
 fn new_spool() -> Spool {
-    let spool = tempdir().unwrap();
-    let project = tempdir().unwrap();
+    let spool = fixture_dir();
+    let project = fixture_dir();
     let real_project = std::fs::canonicalize(project.path()).unwrap();
     let encoded = encode_cwd_segment(&real_project.to_string_lossy());
     Spool {
@@ -99,7 +114,7 @@ fn set_lsof_writers_for_path(
         let mut stdout = String::new();
         if path.contains(needle) {
             for p in pids {
-                stdout.push_str(&format!("p{p}\naw\nn/p\n"));
+                stdout.push_str(&format!("p{p}\nf1\naw\nn/p\n"));
             }
         }
         Box::pin(async move { Ok(stdout) })

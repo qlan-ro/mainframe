@@ -5,6 +5,7 @@ async fn hydrates_a_running_task_when_lsof_finds_a_writer() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers(&tracker, &[777]);
     let sp = new_spool();
+    set_writer_workspace(&tracker, &sp.project_path);
     let fp = sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
     reconcile_under(
         &tracker,
@@ -20,9 +21,19 @@ async fn hydrates_a_running_task_when_lsof_finds_a_writer() {
     assert_eq!(t.recovered, Some(true));
     assert_eq!(t.output_path.as_deref(), Some(fp.as_str()));
     assert_eq!(t.ended_at, None);
-    // started_at is the file's ctime.
+    assert_eq!(t.command, "Background command (from before restart)");
     let md = std::fs::metadata(&fp).unwrap();
-    assert_eq!(t.started_at, ctime_ms(&md));
+    assert_eq!(
+        t.started_at,
+        md.created()
+            .or_else(|_| md.modified())
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            .try_into()
+            .unwrap_or(i64::MAX)
+    );
     assert_eq!(tracker.get_pid("chat-sess1", "tkid01"), Some(777));
 }
 
@@ -50,6 +61,7 @@ async fn emits_events_for_recovered_tasks() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers_for_path(&tracker, "run001", &[777]);
     let sp = new_spool();
+    set_writer_workspace(&tracker, &sp.project_path);
     sp.place_file(&sp.encoded_project, "sess-running", "run001.output");
     sp.place_file(&sp.encoded_project, "sess-stopped", "stop01.output");
     let mut rx = tracker.subscribe();
@@ -151,7 +163,7 @@ async fn skips_a_session_dir_symlinked_out_of_the_spool() {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_writers(&tracker, &[]);
     let sp = new_spool();
-    let elsewhere = tempdir().unwrap();
+    let elsewhere = fixture_dir();
     let tasks = elsewhere.path().join("tasks");
     std::fs::create_dir_all(&tasks).unwrap();
     std::fs::write(tasks.join("tkid01.output"), b"x").unwrap();
@@ -200,4 +212,62 @@ async fn a_failed_writer_probe_does_not_adopt_a_stopped_task() {
     )
     .await;
     assert!(tracker.list("chat-sess1").is_empty());
+}
+
+#[tokio::test]
+async fn recovers_command_from_matching_bash_result() {
+    let tracker = BackgroundTaskTracker::new();
+    set_lsof_writers(&tracker, &[777]);
+    let sp = new_spool();
+    set_writer_workspace(&tracker, &sp.project_path);
+    sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
+    sp.place_file(&sp.encoded_project, "sess1", "tkid02.output");
+    let mut chat = make_chat("sess1", None, "p1");
+    let transcript = std::path::Path::new(&sp.root).join("sess1.jsonl");
+    std::fs::write(&transcript, concat!(
+        r#"{"type":"assistant","sessionId":"sess1","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Bash","input":{"command":"sleep 30"}}]}}"#, "
+",
+        r#"{"type":"user","sessionId":"sess1","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"Command running in background with ID: tkid01. Output is being written to: fixture"}]}}"#, "
+",
+    )).unwrap();
+    chat.session_file_path = Some(transcript.to_string_lossy().into_owned());
+    reconcile_under(
+        &tracker,
+        snapshot(vec![chat], &sp.project_path),
+        Path::new(&sp.root),
+    )
+    .await;
+    let task = tracker.get("chat-sess1", "tkid01").unwrap();
+    assert_eq!(task.status, BackgroundTaskStatus::Running);
+    assert_eq!(task.command, "sleep 30");
+    assert_eq!(task.tool_use_id, "tool-1");
+    assert_eq!(
+        tracker.get("chat-sess1", "tkid02").unwrap().command,
+        "Background command (from before restart)"
+    );
+}
+
+#[tokio::test]
+async fn ignores_writers_from_another_workspace_or_unrelated_fd() {
+    let tracker = BackgroundTaskTracker::new();
+    set_lsof_for_tests(
+        &tracker.process,
+        Arc::new(|_| {
+            Box::pin(async { Ok("p777\nf9\naw\nn/fixture\np778\nf1\naw\nn/fixture\n".to_string()) })
+        }),
+    );
+    let sp = new_spool();
+    set_writer_workspace(&tracker, &sp.root);
+    sp.place_file(&sp.encoded_project, "sess1", "tkid01.output");
+    reconcile_under(
+        &tracker,
+        snapshot(vec![make_chat("sess1", None, "p1")], &sp.project_path),
+        Path::new(&sp.root),
+    )
+    .await;
+    assert_eq!(
+        tracker.get("chat-sess1", "tkid01").unwrap().status,
+        BackgroundTaskStatus::Stopped
+    );
+    assert_eq!(tracker.get_pid("chat-sess1", "tkid01"), None);
 }

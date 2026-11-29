@@ -32,14 +32,14 @@ pub(crate) enum LsofError {
     Failed(String),
 }
 
-/// Runs `lsof -F pan -- <path>` and returns its stdout.
+/// Runs `lsof -F pfan -- <path>` and returns its stdout.
 pub(crate) type LsofFn =
     Arc<dyn Fn(String) -> BoxFuture<'static, Result<String, LsofError>> + Send + Sync>;
 
 pub(crate) fn real_lsof(path: ResolvedPath) -> LsofFn {
     Arc::new(move |file| {
         let mut command = Command::new("lsof");
-        command.args(["-F", "pan", "--"]).arg(file);
+        command.args(["-F", "pfan", "--"]).arg(file);
         path.apply(&mut command);
         Box::pin(async move { lsof_stdout(run_captured(command, Some(TIMEOUT)).await) })
     })
@@ -86,6 +86,32 @@ async fn run_lsof(process: &ProcessDeps, path: &str) -> Result<String, LsofError
 pub(crate) async fn lsof_writers(process: &ProcessDeps, path: &str) -> Result<Vec<u32>, LsofError> {
     let stdout = run_lsof(process, path).await?;
     Ok(parse_pids(&stdout, |mode| mode == "w" || mode == "u"))
+}
+
+/// A recovered command must hold its spool as stdout or stderr.
+pub(crate) async fn lsof_task_writers(
+    process: &ProcessDeps,
+    path: &str,
+) -> Result<Vec<u32>, LsofError> {
+    let stdout = run_lsof(process, path).await?;
+    let mut pids = Vec::new();
+    let mut pid = None;
+    let mut output_fd = false;
+    for field in stdout.lines() {
+        if let Some(value) = field.strip_prefix('p') {
+            pid = value.parse::<u32>().ok().filter(|pid| *pid > 1);
+            output_fd = false;
+        } else if let Some(fd) = field.strip_prefix('f') {
+            output_fd = matches!(fd, "1" | "2");
+        } else if output_fd
+            && matches!(field, "aw" | "au")
+            && let Some(pid) = pid
+            && !pids.contains(&pid)
+        {
+            pids.push(pid);
+        }
+    }
+    Ok(pids)
 }
 
 #[cfg(test)]

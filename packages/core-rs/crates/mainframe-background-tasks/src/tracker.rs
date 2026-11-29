@@ -285,7 +285,6 @@ impl BackgroundTaskTracker {
         let _ = self.emitter.send(event);
     }
 
-    #[cfg(test)]
     pub(crate) fn get_pid(&self, chat_id: &str, task_id: &str) -> Option<u32> {
         self.pid_by_chat.get(chat_id)?.get(task_id).copied()
     }
