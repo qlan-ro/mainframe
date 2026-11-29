@@ -10,7 +10,7 @@ import {
  * SubagentTabBody — a sub-agent in a workspace tab (W8): title, kind, status,
  * Stop while live, brief, steps and result, read from the parent's transcript.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask, HistoryAroundResult, HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -170,6 +170,7 @@ import {
 } from '@/features/chat/messages/turn/subagent-history-store';
 import { useLayoutStore } from '@/store/layout';
 import { resetStops } from '@/features/session-panel/use-stop';
+import { shortcutAction, useShortcutAction } from '@/features/shortcuts/action-store';
 
 const body = (active = true, chatId = 'parent') => (
   <TooltipProvider>
@@ -272,6 +273,24 @@ describe('what it shows', () => {
     expect(useMountedConversations.getState().composing.has('parent')).toBe(false);
     view.unmount();
     expect(useMountedConversations.getState().held.has('parent')).toBe(false);
+  });
+});
+
+describe('Find', () => {
+  it('opens no chat’s Find from inside the tab, and leaves the chat’s Find working outside it', async () => {
+    const chatFind = vi.fn();
+    // The chat column's Find, registered as the focused chat thread registers it.
+    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    await show({ args: ARGS, result: 'ok' });
+    act(() => screen.getByRole('region', { name: 'Review the diff' }).focus());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).not.toHaveBeenCalled();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).toHaveBeenCalledTimes(1);
+    chat.unmount();
   });
 });
 
@@ -702,6 +721,8 @@ it('offers Retry after eviction and chat-tab close while saved steps remain moun
   expect(controller.loadEarlierLive).not.toHaveBeenCalled();
   expect(screen.getAllByTestId('steps').map((steps) => steps.textContent)).toEqual(['nested-step', 'nested-step']);
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByTestId('workspace-agent-export')).toBeVisible();
+  expect(screen.queryByTestId('workspace-agent-find')).toBeNull();
 
   await act(async () => {
     for (let index = 0; index < 64; index++) {

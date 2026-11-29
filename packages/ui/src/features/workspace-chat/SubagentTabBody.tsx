@@ -1,7 +1,6 @@
-import { SubagentFind } from './SubagentFind';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
 import { Bot } from 'lucide-react';
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
@@ -23,6 +22,7 @@ import { TurnCache } from '@/features/chat/view-model/turn/turn-cache';
 import { backgroundStopKey, useStop } from '@/features/session-panel/use-stop';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { stopBackgroundTask } from '@/lib/api/background-tasks';
 import {
   describeAgent,
@@ -42,6 +42,7 @@ import { useKeepAttached } from './use-conversation-thread';
 import { useSubagentCall } from './use-subagent-call';
 import { SubagentScroller } from './SubagentScroller';
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+const ignore = () => undefined;
 interface Place {
   pending: ReadonlySet<string>;
   partLive: boolean;
@@ -165,6 +166,9 @@ export function SubagentTabBody({
   savedNestedCall,
 }: SubagentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
+  // The tab has no Find. It claims the chord while it has the focus, so the chat's Find does not open on another transcript.
+  const focused = useCallback(() => active && !!root.current?.contains(document.activeElement), [active]);
+  useShortcutAction('chat.find', ignore, focused);
   const controller = useChatController(chatId, useDaemonPort());
   useKeepAttached(controller);
   useHoldConversation(chatId);
@@ -225,22 +229,12 @@ export function SubagentTabBody({
       >
         {shown != null && <AgentStatusLabel {...shown} testId={`workspace-agent-status-${toolCallId}`} />}
         {nativeAgentId !== null && historical && place?.work.outcome !== 'going' && (
-          <>
-            <SubagentFind
-              controller={controller}
-              agentId={nativeAgentId ?? toolCallId}
-              toolCallId={toolCallId}
-              chatId={chatId}
-              root={root}
-              active={active}
-            />
-            <ConversationExportButton
-              label="Export sub-agent as Markdown"
-              testId="workspace-agent-export"
-              load={() => controller.subagentHistory.export(nativeAgentId ?? toolCallId)}
-              name="sub-agent"
-            />
-          </>
+          <ConversationExportButton
+            label="Export sub-agent as Markdown"
+            testId="workspace-agent-export"
+            load={() => controller.subagentHistory.export(nativeAgentId ?? toolCallId)}
+            name="sub-agent"
+          />
         )}
         {onStop && (
           <StopButton
