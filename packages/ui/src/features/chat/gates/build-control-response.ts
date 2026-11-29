@@ -44,7 +44,8 @@ export function buildAskUserQuestionResponse(
   return {
     ...base(e),
     behavior: 'allow',
-    updatedInput: { ...e.request.input, answers, ...(structured && { _mainframeQuestionAnswers: structured }) },
+    updatedInput: { ...e.request.input, answers },
+    ...(structured && { questionAnswers: structured }),
   };
 }
 

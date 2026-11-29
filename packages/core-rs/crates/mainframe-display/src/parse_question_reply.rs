@@ -5,6 +5,7 @@ fn entry(question: &KnownQuestion, answer: Vec<String>) -> AskUserQuestionAnswer
     AskUserQuestionAnswer {
         question: question.question.clone(),
         answer,
+        choices: None,
         other: None,
         preview: None,
         notes: None,
@@ -82,7 +83,17 @@ pub(crate) fn structured_answers(
             let value = answers.get(&question.question)?;
             if let Value::Object(selection) = value {
                 let options = selection.get("options")?.as_array()?;
-                let mut answer = entry(question, labels(options)?);
+                let choices = labels(options)?;
+                let other = selection.get("other").and_then(Value::as_str);
+                let mut legacy = choices.clone();
+                legacy.extend(other.map(str::to_owned));
+                let legacy = match selection.get("legacy") {
+                    Some(Value::String(text)) => vec![text.clone()],
+                    Some(Value::Array(values)) => labels(values)?,
+                    _ => legacy,
+                };
+                let mut answer = entry(question, legacy);
+                answer.choices = Some(choices);
                 answer.other = selection
                     .get("other")
                     .and_then(Value::as_str)

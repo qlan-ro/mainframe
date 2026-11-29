@@ -1,14 +1,35 @@
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::adapter::{ControlBehavior, ControlResponse};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
-const FIELD: &str = "_mainframeQuestionAnswers";
+static PENDING: LazyLock<Mutex<HashMap<String, Value>>> = LazyLock::new(Mutex::default);
+
+pub(crate) struct PendingAnswer(String);
+
+impl PendingAnswer {
+    pub(crate) fn new(tool_use_id: String, answers: Value) -> Self {
+        if let Ok(mut pending) = PENDING.lock() {
+            pending.insert(tool_use_id.clone(), answers);
+        }
+        Self(tool_use_id)
+    }
+}
+
+impl Drop for PendingAnswer {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = PENDING.lock() {
+            pending.remove(&self.0);
+        }
+    }
+}
 
 pub(crate) fn take(response: &mut ControlResponse) -> Option<Value> {
-    let answers = response.updated_input.as_mut()?.remove(FIELD)?;
+    let answers = response.question_answers.take()?;
     (response.tool_name.as_deref() == Some("AskUserQuestion")
         && response.behavior == ControlBehavior::Allow
         && answers.is_object())
@@ -60,6 +81,13 @@ fn write(path: &Path, answers: &Value) -> Result<(), AdapterError> {
 }
 
 pub(crate) fn load(tool_use_id: &str) -> Option<Value> {
+    if let Some(answers) = PENDING
+        .lock()
+        .ok()
+        .and_then(|pending| pending.get(tool_use_id).cloned())
+    {
+        return Some(answers);
+    }
     let answers = data_root().and_then(|root| read(&answer_path(&root, tool_use_id)?));
     match answers {
         Ok(answers) => answers,
@@ -100,7 +128,14 @@ mod tests {
         );
         assert_eq!(
             serde_json::from_str::<Value>(&result).unwrap(),
-            json!({"answers": answers})
+            json!({
+                "answers": {"Color?": {
+                    "options": [],
+                    "other": "Blue, with a matte finish",
+                    "legacy": "Blue, with a matte finish"
+                }},
+                "originalReply": r#"The user answered: "Color?"="Blue, with a matte finish"."#
+            })
         );
     }
 }

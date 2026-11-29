@@ -16,6 +16,7 @@ fn response(updated_permissions: Vec<ControlUpdate>) -> ControlResponse {
         tool_name: Some("Edit".to_string()),
         behavior: ControlBehavior::Allow,
         updated_input: None,
+        question_answers: None,
         updated_permissions: Some(updated_permissions),
         message: None,
         execution_mode: None,
@@ -96,4 +97,25 @@ async fn a_mode_wider_than_auto_edits_never_reaches_the_cli() {
         .unwrap();
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0]["type"], "addRules");
+}
+
+#[tokio::test]
+async fn failed_sidecar_write_still_sends_unchanged_question_input() {
+    let s = session();
+    let mut rx = spawned_with_stdin(&s);
+    let mut answer = response(vec![]);
+    answer.tool_name = Some("AskUserQuestion".into());
+    answer.tool_use_id = "invalid synthetic tool id".into();
+    let input = serde_json::json!({"answers": {"Color?": ["Blue, matte", "Red"]}});
+    answer.updated_input = Some(serde_json::from_value(input.clone()).unwrap());
+    answer.question_answers = Some(serde_json::json!({
+        "Color?": {"options": ["Red"], "other": "Blue, matte"}
+    }));
+
+    s.respond_to_permission(answer).await.unwrap();
+
+    let payload = read_json(&mut rx);
+    let forwarded = &payload["response"]["response"];
+    assert_eq!(forwarded["updatedInput"], input);
+    assert!(forwarded.get("questionAnswers").is_none());
 }

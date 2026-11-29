@@ -23,17 +23,17 @@ export function assembleAnswers(
   selections: ReadonlyMap<number, ReadonlySet<string>>,
   otherText: ReadonlyMap<number, string>,
 ) {
-  const entries = questions.map((q, i) => ({
-    question: q.question,
-    multiSelect: q.multiSelect,
-    selection: selectedAnswer(selections.get(i), otherText.get(i) ?? ''),
-  }));
+  const entries = questions.map((q, i) => {
+    const selected = selections.get(i);
+    const selection = selectedAnswer(selected, otherText.get(i) ?? '');
+    const chosen = [...(selected ?? [])]
+      .map((label) => (label === OTHER ? (selection.other ?? '') : label))
+      .filter(Boolean);
+    return { question: q.question, multiSelect: q.multiSelect, chosen, selection };
+  });
   const structured = Object.fromEntries(entries.map(({ question, selection }) => [question, selection]));
   const answers = Object.fromEntries(
-    entries.map(({ question, multiSelect, selection: { options, other } }) => {
-      const chosen = other ? [...options, other] : options;
-      return [question, multiSelect ? chosen : (chosen[0] ?? '')];
-    }),
+    entries.map(({ question, multiSelect, chosen }) => [question, multiSelect ? chosen : (chosen[0] ?? '')]),
   );
   return { answers, structured };
 }

@@ -15,6 +15,8 @@ pub struct AskUserQuestionAnswer {
     pub question: String,
     pub answer: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,

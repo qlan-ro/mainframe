@@ -95,6 +95,7 @@ fn exit_plan_response(
         tool_name: Some("ExitPlanMode".to_string()),
         behavior: ControlBehavior::Allow,
         updated_input: None,
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode,

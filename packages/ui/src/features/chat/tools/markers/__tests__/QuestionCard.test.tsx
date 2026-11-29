@@ -122,7 +122,9 @@ it('shows a neutral status when a reply cannot be anchored', () => {
 it.each([true, false])('renders the entire Other answer as one chip (live=%s)', (live) => {
   const call = part({
     content: 'The user answered: "Color?"="Blue, with a matte finish".',
-    askUserQuestion: [{ question: 'Color?', answer: [], other: 'Blue, with a matte finish' }],
+    askUserQuestion: [
+      { question: 'Color?', answer: ['Blue, with a matte finish'], choices: [], other: 'Blue, with a matte finish' },
+    ],
   });
   const args = { questions: [{ question: 'Color?', multiSelect: true, options: [{ label: 'Blue' }] }] };
   render(within({ live }, <QuestionCard part={{ ...call, args }} />));

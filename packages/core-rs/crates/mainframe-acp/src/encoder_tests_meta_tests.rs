@@ -161,7 +161,7 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
             input: HashMap::new(),
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
-                content: "answered".to_string(),
+                content: r#"{"answers":{"Which db?":"sqlite"}}"#.to_string(),
                 is_error: false,
                 structured_patch: None,
                 original_file: None,
@@ -172,6 +172,7 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
                 ask_user_question: Some(vec![mainframe_types::display::AskUserQuestionAnswer {
                     question: "Which db?".to_string(),
                     answer: vec!["sqlite".to_string()],
+                    choices: None,
                     other: None,
                     preview: None,
                     notes: None,
@@ -186,11 +187,12 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
         panic!("expected a tool call");
     };
     let ToolCallContent::Content {
-        content: ContentBlock::Text { meta, .. },
+        content: ContentBlock::Text { text, meta },
     } = &content[0]
     else {
         panic!("expected a text content entry");
     };
+    assert_eq!(text, "Which db?: sqlite");
     assert_eq!(
         meta.as_ref().unwrap()[MAINFRAME_META_NAMESPACE]["askUserQuestion"][0]["question"],
         json!("Which db?")

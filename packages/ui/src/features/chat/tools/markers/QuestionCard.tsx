@@ -62,7 +62,7 @@ function Answer({ entry, question }: { entry: AskUserQuestionAnswer; question: Q
         {entry.question}
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {entry.answer.map((label) => (
+        {(entry.choices ?? entry.answer).map((label) => (
           <AnswerChip key={label} label={label} listed={listed(label)} />
         ))}
         {entry.other && <AnswerChip label={entry.other} listed={false} />}
@@ -130,7 +130,8 @@ export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }
     structuredQuestionAnswers(result?.answers, questions) ??
     structuredQuestionAnswers(record(part.args)?.answers, questions);
   const answers =
-    (Array.isArray(structured) && structured.some((entry) => typeof record(entry)?.other === 'string')
+    (Array.isArray(structured) &&
+    structured.some((entry) => Array.isArray(record(entry)?.choices) || typeof record(entry)?.other === 'string')
       ? (structured as AskUserQuestionAnswer[])
       : undefined) ??
     nativeAnswers ??

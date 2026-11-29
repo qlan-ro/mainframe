@@ -187,6 +187,10 @@ fn question_turn(multi_select: bool, content: &str) -> Vec<ChatMessage> {
 
 #[test]
 fn structured_other_matches_between_live_projection_and_history() {
+    let legacy = question_turn(
+        true,
+        r#"{"answers":{"Choose a color":"Blue, with a matte finish"}}"#,
+    );
     let raw = question_turn(
         true,
         r#"{"answers":{"Choose a color":{"options":[],"other":"Blue, with a matte finish"}}}"#,
@@ -211,8 +215,14 @@ fn structured_other_matches_between_live_projection_and_history() {
     let history = prepare_messages_with_decoders(&raw, None, &MainframeDecoders);
     assert_eq!(live.snapshot.materialize(), history);
     let result = &serde_json::to_value(&history[0].content).unwrap()[0]["result"];
+    let old = prepare_messages_with_decoders(&legacy, None, &MainframeDecoders);
+    let old = serde_json::to_value(&old[0].content).unwrap();
+    assert_eq!(
+        result["askUserQuestion"][0]["answer"],
+        old[0]["result"]["askUserQuestion"][0]["answer"]
+    );
     assert_eq!(
         result["askUserQuestion"],
-        json!([{"question":"Choose a color","answer":[],"other":"Blue, with a matte finish"}]),
+        json!([{"question":"Choose a color","answer":["Blue, with a matte finish"],"choices":[],"other":"Blue, with a matte finish"}]),
     );
 }

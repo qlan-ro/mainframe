@@ -135,12 +135,22 @@ pub(super) fn question_result(
     {
         return content;
     }
-    let saved = saved_answers();
-    let answers = saved
-        .as_ref()
-        .or_else(|| sidecar.and_then(|value| value.get("answers")))
-        .filter(|value| value.is_object());
-    match answers {
+    let provider = sidecar.and_then(|value| value.get("answers"));
+    let mut saved = saved_answers();
+    if let Some(saved) = saved.as_mut().and_then(Value::as_object_mut) {
+        for (question, selection) in saved {
+            if let Some(selection) = selection.as_object_mut() {
+                let legacy = provider.and_then(|answers| answers.get(question));
+                if let Some(legacy) = legacy {
+                    selection.insert("legacy".into(), legacy.clone());
+                }
+            }
+        }
+    }
+    if let Some(answers) = saved.filter(Value::is_object) {
+        return serde_json::json!({ "answers": answers, "originalReply": content }).to_string();
+    }
+    match provider.filter(|value| value.is_object()) {
         Some(answers) => serde_json::json!({ "answers": answers }).to_string(),
         None => content,
     }

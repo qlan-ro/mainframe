@@ -101,9 +101,6 @@ impl ClaudeSession {
             );
             return Ok(());
         };
-        if let Some(answers) = crate::question_answers::take(&mut response) {
-            crate::question_answers::save(response.tool_use_id.clone(), answers).await?;
-        }
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
@@ -129,7 +126,22 @@ impl ClaudeSession {
         );
         let mut bytes = json_str.into_bytes();
         bytes.push(b'\n');
-        self.queue_stdin(&tx, bytes)
+        let Some(answers) = crate::question_answers::take(&mut response) else {
+            return self.queue_stdin(&tx, bytes);
+        };
+        // Claude can emit the result while the sidecar is still being written.
+        let _pending = crate::question_answers::PendingAnswer::new(
+            response.tool_use_id.clone(),
+            answers.clone(),
+        );
+        self.queue_stdin(&tx, bytes)?;
+        if crate::question_answers::save(response.tool_use_id, answers)
+            .await
+            .is_err()
+        {
+            tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
     }
     pub async fn cancel_queued_message(&self, uuid: String) -> Result<bool, AdapterError> {
         let Some(tx) = self.available_stdin() else {
