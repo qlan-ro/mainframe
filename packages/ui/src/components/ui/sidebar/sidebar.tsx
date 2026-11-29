@@ -50,7 +50,7 @@ export function Sidebar({
         'group peer relative flex h-full shrink-0 flex-col overflow-hidden',
         'bg-sidebar text-sidebar-foreground',
         // A width transition mid-drag lags a frame behind the pointer.
-        resizing ? 'transition-none' : 'transition-[width] duration-200 ease-linear',
+        resizing ? 'transition-none' : 'transition-[width] duration-200 ease-linear motion-reduce:transition-none',
         // No edge hairline at width 0: it would double the content card's own border.
         'border-sidebar-border data-[side=left]:border-r data-[side=right]:border-l data-[state=collapsed]:border-0',
         className,
