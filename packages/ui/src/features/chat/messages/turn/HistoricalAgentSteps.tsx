@@ -23,8 +23,13 @@ function Loading() {
 export function HistoricalAgentSteps({
   chatId,
   nativeAgentId,
+  refreshOnOutcome,
   ...props
-}: AgentStepsProps & { chatId: string; nativeAgentId?: string | null }) {
+}: AgentStepsProps & {
+  chatId: string;
+  nativeAgentId?: string | null;
+  refreshOnOutcome?: boolean;
+}) {
   const port = useKnownDaemonPort();
   const { toolCallId } = props;
   const key = historyKey(chatId, toolCallId);
@@ -35,7 +40,7 @@ export function HistoricalAgentSteps({
   const bottom = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
-    (side: LoadSide = 'open') => {
+    (side: LoadSide = 'open', refresh = false) => {
       if (port === null || nativeAgentId === null) return;
       const controller = chatControllerRegistry.getOrCreate(chatId, port);
       const agentId = nativeAgentId ?? toolCallId;
@@ -46,6 +51,7 @@ export function HistoricalAgentSteps({
             ? controller.subagentHistory.page(agentId, before, until)
             : controller.subagentHistory.page(agentId, before),
         side,
+        refresh,
       );
     },
     [chatId, key, nativeAgentId, port, toolCallId],
@@ -53,9 +59,10 @@ export function HistoricalAgentSteps({
   const loadOlder = useCallback(() => load('older'), [load]);
   const loadNewer = useCallback(() => load('newer'), [load]);
 
+  const outcome = refreshOnOutcome ? props.outcome : undefined;
   useEffect(() => {
-    load();
-  }, [load]);
+    load('open', outcome !== undefined && outcome !== 'going');
+  }, [load, outcome]);
   const idle = entry !== undefined && !entry.loading && !entry.error;
   useEdgePaging(top, 'older', idle && Boolean(entry?.before), loadOlder);
   useEdgePaging(bottom, 'newer', idle && entry?.later === true, loadNewer);
@@ -93,6 +100,7 @@ export function HistoricalAgentSteps({
         <AgentSteps
           {...props}
           messages={entry?.messages ?? props.messages}
+          startsLate={Boolean(entry?.before)}
           endsEarly={entry?.later === true}
           after={
             <>

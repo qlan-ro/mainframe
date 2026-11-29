@@ -149,6 +149,7 @@ export const SubagentRowFactsSchema = z
     source: z.enum(['result', 'notification', 'tail']).optional(),
     summary: z.string().nullish(),
     nativeAgentId: z.string().nullish(),
+    hasResume: z.boolean().optional(),
     durationMs: z.number().nonnegative().nullish(),
     tokens: z.number().nonnegative().nullish(),
     toolUseCount: z.number().nonnegative().nullish(),
