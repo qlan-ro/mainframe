@@ -174,13 +174,13 @@ function ComposerCard({
 
           <div
             data-testid="chat-composer-toolbar"
-            className="flex min-w-0 items-center gap-0.5 @max-[320px]/composer:flex-wrap @max-[320px]/composer:gap-x-0 @max-[320px]/composer:gap-y-2"
+            className="flex min-w-0 items-center gap-0.5 @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
           >
             <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
             <ComposerToolbar ref={toolbarRef} variant={variant} />
             <span className="min-w-0 flex-1" aria-hidden />
-            {/* Below 320px this group wraps onto its own row, so nothing truncates. */}
-            <div className="flex shrink-0 items-center gap-0.5 @max-[320px]/composer:ml-auto @max-[320px]/composer:gap-0">
+            {/* In narrow composers this group wraps onto its own row, so nothing truncates. */}
+            <div className="flex shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
               <ContextRing />
               <SendControls submit={submit} />
             </div>

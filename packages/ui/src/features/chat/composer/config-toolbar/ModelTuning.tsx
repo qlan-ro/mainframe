@@ -51,7 +51,7 @@ export function ModelTuning({ model, chat, disabled, providerDefaults, setEffort
                 data-testid={`composer-model-${model.id}-effort-${level.id}`}
                 disabled={disabled || locked}
                 aria-label={level.label}
-                title={level.id === 'max' ? level.label : undefined}
+                title={level.label}
                 onSelect={keepOpen}
                 className={cn(
                   'min-h-7 min-w-0 flex-1 justify-center rounded-[7px] px-1.5 py-1 text-center text-small/[20px] font-medium whitespace-nowrap',
@@ -59,7 +59,7 @@ export function ModelTuning({ model, chat, disabled, providerDefaults, setEffort
                   '[&>span:has(svg)]:hidden data-[state=checked]:bg-chrome-selected',
                 )}
               >
-                {level.id === 'max' ? 'Max' : level.label}
+                <span className="min-w-0 truncate">{level.id === 'max' ? 'Max' : level.label}</span>
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
@@ -78,7 +78,9 @@ export function ModelTuning({ model, chat, disabled, providerDefaults, setEffort
               if (!disabled) setFeature(f.key, !on);
             }}
           >
-            {f.label}
+            <span className="min-w-0 truncate" title={f.label}>
+              {f.label}
+            </span>
           </DropdownMenuCheckboxItem>
         );
       })}
