@@ -5,6 +5,8 @@
 
 use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
+use mainframe_types::shared_slice::SharedSlice;
+use mainframe_types::shared_str::SharedStr;
 use serde_json::Value;
 
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
@@ -20,16 +22,18 @@ pub(crate) fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
+/// The file text after an Edit/Write, as the one shared allocation every
+/// later copy of the result points at.
 pub(crate) fn derive_modified_file(
     tur: Option<&Value>,
     original_file: Option<&str>,
-) -> Option<String> {
+) -> Option<SharedStr> {
     let tur = tur?;
     let tur_type = tur.get("type").and_then(Value::as_str);
     if let Some(Value::String(content)) = tur.get("content")
         && (tur_type == Some("create") || tur_type == Some("update"))
     {
-        return Some(content.clone());
+        return Some(content.as_str().into());
     }
     if let (Some(original), Some(Value::String(old_str))) = (original_file, tur.get("oldString")) {
         let new_str = tur
@@ -37,13 +41,14 @@ pub(crate) fn derive_modified_file(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        return Some(if js_truthy(tur.get("replaceAll")) {
+        let modified = if js_truthy(tur.get("replaceAll")) {
             // `.split(oldStr).join(newStr)` — replace ALL occurrences.
             original.replace(old_str, &new_str)
         } else {
             // `.replace(oldStr, newStr)` — replace the FIRST occurrence only.
             original.replacen(old_str, &new_str, 1)
-        });
+        };
+        return Some(modified.into());
     }
     None
 }
@@ -123,15 +128,20 @@ pub(crate) fn build_tool_result_blocks(
         _ => return Vec::new(),
     };
 
-    let sp: Option<Vec<DiffHunk>> = tur
+    // The hunks and full file text are parsed once into shared allocations:
+    // every block below, and every later copy of each (display item, encoded
+    // item, revision log), clones the handle, not the text.
+    let sp: Option<SharedSlice<DiffHunk>> = tur
         .and_then(|t| t.get("structuredPatch"))
         .and_then(Value::as_array)
         .filter(|a| !a.is_empty())
-        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok());
-    let original_file = tur
+        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok())
+        .map(SharedSlice::from);
+    let original_text = tur
         .and_then(|t| t.get("originalFile"))
         .and_then(Value::as_str);
-    let modified_file = derive_modified_file(tur, original_file);
+    let modified_file = derive_modified_file(tur, original_text);
+    let original_file = original_text.map(SharedStr::from);
 
     let mut blocks: Vec<MessageContent> = Vec::new();
     for block in raw_content {
@@ -148,7 +158,7 @@ pub(crate) fn build_tool_result_blocks(
             content: extract_tool_result_content(block.get("content")),
             is_error: js_truthy(block.get("is_error")),
             structured_patch: sp.clone(),
-            original_file: original_file.map(str::to_string),
+            original_file: original_file.clone(),
             modified_file: modified_file.clone(),
             images: extract_tool_result_images(block.get("content")),
             parent_tool_use_id: None,

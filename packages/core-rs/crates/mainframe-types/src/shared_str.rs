@@ -1,6 +1,6 @@
 //! `SharedStr`: an immutable, reference-counted string for large payloads
-//! that the daemon holds in several places at once — today the base64 `data`
-//! of image blocks.
+//! that the daemon holds in several places at once — the base64 `data` of
+//! image blocks and the full before/after file text of Edit/Write results.
 //!
 //! One chat's history lives in the raw message cache, the display projection,
 //! and the facade's revision log at the same time, and each is built by
