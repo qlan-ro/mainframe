@@ -155,7 +155,7 @@ describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both r
     renderSelect(makeChat({ permissionMode: 'yolo' }));
     const trigger = screen.getByTestId('composer-permission-mode-select');
     expect(trigger.className).toContain('text-warning');
-    expect(trigger.className).toContain('ring-warning-border');
+    expect(trigger).toHaveClass('border', 'border-warning-border');
     expect(trigger.className).toContain('bg-warning-surface');
     expect(trigger.className).not.toContain('text-destructive');
   });
@@ -184,13 +184,13 @@ it('reserves room for the full standalone planning status', () => {
   expect(trigger.querySelector('.truncate')).toBeNull();
 });
 
-it('shows the post-plan mode in the combined selector and lets the model truncate', () => {
+function renderCombined(planMode: boolean) {
   const model = { id: 'spark', label: 'GPT-5.3-Codex-Spark' };
   const adapter = { ...makeAdapter({ planMode: true }), models: [model] };
   render(
     <TooltipProvider>
       <CombinedSelect
-        chat={makeChat({ permissionMode: 'yolo', planMode: true })}
+        chat={makeChat({ permissionMode: 'yolo', planMode })}
         adapters={[adapter]}
         adapter={adapter}
         model={model}
@@ -205,6 +205,18 @@ it('shows the post-plan mode in the combined selector and lets the model truncat
       />
     </TooltipProvider>,
   );
+  return model;
+}
+
+it('draws the combined Unattended border on the trigger only', () => {
+  const model = renderCombined(false);
+  const trigger = screen.getByRole('button', { name: `Model and permissions: ${model.label} · Unattended` });
+  expect(trigger).toHaveClass('border', 'border-warning-border');
+  expect(within(trigger).getByText('Unattended')).not.toHaveClass('border');
+});
+
+it('shows the post-plan mode in the combined selector and lets the model truncate', () => {
+  const model = renderCombined(true);
   const status = 'Planning · then Unattended';
   const trigger = screen.getByRole('button', { name: `Model and permissions: ${model.label} · ${status}` });
   expect(within(trigger).getByText(status)).toHaveClass('shrink-0');
