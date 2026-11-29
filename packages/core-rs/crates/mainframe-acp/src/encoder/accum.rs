@@ -1,5 +1,5 @@
-//! The per-container message/thought accumulator, split out of `content.rs`
-//! (its `Accum` is the whole segmenting rule and reads as one unit).
+//! The per-container message/thought accumulator: [`Accum`] is the whole
+//! segmenting rule.
 
 use super::*;
 

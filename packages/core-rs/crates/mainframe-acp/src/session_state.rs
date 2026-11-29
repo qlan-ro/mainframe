@@ -85,33 +85,43 @@ impl SessionState {
     /// they are never overlay-created, and the flows that remove them
     /// (truncation, `/clear`) re-seed every attached session via resume.
     pub fn diff(&mut self, new_items: &[EncodedItem]) -> Vec<SessionUpdate> {
-        let mut updates = self.clear_vanished(new_items);
+        let new_ids: HashSet<&str> = new_items.iter().map(EncodedItem::id).collect();
+        let gone: Vec<String> = self
+            .items
+            .keys()
+            .filter(|id| !new_ids.contains(id.as_str()))
+            .cloned()
+            .collect();
+        let mut updates = self.clear_vanished(gone);
         for item in new_items {
-            self.items_compared += 1;
-            let item = self.previewed(item);
-            match self.items.get(item.id()) {
-                None => updates.push(create_update(&item)),
-                Some(prev) if *prev == *item => {}
-                Some(prev) => updates.extend(revise_update(prev, &item)),
-            }
-            self.items.insert(item.id().to_string(), item.into_owned());
+            self.compare(item, &mut updates);
         }
         self.seeded = true;
         updates
     }
 
-    fn clear_vanished(&mut self, new_items: &[EncodedItem]) -> Vec<SessionUpdate> {
-        let new_ids: std::collections::HashSet<&str> =
-            new_items.iter().map(EncodedItem::id).collect();
-        let mut vanished: Vec<String> = self
-            .items
-            .iter()
-            .filter(|(id, item)| {
-                !new_ids.contains(id.as_str()) && !matches!(item, EncodedItem::ToolCall { .. })
-            })
-            .map(|(id, _)| id.clone())
+    /// Store `item`, pushing whatever frame converges the client from the
+    /// stored version: a creation for a new id, nothing for an unchanged one,
+    /// a revision otherwise.
+    fn compare(&mut self, item: &EncodedItem, updates: &mut Vec<SessionUpdate>) {
+        self.items_compared += 1;
+        let item = self.previewed(item);
+        match self.items.get(item.id()) {
+            None => updates.push(create_update(&item)),
+            Some(prev) if *prev == *item => {}
+            Some(prev) => updates.extend(revise_update(prev, &item)),
+        }
+        self.items.insert(item.id().to_string(), item.into_owned());
+    }
+
+    /// Forget the message and thought items among `gone` and return their
+    /// clearing upserts, in id order so multi-item clears are stable. Tool
+    /// calls stay held (see [`Self::diff`]).
+    fn clear_vanished(&mut self, gone: impl IntoIterator<Item = String>) -> Vec<SessionUpdate> {
+        let mut vanished: Vec<String> = gone
+            .into_iter()
+            .filter(|id| !matches!(self.items.get(id), Some(EncodedItem::ToolCall { .. })))
             .collect();
-        // HashMap order is arbitrary; sort so multi-item clears are stable.
         vanished.sort();
         vanished
             .into_iter()

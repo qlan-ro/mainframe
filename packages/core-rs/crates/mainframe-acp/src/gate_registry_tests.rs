@@ -94,3 +94,25 @@ fn release_reopens_a_failed_claim_without_touching_resolved_memory() {
         AnswerOutcome::AlreadyResolved
     );
 }
+
+#[test]
+fn a_claim_on_another_gate_of_the_same_chat_keeps_the_first_claim() {
+    let mut reg = GateRegistry::new();
+    assert_eq!(reg.claim("c1", "req_1"), AnswerOutcome::Apply);
+    // While req_1's answer is still being applied, the chat's second open
+    // gate is answered too.
+    assert_eq!(reg.claim("c1", "req_2"), AnswerOutcome::Apply);
+    // A second client's answer to req_1 must not apply it a second time.
+    assert_eq!(reg.claim("c1", "req_1"), AnswerOutcome::AlreadyResolved);
+    assert_eq!(reg.claim("c1", "req_2"), AnswerOutcome::AlreadyResolved);
+}
+
+#[test]
+fn releasing_one_claim_keeps_the_other_claims_of_the_chat() {
+    let mut reg = GateRegistry::new();
+    reg.claim("c1", "req_1");
+    reg.claim("c1", "req_2");
+    reg.release("c1", "req_1");
+    assert_eq!(reg.claim("c1", "req_1"), AnswerOutcome::Apply);
+    assert_eq!(reg.claim("c1", "req_2"), AnswerOutcome::AlreadyResolved);
+}

@@ -1,8 +1,7 @@
-//! Single-item `SessionUpdate` construction — creation and clearing — split out
-//! of `session_state.rs`. The comparison logic (`revise_update`,
-//! `content_revision`, `chunk_extension`) that decides WHETHER two snapshots
-//! differ stays in the parent module; this module only builds the update for a
-//! single, already-decided item.
+//! Single-item `SessionUpdate` construction — creation and clearing. The
+//! comparison logic (`revise_update`, `content_revision`, `chunk_extension`)
+//! that decides WHETHER two snapshots differ lives in the parent module; this
+//! module only builds the update for a single, already-decided item.
 
 use mainframe_types::acp::content::ContentChunk;
 use mainframe_types::acp::extensions::ITEM_CREATED_META_KEY;

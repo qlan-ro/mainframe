@@ -18,7 +18,6 @@ use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayMessageTyp
 
 use crate::EncodedItem;
 
-pub const DEFAULT_TURNS: usize = 10;
 /// About 1 MB of JSON as sent: above it the oldest whole turns drop.
 pub const MAX_WINDOW_BYTES: usize = 1_000_000;
 /// What a lazily referenced tool image costs on the wire in place of its base64.
