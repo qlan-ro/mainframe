@@ -131,22 +131,22 @@ async fn sweep_writers(
     writers: Vec<u32>,
     result: &mut KillTasksForChatResult,
 ) {
-    for pid in writers {
-        if pid == std::process::id() {
-            continue;
-        }
+    for (pid, identity) in os::writer_identities(&tracker.process, writers).await {
+        let identity = match identity {
+            Ok(identity) => identity,
+            Err(error) => {
+                tracing::warn!(pid, file, %error, "worktree sweep skipped unverified writer");
+                continue;
+            }
+        };
         let command = os::command_for_pid(&tracker.process, pid).await;
-        match os::sigterm_then_kill(&tracker.process, pid).await {
-            Err(error) if error.root_failed => {
-                tracing::error!(pid, command = %command, %error, "worktree sweep kill failed");
-            }
-            outcome => {
-                tracing::info!(pid, command = %command, file, "worktree sweep killed pid");
-                if let Err(error) = outcome {
-                    tracing::warn!(pid, command = %command, %error, "worktree sweep left descendants unsignalled");
-                }
-                result.swept.push(SweptEntry { pid, command });
-            }
+        let outcome = os::sigterm_then_kill(&tracker.process, &identity).await;
+        if outcome.ok {
+            tracing::info!(pid, %command, file, "worktree sweep killed pid");
+            result.swept.push(SweptEntry { pid, command });
+        }
+        if let Some(error) = outcome.error {
+            tracing::warn!(pid, file, %error, "worktree sweep could not signal entire tree");
         }
     }
 }

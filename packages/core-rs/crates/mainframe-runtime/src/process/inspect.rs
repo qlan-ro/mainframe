@@ -46,18 +46,23 @@ pub async fn cwd(pid: u32, path: Option<&ResolvedPath>) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
+pub async fn children(pid: u32, path: Option<&ResolvedPath>) -> Vec<u32> {
+    output("pgrep", &["-P", &pid.to_string()], path)
+        .await
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|value| value.parse::<u32>().ok())
+        .filter(|pid| *pid > 0)
+        .collect()
+}
+
 pub async fn descendants(pid: u32, path: Option<&ResolvedPath>) -> Vec<u32> {
     let mut all = vec![pid];
     let mut index = 0;
     while index < all.len() {
-        if let Some(value) = output("pgrep", &["-P", &all[index].to_string()], path).await {
-            for child in value
-                .split_whitespace()
-                .filter_map(|v| v.parse::<u32>().ok())
-            {
-                if child > 0 && !all.contains(&child) {
-                    all.push(child);
-                }
+        for child in children(all[index], path).await {
+            if !all.contains(&child) {
+                all.push(child);
             }
         }
         index += 1;
