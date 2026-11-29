@@ -146,7 +146,13 @@ async fn verified_tree(
     while let Some(parent) = tree.get(index).cloned() {
         if verify_parent(process, &parent, &mut failures).await {
             let mut children = Vec::new();
-            for pid in inspect::children(parent.pid, Some(path)).await {
+            let pids = inspect::children(parent.pid, Some(path))
+                .await
+                .unwrap_or_else(|error| {
+                    failures.push(format!("pid {}: pgrep: {error}", parent.pid));
+                    Vec::new()
+                });
+            for pid in pids {
                 match process.inspect(pid).await {
                     Ok(Some(child))
                         if child.identity.is_precise()
@@ -199,7 +205,12 @@ pub(super) async fn sigterm_then_kill(
     }
     tokio::time::sleep(SIGKILL_GRACE).await;
     let mut result = match stop_if_unmatched(process, identity).await {
-        Some(result) => result,
+        Some(mut result) => {
+            result.error = result
+                .error
+                .map(|error| format!("pre-SIGKILL identity check: {error}"));
+            result
+        }
         None => match tree_kill(process, identity, Signal::Sigkill).await {
             Ok(()) => StopResult {
                 ok: true,
@@ -207,13 +218,13 @@ pub(super) async fn sigterm_then_kill(
             },
             Err(error) => StopResult {
                 ok: !error.root_failed,
-                error: Some(error.detail),
+                error: Some(format!("SIGKILL: {}", error.detail)),
             },
         },
     };
     if let Some(term) = term {
         result.error = Some(match result.error {
-            Some(error) => format!("SIGTERM: {}; SIGKILL: {error}", term.detail),
+            Some(error) => format!("SIGTERM: {}; {error}", term.detail),
             None => format!("SIGTERM: {}", term.detail),
         });
     }
