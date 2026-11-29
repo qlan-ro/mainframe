@@ -92,12 +92,12 @@ describe('ActivityStrip — rows', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('lists running items oldest first, with elapsed time', () => {
+  it('lists running items newest first, with elapsed time', () => {
     mockActivity.entries = [entry('late', { startedAt: NOW - 2_000 }), entry('early', { startedAt: NOW - 65_000 })];
 
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-early', 'composer-activity-late']);
+    expect(rowIds()).toEqual(['composer-activity-late', 'composer-activity-early']);
     expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('Title early');
     expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('1m');
   });
@@ -357,7 +357,7 @@ describe('ActivityStrip — fold (K5)', () => {
   it('shows every row expanded by default, with a "Collapse to one row" chevron on the first', () => {
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-a', 'composer-activity-b', 'composer-activity-c']);
+    expect(rowIds()).toEqual(['composer-activity-c', 'composer-activity-b', 'composer-activity-a']);
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Collapse to one row');
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
@@ -367,7 +367,7 @@ describe('ActivityStrip — fold (K5)', () => {
 
     fireEvent.click(screen.getByTestId('composer-activity-toggle'));
 
-    expect(rowIds()).toEqual(['composer-activity-a']);
+    expect(rowIds()).toEqual(['composer-activity-c']);
     expect(screen.getByText('+2')).toBeInTheDocument();
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Show all 3 ongoing items');
     expect(useUiPrefs.getState().activityStripCollapsed).toBe(true);
@@ -388,7 +388,7 @@ describe('ActivityStrip — fold (K5)', () => {
 
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-a']);
+    expect(rowIds()).toEqual(['composer-activity-c']);
   });
 
   it('has no fold control for a single item', () => {

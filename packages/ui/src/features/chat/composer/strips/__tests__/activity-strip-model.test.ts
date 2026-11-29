@@ -22,13 +22,13 @@ function delegated(overrides: Partial<DelegatedTaskRow> = {}): DelegatedTaskRow 
 const NONE: ReadonlySet<string> = new Set();
 
 describe('stripItems', () => {
-  it('lists running work, oldest first', () => {
+  it('lists running work, newest first', () => {
     const items = stripItems([entry('late', { startedAt: 3000 }), entry('early', { startedAt: 1000 })], NONE);
 
-    expect(items.map((i) => i.entry.id)).toEqual(['early', 'late']);
+    expect(items.map((i) => i.entry.id)).toEqual(['late', 'early']);
   });
 
-  it('puts what needs the user first, then running, each oldest first', () => {
+  it('puts what needs the user first, then the newest running work', () => {
     const items = stripItems(
       [
         entry('run-old', { startedAt: 1000 }),
@@ -39,7 +39,7 @@ describe('stripItems', () => {
       NONE,
     );
 
-    expect(items.map((i) => i.entry.id)).toEqual(['wait-old', 'wait-new', 'run-old', 'run-new']);
+    expect(items.map((i) => i.entry.id)).toEqual(['wait-old', 'wait-new', 'run-new', 'run-old']);
     expect(items.map((i) => i.needsYou)).toEqual([true, true, false, false]);
   });
 
@@ -80,8 +80,8 @@ describe('stripItems', () => {
     );
 
     expect(items.map((i) => [i.entry.id, i.queued])).toEqual([
-      ['waiting-in-line', true],
       ['running', false],
+      ['waiting-in-line', true],
     ]);
   });
 
@@ -127,4 +127,13 @@ describe('stripSummary', () => {
   it('is empty for no items', () => {
     expect(stripSummary([])).toEqual({ running: null, waiting: null });
   });
+});
+
+it('counts only running rows and puts the newest running row first', () => {
+  const items = stripItems(
+    [entry('old'), entry('new', { startedAt: 2000 }), entry('queued', { state: 'queued' })],
+    NONE,
+  );
+  expect(items.map(({ entry }) => entry.id)).toEqual(['new', 'old', 'queued']);
+  expect(stripSummary(items).running).toBe('2 running');
 });

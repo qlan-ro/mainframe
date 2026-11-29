@@ -73,14 +73,18 @@ impl OrchestrationService {
     }
 
     async fn on_lagged(&self) {
-        for task_id in self.tracked_tasks() {
-            self.advance_or_warn(&task_id, false).await;
-        }
+        self.reconcile_tracked_tasks().await;
         for chat_id in self.unsettled() {
             self.settle_turn(&chat_id).await;
         }
         for target in self.outbox.targets() {
             self.try_flush(&target).await;
+        }
+    }
+
+    async fn reconcile_tracked_tasks(&self) {
+        for task_id in self.tracked_tasks() {
+            self.advance_or_warn(&task_id, false).await;
         }
     }
 
@@ -95,8 +99,19 @@ impl OrchestrationService {
         let svc = Arc::clone(self);
         let mut rx = svc.port.subscribe();
         tokio::spawn(async move {
+            let period = std::time::Duration::from_secs(5);
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
-                match rx.recv().await {
+                let event = tokio::select! {
+                    biased;
+                    event = rx.recv() => event,
+                    _ = tick.tick() => {
+                        svc.reconcile_tracked_tasks().await;
+                        continue;
+                    }
+                };
+                match event {
                     Ok(event) => svc.on_event(&event).await,
                     Err(RecvError::Lagged(skipped)) => {
                         tracing::warn!(skipped, "orchestration event loop lagged");
@@ -112,3 +127,7 @@ impl OrchestrationService {
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "lifecycle_reconcile_tests.rs"]
+mod reconcile_tests;

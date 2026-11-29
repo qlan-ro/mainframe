@@ -12,10 +12,10 @@ use mainframe_types::background_task::{BackgroundTaskStatus, BackgroundWorkKind}
 use crate::lsof::lsof_writers;
 use crate::tracker::{BackgroundTaskTracker, TerminalUpdate};
 
-const TICK: Duration = Duration::from_secs(60);
+const TICK: Duration = Duration::from_secs(5);
 /// A task younger than this is never probed: its shell may not have opened
 /// the spool file yet.
-const GRACE_MS: i64 = 90_000;
+const GRACE_MS: i64 = 10_000;
 /// A wall-clock gap longer than this many tick periods means the machine
 /// slept, so one empty probe is enough to stop a task.
 const WAKE_DELTA_MULT: i64 = 2;
@@ -96,7 +96,7 @@ async fn run_liveness_sweep(
     suspects.retain(|key| running.contains(key));
 }
 
-/// Sweep every minute until the returned handle is stopped or dropped.
+/// Sweep periodically until the returned handle is stopped or dropped.
 pub fn start_liveness_scheduler(tracker: Arc<BackgroundTaskTracker>) -> LivenessSchedulerHandle {
     start_liveness_scheduler_every(tracker, TICK)
 }

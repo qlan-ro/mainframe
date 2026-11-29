@@ -18,32 +18,24 @@ import {
 } from './activity-model';
 import { useNow } from './background-activity-view';
 
-function mergedTasks(
-  listed: BackgroundTask[],
-  liveTasks?: Readonly<Record<string, BackgroundActivityTask>>,
-): BackgroundTask[] {
-  const byId = new Map(listed.map((task) => [task.id, task]));
-  for (const live of Object.values(liveTasks ?? {})) {
-    if (byId.has(live.id)) continue;
-    byId.set(live.id, {
-      id: live.id,
-      kind: live.kind,
-      toolName: 'Bash',
-      toolUseId: '',
-      command: '',
-      description: live.description,
-      outputPath: null,
-      startedAt: live.startedAt,
-      endedAt: null,
-      status: 'running',
-      lastOutputLine: null,
-      summary: null,
-      usage: null,
-      workflowName: live.workflowName,
-      runId: live.runId,
-    });
-  }
-  return [...byId.values()];
+function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {
+  return Object.values(liveTasks ?? {}).map((live) => ({
+    id: live.id,
+    kind: live.kind,
+    toolName: 'Bash',
+    toolUseId: '',
+    command: '',
+    description: live.description,
+    outputPath: null,
+    startedAt: live.startedAt,
+    endedAt: null,
+    status: 'running',
+    lastOutputLine: null,
+    summary: null,
+    usage: null,
+    workflowName: live.workflowName,
+    runId: live.runId,
+  }));
 }
 
 const identity = (messages: readonly TranscriptMessage[]) => messages;
@@ -62,31 +54,35 @@ export function useActivityEntries() {
 
   useEffect(() => {
     if (!chatId || chatId.startsWith('__LOCALID_')) return;
-    let active = true;
-    listBackgroundTasks(chatId).then(
-      (tasks) => {
-        if (active) {
-          setLoaded({ chatId, tasks });
-          setLoadError(null);
-        }
-      },
-      (error: unknown) => {
-        if (active) setLoadError(errorMessage(error));
-      },
-    );
+    const request = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const tasks = await listBackgroundTasks(chatId, request.signal);
+        if (request.signal.aborted) return;
+        setLoaded({ chatId, tasks });
+        setLoadError(null);
+      } catch (error) {
+        if (!request.signal.aborted) setLoadError(errorMessage(error));
+      } finally {
+        if (!request.signal.aborted) timer = setTimeout(() => void refresh(), 5000);
+      }
+    };
+    void refresh();
     return () => {
-      active = false;
+      request.abort();
+      clearTimeout(timer);
     };
   }, [chatId, liveTasks]);
 
   const entries = useMemo(() => {
     const tools = transcriptTools(messages);
-    const listed = loaded?.chatId === chatId ? (loaded?.tasks ?? []) : [];
+    const tasks = loaded?.chatId === chatId && loaded ? loaded.tasks : fallbackTasks(liveTasks);
     const delegated = chatId ? delegatedTasksOf(sessionItems, chatId) : [];
     const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
     return anchorEntries(
       [
-        ...markNeedsYou(taskEntries(mergedTasks(listed, liveTasks), tools), agentsAwaiting(messages, pending)),
+        ...markNeedsYou(taskEntries(tasks, tools), agentsAwaiting(messages, pending)),
         ...delegatedEntries(delegated, tools),
         ...scheduledEntries(tools),
       ],
