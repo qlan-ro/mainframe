@@ -7,6 +7,7 @@ use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
 use mainframe_types::shared_slice::SharedSlice;
 use mainframe_types::shared_str::SharedStr;
+use serde::Deserialize;
 use serde_json::Value;
 
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
@@ -153,9 +154,8 @@ pub(crate) fn build_tool_result_blocks(
     // item, revision log), clones the handle, not the text.
     let sp: Option<SharedSlice<DiffHunk>> = tur
         .and_then(|t| t.get("structuredPatch"))
-        .and_then(Value::as_array)
-        .filter(|a| !a.is_empty())
-        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok())
+        .filter(|value| value.as_array().is_some_and(|hunks| !hunks.is_empty()))
+        .and_then(|value| Vec::<DiffHunk>::deserialize(value).ok())
         .map(SharedSlice::from);
     let original_text = tur
         .and_then(|t| t.get("originalFile"))
