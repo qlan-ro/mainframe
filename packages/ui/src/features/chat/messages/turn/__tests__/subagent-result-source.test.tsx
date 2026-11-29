@@ -6,7 +6,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
-import { TurnFixture, assistant, tool, user } from './fixtures';
+import { TurnFixture, assistant, text, tool, user } from './fixtures';
 import { historyKey, releaseSubagentHistory, useSubagentHistoryStore } from '../subagent-history-store';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -86,4 +86,30 @@ it('reads steps an older parent kept inline from the chat, before any child page
   open('inline-read');
   expect(source('inline-read')).toBe('own');
   expect(source('outer')).toBe('own');
+});
+
+it.each([
+  ['original', 'Go', 'Original report'],
+  ['resume-one', 'Check the first change', 'First resume report'],
+  ['resume-two', 'Check the second change', 'Second resume report'],
+  ['resume-unknown', 'Missing prompt', undefined],
+])('shows only the report for %s', (id, prompt, report) => {
+  loaded(id, [
+    user('Go'),
+    assistant([text('Original report')], 'original-answer'),
+    user('Check the first change', 'first-prompt'),
+    assistant([text('First resume report')], 'first-answer'),
+    user('Check the second change', 'second-prompt'),
+    assistant([text('Second resume report')], 'second-answer'),
+  ]);
+  const call = agent(id, 'worker');
+  show(
+    {
+      ...call,
+      args: id === 'original' ? { prompt } : { message: prompt },
+      result: id === 'original' ? undefined : JSON.stringify({ success: true, resumedAgentId: 'worker' }),
+    },
+    id,
+  );
+  expect(screen.queryByTestId('chat-agent-result')?.textContent).toBe(report ? `Result${report}` : undefined);
 });

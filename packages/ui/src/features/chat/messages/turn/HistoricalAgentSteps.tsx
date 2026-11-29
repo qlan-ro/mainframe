@@ -24,8 +24,14 @@ export function HistoricalAgentSteps({
   chatId,
   nativeAgentId,
   refreshOnOutcome,
+  resultRound,
   ...props
-}: AgentStepsProps & { chatId: string; nativeAgentId?: string | null; refreshOnOutcome?: boolean }) {
+}: AgentStepsProps & {
+  chatId: string;
+  nativeAgentId?: string | null;
+  refreshOnOutcome?: boolean;
+  resultRound?: 'initial' | 'resume';
+}) {
   const port = useKnownDaemonPort();
   const { toolCallId } = props;
   const key = historyKey(chatId, toolCallId);
@@ -57,7 +63,7 @@ export function HistoricalAgentSteps({
 
   const outcome = refreshOnOutcome ? props.outcome : undefined;
   useEffect(() => {
-    load('open', outcome !== undefined);
+    load('open', outcome !== undefined && outcome !== 'going');
   }, [load, outcome]);
   const idle = entry !== undefined && !entry.loading && !entry.error;
   useEdgePaging(top, 'older', idle && Boolean(entry?.before), loadOlder);
@@ -96,6 +102,8 @@ export function HistoricalAgentSteps({
         <AgentSteps
           {...props}
           messages={entry?.messages ?? props.messages}
+          resultRound={entry ? resultRound : undefined}
+          startsLate={Boolean(entry?.before)}
           endsEarly={entry?.later === true}
           after={
             <>

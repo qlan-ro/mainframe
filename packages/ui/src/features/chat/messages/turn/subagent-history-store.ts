@@ -33,6 +33,7 @@ interface Entry {
   /** Which way the load in flight goes, or the failed one went (Retry repeats it). */
   side?: LoadSide;
   error?: boolean;
+  refreshRequested?: RequestPage;
 }
 
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
@@ -140,17 +141,34 @@ async function step(entry: Entry, side: LoadSide, request: RequestPage): Promise
  */
 export async function loadSubagentPage(key: string, request: RequestPage, side: LoadSide = 'open', refresh = false) {
   const existing = current(key);
-  if (existing?.loading) return;
+  if (existing?.loading) {
+    if (side === 'open' && refresh) existing.refreshRequested = request;
+    return;
+  }
   if (side === 'open' && existing && !existing.error && !refresh) return;
   if (side === 'older' && !existing?.before) return;
   if (side === 'newer' && !existing?.later) return;
-  const loading: Entry =
-    existing && side !== 'open' ? { ...existing, loading: true, side, error: false } : emptyEntry();
+  let loading: Entry = existing && side !== 'open' ? { ...existing, loading: true, side, error: false } : emptyEntry();
   save(key, loading);
+  for (;;) {
+    const next = await fetchPage(loading, side, request);
+    if (current(key) !== loading) return;
+    const refreshRequest = loading.refreshRequested;
+    if (!refreshRequest) {
+      save(key, next);
+      return;
+    }
+    request = refreshRequest;
+    side = 'open';
+    loading = emptyEntry();
+    save(key, loading);
+  }
+}
+
+async function fetchPage(loading: Entry, side: LoadSide, request: RequestPage): Promise<Entry> {
   try {
-    const next = await step(loading, side, request);
-    if (current(key) === loading) save(key, next);
+    return await step(loading, side, request);
   } catch {
-    if (current(key) === loading) save(key, { ...loading, loading: false, error: true });
+    return { ...loading, loading: false, error: true };
   }
 }

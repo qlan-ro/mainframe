@@ -49,6 +49,9 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const { text, truncated } = resolveResultText(part.result);
   const resumed = resumedAgentId(part.result);
   const launched = agentLaunched(text);
+  const prompt = resumed
+    ? argText(part, 'message') || argText(part, 'content') || argText(part, 'prompt')
+    : argText(part, 'prompt');
   const { status, outcome, standing } = useAgentWork(part);
   const historical = outcome === 'going' ? undefined : subagentFact(part);
   const own = status === facts.status;
@@ -152,12 +155,16 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         before={model && <AgentModel model={model} />}
         messageId={unit.messageId}
         toolCallId={part.toolCallId}
-        prompt={argText(part, 'prompt')}
+        prompt={prompt}
         {...(Steps === HistoricalAgentSteps
-          ? { nativeAgentId: resumed ?? historical?.nativeAgentId, refreshOnOutcome: Boolean(resumed) }
+          ? {
+              nativeAgentId: resumed ?? historical?.nativeAgentId,
+              refreshOnOutcome: Boolean(resumed),
+              resultRound: resumed ? ('resume' as const) : ('initial' as const),
+            }
           : {})}
         outcome={outcome}
-        result={historical?.summary ?? (launched || resumed ? '' : text)}
+        result={(historical?.source === 'tail' ? undefined : historical?.summary) ?? (launched || resumed ? '' : text)}
         resultBody={!resumed && truncated && <ResultText part={part} />}
         // Started and never heard of again: all there is to say.
         after={
