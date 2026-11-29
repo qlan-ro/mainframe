@@ -13,8 +13,12 @@ use mainframe_types::chat::{Chat, ChatStatus};
 use crate::encoding::encode_cwd_segment;
 use crate::lsof::lsof_writers;
 use crate::spool_root::{is_task_output_under, spool_root};
-use crate::spool_walker::walk_spool_tasks;
+use crate::spool_walker::{SpoolTaskEntry, walk_spool_tasks};
 use crate::tracker::BackgroundTaskTracker;
+
+#[path = "recovery_transcript.rs"]
+mod recovery_transcript;
+use recovery_transcript::{BashCall, read_tasks};
 
 /// The database state reconcile reads.
 pub struct ReconcileSnapshot {
@@ -46,41 +50,55 @@ async fn reconcile_under(
         return;
     }
 
+    let mut tasks_by_session = HashMap::new();
     for entry in walk_spool_tasks(root, None).await {
         let Some(chat) = chat_by_session.get(&entry.sess) else {
             continue;
         };
-        let Some(effective_path) = chat
-            .worktree_path
-            .as_ref()
-            .or_else(|| project_paths.get(&chat.project_id))
-        else {
+        let Some(metadata) = validated_output(chat, &project_paths, root, &entry).await else {
             continue;
         };
-        let Ok(real_effective) = tokio::fs::canonicalize(effective_path).await else {
-            continue;
-        };
-        if encode_cwd_segment(&real_effective.to_string_lossy()) != entry.cwd_seg {
-            continue;
-        }
-        if !is_task_output_under(root, Path::new(&entry.fp), &entry.task_id).await {
-            continue;
-        }
-        let Some(metadata) = regular_file_metadata(&entry.fp).await else {
-            continue;
-        };
-
         let Ok(writers) = lsof_writers(&tracker.process, &entry.fp).await else {
             continue;
         };
+        if !tasks_by_session.contains_key(&entry.sess) {
+            let tasks = read_tasks(chat.session_file_path.as_deref(), &entry.sess).await;
+            tasks_by_session.insert(entry.sess.clone(), tasks);
+        }
+        let call = tasks_by_session[&entry.sess].get(&entry.task_id);
         tracker.adopt(
             &chat.id,
-            recovered_task(&entry.task_id, &entry.fp, &metadata, !writers.is_empty()),
+            recovered_task(
+                &entry.task_id,
+                &entry.fp,
+                &metadata,
+                !writers.is_empty(),
+                call,
+            ),
         );
         if let Some(&pid) = writers.first() {
             tracker.set_pid(&chat.id, &entry.task_id, pid);
         }
     }
+}
+
+async fn validated_output(
+    chat: &Chat,
+    project_paths: &HashMap<String, String>,
+    root: &Path,
+    entry: &SpoolTaskEntry,
+) -> Option<Metadata> {
+    let effective_path = chat
+        .worktree_path
+        .as_ref()
+        .or_else(|| project_paths.get(&chat.project_id))?;
+    let workspace = tokio::fs::canonicalize(effective_path).await.ok()?;
+    if encode_cwd_segment(&workspace.to_string_lossy()) != entry.cwd_seg
+        || !is_task_output_under(root, Path::new(&entry.fp), &entry.task_id).await
+    {
+        return None;
+    }
+    regular_file_metadata(&entry.fp).await
 }
 
 /// Non-archived chats keyed by their vendor session id, the spool's `<sess>`
@@ -93,17 +111,28 @@ fn chats_by_session(chats: Vec<Chat>) -> HashMap<String, Chat> {
         .collect()
 }
 
-fn recovered_task(task_id: &str, fp: &str, metadata: &Metadata, running: bool) -> BackgroundTask {
+fn recovered_task(
+    task_id: &str,
+    fp: &str,
+    metadata: &Metadata,
+    running: bool,
+    call: Option<&BashCall>,
+) -> BackgroundTask {
     BackgroundTask {
         id: task_id.to_string(),
         // Only bash tasks spool to disk, so only they can be recovered.
         kind: BackgroundWorkKind::Bash,
         tool_name: BackgroundTaskToolName::Bash,
-        tool_use_id: String::new(),
-        command: "<recovered>".to_string(),
-        description: String::new(),
+        tool_use_id: call.map(|call| call.id.clone()).unwrap_or_default(),
+        command: call.map_or_else(
+            || "Background command (from before restart)".to_string(),
+            |call| call.command.clone(),
+        ),
+        description: call
+            .map(|call| call.description.clone())
+            .unwrap_or_default(),
         output_path: Some(fp.to_string()),
-        started_at: ctime_ms(metadata),
+        started_at: time_ms(metadata.created()).unwrap_or_else(|| mtime_ms(metadata)),
         ended_at: (!running).then(|| mtime_ms(metadata)),
         status: if running {
             BackgroundTaskStatus::Running
@@ -125,34 +154,13 @@ async fn regular_file_metadata(path: &str) -> Option<Metadata> {
     metadata.is_file().then_some(metadata)
 }
 
-#[cfg(unix)]
-fn ctime_ms(md: &Metadata) -> i64 {
-    use std::os::unix::fs::MetadataExt;
-    md.ctime() * 1000 + md.ctime_nsec() / 1_000_000
+fn time_ms(time: std::io::Result<std::time::SystemTime>) -> Option<i64> {
+    let elapsed = time.ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    i64::try_from(elapsed.as_millis()).ok()
 }
 
-#[cfg(unix)]
-fn mtime_ms(md: &Metadata) -> i64 {
-    use std::os::unix::fs::MetadataExt;
-    md.mtime() * 1000 + md.mtime_nsec() / 1_000_000
-}
-
-#[cfg(not(unix))]
-fn system_time_ms(t: std::io::Result<std::time::SystemTime>) -> i64 {
-    t.ok()
-        .and_then(|st| st.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
-        .unwrap_or(0)
-}
-
-#[cfg(not(unix))]
-fn ctime_ms(md: &Metadata) -> i64 {
-    system_time_ms(md.created())
-}
-
-#[cfg(not(unix))]
-fn mtime_ms(md: &Metadata) -> i64 {
-    system_time_ms(md.modified())
+fn mtime_ms(metadata: &Metadata) -> i64 {
+    time_ms(metadata.modified()).unwrap_or_default()
 }
 
 #[cfg(test)]

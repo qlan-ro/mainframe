@@ -34,7 +34,7 @@ export function stopRequest(row: ActivityEntry, chatId: string, adapterId: strin
   const { task, delegated } = row;
   // A resumed child is a chat of its own again; its finished task can't be cancelled.
   if (delegated) return delegated.resumedState ? undefined : () => cancelDelegatedTask(chatId, delegated.taskId);
-  return task && adapterId === 'claude' ? () => stopBackgroundTask(chatId, task.id) : undefined;
+  return task && !task.recovered && adapterId === 'claude' ? () => stopBackgroundTask(chatId, task.id) : undefined;
 }
 
 export const stopKeyOf = ({ delegated, task }: ActivityEntry, chatId: string): string =>
