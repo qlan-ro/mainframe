@@ -5,7 +5,7 @@ import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';
 import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
-import { subscribeActivityTasks, updateActivityTasks } from './activity-task-poll';
+import { type ActivityTaskSnapshot, subscribeActivityTasks, updateActivityTasks } from './activity-task-poll';
 import {
   agentsAwaiting,
   anchorEntries,
@@ -37,6 +37,23 @@ function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTas
   }));
 }
 
+function reconcileTasks(snapshot: ActivityTaskSnapshot | undefined, liveTasks: Parameters<typeof fallbackTasks>[0]) {
+  if (!snapshot?.tasks) return fallbackTasks(liveTasks);
+  if (snapshot.liveTasks === liveTasks) return snapshot.tasks;
+
+  const tasks = new Map(snapshot.tasks.map((task) => [task.id, task]));
+  for (const id of Object.keys(snapshot.liveTasks ?? {})) {
+    if (!liveTasks?.[id] && tasks.get(id)?.status === 'running') tasks.delete(id);
+  }
+  for (const task of fallbackTasks(liveTasks)) {
+    if (liveTasks?.[task.id] !== snapshot.liveTasks?.[task.id]) {
+      const listed = tasks.get(task.id);
+      if (listed?.status !== 'running') tasks.set(task.id, task);
+    }
+  }
+  return [...tasks.values()];
+}
+
 const identity = (messages: readonly TranscriptMessage[]) => messages;
 
 export function useActivityEntries() {
@@ -47,7 +64,7 @@ export function useActivityEntries() {
   const permissions = extras?.permissions;
   const liveTasks = extras?.state.backgroundTasks;
   const hasMore = extras?.state.historyWindow?.hasMore;
-  const [loaded, setLoaded] = useState<{ chatId: string; tasks?: BackgroundTask[]; error: string | null }>();
+  const [loaded, setLoaded] = useState<ActivityTaskSnapshot>();
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
   const now = useNow(true);
@@ -63,7 +80,7 @@ export function useActivityEntries() {
 
   const entries = useMemo(() => {
     const tools = transcriptTools(messages);
-    const tasks = (loaded?.chatId === chatId ? loaded?.tasks : undefined) ?? fallbackTasks(liveTasks);
+    const tasks = reconcileTasks(loaded?.chatId === chatId ? loaded : undefined, liveTasks);
     const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
     return anchorEntries(
       [

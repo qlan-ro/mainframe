@@ -107,3 +107,30 @@ it('shares one refresh per chat and stops polling when idle', async () => {
     vi.useRealTimers();
   }
 });
+
+it('keeps a live command visible and retries when its first refresh fails', async () => {
+  vi.useFakeTimers();
+  data.list.mockClear().mockResolvedValueOnce([]);
+  const view = renderHook(useActivityEntries);
+  try {
+    await act(async () => {});
+    expect(view.result.current.entries).toHaveLength(0);
+
+    data.list.mockRejectedValueOnce(new Error('request timed out')).mockResolvedValue([]);
+    const command = { id: 'quiet', kind: 'bash', description: 'Quiet command', startedAt: 1 } as const;
+    data.state = { ...createChatThreadState('parent'), backgroundTasks: { quiet: command } };
+    await act(async () => view.rerender());
+    expect(view.result.current.loadError).toBe('request timed out');
+    expect(view.result.current.entries).toMatchObject([{ id: 'task:quiet', state: 'running' }]);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(data.list).toHaveBeenCalledTimes(3);
+    expect(view.result.current.loadError).toBeNull();
+    expect(view.result.current.entries).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(data.list).toHaveBeenCalledTimes(3);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
