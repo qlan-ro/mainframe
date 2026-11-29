@@ -10,7 +10,12 @@ use super::{PROJECT_PATH, assistant, line};
 /// Deterministic source text of `lines` lines.
 fn source(seed: u64, lines: usize) -> String {
     (0..lines)
-        .map(|n| format!("pub fn item_{seed}_{n}() -> u64 {{ {} }}\n", seed * 1_000 + n as u64))
+        .map(|n| {
+            format!(
+                "pub fn item_{seed}_{n}() -> u64 {{ {} }}\n",
+                seed * 1_000 + n as u64
+            )
+        })
         .collect()
 }
 
