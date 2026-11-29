@@ -7,17 +7,18 @@ interface SendFailureNoticeProps {
   readonly remedy?: PromptRemedy;
   /** The failed send's attachments went back into the composer. */
   readonly attachmentsRestored?: boolean;
+  readonly uncertainDelivery?: boolean;
 }
 
-/**
- * The failed optimistic send's footer: the reason, Retry, and the remedy the
- * daemon offered for the refusal (Unarchive, for a Codex thread archived in
- * Codex). Both actions re-send the text only, so they are hidden once the
- * attachments are back in the composer rather than silently dropping them.
- */
-export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored }: SendFailureNoticeProps) {
+export function SendFailureNotice({
+  error,
+  clientId,
+  remedy,
+  attachmentsRestored,
+  uncertainDelivery,
+}: SendFailureNoticeProps) {
   const chatExtras = useChatExtras();
-  const canResend = clientId != null && chatExtras != null && attachmentsRestored !== true;
+  const canResend = clientId != null && chatExtras != null && !attachmentsRestored && !uncertainDelivery;
   // A retry that fails says so in this notice again.
   const resend = async (withRemedy?: PromptRemedy) => {
     if (clientId == null) return;
@@ -31,7 +32,7 @@ export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored
     <div className="flex flex-col items-end gap-1">
       <div className="flex items-center gap-2">
         <span data-testid="chat-user-message-send-failed" className="text-xs text-fail">
-          Failed to send
+          {uncertainDelivery ? 'Uncertain' : 'Failed to send'}
         </span>
         {canResend && remedy === 'unarchive_native_session' && (
           <button
@@ -59,7 +60,9 @@ export function SendFailureNotice({ error, clientId, remedy, attachmentsRestored
         data-testid="chat-user-message-send-error"
         className="max-w-[470px] wrap-break-word text-right text-xs text-muted-foreground"
       >
-        {error}
+        {uncertainDelivery
+          ? 'The agent may have received this message. Check the conversation before sending it again.'
+          : error}
       </p>
     </div>
   );

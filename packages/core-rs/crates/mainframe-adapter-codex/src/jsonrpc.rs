@@ -93,6 +93,12 @@ impl JsonRpcClient {
         params: Option<Value>,
         guard: Option<WriteGate>,
     ) -> Result<Value, RpcFailure> {
+        // Leave time to report an uncertain steer before the desktop's ACP deadline.
+        let timeout_ms = if method == "turn/steer" {
+            self.request_timeout_ms.min(20_000)
+        } else {
+            self.request_timeout_ms
+        };
         if self.closed.load(Ordering::SeqCst) {
             return Err(RpcFailure::NotWritten(JsonRpcError(
                 "Client closed".to_string(),
@@ -111,7 +117,7 @@ impl JsonRpcClient {
             }
         };
 
-        match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), rx).await {
+        match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_recv)) => Err(RpcFailure::Unconfirmed(JsonRpcError(
                 "Client closed".to_string(),
@@ -122,8 +128,7 @@ impl JsonRpcClient {
                 let may_have_gone_out = first_byte.is_none_or(|first_byte| first_byte.expire());
                 self.pending.lock_recover().remove(&req_id);
                 let error = JsonRpcError(format!(
-                    "Request {method} (id={id}) timed out after {}ms",
-                    self.request_timeout_ms
+                    "Request {method} (id={id}) timed out after {timeout_ms}ms"
                 ));
                 Err(if may_have_gone_out {
                     RpcFailure::Unconfirmed(error)

@@ -12,6 +12,7 @@
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { normalizeRepository } from '../view-model/aui-bridge';
 import type { TranscriptMessageLike, TranscriptMessageStatus } from '../view-model/transcript-message';
+import { uncertainAttachmentSteer } from './chat-reconcile';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from './chat-thread-state';
 import { projectLocalAttachments, type LocalAttachmentPreview } from './local-attachments';
@@ -55,6 +56,7 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
             ? {
                 error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
                 remedy: sendRemedyOf(pending.error),
+                uncertainDelivery: uncertainAttachmentSteer(pending),
                 attachmentsRestored: pending.attachmentsRestored === true,
               }
             : {}),
@@ -75,11 +77,21 @@ function projectSteeredMessage(
   ref: QueuedMessageRef,
   previews: Readonly<Record<string, LocalAttachmentPreview>>,
 ): ProjectedUserMessage {
-  const local = projectLocalAttachments((ref.attachmentIds ?? []).flatMap((id) => previews[id] ?? []));
+  const ids = ref.attachmentIds ?? [];
+  const local = projectLocalAttachments(ids.flatMap((id) => previews[id] ?? []));
+  const placeholders = ids
+    .filter((id) => !previews[id])
+    .map((id) => ({
+      id,
+      type: 'file' as const,
+      name: 'Attachment',
+      content: [],
+      status: { type: 'complete' as const },
+    }));
   return makeUserMessage({
     id: ref.messageId,
     content: [{ type: 'text', text: ref.content }, ...local.imageParts],
-    attachments: local.attachments,
+    attachments: [...local.attachments, ...placeholders],
     createdAt: new Date(ref.timestamp),
     metadata: {
       custom: {

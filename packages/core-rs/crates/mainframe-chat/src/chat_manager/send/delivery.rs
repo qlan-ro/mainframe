@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 
 /// A steer's stored message plus everything `deliver_steer` needs to deliver
 /// it or roll it back.
@@ -14,6 +15,22 @@ pub(super) struct SteerMessage<'a> {
 }
 
 impl ChatManager {
+    pub(super) fn publish_user_message(
+        &self,
+        chat_id: &str,
+        message: ChatMessage,
+        attachment_ids: Option<&[String]>,
+    ) {
+        self.shared.messages.lock_recover().append(chat_id, message);
+        self.event_handler.emit_display(chat_id);
+        if attachment_ids.map(|a| !a.is_empty()).unwrap_or(false) {
+            self.emit(DaemonEvent::ContextUpdated {
+                chat_id: chat_id.to_string(),
+                file_paths: None,
+            });
+        }
+    }
+
     /// The adapter refused a turn before it started (for example Codex
     /// rejecting `thread/resume` for a thread archived outside Mainframe).
     /// No result will ever arrive to clear the working state `set_working`
@@ -69,6 +86,7 @@ impl ChatManager {
         // applies (`queued_message_metadata`): the running
         // transition is reported once, on the ack, not here too.
         if is_queued {
+            self.publish_user_message(chat_id, message.clone(), attachment_ids);
             self.record_queued_ref(
                 chat_id,
                 &message,
@@ -81,21 +99,69 @@ impl ChatManager {
             .steer(text, images, Some(message_uuid.clone()))
             .await
         {
+            let error = SendError::from(err);
+            if !session.supports_replay_ack()
+                && attachment_ids.is_some_and(|ids| !ids.is_empty())
+                && !error.never_delivered()
+            {
+                return self.retain_uncertain_steer(
+                    chat_id,
+                    content,
+                    attachment_ids,
+                    message,
+                    message_uuid,
+                );
+            }
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
+                self.shared
+                    .messages
+                    .lock_recover()
+                    .remove_by_id(chat_id, &message.id);
+                self.event_handler.emit_display(chat_id);
             }
-            self.shared
-                .messages
-                .lock_recover()
-                .remove_by_id(chat_id, &message.id);
-            self.event_handler.emit_display(chat_id);
-            return Err(err.into());
+            return Err(error);
         }
         self.record_message_context(post, chat_id, content);
         if !is_queued {
+            self.publish_user_message(chat_id, message, attachment_ids);
             self.event_handler
                 .notify_chat_surface(self.shared.turn_started_event(chat_id));
         }
+        Ok(())
+    }
+
+    fn retain_uncertain_steer(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        message: ChatMessage,
+        uuid: String,
+    ) -> Result<(), SendError> {
+        let mut input = QueuedInput {
+            delivery: DeliveryState::Unconfirmed,
+            uuid,
+            content: content.to_owned(),
+            prepared_text: String::new(),
+            text_prefix: String::new(),
+            images: Vec::new(),
+            attachment_ids: attachment_ids.map(<[String]>::to_vec),
+            command: None,
+            message,
+            attempt: None,
+        };
+        let metadata = input.message.metadata.get_or_insert_default();
+        metadata.insert("queued".into(), serde_json::json!(true));
+        metadata.insert("uuid".into(), serde_json::json!(input.uuid));
+        input.set_delivery(DeliveryState::Unconfirmed);
+        self.shared.deps.idle_queue_put(chat_id, &input)?;
+        self.shared
+            .queued_refs
+            .lock_recover()
+            .push(input.queued_ref(chat_id));
+        self.publish_user_message(chat_id, input.message, attachment_ids);
+        self.notify_queue_changed(chat_id);
         Ok(())
     }
 

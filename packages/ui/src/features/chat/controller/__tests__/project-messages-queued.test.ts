@@ -65,6 +65,11 @@ describe('projectChatThreadMessages — steered turns (D1, C9, C10)', () => {
     }
   });
 
+  it('shows a placeholder for an attachment-only steer restored from the queue snapshot', () => {
+    const state = stateWithQueued([queuedRef({ content: '', steered: true, attachmentIds: ['att-1'] })]);
+    expect(projectChatThreadMessages(state)[0]?.attachments).toMatchObject([{ id: 'att-1', name: 'Attachment' }]);
+  });
+
   it('a steered row mixed with a plain queued one projects only the steered one', () => {
     const state = stateWithQueued([
       queuedRef({ messageId: 'm1', content: 'later' }),

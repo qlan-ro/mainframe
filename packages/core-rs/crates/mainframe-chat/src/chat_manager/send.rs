@@ -94,17 +94,7 @@ impl ChatManager {
                 },
                 vendor_id,
             );
-        self.shared
-            .messages
-            .lock_recover()
-            .append(chat_id, message.clone());
-        self.event_handler.emit_display(chat_id);
-        if attachment_ids.map(|a| !a.is_empty()).unwrap_or(false) {
-            self.emit(DaemonEvent::ContextUpdated {
-                chat_id: chat_id.to_string(),
-                file_paths: None,
-            });
-        }
+        self.publish_user_message(chat_id, message.clone(), attachment_ids);
         message
     }
 
@@ -178,15 +168,19 @@ impl ChatManager {
             .await;
         let (transient_metadata, message_uuid, is_queued) =
             self.queued_message_metadata(post, session, &outgoing.attachment_previews, &delivery);
-        let message = self.store_user_message(
-            chat_id,
-            outgoing.message_content,
-            transient_metadata,
-            attachment_ids,
-            Some(message_uuid.clone()),
-        );
         let handoff = match delivery {
             Delivery::Steer => {
+                let message = self
+                    .shared
+                    .messages
+                    .lock_recover()
+                    .create_transient_message_with_vendor_id(
+                        chat_id,
+                        ChatMessageType::User,
+                        outgoing.message_content,
+                        Some(transient_metadata),
+                        Some(message_uuid.clone()),
+                    );
                 let steer = SteerMessage {
                     chat_id,
                     content,
@@ -202,6 +196,13 @@ impl ChatManager {
             }
             Delivery::Turn { handoff } => handoff,
         };
+        let message = self.store_user_message(
+            chat_id,
+            outgoing.message_content,
+            transient_metadata,
+            attachment_ids,
+            Some(message_uuid.clone()),
+        );
         self.record_message_context(post, chat_id, content);
         let prior_state = post.lock_recover().chat.process_state.flatten();
         self.set_working(post, &now_iso8601());

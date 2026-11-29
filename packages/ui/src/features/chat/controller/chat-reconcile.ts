@@ -14,6 +14,8 @@ import { toUploadItems } from '../composer/attachment-adapter';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 import type { LocalAttachmentPreview } from './local-attachments';
 
+import { sendRefusal } from './describe-send-error';
+
 let localIdCounter = 0;
 
 export function createLocalId(prefix: string): string {
@@ -87,6 +89,16 @@ export function buildPendingMessage(
   };
 }
 
+export function uncertainAttachmentSteer(pending: PendingUserMessage): boolean {
+  return (
+    pending.status === 'failed' &&
+    pending.stage === 'send' &&
+    pending.sendMeta?.steer === true &&
+    Boolean(pending.sendMeta.attachmentIds?.length) &&
+    sendRefusal(pending.error) === undefined
+  );
+}
+
 export function reconcilePendings(
   pendings: Readonly<Record<string, PendingUserMessage>>,
   serverMessages: readonly { content: readonly ReconcilableContent[] }[],
@@ -123,6 +135,7 @@ export type LocalMessageEvent =
       clientId: string;
       error: unknown;
       stage?: 'upload' | 'send';
+      attachmentIds?: string[];
       /** Fallback source when the pending was already removed from state (e.g. a race with a correct reconcile) — the failure indicator must still render (R3.3). */
       pending?: PendingUserMessage;
     }
@@ -155,13 +168,22 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
     case 'local.message.failed': {
       const current = state.pendingUserMessages[event.clientId] ?? event.pending;
       if (!current) return state;
-      // A retry is text-only, so the failed turn stops previewing attachments it won't resend.
-      const { attachments: _unsent, ...rest } = current;
+      const { attachments, ...rest } = current;
+      const steer = current.sendMeta?.steer === true;
+      const sendMeta =
+        steer && event.attachmentIds ? { ...current.sendMeta, attachmentIds: event.attachmentIds } : current.sendMeta;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: { ...rest, status: 'failed', error: event.error, stage: event.stage },
+          [event.clientId]: {
+            ...rest,
+            sendMeta,
+            ...(steer && attachments && { attachments }),
+            status: 'failed',
+            error: event.error,
+            stage: event.stage,
+          },
         },
         // A send that failed ends no run: it reached nobody.
         ...(!state.run?.confirmed && { runState: { type: 'error', error: event.error }, run: null }),
@@ -188,12 +210,15 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
     case 'local.message.retrying': {
       const current = state.pendingUserMessages[event.clientId];
       if (!current) return state;
-      const { error: _dropped, stage: _dropped2, attachmentsRestored: _dropped3, ...rest } = current;
+      const retrying: PendingUserMessage = { ...current, status: 'pending' };
+      delete retrying.error;
+      delete retrying.stage;
+      delete retrying.attachmentsRestored;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: { ...rest, status: 'pending' },
+          [event.clientId]: retrying,
         },
       };
     }

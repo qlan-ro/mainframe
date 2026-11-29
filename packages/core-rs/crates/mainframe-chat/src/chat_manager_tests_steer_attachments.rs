@@ -34,4 +34,93 @@ async fn steer_with_attachment_ids_delivers_image_and_file_prefix() {
     let queued = mgr.get_queued_for_chat("c1");
     assert_eq!(queued[0].attachment_ids.as_deref(), Some(ids.as_slice()));
     assert_eq!(queued[0].steered, Some(true));
+
+    let row = queued[0].clone();
+    mgr.event_handler
+        .build_sink("c1", None)
+        .on_queued_processed(&row.uuid);
+    assert!(mgr.get_queued_for_chat("c1").is_empty());
+    let messages = mgr.get_messages("c1").await;
+    let sent = messages
+        .iter()
+        .find(|message| message.id == row.message_id)
+        .unwrap();
+    let metadata = sent.metadata.as_ref().unwrap();
+    assert!(!metadata.contains_key("queued"));
+    assert_eq!(metadata.get("steered"), Some(&serde_json::json!(true)));
+}
+
+#[tokio::test]
+async fn rejected_attachment_steer_can_queue_once_with_its_uploads() {
+    let mgr = ChatManager::new(FakeDeps::arc());
+    let session = RecSession::new("c1", true, true);
+    *session.steer_err.lock().unwrap() = Some(AdapterError::DeliveryRejected("turn ended".into()));
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), true),
+        session.clone(),
+    );
+    let ids = ["att-1".into()];
+
+    let error = mgr
+        .steer_with_attachments("c1", "hello", Some(&ids))
+        .await
+        .unwrap_err();
+    assert!(error.never_delivered());
+    assert!(mgr.get_queued_for_chat("c1").is_empty());
+    let id = mgr
+        .send_message_with_queue_id("c1", "hello", Some(&ids), None)
+        .await
+        .unwrap()
+        .unwrap();
+    let rows = mgr.get_queued_for_chat("c1");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].message_id, id);
+    assert_eq!(rows[0].attachment_ids.as_deref(), Some(ids.as_slice()));
+    assert_eq!(rows[0].steered, None);
+    assert_eq!(session.send_message_calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn unanswered_attachment_steer_waits_for_user_confirmation() {
+    let deps = FakeDeps::arc();
+    let db = mainframe_db::actor::SqliteActor::spawn(|| {
+        let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
+        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','')", [])?;
+        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c1','p1','codex','active','','')", [])?;
+        Ok(db)
+    }).unwrap();
+    assert!(deps.store.idle_db.set(db).is_ok());
+    let mgr = ChatManager::new(deps);
+    let session = RecSession::new("c1", false, true);
+    *session.steer_err.lock().unwrap() = Some(AdapterError::Message("reply timed out".into()));
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), true),
+        session.clone(),
+    );
+    let ids = ["att-1".into()];
+
+    mgr.steer_with_attachments("c1", "hello", Some(&ids))
+        .await
+        .unwrap();
+    let rows = mgr.get_queued_for_chat("c1");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].delivery.as_deref(), Some("unconfirmed"));
+    assert_eq!(rows[0].attachment_ids.as_deref(), Some(ids.as_slice()));
+    assert_eq!(rows[0].steered, None);
+    assert!(session.send_message_calls.lock().unwrap().is_empty());
+    mgr.confirm_uncertain_input("c1", &rows[0].message_id)
+        .await
+        .unwrap();
+    assert!(mgr.get_queued_for_chat("c1").is_empty());
+    let messages = mgr.get_messages("c1").await;
+    let sent = messages
+        .iter()
+        .find(|message| message.id == rows[0].message_id)
+        .unwrap();
+    assert!(!sent.metadata.as_ref().unwrap().contains_key("queued"));
+    assert!(session.send_message_calls.lock().unwrap().is_empty());
 }
