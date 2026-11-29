@@ -73,6 +73,7 @@ impl QueuedInput {
 
     pub fn queued_ref(&self, chat_id: &str) -> mainframe_types::chat::QueuedMessageRef {
         mainframe_types::chat::QueuedMessageRef {
+            attempt: self.attempt.clone(),
             delivery: self.delivery.recovery_label(),
             pause_reason: None,
             held_by_work: None,

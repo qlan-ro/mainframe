@@ -51,7 +51,7 @@ pub trait QueuedWriteGuard: Send {
     ///
     /// - Not calling `write` keeps the prompt unwritten (the guard has put it
     ///   back or dropped it) and ends the line.
-    /// - [`FirstWrite::Accepted`]: the line is in, and the guard records it.
+    /// - [`FirstWrite::Accepted`]: the first bytes went in, and the guard records it.
     /// - [`FirstWrite::Full`]: nothing went out and nothing is recorded; the
     ///   writer calls `admit` again once the pipe has room.
     /// - [`FirstWrite::Failed`]: nothing went out; the guard puts the prompt
@@ -64,7 +64,7 @@ pub trait QueuedWriteGuard: Send {
     /// the lock its provider events take. The guard's storage work, such as
     /// putting a refused prompt back to Pending, happens here.
     fn released(&mut self) {}
-    /// The line's first bytes went in. Runs after the adapter released its
+    /// The complete line went in. Runs after the adapter released its
     /// lock; it only records the commit.
     fn committed(&mut self) {}
 }

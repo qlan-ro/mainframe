@@ -90,8 +90,7 @@ impl ChatManager {
             Ok(MaintenanceEdit::Done) => return Ok(QueuedCancel::Cancelled),
             Ok(MaintenanceEdit::Vanished) => return Ok(QueuedCancel::Unknown),
             Ok(MaintenanceEdit::NotQueued) => {}
-            // Its line already went out, so it is part of the conversation.
-            Err(SendError::QueuedMessageGone) => return Ok(QueuedCancel::Sent),
+            Ok(MaintenanceEdit::Sent) => return Ok(QueuedCancel::Sent),
             Err(error) => return Err(error),
         }
         let r = self.find_ref(chat_id, message_id);
@@ -107,9 +106,9 @@ impl ChatManager {
             info!(
                 chat_id,
                 uuid = r.uuid,
-                "cancel lost race: message already dequeued by CLI"
+                "provider did not confirm cancellation"
             );
-            return Ok(QueuedCancel::Sent);
+            return Ok(QueuedCancel::Unknown);
         }
 
         self.shared

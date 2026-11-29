@@ -1,32 +1,11 @@
-//! The chat's guard around the adapter's write of one queued prompt.
+//! The queued write guard checks admission and attempts the first nonblocking
+//! write under the provider event lock and the chat's queue write gate.
+//! Cancel, Send now and Stop use the same gate. A partial write leaves
+//! cancellation uncertain until the full line is in the pipe.
 //!
-//! Claude and Codex write asynchronously, so an autonomous turn, a Stop, a
-//! Cancel or Send now can come between the drain's release and the write.
-//! The guard's final check ([`QueuedWriteGuard::admit`]) and the line's first
-//! nonblocking write are one step: the adapter runs it under the lock its
-//! provider events take, and the guard takes the chat's [`QueueWriteGate`],
-//! which Cancel, Send now and Stop take for their own changes. Inside it the
-//! guard checks that the row is still armed (dispatched, not taken back),
-//! that the queue is not paused, and that the provider is quiet (or the user
-//! chose Send now), then makes the attempt. Only bytes the pipe accepted mark
-//! the row written, so a Cancel after that step reports it already sent. A
-//! pipe with no room records nothing and the writer runs the step again once
-//! there is room; a failed write, like a refused check, puts the prompt back
-//! to Pending.
-//!
-//! The check reads memory only. Every storage call happens outside the
-//! provider lock and outside the gate: an incoming turn-start event must
-//! never wait on the database. The gate's admission state is set when the
-//! row is dispatched and cleared by Cancel and Stop; the Pending update after
-//! a refused check or a failed write runs in
-//! [`QueuedWriteGuard::released`], after the adapter released its lock.
-//! That update can come late (the writer may stall after the gate), so it
-//! applies only while the row is still Unconfirmed by the same dispatch
-//! attempt: a Rejected, an edit or a retry committed meanwhile wins.
-//!
-//! Two limits remain (see `QueuedWriteGuard`): a turn the provider started
-//! but has not reported yet, and the rest of a line the pipe took only in
-//! part.
+//! Admission reads only memory. A refused write is put back by
+//! [`QueuedWriteGuard::released`] outside both locks, and only if the store
+//! still holds the same Unconfirmed attempt.
 use super::*;
 use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteGuard};
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
@@ -43,7 +22,7 @@ pub(crate) struct QueueWriteGate {
     /// dispatch takes it back.
     armed: HashMap<String, QueuedInput>,
     /// Rows whose line's first bytes the pipe accepted inside a final check.
-    written: HashSet<String>,
+    written: HashMap<String, (Option<String>, bool)>,
 }
 
 /// The queued prompt a chat waits to see echoed, and the dispatch attempt
@@ -67,17 +46,29 @@ impl QueueEcho {
 }
 
 impl QueueWriteGate {
-    /// Whether `input`'s line went out: admitted, and not settled since.
+    /// Whether this attempt started writing.
     pub(crate) fn was_written(&self, input: &QueuedInput) -> bool {
-        input.delivery == DeliveryState::Unconfirmed && self.written.contains(&input.uuid)
+        input.delivery == DeliveryState::Unconfirmed
+            && self
+                .written
+                .get(&input.uuid)
+                .is_some_and(|(attempt, _)| attempt == &input.attempt)
     }
+    pub(crate) fn write_completed(&self, input: &QueuedInput) -> bool {
+        self.was_written(input)
+            && self
+                .written
+                .get(&input.uuid)
+                .is_some_and(|(_, complete)| *complete)
+    }
+
     /// A fresh dispatch of `input`: any earlier admission is void, and a
     /// final check may admit it. State for rows no longer in flight
     /// (`in_flight`: the rows the store has Unconfirmed, when it could be
     /// read) is pruned.
     fn arm(&mut self, input: &QueuedInput, in_flight: Option<&HashSet<String>>) {
         if let Some(in_flight) = in_flight {
-            self.written.retain(|uuid| in_flight.contains(uuid));
+            self.written.retain(|uuid, _| in_flight.contains(uuid));
             self.armed.retain(|uuid, _| in_flight.contains(uuid));
         }
         self.written.remove(&input.uuid);
@@ -116,6 +107,7 @@ struct QueueWriteGuard {
     chat_id: String,
     uuid: String,
     post: Weak<Mutex<ActiveChat>>,
+    attempt: Option<String>,
     /// A prompt the check left unwritten: put back to Pending once the
     /// adapter released its lock, then drained again when `.1` is set.
     unwritten: Option<(QueuedInput, bool)>,
@@ -145,7 +137,7 @@ impl QueuedWriteGuard for QueueWriteGuard {
                 return match write() {
                     FirstWrite::Accepted => {
                         gate.armed.remove(uuid);
-                        gate.written.insert(uuid.to_owned());
+                        gate.written.insert(uuid.to_owned(), (input.attempt, false));
                         None
                     }
                     FirstWrite::Full => {
@@ -185,7 +177,15 @@ impl QueuedWriteGuard for QueueWriteGuard {
 
     fn committed(&mut self) {
         let manager = self.manager.as_ref().and_then(Weak::upgrade);
-        if let (Some(manager), Some(post)) = (manager, self.post.upgrade()) {
+        let Some(manager) = manager else { return };
+        manager.shared.with_queue_write_gate(&self.chat_id, |gate| {
+            if let Some((attempt, complete)) = gate.written.get_mut(&self.uuid)
+                && attempt == &self.attempt
+            {
+                *complete = true;
+            }
+        });
+        if let Some(post) = self.post.upgrade() {
             manager.set_working(&post, &now_iso8601());
         }
     }
@@ -218,6 +218,7 @@ impl ChatManager {
             chat_id: chat_id.to_owned(),
             uuid: input.uuid.clone(),
             post: Arc::downgrade(post),
+            attempt: input.attempt.clone(),
             unwritten: None,
             task_result: input.task_result_title().is_some(),
         };
@@ -264,7 +265,10 @@ impl ChatManager {
         match self.shared.deps.idle_queue_put_back(chat_id, &input) {
             Ok(true) => {
                 let mut refs = self.shared.queued_refs.lock_recover();
-                if let Some(row) = refs.iter_mut().find(|row| row.uuid == uuid) {
+                if let Some(row) = refs
+                    .iter_mut()
+                    .find(|row| row.uuid == uuid && row.attempt == input.attempt)
+                {
                     row.delivery = None;
                 }
             }

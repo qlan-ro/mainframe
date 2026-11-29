@@ -10,6 +10,7 @@ pub(super) enum MaintenanceEdit {
     NotQueued,
     /// The row left the store while it was being removed.
     Vanished,
+    Sent,
 }
 
 impl ChatManager {
@@ -23,6 +24,7 @@ impl ChatManager {
         {
             r.content = content.to_owned();
             r.delivery = None;
+            r.attempt = None;
         }
     }
 
@@ -60,8 +62,11 @@ impl ChatManager {
                     true
                 });
             self.update_queued_ref_text(&input.uuid, content);
-        } else if !self.dismiss_maintenance_input(chat_id, &input)? {
-            return Ok(MaintenanceEdit::Vanished);
+        } else {
+            let outcome = self.dismiss_maintenance_input(chat_id, &input)?;
+            if outcome != MaintenanceEdit::Done {
+                return Ok(outcome);
+            }
         }
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
@@ -107,39 +112,35 @@ impl ChatManager {
     }
 
     /// Removes `input`, disarmed under the chat's write gate first, so a
-    /// final check cannot admit it meanwhile. A row whose line already went out is not removed:
-    /// `QueuedMessageGone`.
+    /// final check cannot admit it meanwhile.
     fn dismiss_maintenance_input(
         &self,
         chat_id: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
-    ) -> Result<bool, SendError> {
+    ) -> Result<MaintenanceEdit, SendError> {
         let (message_id, uuid) = (input.message.id.as_str(), input.uuid.as_str());
-        // Disarmed under the gate, so no final check admits it once this
-        // returns; the store is updated after the gate is released.
-        let written = self.shared.with_queue_write_gate(chat_id, |gate| {
-            let written = gate.was_written(input);
-            if !written {
-                gate.disarm(uuid);
+        let outcome = self.shared.with_queue_write_gate(chat_id, |gate| {
+            if gate.write_completed(input) {
+                return MaintenanceEdit::Sent;
             }
-            written
+            if gate.was_written(input) {
+                return MaintenanceEdit::Vanished;
+            }
+            gate.disarm(uuid);
+            MaintenanceEdit::Done
         });
-        if written {
-            info!(
-                chat_id,
-                uuid, "cancel lost race: queued message already written"
-            );
-            return Err(SendError::QueuedMessageGone);
+        if outcome != MaintenanceEdit::Done {
+            return Ok(outcome);
         }
         if !self.shared.deps.idle_queue_remove(chat_id, uuid)? {
-            return Ok(false);
+            return Ok(MaintenanceEdit::Vanished);
         }
         self.shared
             .messages
             .lock_recover()
             .remove_by_id(chat_id, message_id);
         self.remove_queued_ref(chat_id, uuid);
-        Ok(true)
+        Ok(MaintenanceEdit::Done)
     }
 }
 

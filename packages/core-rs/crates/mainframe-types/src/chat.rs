@@ -258,6 +258,8 @@ pub enum MessageContentNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedMessageRef {
+    #[serde(skip)]
+    pub attempt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

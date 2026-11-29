@@ -63,6 +63,7 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
     ) {
         let r = QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
             held_by_work: None,
