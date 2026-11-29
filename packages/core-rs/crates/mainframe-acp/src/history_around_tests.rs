@@ -33,10 +33,12 @@ pub(crate) fn transcript(turns: usize) -> Vec<DisplayMessage> {
     out
 }
 
+/// Every item id, sub-agent steps included (`encode_container_full`): the
+/// ids a jump or the Agent tab can target.
 fn flat_ids(messages: &[DisplayMessage]) -> Vec<String> {
-    encoder::encode_containers(messages, None)
+    messages
         .iter()
-        .flatten()
+        .flat_map(|message| encoder::encode_container_full(message, None))
         .map(|item| item.id().to_owned())
         .collect()
 }

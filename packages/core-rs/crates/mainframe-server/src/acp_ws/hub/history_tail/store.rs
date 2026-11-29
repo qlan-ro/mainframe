@@ -9,7 +9,8 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 2;
+/// 3: turn-grouped rows and sub-agent previews change what a window holds (#467).
+pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::acp_ws::hub) struct Manifest {

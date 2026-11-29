@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 
 // Version 4 replaces inlined Claude child histories with parent row facts.
 // Version 5 adds the sub-agent ids carried by those rows' agent facts.
-const FORMAT_VERSION: u32 = 5;
+// Version 6 keys Claude turn groups as the live stream does and appends each
+// child's last steps to its launching row (#467).
+const FORMAT_VERSION: u32 = 6;
 
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.

@@ -5,8 +5,11 @@ use std::path::Path;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use serde_json::{Value, json};
 
+#[path = "history_agent_preview.rs"]
+pub(super) mod preview;
+
 #[derive(Default)]
-pub(super) struct AgentFacts {
+pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
     notifications: HashMap<String, Value>,
 }
@@ -21,7 +24,7 @@ fn terminal(status: &str) -> Option<&'static str> {
 }
 
 impl AgentFacts {
-    pub(super) fn observe(&mut self, entry: &Value) {
+    pub(crate) fn observe(&mut self, entry: &Value) {
         if let Some((id, fact)) = notification(entry) {
             self.notifications.insert(id.to_owned(), fact);
         }
@@ -51,6 +54,15 @@ impl AgentFacts {
                 }
             }
         }
+    }
+
+    /// What a result or notification said of `call`, the result first: the
+    /// precedence `apply` uses, for the live stream (`live_agent_facts.rs`).
+    pub(crate) fn fact(&self, call: &str) -> Option<Value> {
+        self.results
+            .get(call)
+            .or_else(|| self.notifications.get(call))
+            .cloned()
     }
 
     pub(super) fn apply(

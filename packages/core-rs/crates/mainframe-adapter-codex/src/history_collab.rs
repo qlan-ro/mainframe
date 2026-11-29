@@ -41,6 +41,7 @@ pub(crate) fn emit_sub_agent_card(
     }: SubAgentCard<'_>,
 ) {
     let title = card_title(agent_meta_by_thread.get(child_thread_id), agent_path);
+    let name = crate::collab_identity::agent_name(agent_meta_by_thread.get(child_thread_id));
     let prompt_text = prompt.unwrap_or_default().to_string();
     let description = card_task_line(Some(prompt_text.as_str()).filter(|p| !p.is_empty()), &title);
 
@@ -49,6 +50,7 @@ pub(crate) fn emit_sub_agent_card(
         &prompt_text,
         &description,
         &title,
+        name.as_deref(),
     )];
     let mut child_tool_results: Vec<MessageContent> = Vec::new();
 

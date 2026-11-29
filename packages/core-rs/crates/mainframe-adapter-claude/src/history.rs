@@ -112,7 +112,7 @@ pub(crate) async fn load_history_in_dir_with_index(
 mod history_child;
 pub(crate) use history_child::load as load_child;
 #[path = "history_agent_facts.rs"]
-mod history_agent_facts;
+pub(crate) mod history_agent_facts;
 #[path = "history_worker.rs"]
 pub(crate) mod history_worker;
 pub(crate) use history_worker::history_window_eligible;

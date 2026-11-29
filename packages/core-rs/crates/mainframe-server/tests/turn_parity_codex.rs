@@ -119,7 +119,7 @@ async fn a_plain_answer_turn_matches_field_for_field_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: Codex user prompts differ by id: live keeps the daemon's id, history the Codex userMessage item id (no clientId round trip)"]
+#[ignore = "#467: Codex user prompts differ by id: live keeps the daemon's id, history the Codex userMessage item id; closing it needs a clientId round trip verified on the pinned Codex (spec decision 5), not done here"]
 async fn a_turns_prompt_keeps_its_id_live_and_from_history() {
     let (live, history) = both(PLAIN, &[]).await;
     let live = turns(&live, Level::Structure);
@@ -147,7 +147,7 @@ async fn an_unregistered_sub_agent_turn_draws_the_same_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: only the live CollabAgent card carries presentationSources (turn id, phase, timing); history's card has none"]
+#[ignore = "#467: a Codex child's own items carry presentation provenance live (its turn, phase, timing); history reads children as flat items without their turns. Provenance only: the transcript draws the same (structure test)"]
 async fn an_unregistered_sub_agent_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = both(COLLAB, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex sub-agent turn, full");
@@ -167,7 +167,6 @@ async fn a_named_sub_agent_turn_draws_the_same_live_and_from_history() {
 /// Decision 4 (owner): a sub-agent card is titled by its spawn call's task
 /// description, on both paths, whether or not the registry names the agent.
 #[tokio::test]
-#[ignore = "#467: decision 4 target; both paths title a registered sub-agent's card with its nickname (\"Kant\") instead of the task description"]
 async fn a_named_sub_agent_card_is_titled_by_its_task_live_and_from_history() {
     let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
     for (side, display) in [("live", &live), ("history", &history)] {

@@ -95,6 +95,11 @@ fn source_ids(item: &ThreadItem, value: &serde_json::Value) -> Vec<String> {
             .filter(|id| !id.is_empty())
             .map(|id| vec![id.to_string()])
             .unwrap_or_default(),
+        // A started sub-agent opens its card under the activity's id, live and
+        // on reload, so the card carries the turn it opened in (#467).
+        ThreadItem::SubAgentActivity(a) if a.kind == "started" && !a.id.is_empty() => {
+            vec![a.id.clone()]
+        }
         _ => Vec::new(),
     }
 }

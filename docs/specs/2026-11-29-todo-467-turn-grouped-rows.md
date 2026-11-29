@@ -238,7 +238,7 @@ older page and sub-agent cases; cargo check/test, verify-gate, UI typecheck/test
 
 ## Decisions and open questions
 
-Decisions 2, 3, 4 and 10 are the owner's (29 November). 9 is still open.
+Decisions 2, 3, 4, 9 and 10 are the owner's (29 November).
 
 1. **Rows group the existing items; items stay the ACP grammar.** One encoder, generic clients
    unaffected, live streaming unchanged. `reversible`
@@ -259,9 +259,7 @@ Decisions 2, 3, 4 and 10 are the owner's (29 November). 9 is still open.
 7. **A turn may be sent partially at the top of a window** (`itemsBefore`, paging inside the turn),
    keeping the 1 MB window rule for very long turns. `reversible`
 8. **Row-level revision cursors**: a changed turn is re-sent whole on resume. `reversible`
-9. **Owner: PR shape.** Proposed: three stacked PRs on `todo/466-turn-item-type` (parsers; daemon
-   rows; UI switch and deletions) instead of one. Each is reviewable and revertable alone, and the
-   parsers PR ships value (live equals reopened) with no wire change.
+9. **PR shape (owner, 29 Nov).** One PR on main (#466 merged as #1028). `reversible`
 10. **The item-replay path stays (owner)** for clients without `turnRows` until mobile migrates
     (it is the same encoder, a few hundred lines). `reversible`
 

@@ -197,6 +197,31 @@ pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> 
     out
 }
 
+/// `turns` at [`Level::Full`] without `presentationSources`. For Claude that
+/// provenance is live observation, like tool timing: its state, timing and
+/// final-answer marks come from the stream's `result` event, which no
+/// transcript records. The turn split it once carried rides `turnGroup`,
+/// which both paths stamp and which this keeps.
+pub fn full_turns_without_live_presentation(display: &[DisplayMessage]) -> Vec<Vec<EncodedItem>> {
+    turns(display, Level::Full)
+        .into_iter()
+        .map(|turn| {
+            turn.into_iter()
+                .map(|mut item| {
+                    if let Some(ns) = meta_mut(&mut item)
+                        .as_mut()
+                        .and_then(|meta| meta.get_mut(MAINFRAME_META_NAMESPACE))
+                        .and_then(Value::as_object_mut)
+                    {
+                        ns.remove("presentationSources");
+                    }
+                    item
+                })
+                .collect()
+        })
+        .collect()
+}
+
 /// The turns with user prompts left out, for comparisons where the prompt's
 /// id is a known, separately tested divergence.
 pub fn agent_turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {

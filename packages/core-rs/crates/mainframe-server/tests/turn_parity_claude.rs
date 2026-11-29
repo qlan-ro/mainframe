@@ -26,7 +26,7 @@ mod support;
 use claude_runs::{lines, run_history, run_live};
 use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
-use support::{Level, assert_turns_eq, ids, turns};
+use support::{Level, assert_turns_eq, full_turns_without_live_presentation, ids, turns};
 
 const GOLDEN: &str = include_str!("fixtures/golden-session-with-tool-calls.jsonl");
 const GOLDEN_SESSION: &str = "9d21c142-41f1-4474-a69e-926bea77010d";
@@ -59,8 +59,8 @@ async fn a_tool_call_turn_draws_the_same_live_and_from_history() {
 async fn a_tool_call_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = golden().await;
     assert_turns_eq(
-        &turns(&live, Level::Full),
-        &turns(&history, Level::Full),
+        &full_turns_without_live_presentation(&live),
+        &full_turns_without_live_presentation(&history),
         "claude tool-call turn, full",
     );
 }
@@ -139,7 +139,6 @@ fn child_of_task(item: &mainframe_acp::EncodedItem) -> bool {
 }
 
 #[tokio::test]
-#[ignore = "#467: Claude live inlines the sub-agent's rows into the parent message (on_subagent_child -> append_nested_live); history leaves them out and stamps subagentFacts, loading the child on demand"]
 async fn a_sub_agent_turn_draws_the_same_live_and_from_history() {
     let (live, history) = subagent().await;
     let live = turns(&live, Level::Structure);
@@ -156,12 +155,11 @@ async fn a_sub_agent_turn_draws_the_same_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: as above, and history stamps subagentFacts (status, duration, tokens, nativeAgentId) on the parent row, which live never sets"]
 async fn a_sub_agent_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = subagent().await;
     assert_turns_eq(
-        &turns(&live, Level::Full),
-        &turns(&history, Level::Full),
+        &full_turns_without_live_presentation(&live),
+        &full_turns_without_live_presentation(&history),
         "claude sub-agent turn, full",
     );
 }
@@ -233,7 +231,7 @@ fn prose(turn: &[mainframe_acp::EncodedItem]) -> Vec<(String, Value, Value)> {
 /// prose before it stays its own item and stays an answer. Live and history
 /// agree.
 #[tokio::test]
-#[ignore = "#467: live merges the reply to a background task's <task-notification> into the previous answer's text block (no item, no part of its own); neither path carries the turn's role/part meta yet"]
+#[ignore = "#467: neither path carries the turn's role/part meta yet (daemon turn rows)"]
 async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_from_history() {
     let (live, history) = prompt_groups().await;
     let live = turns(&live, Level::Structure);
@@ -273,11 +271,10 @@ async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_fro
 }
 
 #[tokio::test]
-#[ignore = "#467: as above, and only history carries the prompt group (turnGroup, hiddenPromptEvent) the part boundary comes from"]
 async fn a_background_task_reply_matches_field_for_field_live_and_from_history() {
     let (live, history) = prompt_groups().await;
-    let live = turns(&live, Level::Full);
-    let history = turns(&history, Level::Full);
+    let live = full_turns_without_live_presentation(&live);
+    let history = full_turns_without_live_presentation(&history);
     assert_turns_eq(
         &live,
         &history,

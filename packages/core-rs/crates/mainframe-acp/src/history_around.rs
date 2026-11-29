@@ -185,6 +185,23 @@ fn window_span(
     (first.map_or(start, |first| home_start + first), end, more)
 }
 
+/// The target's container, encoded. It carries every sub-agent step when the
+/// caller asks for descendants, or when the target is a step its card's
+/// preview omits (#467).
+fn home(
+    messages: &[DisplayMessage],
+    index: usize,
+    params: &HistoryAroundParams,
+) -> Vec<EncodedItem> {
+    let preview = history_window::encode_range(messages, None, index, index + 1).remove(0);
+    if params.include_descendants == Some(true)
+        || locate(&messages[index], &preview, &params.item_id).is_none()
+    {
+        return history_window::encode_range_full(messages, index, index + 1).remove(0);
+    }
+    preview
+}
+
 pub fn prepare(
     messages: &[DisplayMessage],
     params: &HistoryAroundParams,
@@ -193,7 +210,7 @@ pub fn prepare(
     let Some(index) = history_window::find_item(messages, &params.item_id) else {
         return stale();
     };
-    let home = history_window::encode_range(messages, None, index, index + 1).remove(0);
+    let home = home(messages, index, params);
     let Some(offset) = locate(&messages[index], &home, &params.item_id) else {
         if home.is_empty() && messages[index].id == params.item_id {
             // A queued container exists but has no items yet: valid, empty.

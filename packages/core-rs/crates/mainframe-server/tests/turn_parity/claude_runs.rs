@@ -62,6 +62,26 @@ fn human_prompt(entry: &Value) -> Option<String> {
     (!text.trim_start().starts_with("<task-notification>")).then_some(text)
 }
 
+/// A transcript entry as stream-json delivers it: the session under
+/// `session_id`, and a `result` event after each top-level reply that ends
+/// its turn (stream-json closes every turn with one; the JSONL keeps none).
+fn stream_json(entry: &Value) -> Vec<Value> {
+    let mut event = entry.clone();
+    let session = entry["sessionId"].clone();
+    event["session_id"] = session.clone();
+    let ends_turn = entry["type"] == "assistant"
+        && entry.get("parent_tool_use_id").is_none()
+        && entry["message"]["stop_reason"] == "end_turn";
+    let mut events = vec![event];
+    if ends_turn {
+        events.push(serde_json::json!({
+            "type": "result", "subtype": "success", "is_error": false,
+            "duration_ms": 1000, "session_id": session,
+        }));
+    }
+    events
+}
+
 pub fn run_live(stream: &[Value]) -> Vec<DisplayMessage> {
     let live = LiveChat::new(claude_categories());
     let session = session();
@@ -71,8 +91,10 @@ pub fn run_live(stream: &[Value]) -> Vec<DisplayMessage> {
             live.send_user(CHAT_ID, &text, entry["uuid"].as_str().unwrap());
             continue;
         }
-        let line = format!("{}\n", serde_json::to_string(entry).unwrap());
-        handle_stdout(&session, line.as_bytes(), sink.as_ref());
+        for event in stream_json(entry) {
+            let line = format!("{}\n", serde_json::to_string(&event).unwrap());
+            handle_stdout(&session, line.as_bytes(), sink.as_ref());
+        }
     }
     live.display(CHAT_ID, &claude_categories())
 }

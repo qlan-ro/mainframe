@@ -87,7 +87,17 @@ fn flattened_child_history_keeps_content_without_borrowing_parent_turn_context()
         .unwrap(),
     )]);
     let messages = convert_turns(&turns, "thread", &children, &HashMap::new());
-    assert!(messages.iter().all(|m| m.metadata.is_none()));
+    // The card opened in the parent's turn, as live opens it (#467): its
+    // message carries that context, scoped to the parent's own blocks
+    // (`parentToolUseId` unset), so the child's blocks borrow none of it.
+    for message in messages.iter().filter(|m| m.metadata.is_some()) {
+        let p: TranscriptPresentation = serde_json::from_value(
+            message.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY].clone(),
+        )
+        .unwrap();
+        assert!(p.parent_tool_use_id.is_none());
+        assert!(!p.final_eligible);
+    }
     assert!(
         messages
             .iter()

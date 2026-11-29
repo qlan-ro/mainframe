@@ -171,6 +171,12 @@ impl SessionSinkImpl {
                     serde_json::Value::String(event),
                 );
             }
+            if let Some(group) = m.turn_group {
+                meta.insert(
+                    mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                    serde_json::Value::String(group),
+                );
+            }
             if let Some(model) = m.model {
                 meta.insert("model".to_string(), serde_json::Value::String(model));
             }

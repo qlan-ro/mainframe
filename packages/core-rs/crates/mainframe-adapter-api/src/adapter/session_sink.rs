@@ -38,6 +38,12 @@ pub trait SessionSink: Send + Sync {
     ) {
     }
 
+    /// What is known of a sub-agent the session launched (status, duration,
+    /// tokens, its native agent id), keyed by the launching call: the same
+    /// facts history stamps on a reopened card (`subagentFacts`), so a card
+    /// reads the same live and reopened (#467).
+    fn on_subagent_facts(&self, _tool_use_id: &str, _facts: serde_json::Value) {}
+
     fn on_init(&self, session_id: &str);
     fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>);
     /// `vendor_id` mirrors `on_message`'s `MessageMetadata::vendor_id` — the

@@ -20,6 +20,7 @@ pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 /// gets the same id `make_message(id, ..)` would give it on history reload.
 pub(crate) fn vendor_metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
+        turn_group: None,
         hidden_prompt_event: None,
         model: None,
         usage: None,
@@ -170,11 +171,15 @@ pub(crate) fn collab_agent_tool_use(
     prompt: &str,
     description: &str,
     subagent_type: &str,
+    agent_name: Option<&str>,
 ) -> MessageContent {
     let mut input = HashMap::new();
     input.insert("prompt".to_string(), json!(prompt));
     input.insert("description".to_string(), json!(description));
     input.insert("subagent_type".to_string(), json!(subagent_type));
+    if let Some(name) = agent_name {
+        input.insert("agentName".to_string(), json!(name));
+    }
     tool_use_block(id, "CollabAgent", input)
 }
 
