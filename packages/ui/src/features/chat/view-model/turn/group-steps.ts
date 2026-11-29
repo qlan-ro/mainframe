@@ -24,10 +24,7 @@ export interface Grouping {
   readonly pending: ReadonlySet<string>;
   /** Calls whose background command still runs: each stays a row, where its clock shows. */
   readonly background?: ReadonlySet<string>;
-  /**
-   * The turn may still add to these steps, so its last run stays as rows until
-   * something follows it, rather than folding under the viewer's eyes.
-   */
+  /** The work is still going: a call in progress joins its run, so the row that stands for it counts up in place. */
   readonly open?: boolean;
   /** Every step stays a row. */
   readonly keepExpanded?: boolean;
@@ -36,27 +33,23 @@ export interface Grouping {
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * A call that is over and went well. Anything else ends a run: text, a thought, a picture, an event pill, a call
- * that failed, runs or waits, and the calls with a row of their own kind (child work and artifacts).
+ * A call that is over and went well, or one in progress while the work is. Anything else ends a run: text, a
+ * thought, a picture, an event pill, a call that failed or waits on the viewer, one with no outcome in work that is
+ * over, and the calls with a row of their own kind (child work and artifacts).
  */
-function joins({ part }: TurnUnit, { pending, background = NONE }: Grouping): boolean {
-  return (
-    part.type === 'tool-call' &&
-    !isMarkerTool(part.toolName) &&
-    !isChildWork(part.toolName) &&
-    toolKind(part.toolName) !== 'artifact' &&
-    !background.has(part.toolCallId) &&
-    resolveToolStatus(part, pending) === 'success'
-  );
+function joins({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
+  if (part.type !== 'tool-call' || isMarkerTool(part.toolName) || isChildWork(part.toolName)) return false;
+  if (toolKind(part.toolName) === 'artifact' || background.has(part.toolCallId)) return false;
+  const status = resolveToolStatus(part, pending);
+  return status === 'success' || (open && status === 'running');
 }
 
 export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step[] {
-  const { open = false, keepExpanded = false } = grouping;
+  const { keepExpanded = false } = grouping;
   const steps: Step[] = [];
   let run: TurnUnit[] = [];
-  const flush = (last: boolean) => {
-    if (!keepExpanded && run.length >= GROUP_MIN && !(last && open))
-      steps.push({ type: 'group', key: run[0]!.key, units: run });
+  const flush = () => {
+    if (!keepExpanded && run.length >= GROUP_MIN) steps.push({ type: 'group', key: run[0]!.key, units: run });
     else for (const unit of run) steps.push({ type: 'single', key: unit.key, unit });
     run = [];
   };
@@ -65,9 +58,9 @@ export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step
       run.push(unit);
       continue;
     }
-    flush(false);
+    flush();
     steps.push({ type: 'single', key: unit.key, unit });
   }
-  flush(true);
+  flush();
   return steps;
 }

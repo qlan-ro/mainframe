@@ -171,15 +171,17 @@ it('has no result while the agent works: its words are steps', () => {
   expect(agent().getByTestId('chat-step-text')).toHaveTextContent('Now the tests.');
 });
 
-it('keeps the last calls of an agent that still works as rows, and folds them once it is done', () => {
-  const messages = [user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')];
-  const view = show(messages, { prompt: PROMPT, outcome: 'going' });
-  expect(agent().getByTestId('chat-row-b1')).toBeVisible();
-  expect(agent().queryByTestId('chat-step-group-b1')).toBeNull();
+it('folds the calls of an agent that still works, with the one in progress, and says they are done once it is', () => {
+  const going = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } } as const;
+  const view = show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', going)], 'a')], {
+    prompt: PROMPT,
+    outcome: 'going',
+  });
+  expect(agent().getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().queryByTestId('chat-row-b2')).toBeNull();
   view.unmount();
-  show(messages, { prompt: PROMPT });
+  show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')], { prompt: PROMPT });
   expect(agent().getByRole('button', { name: 'Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
-  expect(agent().queryByTestId('chat-row-b1')).toBeNull();
 });
 
 it('keeps what it brought back before while it works again', () => {

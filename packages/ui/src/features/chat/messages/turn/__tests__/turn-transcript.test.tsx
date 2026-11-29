@@ -337,6 +337,22 @@ describe('runs of calls', () => {
     expect(row('b')).toBeNull();
   });
 
+  it('folds the calls of a turn that still works as they come, the one in progress with them', () => {
+    const turn = (calls: Parameters<typeof assistant>[0]) => [user('Hi'), assistant(calls, 'a', { running: true })];
+    const view = show(turn([bash('b1', 'pnpm build', running)]), { isRunning: true });
+    expect(row('b1')).toBeVisible();
+    view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', running)]), { isRunning: true });
+    const group = screen.getByTestId('chat-step-group-b1');
+    expect(screen.getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+    expect(row('b1')).toBeNull();
+    expect(row('b2')).toBeNull();
+    view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', running)]), {
+      isRunning: true,
+    });
+    expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
+    expect(screen.getByRole('button', { name: 'Running 3 commands' })).toBeVisible();
+  });
+
   it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {
     show([user('Hi'), assistant([read(1), read(2), text('Now the tests.'), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());

@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react';
 import { FolderSearch, ListChecks } from 'lucide-react';
 import { groupLabel } from '../../view-model/turn/turn-summary';
 import { isMarkerTool } from '../../view-model/turn/tool-kind';
+import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import { groupSteps, type GroupStep, type Step } from '../../view-model/turn/group-steps';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { EventMarker } from '../../tools/markers/EventMarker';
@@ -15,16 +16,19 @@ import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 
 function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
+  const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
-  const { verb, target, kind } = groupLabel(parts);
+  // A call in progress is in the run only while the work is (`groupSteps`), so its own status says the row goes on.
+  const going = parts.some((part) => resolveToolStatus(part, pendingToolIds) === 'running');
+  const { verb, target, kind } = groupLabel(parts, going);
   const icon = kind === 'explore' ? FolderSearch : kind ? KIND_ICONS[kind] : ListChecks;
   return (
     <RowDisclosure
       rowKey={`group:${step.key}`}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
       name={`${verb} ${target}`}
-      statusWord="Done"
-      icon={<RowGlyph icon={icon} status="success" />}
+      statusWord={going ? 'Running' : 'Done'}
+      icon={<RowGlyph icon={icon} status={going ? 'running' : 'success'} />}
       verb={verb}
       target={target}
       receipt={`${parts.length} steps`}
@@ -81,7 +85,7 @@ export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {
   );
 }
 
-/** A sub-agent's steps. While it works, its last run stays as rows: nothing folds where it is still writing. */
+/** A sub-agent's steps. While it works, a call in progress is part of its run. */
 export function StepList({ units }: { units: readonly TurnUnit[] }) {
   const steps = useSteps(units, useTranscriptScope().live === true);
   return (

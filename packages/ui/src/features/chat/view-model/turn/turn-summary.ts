@@ -113,20 +113,34 @@ export interface GroupLabel {
   readonly kind?: ToolKind | 'explore';
 }
 
+const GOING: Record<string, string> = {
+  Explored: 'Exploring',
+  Edited: 'Editing',
+  Read: 'Reading',
+  Searched: 'Searching',
+  Listed: 'Listing',
+  Ran: 'Running',
+  Fetched: 'Fetching',
+  Generated: 'Generating',
+  Published: 'Publishing',
+  Called: 'Calling',
+};
+
 /**
  * What a folded run of calls says: "Explored 5 files, 2 searches" for reads and searches, else the words of the
- * turn's own summary, "Edited 2 files, ran 3 commands".
+ * turn's own summary, "Edited 2 files, ran 3 commands". `going`: one of them is still in progress, so the row leads
+ * with "Running", "Exploring".
  */
-export function groupLabel(parts: readonly ToolPart[]): GroupLabel {
+export function groupLabel(parts: readonly ToolPart[], going = false): GroupLabel {
   const kinds = new Set(parts.map((part) => toolKind(part.toolName)));
-  if ([...kinds].every((kind) => EXPLORE_KINDS.has(kind)))
-    return { verb: 'Explored', target: exploreSummary(parts), kind: 'explore' };
-  const summary = turnSummary(parts) || phrases.tool(parts.length);
+  const explores = [...kinds].every((kind) => EXPLORE_KINDS.has(kind));
+  const summary = explores ? `Explored ${exploreSummary(parts)}` : turnSummary(parts) || phrases.tool(parts.length);
   const [first = '', ...rest] = summary.split(' ');
+  const done = first.charAt(0).toUpperCase() + first.slice(1);
   const [kind] = kinds;
   return {
-    verb: first.charAt(0).toUpperCase() + first.slice(1),
+    verb: going ? (GOING[done] ?? done) : done,
     target: rest.join(' '),
-    ...(kinds.size === 1 && kind && { kind }),
+    ...(explores ? { kind: 'explore' as const } : kinds.size === 1 && kind && { kind }),
   };
 }

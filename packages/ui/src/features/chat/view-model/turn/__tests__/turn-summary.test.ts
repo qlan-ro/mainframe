@@ -42,6 +42,17 @@ it('sums up a run of reads and searches', () => {
   expect(exploreSummary([call('Read', {})])).toBe('1 file');
 });
 
+it('leads a run that still goes with what it is doing', () => {
+  expect(groupLabel([bash('pnpm test'), bash('pnpm lint')], true)).toMatchObject({
+    verb: 'Running',
+    target: '2 commands',
+  });
+  expect(groupLabel([call('Read', {}), call('Grep', {})], true)).toMatchObject({
+    verb: 'Exploring',
+    target: '1 file, 1 search',
+  });
+});
+
 it('labels a folded run by what its calls did', () => {
   expect(groupLabel([call('Read', {}), call('Grep', {})])).toEqual({
     verb: 'Explored',

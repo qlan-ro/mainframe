@@ -50,9 +50,13 @@ it('keeps a call whose background command still runs as a row', () => {
   expect(shape([run('a'), run('b'), run('c')], { background: new Set(['c']) })).toEqual([['a', 'b'], 'c']);
 });
 
-it('does not fold a run the turn may still add to', () => {
-  expect(shape([read('a'), read('b')], { open: true })).toEqual(['a', 'b']);
-  expect(shape([read('a'), read('b'), words], { open: true })).toEqual([['a', 'b'], 'words']);
+it('folds the last run of work that still goes, with the call in progress in it', () => {
+  const going = read('going', { result: undefined, status: { type: 'running' } });
+  expect(shape([read('a'), read('b')], { open: true })).toEqual([['a', 'b']]);
+  expect(shape([read('a'), going], { open: true })).toEqual([['a', 'going']]);
+  expect(shape([going], { open: true })).toEqual(['going']);
+  // Work that is over: a call with no outcome says nothing went well, and stays a row.
+  expect(shape([read('a'), read('b'), going])).toEqual([['a', 'b'], 'going']);
 });
 
 it('keeps every step a row when asked', () => {
