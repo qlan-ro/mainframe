@@ -5,6 +5,7 @@ fn entry(question: &KnownQuestion, answer: Vec<String>) -> AskUserQuestionAnswer
     AskUserQuestionAnswer {
         question: question.question.clone(),
         answer,
+        other: None,
         preview: None,
         notes: None,
     }
@@ -78,15 +79,29 @@ pub(crate) fn structured_answers(
     questions
         .iter()
         .filter_map(|question| {
-            let answer = match answers.get(&question.question)? {
+            let value = answers.get(&question.question)?;
+            if let Value::Object(selection) = value {
+                let options = selection.get("options")?.as_array()?;
+                let mut answer = entry(question, labels(options)?);
+                answer.other = selection
+                    .get("other")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                return Some(answer);
+            }
+            let answer = match value {
                 Value::String(text) => vec![text.clone()],
-                Value::Array(values) => values
-                    .iter()
-                    .map(|value| value.as_str().map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()?,
+                Value::Array(values) => labels(values)?,
                 _ => return None,
             };
             Some(entry(question, answer))
         })
+        .collect()
+}
+
+fn labels(values: &[Value]) -> Option<Vec<String>> {
+    values
+        .iter()
+        .map(|value| value.as_str().map(str::to_owned))
         .collect()
 }

@@ -65,6 +65,7 @@ function Answer({ entry, question }: { entry: AskUserQuestionAnswer; question: Q
         {entry.answer.map((label) => (
           <AnswerChip key={label} label={label} listed={listed(label)} />
         ))}
+        {entry.other && <AnswerChip label={entry.other} listed={false} />}
       </div>
       {entry.notes && (
         <p data-testid="chat-ask-answer-notes" className="mf-tr-marker-label text-muted-foreground">
@@ -129,6 +130,9 @@ export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }
     structuredQuestionAnswers(result?.answers, questions) ??
     structuredQuestionAnswers(record(part.args)?.answers, questions);
   const answers =
+    (Array.isArray(structured) && structured.some((entry) => typeof record(entry)?.other === 'string')
+      ? (structured as AskUserQuestionAnswer[])
+      : undefined) ??
     nativeAnswers ??
     (Array.isArray(structured) && structured.length
       ? (structured as AskUserQuestionAnswer[])

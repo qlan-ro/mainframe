@@ -166,6 +166,7 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
         let mut entry = AskUserQuestionAnswer {
             question: q.question.clone(),
             answer: split_answer(&pn.answer, q.multi_select),
+            other: None,
             preview: None,
             notes: None,
         };
@@ -256,6 +257,7 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
         let mut entry = AskUserQuestionAnswer {
             question: cur.q.clone(),
             answer,
+            other: None,
             preview: None,
             notes: None,
         };

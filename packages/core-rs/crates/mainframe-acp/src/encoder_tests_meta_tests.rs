@@ -172,6 +172,7 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
                 ask_user_question: Some(vec![mainframe_types::display::AskUserQuestionAnswer {
                     question: "Which db?".to_string(),
                     answer: vec!["sqlite".to_string()],
+                    other: None,
                     preview: None,
                     notes: None,
                 }]),

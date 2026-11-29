@@ -90,8 +90,20 @@ impl ClaudeSession {
     }
     pub async fn respond_to_permission(
         &self,
-        response: ControlResponse,
+        mut response: ControlResponse,
     ) -> Result<(), AdapterError> {
+        let Some(tx) = self.available_stdin() else {
+            tracing::error!(
+                session_id = %self.id,
+                request_id = %response.request_id,
+                tool_name = ?response.tool_name,
+                "stdin unavailable, response dropped"
+            );
+            return Ok(());
+        };
+        if let Some(answers) = crate::question_answers::take(&mut response) {
+            crate::question_answers::save(response.tool_use_id.clone(), answers).await?;
+        }
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
@@ -108,21 +120,11 @@ impl ClaudeSession {
         });
         let json_str = payload.to_string();
 
-        let Some(tx) = self.available_stdin() else {
-            tracing::error!(
-                session_id = %self.id,
-                request_id = %response.request_id,
-                tool_name = ?response.tool_name,
-                "stdin unavailable, response dropped"
-            );
-            return Ok(());
-        };
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
             tool_name = ?response.tool_name,
             behavior = %behavior_str,
-            payload = %json_str,
             "writing permission response to stdin"
         );
         let mut bytes = json_str.into_bytes();

@@ -68,7 +68,7 @@
     ]
   },
   {
-    "name": "other",
+    "name": "ambiguous legacy text fallback: Other starts with a listed label",
     "questions": [
       {
         "question": "Color?",
