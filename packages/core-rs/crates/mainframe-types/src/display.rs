@@ -13,11 +13,13 @@ use crate::shared_str::SharedStr;
 #[serde(rename_all = "camelCase")]
 pub struct AskUserQuestionAnswer {
     pub question: String,
-    pub answer: Vec<String>,
+    pub answer: Vec<SharedStr>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub choices: Option<Vec<String>>,
+    pub choices: Option<Vec<SharedStr>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub other: Option<String>,
+    pub other: Option<SharedStr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_index: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

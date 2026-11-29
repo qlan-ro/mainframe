@@ -11,6 +11,7 @@ export interface AskUserQuestionAnswer {
   answer: string[];
   choices?: string[];
   other?: string;
+  otherIndex?: number;
   preview?: string;
   notes?: string;
 }
