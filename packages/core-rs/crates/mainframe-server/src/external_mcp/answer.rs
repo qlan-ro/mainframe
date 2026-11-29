@@ -70,6 +70,7 @@ fn base(request: &ControlRequest, behavior: ControlBehavior) -> ControlResponse 
         tool_name: Some(request.tool_name.clone()),
         behavior,
         updated_input: None,
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,

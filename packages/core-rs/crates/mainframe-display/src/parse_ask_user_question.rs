@@ -31,7 +31,6 @@ fn strip_body(content: &str) -> Option<String> {
 }
 fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     if multi_select != Some(true) {
-        // Free-text / single-select answers are kept verbatim.
         let trimmed = raw.trim();
         return if !trimmed.is_empty() {
             vec![trimmed.to_string()]
@@ -115,7 +114,6 @@ fn extract_preview_notes(segment: &str) -> PreviewNotes {
         Some(idx) => segment[..idx].to_string(),
         None => segment.to_string(),
     };
-    // Drop the answer's structural closing quote.
     if let Some(stripped) = answer.strip_suffix('"') {
         answer = stripped.to_string();
     }
@@ -166,6 +164,8 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
         let mut entry = AskUserQuestionAnswer {
             question: q.question.clone(),
             answer: split_answer(&pn.answer, q.multi_select),
+            choices: None,
+            other: None,
             preview: None,
             notes: None,
         };
@@ -256,6 +256,8 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
         let mut entry = AskUserQuestionAnswer {
             question: cur.q.clone(),
             answer,
+            choices: None,
+            other: None,
             preview: None,
             notes: None,
         };

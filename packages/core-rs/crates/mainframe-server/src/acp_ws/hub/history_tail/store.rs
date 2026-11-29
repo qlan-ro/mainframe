@@ -9,7 +9,7 @@ use serde_json::Value;
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 2;
+pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::acp_ws::hub) struct Manifest {

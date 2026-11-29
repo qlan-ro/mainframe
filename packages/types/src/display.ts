@@ -9,6 +9,8 @@ import type { ProviderSwitchMarker } from './segment.js';
 export interface AskUserQuestionAnswer {
   question: string;
   answer: string[];
+  choices?: string[];
+  other?: string;
   preview?: string;
   notes?: string;
 }
