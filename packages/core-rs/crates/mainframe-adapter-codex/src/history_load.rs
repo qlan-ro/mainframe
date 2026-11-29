@@ -13,7 +13,7 @@ use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
 mod children;
 use crate::session::de;
-use crate::thread_registry::{AgentMetadata, lookup_agent_metadata};
+use crate::thread_registry::{AgentMetadata, ThreadRegistryDeps, lookup_agent_metadata_with};
 use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
 use children::load_children;
 use mainframe_adapter_api::HistoryDependency;
@@ -56,6 +56,7 @@ pub(crate) async fn load_history_inner(
     resume_thread_id: &str,
     project_path: &str,
     turn_cap: Option<&str>,
+    registry: Option<&ThreadRegistryDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
     let _ = project_path;
     let read: ThreadReadResult = de(temp
@@ -72,7 +73,7 @@ pub(crate) async fn load_history_inner(
         resume_thread_id,
     );
 
-    build_history(temp, resume_thread_id, &turns, None).await
+    build_history(temp, resume_thread_id, &turns, None, registry).await
 }
 
 /// Nest the child threads the `turns` name and convert them to messages.
@@ -84,6 +85,10 @@ pub(crate) async fn build_history(
     // Children already read by an earlier call over the same thread; a window
     // that converts again after each page passes one so no child is re-read.
     known_children: Option<&mut HashMap<String, Vec<ThreadItem>>>,
+    // Where the sub-agent registry is read from; `None` is the real
+    // `~/.codex/state_5.sqlite` (tests inject a temp one through
+    // `CodexSession::set_scan_deps`).
+    registry: Option<&ThreadRegistryDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
     let all_items: Vec<ThreadItem> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
 
@@ -92,7 +97,7 @@ pub(crate) async fn build_history(
     let agent_meta_by_thread: HashMap<String, AgentMetadata> = if child_thread_ids.is_empty() {
         HashMap::new()
     } else {
-        lookup_agent_metadata(&child_thread_ids)
+        lookup_agent_metadata_with(&child_thread_ids, registry)
     };
 
     let (child_items_by_thread, dependencies) = match known_children {

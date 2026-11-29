@@ -36,7 +36,10 @@ New tests in `packages/core-rs/crates/mainframe-server/tests/turn_parity_claude.
 each turn as the ACP items the facade would send. Live goes through the real `EventHandler`,
 `MessageCache` and `IncrementalProjector`; history goes through the production
 `load_history` (Claude: JSONL on disk, children under `<session>/subagents/`; Codex: a fake
-`codex app-server` serving `thread/read` from the same recording). "Structure" compares what the
+`codex app-server` serving `thread/read` from the same recording, with the sub-agent registry
+injected through `CodexSession::set_scan_deps` so no test reads the real
+`~/.codex/state_5.sqlite`; the history paths now take that registry, `None` in production as
+before). "Structure" compares what the
 transcript draws; "full" compares every field except the display timestamp and the
 daemon-observed tool timing, which are live-only by design.
 
@@ -56,11 +59,16 @@ Divergences, each an `#[ignore = "#467: …"]` test that phase B un-ignores:
    the agent's reply to the previous turn's container, and its text coalesces into the previous
    answer's text block, so the reply has no item of its own. History opens a new container for it
    (`message:0:top:msg_p1`) from `promptId` and stamps `turnGroup`/`hiddenPromptEvent`. Live
-   stream-json has no `promptId`, and live drops the notification record.
-3. **Codex sub-agent card.** Item ids agree (the display layer already reconciles the two raw
-   shapes), but the `CollabAgent` card's title and `description`/`subagent_type` differ: live
-   takes the spawn call's description ("compute sum"), history the child's nickname ("Kant").
-   Full level: only the live card carries `presentationSources`.
+   stream-json has no `promptId`, and live drops the notification record. Both keep it in the
+   same turn, which is the target (decision 3); the ignored test asserts the target: one turn,
+   the earlier prose and the reply as separate answer items in parts 0 and 1.
+3. **Codex sub-agent card.** With the same registry on both sides, item ids, titles and content
+   agree, named or not. (A first run showed the title differ, "compute sum" against "Kant"; that
+   was the history half reading this machine's real `~/.codex/state_5.sqlite`, which names the
+   recorded child, while live read none. The registry seam above removed it.) What still differs:
+   only the live card carries `presentationSources` (turn id, phase, timing). Separately, both
+   paths title a registered child's card with its nickname, not the task description decision 4
+   asks for; an ignored test asserts the target.
 4. **Codex prompt id.** Live keeps the id the daemon minted on send; history uses the Codex
    `userMessage` item id. The daemon never sends a `clientId`, so `providerInputUuid` is empty.
 
@@ -72,15 +80,17 @@ loads, interrupts, plan mode, api retries; Codex compaction, fork caps and rollo
 
 A turn is what `turn_window.rs` already calls one: the span from a visible user prompt to the
 next. Queued and steered prompts are not boundaries; compaction and provider-switch markers lead
-the turn after them; anything before the first prompt is a leading turn. One addition
-(decision 3): a turn the provider starts by itself (a background-task notification, a Codex turn
-with no user message) is its own row, as history and the UI's `turn-drafts.ts` already treat it.
+the turn after them; anything before the first prompt is a leading turn. Within a turn, a
+**part** starts at each point the provider resumed by itself (a background-task notification, a
+Codex turn with no user message) and at each steered prompt (#526, decision 3). Parts do not
+start rows: a turn is one row and one "Worked" fold, and each part's last prose is an answer that
+stays visible.
 
 ```ts
 interface TurnRow {
   turnId: string;                 // "turn:" + id of its first container; stable live, replayed and from history
   rev: number;                    // revision of this row in the chat's revision log
-  origin: 'prompt' | 'provider' | 'leading';
+  origin: 'prompt' | 'leading';
   items: AcpItem[];               // the row's items in order, each exactly its complete create frame today
   itemsBefore?: number;           // only on a window's oldest row: earlier items of this turn not sent
   state: {
@@ -97,10 +107,14 @@ interface TurnRow {
 }
 ```
 
-Each item also carries `_meta["_mainframe.dev"].turn = { id, role }` with `role` one of
-`prompt | work | marker | answer`. The answer is computed by today's rule
-(`turn-roles.ts`: the text after the last step while running, the last run of text once ended);
-the daemon re-sends the role of the turn's text items when the turn ends. Presentational strings
+Each item also carries `_meta["_mainframe.dev"].turn = { id, part, role }`: `part` counts from 0
+at the prompt, and `role` is one of `prompt | work | marker | answer`. Answers follow #526: the
+last prose of each part ended by a background reply or a steered prompt, the prose right before
+a user-facing request (AskUserQuestion, a gate, ExitPlanMode), and the turn's last prose (while
+running, the text after the last step). Nothing shown as an answer is later hidden; the daemon
+re-sends roles only when a part or the turn ends. A steered prompt stays inline at its position
+with role `prompt`. The part boundary comes from the same record on both paths: Claude's hidden
+or steered user record, Codex's turn id. Presentational strings
 ("read 2 files") stay in the UI and are computed from `facts` and the items.
 
 Items keep their ACP shape and ids (grammar D3, D22, D37, D40): a row is a grouping of the same
@@ -150,8 +164,8 @@ inlined into the parent's message or row.
   text, `agentId`) from the child store when present, else from the result/notification/tail
   sources `history_agent_facts.rs` uses today. Live and history stamp the same facts on the call
   item's `_meta["_mainframe.dev"].agent`.
-- **Wire.** The parent row holds the call item and, while it runs, `agent.preview`: the child's
-  last few steps (decision 2), so the running card keeps its live look. The child's own rows come
+- **Wire.** The parent row holds the call item and `agent.preview`: the child's last 3 steps,
+  live and reopened alike (decision 2). The child's own rows come
   from `subagent_history_page` (as the Agent tab pages them today) and, while a client has the child open,
   stream as `turn_update`/item frames under scope `subagent:<toolCallId>`.
 
@@ -166,7 +180,8 @@ it; only transport-specific records stay outside it (live: `control_request`, `s
 duplicate uuids). This retires the three assistant converters (`assistant_event.rs`,
 `history_assistant_entry.rs`, `history_subagents.rs`), the two skill parsers and the two
 interrupt filters. Hidden prompts are detected from the record itself (a `<task-notification>` or
-`isMeta` user record) on both paths, not from `promptId`, which live never sees (divergence 2).
+`isMeta` user record) on both paths, not from `promptId`, which live never sees (divergence 2);
+each one opens a new part of the same turn, and the reply never coalesces into the earlier text.
 Presentation (`ClaudePresentation` live, `PromptGroups` history) becomes one state machine fed by
 the same records.
 
@@ -223,20 +238,19 @@ older page and sub-agent cases; cargo check/test, verify-gate, UI typecheck/test
 
 ## Decisions and open questions
 
-Proposed, pending the owner where marked.
+Decisions 2, 3, 4 and 10 are the owner's (29 November). 9 is still open.
 
 1. **Rows group the existing items; items stay the ACP grammar.** One encoder, generic clients
    unaffected, live streaming unchanged. `reversible`
-2. **Owner: live sub-agent steps.** Today Claude shows a running sub-agent's steps inline in the
-   parent turn; reopened, they load on demand. Proposed: one behaviour, the child as its own scope,
-   with a preview of its last 3 steps on the running card and the full steps on expand or in the
-   Agent tab. The alternative keeps every step inline in both paths (heavier rows, history must
-   parse children eagerly). Product-visible.
-3. **Owner: a background-task reply is its own turn**, as history and `turn-drafts.ts` treat it
-   today, not merged into the previous answer as live does. Product-visible (live chats change).
-4. **Owner: Codex sub-agent card label.** Proposed: title from the spawn call's description, the
-   agent's nickname as a separate label field (history currently shows the nickname, live the
-   description). Product-visible.
+2. **Live sub-agent steps (owner).** A sub-agent shows as its card plus its last 3 steps,
+   identically live and reopened; the full steps open on expand or in the Agent tab (fits #524).
+   The child is its own scope on the wire; the parent row carries the preview. `reversible`
+3. **A background-task reply stays in the same turn (owner; follows #526).** It starts a new part,
+   not a new turn, and the prose before it stays visible as that part's answer. A steered prompt
+   is a part boundary the same way. The owner rejected the proposal to make the reply its own
+   turn. Live and history agree. `reversible`
+4. **Codex sub-agent card label (owner).** Title from the spawn call's description; the agent's
+   nickname is a secondary label. `reversible`
 5. **Codex prompt ids round-trip through `clientId`.** Needs a check that `turn/start` accepts it
    on the pinned Codex version; if not, live adopts the Codex item id when `userMessage` completes
    (an id rename the client must handle once). `reversible`
@@ -248,8 +262,8 @@ Proposed, pending the owner where marked.
 9. **Owner: PR shape.** Proposed: three stacked PRs on `todo/466-turn-item-type` (parsers; daemon
    rows; UI switch and deletions) instead of one. Each is reviewable and revertable alone, and the
    parsers PR ships value (live equals reopened) with no wire change.
-10. **Owner: how long the item-replay path stays** for clients without `turnRows`. Proposed: keep it
-    (it is the same encoder, a few hundred lines) until mobile migrates.
+10. **The item-replay path stays (owner)** for clients without `turnRows` until mobile migrates
+    (it is the same encoder, a few hundred lines). `reversible`
 
 ## Size of phase B
 

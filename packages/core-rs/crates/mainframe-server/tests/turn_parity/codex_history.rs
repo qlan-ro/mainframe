@@ -8,7 +8,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use mainframe_adapter_api::AdapterSession;
-use mainframe_adapter_codex::CodexSession;
+use mainframe_adapter_codex::thread_registry::ThreadRegistryDeps;
+use mainframe_adapter_codex::{CodexScanDeps, CodexSession};
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_display::display_pipeline::prepare_messages_for_client;
 use mainframe_runtime::ResolvedPath;
@@ -145,7 +146,33 @@ done
     fake
 }
 
-pub async fn run_history(recording: &Recording) -> Vec<DisplayMessage> {
+/// A Codex `state_5.sqlite` in `dir` naming each `(thread id, nickname)` as a
+/// sub-agent, as the CLI writes it: what both halves read in place of the real
+/// `~/.codex/state_5.sqlite`, so no test depends on the machine it runs on.
+pub fn registry(dir: &Path, agents: &[(&str, &str)]) -> ThreadRegistryDeps {
+    let path = dir.join("state_5.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute(
+        "CREATE TABLE threads (id TEXT PRIMARY KEY, agent_nickname TEXT, agent_role TEXT, rollout_path TEXT)",
+        [],
+    )
+    .unwrap();
+    for (id, nickname) in agents {
+        db.execute(
+            "INSERT INTO threads (id, agent_nickname) VALUES (?1, ?2)",
+            rusqlite::params![id, nickname],
+        )
+        .unwrap();
+    }
+    ThreadRegistryDeps {
+        db_path: Some(path),
+    }
+}
+
+pub async fn run_history(
+    recording: &Recording,
+    registry: ThreadRegistryDeps,
+) -> Vec<DisplayMessage> {
     let dir = tempfile::tempdir().unwrap();
     for thread in recording.threads() {
         let body = serde_json::to_string(&recording.thread_read(&thread)).unwrap();
@@ -165,6 +192,10 @@ pub async fn run_history(recording: &Recording) -> Vec<DisplayMessage> {
         Arc::new(BackgroundTaskTracker::new()),
     );
     session.set_history_executable(fake.to_str().unwrap());
+    session.set_scan_deps(CodexScanDeps {
+        registry,
+        ..CodexScanDeps::default()
+    });
     let raw = session.load_history().await.unwrap();
     assert!(
         !raw.is_empty(),

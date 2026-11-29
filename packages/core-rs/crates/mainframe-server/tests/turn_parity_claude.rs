@@ -197,12 +197,70 @@ async fn prompt_groups() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
     (live, history)
 }
 
+/// The answer texts of a turn as `(text, role, part)`, read from each agent
+/// message item's `_meta["_mainframe.dev"].turn` (spec: the turn row).
+fn prose(turn: &[mainframe_acp::EncodedItem]) -> Vec<(String, Value, Value)> {
+    turn.iter()
+        .filter_map(|item| match item {
+            mainframe_acp::EncodedItem::Message {
+                role: mainframe_acp::ItemRole::Agent,
+                content,
+                meta,
+                ..
+            } => {
+                let text = content
+                    .iter()
+                    .filter_map(|block| match block {
+                        mainframe_types::acp::content::ContentBlock::Text { text, .. } => {
+                            Some(text.as_str())
+                        }
+                        _ => None,
+                    })
+                    .collect::<String>();
+                let turn_meta = meta
+                    .as_ref()
+                    .map(|m| m["_mainframe.dev"]["turn"].clone())
+                    .unwrap_or_default();
+                Some((text, turn_meta["role"].clone(), turn_meta["part"].clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The #526 target (owner, 29 Nov: decision 3): a background task's reply
+/// stays in the turn of the prompt it follows and starts a new part; the
+/// prose before it stays its own item and stays an answer. Live and history
+/// agree.
 #[tokio::test]
-#[ignore = "#467: live merges the reply to a background task's <task-notification> into the previous answer (its text even coalesces into the same block); history splits it into its own container by promptId (turnGroup, hiddenPromptEvent)"]
-async fn a_background_task_reply_draws_the_same_live_and_from_history() {
+#[ignore = "#467: live merges the reply to a background task's <task-notification> into the previous answer's text block (no item, no part of its own); neither path carries the turn's role/part meta yet"]
+async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_from_history() {
     let (live, history) = prompt_groups().await;
     let live = turns(&live, Level::Structure);
     let history = turns(&history, Level::Structure);
+    for (side, turns) in [("live", &live), ("history", &history)] {
+        assert_eq!(turns.len(), 1, "{side}: one turn for one visible prompt");
+        let answers: Vec<_> = prose(&turns[0])
+            .into_iter()
+            .filter(|(_, role, _)| role == "answer")
+            .collect();
+        assert_eq!(
+            answers,
+            vec![
+                (
+                    "Both checks finished.".to_string(),
+                    json!("answer"),
+                    json!(0)
+                ),
+                (
+                    "Progress: the build passed.".to_string(),
+                    json!("answer"),
+                    json!(1)
+                ),
+            ],
+            "{side}: each part's last prose is its own answer item, in order"
+        );
+    }
     assert_turns_eq(
         &live,
         &history,
@@ -215,7 +273,7 @@ async fn a_background_task_reply_draws_the_same_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: as above, and the history container carries turnGroup/hiddenPromptEvent metadata that live never sets"]
+#[ignore = "#467: as above, and only history carries the prompt group (turnGroup, hiddenPromptEvent) the part boundary comes from"]
 async fn a_background_task_reply_matches_field_for_field_live_and_from_history() {
     let (live, history) = prompt_groups().await;
     let live = turns(&live, Level::Full);

@@ -91,6 +91,7 @@ pub(crate) async fn load_window(
     executable: &str,
     thread_id: &str,
     req: WindowRequest<'_>,
+    registry: Option<&crate::thread_registry::ThreadRegistryDeps>,
 ) -> Result<Option<HistoryPage>, AdapterError> {
     let mut turns: Vec<ThreadReadTurn> = Vec::new();
     let mut cursor: Option<String> = None;
@@ -130,7 +131,7 @@ pub(crate) async fn load_window(
             converted = None;
             continue;
         }
-        let loaded = build_history(temp, thread_id, &turns, Some(&mut children)).await?;
+        let loaded = build_history(temp, thread_id, &turns, Some(&mut children), registry).await?;
         let done = !older || (req.enough)(&loaded.messages);
         converted = Some(loaded.messages);
         if done {

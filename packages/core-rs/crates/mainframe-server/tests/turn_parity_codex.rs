@@ -10,10 +10,9 @@
 //! fake app-server whose `thread/read` returns, per thread, the turns and
 //! completed items of the same recording, which is what Codex persists.
 //!
-//! History's sub-agent metadata lookup reads the default
-//! `~/.codex/state_5.sqlite` (no injection seam on the history path); the
-//! fixture's thread ids are not expected there, so it finds nothing and reads
-//! each child through `thread/read` like any unregistered child.
+//! Both halves read the same temp sub-agent registry (`codex_history::registry`),
+//! never the real `~/.codex/state_5.sqlite`; no registry has a rollout path,
+//! so history reads every child through `thread/read`.
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
@@ -26,7 +25,7 @@ mod codex_history;
 #[path = "turn_parity/support.rs"]
 mod support;
 
-use codex_history::{Recording, run_history};
+use codex_history::{Recording, registry, run_history};
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_adapter_codex::thread_registry::ThreadRegistryDeps;
 use mainframe_types::display::DisplayMessage;
@@ -50,14 +49,11 @@ fn user_text(item: &Value) -> String {
         .to_string()
 }
 
-fn run_live(recording: &Recording) -> Vec<DisplayMessage> {
+fn run_live(recording: &Recording, registry: ThreadRegistryDeps) -> Vec<DisplayMessage> {
     let live = LiveChat::new(codex_categories());
     let sink = live.handler.build_sink(CHAT_ID, Some("session".into()));
-    let registry = tempfile::tempdir().unwrap();
     let mut state = CodexSessionState {
-        registry_deps: Some(ThreadRegistryDeps {
-            db_path: Some(registry.path().join("absent.sqlite")),
-        }),
+        registry_deps: Some(registry),
         ..CodexSessionState::default()
     };
     state.agent_message_partial.emit_interval_ms = 0;
@@ -77,9 +73,18 @@ fn run_live(recording: &Recording) -> Vec<DisplayMessage> {
     live.display(CHAT_ID, &codex_categories())
 }
 
-async fn both(name: &str) -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
+/// The child thread the collab recording delegates to.
+const COLLAB_CHILD: &str = "019fafe0-42b0-7703-91ae-1900bf8f1805";
+
+/// Both halves of `name`, with `agents` registered as sub-agents.
+async fn both(name: &str, agents: &[(&str, &str)]) -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
     let recording = Recording::load(name);
-    (run_live(&recording), run_history(&recording).await)
+    let dir = tempfile::tempdir().unwrap();
+    let deps = registry(dir.path(), agents);
+    (
+        run_live(&recording, deps.clone()),
+        run_history(&recording, deps).await,
+    )
 }
 
 fn assert_parity(live: &[DisplayMessage], history: &[DisplayMessage], level: Level, what: &str) {
@@ -98,7 +103,7 @@ fn assert_parity(live: &[DisplayMessage], history: &[DisplayMessage], level: Lev
 
 #[tokio::test]
 async fn a_plain_answer_turn_draws_the_same_live_and_from_history() {
-    let (live, history) = both(PLAIN).await;
+    let (live, history) = both(PLAIN, &[]).await;
     assert_parity(
         &live,
         &history,
@@ -109,14 +114,14 @@ async fn a_plain_answer_turn_draws_the_same_live_and_from_history() {
 
 #[tokio::test]
 async fn a_plain_answer_turn_matches_field_for_field_live_and_from_history() {
-    let (live, history) = both(PLAIN).await;
+    let (live, history) = both(PLAIN, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex plain turn, full");
 }
 
 #[tokio::test]
 #[ignore = "#467: Codex user prompts differ by id: live keeps the daemon's id, history the Codex userMessage item id (no clientId round trip)"]
 async fn a_turns_prompt_keeps_its_id_live_and_from_history() {
-    let (live, history) = both(PLAIN).await;
+    let (live, history) = both(PLAIN, &[]).await;
     let live = turns(&live, Level::Structure);
     let history = turns(&history, Level::Structure);
     assert_turns_eq(
@@ -131,9 +136,8 @@ async fn a_turns_prompt_keeps_its_id_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: the CollabAgent card's title and description differ: live takes the spawn call's description (\"compute sum\"), history the child's agent nickname (\"Kant\"); two card engines (collab_card.rs vs history_collab.rs)"]
-async fn a_sub_agent_turn_draws_the_same_live_and_from_history() {
-    let (live, history) = both(COLLAB).await;
+async fn an_unregistered_sub_agent_turn_draws_the_same_live_and_from_history() {
+    let (live, history) = both(COLLAB, &[]).await;
     assert_parity(
         &live,
         &history,
@@ -143,8 +147,42 @@ async fn a_sub_agent_turn_draws_the_same_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: as above, and only the live card carries presentationSources (turn id, phase, timing); history's card has none"]
-async fn a_sub_agent_turn_matches_field_for_field_live_and_from_history() {
-    let (live, history) = both(COLLAB).await;
+#[ignore = "#467: only the live CollabAgent card carries presentationSources (turn id, phase, timing); history's card has none"]
+async fn an_unregistered_sub_agent_turn_matches_field_for_field_live_and_from_history() {
+    let (live, history) = both(COLLAB, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex sub-agent turn, full");
+}
+
+#[tokio::test]
+async fn a_named_sub_agent_turn_draws_the_same_live_and_from_history() {
+    let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
+    assert_parity(
+        &live,
+        &history,
+        Level::Structure,
+        "codex named sub-agent turn, structure",
+    );
+}
+
+/// Decision 4 (owner): a sub-agent card is titled by its spawn call's task
+/// description, on both paths, whether or not the registry names the agent.
+#[tokio::test]
+#[ignore = "#467: decision 4 target; both paths title a registered sub-agent's card with its nickname (\"Kant\") instead of the task description"]
+async fn a_named_sub_agent_card_is_titled_by_its_task_live_and_from_history() {
+    let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
+    for (side, display) in [("live", &live), ("history", &history)] {
+        let titles: Vec<String> = agent_turns(display, Level::Structure)
+            .into_iter()
+            .flatten()
+            .filter_map(|item| match item {
+                mainframe_acp::EncodedItem::ToolCall { id, title, .. }
+                    if id == "tool:call_4Sektr7DEdLzGCaKGNEcUVl4" =>
+                {
+                    Some(title)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titles, ["compute sum"], "{side}: card title");
+    }
 }

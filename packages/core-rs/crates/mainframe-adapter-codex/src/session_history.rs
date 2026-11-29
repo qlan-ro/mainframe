@@ -43,11 +43,13 @@ impl CodexSession {
             }
         };
 
+        let registry = self.registry_deps();
         let result = load_history_inner(
             &temp,
             &read_thread_id,
             &self.project_path,
             turn_cap.as_deref(),
+            registry.as_ref(),
         )
         .await;
         temp.close();
@@ -116,9 +118,25 @@ impl CodexSession {
                 return Ok(None);
             }
         };
-        let window = crate::history_page::load_window(&temp, &executable, &thread_id, req).await;
+        let registry = self.registry_deps();
+        let window = crate::history_page::load_window(
+            &temp,
+            &executable,
+            &thread_id,
+            req,
+            registry.as_ref(),
+        )
+        .await;
         temp.close();
         window
+    }
+    /// The sub-agent registry the history paths read: the injected one when
+    /// `set_scan_deps` gave one, else `None` (the real Codex state DB).
+    fn registry_deps(&self) -> Option<crate::thread_registry::ThreadRegistryDeps> {
+        self.scan_deps
+            .lock_recover()
+            .as_ref()
+            .map(|deps| deps.registry.clone())
     }
     pub(super) async fn load_scan_records_inner(&self) -> Result<Vec<ChatMessage>, AdapterError> {
         let Some(thread_id) = self.resume_thread_id.clone() else {
