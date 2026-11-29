@@ -3,7 +3,7 @@ import { getHost } from '@/lib/host';
 import type { OwnerState } from './scroll-owner-state';
 
 import { listenForTraceEvents, type TraceEventKind } from './scroll-trace-events';
-import { trackTraceRows } from './scroll-trace-rows';
+import { ROW_CHANGE_PX, trackTraceRows } from './scroll-trace-rows';
 
 const owners = new Set<(enabled: boolean) => void>();
 
@@ -26,8 +26,7 @@ export function registerTraceOwner(viewport: HTMLElement, content: HTMLElement, 
 }
 
 const KEY = 'mf:scroll-owner-trace';
-/** About ten seconds of frames at 60 Hz, with the events between them. */
-const SIZE = 900;
+const SIZE = 4000;
 
 /** Why follow was taken back. */
 export type PinReason = 'open' | 'away' | 'send' | 'button' | 'end' | 'down' | 'recover';
@@ -101,12 +100,13 @@ export function saveScrollTrace(): boolean {
 function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const start = performance.now();
   const entries: (number | string)[][] = [];
+  let next = 0;
   const counts: Record<string, number> = {};
   let decision: Kind | TraceEventKind | 'rows' | 'none' = 'none';
   const note = (kind: Kind | TraceEventKind | 'rows', detail = '') => {
     if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
-    entries.push([
+    entries[next] = [
       round(performance.now() - start),
       kind,
       round(viewport.scrollTop),
@@ -119,8 +119,8 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
       viewport.ownerDocument.activeElement?.localName ?? 'none',
       decision,
       detail || 'none',
-    ]);
-    if (entries.length > SIZE) entries.shift();
+    ];
+    next = (next + 1) % SIZE;
   };
   const flush = (reason: string) => {
     getHost().log('info', 'scroll-owner', 'scroll trace', {
@@ -140,7 +140,7 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
         'detail',
       ],
       counts: { ...counts },
-      entries: entries.slice(),
+      entries: entries.length < SIZE ? entries.slice() : [...entries.slice(next), ...entries.slice(0, next)],
     });
   };
   return { note, flush };
@@ -160,33 +160,69 @@ function listenForTraceInput(doc: Document, note: ReturnType<typeof traceBuffer>
   };
 }
 
+function bottomGap(viewport: HTMLElement) {
+  return Math.max(0, viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop);
+}
+
+function traceFrames(viewport: HTMLElement, current: OwnerState, record: (kind: Kind) => void) {
+  let previous: readonly number[] = [];
+  let previousGap = bottomGap(viewport);
+  return () => {
+    const geometry = [
+      viewport.scrollTop,
+      viewport.scrollHeight,
+      viewport.clientHeight,
+      Number(current.following),
+      Number(Boolean(current.recovery)),
+    ];
+    if (geometry.some((value, index) => value !== previous[index])) {
+      record('frame');
+      previous = geometry;
+    }
+    const gap = bottomGap(viewport);
+    const opened = current.following && gap - previousGap > ROW_CHANGE_PX;
+    previousGap = gap;
+    return opened;
+  };
+}
+
+function rateLimitDumps(flush: (reason: string) => void) {
+  let lastDump = -Infinity;
+  return (reason: string, now: number) => {
+    if (now - lastDump < AUTO_INTERVAL_MS) return;
+    lastDump = now;
+    flush(reason);
+  };
+}
+
 export function startTrace(viewport: HTMLElement, current: OwnerState, content = viewport): ScrollTrace | null {
   if (!traceEnabled()) return null;
   const buffer = traceBuffer(viewport, current);
-  const readRows = trackTraceRows(content, viewport.scrollHeight);
+  const readRows = trackTraceRows(content, viewport);
+  const sampleRows = (force: boolean) => {
+    const rows = readRows(viewport.scrollHeight, force);
+    if (rows) buffer.note('rows', JSON.stringify(rows));
+  };
+  const sampleFrame = traceFrames(viewport, current, buffer.note);
   const stopEvents = listenForTraceEvents(() => viewport.dataset.mfChatId, buffer.note);
-  let lastDump = -Infinity;
+  const autoDump = rateLimitDumps(buffer.flush);
   let lastSend = -Infinity;
   let drifted = false;
-  const autoDump = (reason: string, now: number) => {
-    if (now - lastDump < AUTO_INTERVAL_MS) return;
-    lastDump = now;
-    buffer.flush(reason);
-  };
   const note = (kind: Kind) => {
     buffer.note(kind);
     const now = performance.now();
+    if (kind === 'defer' || kind === 'held') {
+      sampleRows(true);
+      if (bottomGap(viewport) > ROW_CHANGE_PX) autoDump(kind, now);
+    }
     if (kind === 'pin:send') lastSend = now;
     if (!kind.startsWith('release:')) return;
     drifted = false;
     if (kind === 'release:scroll' || now - lastSend <= SEND_WINDOW_MS) autoDump(kind, now);
   };
   const tick = () => {
-    buffer.note('frame');
-    const { clientHeight, scrollHeight, scrollTop } = viewport;
-    const rows = readRows(scrollHeight);
-    if (rows) buffer.note('rows', JSON.stringify(rows));
-    const drift = current.following && clientHeight > 0 && scrollHeight - clientHeight - scrollTop > DRIFT_PX;
+    sampleRows(sampleFrame());
+    const drift = current.following && viewport.clientHeight > 0 && bottomGap(viewport) > DRIFT_PX;
     if (drift && drifted && !current.recovery) autoDump('follow:drift', performance.now());
     drifted = drift;
     frame = requestAnimationFrame(tick);

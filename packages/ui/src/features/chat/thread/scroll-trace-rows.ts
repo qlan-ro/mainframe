@@ -12,7 +12,9 @@ const rowKinds = {
 } as const;
 
 type RowKind = (typeof rowKinds)[keyof typeof rowKinds] | 'local' | 'turn-header' | 'work' | 'answer' | 'other';
-type Row = { id: string; kind: RowKind; height: number };
+export const ROW_CHANGE_PX = 24;
+
+type Row = { id: string; kind: RowKind; height: number; element: HTMLElement };
 type Rows = Map<string | Element, Row>;
 
 function rowKind(element: HTMLElement, id: string | undefined): RowKind {
@@ -30,14 +32,14 @@ function snapshot(list: Element | null, anonymous: WeakMap<Element, string>, nex
     const messageId = child.dataset.messageId;
     const id = messageId ?? anonymous.get(child) ?? nextId();
     if (!messageId) anonymous.set(child, id);
-    rows.set(messageId ?? child, { id, kind: rowKind(child, messageId), height: child.offsetHeight });
+    rows.set(messageId ?? child, { id, kind: rowKind(child, messageId), height: child.offsetHeight, element: child });
   }
   return rows;
 }
 
 const identify = ({ id, kind }: Row) => [opaqueTraceId(id), kind] as const;
 
-function diffRows(previous: Rows, current: Rows) {
+function diffRows(previous: Rows, current: Rows, force: boolean) {
   const added = [];
   const removed = [];
   const changed = [];
@@ -49,23 +51,29 @@ function diffRows(previous: Rows, current: Rows) {
   for (const [key, row] of previous) {
     if (!current.has(key)) removed.push([...identify(row), row.height]);
   }
+  if (!force && !changed.some(({ delta }) => Math.abs(delta) > ROW_CHANGE_PX)) return;
   changed.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
   return { added, removed, changed: changed.slice(0, 5).map(({ row, delta }) => [...identify(row), delta]) };
 }
 
-export function trackTraceRows(content: HTMLElement, initialHeight: number) {
+export function trackTraceRows(content: HTMLElement, viewport: HTMLElement) {
   const anonymous = new WeakMap<Element, string>();
   let sequence = 0;
   const read = () =>
     snapshot(content.querySelector('[data-testid="chat-message-list"]'), anonymous, () => `row:${++sequence}`);
   let previous = read();
-  let height = initialHeight;
-  return (scrollHeight: number) => {
+  let height = viewport.scrollHeight;
+  return (scrollHeight: number, force: boolean) => {
     const current = read();
     const delta = scrollHeight - height;
-    const diff = Math.abs(delta) > 80 ? { delta, ...diffRows(previous, current) } : undefined;
+    const diff = diffRows(previous, current, force || Math.abs(delta) > ROW_CHANGE_PX);
     previous = current;
     height = scrollHeight;
-    return diff;
+    if (!diff) return;
+    const viewportTop = viewport.getBoundingClientRect().top;
+    const anchor = Array.from(current.values()).find(
+      ({ element }) => element.getBoundingClientRect().top >= viewportTop,
+    );
+    return { delta, ...diff, ...(anchor && { anchor: identify(anchor) }) };
   };
 }

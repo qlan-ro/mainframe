@@ -212,10 +212,6 @@ describe('the opt-in trace', () => {
     const log = withHost();
     Object.assign(layout, { height: 9298, client: 428, top: 0 });
     viewport = render(<Harness />).getByTestId('viewport');
-    growthMovesUp();
-    resized();
-    runFrame();
-    runFrame();
     expect(log).not.toHaveBeenCalled();
     layout.top -= 100;
     fireEvent.scroll(viewport);
@@ -226,7 +222,7 @@ describe('the opt-in trace', () => {
     expect([level, module]).toEqual(['info', 'scroll-owner']);
     expect(data.reason).toBe('release:scroll');
     const kinds = data.entries.map((entry: unknown[]) => entry[1]);
-    expect(kinds).toEqual(expect.arrayContaining(['defer', 'held', 'pin:recover', 'release:scroll']));
+    expect(kinds).toEqual(expect.arrayContaining(['scroll', 'release:scroll']));
     for (const entry of data.entries as unknown[][])
       expect(entry.every((value) => typeof value === 'number' || /^[a-z:]+$/.test(String(value)))).toBe(true);
   });

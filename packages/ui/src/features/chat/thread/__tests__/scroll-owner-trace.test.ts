@@ -130,6 +130,7 @@ it('records large frame deltas and scoped events with opaque row ids', () => {
     expect(detail('local.removed')).toEqual([opaqueTraceId('local:private-pending-id')]);
     expect(detail('rows')).toEqual({
       delta: -265,
+      anchor: [opaqueTraceId('private-assistant-id'), 'assistant'],
       added: [[opaqueTraceId('private-user-id'), 'user', 35]],
       removed: [[opaqueTraceId('local:private-pending-id'), 'local', 100]],
       changed: [[opaqueTraceId('private-assistant-id'), 'assistant', -200]],
@@ -141,4 +142,107 @@ it('records large frame deltas and scoped events with opaque row ids', () => {
     setTraceEnabled(false);
     resetHostForTesting();
   }
+});
+
+function withFrames(run: (fixture: ReturnType<typeof frameFixture>) => void) {
+  const fixture = frameFixture();
+  try {
+    run(fixture);
+  } finally {
+    fixture.trace.stop();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    setTraceEnabled(false);
+    resetHostForTesting();
+  }
+}
+
+function frameFixture() {
+  const log = vi.fn();
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+  const viewport = document.createElement('div');
+  viewport.innerHTML = '<div data-testid="chat-message-list"><div data-message-id="private-row"></div></div>';
+  const row = viewport.querySelector<HTMLElement>('[data-message-id]')!;
+  const geometry = { height: 900, rowHeight: 800 };
+  Object.defineProperties(viewport, {
+    clientHeight: { value: 300 },
+    scrollHeight: { get: () => geometry.height },
+  });
+  Object.defineProperty(row, 'offsetHeight', { get: () => geometry.rowHeight });
+  viewport.scrollTop = 600;
+  let tick: FrameRequestCallback = () => undefined;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    tick = callback;
+    return 1;
+  });
+  setHostForTesting({ log } as unknown as HostBridge);
+  setTraceEnabled(true);
+  const trace = startTrace(viewport, createOwnerState(true, false))!;
+  return { trace, clock, viewport, geometry, log, frame: () => tick(0) };
+}
+
+it('records row deltas for a transient following gap with little net growth', () => {
+  withFrames(({ frame, viewport, geometry, log }) => {
+    frame();
+    geometry.height += 21;
+    geometry.rowHeight += 21;
+    viewport.scrollTop -= 58;
+    frame();
+    viewport.scrollTop = 621;
+    frame();
+    saveScrollTrace();
+    const { entries } = log.mock.calls[0]![3];
+    const rowDiff = entries.find((entry: unknown[]) => entry[1] === 'rows');
+    expect(rowDiff).toBeDefined();
+    expect(JSON.parse(rowDiff[11])).toMatchObject({
+      delta: 21,
+      changed: [[opaqueTraceId('private-row'), 'other', 21]],
+      anchor: [opaqueTraceId('private-row'), 'other'],
+    });
+  });
+});
+
+it('records a large individual row delta even when viewport geometry is unchanged', () => {
+  withFrames(({ frame, geometry, log }) => {
+    frame();
+    geometry.rowHeight += 25;
+    frame();
+    saveScrollTrace();
+    expect(log.mock.calls[0]![3].counts).toMatchObject({ frame: 1, rows: 1 });
+  });
+});
+
+it('retains activity through a minute of idle frames and caps entries while keeping counts', () => {
+  withFrames(({ frame, trace, log, clock }) => {
+    trace.note('sample');
+    for (let index = 0; index < 3600; index++) {
+      clock.mockReturnValue(100 + (index * 1000) / 60);
+      frame();
+    }
+    saveScrollTrace();
+    expect(log.mock.calls[0]![3].counts).toEqual({ sample: 1, frame: 1 });
+    expect(log.mock.calls[0]![3].entries).toHaveLength(2);
+    for (let index = 0; index < 4001; index++) trace.note('scroll');
+    saveScrollTrace();
+    expect(log.mock.calls[1]![3].entries).toHaveLength(4000);
+    expect(log.mock.calls[1]![3].counts.scroll).toBe(4001);
+  });
+});
+
+it('dumps a defer with a gap and rate-limits subsequent held decisions', () => {
+  withFrames(({ frame, viewport, geometry, trace, clock, log }) => {
+    frame();
+    trace.note('defer');
+    expect(log).not.toHaveBeenCalled();
+    viewport.scrollTop -= 58;
+    geometry.rowHeight += 21;
+    trace.note('defer');
+    expect(log.mock.calls[0]![3]).toMatchObject({ reason: 'defer', counts: { rows: 2 } });
+    clock.mockReturnValue(5099);
+    trace.note('held');
+    expect(log).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(5100);
+    trace.note('held');
+    expect(log.mock.calls[1]![3].reason).toBe('held');
+  });
 });
