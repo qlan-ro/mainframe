@@ -2,20 +2,44 @@ use crate::{identity::ProcessIdentity, process::ProcessDeps};
 use std::io;
 
 #[cfg(target_os = "linux")]
-pub(super) async fn verified(
+pub(in crate::kill) async fn verified(
     process: &ProcessDeps,
     identity: &ProcessIdentity,
     kind: super::Signal,
 ) -> io::Result<bool> {
-    use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
+    use rustix::process::{Pid, PidfdFlags, pidfd_open};
 
     let pid = i32::try_from(identity.pid)
         .ok()
         .and_then(Pid::from_raw)
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-    let fd = match pidfd_open(pid, PidfdFlags::empty()) {
+    with_pidfd(
+        process,
+        identity,
+        kind,
+        pidfd_open(pid, PidfdFlags::empty()),
+    )
+    .await
+}
+
+#[cfg(target_os = "linux")]
+async fn with_pidfd(
+    process: &ProcessDeps,
+    identity: &ProcessIdentity,
+    kind: super::Signal,
+    opened: rustix::io::Result<rustix::fd::OwnedFd>,
+) -> io::Result<bool> {
+    use rustix::{
+        io::Errno,
+        process::{Signal, pidfd_send_signal},
+    };
+
+    let fd = match opened {
         Ok(fd) => fd,
-        Err(rustix::io::Errno::SRCH) => return Ok(false),
+        Err(Errno::SRCH) => return Ok(false),
+        Err(Errno::NOSYS | Errno::PERM | Errno::INVAL) => {
+            return verified_pid(process, identity, kind).await;
+        }
         Err(error) => return Err(error.into()),
     };
     if !process.matches(identity).await.map_err(io::Error::other)? {
@@ -33,7 +57,9 @@ pub(super) async fn verified(
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(super) async fn verified(
+pub(in crate::kill) use verified_pid as verified;
+
+pub(in crate::kill) async fn verified_pid(
     process: &ProcessDeps,
     identity: &ProcessIdentity,
     kind: super::Signal,
@@ -44,9 +70,35 @@ pub(super) async fn verified(
         super::Signal::Sigterm => Signal::Term,
         super::Signal::Sigkill => Signal::Kill,
     };
-    // macOS has no pidfd equivalent for kill(2), so PID reuse remains possible between these calls.
+    // A PID can be reused after this check and before kill(2).
     if !process.matches(identity).await.map_err(io::Error::other)? {
         return Ok(false);
     }
     signal(Target::Pid(identity.pid), kind)
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "linux")]
+    use super::{super::Signal, *};
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn unavailable_pidfd_rechecks_and_signals_its_own_child() {
+        let process = ProcessDeps::default();
+        let mut child = tokio::process::Command::new("/bin/sleep")
+            .arg("60")
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let pid = child.id().unwrap();
+        let identity = process.inspect(pid).await.unwrap().unwrap().identity;
+        for error in [rustix::io::Errno::SRCH, rustix::io::Errno::NOSYS] {
+            let sent = with_pidfd(&process, &identity, Signal::Sigkill, Err(error))
+                .await
+                .unwrap();
+            assert_eq!(sent, error == rustix::io::Errno::NOSYS);
+        }
+        assert!(!child.wait().await.unwrap().success());
+    }
 }

@@ -1,12 +1,13 @@
 use super::StopResult;
-use crate::lsof::LsofError;
+mod writers;
+pub(super) use writers::{SignalFailure, signal_writers, writer_identities};
 
 const SIGKILL_GRACE: Duration = Duration::from_millis(800);
 pub(super) use tree::signal_each;
-mod send;
+pub(super) mod send;
 mod tree;
 use crate::identity::{InspectionError, ProcessIdentity};
-use crate::lsof::lsof_writers;
+
 use mainframe_types::sync::LockExt;
 use std::{
     future::Future,
@@ -143,27 +144,45 @@ async fn verified_tree(
     let mut failures = Vec::new();
     let mut index = 0;
     while let Some(parent) = tree.get(index).cloned() {
-        if matches!(process.matches(&parent).await, Ok(true)) {
+        if verify_parent(process, &parent, &mut failures).await {
             let mut children = Vec::new();
             for pid in inspect::children(parent.pid, Some(path)).await {
                 match process.inspect(pid).await {
                     Ok(Some(child))
-                        if child.parent == parent.pid
+                        if child.identity.is_precise()
+                            && child.parent == parent.pid
                             && !tree.iter().any(|entry| entry.pid == pid) =>
                     {
                         children.push(child.identity);
+                    }
+                    Ok(Some(child)) if !child.identity.is_precise() => {
+                        failures.push(format!("pid {pid}: {InspectionError}"));
                     }
                     Err(error) => failures.push(format!("pid {pid}: {error}")),
                     _ => {}
                 }
             }
-            if matches!(process.matches(&parent).await, Ok(true)) {
+            if verify_parent(process, &parent, &mut failures).await {
                 tree.extend(children);
             }
         }
         index += 1;
     }
     (tree, failures)
+}
+
+async fn verify_parent(
+    process: &crate::process::ProcessDeps,
+    parent: &ProcessIdentity,
+    failures: &mut Vec<String>,
+) -> bool {
+    match process.matches(parent).await {
+        Ok(matches) => matches,
+        Err(error) => {
+            failures.push(format!("pid {}: {error}", parent.pid));
+            false
+        }
+    }
 }
 
 pub(super) async fn sigterm_then_kill(
@@ -227,75 +246,6 @@ async fn real_command_for_pid(pid: u32, path: mainframe_runtime::ResolvedPath) -
     mainframe_runtime::process::inspect::command_name(pid, Some(&path))
         .await
         .unwrap_or_else(|| "unknown".to_string())
-}
-
-pub(super) enum SignalFailure {
-    NoWriter,
-    Probe(LsofError),
-    Survivors(Vec<u32>),
-    SignalFailed(String),
-}
-
-pub(super) async fn writer_identities(
-    process: &crate::process::ProcessDeps,
-    writers: Vec<u32>,
-) -> Vec<(u32, Result<ProcessIdentity, InspectionError>)> {
-    let mut identities = Vec::with_capacity(writers.len());
-    for pid in writers {
-        if pid == std::process::id() {
-            continue;
-        }
-        match process.inspect(pid).await {
-            Ok(Some(info)) => identities.push((pid, Ok(info.identity))),
-            Ok(None) => {}
-            Err(error) => identities.push((pid, Err(error))),
-        }
-    }
-    identities
-}
-
-pub(super) async fn signal_writers(
-    process: &crate::process::ProcessDeps,
-    output_path: &str,
-    tracked: Option<&ProcessIdentity>,
-) -> Result<(), SignalFailure> {
-    let writers = lsof_writers(process, output_path)
-        .await
-        .map_err(SignalFailure::Probe)?;
-    if writers.is_empty() {
-        return Err(SignalFailure::NoWriter);
-    }
-    let mut failed = None;
-    for (pid, identity) in writer_identities(process, writers).await {
-        let identity = match identity {
-            Ok(identity) => identity,
-            Err(error) => {
-                failed = Some(format!("pid {pid}: {error}"));
-                continue;
-            }
-        };
-        if tracked.is_some_and(|prior| prior.pid == pid && !prior.matches_observed(&identity)) {
-            continue;
-        }
-        let result = sigterm_then_kill(process, &identity).await;
-        if let Some(error) = result.error {
-            tracing::warn!(pid, %error, "signal failed for one pid");
-            if !result.ok {
-                failed = Some(error);
-            }
-        }
-    }
-    if let Some(error) = failed {
-        return Err(SignalFailure::SignalFailed(error));
-    }
-    let survivors = lsof_writers(process, output_path)
-        .await
-        .map_err(SignalFailure::Probe)?;
-    if survivors.is_empty() {
-        Ok(())
-    } else {
-        Err(SignalFailure::Survivors(survivors))
-    }
 }
 
 #[cfg(test)]

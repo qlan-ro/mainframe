@@ -25,6 +25,12 @@ pub enum Via {
     Signal,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KillOutcome {
+    pub via: Via,
+    pub warning: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KillError {
     #[error("task not found")]
@@ -74,7 +80,7 @@ pub struct KillArgs<'a> {
 
 /// Stop one task. A task the CLI agreed to stop ends through the CLI's own
 /// notification; a signalled task is marked stopped here.
-pub async fn kill_background_task(args: KillArgs<'_>) -> Result<Via, KillError> {
+pub async fn kill_background_task(args: KillArgs<'_>) -> Result<KillOutcome, KillError> {
     let task = args
         .tracker
         .get(args.chat_id, args.task_id)
@@ -89,7 +95,7 @@ async fn stop_task(
     chat_id: &str,
     task: &BackgroundTask,
     session: Option<&dyn SessionLike>,
-) -> Result<Via, KillError> {
+) -> Result<KillOutcome, KillError> {
     if task.recovered == Some(true) {
         return Err(KillError::Recovered);
     }
@@ -97,7 +103,10 @@ async fn stop_task(
     if let Some(session) = session {
         let stop = session.stop_background_task(&task.id).await;
         if stop.ok {
-            return Ok(Via::StopTask);
+            return Ok(KillOutcome {
+                via: Via::StopTask,
+                warning: None,
+            });
         }
         tracing::warn!(chat_id, task_id = %task.id, error = ?stop.error, "stop_task failed; signalling spool writers");
         stop_error = stop.error;
@@ -108,9 +117,12 @@ async fn stop_task(
     let tracked = tracker.writer_identity(chat_id, &task.id);
     match os::signal_writers(&tracker.process, output_path, tracked.as_ref()).await {
         Err(os::SignalFailure::SignalFailed(error)) => Err(KillError::SignalFailed(error)),
-        Ok(()) => {
+        Ok(warning) => {
             mark_stopped(tracker, chat_id, &task.id, "killed via signal");
-            Ok(Via::Signal)
+            Ok(KillOutcome {
+                via: Via::Signal,
+                warning,
+            })
         }
         Err(os::SignalFailure::Probe(error)) => Err(KillError::ProbeFailed(error.to_string())),
         Err(os::SignalFailure::NoWriter) => Err(KillError::Unreachable { stop_error }),

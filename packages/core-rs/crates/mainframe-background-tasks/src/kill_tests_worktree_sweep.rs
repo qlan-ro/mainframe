@@ -129,7 +129,7 @@ async fn worktree_sweep_probes_the_file_it_opened_even_after_a_rename() {
 }
 
 #[tokio::test]
-async fn worktree_sweep_skips_recovered_output_owned_by_another_chat() {
+async fn parent_discard_sweep_skips_recovered_output_after_side_chat_removal() {
     let tracker = BackgroundTaskTracker::new();
     let fx = build_sweep_fixture(false);
     let worktree = fs::canonicalize(&fx.worktree_path).unwrap();
@@ -137,7 +137,9 @@ async fn worktree_sweep_skips_recovered_output_owned_by_another_chat() {
     let file = Path::new(&fx.spool_root)
         .join(encoded)
         .join("sess-a/tasks/leftover.output");
-    seed_recovered(&tracker, "other-chat", "leftover", file.to_str().unwrap());
+    seed_recovered(&tracker, "side-chat", "leftover", file.to_str().unwrap());
+    tracker.remove_chat("side-chat");
+    assert!(tracker.list_live("side-chat").is_empty());
     set_lsof_for_tests(
         &tracker.process,
         Arc::new(|_| panic!("unexpected writer probe")),

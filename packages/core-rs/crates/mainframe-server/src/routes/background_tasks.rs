@@ -130,7 +130,10 @@ async fn kill(
     })
     .await;
     match result {
-        Ok(_) => ok_empty(),
+        Ok(outcome) => match outcome.warning {
+            Some(warning) => ok(serde_json::json!({ "warning": warning })),
+            None => ok_empty(),
+        },
         Err(KillError::NotFound) => fail(StatusCode::NOT_FOUND, "task not found"),
         Err(error @ KillError::Recovered) => fail(StatusCode::CONFLICT, error.to_string()),
         Err(error) => fail(StatusCode::BAD_GATEWAY, error.to_string()),

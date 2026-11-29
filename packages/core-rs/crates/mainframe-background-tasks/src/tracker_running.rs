@@ -41,11 +41,7 @@ impl BackgroundTaskTracker {
     }
 
     pub(crate) fn is_recovered_output(&self, path: &str) -> bool {
-        self.by_chat.iter().any(|chat| {
-            chat.value().values().any(|task| {
-                task.recovered == Some(true) && task.output_path.as_deref() == Some(path)
-            })
-        })
+        self.recovered_outputs.contains(path)
     }
 
     pub fn remove_chat(&self, chat_id: &str) {

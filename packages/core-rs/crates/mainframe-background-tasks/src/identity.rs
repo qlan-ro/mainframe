@@ -11,7 +11,18 @@ pub(crate) struct ProcessIdentity {
 }
 
 impl ProcessIdentity {
-    pub(crate) fn matches_observed(&self, observed: &Self) -> bool {
+    pub(crate) fn is_precise(&self) -> bool {
+        self.started.contains('|')
+    }
+
+    pub(crate) fn verify(&self, observed: &Self) -> Result<bool, InspectionError> {
+        if self.pid == observed.pid && self.is_precise() && !observed.is_precise() {
+            return Err(InspectionError);
+        }
+        Ok(self.matches_observed(observed))
+    }
+
+    fn matches_observed(&self, observed: &Self) -> bool {
         self.pid == observed.pid
             && (self.started.split('|').next() == observed.started.split('|').next()
                 || observed

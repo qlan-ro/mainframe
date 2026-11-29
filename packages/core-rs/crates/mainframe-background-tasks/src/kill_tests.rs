@@ -59,7 +59,7 @@ fn mock_stable_identity(tracker: &BackgroundTaskTracker) {
             Ok(Some(ProcessInfo {
                 identity: ProcessIdentity {
                     pid,
-                    started: "mock".to_owned(),
+                    started: "mock|coarse".to_owned(),
                 },
                 parent: 1,
             }))
