@@ -24,6 +24,8 @@ import { Hint } from '@/components/ui/hint';
 import { useSidebar } from '@/components/ui/sidebar';
 import { USAGE_CAPSULE_WIDTH, UsageCapsule } from '@/features/quota/UsageCapsule';
 import { SessionTabs } from '@/features/session-tabs/SessionTabs';
+import { isTauriRuntime } from '@/lib/host/detect';
+import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { cn } from '@/lib/utils';
 import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { isSurfaceLit, useLayoutStore } from '@/store/layout';
@@ -46,7 +48,7 @@ const MIN_CAPSULE_WIDTH = 160;
  * minimum only holds while the sidebar slides open: at rest even the narrowest
  * sidebar ends past it.
  */
-function SidebarSegment({ open, separator }: { open: boolean; separator: boolean }) {
+function SidebarSegment({ open, separator, lightsWidth }: { open: boolean; separator: boolean; lightsWidth: number }) {
   const edge = useColumnEdges((s) => s.content);
   const aligned = open && edge != null;
   return (
@@ -54,13 +56,11 @@ function SidebarSegment({ open, separator }: { open: boolean; separator: boolean
       data-testid="title-bar-sidebar-segment"
       data-collapsed={open ? undefined : ''}
       className="flex h-full shrink-0 items-center"
-      style={
-        aligned ? { width: edge, minWidth: TRAFFIC_LIGHTS_WIDTH + MIN_CAPSULE_WIDTH + CAPSULE_GAP + 1 } : undefined
-      }
+      style={aligned ? { width: edge, minWidth: lightsWidth + MIN_CAPSULE_WIDTH + 1 } : undefined}
     >
-      <div aria-hidden className="shrink-0" style={{ width: TRAFFIC_LIGHTS_WIDTH }} />
+      <div aria-hidden className="shrink-0" style={{ width: lightsWidth }} />
       <div className={cn('flex min-w-0', aligned && 'flex-1')} style={{ paddingRight: aligned ? 0 : CAPSULE_GAP }}>
-        <UsageCapsule width={aligned ? `min(100%, ${USAGE_CAPSULE_WIDTH}px)` : USAGE_CAPSULE_WIDTH} />
+        <UsageCapsule width={aligned ? '100%' : USAGE_CAPSULE_WIDTH} />
       </div>
       {separator ? (
         <TitleBarSeparator testId="title-bar-separator-sidebar" />
@@ -109,6 +109,9 @@ function TrailingSegment({
 
 export function TitleBar() {
   const { open, setOpen } = useSidebar();
+  const uiScale = useTheme((s) => s.uiScale);
+  // Native window decorations are measured in logical points, independent of webview zoom.
+  const zoom = isTauriRuntime() ? UI_SCALE_FACTORS[uiScale] : 1;
   // Outside Chats the bar is bare window chrome (Codex-style): the tabs, the
   // chat actions belong to the chat surface.
   const chats = useUiPrefs((s) => s.sidebarView) === 'chats';
@@ -121,9 +124,10 @@ export function TitleBar() {
       data-testid="title-bar"
       data-drag-region
       data-boot-restoring={restoring ? '' : undefined}
-      className={cn('flex h-12 shrink-0 items-center bg-sidebar', restoring && '[&_[data-boot-held]]:invisible')}
+      style={{ height: 48 / zoom }}
+      className={cn('flex shrink-0 items-center bg-sidebar', restoring && '[&_[data-boot-held]]:invisible')}
     >
-      <SidebarSegment open={open} separator={chats} />
+      <SidebarSegment open={open} separator={chats} lightsWidth={TRAFFIC_LIGHTS_WIDTH / zoom} />
 
       {/* No padding of its own: it would hold 4px when the columns leave this segment none. */}
       <div data-testid="title-bar-chat-column" className="h-full min-w-0 flex-1 overflow-hidden">
