@@ -51,3 +51,14 @@ export function useTabBodyFocus(ref: RefObject<HTMLElement | null>, tabId: strin
     (body.querySelector<HTMLElement>(SCROLLER) ?? body).focus({ preventScroll: true });
   }, [ref, request, active]);
 }
+
+/** Marks a workspace tab's pill, so its body can tell when the pill holds the focus. */
+export const workspaceTabAttr = (tabId: string) => ({ 'data-workspace-tab': tabId }) as const;
+
+/** True while the focus is anywhere in the tab: its body or its pill. */
+export function focusInTab(tabId: string, body: HTMLElement | null): boolean {
+  const focused = document.activeElement;
+  if (focused == null) return false;
+  if (body?.contains(focused)) return true;
+  return focused.closest<HTMLElement>('[data-workspace-tab]')?.dataset['workspaceTab'] === tabId;
+}

@@ -10,7 +10,7 @@ import {
  * SubagentTabBody — a sub-agent in a workspace tab (W8): title, kind, status,
  * Stop while live, brief, steps and result, read from the parent's transcript.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask, HistoryAroundResult, HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -170,10 +170,20 @@ import {
 } from '@/features/chat/messages/turn/subagent-history-store';
 import { useLayoutStore } from '@/store/layout';
 import { resetStops } from '@/features/session-panel/use-stop';
+import { shortcutAction, useShortcutAction } from '@/features/shortcuts/action-store';
+import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
+import type { RunPane, RunTab } from '@/store/run-pane';
 
 const body = (active = true, chatId = 'parent') => (
   <TooltipProvider>
-    <SubagentTabBody chatId={chatId} toolCallId="call-1" messageId="m-1" title="reviewer" active={active} />
+    <SubagentTabBody
+      tabId="agent-tab"
+      chatId={chatId}
+      toolCallId="call-1"
+      messageId="m-1"
+      title="reviewer"
+      active={active}
+    />
   </TooltipProvider>
 );
 async function show(call: Call | null, active = true, chatId = 'parent') {
@@ -272,6 +282,52 @@ describe('what it shows', () => {
     expect(useMountedConversations.getState().composing.has('parent')).toBe(false);
     view.unmount();
     expect(useMountedConversations.getState().held.has('parent')).toBe(false);
+  });
+});
+
+describe('Find', () => {
+  it('opens no chat’s Find from inside the tab, and leaves the chat’s Find working outside it', async () => {
+    const chatFind = vi.fn();
+    // The chat column's Find, registered as the focused chat thread registers it.
+    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    await show({ args: ARGS, result: 'ok' });
+    act(() => screen.getByRole('region', { name: 'Review the diff' }).focus());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).not.toHaveBeenCalled();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).toHaveBeenCalledTimes(1);
+    chat.unmount();
+  });
+
+  it('opens no chat’s Find while the tab’s own pill holds the focus', async () => {
+    const original = useLayoutStore.getState();
+    const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'reviewer' };
+    const pane: RunPane = { id: 'pane-1', tabs: [tab], active: tab.id };
+    useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [pane] } });
+    const chatFind = vi.fn();
+    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    try {
+      await show({ args: ARGS, result: 'ok' });
+      // The title bar holds the pill, outside the tab's body.
+      render(
+        <TooltipProvider>
+          <WorkspaceTabPill pane={pane} tab={tab} configs={[]} scopeStatuses={{}} onStop={vi.fn()} />
+        </TooltipProvider>,
+      );
+      const pill = screen.getByTestId('workspace-tab-agent-tab');
+      fireEvent.click(pill);
+      act(() => pill.focus());
+      expect(document.activeElement).toBe(pill);
+      act(() => shortcutAction('chat.find')?.(0));
+      expect(chatFind).not.toHaveBeenCalled();
+      expect(screen.queryByRole('searchbox')).toBeNull();
+    } finally {
+      chat.unmount();
+      useLayoutStore.setState(original);
+    }
   });
 });
 
@@ -672,6 +728,7 @@ it('offers Retry after eviction and chat-tab close while saved steps remain moun
       <HistoricalAgentSteps {...props} nativeAgentId="native-inner" />
       <SubagentTabBody
         {...props}
+        tabId="agent-nested"
         title="Saved nested agent"
         active
         savedNestedCall={{
@@ -702,6 +759,8 @@ it('offers Retry after eviction and chat-tab close while saved steps remain moun
   expect(controller.loadEarlierLive).not.toHaveBeenCalled();
   expect(screen.getAllByTestId('steps').map((steps) => steps.textContent)).toEqual(['nested-step', 'nested-step']);
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByTestId('workspace-agent-export')).toBeVisible();
+  expect(screen.queryByTestId('workspace-agent-find')).toBeNull();
 
   await act(async () => {
     for (let index = 0; index < 64; index++) {
@@ -756,7 +815,14 @@ it('does not request any history when loading a layout with a legacy nested agen
     <TooltipProvider>
       {restored?.panes.flatMap(({ tabs }) =>
         tabs.map((tab) => (
-          <SubagentTabBody key={tab.id} chatId={tab.chatId!} toolCallId={tab.toolCallId!} title={tab.title} active />
+          <SubagentTabBody
+            key={tab.id}
+            tabId={tab.id}
+            chatId={tab.chatId!}
+            toolCallId={tab.toolCallId!}
+            title={tab.title}
+            active
+          />
         )),
       )}
     </TooltipProvider>,

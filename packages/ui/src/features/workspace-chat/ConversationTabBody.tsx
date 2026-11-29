@@ -20,6 +20,7 @@ function Body({ tab, active }: { tab: RunTab; active: boolean }) {
     if (!tab.toolCallId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: no agent to show</p>;
     return (
       <SubagentTabBody
+        tabId={tab.id}
         chatId={tab.chatId}
         toolCallId={tab.toolCallId}
         messageId={tab.messageId}
