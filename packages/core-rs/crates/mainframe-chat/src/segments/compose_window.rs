@@ -79,18 +79,18 @@ pub async fn compose_window(
             },
         };
         tail.splice(0..0, slice);
-        if enough(&tail) {
-            return Some(HistoryPage {
-                messages: tail,
-                older: index > 0,
-            });
-        }
         if index > 0
             && let Some(divider) = divider_for(&chat.id, layout, &segment.id, &|adapter_id| {
                 deps.adapter_fork_info(adapter_id).name
             })
         {
             tail.insert(0, divider);
+        }
+        if enough(&tail) {
+            return Some(HistoryPage {
+                messages: tail,
+                older: index > 0,
+            });
         }
     }
     Some(HistoryPage {

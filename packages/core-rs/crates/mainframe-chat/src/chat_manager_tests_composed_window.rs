@@ -5,7 +5,7 @@
 use super::super::segment_fake::{FakeStore, native, segment};
 use super::*;
 use crate::segments::compose::compose;
-use crate::segments::compose_window::compose_window;
+use mainframe_acp::turn_window::TurnIndex;
 use mainframe_types::chat::ChatMessageType;
 use mainframe_types::content::LeafContent;
 use mainframe_types::segment::{SegmentKind, SegmentLayout};
@@ -130,15 +130,20 @@ fn codex_then_claude() -> (SegmentLayout, Vec<Transcript>) {
     (layout, transcripts)
 }
 
-/// Several Claude parts: `a` backs the first and the third segment (resumed,
+/// Several switches: `a` backs the first and the third segment (resumed,
 /// split by its marker), `b` and `d` one each.
-fn claude_parts() -> (SegmentLayout, Vec<Transcript>) {
+fn several_switches() -> (SegmentLayout, Vec<Transcript>) {
     let layout = layout(
-        &[("s0", "ns_a"), ("s1", "ns_b"), ("s2", "ns_a"), ("s3", "ns_d")],
+        &[
+            ("s0", "ns_a"),
+            ("s1", "ns_b"),
+            ("s2", "ns_a"),
+            ("s3", "ns_d"),
+        ],
         &[
             ("ns_a", "claude", "a-1"),
-            ("ns_b", "claude", "b-1"),
-            ("ns_d", "claude", "d-1"),
+            ("ns_b", "codex", "b-1"),
+            ("ns_d", "codex", "d-1"),
         ],
     );
     let mut first = turns("a", 0, 3, None);
@@ -166,7 +171,11 @@ fn claude_parts() -> (SegmentLayout, Vec<Transcript>) {
 /// A manager over a composed chat `c1`, and each native session by provider id.
 fn composed_manager(
     (layout, transcripts): (SegmentLayout, Vec<Transcript>),
-) -> (Arc<FakeDeps>, ChatManager, HashMap<&'static str, Arc<FakeSession>>) {
+) -> (
+    Arc<FakeDeps>,
+    ChatManager,
+    HashMap<&'static str, Arc<FakeSession>>,
+) {
     let mut chat = test_chat("c1");
     let active = layout.active().unwrap().native_session_ref.clone();
     let active = layout.native(&active).unwrap();
@@ -178,7 +187,11 @@ fn composed_manager(
     for t in transcripts {
         let session = Arc::new(FakeSession {
             pager: FakePages {
-                pages: if t.pages { paged(&t.messages) } else { Vec::new() },
+                pages: if t.pages {
+                    paged(&t.messages)
+                } else {
+                    Vec::new()
+                },
                 ..Default::default()
             },
             history: t.messages,
@@ -197,32 +210,44 @@ fn composed_manager(
 }
 
 fn reads(session: &FakeSession) -> usize {
-    session.history_loads.as_ref().unwrap().load(Ordering::SeqCst)
+    session
+        .history_loads
+        .as_ref()
+        .unwrap()
+        .load(Ordering::SeqCst)
         + session.pager.requests.lock().unwrap().len()
 }
 
 #[tokio::test]
 async fn every_window_of_a_composed_chat_is_the_tail_of_its_full_compose() {
-    for (name, fixture) in [
-        ("claude then codex", claude_then_codex as fn() -> _),
-        ("codex then claude", codex_then_claude),
-        ("several claude parts", claude_parts),
+    for fixture in [
+        claude_then_codex as fn() -> _,
+        codex_then_claude,
+        several_switches,
     ] {
-        let (deps, _, _) = composed_manager(fixture());
+        let (deps, manager, _) = composed_manager(fixture());
+        deps.adapters.real_display.store(true, Ordering::SeqCst);
         let chat = deps.chats_get("c1").unwrap().unwrap();
         let layout = deps.segment_store().unwrap().layout("c1").unwrap();
         let full = compose(deps.as_ref(), &chat, &layout).await.messages;
-        assert!(full.len() > 15, "{name}: the fixture spans several pages");
-        // Every depth: the first window, then each deeper read an older page
-        // would take, down to the whole chat.
-        for wanted in 1..=full.len() {
-            let page = compose_window(deps.as_ref(), &chat, &layout, 2, &|m| m.len() >= wanted)
+        let full = deps.prepare_messages_for_client("c1", &full, None);
+        let index = TurnIndex::new(&full);
+
+        // Each segment turn total also exercises an exact switch boundary.
+        for wanted in 1..=index.count() + 1 {
+            let window = manager
+                .adapter_first_window_by("c1", 2, &|m| TurnIndex::new(m).count() >= wanted)
                 .await
-                .unwrap_or_else(|| panic!("{name}: window of {wanted} declined"));
-            let n = page.messages.len();
-            assert!(n >= wanted, "{name}: window of {wanted} holds {n}");
-            assert_eq!(page.messages, full[full.len() - n..], "{name}: window of {wanted}");
-            assert_eq!(page.older, n < full.len(), "{name}: older at {wanted}");
+                .unwrap();
+            let start =
+                TurnIndex::new(&window.messages).start_before(window.messages.len(), wanted);
+            let expected = index.start_before(full.len(), wanted);
+            assert_eq!(
+                window.messages[start..],
+                full[expected..],
+                "window of {wanted} turns"
+            );
+            assert_eq!(window.has_older || start > 0, expected > 0);
         }
     }
 }
@@ -235,14 +260,29 @@ async fn a_window_the_newest_segment_fills_leaves_older_transcripts_unread() {
     let window = manager.adapter_first_window("c1", 4).await.unwrap();
 
     assert!(window.has_older);
-    assert_eq!(reads(&sessions["c-1"]), 0, "the Claude segment is never read");
-    assert_eq!(sessions["x-1"].history_loads.as_ref().unwrap().load(Ordering::SeqCst), 0);
+    assert_eq!(
+        reads(&sessions["c-1"]),
+        0,
+        "the Claude segment is never read"
+    );
+    assert_eq!(
+        sessions["x-1"]
+            .history_loads
+            .as_ref()
+            .unwrap()
+            .load(Ordering::SeqCst),
+        0
+    );
     assert!(manager.shared.messages.lock().unwrap().get("c1").is_none());
 }
 
 #[tokio::test]
 async fn the_full_compose_after_a_composed_window_holds_it_without_a_resync() {
-    for fixture in [claude_then_codex as fn() -> _, codex_then_claude, claude_parts] {
+    for fixture in [
+        claude_then_codex as fn() -> _,
+        codex_then_claude,
+        several_switches,
+    ] {
         let (deps, _, _) = composed_manager(fixture());
         deps.adapters.real_display.store(true, Ordering::SeqCst);
         let surface = Arc::new(Resyncs::default());
@@ -260,9 +300,49 @@ async fn the_full_compose_after_a_composed_window_holds_it_without_a_resync() {
 }
 
 #[tokio::test]
+async fn a_failed_segment_page_declines_and_full_history_loads_both_segments() {
+    let (_, manager, sessions) = composed_manager(claude_then_codex());
+    sessions["x-1"].pager.fail.store(true, Ordering::SeqCst);
+
+    assert!(manager.adapter_window_candidate("c1").await);
+    assert!(manager.adapter_first_window("c1", 4).await.is_none());
+    assert_eq!(reads(&sessions["c-1"]), 0);
+
+    manager.load_chat("c1").await;
+    let full = manager.get_messages("c1").await;
+    assert_eq!(full.len(), 21);
+    assert_eq!(full[10].id, "segdiv-s1");
+    assert_eq!(reads(&sessions["c-1"]), 1);
+    assert_eq!(reads(&sessions["x-1"]), 1);
+}
+
+#[tokio::test]
+async fn a_window_marker_missing_its_leading_switch_triggers_a_resync() {
+    let (deps, manager, _) = composed_manager(claude_then_codex());
+    deps.adapters.real_display.store(true, Ordering::SeqCst);
+    let surface = Arc::new(Resyncs::default());
+    let manager = manager.with_chat_surface(surface.clone());
+    let window = manager
+        .adapter_first_window_by("c1", 2, &|m| TurnIndex::new(m).count() >= 5)
+        .await
+        .unwrap();
+    assert_eq!(window.messages[0].id, "segdiv-s1");
+    manager.shared.history_cache.mark_window(
+        "c1",
+        crate::window_marker::fingerprint(&window.messages[1..]),
+    );
+
+    manager.load_chat("c1").await;
+    assert_eq!(surface.0.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn a_composed_chat_on_one_native_session_keeps_the_full_restore() {
-    let mut fixture = claude_parts();
-    fixture.0.segments.retain(|s| s.native_session_ref == "ns_a");
+    let mut fixture = several_switches();
+    fixture
+        .0
+        .segments
+        .retain(|s| s.native_session_ref == "ns_a");
     fixture.0.segments.last_mut().unwrap().closed_at = None;
     let (_, manager, _) = composed_manager(fixture);
 
