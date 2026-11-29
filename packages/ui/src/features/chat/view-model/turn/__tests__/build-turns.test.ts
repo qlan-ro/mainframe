@@ -52,10 +52,10 @@ describe('what a turn is', () => {
     expect(model.slices.get('a2')!.footer).toBe(true);
   });
 
-  it('starts another turn when the provider did, with no user message between', () => {
+  it('keeps another provider turn under the same visible user message', () => {
     const first = assistant('a1', [text('Waiting')], { partSources: sources(1, presented({ turnId: 't1' })) });
     const second = assistant('a2', [text('It came back')], { partSources: sources(1, presented({ turnId: 't2' })) });
-    expect(build([user('u1'), first, second]).turns.size).toBe(2);
+    expect(build([user('u1'), first, second]).turns.size).toBe(1);
   });
 
   it('does not let a queued prompt end the running turn', () => {
@@ -348,9 +348,15 @@ describe('a turn that waits on the viewer', () => {
     expect(turn).toMatchObject({ running: true, needsYou: true, live: true });
   });
 
-  it('keeps its words among the steps: there is no answer yet', () => {
-    const model = build(asked, { pendingToolIds: new Set(['w']) });
-    expect(roles(model, 'a1')).toEqual({ work: ['I will write it', 'Write'], markers: [], answer: [] });
+  it('folds an intervening note before a generic permission gate in live and reloaded transcripts', () => {
+    const approved = [user('u1'), assistant('a1', [text('I will write it'), { ...pendingWrite, result: 'Written' }])];
+    const history = [...approved, assistant('a2', [text('The file is ready')])];
+    const cache = new TurnCache();
+    const pending = build(asked, { pendingToolIds: new Set(['w']) }, cache);
+    const resumed = build(approved, { isRunning: true }, cache);
+    for (const model of [pending, resumed, build(history, {}, cache), build(history)]) {
+      expect(roles(model, 'a1')).toEqual({ work: ['I will write it', 'Write'], markers: [], answer: [] });
+    }
   });
 
   it.each([

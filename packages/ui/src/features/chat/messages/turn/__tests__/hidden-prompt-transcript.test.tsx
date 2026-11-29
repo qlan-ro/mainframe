@@ -22,9 +22,9 @@ it('keeps both answers visible across a hidden task notification while earlier w
       ]}
     />,
   );
-  expect(screen.getByRole('button', { name: /Worked for 4s/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /Worked for 6s/ })).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByText('The detailed answer')).toBeVisible();
   expect(screen.getByText('Background task finished')).toBeVisible();
-  expect(screen.getByText('Worked for 2s')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: /Worked for/ })).toHaveLength(1);
   expect(screen.getByText('The later reply')).toBeVisible();
 });
