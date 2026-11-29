@@ -80,6 +80,23 @@ describe('convertAcpItems — tool result shapes', () => {
     });
   });
 
+  it('retains the structured question answer beside a truncated preview', () => {
+    const other = 'x'.repeat(40 * 1024);
+    const askUserQuestion = [{ question: 'Which DB?', answer: [other], choices: [], other }];
+    const metadata = { truncated: true, fullBytes: 41010, askUserQuestion };
+    const text = 'Your questions have been answered: …';
+    const result = toolResultOf({
+      kind: 'tool-call',
+      id: 'question',
+      title: 'AskUserQuestion',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text, _meta: itemMeta(metadata) } }],
+    }) as { content: string; truncated: boolean; fullBytes: number; askUserQuestion?: unknown };
+
+    expect(result).toMatchObject({ content: text, truncated: true, fullBytes: 41010 });
+    expect(result.askUserQuestion === askUserQuestion).toBe(true);
+  });
+
   it('a diff entry with the fidelity payload yields the structured-patch result shape', () => {
     const item: AccumulatedItem = {
       kind: 'tool-call',

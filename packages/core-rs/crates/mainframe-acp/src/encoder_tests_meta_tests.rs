@@ -161,7 +161,7 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
             input: HashMap::new(),
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
-                content: r#"{"answers":{"Which db?":"sqlite"}}"#.to_string(),
+                content: "Which db?: sqlite".to_string(),
                 is_error: false,
                 structured_patch: None,
                 original_file: None,
@@ -171,9 +171,10 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
                 images: Vec::new(),
                 ask_user_question: Some(vec![mainframe_types::display::AskUserQuestionAnswer {
                     question: "Which db?".to_string(),
-                    answer: vec!["sqlite".to_string()],
+                    answer: vec!["sqlite".into()],
                     choices: None,
                     other: None,
+                    other_index: None,
                     preview: None,
                     notes: None,
                 }]),
