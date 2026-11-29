@@ -16,6 +16,7 @@
 //! heartbeat) lives in `extensions.rs`.
 
 pub mod content;
+pub mod diff_meta;
 pub mod extensions;
 pub mod jsonrpc;
 mod patch;
@@ -25,6 +26,7 @@ pub mod tool_call;
 pub mod update;
 
 pub use content::*;
+pub use diff_meta::*;
 pub use extensions::*;
 pub use jsonrpc::*;
 pub use permission::*;

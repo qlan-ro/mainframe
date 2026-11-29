@@ -164,11 +164,11 @@ pub struct RichPermissionAnswer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StructuredDiff {
-    pub structured_patch: Vec<DiffHunk>,
+    pub structured_patch: crate::shared_slice::SharedSlice<DiffHunk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original_file: Option<String>,
+    pub original_file: Option<crate::shared_str::SharedStr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub modified_file: Option<String>,
+    pub modified_file: Option<crate::shared_str::SharedStr>,
 }
 
 /// Params for the daemon's custom `_mainframe.dev/heartbeat` notification.
