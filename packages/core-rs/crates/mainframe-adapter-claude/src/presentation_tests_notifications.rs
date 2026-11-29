@@ -1,3 +1,4 @@
+use mainframe_display::message_grouping::group_messages;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::content::LeafContent;
 use mainframe_types::transcript_presentation::{HIDDEN_PROMPT_EVENT_KEY, TURN_GROUP_KEY};
@@ -35,7 +36,7 @@ async fn notification_replies_match_reloaded_history() {
         vec![
             notification("first", Some("first")),
             answer("working"),
-            notification("second", Some("second")),
+            notification("second", Some("first")),
             answer("reply"),
         ],
         &[
@@ -95,41 +96,74 @@ fn assert_notification_rows(
     history: &[ChatMessage],
     expected: &[(&str, Option<&str>)],
 ) {
-    let row = |content: &[MessageContent], event: Option<String>, group: Option<String>| {
-        let [MessageContent::Leaf(LeafContent::Text { text, .. })] = content else {
-            panic!("expected one text block");
-        };
-        let group = event
-            .as_ref()
-            .map(|_| group.expect("notification prompt group"));
-        (text.clone(), event, group)
+    let rows = |messages| {
+        group_messages(messages)
+            .into_iter()
+            .map(|message| message.base)
+            .filter(|message| message.r#type == ChatMessageType::Assistant)
+            .map(|message| {
+                let [MessageContent::Leaf(LeafContent::Text { text, .. })] =
+                    message.content.as_slice()
+                else {
+                    panic!(
+                        "expected one reply per display group: {:?}",
+                        message.content
+                    );
+                };
+                let meta = |key| {
+                    message
+                        .metadata
+                        .as_ref()?
+                        .get(key)?
+                        .as_str()
+                        .map(str::to_string)
+                };
+                (
+                    text.clone(),
+                    meta(HIDDEN_PROMPT_EVENT_KEY),
+                    meta(TURN_GROUP_KEY),
+                )
+            })
+            .collect::<Vec<_>>()
     };
-    let reloaded: Vec<_> = history
-        .iter()
-        .filter(|m| m.r#type == ChatMessageType::Assistant)
-        .map(|m| {
-            let meta = |key| m.metadata.as_ref()?.get(key)?.as_str().map(str::to_string);
-            row(
-                &m.content,
-                meta(HIDDEN_PROMPT_EVENT_KEY),
-                meta(TURN_GROUP_KEY),
-            )
-        })
-        .collect();
-    let live: Vec<_> = sink
-        .messages
-        .lock()
-        .unwrap()
-        .iter()
-        .zip(sink.prompt_events.lock().unwrap().iter())
-        .zip(sink.prompt_groups.lock().unwrap().iter())
-        .map(|(((content, _, _), event), group)| row(content, event.clone(), group.clone()))
-        .collect();
-    assert_eq!(live, reloaded);
+    let reloaded = rows(history.to_vec());
     assert_eq!(
-        live.iter()
+        reloaded
+            .iter()
             .map(|(text, event, _)| (text.as_str(), event.as_deref()))
             .collect::<Vec<_>>(),
         expected
     );
+    let messages = sink.messages.lock().unwrap();
+    let events = sink.prompt_events.lock().unwrap();
+    let groups = sink.prompt_groups.lock().unwrap();
+    let mut replies = messages.iter().zip(events.iter()).zip(groups.iter());
+    let live = history
+        .iter()
+        .filter_map(|message| match message.r#type {
+            // The frontend already has the submitted user message when Claude echoes it.
+            ChatMessageType::User => Some(message.clone()),
+            ChatMessageType::Assistant => {
+                let (((content, id, presentation), event), group) = replies.next()?;
+                let mut metadata = std::collections::HashMap::from([(
+                    mainframe_types::transcript_presentation::PRESENTATION_CONTEXT_KEY.into(),
+                    json!(presentation),
+                )]);
+                for (key, value) in [(HIDDEN_PROMPT_EVENT_KEY, event), (TURN_GROUP_KEY, group)] {
+                    if let Some(value) = value {
+                        metadata.insert(key.into(), json!(value));
+                    }
+                }
+                Some(ChatMessage {
+                    id: id.clone(),
+                    content: content.clone(),
+                    metadata: Some(metadata),
+                    ..message.clone()
+                })
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(replies.next().is_none());
+    assert_eq!(rows(live), reloaded);
 }

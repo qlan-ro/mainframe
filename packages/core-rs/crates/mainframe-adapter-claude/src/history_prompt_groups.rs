@@ -2,7 +2,7 @@
 //!
 //! A reply to a hidden prompt (a `<task-notification>`, an `isMeta` resume)
 //! has no visible user message before it, so display grouping would merge it
-//! into the previous reply. The native prompt ID or notification UUID names the group.
+//! into the previous reply. Hidden prompts include the record UUID in their group key.
 //! An assistant record belongs to the prompt of its nearest user ancestor
 //! along `parentUuid`. The index is built from every main-transcript record
 //! before visibility filtering, so hidden prompts still name their group.
@@ -29,13 +29,53 @@ struct Prompt {
     event: Option<String>,
 }
 
-pub(crate) fn prompt_group_key(session: &str, prompt_id: &str) -> String {
-    serde_json::json!([session, prompt_id]).to_string()
+pub(crate) struct PromptIdentity {
+    id: String,
+    record: Option<String>,
 }
 
-pub(crate) fn prompt_id(entry: &Value, notification: bool) -> Option<&str> {
-    text_field(entry, "promptId")
-        .or_else(|| notification.then(|| text_field(entry, "uuid")).flatten())
+impl PromptIdentity {
+    pub(crate) fn from_entry(entry: &Value, notification: bool) -> Option<Self> {
+        let uuid = text_field(entry, "uuid");
+        let id = text_field(entry, "promptId").or_else(|| uuid.filter(|_| notification))?;
+        let record = if notification || is_meta(entry) {
+            Some(uuid?.to_string())
+        } else {
+            None
+        };
+        Some(Self {
+            id: id.to_string(),
+            record,
+        })
+    }
+
+    pub(crate) fn group_key(&self, session: &str) -> String {
+        match &self.record {
+            Some(record) => serde_json::json!([session, self.id, record]),
+            None => serde_json::json!([session, self.id]),
+        }
+        .to_string()
+    }
+}
+
+fn is_meta(entry: &Value) -> bool {
+    ["isMeta", "is_meta"].iter().any(|key| entry[*key] == true)
+}
+
+pub(crate) fn continues_prompt(entry: &Value) -> bool {
+    let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
+        return false;
+    };
+    (!blocks.is_empty()
+        && blocks
+            .iter()
+            .all(|block| text_field(block, "type") == Some("tool_result")))
+        || (is_meta(entry)
+            && blocks
+                .first()
+                .and_then(|block| text_field(block, "text"))
+                .and_then(crate::history_converters::match_base_dir)
+                .is_some())
 }
 
 pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
@@ -95,14 +135,12 @@ impl PromptGroups {
         if self.records.contains_key(uuid) {
             return;
         }
-        let prompt = if text_field(entry, "type") == Some("user") {
+        let prompt = if text_field(entry, "type") == Some("user") && !continues_prompt(entry) {
             let event = notification_summary(entry);
-            prompt_id(entry, event.is_some()).map(|id| {
-                let session = text_field(entry, "sessionId").unwrap_or(session_id);
-                Prompt {
-                    group: prompt_group_key(session, id),
-                    event,
-                }
+            let session = text_field(entry, "sessionId").unwrap_or(session_id);
+            PromptIdentity::from_entry(entry, event.is_some()).map(|identity| Prompt {
+                group: identity.group_key(session),
+                event,
             })
         } else {
             None
