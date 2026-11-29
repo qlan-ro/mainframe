@@ -4,7 +4,7 @@
  * so its fold does not take away what they read and move them. The rig recorded the move in WKWebView
  * (`R-read-tail-still`: the turn's work folded under the reader and the browser clamped them by 39 px).
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { TranscriptScrollController } from '../../../thread/transcript-scroll-context';
@@ -16,8 +16,9 @@ vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null })
 const opened = () =>
   screen.queryAllByTestId(/^chat-work-toggle-/).map((header) => header.getAttribute('aria-expanded') === 'true');
 
-const live = [user('Go', 'u1'), assistant([bash('b1', 'ls', running)], 'a1', { running: true })];
-const done = [user('Go', 'u1'), assistant([bash('b1', 'ls'), text('Done.')], 'a1')];
+const prompt = user('Go', 'u1');
+const live = [prompt, assistant([bash('b1', 'ls', running)], 'a1', { running: true })];
+const done = [prompt, assistant([bash('b1', 'ls'), text('Done.')], 'a1')];
 
 function controller(owned: boolean) {
   const pinned = createFlag();
@@ -34,7 +35,7 @@ function controller(owned: boolean) {
 
 let roots = 0;
 beforeEach(() => {
-  useUiPrefs.setState({ finishedWork: 'fold' });
+  useUiPrefs.setState({ finishedWork: 'fold', showRunningSteps: true });
   roots++;
 });
 
@@ -81,5 +82,38 @@ describe('a turn that ends while the reader is above the tail', () => {
     expect(opened()).toEqual([false]);
     act(() => pinned.set(false));
     expect(opened()).toEqual([false]);
+  });
+});
+
+describe.each([true, false])('running steps with a plain list of %s', (owned) => {
+  it.each([true, false])('uses the running preference %s and folds at completion', (showRunningSteps) => {
+    useUiPrefs.setState({ showRunningSteps });
+    const { scroll } = controller(owned);
+    const rootId = `preference-${roots}`;
+    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
+    expect(opened()).toEqual([showRunningSteps]);
+    view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
+    expect(opened()).toEqual([false]);
+  });
+
+  it('keeps a manually collapsed turn closed as steps arrive', () => {
+    useUiPrefs.setState({ showRunningSteps: true });
+    const { scroll } = controller(owned);
+    const rootId = `manual-${roots}`;
+    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
+    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    const more = [prompt, assistant([bash('b1', 'ls'), bash('b2', 'pwd', running)], 'a1', { running: true })];
+    view.rerender(<TurnFixture rootId={rootId} messages={more} scroll={scroll} />);
+    expect(opened()).toEqual([false]);
+  });
+
+  it('keeps a manually expanded turn open at completion', () => {
+    useUiPrefs.setState({ showRunningSteps: false });
+    const { scroll } = controller(owned);
+    const rootId = `manual-${roots}`;
+    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
+    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
+    expect(opened()).toEqual([true]);
   });
 });

@@ -109,6 +109,8 @@ export function clampHistoryTurns(turns: unknown): number {
 }
 
 interface UiPrefsState {
+  showRunningSteps: boolean;
+  setShowRunningSteps: (showRunningSteps: boolean) => void;
   finishedWork: FinishedWork;
   setFinishedWork: (finishedWork: FinishedWork) => void;
   openLinksIn: LinkTarget;
@@ -166,6 +168,7 @@ interface UiPrefsState {
 /** The persisted subset. */
 function partializeUiPrefs(s: UiPrefsState) {
   return {
+    showRunningSteps: s.showRunningSteps,
     finishedWork: s.finishedWork,
     openLinksIn: s.openLinksIn,
     enterWhileRunning: s.enterWhileRunning,
@@ -222,6 +225,7 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   const { transcriptMode: _retired, ...state } = stored;
   return {
     ...state,
+    showRunningSteps: state.showRunningSteps !== false,
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',
     enterWhileRunning: state.enterWhileRunning === 'steer' ? 'steer' : 'queue',
@@ -276,6 +280,8 @@ function migrateToV9(next: Record<string, unknown>): void {
 export const useUiPrefs = create<UiPrefsState>()(
   persist(
     (set) => ({
+      showRunningSteps: true,
+      setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
       finishedWork: 'fold',
       setFinishedWork: (finishedWork) => set({ finishedWork }),
       openLinksIn: 'workspace',
