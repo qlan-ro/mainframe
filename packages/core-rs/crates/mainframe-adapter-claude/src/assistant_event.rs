@@ -100,10 +100,11 @@ pub(crate) fn handle_assistant_event(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let tagged: Vec<Value> = content.iter().map(|b| tag_block(b, parent)).collect();
+        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
+        let tagged: Vec<Value> = content.iter().map(|b| tag_block(b, &parent)).collect();
         let blocks = blocks_to_message_content(&tagged);
         drop(guard);
-        sink.on_subagent_child(parent, blocks);
+        sink.on_subagent_child(&parent, blocks);
         return;
     }
     st.partial.clear_block();
