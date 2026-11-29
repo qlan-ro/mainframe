@@ -207,6 +207,17 @@ async fn queue_edit(
     }
 }
 
+/// `{ "cancelled": true }`, or `{ "cancelled": false, "reason": … }` with
+/// `sent`, `unknown` or `not_found`. Only `sent` means the message reached
+/// the provider.
+fn queue_cancel_body(outcome: mainframe_chat::chat_manager::QueuedCancel) -> serde_json::Value {
+    use mainframe_chat::chat_manager::QueuedCancel;
+    match outcome {
+        QueuedCancel::Cancelled => serde_json::json!({ "cancelled": true }),
+        reason => serde_json::json!({ "cancelled": false, "reason": reason }),
+    }
+}
+
 async fn queue_cancel(
     State(ctx): State<Arc<AppCtx>>,
     Path((id, message_id)): Path<(String, String)>,
@@ -217,8 +228,8 @@ async fn queue_cancel(
         Err(resp) => return resp.into_response(),
     }
     let cm = &ctx.chat.chat_manager;
-    match cm.cancel_queued_message(&id, &message_id).await {
-        Ok(cancelled) => ok(serde_json::json!({ "cancelled": cancelled })),
+    match cm.cancel_queued_message_outcome(&id, &message_id).await {
+        Ok(outcome) => ok(queue_cancel_body(outcome)),
         Err(err) => crate::respond::fail_internal(
             format!("queue.cancel failed chat_id={}", id),
             &err,

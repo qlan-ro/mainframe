@@ -269,8 +269,11 @@ struct QueuedLine {
 
 impl WriteGate for QueuedLine {
     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
-        let tracker = self.tracker.lock_recover();
-        self.guard.admit(tracker.status(Instant::now()), write);
+        {
+            let tracker = self.tracker.lock_recover();
+            self.guard.admit(tracker.status(Instant::now()), write);
+        }
+        self.guard.released();
     }
 
     fn committed(&mut self) {

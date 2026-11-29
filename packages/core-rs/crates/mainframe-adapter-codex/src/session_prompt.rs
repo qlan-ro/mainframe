@@ -165,15 +165,20 @@ struct TurnStartGate {
 impl mainframe_runtime::process::WriteGate for TurnStartGate {
     fn admit(&mut self, write: &mut dyn FnMut() -> mainframe_runtime::process::FirstWrite) {
         use mainframe_runtime::process::FirstWrite;
-        let mut state = self.state.lock_recover();
-        let quiescence = state.input_quiescence();
-        let mut outcome = None;
-        match self.guard.as_mut() {
-            Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
-            None => outcome = Some(write()),
+        {
+            let mut state = self.state.lock_recover();
+            let quiescence = state.input_quiescence();
+            let mut outcome = None;
+            match self.guard.as_mut() {
+                Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
+                None => outcome = Some(write()),
+            }
+            if outcome == Some(FirstWrite::Accepted) {
+                state.turn_start_pending = true;
+            }
         }
-        if outcome == Some(FirstWrite::Accepted) {
-            state.turn_start_pending = true;
+        if let Some(guard) = self.guard.as_mut() {
+            guard.released();
         }
     }
 

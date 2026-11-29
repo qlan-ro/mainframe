@@ -46,7 +46,7 @@ impl RpcFailure {
     }
 }
 type WriteGate = Box<dyn mainframe_runtime::process::WriteGate>;
-type WriteGuards = Arc<Mutex<HashMap<i64, WriteGate>>>;
+type WriteGuards = Arc<Mutex<HashMap<i64, write_guard::GuardedWrite>>>;
 type PendingTx = oneshot::Sender<Result<Value, RpcFailure>>;
 
 /// The four callbacks the client fans events out to (mirrors `JsonRpcHandlers`).
@@ -103,10 +103,13 @@ impl JsonRpcClient {
         let msg = serde_json::json!({ "id": id, "method": method, "params": params.unwrap_or(Value::Object(Map::new())) });
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(req_id.clone(), tx);
-        if let Err(error) = self.enqueue_request(method, id, &msg, guard) {
-            self.pending.lock_recover().remove(&req_id);
-            return Err(RpcFailure::NotWritten(error));
-        }
+        let first_byte = match self.enqueue_request(method, id, &msg, guard) {
+            Ok(first_byte) => first_byte,
+            Err(error) => {
+                self.pending.lock_recover().remove(&req_id);
+                return Err(RpcFailure::NotWritten(error));
+            }
+        };
 
         match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), rx).await {
             Ok(Ok(result)) => result,
@@ -114,11 +117,19 @@ impl JsonRpcClient {
                 "Client closed".to_string(),
             ))),
             Err(_elapsed) => {
+                // A guarded request that has not gone out yet never will:
+                // the timeout and its first byte are decided under one lock.
+                let may_have_gone_out = first_byte.is_none_or(|first_byte| first_byte.expire());
                 self.pending.lock_recover().remove(&req_id);
-                Err(RpcFailure::Unconfirmed(JsonRpcError(format!(
+                let error = JsonRpcError(format!(
                     "Request {method} (id={id}) timed out after {}ms",
                     self.request_timeout_ms
-                ))))
+                ));
+                Err(if may_have_gone_out {
+                    RpcFailure::Unconfirmed(error)
+                } else {
+                    RpcFailure::NotWritten(error)
+                })
             }
         }
     }
@@ -129,15 +140,26 @@ impl JsonRpcClient {
         id: i64,
         message: &Value,
         guard: Option<WriteGate>,
-    ) -> Result<(), JsonRpcError> {
-        if let Some(guard) = guard {
+    ) -> Result<Option<Arc<write_guard::FirstByte>>, JsonRpcError> {
+        let mut first_byte = None;
+        if let Some(gate) = guard {
             if let Some(guards) = &self.write_guards {
-                guards.lock_recover().insert(id, guard);
+                let first = Arc::<write_guard::FirstByte>::default();
+                first_byte = Some(Arc::clone(&first));
+                guards.lock_recover().insert(
+                    id,
+                    write_guard::GuardedWrite {
+                        gate,
+                        first_byte: first,
+                    },
+                );
             } else {
-                return self.write_through_gate(method, id, message, guard);
+                return self
+                    .write_through_gate(method, id, message, gate)
+                    .map(|()| None);
             }
         }
-        self.write(message).map_err(|error| {
+        self.write(message).map(|()| first_byte).map_err(|error| {
             if let Some(guards) = &self.write_guards {
                 guards.lock_recover().remove(&id);
             }

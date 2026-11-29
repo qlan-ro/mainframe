@@ -6,12 +6,20 @@
 //! nonblocking write are one step: the adapter runs it under the lock its
 //! provider events take, and the guard takes the chat's [`QueueWriteGate`],
 //! which Cancel, Send now and Stop take for their own changes. Inside it the
-//! guard checks that the row still exists unwritten, that the queue is not
-//! paused, and that the provider is quiet (or the user chose Send now), then
-//! makes the attempt. Only bytes the pipe accepted mark the row written, so a
-//! Cancel after that step reports it already sent. A pipe with no room
-//! records nothing and the writer runs the step again once there is room; a
-//! failed write, like a refused check, puts the prompt back to Pending.
+//! guard checks that the row is still armed (dispatched, not taken back),
+//! that the queue is not paused, and that the provider is quiet (or the user
+//! chose Send now), then makes the attempt. Only bytes the pipe accepted mark
+//! the row written, so a Cancel after that step reports it already sent. A
+//! pipe with no room records nothing and the writer runs the step again once
+//! there is room; a failed write, like a refused check, puts the prompt back
+//! to Pending.
+//!
+//! The check reads memory only. Every storage call happens outside the
+//! provider lock and outside the gate: an incoming turn-start event must
+//! never wait on the database. The gate's admission state is set when the
+//! row is dispatched and cleared by Cancel and Stop; the Pending update after
+//! a refused check or a failed write runs in
+//! [`QueuedWriteGuard::released`], after the adapter released its lock.
 //!
 //! Two limits remain (see `QueuedWriteGuard`): a turn the provider started
 //! but has not reported yet, and the rest of a line the pipe took only in
@@ -20,14 +28,18 @@ use super::*;
 use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteGuard};
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Weak;
 
-/// The per-chat lock around a queued prompt's final check and its write.
+/// The per-chat lock around a queued prompt's final check and its write. It
+/// holds the check's whole admission state, so the check does no I/O.
 #[derive(Debug, Default)]
 pub(crate) struct QueueWriteGate {
-    /// Rows whose line's first bytes the pipe accepted inside a final
-    /// check. Pruned to rows still in flight at each admission.
+    /// Dispatched rows a final check may still admit, as dispatched. A row
+    /// leaves once its check settles it, or when Cancel, Stop or a failed
+    /// dispatch takes it back.
+    armed: HashMap<String, QueuedInput>,
+    /// Rows whose line's first bytes the pipe accepted inside a final check.
     written: HashSet<String>,
 }
 
@@ -36,29 +48,40 @@ impl QueueWriteGate {
     pub(crate) fn was_written(&self, input: &QueuedInput) -> bool {
         input.delivery == DeliveryState::Unconfirmed && self.written.contains(&input.uuid)
     }
-    /// The pipe accepted `uuid`'s first bytes. Rows no longer in flight are
-    /// pruned.
-    fn record_written(&mut self, uuid: &str, inputs: &[QueuedInput]) {
-        self.written.retain(|written| {
-            inputs
-                .iter()
-                .any(|row| &row.uuid == written && row.delivery == DeliveryState::Unconfirmed)
-        });
-        self.written.insert(uuid.to_owned());
+    /// A fresh dispatch of `input`: any earlier admission is void, and a
+    /// final check may admit it. State for rows no longer in flight
+    /// (`in_flight`: the rows the store has Unconfirmed) is pruned.
+    fn arm(&mut self, input: &QueuedInput, in_flight: &HashSet<String>) {
+        self.written.retain(|uuid| in_flight.contains(uuid));
+        self.armed.retain(|uuid, _| in_flight.contains(uuid));
+        self.written.remove(&input.uuid);
+        self.armed.insert(input.uuid.clone(), input.clone());
     }
-    /// A fresh dispatch of `uuid`: any earlier admission is void.
-    pub(crate) fn forget(&mut self, uuid: &str) {
-        self.written.remove(uuid);
+    /// Cancel, Stop or a failed dispatch took `uuid` back: no final check
+    /// admits it.
+    pub(crate) fn disarm(&mut self, uuid: &str) {
+        self.armed.remove(uuid);
     }
 }
 
 impl ChatShared {
-    /// The chat's [`QueueWriteGate`].
-    pub(crate) fn queue_write_gate(&self, chat_id: &str) -> Arc<Mutex<QueueWriteGate>> {
-        self.queue_write_gates
+    /// Runs `f` under the chat's [`QueueWriteGate`]. A final check waits for
+    /// the gate while it holds the provider's event lock, so `f` must not
+    /// touch storage.
+    pub(crate) fn with_queue_write_gate<R>(
+        &self,
+        chat_id: &str,
+        f: impl FnOnce(&mut QueueWriteGate) -> R,
+    ) -> R {
+        let gate = self
+            .queue_write_gates
             .entry(chat_id.to_owned())
             .or_default()
-            .clone()
+            .clone();
+        let mut gate = gate.lock_recover();
+        #[cfg(test)]
+        let _no_storage = crate::test_support::forbid_storage();
+        f(&mut gate)
     }
 }
 
@@ -67,6 +90,9 @@ struct QueueWriteGuard {
     chat_id: String,
     uuid: String,
     post: Weak<Mutex<ActiveChat>>,
+    /// A prompt the check left unwritten: put back to Pending once the
+    /// adapter released its lock, then drained again when `.1` is set.
+    unwritten: Option<(QueuedInput, bool)>,
 }
 
 impl QueuedWriteGuard for QueueWriteGuard {
@@ -75,44 +101,55 @@ impl QueuedWriteGuard for QueueWriteGuard {
             return;
         };
         let (chat_id, uuid) = (self.chat_id.as_str(), self.uuid.as_str());
-        let gate = manager.shared.queue_write_gate(chat_id);
-        let mut gate = gate.lock_recover();
-        let Ok(inputs) = manager.shared.deps.idle_queue_list(chat_id) else {
-            return;
-        };
-        let Some(input) = inputs
-            .iter()
-            .find(|input| input.uuid == uuid && input.delivery == DeliveryState::Unconfirmed)
-        else {
-            info!(chat_id, uuid, "queued message gone before write");
-            return;
-        };
-        let paused = manager.shared.queue_pauses.contains_key(chat_id);
-        if !paused
-            && (quiescence == InputQuiescence::Quiet
-                || manager.shared.release_forced(chat_id, uuid))
-        {
-            match write() {
-                FirstWrite::Accepted => gate.record_written(uuid, &inputs),
-                FirstWrite::Full => info!(chat_id, uuid, "queued message waits for stdin room"),
-                FirstWrite::Failed => {
-                    tracing::warn!(chat_id, uuid, "queued message write failed");
-                    manager.retain_unwritten(chat_id, input.clone());
-                }
+        let shared = &manager.shared;
+        self.unwritten = shared.with_queue_write_gate(chat_id, |gate| {
+            let Some(input) = gate.armed.get(uuid).cloned() else {
+                info!(chat_id, uuid, "queued message gone before write");
+                return None;
+            };
+            let paused = shared.queue_pauses.contains_key(chat_id);
+            if !paused
+                && (quiescence == InputQuiescence::Quiet || shared.release_forced(chat_id, uuid))
+            {
+                return match write() {
+                    FirstWrite::Accepted => {
+                        gate.armed.remove(uuid);
+                        gate.written.insert(uuid.to_owned());
+                        None
+                    }
+                    FirstWrite::Full => {
+                        info!(chat_id, uuid, "queued message waits for stdin room");
+                        None
+                    }
+                    FirstWrite::Failed => {
+                        tracing::warn!(chat_id, uuid, "queued message write failed");
+                        gate.armed.remove(uuid);
+                        Some((input, false))
+                    }
+                };
             }
+            info!(
+                chat_id,
+                uuid,
+                ?quiescence,
+                paused,
+                "queued message returned before write"
+            );
+            gate.armed.remove(uuid);
+            Some((input, !paused))
+        });
+    }
+
+    fn released(&mut self) {
+        let Some((input, drain)) = self.unwritten.take() else {
             return;
-        }
-        info!(
-            chat_id,
-            uuid,
-            ?quiescence,
-            paused,
-            "queued message returned before write"
-        );
-        manager.retain_unwritten(chat_id, input.clone());
-        drop(gate);
-        if !paused {
-            manager.shared.schedule_maintenance_drain(chat_id);
+        };
+        let Some(manager) = self.manager.as_ref().and_then(Weak::upgrade) else {
+            return;
+        };
+        manager.retain_unwritten(&self.chat_id, input);
+        if drain {
+            manager.shared.schedule_maintenance_drain(&self.chat_id);
         }
     }
 
@@ -125,26 +162,45 @@ impl QueuedWriteGuard for QueueWriteGuard {
 }
 
 impl ChatManager {
-    /// Registers the guard for the adapter's write of `input`; `false` when
-    /// the adapter writes without one.
+    /// Arms `input` and registers the guard for the adapter's write of it;
+    /// `false` when the adapter writes without one.
     pub(super) fn guard_queue_write(
         &self,
         chat_id: &str,
         post: &Arc<Mutex<ActiveChat>>,
         session: &dyn AdapterSession,
         input: &QueuedInput,
-    ) -> bool {
+    ) -> Result<bool, SendError> {
+        let in_flight: HashSet<String> = self
+            .shared
+            .deps
+            .idle_queue_list(chat_id)?
+            .into_iter()
+            .filter(|row| row.delivery == DeliveryState::Unconfirmed)
+            .map(|row| row.uuid)
+            .chain(std::iter::once(input.uuid.clone()))
+            .collect();
         self.shared
-            .queue_write_gate(chat_id)
-            .lock_recover()
-            .forget(&input.uuid);
+            .with_queue_write_gate(chat_id, |gate| gate.arm(input, &in_flight));
         let guard = QueueWriteGuard {
             manager: self.shared.manager.get().cloned(),
             chat_id: chat_id.to_owned(),
             uuid: input.uuid.clone(),
             post: Arc::downgrade(post),
+            unwritten: None,
         };
-        session.guard_queued_write(input.uuid.clone(), Box::new(guard))
+        let guarded = session.guard_queued_write(input.uuid.clone(), Box::new(guard));
+        if !guarded {
+            self.shared
+                .with_queue_write_gate(chat_id, |gate| gate.disarm(&input.uuid));
+        }
+        Ok(guarded)
+    }
+
+    /// The dispatch of `uuid` failed: no final check may admit it later.
+    pub(super) fn disarm_queue_write(&self, chat_id: &str, uuid: &str) {
+        self.shared
+            .with_queue_write_gate(chat_id, |gate| gate.disarm(uuid));
     }
 
     /// Whether the write guard kept `uuid` unwritten (a pause, or work that

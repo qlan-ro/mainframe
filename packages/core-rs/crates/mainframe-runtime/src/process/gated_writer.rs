@@ -9,8 +9,23 @@
 //! written, its locks released, and the writer runs the whole gate again once
 //! the pipe has room. Once the first bytes are in, the rest of the line follows
 //! even if the condition changed meanwhile.
+//!
+//! # Platforms
+//!
+//! The guarantee holds on Unix only. There Tokio's `ChildStdin` is a
+//! nonblocking pipe, so a `poll_write` that returns `Ready(Ok(n))` has put
+//! `n` bytes in the pipe, where the child can read them, and `Pending` means
+//! the pipe is full.
+//!
+//! Elsewhere (Windows) Tokio's `ChildStdin` copies into its own buffer and a
+//! background thread writes it later, so an accepted `poll_write` says
+//! nothing about the pipe. There the writer is best effort: the gate's check
+//! runs as on Unix and, when it passes, the line counts as accepted without
+//! any write from inside the check. The whole line is written after the
+//! gate returned, outside its locks, so provider work that starts between
+//! the check and the write can still receive the line, and a full pipe is
+//! never reported. Mainframe releases are macOS only.
 use std::future::poll_fn;
-use std::pin::Pin;
 use std::task::Poll;
 
 use tokio::io::{AsyncWrite, AsyncWriteExt};
@@ -100,12 +115,7 @@ async fn write_gated<W: AsyncWrite + Unpin>(
     let first = poll_fn(|cx| {
         let mut attempt = None;
         gate.admit(&mut || {
-            let poll = match Pin::new(&mut *writer).poll_write(cx, bytes) {
-                Poll::Ready(Ok(0)) if !bytes.is_empty() => {
-                    Poll::Ready(Err(std::io::ErrorKind::WriteZero.into()))
-                }
-                poll => poll,
-            };
+            let poll = first_attempt(&mut *writer, cx, bytes);
             let outcome = match &poll {
                 Poll::Ready(Ok(_)) => FirstWrite::Accepted,
                 Poll::Ready(Err(_)) => FirstWrite::Failed,
@@ -127,6 +137,36 @@ async fn write_gated<W: AsyncWrite + Unpin>(
     gate.committed();
     writer.write_all(&bytes[count..]).await?;
     Ok(true)
+}
+
+/// The one nonblocking attempt at a line's first bytes, made from inside the
+/// gate. On Unix a nonblocking pipe takes the bytes now or reports `Pending`
+/// when it is full (see the module docs).
+#[cfg(unix)]
+fn first_attempt<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    cx: &mut std::task::Context<'_>,
+    bytes: &[u8],
+) -> Poll<std::io::Result<usize>> {
+    match std::pin::Pin::new(writer).poll_write(cx, bytes) {
+        Poll::Ready(Ok(0)) if !bytes.is_empty() => {
+            Poll::Ready(Err(std::io::ErrorKind::WriteZero.into()))
+        }
+        poll => poll,
+    }
+}
+
+/// Best effort off Unix: an accepted `poll_write` would only mean Tokio
+/// buffered the bytes, so nothing is written from inside the gate. The check
+/// passing counts as accepted, and the whole line is written after the gate
+/// returned (see the module docs).
+#[cfg(not(unix))]
+fn first_attempt<W: AsyncWrite + Unpin>(
+    _writer: &mut W,
+    _cx: &mut std::task::Context<'_>,
+    _bytes: &[u8],
+) -> Poll<std::io::Result<usize>> {
+    Poll::Ready(Ok(0))
 }
 
 #[cfg(test)]

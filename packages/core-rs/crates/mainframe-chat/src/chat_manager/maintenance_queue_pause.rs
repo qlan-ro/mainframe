@@ -1,4 +1,5 @@
 use super::*;
+#[cfg(test)]
 use mainframe_types::sync::LockExt as _;
 
 impl ChatShared {
@@ -17,34 +18,34 @@ impl ChatShared {
 
     pub(crate) fn pause_maintenance_queue(&self, chat_id: &str, reason: &str) -> bool {
         use dashmap::mapref::entry::Entry;
-        // Under the write gate: a final check sees the pause, or ran before it.
-        let gate = self.queue_write_gate(chat_id);
-        let _gate = gate.lock_recover();
-        // A Send now the drain has not used yet ends with the pause, so it
-        // cannot carry over into Resume and skip the wait for quiescence.
-        self.drop_forced_release(chat_id);
-        let persist = || {
-            if self
+        // Under the write gate: a final check sees the pause, or ran before
+        // it. The pause is persisted after the gate is released.
+        let changed = self.with_queue_write_gate(chat_id, |_| {
+            // A Send now the drain has not used yet ends with the pause, so
+            // it cannot carry over into Resume and skip the wait for
+            // quiescence.
+            self.drop_forced_release(chat_id);
+            match self.queue_pauses.entry(chat_id.to_owned()) {
+                Entry::Occupied(mut entry) if reason == "Stopped" => {
+                    entry.insert(reason.to_owned());
+                    true
+                }
+                Entry::Occupied(_) => false,
+                Entry::Vacant(entry) => {
+                    let _pause = entry.insert(reason.to_owned());
+                    true
+                }
+            }
+        });
+        if changed
+            && self
                 .deps
                 .idle_queue_set_pause(chat_id, Some(reason))
                 .is_err()
-            {
-                tracing::warn!(chat_id, "queue pause persistence failed");
-            }
-        };
-        match self.queue_pauses.entry(chat_id.to_owned()) {
-            Entry::Occupied(mut entry) if reason == "Stopped" => {
-                entry.insert(reason.to_owned());
-                persist();
-                true
-            }
-            Entry::Occupied(_) => false,
-            Entry::Vacant(entry) => {
-                let _pause = entry.insert(reason.to_owned());
-                persist();
-                true
-            }
+        {
+            tracing::warn!(chat_id, "queue pause persistence failed");
         }
+        changed
     }
 }
 
@@ -122,23 +123,31 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        // Under the write gate, which a pause also takes: a pause either
-        // landed before this check and refuses the click, or comes after the
-        // release is armed and clears it.
+        // The head is read first: the maintenance lock keeps it in place, and
+        // the gate is never held over storage.
+        let head = self.dispatchable_head(chat_id)?;
         #[cfg(test)]
         if let Some(hook) = self.shared.before_send_now_gate.lock_recover().take() {
             hook(&self.shared);
         }
-        let gate = self.shared.queue_write_gate(chat_id);
-        let gate = gate.lock_recover();
-        let head = self.dispatchable_head(chat_id)?.filter(|head| {
-            head.message.id == message_id && self.shared.surfaced_hold_for(chat_id, &head.uuid)
+        // Under the write gate, which a pause also takes: a pause either
+        // landed before this check and refuses the click, or comes after the
+        // release is armed and clears it.
+        let released = self.shared.with_queue_write_gate(chat_id, |_| {
+            let head = head.filter(|head| {
+                head.message.id == message_id
+                    && !self.shared.queue_pauses.contains_key(chat_id)
+                    && !self.shared.maintenance.active(chat_id)
+                    && self.shared.surfaced_hold_for(chat_id, &head.uuid)
+            });
+            if let Some(head) = &head {
+                self.force_release(chat_id, &head.uuid);
+            }
+            head.is_some()
         });
-        let Some(head) = head else {
+        if !released {
             return Err(SendError::SendNowStale);
-        };
-        self.force_release(chat_id, &head.uuid);
-        drop(gate);
+        }
         self.notify_queue_changed(chat_id);
         self.shared.schedule_maintenance_drain(chat_id);
         Ok(())

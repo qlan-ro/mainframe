@@ -12,7 +12,7 @@ vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(true),
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
   resumeQueuedMessages: vi.fn().mockResolvedValue(undefined),
   sendHeldQueueNow: vi.fn().mockResolvedValue(undefined),

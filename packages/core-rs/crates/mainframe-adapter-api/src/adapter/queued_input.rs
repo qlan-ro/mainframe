@@ -24,6 +24,11 @@ pub use mainframe_runtime::process::FirstWrite;
 /// nonblocking attempt itself, so no provider event and no Cancel, Send now
 /// or Stop can land between the check and the line's first bytes.
 ///
+/// That guarantee holds on Unix, where the first write lands in the pipe
+/// itself. Off Unix, Tokio buffers child stdin in process, so the writer is
+/// best effort there: the check passes, then the line is written after the
+/// locks are released (`mainframe_runtime::process::gated_writer`).
+///
 /// Two limits remain, both outside what the daemon can see:
 ///
 /// - A turn the provider started but has not reported yet (its event still in
@@ -47,7 +52,14 @@ pub trait QueuedWriteGuard: Send {
     ///   writer calls `admit` again once the pipe has room.
     /// - [`FirstWrite::Failed`]: nothing went out; the guard puts the prompt
     ///   back to Pending.
+    ///
+    /// The adapter holds its provider event lock throughout, so `admit` does
+    /// no I/O: an incoming turn-start event would wait on it.
     fn admit(&mut self, quiescence: InputQuiescence, write: &mut dyn FnMut() -> FirstWrite);
+    /// Runs after every [`admit`](Self::admit), once the adapter released
+    /// the lock its provider events take. The guard's storage work, such as
+    /// putting a refused prompt back to Pending, happens here.
+    fn released(&mut self) {}
     /// The line's first bytes went in. Runs after the adapter released its
     /// lock; it only records the commit.
     fn committed(&mut self) {}

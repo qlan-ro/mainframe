@@ -17,7 +17,7 @@ export const sendHeld = vi.fn().mockResolvedValue(undefined);
 export const resumeQueue = vi.fn().mockResolvedValue(undefined);
 export const sendQueueNow = vi.fn().mockResolvedValue(undefined);
 const confirmQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const cancelQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue(true));
+const cancelQueuedMessage = vi.hoisted(() => vi.fn().mockResolvedValue('cancelled'));
 vi.mock('@/lib/api/chats', () => ({
   cancelQueuedMessage,
   confirmQueuedMessage,

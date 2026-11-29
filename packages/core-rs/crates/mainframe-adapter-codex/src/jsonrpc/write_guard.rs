@@ -28,29 +28,88 @@ pub(super) fn allow_write(
     };
     let guard = guards.lock_recover().remove(&id);
     match guard {
-        Some(guard) => LineAdmission::Gated(Box::new(GuardedRequest {
+        Some(GuardedWrite { gate, first_byte }) => LineAdmission::Gated(Box::new(GuardedRequest {
             id: RequestId::Number(id),
             pending: Arc::clone(pending),
-            guard,
+            guard: gate,
+            first_byte,
         })),
         None => LineAdmission::Write,
     }
 }
 
+/// A guarded request waiting for the writer, with the state its timeout
+/// shares.
+pub(super) struct GuardedWrite {
+    pub(super) gate: WriteGate,
+    pub(super) first_byte: Arc<FirstByte>,
+}
+
+/// Whether a guarded request's first bytes went out, decided under one lock
+/// with its timeout: either the timeout comes first and no byte ever goes
+/// out, or the bytes went out and the timeout reports the request
+/// unconfirmed.
+#[derive(Debug, Default)]
+pub(super) struct FirstByte(Mutex<FirstByteState>);
+
+#[derive(Debug, Default, PartialEq, Eq)]
+enum FirstByteState {
+    #[default]
+    Waiting,
+    Written,
+    Expired,
+}
+
+impl FirstByte {
+    /// The request timed out. `true` when its first bytes already went out;
+    /// otherwise none ever will.
+    pub(super) fn expire(&self) -> bool {
+        let mut state = self.0.lock_recover();
+        if *state == FirstByteState::Written {
+            return true;
+        }
+        *state = FirstByteState::Expired;
+        false
+    }
+
+    /// One attempt at the first bytes, unless the request already expired
+    /// (`None`).
+    fn attempt(&self, write: &mut dyn FnMut() -> FirstWrite) -> Option<FirstWrite> {
+        let mut state = self.0.lock_recover();
+        if *state == FirstByteState::Expired {
+            return None;
+        }
+        let outcome = write();
+        if outcome == FirstWrite::Accepted {
+            *state = FirstByteState::Written;
+        }
+        Some(outcome)
+    }
+}
+
 /// A guarded request on its way to stdin. Nothing goes out once its caller
-/// stopped waiting; a request its guard refused, or whose write failed,
-/// answers the caller as not written.
+/// stopped waiting, even when the timeout lands during the guard's check; a
+/// request its guard refused, or whose write failed, answers the caller as
+/// not written.
 struct GuardedRequest {
     id: RequestId,
     pending: Arc<Mutex<HashMap<RequestId, PendingTx>>>,
     guard: WriteGate,
+    first_byte: Arc<FirstByte>,
 }
 
 impl mainframe_runtime::process::WriteGate for GuardedRequest {
     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
         let mut outcome = None;
         if self.pending.lock_recover().contains_key(&self.id) {
-            self.guard.admit(&mut || *outcome.insert(write()));
+            let first_byte = &self.first_byte;
+            // An expired request reports a failed write to the guard, which
+            // puts its prompt back unwritten.
+            self.guard.admit(&mut || {
+                first_byte
+                    .attempt(write)
+                    .map_or(FirstWrite::Failed, |attempt| *outcome.insert(attempt))
+            });
         }
         let error = match outcome {
             None => cancelled_write(),

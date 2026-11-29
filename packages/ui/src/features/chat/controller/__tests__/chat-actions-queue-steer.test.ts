@@ -9,7 +9,7 @@ import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/attachments', () => ({ uploadAttachments: vi.fn().mockResolvedValue(['att-1']) }));
 vi.mock('../../../../lib/api/chats', () => ({
-  cancelQueuedMessage: vi.fn().mockResolvedValue(true),
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   unarchiveNativeSession: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
@@ -203,19 +203,19 @@ describe('holdQueuedMessages (C10)', () => {
   });
 
   it('does not hold a message the agent had already picked up', async () => {
-    vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => id !== 'm1');
+    vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => (id !== 'm1' ? 'cancelled' : 'sent'));
     const { host } = makeHost({ running: true, queued: [ref('m1', 1), ref('m2', 2)] });
 
     await holdQueuedMessages(host);
 
     expect(useHeldQueue.getState().byChat[CHAT]!.map((row) => row.messageId)).toEqual(['m2']);
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(true);
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
   });
 
   it('does not hold a message whose cancel failed, and still holds the others', async () => {
     vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => {
       if (id === 'm1') throw new Error('gone');
-      return true;
+      return 'cancelled';
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { host } = makeHost({ running: true, queued: [ref('m1', 1), ref('m2', 2)] });
@@ -224,7 +224,7 @@ describe('holdQueuedMessages (C10)', () => {
 
     expect(useHeldQueue.getState().byChat[CHAT]!.map((row) => row.messageId)).toEqual(['m2']);
     warn.mockRestore();
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(true);
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
   });
 
   it('holds a temporary session’s messages in memory only', async () => {
@@ -258,7 +258,7 @@ describe('holdQueuedMessages (C10)', () => {
     await vi.advanceTimersByTimeAsync(2);
 
     expect(settled).toBe(true);
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(true);
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
   });
 });
 

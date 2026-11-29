@@ -203,10 +203,15 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<(), mainframe_types::seam_error::SeamError> {
-        // Under the write gate, so no final check admits a row meanwhile.
-        let gate = self.shared.queue_write_gate(chat_id);
-        let _gate = gate.lock_recover();
-        for input in self.shared.deps.idle_queue_list(chat_id)? {
+        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
+        // Disarmed under the write gate first, so no final check admits a
+        // row meanwhile; the store is updated after the gate is released.
+        self.shared.with_queue_write_gate(chat_id, |gate| {
+            for input in &inputs {
+                gate.disarm(&input.uuid);
+            }
+        });
+        for input in inputs {
             self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
             self.remove_queued_ref(chat_id, &input.uuid);
             self.shared

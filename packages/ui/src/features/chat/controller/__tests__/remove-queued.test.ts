@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Remove on a queued row (`remove-queued.ts`). A Remove that loses the race
- * to the write (`cancelled: false`) must not pass silently: the user learns
- * whether the message went out or may have.
+ * Remove on a queued row (`remove-queued.ts`). A Remove the daemon refuses
+ * must not pass silently, and only the daemon's `sent` reason may tell the
+ * user the message went out.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
@@ -52,33 +52,40 @@ beforeEach(() => vi.clearAllMocks());
 
 describe('removeQueuedMessage', () => {
   it('removes the row without a notice when the daemon takes it back', async () => {
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(true);
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('cancelled');
     await expect(removeQueuedMessage(host([ref()]), 'm1')).resolves.toBe(true);
     expect(cancelQueuedMessage).toHaveBeenCalledExactlyOnceWith(0, CHAT_ID, 'm1');
     expect(mfToast.info).not.toHaveBeenCalled();
     expect(mfToast.warning).not.toHaveBeenCalled();
   });
 
-  it('says the message was already sent when its line went out', async () => {
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(false);
+  it('says the message was already sent only when the daemon says so', async () => {
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('sent');
     await expect(removeQueuedMessage(host([ref()]), 'm1')).resolves.toBe(false);
     expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('This message was already sent', expect.anything());
     expect(mfToast.warning).not.toHaveBeenCalled();
   });
 
-  it('says the same once the row has already left the queue', async () => {
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(false);
-    await expect(removeQueuedMessage(host([]), 'm1')).resolves.toBe(false);
-    expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('This message was already sent', expect.anything());
+  it('says the message is no longer queued, not that it was sent, when the daemon has no such row', async () => {
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('not_found');
+    await expect(removeQueuedMessage(host([ref()]), 'm1')).resolves.toBe(false);
+    expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('This message is no longer in the queue', expect.anything());
+    expect(mfToast.warning).not.toHaveBeenCalled();
   });
 
-  it('says delivery is uncertain when the row is marked unconfirmed', async () => {
-    vi.mocked(cancelQueuedMessage).mockResolvedValue(false);
-    await expect(removeQueuedMessage(host([ref('unconfirmed')]), 'm1')).resolves.toBe(false);
+  it('says delivery is uncertain when the daemon cannot tell, whatever the local row shows', async () => {
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('unknown');
+    await expect(removeQueuedMessage(host([]), 'm1')).resolves.toBe(false);
     expect(mfToast.warning).toHaveBeenCalledExactlyOnceWith(
       'This message may already have been sent',
       expect.anything(),
     );
     expect(mfToast.info).not.toHaveBeenCalled();
+  });
+
+  it('does not call an unconfirmed row sent when the daemon only says it is gone', async () => {
+    vi.mocked(cancelQueuedMessage).mockResolvedValue('not_found');
+    await removeQueuedMessage(host([ref('unconfirmed')]), 'm1');
+    expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('This message is no longer in the queue', expect.anything());
   });
 });

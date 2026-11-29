@@ -48,17 +48,22 @@ pub(super) fn write_through(
 }
 
 /// Runs a captured guard whose first write attempt ends in `outcome`; whether
-/// the guard attempted the write.
+/// the guard attempted the write. Like an adapter, it holds the provider
+/// lock over `admit` only, and any storage call under it panics.
 pub(super) fn attempt_write(
     guard: &mut WriteGuard,
     quiescence: mainframe_adapter_api::adapter::InputQuiescence,
     outcome: mainframe_adapter_api::adapter::FirstWrite,
 ) -> bool {
     let mut attempted = false;
-    guard.admit(quiescence, &mut || {
-        attempted = true;
-        outcome
-    });
+    {
+        let _provider_lock = crate::test_support::forbid_storage();
+        guard.admit(quiescence, &mut || {
+            attempted = true;
+            outcome
+        });
+    }
+    guard.released();
     if attempted && outcome == mainframe_adapter_api::adapter::FirstWrite::Accepted {
         guard.committed();
     }
