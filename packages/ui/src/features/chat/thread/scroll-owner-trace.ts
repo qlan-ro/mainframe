@@ -3,6 +3,7 @@ import { getHost } from '@/lib/host';
 import type { OwnerState } from './scroll-owner-state';
 
 import { listenForTraceEvents, type TraceEventKind } from './scroll-trace-events';
+import { watchLayoutReads, type ReadKind } from './scroll-trace-reads';
 import { ROW_CHANGE_PX, trackTraceRows } from './scroll-trace-rows';
 
 const owners = new Set<(enabled: boolean) => void>();
@@ -102,9 +103,9 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const entries: (number | string)[][] = [];
   let next = 0;
   const counts: Record<string, number> = {};
-  let decision: Kind | TraceEventKind | 'rows' | 'none' = 'none';
-  const note = (kind: Kind | TraceEventKind | 'rows', detail = '') => {
-    if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind;
+  let decision: Kind | 'none' = 'none';
+  const note = (kind: Kind | TraceEventKind | ReadKind | 'rows', detail = '') => {
+    if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind as Kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
     entries[next] = [
       round(performance.now() - start),
@@ -205,6 +206,7 @@ export function startTrace(viewport: HTMLElement, current: OwnerState, content =
   };
   const sampleFrame = traceFrames(viewport, current, buffer.note);
   const stopEvents = listenForTraceEvents(() => viewport.dataset.mfChatId, buffer.note);
+  const stopReads = watchLayoutReads(viewport, content, current, buffer.note);
   const autoDump = rateLimitDumps(buffer.flush);
   let lastSend = -Infinity;
   let drifted = false;
@@ -236,6 +238,7 @@ export function startTrace(viewport: HTMLElement, current: OwnerState, content =
     stop: () => {
       manualSaves.delete(save);
       stopEvents();
+      stopReads();
       stopInput();
       cancelAnimationFrame(frame);
     },
