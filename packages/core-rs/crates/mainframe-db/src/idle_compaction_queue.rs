@@ -45,6 +45,18 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
+    pub fn task_result_title(&self) -> Option<&str> {
+        self.message
+            .metadata
+            .as_ref()?
+            .get("taskResultTitle")?
+            .as_str()
+    }
+
+    pub fn participates_in_dispatch(&self) -> bool {
+        self.task_result_title().is_none() || self.delivery.ready_to_dispatch()
+    }
+
     pub fn matches_provider_uuid(&self, uuid: &str) -> bool {
         self.uuid == uuid
     }
@@ -125,6 +137,29 @@ pub fn put(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<(), Db
     Ok(())
 }
 
+pub fn put_task_result(
+    db: &Connection,
+    chat_id: &str,
+    input: &QueuedInput,
+    task_ids: &[String],
+) -> Result<bool, DbError> {
+    let tx = db.unchecked_transaction()?;
+    put(&tx, chat_id, input)?;
+    let mut updated = 0;
+    for task_id in task_ids {
+        updated += tx.execute(
+            "UPDATE delegated_tasks SET delivery='delivered', updated_at=?3
+             WHERE id=?1 AND parent_chat_id=?2 AND delivery='owed'",
+            params![task_id, chat_id, input.message.timestamp],
+        )?;
+    }
+    if updated == 0 {
+        return Ok(false);
+    }
+    tx.commit()?;
+    Ok(true)
+}
+
 pub fn replace(
     db: &Connection,
     chat_id: &str,
@@ -167,110 +202,5 @@ pub fn remove(db: &Connection, chat_id: &str, uuid: &str) -> Result<bool, DbErro
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::DatabaseManager;
-    use mainframe_types::chat::ChatMessageType;
-    fn input(uuid: &str) -> QueuedInput {
-        QueuedInput {
-            delivery: DeliveryState::Pending,
-            uuid: uuid.into(),
-            content: "text".into(),
-            prepared_text: "attachment\n\ntext".into(),
-            text_prefix: "attachment".into(),
-            images: vec![QueuedImage {
-                media_type: "image/png".into(),
-                data: "aW1hZ2U=".into(),
-                path: Some("/tmp/image.png".into()),
-            }],
-            attachment_ids: Some(vec!["attachment-id".into()]),
-            command: Some(QueuedCommand {
-                name: "explain".into(),
-                source: "mainframe".into(),
-                args: Some("args".into()),
-            }),
-            message: ChatMessage {
-                id: uuid.into(),
-                chat_id: "c".into(),
-                r#type: ChatMessageType::User,
-                content: Vec::new(),
-                timestamp: "timestamp".into(),
-                metadata: None,
-            },
-            attempt: None,
-        }
-    }
-    #[test]
-    fn durable_fifo_keeps_payload_and_updates_without_reordering() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("db");
-        let db = DatabaseManager::open(&path).unwrap();
-        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','')",[]).unwrap();
-        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p','claude','active','','')",[]).unwrap();
-        set_pause(db.connection(), "c", Some("Stopped")).unwrap();
-        put(db.connection(), "c", &input("one")).unwrap();
-        put(db.connection(), "c", &input("two")).unwrap();
-        let mut unresolved = input("one");
-        unresolved.set_delivery(DeliveryState::Unconfirmed);
-        put(db.connection(), "c", &unresolved).unwrap();
-        drop(db);
-        let db = DatabaseManager::open(&path).unwrap();
-        assert_eq!(
-            list(db.connection(), "c").unwrap()[0].delivery,
-            DeliveryState::Unconfirmed
-        );
-        let mut first = list(db.connection(), "c").unwrap().remove(0);
-        first.content = "edited".into();
-        first.set_delivery(DeliveryState::Rejected);
-        put(db.connection(), "c", &first).unwrap();
-        drop(db);
-        let db = DatabaseManager::open(&path).unwrap();
-        assert_eq!(
-            list(db.connection(), "c").unwrap()[0].delivery,
-            DeliveryState::Rejected
-        );
-        let items = list(db.connection(), "c").unwrap();
-        assert_eq!(
-            items.iter().map(|i| i.uuid.as_str()).collect::<Vec<_>>(),
-            vec!["one", "two"]
-        );
-        assert_eq!(items[0].images[0].data, "aW1hZ2U=");
-        assert_eq!(items[0].attachment_ids, Some(vec!["attachment-id".into()]));
-        assert_eq!(
-            items[0].command.as_ref().unwrap().args.as_deref(),
-            Some("args")
-        );
-        assert_eq!(
-            pause_reason(db.connection(), "c").unwrap().as_deref(),
-            Some("Stopped")
-        );
-        set_pause(db.connection(), "c", None).unwrap();
-        assert_eq!(pause_reason(db.connection(), "c").unwrap(), None);
-        assert!(remove(db.connection(), "c", "one").unwrap());
-        assert!(!remove(db.connection(), "c", "one").unwrap());
-        assert_eq!(list(db.connection(), "c").unwrap()[0].uuid, "two");
-    }
-
-    #[test]
-    fn an_attempt_update_applies_only_while_the_row_carries_that_attempt() {
-        let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
-        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','')",[]).unwrap();
-        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c','p','claude','active','','')",[]).unwrap();
-        let mut sent = input("one");
-        sent.attempt = Some("a1".into());
-        sent.set_delivery(DeliveryState::Unconfirmed);
-        put(db.connection(), "c", &sent).unwrap();
-        let mut back = sent.clone();
-        back.set_delivery(DeliveryState::Pending);
-        back.attempt = Some("a0".into());
-        assert!(!put_back(db.connection(), "c", &back).unwrap());
-        back.attempt = Some("a1".into());
-        assert!(put_back(db.connection(), "c", &back).unwrap());
-        // Pending now: the same attempt no longer matches.
-        assert!(!put_back(db.connection(), "c", &back).unwrap());
-        assert_eq!(
-            list(db.connection(), "c").unwrap()[0].delivery,
-            DeliveryState::Pending
-        );
-    }
-}
+#[path = "idle_compaction_queue_tests.rs"]
+mod tests;

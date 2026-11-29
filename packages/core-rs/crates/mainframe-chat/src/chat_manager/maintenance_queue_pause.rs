@@ -3,6 +3,12 @@ use super::*;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatShared {
+    pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: bool) -> bool {
+        self.queue_pauses
+            .get(chat_id)
+            .is_some_and(|reason| !task_result || reason.as_str() != "Session ended")
+    }
+
     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
         if let dashmap::mapref::entry::Entry::Vacant(entry) =
             self.queue_pauses.entry(chat_id.to_owned())
@@ -72,7 +78,7 @@ impl ChatManager {
             .deps
             .idle_queue_list(chat_id)?
             .into_iter()
-            .next();
+            .find(|input| self.shared.participates_in_dispatch(chat_id, input));
         if let Some(head) = &head {
             if !head.delivery.ready_to_dispatch() {
                 return Ok(());

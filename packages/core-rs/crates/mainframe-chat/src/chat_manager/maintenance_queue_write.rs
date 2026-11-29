@@ -52,12 +52,17 @@ pub(crate) struct QueueWriteGate {
 pub(crate) struct QueueEcho {
     pub(crate) uuid: String,
     pub(crate) attempt: Option<String>,
+    pub(crate) task_result: bool,
 }
 
 impl QueueEcho {
     pub(crate) fn of(input: &QueuedInput) -> Self {
         let (uuid, attempt) = (input.uuid.clone(), input.attempt.clone());
-        Self { uuid, attempt }
+        Self {
+            uuid,
+            attempt,
+            task_result: input.task_result_title().is_some(),
+        }
     }
 }
 
@@ -114,9 +119,14 @@ struct QueueWriteGuard {
     /// A prompt the check left unwritten: put back to Pending once the
     /// adapter released its lock, then drained again when `.1` is set.
     unwritten: Option<(QueuedInput, bool)>,
+    task_result: bool,
 }
 
 impl QueuedWriteGuard for QueueWriteGuard {
+    fn waits_only_for_turn(&self) -> bool {
+        self.task_result
+    }
+
     fn admit(&mut self, quiescence: InputQuiescence, write: &mut dyn FnMut() -> FirstWrite) {
         let Some(manager) = self.manager.as_ref().and_then(Weak::upgrade) else {
             return;
@@ -128,7 +138,7 @@ impl QueuedWriteGuard for QueueWriteGuard {
                 info!(chat_id, uuid, "queued message gone before write");
                 return None;
             };
-            let paused = shared.queue_pauses.contains_key(chat_id);
+            let paused = shared.queue_input_paused(chat_id, self.task_result);
             if !paused
                 && (quiescence == InputQuiescence::Quiet || shared.release_forced(chat_id, uuid))
             {
@@ -209,6 +219,7 @@ impl ChatManager {
             uuid: input.uuid.clone(),
             post: Arc::downgrade(post),
             unwritten: None,
+            task_result: input.task_result_title().is_some(),
         };
         let guarded = session.guard_queued_write(input.uuid.clone(), Box::new(guard));
         if !guarded {

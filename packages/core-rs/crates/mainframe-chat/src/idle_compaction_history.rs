@@ -129,6 +129,10 @@ impl ChatShared {
                 self.handle_queued_processed(chat_id, &input.uuid);
                 continue;
             }
+            if input.task_result_title().is_some() {
+                history.push(input.message);
+                continue;
+            }
             if restored_head
                 && input.delivery == mainframe_db::idle_compaction_queue::DeliveryState::Pending
             {

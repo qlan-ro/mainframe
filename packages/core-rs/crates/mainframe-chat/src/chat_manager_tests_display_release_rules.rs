@@ -130,6 +130,8 @@ impl crate::orchestration_hooks::OrchestrationHooks for Outbox {
         _chat_id: &str,
     ) -> Vec<mainframe_types::orchestration::AgentOutboxEntry> {
         vec![mainframe_types::orchestration::AgentOutboxEntry {
+            system_originated: false,
+            delivery: None,
             entry_id: "ob1".into(),
             from_chat_id: "sender".into(),
             preview: "synthetic".into(),

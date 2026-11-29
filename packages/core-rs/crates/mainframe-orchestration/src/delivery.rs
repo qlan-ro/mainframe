@@ -28,8 +28,13 @@ impl OrchestrationService {
         let kind = OutboxKind::TaskResult {
             task_id: task.id.clone(),
         };
-        self.outbox
-            .push(&task.parent_chat_id, &task.child_chat_id, kind, body, &text);
+        self.outbox.push(
+            &task.parent_chat_id,
+            &task.child_chat_id,
+            kind,
+            body,
+            task.title.as_deref().unwrap_or("Delegated task"),
+        );
     }
 
     /// The parent read the terminal result through a tool, so the message
