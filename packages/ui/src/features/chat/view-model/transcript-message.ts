@@ -11,13 +11,17 @@
  *  - `TranscriptMessage` — the normalized message the transcript reads: blank parts dropped, every
  *    assistant message carrying a status, metadata always present. The bridge produces it.
  *
- * The shapes deliberately match what assistant-ui stores, field for field, so its messages read as
- * these types without a cast and the bridge's writes are a plain re-tag. Nothing here imports it.
+ * The shapes follow what assistant-ui stores, so its messages read as these types without a cast
+ * (the compiler checks that direction). Writing ours back is a re-tag in the bridge, checked part
+ * by part but not whole: `aui-bridge.ts` lists what is left unchecked. Nothing here imports it.
  */
 import type { MainframeMessageMeta } from './message-meta';
 
+/** A JSON value as the daemon sent it. */
+export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
+
 /** A JSON object as the daemon sent it: tool arguments, provider metadata. */
-export type JsonObject = { readonly [key: string]: unknown };
+export type JsonObject = { readonly [key: string]: JsonValue };
 
 /** Per-provider metadata a part carries (`mainframe`, `codex`). */
 export type PartProviderMetadata = { readonly [provider: string]: JsonObject };
@@ -31,6 +35,12 @@ export interface PartTiming {
 
 /** A tool call's own timing. */
 export type ToolTiming = PartTiming;
+
+/** How a stored part says it streamed: `running` while the overlay backs it, `complete` once replayed. */
+export type PartStreamStatus =
+  | { readonly type: 'running' }
+  | { readonly type: 'complete' }
+  | { readonly type: 'incomplete'; readonly reason: 'cancelled' | 'length' | 'content-filter' | 'other' | 'error' };
 
 /** How a part stands, as streamed or as read off its message (`partStatusOf` in the bridge). */
 export type TranscriptPartStatus =
@@ -51,7 +61,7 @@ export type TranscriptMessageStatus =
   | {
       readonly type: 'incomplete';
       readonly reason: 'cancelled' | 'tool-calls' | 'length' | 'content-filter' | 'other' | 'error';
-      readonly error?: unknown;
+      readonly error?: JsonValue;
     };
 
 /** A message's streaming totals; `totalStreamTime` is the provider's turn duration. */
@@ -69,7 +79,7 @@ export interface TranscriptTextPart {
   readonly type: 'text';
   readonly id?: string;
   readonly text: string;
-  readonly status?: TranscriptPartStatus;
+  readonly status?: PartStreamStatus;
   readonly providerMetadata?: PartProviderMetadata;
   readonly parentId?: string;
 }
@@ -78,7 +88,7 @@ export interface TranscriptReasoningPart {
   readonly type: 'reasoning';
   readonly id?: string;
   readonly text: string;
-  readonly status?: TranscriptPartStatus;
+  readonly status?: PartStreamStatus;
   readonly timing?: PartTiming;
   readonly providerMetadata?: PartProviderMetadata;
   readonly parentId?: string;
@@ -89,7 +99,7 @@ export interface TranscriptImagePart {
   readonly id?: string;
   readonly image: string;
   readonly filename?: string;
-  readonly status?: TranscriptPartStatus;
+  readonly status?: PartStreamStatus;
   readonly providerMetadata?: PartProviderMetadata;
 }
 
@@ -99,7 +109,7 @@ export interface TranscriptFilePart {
   readonly data: string;
   readonly mimeType: string;
   readonly filename?: string;
-  readonly status?: TranscriptPartStatus;
+  readonly status?: PartStreamStatus;
   readonly providerMetadata?: PartProviderMetadata;
 }
 
@@ -116,7 +126,6 @@ export interface TranscriptToolCallPart {
   readonly artifact?: unknown;
   readonly timing?: ToolTiming;
   readonly providerMetadata?: PartProviderMetadata;
-  readonly status?: TranscriptPartStatus;
   /** A native approval gate on the call. The daemon's gates ride `extras` instead, so this is read, never set. */
   readonly approval?: {
     readonly approved?: boolean;
@@ -131,7 +140,7 @@ export interface TranscriptToolCallPart {
 /** Part kinds the daemon never sends; listed so any message assistant-ui holds still reads as ours. */
 export interface TranscriptOtherPart {
   readonly type: 'source' | 'data' | 'generative-ui' | 'audio';
-  readonly status?: TranscriptPartStatus;
+  readonly status?: PartStreamStatus;
 }
 
 export type TranscriptPart =
@@ -143,7 +152,7 @@ export type TranscriptPart =
   | TranscriptOtherPart;
 
 /** A part as a row reads it: with the status its message gives it. */
-type WithStatus<P> = P extends TranscriptPart ? P & { readonly status: TranscriptPartStatus } : never;
+type WithStatus<P> = P extends TranscriptPart ? Omit<P, 'status'> & { readonly status: TranscriptPartStatus } : never;
 export type TranscriptPartState = WithStatus<TranscriptPart>;
 
 /** A tool call as a row reads it. */
