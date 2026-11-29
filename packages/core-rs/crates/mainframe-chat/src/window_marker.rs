@@ -2,7 +2,7 @@
 //! whether the client already holds the same transcript tail.
 use std::hash::{Hash, Hasher};
 
-use mainframe_types::display::DisplayMessage;
+use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayNode};
 
 /// One window message: its id and a hash of what the client renders of it,
 /// load time aside.
@@ -35,7 +35,18 @@ pub(crate) fn matches_tail(window: &[Mark], full: &[DisplayMessage]) -> bool {
         );
         return false;
     }
-    let tail = fingerprint(&full[full.len() - window.len()..]);
+    let start = full.len() - window.len();
+    if start > 0
+        && full[start - 1].content.iter().any(|block| {
+            matches!(
+                block,
+                DisplayContent::Node(DisplayNode::ProviderSwitch { .. })
+            )
+        })
+    {
+        return false;
+    }
+    let tail = fingerprint(&full[start..]);
     let first = tail.iter().zip(window).position(|(a, b)| a != b);
     if let Some(index) = first {
         tracing::debug!(

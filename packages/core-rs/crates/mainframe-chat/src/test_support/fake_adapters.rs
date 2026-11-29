@@ -49,6 +49,8 @@ pub(crate) struct FakeAdapterPort {
     pub(crate) scan: super::fake_scan::FakeScan,
     /// When `Some`, `create_session` returns it instead of a `FakeSession`.
     pub(crate) session_to_return: Mutex<Option<Arc<dyn AdapterSession>>>,
+    /// Sessions by provider session id, ahead of `session_to_return`.
+    pub(crate) sessions_by_native: Mutex<HashMap<String, Arc<dyn AdapterSession>>>,
     /// Every `SessionOptions` `create_session` was called with, in order.
     pub(crate) created_sessions: Mutex<Vec<SessionOptions>>,
     /// What every `FakeSession` this hands out sets `spawn_ok` to.
@@ -152,8 +154,7 @@ impl AdapterPort for FakeDeps {
         _adapter_id: &str,
         options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
-        self.adapters.created_sessions.lock_recover().push(options);
-        if let Some(session) = self.adapters.session_to_return.lock_recover().clone() {
+        if let Some(session) = self.adapters.record_session(options) {
             return Some(session);
         }
         self.adapters.history.lock_recover().clone().map(|history| {
