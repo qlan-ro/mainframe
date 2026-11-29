@@ -18,6 +18,7 @@ export const STEP_ROWS = 12;
  */
 export const MAX_LAYOUT_PASSES = 8;
 const MAX_LAYOUT_STEP = 96;
+const PAGE_STEP_ROWS = 2;
 
 interface Row {
   id: string;
@@ -46,8 +47,8 @@ function resumeAt(
  * follows); a reader who has already moved up near the top is re-anchored per slice
  * (`beforePrepend`, committed in the same task by `flushSync`, so nothing that streams in between
  * can use the owner's record up). A jump to a row, and Find in the chat that owns it, show every
- * row once and for all: closing Find does not unmount them. A page of older messages that lands
- * meanwhile joins the rows still to come.
+ * row: closing Find keeps them mounted. A page that lands during opening joins the rows still to come.
+ * After opening, the owner records the landing before the first page slice commits.
  *
  * The newest rows must fill the viewport before the first paint: if they are shorter, they would
  * paint at the top of an empty list and jump to the bottom when the next slice made it overflow.
@@ -60,12 +61,28 @@ export function useTailFirstRows<T extends Row>(
   /** A row's place in the full list, including rows `rows` leaves out (a folded turn's empty messages). */
   orderOf: (id: string) => number | undefined,
 ): T[] {
-  const [state, setState] = useState<{ startId: string | null; done: boolean }>({ startId: null, done: false });
+  const prependVersion = scroll?.getPrependVersion?.() ?? 0;
+  const [state, setState] = useState({
+    startId: null as string | null,
+    done: false,
+    prependVersion,
+    page: false,
+  });
+  const previousFirst = useRef<string | undefined>(undefined);
+  const findOpen = useFindInChatStore((s) => s.isOpen) && scroll?.findOwner === true;
+  if (prependVersion !== state.prependVersion && rows[0]?.id !== previousFirst.current) {
+    const oldStart = rows.findIndex((row) => row.id === previousFirst.current);
+    const start = Math.max(0, oldStart - PAGE_STEP_ROWS);
+    if (state.done && start > 0 && !findOpen) {
+      setState({ startId: rows[start]!.id, done: false, page: true, prependVersion });
+    } else {
+      setState({ ...state, prependVersion });
+    }
+  }
   if (!state.done && state.startId === null && rows.length > 0) {
     const start = Math.max(0, rows.length - FIRST_ROWS);
-    setState({ startId: rows[start]!.id, done: start === 0 });
+    setState({ ...state, startId: rows[start]!.id, done: start === 0 });
   }
-  const findOpen = useFindInChatStore((s) => s.isOpen) && scroll?.findOwner === true;
   /** The rows the last commit mounted. */
   const mounted = useRef<ReadonlySet<string>>(new Set());
   let found = state.startId === null ? -1 : rows.findIndex((row) => row.id === state.startId);
@@ -73,7 +90,7 @@ export function useTailFirstRows<T extends Row>(
     // The first mounted row left the list (its turn folded it away, the window changed): go on from the nearest row
     // still there at or after it, never from the top, which would mount the whole window in one commit (#517).
     found = resumeAt(rows, state.startId, orderOf, mounted.current);
-    setState({ startId: rows[found]!.id, done: found === 0 });
+    setState({ ...state, startId: rows[found]!.id, done: found === 0 });
   }
   const startIndex = state.done || found < 0 ? 0 : found;
   const layoutPasses = useRef(0);
@@ -102,18 +119,19 @@ export function useTailFirstRows<T extends Row>(
         const at = all.findIndex((row) => row.id === state.startId);
         if (at <= 0) return;
         owner?.beforePrepend?.();
-        const next = Math.max(0, at - STEP_ROWS);
-        flushSync(() => setState({ startId: all[next]!.id, done: next === 0 }));
+        const next = Math.max(0, at - (state.page ? PAGE_STEP_ROWS : STEP_ROWS));
+        flushSync(() => setState((current) => ({ ...current, startId: all[next]!.id, done: next === 0 })));
       });
     }, 0);
     return () => {
       clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [startIndex, state.startId]);
+  }, [startIndex, state.startId, state.page]);
   const pending = startIndex > 0;
   const shown = pending ? rows.slice(startIndex) : rows;
   useLayoutEffect(() => {
+    previousFirst.current = rows[0]?.id;
     mounted.current = new Set(shown.map((row) => row.id));
   });
   const wasPending = useRef(false);
@@ -126,14 +144,14 @@ export function useTailFirstRows<T extends Row>(
     if (!viewport || viewport.clientHeight === 0) return;
     // The owner's resize observer is created after the first paint, so keep the tail in view from here.
     scroll?.followNow?.();
-    if (finished || viewport.scrollHeight > viewport.clientHeight) return;
+    if (state.page || finished || viewport.scrollHeight > viewport.clientHeight) return;
     if (layoutPasses.current >= MAX_LAYOUT_PASSES) return;
     const at = rows.findIndex((row) => row.id === state.startId);
     if (at <= 0) return;
     const step = Math.min(MAX_LAYOUT_STEP, STEP_ROWS * 2 ** layoutPasses.current);
     layoutPasses.current++;
     const next = Math.max(0, at - step);
-    setState({ startId: rows[next]!.id, done: next === 0 });
+    setState({ ...state, startId: rows[next]!.id, done: next === 0 });
   });
   const setPending = scroll?.tailPending?.set;
   useEffect(() => {

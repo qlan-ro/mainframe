@@ -9,13 +9,15 @@ export interface TranscriptScrollController {
   owned?: boolean;
   /** Called before rows land above the reader, so the owner can record what they read. */
   beforePrepend?: () => void;
+  /** Advances when a history page is about to land. */
+  getPrependVersion?: () => number;
   /** While following, move to the tail now (from a layout effect, before paint). */
   followNow?: () => void;
   /** The chat this list belongs to (a jump or Find names a chat; a list answers only its own). */
   chatId?: string;
   /** This list is the one Find searches (the focused main chat), so only it reveals every row for Find. */
   findOwner?: boolean;
-  /** Whether rows of the first window are still waiting to mount above the newest ones (tail-first). */
+  /** Whether transcript rows are still waiting to mount above the rendered rows. */
   tailPending?: {
     get: () => boolean;
     subscribe: (listener: () => void) => () => void;

@@ -173,12 +173,16 @@ export function useScrollOwner(
   }, [away, pin, release]);
   useEffect(() => (threadId == null ? undefined : onUserSent(threadId, () => pin('send'))), [threadId, pin]);
   useEffect(() => () => cancelAnimationFrame(state.current.staleFrame), []);
+  const prependVersion = useRef(0);
+  const getPrependVersion = useCallback(() => prependVersion.current, []);
   useEffect(() => {
     const jump = (event: Event) => {
       if ((event as CustomEvent<ActivityJump>).detail.chatId === chatId) release('jump');
     };
     const prepend = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === chatId) beforePrepend();
+      if ((event as CustomEvent<string>).detail !== chatId) return;
+      prependVersion.current++;
+      beforePrepend();
     };
     window.addEventListener(ACTIVITY_JUMP_EVENT, jump);
     window.addEventListener(HISTORY_PREPEND_EVENT, prepend);
@@ -211,13 +215,14 @@ export function useScrollOwner(
       isInteracting: () => false,
       beginInteraction: () => () => undefined,
       beforePrepend,
+      getPrependVersion,
       followNow,
       chatId,
       findOwner,
       tailPending,
       pinned,
     }),
-    [viewport, isFollowing, beforePrepend, followNow, chatId, findOwner, tailPending, pinned],
+    [viewport, isFollowing, beforePrepend, getPrependVersion, followNow, chatId, findOwner, tailPending, pinned],
   );
   return { controller, setViewport, setContent, setFooter, isPinned, subscribePinned, pinToBottom };
 }
