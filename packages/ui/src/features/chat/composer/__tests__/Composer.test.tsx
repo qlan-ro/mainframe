@@ -194,6 +194,11 @@ describe('Composer — structure', () => {
     __messages = [];
   });
 
+  it('allows the card to shrink to the composer frame', () => {
+    renderComposer();
+    expect(screen.getByTestId('chat-composer')).toHaveClass('min-w-0');
+  });
+
   it('hosts the send controls inside the card and the strip above it', () => {
     renderComposer();
 
