@@ -60,7 +60,7 @@ describe('TitleBar — sidebar segment', () => {
     renderBar();
     const { width, minWidth } = screen.getByTestId('title-bar-sidebar-segment').style;
     expect(width).toBe('264px');
-    expect(parseInt(minWidth, 10)).toBeLessThanOrEqual(264);
+    expect(minWidth).toBe('');
   });
 
   it('follows the sidebar as it is resized', () => {
@@ -69,8 +69,20 @@ describe('TitleBar — sidebar segment', () => {
     expect(screen.getByTestId('title-bar-sidebar-segment').style.width).toBe('402px');
   });
 
+  it.each([true, false])('tracks an intermediate sidebar edge with open=%s', (open) => {
+    useColumnEdges.setState({ content: 120 });
+    renderBar(open);
+    const segment = screen.getByTestId('title-bar-sidebar-segment');
+    expect(segment.style.width).toBe('120px');
+    expect(segment.style.minWidth).toBe('');
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+
+    act(() => useColumnEdges.getState().report('content', null));
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+  });
+
   it('follows the capsule while the sidebar is collapsed', () => {
-    useColumnEdges.setState({ content: 56 });
+    useColumnEdges.setState({ content: null });
     renderBar(false);
     const segment = screen.getByTestId('title-bar-sidebar-segment');
     expect(segment.style.width).toBe('');
@@ -158,6 +170,7 @@ describe('TitleBar — chat column', () => {
   });
 
   it('leads with the show-sidebar button while the sidebar is collapsed', () => {
+    useColumnEdges.setState({ content: null });
     renderBar(false);
     expect(screen.getByTestId('title-bar-chat-column')).toContainElement(screen.getByTestId('show-sidebar-button'));
   });
