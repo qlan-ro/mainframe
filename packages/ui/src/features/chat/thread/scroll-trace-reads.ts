@@ -35,17 +35,21 @@ const watchers = new Set<Watcher>();
 let restore: (() => void) | null = null;
 let busy = false;
 
+/** One frame as a code location: the function's name and `file:line:column`, with no directory and nothing else. */
+const frame = (line: string) =>
+  line
+    .trim()
+    .replace(/^at /, '')
+    .replace(/[^\s(@]*\//g, '')
+    .replace(/[^\w$.<>@:() [\]-]/g, '');
+
+/** The caller's stack: the header line some engines add and this module's own three frames are left out. */
 function stack(): string {
   return (new Error().stack ?? '')
     .split('\n')
-    .filter((line) => line.trim() !== 'Error')
+    .filter((line) => !/^\w*Error\b/.test(line.trim()))
     .slice(3, 3 + FRAMES)
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^at /, '')
-        .replace(/[a-z-]+:\/\/[^\s)]*\//g, ''),
-    )
+    .map(frame)
     .join(' < ')
     .slice(0, 900);
 }

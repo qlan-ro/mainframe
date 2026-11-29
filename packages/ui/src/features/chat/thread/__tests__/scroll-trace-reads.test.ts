@@ -36,7 +36,10 @@ it('notes the read that first sees the position moved up, and whether a row had 
     const [kind, detail] = note.mock.calls[0]!;
     const [name, drop, armed, stack] = JSON.parse(detail as string);
     expect([kind, name, drop, armed]).toEqual(['read', 'offsetHeight', 28, 1]);
-    expect(stack).toContain('scroll-trace-reads.test.ts');
+    // The reader's own frame comes first, as a bare code location: no directory, nothing but names and positions.
+    expect(stack).toMatch(/^[^<]*scroll-trace-reads\.test\.ts:\d+:\d+/);
+    expect(stack).toMatch(/^[\w$.<>@:() [\]-]+$/);
+    expect(stack).not.toContain('/');
 
     await Promise.resolve();
     position.top = 900;
