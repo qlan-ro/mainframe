@@ -69,6 +69,15 @@ impl ChatManager {
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
     pub async fn interrupt_chat(&self, chat_id: &str) {
+        if let Err(error) = self.stop_chat(chat_id).await {
+            self.emit(DaemonEvent::Error {
+                chat_id: Some(chat_id.to_owned()),
+                error: error.to_string(),
+            });
+        }
+    }
+
+    pub async fn stop_chat(&self, chat_id: &str) -> Result<(), SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
@@ -77,13 +86,14 @@ impl ChatManager {
             .get_chat(chat_id)
             .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
         {
-            self.shared.pause_maintenance_queue(chat_id, "Stopped");
+            self.shared.persist_queue_pause(chat_id, "Stopped")?;
             self.notify_queue_changed(chat_id);
         } else {
-            storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
+            self.cancel_maintenance_queue(chat_id)?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
         self.lifecycle.interrupt_chat(chat_id).await;
+        Ok(())
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then

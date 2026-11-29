@@ -104,8 +104,14 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
         Err(resp) => return resp.into_response(),
     }
     let cm = &ctx.chat.chat_manager;
-    cm.interrupt_chat(&id).await;
-    ok_empty()
+    match cm.stop_chat(&id).await {
+        Ok(()) => ok_empty(),
+        Err(err) => crate::respond::fail_internal(
+            format!("interrupt failed chat_id={id}"),
+            &err,
+            "Could not save the queue before stopping.",
+        ),
+    }
 }
 
 #[derive(Default, Deserialize)]

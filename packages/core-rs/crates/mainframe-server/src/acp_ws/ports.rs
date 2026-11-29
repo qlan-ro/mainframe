@@ -70,8 +70,10 @@ impl PromptPort for ManagerPorts {
 
     fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>> {
         Box::pin(async move {
-            self.require()?.interrupt_chat(session_id).await;
-            Ok(())
+            self.require()?
+                .stop_chat(session_id)
+                .await
+                .map_err(prompt_error)
         })
     }
 }
