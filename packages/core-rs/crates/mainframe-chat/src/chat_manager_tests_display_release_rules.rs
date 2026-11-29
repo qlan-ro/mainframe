@@ -66,6 +66,7 @@ async fn a_queued_message_keeps_the_display() {
         .push(QueuedMessageRef {
             delivery: None,
             pause_reason: None,
+            held_by_work: None,
             message_id: "q1".to_string(),
             chat_id: "c1".to_string(),
             uuid: "u1".to_string(),

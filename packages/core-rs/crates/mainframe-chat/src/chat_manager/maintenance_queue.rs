@@ -1,3 +1,5 @@
+use super::maintenance_queue_quiescence::QueueGate;
+use super::maintenance_queue_write::QueueEcho;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
@@ -19,7 +21,8 @@ impl ChatManager {
     pub(super) fn input_reserved(&self, chat_id: &str) -> Result<bool, SendError> {
         let provider_busy = self
             .get_session_for_chat(chat_id)
-            .is_some_and(|s| !s.ready_for_input());
+            .is_some_and(|s| !s.ready_for_input())
+            || !self.provider_quiescent(chat_id);
         Ok(self.shared.maintenance.active(chat_id)
             || provider_busy
             || !self.shared.deps.idle_queue_list(chat_id)?.is_empty())
@@ -49,7 +52,9 @@ impl ChatManager {
         if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
             self.lifecycle.start_chat(chat_id).await;
         }
-        if !running {
+        if running {
+            self.watch_turn_hold(chat_id)?;
+        } else {
             self.shared.schedule_maintenance_drain(chat_id);
         }
         Ok(Some(message_id))
@@ -105,6 +110,7 @@ impl ChatManager {
             && self
                 .get_session_for_chat(chat_id)
                 .is_some_and(|s| s.ready_for_input())
+            && self.provider_quiescent(chat_id)
             && self
                 .shared
                 .deps
@@ -144,28 +150,24 @@ impl ChatManager {
                 .handoff_locks
                 .acquire(&format!("maintenance:{chat_id}"))
                 .await;
-            let Some(input) = self
-                .shared
-                .deps
-                .idle_queue_list(chat_id)?
-                .into_iter()
-                .next()
-            else {
+            let Some(input) = self.dispatchable_head(chat_id)? else {
                 return Ok(());
             };
-            if !input.delivery.ready_to_dispatch()
-                || self.shared.queue_pauses.contains_key(chat_id)
-                || self.shared.maintenance.active(chat_id)
+            if self.held_queue_turn_running(chat_id)
+                && !self.shared.release_forced(chat_id, &input.uuid)
             {
-                return Ok(());
+                return self.watch_turn_hold(chat_id);
             }
-            let Some((post, session)) = self.queue_session(chat_id)? else {
-                return Ok(());
-            };
-            if !session.ready_for_input() {
-                drop(lock);
-                self.wait_for_queue_readiness(chat_id, deadline).await?;
-                continue;
+            let (post, session) = self.queue_session(chat_id)?;
+            match self.queue_gate(chat_id, session.as_ref(), &input.uuid) {
+                QueueGate::Release => {}
+                QueueGate::Hold => return Ok(()),
+                QueueGate::Wait(after) => {
+                    drop(lock);
+                    self.wait_for_queue_readiness(chat_id, deadline, after)
+                        .await?;
+                    continue;
+                }
             }
             let _send = self.lifecycle.begin_send(chat_id).await;
             let queue_control = self
@@ -177,6 +179,9 @@ impl ChatManager {
             {
                 return Ok(());
             }
+            if !self.may_dispatch(chat_id, &input.uuid) {
+                continue; // Recheck at dispatch: work started since the gate.
+            }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
                 .await?;
             if holds_turn_queue(session.adapter_id()) {
@@ -185,18 +190,10 @@ impl ChatManager {
         }
     }
 
-    fn queue_session(
-        &self,
-        chat_id: &str,
-    ) -> Result<Option<super::send_entry::LiveSession>, SendError> {
-        if self.held_queue_turn_running(chat_id) {
-            return Ok(None);
-        }
-        self.require_live_session(chat_id)
-            .map(Some)
-            .inspect_err(|_| {
-                self.pause_failed_drain(chat_id);
-            })
+    fn queue_session(&self, chat_id: &str) -> Result<super::send_entry::LiveSession, SendError> {
+        self.require_live_session(chat_id).inspect_err(|_| {
+            self.pause_failed_drain(chat_id);
+        })
     }
 
     async fn deliver_maintenance_input(
@@ -208,6 +205,7 @@ impl ChatManager {
         queue_control: tokio::sync::OwnedMutexGuard<()>,
     ) -> Result<(), SendError> {
         self.mark_turn_accepted(post, chat_id)?;
+        input.attempt = Some(nanoid::nanoid!());
         input.set_delivery(DeliveryState::Unconfirmed);
         if !self
             .shared
@@ -232,16 +230,17 @@ impl ChatManager {
         if waits_for_echo {
             self.shared
                 .active_queue_echoes
-                .insert(chat_id.to_owned(), input.uuid.clone());
+                .insert(chat_id.to_owned(), QueueEcho::of(&input));
         }
         drop(queue_control);
         let result = super::maintenance_queue_payload::dispatch(session, &input).await;
         if let Err(error) = result {
             session.clear_queued_write_guard(&input.uuid);
+            self.disarm_queue_write(chat_id, &input.uuid);
             self.shared
                 .active_queue_echoes
-                .remove_if(chat_id, |_, uuid| uuid == &input.uuid);
-            if self.queued_write_was_paused(chat_id, &input.uuid)? {
+                .remove_if(chat_id, |_, echo| echo.uuid == input.uuid);
+            if self.queued_write_was_retained(chat_id, &input.uuid)? {
                 return Ok(());
             }
             self.retain_failed_delivery(chat_id, post, &mut input, prior, &error)?;

@@ -258,6 +258,10 @@ pub struct QueuedMessageRef {
     pub delivery: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pause_reason: Option<String>,
+    /// The pause is the provider's work outlasting the queue's wait, so the
+    /// row offers Send now rather than Resume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_by_work: Option<bool>,
     /// The display message ID (from `MessageCache`).
     pub message_id: String,
     pub chat_id: String,

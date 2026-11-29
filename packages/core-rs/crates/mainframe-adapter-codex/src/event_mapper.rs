@@ -27,6 +27,7 @@ pub fn handle_notification(
     sink: &Arc<dyn SessionSink>,
     state: &mut CodexSessionState,
 ) {
+    crate::child_work::observe(method, params, sink, state);
     if crate::compaction::handle_idle_notification(method, params, sink, state) {
         return;
     }
@@ -80,7 +81,6 @@ fn handle_unmapped(method: &str) {
         _ => tracing::debug!(method, "unhandled notification"),
     }
 }
-
 fn handle_thread_started(
     params: ThreadStartedParams,
     sink: &Arc<dyn SessionSink>,

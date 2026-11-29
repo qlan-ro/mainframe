@@ -12,7 +12,7 @@ vi.mock('../../../../lib/api/chats', () => ({
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
   interruptChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(true),
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../../lib/api/git', () => ({
@@ -71,7 +71,7 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
     const order: string[] = [];
     vi.mocked(cancelQueuedMessage).mockImplementation(async (_port, _chat, id) => {
       order.push(`cancel-queued:${id}`);
-      return true;
+      return 'cancelled';
     });
     const { ctrl, acpClient } = makeController();
     await ctrl.load();

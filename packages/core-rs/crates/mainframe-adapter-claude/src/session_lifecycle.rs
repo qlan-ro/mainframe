@@ -2,6 +2,7 @@ use super::*;
 impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
         self.maintenance.finish(false);
+        *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
         state.presentation.invalidate(sink);

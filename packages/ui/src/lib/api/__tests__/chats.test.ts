@@ -108,20 +108,25 @@ describe('cancelQueuedMessage', () => {
     return vi.spyOn(http, 'request').mockResolvedValue(data);
   };
 
-  it('is true when the daemon took the message back', async () => {
+  it('is cancelled when the daemon took the message back', async () => {
     const spy = answered({ cancelled: true });
-    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe(true);
+    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe('cancelled');
     expect(spy).toHaveBeenCalledWith('DELETE', 'http://d/api/chats/chat-1/queue/m1');
   });
 
-  it('is false when the agent already had it', async () => {
+  it.each(['sent', 'unknown', 'not_found'] as const)('passes on the daemon’s reason %s', async (reason) => {
+    answered({ cancelled: false, reason });
+    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe(reason);
+  });
+
+  it('reads a refusal without a reason as unknown, never as sent', async () => {
     answered({ cancelled: false });
-    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe(false);
+    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe('unknown');
   });
 
   it.each([undefined, {}])('reads an older daemon’s answer (%o) as taken back', async (data) => {
     answered(data);
-    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe(true);
+    expect(await cancelQueuedMessage(0, 'chat-1', 'm1')).toBe('cancelled');
   });
 });
 

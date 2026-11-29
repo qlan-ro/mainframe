@@ -189,9 +189,9 @@ export async function holdQueuedMessages(host: ChatActionHost): Promise<void> {
   matchQueued(chatId, refs);
   const cancels = refs.map((ref) =>
     cancelQueuedMessage(host.getPort(), chatId, ref.messageId).then(
-      (takenBack) => {
-        // The agent already had it: it is in the conversation, not held.
-        if (!takenBack) return;
+      (outcome) => {
+        // Not taken back: the agent had it, or it is out of reach. Not held.
+        if (outcome !== 'cancelled') return;
         const timestamp = heldTimestamp(chatId, ref.messageId);
         useHeldQueue
           .getState()

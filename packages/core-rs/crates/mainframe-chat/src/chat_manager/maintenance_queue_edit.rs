@@ -2,6 +2,16 @@ use super::*;
 use mainframe_db::idle_compaction_queue::DeliveryState;
 use mainframe_types::sync::LockExt as _;
 
+/// What an edit or Remove found in the maintenance queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum MaintenanceEdit {
+    Done,
+    /// No row with that id: the message, if any, is a CLI-held ref.
+    NotQueued,
+    /// The row left the store while it was being removed.
+    Vanished,
+}
+
 impl ChatManager {
     fn update_queued_ref_text(&self, uuid: &str, content: &str) {
         for r in self
@@ -21,7 +31,7 @@ impl ChatManager {
         chat_id: &str,
         message_id: &str,
         content: Option<&str>,
-    ) -> Result<bool, SendError> {
+    ) -> Result<MaintenanceEdit, SendError> {
         let _lock = self
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
@@ -33,7 +43,7 @@ impl ChatManager {
             .into_iter()
             .find(|input| input.message.id == message_id)
         else {
-            return Ok(false);
+            return Ok(MaintenanceEdit::NotQueued);
         };
         let retry = input.delivery == DeliveryState::Rejected;
         if let Some(content) = content {
@@ -50,8 +60,8 @@ impl ChatManager {
                     true
                 });
             self.update_queued_ref_text(&input.uuid, content);
-        } else if !self.dismiss_maintenance_input(chat_id, message_id, &input.uuid)? {
-            return Ok(false);
+        } else if !self.dismiss_maintenance_input(chat_id, &input)? {
+            return Ok(MaintenanceEdit::Vanished);
         }
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
@@ -63,7 +73,7 @@ impl ChatManager {
         {
             self.shared.schedule_maintenance_drain(chat_id);
         }
-        Ok(true)
+        Ok(MaintenanceEdit::Done)
     }
     pub async fn confirm_uncertain_input(
         &self,
@@ -85,6 +95,7 @@ impl ChatManager {
         else {
             return Ok(());
         };
+        self.disarm_queue_write(chat_id, &input.uuid);
         if self.shared.deps.idle_queue_remove(chat_id, &input.uuid)? {
             self.remove_queued_ref(chat_id, &input.uuid);
             self.confirm_queued_message(chat_id, message_id, true);
@@ -95,12 +106,31 @@ impl ChatManager {
         Ok(())
     }
 
+    /// Removes `input`, disarmed under the chat's write gate first, so a
+    /// final check cannot admit it meanwhile. A row whose line already went out is not removed:
+    /// `QueuedMessageGone`.
     fn dismiss_maintenance_input(
         &self,
         chat_id: &str,
-        message_id: &str,
-        uuid: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<bool, SendError> {
+        let (message_id, uuid) = (input.message.id.as_str(), input.uuid.as_str());
+        // Disarmed under the gate, so no final check admits it once this
+        // returns; the store is updated after the gate is released.
+        let written = self.shared.with_queue_write_gate(chat_id, |gate| {
+            let written = gate.was_written(input);
+            if !written {
+                gate.disarm(uuid);
+            }
+            written
+        });
+        if written {
+            info!(
+                chat_id,
+                uuid, "cancel lost race: queued message already written"
+            );
+            return Err(SendError::QueuedMessageGone);
+        }
         if !self.shared.deps.idle_queue_remove(chat_id, uuid)? {
             return Ok(false);
         }

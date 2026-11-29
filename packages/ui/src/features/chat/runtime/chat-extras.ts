@@ -48,11 +48,13 @@ export interface ChatRuntimeExtras {
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  readonly cancelQueued: (messageId: string) => Promise<void>;
+  readonly cancelQueued: (messageId: string) => Promise<boolean>;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */
   readonly resumeQueue: () => Promise<void>;
+  /** Send the clicked head of a queue held by the provider's work now (C10). */
+  readonly sendQueueNow: (messageId: string) => Promise<void>;
   readonly editQueued: (messageId: string, content: string) => Promise<void>;
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
@@ -97,6 +99,7 @@ export function buildChatExtras(
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     sendHeld: (messageId) => controller.sendHeld(messageId),
     resumeQueue: () => controller.resumeQueue(),
+    sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),

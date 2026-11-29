@@ -64,6 +64,8 @@ pub trait SessionSink: Send + Sync {
     fn on_plan_file(&self, file_path: &str);
     fn on_skill_file(&self, entry: SkillFileEntry);
     fn on_queued_processed(&self, uuid: &str);
+    /// The provider's work settled, so a held queued prompt may go out now.
+    fn on_quiescent(&self) {}
     fn on_todo_update(&self, todos: Vec<TodoItem>);
     fn on_pr_detected(&self, pr: DetectedPr);
     /// CLI-synthesized feedback text (e.g. unknown-command errors).

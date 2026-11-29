@@ -32,3 +32,32 @@ mod presentation;
 pub use presentation::presentation_handler;
 
 mod fake_external;
+
+thread_local! {
+    static STORAGE_FORBIDDEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// While the returned guard lives, a storage call on this thread panics. It
+/// stands for a lock that must never wait on the database: the provider's
+/// event lock around a queued prompt's final check, and the chat's queue
+/// write gate, which that check waits for.
+pub(crate) fn forbid_storage() -> StorageForbidden {
+    STORAGE_FORBIDDEN.set(STORAGE_FORBIDDEN.get() + 1);
+    StorageForbidden(())
+}
+
+pub(crate) struct StorageForbidden(());
+
+impl Drop for StorageForbidden {
+    fn drop(&mut self) {
+        STORAGE_FORBIDDEN.set(STORAGE_FORBIDDEN.get() - 1);
+    }
+}
+
+/// The fake store's check at the top of each storage call.
+pub(crate) fn storage_call(operation: &str) {
+    assert!(
+        STORAGE_FORBIDDEN.get() == 0,
+        "{operation} ran under the provider event lock or the queue write gate"
+    );
+}

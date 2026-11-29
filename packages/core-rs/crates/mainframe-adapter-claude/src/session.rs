@@ -31,12 +31,14 @@ use crate::session_control::{ControlRequestChannel, SendAwaitingOpts, StdinTx};
 use crate::task_events::ClaudeTaskEvents;
 use crate::tuning::tuning_to_flag_settings;
 
-type QueuedWriteGuards = Arc<Mutex<HashMap<String, Box<dyn FnOnce() -> bool + Send>>>>;
+pub(crate) type QueuedWriteGuards =
+    Arc<Mutex<HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>>>;
 
 pub struct ClaudeSession {
     pub(crate) maintenance_ids: Mutex<std::collections::HashSet<String>>,
     pub(crate) maintenance: mainframe_adapter_api::compaction_state::CompactionState,
     pub(crate) cache_evidence: Mutex<crate::cache_classification::CacheEvidence>,
+    pub(crate) quiescence: Arc<Mutex<crate::quiescence::Quiescence>>,
     span: tracing::Span,
     pub id: String,
     pub project_path: String,
@@ -80,6 +82,7 @@ impl ClaudeSession {
             maintenance_ids: Default::default(),
             maintenance: Default::default(),
             cache_evidence: Default::default(),
+            quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
             id,
             project_path: options.project_path.clone(),

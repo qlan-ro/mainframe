@@ -10,6 +10,10 @@ impl AdapterSession for ClaudeSession {
     fn ready_for_input(&self) -> bool {
         self.maintenance.ready()
     }
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().status(now)
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
@@ -144,7 +148,7 @@ impl AdapterSession for ClaudeSession {
     fn guard_queued_write(
         &self,
         uuid: String,
-        should_write: Box<dyn FnOnce() -> bool + Send>,
+        should_write: mainframe_adapter_api::adapter::QueuedWriteCheck,
     ) -> bool {
         self.queued_write_guards
             .lock_recover()

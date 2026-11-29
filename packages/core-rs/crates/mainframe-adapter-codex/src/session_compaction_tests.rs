@@ -240,3 +240,13 @@ async fn canonical_only_idle_does_not_consume_newer_legacy_request() {
     assert_eq!(future.await.unwrap().request_id, "new-legacy");
     assert_eq!(recording.compactions.lock().unwrap().len(), 2);
 }
+
+#[test]
+fn session_reports_parent_turn_as_busy_input() {
+    use mainframe_adapter_api::adapter::InputQuiescence;
+    let session = session();
+    session.state.lock().unwrap().current_turn_id = Some("turn".into());
+    assert_eq!(session.input_quiescence(), InputQuiescence::Busy);
+    session.state.lock().unwrap().current_turn_id = None;
+    assert_eq!(session.input_quiescence(), InputQuiescence::Quiet);
+}

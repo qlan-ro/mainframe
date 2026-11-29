@@ -77,6 +77,21 @@ pub struct CodexSessionState {
     /// child thread id → its live tracker task id. Presence means "a row is live".
     pub agent_task_ids: HashMap<String, String>,
     pub agent_task_names: HashMap<String, String>,
+    /// Child threads still working, kept past the parent turn (`child_work`).
+    pub busy_children: std::collections::HashSet<String>,
+    /// Threads seen working before a card made them children (`child_work`).
+    pub unowned_busy_threads: std::collections::HashSet<String>,
+    /// A thread's work went unrecorded because `unowned_busy_threads` was
+    /// full, so a child adopted without a record may still be busy.
+    pub unowned_overflowed: bool,
+    /// Children adopted without a record after an overflow, whose status the
+    /// session asks the server for (`child_work::reconcile_status`), each
+    /// with its read's generation.
+    pub children_to_reconcile: Vec<(String, u64)>,
+    /// Child → generation of its status read in flight; a lifecycle event for
+    /// the child removes it, so the older reply is discarded.
+    pub status_reads: HashMap<String, u64>,
+    pub status_read_seq: u64,
     /// The parent's own in-flight `item/agentMessage/delta`
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
@@ -115,6 +130,11 @@ impl CodexSessionState {
         self.presentation.clear();
         self.command_state.clear();
         self.agent_message_partial.clear();
+        self.busy_children.clear();
+        self.unowned_busy_threads.clear();
+        self.unowned_overflowed = false;
+        self.children_to_reconcile.clear();
+        self.status_reads.clear();
     }
 
     pub fn open_card_ids(&self) -> Vec<String> {

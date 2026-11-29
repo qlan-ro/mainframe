@@ -35,6 +35,10 @@ pub struct HistoryFiles {
     pub skills: Vec<mainframe_types::context::SkillFileEntry>,
 }
 
+#[path = "queued_input.rs"]
+mod queued_input;
+pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
+
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is
 /// a hand-rolled `BoxFuture`.
@@ -48,6 +52,11 @@ pub trait AdapterSession: Send + Sync {
     fn remember_compaction_boundary(&self, _vendor_id: &str) {}
     fn ready_for_input(&self) -> bool {
         true
+    }
+    /// The release condition for a queued prompt; see [`InputQuiescence`].
+    /// Steering ignores it.
+    fn input_quiescence(&self) -> InputQuiescence {
+        InputQuiescence::Quiet
     }
     fn native_compact(
         &self,
@@ -137,11 +146,7 @@ pub trait AdapterSession: Send + Sync {
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         false
     }
-    fn guard_queued_write(
-        &self,
-        _uuid: String,
-        _should_write: Box<dyn FnOnce() -> bool + Send>,
-    ) -> bool {
+    fn guard_queued_write(&self, _uuid: String, _should_write: QueuedWriteCheck) -> bool {
         false
     }
     fn clear_queued_write_guard(&self, _uuid: &str) {}

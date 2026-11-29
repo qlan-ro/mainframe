@@ -5,11 +5,11 @@ import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-plane';
 import {
-  cancelQueuedMessage,
   editQueuedMessage,
   getChat,
   interruptChat,
   resumeQueuedMessages,
+  sendHeldQueueNow,
 } from '../../../lib/api/chats';
 import { emitUserSent } from './user-sent';
 import {
@@ -31,6 +31,7 @@ import {
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
+import { removeQueuedMessage } from './remove-queued';
 import { matchQueued } from '../composer/queue/sent-order';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
@@ -347,8 +348,15 @@ export class AcpChatController {
     this.announceUserSend();
   }
 
-  public async cancelQueued(messageId: string): Promise<void> {
-    await cancelQueuedMessage(this.port, this.daemonId, messageId);
+  /** Send now on a queue held by the provider's work: the clicked head may enter work still running. */
+  public async sendQueueNow(messageId: string): Promise<void> {
+    await sendHeldQueueNow(this.port, this.daemonId, messageId);
+    this.announceUserSend();
+  }
+
+  /** Remove a queued row; when it could not be taken back, tells the user whether it was sent or may have been. */
+  public cancelQueued(messageId: string): Promise<boolean> {
+    return removeQueuedMessage(this.actionHost, messageId);
   }
 
   public async editQueued(messageId: string, content: string): Promise<void> {

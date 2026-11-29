@@ -71,8 +71,8 @@ pub struct LoadedSkill {
 mod adapter_session;
 mod session_sink;
 pub use adapter_session::{
-    AdapterSession, CollectedHistoryFiles, HistoryFiles, HistoryPage, HistoryPageFuture,
-    WindowRequest,
+    AdapterSession, CollectedHistoryFiles, FirstWrite, HistoryFiles, HistoryPage,
+    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard, WindowRequest,
 };
 pub use session_sink::SessionSink;
 

@@ -149,12 +149,13 @@ These exist in the app today. They were added to the prototype on 2026-11-24 so 
 
 ## Mobile queue contract
 
-Use the full `_mainframe.dev/queue_state` snapshot, `{ sessionId, refs }`, to replace the session queue on updates and reconnect. Order rows by `timestamp` and exclude `steered: true` from the composer queue. Each ref has `chatId`, `messageId`, `uuid`, `content` and `timestamp`, with optional `attachmentIds`, `steered`, `pauseReason` and `delivery`. Use `messageId` in row requests.
+Use the full `_mainframe.dev/queue_state` snapshot, `{ sessionId, refs }`, to replace the session queue on updates and reconnect. Order rows by `timestamp` and exclude `steered: true` from the composer queue. Each ref has `chatId`, `messageId`, `uuid`, `content` and `timestamp`, with optional `attachmentIds`, `steered`, `pauseReason`, `heldByWork` and `delivery`. Use `messageId` in row requests.
 
 | State or action | Client behavior |
 | --- | --- |
 | Paused | Show `pauseReason` (Stopped, Interrupted, Error with a short reason, or Session ended). Stop uses `POST /api/chats/{chatId}/interrupt`. A fresh send leaves paused rows in place. |
-| Resume | Show a single action for a paused pending head. Send `POST /api/chats/{chatId}/queue/resume` without a body. The pause can persist while the provider prepares. |
+| Resume | Show a single action for a paused pending head. Send `POST /api/chats/{chatId}/queue/resume` without a body. The pause can persist while the provider prepares. The head still waits until the provider is idle. |
+| Send now | `heldByWork: true` with `pauseReason` “Waiting for background agents” means the provider's work outlasted the queue's 30-second wait. Show Send now in place of Resume, with “Send now may add it to the work still running.” Send `POST /api/chats/{chatId}/queue/send-now` with `{ "messageId": "<the row's messageId>" }`. The daemon sends that row only if it is still the queue head and the row the hold is about; otherwise it answers HTTP 409 and sends nothing. Resume stays quiet-only. |
 | Uncertain | `delivery: "unconfirmed"` on the head shows “Not confirmed by the agent. It may have been received.” Hide Resume and head edit. Later rows say “Waiting on the message above”. |
 | Mark as sent | Send `POST /api/chats/{chatId}/queue/{messageId}/confirm` without a body. The daemon keeps the prompt in the transcript. The successor waits for explicit Resume if the queue is paused. An unpaused queue advances when it can dispatch. |
 | Copy to composer | Append `content` below the draft with a blank line. Fetch each attachment with `GET /api/chats/{chatId}/attachments/{attachmentId}` and add the available files to the draft. Show “Copied to the composer. Mark the queued message as sent or remove it, then send the copy.” Identify any files that failed, using the attachment ID if the name is unavailable. Copy and subsequent composer send leave the queued row in place. |

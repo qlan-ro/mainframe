@@ -8,7 +8,7 @@ use mainframe_types::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
-type WriteGuard = Box<dyn FnOnce() -> bool + Send>;
+type WriteGuard = mainframe_adapter_api::adapter::QueuedWriteCheck;
 
 pub(super) struct IdleTestSession {
     pub inner: crate::test_support::FakeSession,
@@ -31,7 +31,45 @@ pub(super) struct IdleTestSession {
     pub send_timeout: Option<std::time::Duration>,
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
+    pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
+/// Runs a captured guard the way an adapter's writer does when the line comes
+/// up with `quiescence` and the pipe always has room; whether the line was
+/// written.
+pub(super) fn write_through(
+    guard: &mut WriteGuard,
+    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
+) -> bool {
+    attempt_write(
+        guard,
+        quiescence,
+        mainframe_adapter_api::adapter::FirstWrite::Accepted,
+    )
+}
+
+/// Runs a captured guard whose first write attempt ends in `outcome`; whether
+/// the guard attempted the write. Like an adapter, it holds the provider
+/// lock over `admit` only, and any storage call under it panics.
+pub(super) fn attempt_write(
+    guard: &mut WriteGuard,
+    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
+    outcome: mainframe_adapter_api::adapter::FirstWrite,
+) -> bool {
+    let mut attempted = false;
+    {
+        let _provider_lock = crate::test_support::forbid_storage();
+        guard.admit(quiescence, &mut || {
+            attempted = true;
+            outcome
+        });
+    }
+    guard.released();
+    if attempted && outcome == mainframe_adapter_api::adapter::FirstWrite::Accepted {
+        guard.committed();
+    }
+    attempted
+}
+
 impl IdleTestSession {
     pub fn new() -> Self {
         Self {
@@ -59,6 +97,7 @@ impl IdleTestSession {
             send_timeout: None,
             hold_send: AtomicBool::new(false),
             send_started: tokio::sync::Notify::new(),
+            quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
         }
     }
 }
@@ -77,6 +116,9 @@ impl AdapterSession for IdleTestSession {
     }
     fn ready_for_input(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
+    }
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        *self.quiescence.lock_recover()
     }
     fn native_compact(
         &self,

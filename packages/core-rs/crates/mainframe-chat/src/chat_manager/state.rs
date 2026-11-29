@@ -2,6 +2,9 @@ use super::*;
 use crate::orchestration_hooks::OrchestrationSlot;
 use mainframe_types::sync::LockExt as _;
 
+#[cfg(test)]
+pub(crate) type SharedHook = Box<dyn FnOnce(&ChatShared) + Send>;
+
 pub(crate) struct ChatShared {
     pub(crate) deps: Arc<dyn ChatManagerDeps>,
     pub(crate) maintenance: crate::idle_compaction::MaintenanceState,
@@ -10,8 +13,17 @@ pub(crate) struct ChatShared {
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
-    pub(crate) active_queue_echoes: DashMap<String, String>,
+    pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
+    pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
+    pub(crate) queue_write_gates:
+        DashMap<String, Arc<Mutex<super::maintenance_queue_write::QueueWriteGate>>>,
+    /// Ticks of every hold's recheck loop, so a test can count live loops.
+    #[cfg(test)]
+    pub(crate) hold_rechecks: std::sync::atomic::AtomicUsize,
+    /// Runs once as Send now is about to take the write gate.
+    #[cfg(test)]
+    pub(crate) before_send_now_gate: Mutex<Option<SharedHook>>,
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
@@ -40,6 +52,12 @@ impl ChatShared {
             queued_refs: Arc::new(Mutex::new(Vec::new())),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
+            queue_holds: DashMap::new(),
+            queue_write_gates: DashMap::new(),
+            #[cfg(test)]
+            hold_rechecks: Default::default(),
+            #[cfg(test)]
+            before_send_now_gate: Mutex::new(None),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
             storage_errors: Mutex::new(HashMap::new()),
@@ -54,7 +72,9 @@ impl ChatShared {
         let pause = self
             .queue_pauses
             .get(chat_id)
-            .map(|reason| reason.value().clone());
+            .map(|reason| (reason.value().clone(), None))
+            .or_else(|| Some((self.surfaced_hold(chat_id)?, Some(true))));
+        let (pause, held_by_work) = pause.unzip();
         self.queued_refs
             .lock_recover()
             .iter()
@@ -62,6 +82,7 @@ impl ChatShared {
             .cloned()
             .map(|mut row| {
                 row.pause_reason = pause.clone();
+                row.held_by_work = held_by_work.flatten();
                 row
             })
             .collect()

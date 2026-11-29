@@ -35,6 +35,15 @@ pub trait ChatStore: Send + Sync {
     ) -> Result<bool, SeamError> {
         Ok(false)
     }
+    /// Puts `input` back only while its row is still Unconfirmed by the
+    /// dispatch attempt `input` carries; `false` when the row moved on.
+    fn idle_queue_put_back(
+        &self,
+        _chat_id: &str,
+        _input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) -> Result<bool, SeamError> {
+        Ok(false)
+    }
     fn idle_queue_list(
         &self,
         _chat_id: &str,

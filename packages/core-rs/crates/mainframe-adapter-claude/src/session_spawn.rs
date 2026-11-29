@@ -138,6 +138,8 @@ pub(super) fn build_spawn_command(
         .current_dir(project_path)
         // Artifacts are off for SDK entrypoints by default; Mainframe renders them.
         .env("CLAUDE_CODE_ARTIFACT", "1")
+        // `session_state_changed` is the turn-over signal queued prompts wait for.
+        .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
         .env_remove("CLAUDECODE");
     if proxy.is_none() {
         cmd.env(

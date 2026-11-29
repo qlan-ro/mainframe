@@ -103,6 +103,7 @@ pub(crate) fn open_card(
             last_message: None,
         },
     );
+    crate::child_work::adopt(child_thread_id, state);
     sink.on_message(
         vec![collab_agent_tool_use(
             &card_id,

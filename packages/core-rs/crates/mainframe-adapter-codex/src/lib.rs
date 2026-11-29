@@ -18,6 +18,7 @@ pub mod adapter;
 pub mod agent_message_partial;
 pub mod approval_handler;
 pub(crate) mod chatgpt_subscription;
+mod child_work;
 pub(crate) mod codex_error_info;
 pub(crate) mod collab_activity;
 pub(crate) mod collab_card;

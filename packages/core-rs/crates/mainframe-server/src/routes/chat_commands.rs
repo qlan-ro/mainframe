@@ -16,6 +16,10 @@ use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
 
+#[path = "chat_commands_queue.rs"]
+mod queue;
+use queue::{queue_recovery, queue_resume, queue_send_now};
+
 /// serde only invokes this when the key is present, so a plain `Option<T>`
 /// would collapse an explicit JSON `null` into the same `None` as an absent
 /// key. Wrapping in `Some` here keeps absent → outer `None` and present
@@ -203,6 +207,17 @@ async fn queue_edit(
     }
 }
 
+/// `{ "cancelled": true }`, or `{ "cancelled": false, "reason": … }` with
+/// `sent`, `unknown` or `not_found`. Only `sent` means the message reached
+/// the provider.
+fn queue_cancel_body(outcome: mainframe_chat::chat_manager::QueuedCancel) -> serde_json::Value {
+    use mainframe_chat::chat_manager::QueuedCancel;
+    match outcome {
+        QueuedCancel::Cancelled => serde_json::json!({ "cancelled": true }),
+        reason => serde_json::json!({ "cancelled": false, "reason": reason }),
+    }
+}
+
 async fn queue_cancel(
     State(ctx): State<Arc<AppCtx>>,
     Path((id, message_id)): Path<(String, String)>,
@@ -213,45 +228,10 @@ async fn queue_cancel(
         Err(resp) => return resp.into_response(),
     }
     let cm = &ctx.chat.chat_manager;
-    match cm.cancel_queued_message(&id, &message_id).await {
-        Ok(cancelled) => ok(serde_json::json!({ "cancelled": cancelled })),
+    match cm.cancel_queued_message_outcome(&id, &message_id).await {
+        Ok(outcome) => ok(queue_cancel_body(outcome)),
         Err(err) => crate::respond::fail_internal(
             format!("queue.cancel failed chat_id={}", id),
-            &err,
-            err.to_string(),
-        ),
-    }
-}
-
-async fn queue_resume(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    match chat_exists(&ctx, &id).await {
-        Ok(false) => return crate::respond::ApiError::chat_not_found().into_response(),
-        Ok(true) => {}
-        Err(resp) => return resp.into_response(),
-    }
-    match ctx.chat.chat_manager.resume_maintenance_queue(&id).await {
-        Ok(()) => ok_empty(),
-        Err(err) => crate::respond::fail_internal(
-            format!("queue.resume failed chat_id={id}"),
-            &err,
-            err.to_string(),
-        ),
-    }
-}
-
-async fn queue_recovery(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((id, message_id, action)): Path<(String, String, String)>,
-) -> Response {
-    let manager = &ctx.chat.chat_manager;
-    let result = match action.as_str() {
-        "confirm" => manager.confirm_uncertain_input(&id, &message_id).await,
-        _ => return axum::http::StatusCode::NOT_FOUND.into_response(),
-    };
-    match result {
-        Ok(()) => ok_empty(),
-        Err(err) => crate::respond::fail_internal(
-            format!("queue recovery failed chat_id={id}"),
             &err,
             err.to_string(),
         ),
@@ -268,6 +248,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/interrupt", post(interrupt))
         .route("/api/chats/{id}/resume", post(resume))
         .route("/api/chats/{id}/queue/resume", post(queue_resume))
+        .route("/api/chats/{id}/queue/send-now", post(queue_send_now))
         .route("/api/chats/{id}/trust-workspace", post(trust_workspace))
         .route(
             "/api/chats/{id}/queue/{messageId}",

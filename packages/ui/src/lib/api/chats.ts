@@ -11,6 +11,8 @@ import type {
   ExecutionMode,
   ForkChatRequest,
   PermissionMode,
+  QueueCancelReason,
+  QueueCancelResponse,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
@@ -90,6 +92,13 @@ export const trustWorkspace = (port: number, chatId: string): Promise<void> =>
 export const resumeQueuedMessages = (port: number, chatId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/resume`);
 
+/**
+ * Send the clicked row of a queue held by the provider's work, even though that work may still be running.
+ * The daemon refuses (HTTP 409) when the row is no longer the head the hold is about.
+ */
+export const sendHeldQueueNow = (port: number, chatId: string, messageId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/send-now`, { messageId });
+
 export const confirmQueuedMessage = (port: number, chatId: string, messageId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}/confirm`);
 
@@ -99,18 +108,27 @@ export const interruptChat = (port: number, chatId: string): Promise<void> =>
 export const editQueuedMessage = (port: number, chatId: string, messageId: string, content: string): Promise<void> =>
   requestEmpty('PATCH', `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`, { content });
 
+/** What became of a Remove: taken back, or why not (`QueueCancelReason`). */
+export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
+
 /**
- * Take a queued message back before the CLI consumes it. Resolves `false` when
- * the CLI already had it. A daemon from before that answer existed sends no
- * data; it is read as taken back, because losing the text is worse than offering
- * it again (and a message that reached the conversation is never offered).
+ * Take a queued message back before the CLI consumes it, or learn why it could
+ * not be. A daemon from before that answer existed sends no data; it is read as
+ * taken back, because losing the text is worse than offering it again (and a
+ * message that reached the conversation is never offered). A refusal without a
+ * reason (an older daemon) is `unknown`: only the daemon can say it was sent.
  */
-export async function cancelQueuedMessage(port: number, chatId: string, messageId: string): Promise<boolean> {
-  const data = await request<{ cancelled?: boolean } | undefined>(
+export async function cancelQueuedMessage(
+  port: number,
+  chatId: string,
+  messageId: string,
+): Promise<QueueCancelOutcome> {
+  const data = await request<Partial<QueueCancelResponse> | undefined>(
     'DELETE',
     `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`,
   );
-  return data?.cancelled !== false;
+  if (data?.cancelled !== false) return 'cancelled';
+  return data.reason ?? 'unknown';
 }
 
 /**
