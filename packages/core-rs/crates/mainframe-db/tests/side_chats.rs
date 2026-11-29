@@ -21,7 +21,7 @@ fn setup() -> (ChatsRepository, ProjectsRepository, Rc<Connection>) {
     initialize_schema(&conn).unwrap();
     let conn = Rc::new(conn);
     (
-        ChatsRepository::new(Rc::clone(&conn), None),
+        ChatsRepository::new(Rc::clone(&conn)),
         ProjectsRepository::new(Rc::clone(&conn)),
         conn,
     )
@@ -49,6 +49,9 @@ fn find_or_create_side_chat_returns_the_same_row_on_the_second_call() {
     let (second, created_second) = chats.find_or_create_side_chat(&parent).unwrap();
     assert!(!created_second);
     assert_eq!(second.id, first.id);
+    // The found row carries the same keys as the created one.
+    assert_eq!(second.tags, Some(vec![]));
+    assert_eq!(second.tags, first.tags);
 }
 
 #[test]
@@ -64,6 +67,7 @@ fn find_or_create_side_chat_seeds_the_parent_fields_and_nothing_else() {
                 permission_mode: Some(ExecutionMode::AcceptEdits),
                 worktree_path: Some(Some("/tmp/wt".to_string())),
                 branch_name: Some(Some("feature/x".to_string())),
+                base_branch: Some(Some("main".to_string())),
                 plan_mode: Some(true),
                 title: Some("Parent title".to_string()),
                 pinned: Some(true),
@@ -82,6 +86,7 @@ fn find_or_create_side_chat_seeds_the_parent_fields_and_nothing_else() {
     assert_eq!(side.plan_mode, Some(true));
     assert_eq!(side.worktree_path, parent.worktree_path);
     assert_eq!(side.branch_name, parent.branch_name);
+    assert_eq!(side.base_branch.as_deref(), Some("main"));
     assert_eq!(side.scratch_path, parent.scratch_path);
     assert_eq!(side.parent_chat_id, Some(Some(parent.id.clone())));
     assert!(side.temporary);

@@ -1,5 +1,5 @@
 /**
- * One container's `ParsedItem[]` → one `ThreadMessageLike` — the per-container
+ * One container's `ParsedItem[]` → one `TranscriptMessageLike` — the per-container
  * half of `convert-acp-item.ts`, split out so the entry module can own the
  * container cache that keeps unchanged messages referentially stable across
  * conversions. Pure: the same inputs always produce an equivalent message.
@@ -11,18 +11,17 @@
  * per-message `uniqueId()` dedup structural: two parts can never share an id
  * because two items cannot.
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { ExportedMessageRepository } from '@assistant-ui/react';
 import type { ItemMeta } from '@qlan-ro/mainframe-types';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
 import type { AccumulatedItem } from './acp-item-accumulator';
+import { normalizeMessages } from './aui-bridge';
 import { type ContentPart, ensureNonEmpty, toJsonArgs } from './content';
 import { convertUserContainer } from './convert-acp-user';
 import type { MainframeMessageMeta } from './message-meta';
+import type { TranscriptMessageLike } from './transcript-message';
 import { toolCallResult } from './tool-call-result';
 import { mapPresentationSources } from './transcript-presentation';
 import { projectToolLifecycle } from './tool-call-lifecycle';
-import { toolGroupSummary, type ToolGroupSummaryItem } from './tool-group-summary';
 
 export interface ParsedItem {
   readonly item: AccumulatedItem;
@@ -54,10 +53,14 @@ function partStatus(parsed: ParsedItem): PartStreamStatus | undefined {
  * Ordered blocks → aui parts: text renders as a text part, image as a native
  * image part carrying the same data URL the legacy converter built.
  */
-function messageParts(content: readonly ContentBlock[], status: PartStreamStatus | undefined): ContentPart[] {
+function messageParts(
+  content: readonly ContentBlock[],
+  status: PartStreamStatus | undefined,
+  itemId: string,
+): ContentPart[] {
   return content.map((block) =>
     block.type === 'text'
-      ? { type: 'text', text: block.text, ...(status && { status }) }
+      ? { type: 'text', text: block.text, providerMetadata: { mainframe: { itemId } }, ...(status && { status }) }
       : { type: 'image', image: `data:${block.mimeType};base64,${block.data}` },
   );
 }
@@ -66,23 +69,32 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
+import { parseSubagentFact, resumedAgentId } from './subagent-facts';
+
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
   // Never the id as a name (D3): a missing title means the daemon hasn't
   // sent one yet, not that the id itself is presentable.
-  const toolName = parsed.meta.subagent ? 'Task' : (item.title ?? 'Unknown tool');
+  // Every sub-agent is a `Task` to the renderer, whatever its provider calls it; a Codex one says so in its row.
+  const codexAgent = item.title === 'CollabAgent';
+  const result = toolCallResult(item);
+  const resumed = item.title === 'SendMessage' && resumedAgentId(result);
+  const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
+  const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
+  const historical = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
+  const subagentFact = parseSubagentFact(historical?.[toolCallId]);
   return {
     type: 'tool-call',
-    toolCallId: item.id,
+    toolCallId,
     toolName,
     args: toJsonArgs((item.rawInput ?? {}) as object),
-    result: toolCallResult(item),
+    result,
     ...(parsed.meta.toolCallTiming ? { timing: parsed.meta.toolCallTiming } : {}),
     isError: item.status === 'failed' ? true : undefined,
-    ...((lifecycle || parsed.meta.commandExecution) && {
+    ...((lifecycle || subagentFact || parsed.meta.commandExecution) && {
       providerMetadata: {
-        ...(lifecycle && { mainframe: lifecycle }),
+        ...((lifecycle || subagentFact) && { mainframe: { ...lifecycle, ...(subagentFact && { subagentFact }) } }),
         ...(parsed.meta.commandExecution && { codex: parsed.meta.commandExecution }),
       },
     }),
@@ -94,42 +106,42 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * Rebuild a subagent transcript from the flat parent relation: the Task's
  * `prompt` arg becomes a leading user turn; the child items (message,
  * thought, tool calls — recursively including nested Tasks) become one
- * assistant turn whose metadata carries its own group membership, exactly
- * the shape the legacy `projectSubagentMessages` produced for the native
- * readonly-thread renderer.
+ * assistant turn.
  */
 function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>, children: ChildrenMap) {
-  const likes: ThreadMessageLike[] = [];
+  const likes: TranscriptMessageLike[] = [];
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
   const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
   if (prompt) {
     likes.push({ role: 'user', id: `${task.id}:prompt`, content: [{ type: 'text', text: prompt }] });
   }
 
-  const { parts, mainframe } = assistantParts(children.get(task.id) ?? [], children);
+  const { parts, mainframe } = assistantParts(children.get(task.id) ?? [], children, true);
   likes.push({
     role: 'assistant',
     id: `${task.id}:transcript`,
     content: ensureNonEmpty(parts),
     ...(mainframe && { metadata: { custom: { mainframe } } }),
   });
-  return ExportedMessageRepository.fromArray(likes).messages.map((m) => m.message);
+  // Normalized, so blank parts drop with their keys and sources re-indexed.
+  return normalizeMessages(likes);
 }
 
-/** Items → parts in item order, plus the echoed tool-group membership meta. */
+/** Items → parts in item order, plus where each part came from. */
 function assistantParts(
   items: readonly ParsedItem[],
   children: ChildrenMap,
+  /** Name every part (`partKeys`), so two copies of a sub-agent's steps can be told apart and joined. */
+  keyed = false,
 ): {
   parts: ContentPart[];
-  mainframe: Pick<MainframeMessageMeta, 'partGroups' | 'groupSummaries' | 'partSources'> | undefined;
-  /** True when any part in this container is the one the overlay is currently streaming (D6) — the container's own `ThreadMessageLike.status`. */
+  mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys'> | undefined;
+  /** True when any part in this container is the one the overlay is currently streaming (D6) — the container's own message `status`. */
   streaming: boolean;
 } {
   const partSources = mapPresentationSources(items);
   const parts: ContentPart[] = [];
-  const groups: Record<string, string> = {};
-  const members: Record<string, ToolGroupSummaryItem[]> = {};
+  const keys: string[] = [];
   let streaming = false;
 
   for (const parsed of items) {
@@ -137,40 +149,36 @@ function assistantParts(
     if (item.kind === 'message') {
       const status = partStatus(parsed);
       if (status?.type === 'running') streaming = true;
-      parts.push(...messageParts(item.content, status));
+      const added = messageParts(item.content, status, item.id);
+      parts.push(...added);
+      // One per block: an item's blocks (text, image, text) never share a key.
+      keys.push(...added.map((_, block) => `${item.id}#${block}`));
       continue;
     }
     if (item.kind === 'thought') {
       const status = partStatus(parsed);
       if (status?.type === 'running') streaming = true;
       parts.push({ type: 'reasoning', text: textOf(item.content), ...(status && { status }) });
+      keys.push(`${item.id}#thought`);
       continue;
     }
-    parts.push(toolPart(parsed, children));
-    const groupId = parsed.meta.groupId;
-    if (groupId) {
-      groups[item.id] = groupId;
-      (members[groupId] ??= []).push({ toolName: item.title ?? item.id });
-    }
+    const tool = toolPart(parsed, children);
+    parts.push(tool);
+    keys.push(`${item.id}#call`);
   }
 
-  if (Object.keys(groups).length === 0)
-    return { parts, mainframe: partSources ? { partSources } : undefined, streaming };
-  const summaries = Object.fromEntries(
-    Object.entries(members).map(([groupId, names]) => [groupId, toolGroupSummary(names)]),
-  );
-  return {
-    parts,
-    mainframe: { partGroups: groups, groupSummaries: summaries, ...(partSources && { partSources }) },
-    streaming,
+  const mainframe = {
+    ...(partSources && { partSources }),
+    ...(keyed && parts.length > 0 && { partKeys: keys }),
   };
+  return { parts, mainframe: Object.keys(mainframe).length ? mainframe : undefined, streaming };
 }
 
 function assistantContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   base: { id: string; createdAt: Date },
-): ThreadMessageLike {
+): TranscriptMessageLike {
   const { parts, mainframe, streaming } = assistantParts(items, children);
   const messageMeta = items.find((p) => p.meta.messageMeta)?.meta.messageMeta;
   const costUsd = typeof messageMeta?.cost_usd === 'number' ? messageMeta.cost_usd : undefined;
@@ -178,6 +186,8 @@ function assistantContainer(
 
   const mf: MainframeMessageMeta = {
     ...mainframe,
+    ...(typeof messageMeta?.turnGroup === 'string' && { turnGroup: messageMeta.turnGroup }),
+    ...(typeof messageMeta?.hiddenPromptEvent === 'string' && { hiddenPromptEvent: messageMeta.hiddenPromptEvent }),
     ...(costUsd !== undefined && { cost: costUsd }),
   };
   const timing =
@@ -195,7 +205,7 @@ function assistantContainer(
   };
 }
 
-function systemContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): ThreadMessageLike {
+function systemContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
   const message = items.find((p) => p.item.kind === 'message');
   const blocks = message && message.item.kind !== 'tool-call' ? message.item.content : [];
   const textParts: ContentPart[] = blocks.flatMap((block) =>
@@ -203,6 +213,8 @@ function systemContainer(items: readonly ParsedItem[], base: { id: string; creat
   );
   const mf: MainframeMessageMeta = {
     ...(message?.meta.isCompacted && { isCompacted: true }),
+    ...(message?.meta.compaction && { compaction: message.meta.compaction, actionable: false }),
+    ...(message?.meta.actionable === false && { actionable: false }),
     ...(message?.meta.skillLoaded && { skillLoaded: message.meta.skillLoaded }),
     ...(message?.meta.providerSwitch && { providerSwitch: message.meta.providerSwitch }),
   };
@@ -214,7 +226,7 @@ function systemContainer(items: readonly ParsedItem[], base: { id: string; creat
   };
 }
 
-function errorContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): ThreadMessageLike {
+function errorContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
   // A container can hold several message segments, so the marker is looked up
   // across all of them rather than on the first — an error container carries
   // no tool calls today and therefore never segments, but nothing here should
@@ -239,7 +251,7 @@ export function convertContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   createdAtFor: (id: string) => Date,
-): ThreadMessageLike {
+): TranscriptMessageLike {
   const first = items[0]!;
   const timestamp = items.find((p) => p.meta.timestamp)?.meta.timestamp;
   const base = {

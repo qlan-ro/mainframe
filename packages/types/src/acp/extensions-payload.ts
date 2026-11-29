@@ -46,9 +46,31 @@ export type RetryMarker = z.infer<typeof RetryMarkerSchema>;
 export const QueuedPromptStateSchema = z
   .object({
     position: z.number().int(),
+    messageId: z.string().optional(),
   })
   .loose();
 export type QueuedPromptState = z.infer<typeof QueuedPromptStateSchema>;
+
+/**
+ * A refused `session/prompt`'s error `data["_mainframe.dev"]`: the refusal in
+ * the user's words (the JSON-RPC `message` adds a "session unavailable:"
+ * prefix for generic clients) and, when there is one, an action the client can
+ * offer before retrying. `unarchive_native_session`: the provider archived the
+ * chat's session outside Mainframe (a Codex thread archived in the Codex app);
+ * `POST /api/chats/:id/native-session/unarchive`, then retry.
+ */
+export const PromptRemedySchema = z.enum(['unarchive_native_session']);
+export type PromptRemedy = z.infer<typeof PromptRemedySchema>;
+
+export const PromptFailureSchema = z
+  .object({
+    reason: z.string(),
+    remedy: PromptRemedySchema.optional().catch(undefined),
+    /** The agent certainly did not get the prompt. Absent, it may have. */
+    neverDelivered: z.boolean().optional().catch(undefined),
+  })
+  .loose();
+export type PromptFailure = z.infer<typeof PromptFailureSchema>;
 
 // `chat.ts` has no Zod schema for `DiffHunk` to import — same mirror
 // rationale as `ControlResponseSchema` in `extensions.ts`.
@@ -112,10 +134,23 @@ export const ItemMetaSchema = z
     containerId: z.string().optional(),
     commandExecution: CommandExecutionMetadataSchema.optional(),
     parentToolCallId: z.string().optional(),
+    sourceToolCallId: z.string().optional(),
     kind: z.enum(['system', 'error']).optional(),
     errorText: z.string().optional(),
     skillLoaded: SkillLoadedMetaSchema.optional(),
     isCompacted: z.boolean().optional(),
+    compaction: z
+      .object({
+        origin: z.literal('idle'),
+        requestId: z.string(),
+        sessionGeneration: z.string(),
+        commandUuid: z.string().optional(),
+        vendorId: z.string().optional(),
+        beforeTokens: z.number().int().nonnegative().optional(),
+        afterTokens: z.number().int().nonnegative().optional(),
+      })
+      .optional(),
+    actionable: z.boolean().optional(),
     /** The divider a provider switch (or context reset) opens a segment with. */
     providerSwitch: ProviderSwitchMarkerSchema.optional().catch(undefined),
     messageMeta: z.record(z.string(), z.unknown()).optional(),
@@ -143,6 +178,8 @@ export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
+    /** Fold the prompt into the running turn; the daemon queues it when it can't. */
+    steer: z.boolean().optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;

@@ -25,11 +25,15 @@
  */
 import type { AssistantStreamChunk } from 'assistant-stream';
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { listChats, getChat, renameChat, archiveChat, discardChat, unarchiveChat } from '../../../lib/api/chats';
 import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
+import { sameData } from '../view-model/same-data';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
 import { takeArchiveChoice, takeDiscard, takeLocalOnlyRemoval } from './archive-confirm-bridge';
-import { useSessionListLoadState } from './list-load-state';
+import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { createForLocal } from './new-thread-coordinator';
 import { chatControllerRegistry } from './chat-controller-registry';
 
@@ -39,15 +43,36 @@ type RemoteThreadInitializeResponse = Awaited<ReturnType<RemoteThreadListAdapter
 
 type RemoteCustom = RemoteThreadMetadata['custom'];
 
-function toMetadata(chat: Parameters<typeof chatToThreadCustom>[0]): RemoteThreadMetadata {
-  const result = chatToThreadCustom(chat);
-  // SessionCustom is a closed interface (no index signature), so it does not
-  // structurally satisfy aui's `Record<string, unknown>` custom slot. The
-  // canonical mapper stays aui-free by contract; widen the field here at the
-  // single seam where the metadata leaves our domain. Spreading into an
-  // annotated literal widens without an `as unknown` double-cast.
-  const custom: RemoteCustom = { ...result.custom };
-  return { ...result, custom };
+/**
+ * Chat → metadata, reusing the previous `custom` when the chat's projection is
+ * structurally unchanged. `chat.updated` reloads the whole list on cost/token
+ * churn that never reaches `custom`; aui shallow-memoizes each item's state, so
+ * a reused `custom` keeps every untouched entry (and the sidebar row, the
+ * active identity and the shell above them) referentially stable.
+ */
+function makeToMetadata(): {
+  toMetadata: (chat: Parameters<typeof chatToThreadCustom>[0]) => RemoteThreadMetadata;
+  retain: (ids: ReadonlySet<string>) => void;
+} {
+  const customs = new Map<string, RemoteCustom>();
+  return {
+    toMetadata(chat) {
+      const result = chatToThreadCustom(chat);
+      // SessionCustom is a closed interface (no index signature), so it does not
+      // structurally satisfy aui's `Record<string, unknown>` custom slot. The
+      // canonical mapper stays aui-free by contract; widen the field here at the
+      // single seam where the metadata leaves our domain. Spreading into an
+      // annotated literal widens without an `as unknown` double-cast.
+      const fresh: RemoteCustom = { ...result.custom };
+      const previous = customs.get(chat.id);
+      const custom = previous != null && sameData(previous, fresh) ? previous : fresh;
+      customs.set(chat.id, custom);
+      return { ...result, custom };
+    },
+    retain(ids) {
+      for (const id of customs.keys()) if (!ids.has(id)) customs.delete(id);
+    },
+  };
 }
 
 async function archiveWithStagedChoice(port: number, remoteId: string): Promise<void> {
@@ -67,20 +92,49 @@ async function archiveWithStagedChoice(port: number, remoteId: string): Promise<
   await archiveChat(port, remoteId, choice?.deleteWorktree ?? false);
 }
 
-export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
-  return {
-    async list(): Promise<RemoteThreadListResponse> {
+/** The chats, recording whether the latest request for them failed: a superseded one says nothing. */
+function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat[]> {
+  let latest = 0;
+  return async (isCurrent) => {
+    const mine = ++latest;
+    const settle = (failed: boolean) => {
+      if (mine === latest && isCurrent()) useSessionListLoadState.getState().setFailed(failed);
+    };
+    try {
       // includeTemporary: the sidebar shows temporary chats (Timer glyph,
       // no pin/tag/archive) rather than hiding them (todo #346).
       const chats = await listChats(port, { includeTemporary: true });
+      settle(false);
+      return chats;
+    } catch (error) {
+      settle(true);
+      throw error;
+    }
+  };
+}
+
+export function makeChatsRemoteAdapter(
+  port: number,
+): RemoteThreadListAdapter & Required<Pick<RemoteThreadListAdapter, 'unarchive'>> {
+  const { toMetadata, retain } = makeToMetadata();
+  const daemonId = getActiveDaemon().id;
+  const loadChats = makeLoadChats(port);
+  return {
+    async list(): Promise<RemoteThreadListResponse> {
+      const epoch = sessionListEpoch();
+      const isCurrent = () => daemonId === getActiveDaemon().id && epoch === sessionListEpoch();
+      const chats = await loadChats(isCurrent);
       // The one place that can tell a loaded list from a failed one (#312).
+      if (!isCurrent()) return { threads: [] };
       useSessionListLoadState.getState().markLoaded();
       // The server never lists a side chat, but a parent carries its
       // `sideChatId` — record the mapping on every reload so the identity
-      // guards (tab store, zones, this adapter's own fetch below) recognize
+      // guards (tab store, this adapter's own fetch below) recognize
       // it before anything tries to open it as a session (todo #344).
       recordSideChatsFromList(chats);
-      return { threads: chats.map(toMetadata) };
+      const threads = chats.map(toMetadata);
+      retain(new Set(chats.map((chat) => chat.id)));
+      return { threads };
     },
     async fetch(threadId: string): Promise<RemoteThreadMetadata> {
       const chat = await getChat(port, threadId);
@@ -94,9 +148,11 @@ export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
     },
     async archive(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
+      dropUnsentOf(remoteId);
     },
     async delete(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
+      dropUnsentOf(remoteId);
     },
     async unarchive(remoteId: string): Promise<void> {
       await unarchiveChat(port, remoteId);
@@ -117,7 +173,7 @@ export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
     },
     generateTitle(): Promise<ReadableStream<AssistantStreamChunk>> {
       // Never enqueue — the daemon auto-titles; an empty stream satisfies aui.
-      return Promise.resolve(new ReadableStream<AssistantStreamChunk>());
+      return Promise.resolve(new ReadableStream<AssistantStreamChunk>({ start: (stream) => stream.close() }));
     },
   };
 }

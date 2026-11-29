@@ -15,7 +15,7 @@
 //! hand-written [`PromptPort`] fake.
 
 use mainframe_types::acp::extensions::{
-    MAINFRAME_META_NAMESPACE, PromptSendMeta, QueuedPromptState,
+    MAINFRAME_META_NAMESPACE, PromptFailure, PromptRemedy, PromptSendMeta, QueuedPromptState,
 };
 use mainframe_types::acp::jsonrpc::{
     JsonRpcErrorObject, JsonRpcRequest, JsonRpcResponse, error_codes,
@@ -34,13 +34,28 @@ pub use mainframe_types::BoxFuture;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptAcceptance {
     pub queued_position: Option<i64>,
+    pub queued_message_id: Option<String>,
 }
 
 /// A session the port could not act on (edge case: prompt/cancel to a dead or
-/// degraded session).
+/// degraded session), or a prompt the adapter refused. `remedy` names an
+/// action the client can offer before retrying.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptError {
     pub message: String,
+    pub remedy: Option<PromptRemedy>,
+    /// The agent certainly did not get the prompt.
+    pub never_delivered: bool,
+}
+
+impl PromptError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            remedy: None,
+            never_delivered: false,
+        }
+    }
 }
 
 /// The chat-manager surface `session/prompt`/`session/cancel` dispatch needs.
@@ -80,13 +95,17 @@ pub async fn dispatch_prompt(request: JsonRpcRequest, port: &dyn PromptPort) -> 
     }
     match port.send_prompt(&prompt.session_id, &text, send_meta).await {
         Ok(acceptance) => {
-            let meta = acceptance.queued_position.map(
-                |position| json!({ MAINFRAME_META_NAMESPACE: QueuedPromptState { position } }),
-            );
+            let meta = acceptance.queued_position.map(|position| {
+                let state = QueuedPromptState {
+                    position,
+                    message_id: acceptance.queued_message_id,
+                };
+                json!({ MAINFRAME_META_NAMESPACE: state })
+            });
             let response = PromptResponse { meta };
             rpc::success_response(id, serde_json::to_value(response).unwrap_or(Value::Null))
         }
-        Err(err) => rpc::error_response(id, session_unavailable(&err.message)),
+        Err(err) => rpc::error_response(id, session_unavailable(err)),
     }
 }
 
@@ -154,11 +173,18 @@ fn extract_text(prompt: &[mainframe_types::acp::content::ContentBlock]) -> Strin
         .join("\n")
 }
 
-fn session_unavailable(message: &str) -> JsonRpcErrorObject {
+/// Generic ACP clients read `message`; Mainframe's client reads the refusal
+/// and its remedy from `data["_mainframe.dev"]` ([`PromptFailure`]).
+fn session_unavailable(err: PromptError) -> JsonRpcErrorObject {
+    let failure = PromptFailure {
+        reason: err.message,
+        remedy: err.remedy,
+        never_delivered: err.never_delivered,
+    };
     JsonRpcErrorObject {
         code: error_codes::RESOURCE_NOT_FOUND,
-        message: format!("session unavailable: {message}"),
-        data: None,
+        message: format!("session unavailable: {}", failure.reason),
+        data: Some(json!({ MAINFRAME_META_NAMESPACE: failure })),
     }
 }
 

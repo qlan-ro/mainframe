@@ -35,6 +35,10 @@ fn is_interrupt_marker(trimmed: &str) -> bool {
 
 pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     crate::transcript_presentation::observe_user(session, event, sink);
+    if crate::history::history_prompt_groups::notification_summary(event).is_some() {
+        crate::events::handle_synthetic_task_notification(session, event);
+        return;
+    }
     if event.get("isCompactSummary").and_then(Value::as_bool) == Some(true) {
         return;
     }
@@ -157,7 +161,11 @@ fn handle_user_blocks(
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
+        let published = crate::artifact_publish::published_artifacts(&tool_result_content);
         sink.on_tool_result(tool_result_content, vendor_id);
+        for url in published {
+            sink.on_artifact_published(&url);
+        }
     }
 
     let Some(blocks) = content.and_then(Value::as_array) else {

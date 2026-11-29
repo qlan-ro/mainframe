@@ -32,6 +32,7 @@ pub struct FakeSession {
     /// plain `Option<i64>` field can't do without interior mutability.
     pub activity_override: Mutex<Option<i64>>,
     pub kill_count: AtomicUsize,
+    pub fail_kill: AtomicBool,
     pub apply_tuning_calls: AtomicUsize,
     pub set_model_calls: Mutex<Vec<String>>,
     pub set_permission_mode_calls: Mutex<Vec<ExecutionMode>>,
@@ -44,14 +45,24 @@ pub struct FakeSession {
     pub set_plan_mode_ok: bool,
     /// Configurable history returned by `load_history` (empty by default).
     pub history: Vec<ChatMessage>,
+    pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
+    /// What `load_history_page` serves; empty pages mean "cannot page".
+    pub pager: super::fake_pages::FakePages,
     /// When set, every `load_history` call bumps it — how a test proves a
     /// path loads the transcript once rather than twice.
     pub history_loads: Option<Arc<AtomicUsize>>,
+    /// When set, every `load_history_background` call bumps it (and also
+    /// counts in `history_loads`).
+    pub background_loads: Option<Arc<AtomicUsize>>,
     /// `AdapterSession::history_sources` — empty by default (matching the
     /// trait's "do not cache" default), so only a test that opts in by
     /// setting real, stat-able paths here ever exercises the history
     /// snapshot cache.
     pub history_sources: Vec<PathBuf>,
+    /// Collected files reported by `peek_history_files`.
+    pub history_files: Mutex<Option<crate::CollectedHistoryFiles>>,
+    /// What `load_history` collects into `history_files`, as a real read does.
+    pub collects_files: Option<crate::CollectedHistoryFiles>,
     /// Fires synchronously inside `respond_to_permission`, before it resolves —
     /// lets a test land a concurrent mutation (e.g. a cancel) "during" the CLI
     /// round-trip an `.await` on this call represents.
@@ -65,35 +76,6 @@ pub struct FakeSession {
     /// The options of the last `spawn` call, recorded before `spawn_ok` is
     /// consulted so a test can inspect what a spawn would have carried.
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
-}
-
-impl FakeSession {
-    pub fn spawned() -> Self {
-        Self {
-            spawned: true,
-            set_model_ok: true,
-            set_permission_mode_ok: true,
-            set_plan_mode_ok: true,
-            ..Self::default()
-        }
-    }
-
-    pub fn with_activity(spawned: bool, activity: Option<i64>) -> Arc<Self> {
-        Arc::new(Self {
-            spawned,
-            activity,
-            ..Self::default()
-        })
-    }
-
-    pub fn kills(&self) -> usize {
-        self.kill_count.load(Ordering::SeqCst)
-    }
-
-    /// Bump "last activity" to `ts` — see `activity_override`.
-    pub fn bump_activity(&self, ts: i64) {
-        *self.activity_override.lock_recover() = Some(ts);
-    }
 }
 
 fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
@@ -156,7 +138,15 @@ impl AdapterSession for FakeSession {
     }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.kill_count.fetch_add(1, Ordering::SeqCst);
-        ok()
+        let failed = self.fail_kill.load(Ordering::SeqCst);
+        Box::pin(async move {
+            if failed {
+                return Err(AdapterError::Message(
+                    "fixture did not confirm shutdown".into(),
+                ));
+            }
+            Ok(())
+        })
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
         None
@@ -233,21 +223,59 @@ impl AdapterSession for FakeSession {
         if let Some(loads) = &self.history_loads {
             loads.fetch_add(1, Ordering::SeqCst);
         }
+        if let Some(files) = &self.collects_files {
+            *self.history_files.lock_recover() = Some(files.clone());
+        }
         let history = self.history.clone();
-        Box::pin(async move { Ok(history) })
+        let gate = self.history_gate.clone();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                gate.0.notify_one();
+                gate.1.notified().await;
+            }
+            Ok(history)
+        })
+    }
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+        if let Some(loads) = &self.background_loads {
+            loads.fetch_add(1, Ordering::SeqCst);
+        }
+        self.load_history()
+    }
+    fn load_history_window<'a>(
+        &'a self,
+        req: crate::WindowRequest<'a>,
+    ) -> crate::HistoryPageFuture<'a> {
+        self.pager.window(req)
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        let pages = !self.pager.pages.is_empty();
+        Box::pin(async move { pages })
     }
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         let sources = self.history_sources.clone();
         Box::pin(async move { sources })
     }
-    fn load_scan_records(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
-        match &self.scan_records {
-            Some(records) => {
-                let records = records.clone();
-                Box::pin(async move { Ok(records) })
+    fn peek_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        self.history_files.lock_recover().clone()
+    }
+    fn take_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        self.history_files.lock_recover().take()
+    }
+    fn restore_history_files(&self, files: crate::CollectedHistoryFiles) {
+        *self.history_files.lock_recover() = Some(files);
+    }
+    fn load_scan_records<'a>(
+        &'a self,
+        canonical: Option<&'a [ChatMessage]>,
+    ) -> BoxFuture<'a, Result<std::borrow::Cow<'a, [ChatMessage]>, AdapterError>> {
+        Box::pin(async move {
+            match (&self.scan_records, canonical) {
+                (Some(records), _) => Ok(std::borrow::Cow::Borrowed(records.as_slice())),
+                (None, Some(history)) => Ok(std::borrow::Cow::Borrowed(history)),
+                (None, None) => self.load_history().await.map(std::borrow::Cow::Owned),
             }
-            None => self.load_history(),
-        }
+        })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
         let paths = self.plan_paths.clone();

@@ -1,5 +1,6 @@
 //! History, context, and degraded-recovery delegations off the `ChatManager` facade.
 use super::*;
+use mainframe_adapter_api::AdapterError;
 use mainframe_types::sync::LockExt as _;
 
 pub use mainframe_types::resume::ResumeSnapshot;
@@ -9,7 +10,7 @@ impl ChatManager {
     /// `--resume` JSONL). The load remaps the embedded Claude sessionId back to the
     /// Mainframe chatId and restores any pending permission from history.
     pub async fn get_messages(&self, chat_id: &str) -> Vec<ChatMessage> {
-        self.lifecycle.await_loading(chat_id).await;
+        self.lifecycle.await_restoring(chat_id).await;
         // Wait out an in-flight offload before reading the cache/registry: an
         // offload that just cleared the cache must not race a reader that would
         // otherwise see a half-cleared cache and skip straight to disk
@@ -18,6 +19,8 @@ impl ChatManager {
         self.lifecycle.await_offload(chat_id).await;
 
         if let Some(cached) = self.cached_messages(chat_id) {
+            // Reading a chat's history is a use of it.
+            self.lifecycle.touch(chat_id);
             return cached;
         }
 
@@ -27,7 +30,13 @@ impl ChatManager {
         let Some(claim) = self.lifecycle.claim_history(chat_id).await else {
             return self.cached_messages(chat_id).unwrap_or_default();
         };
+        let started = std::time::Instant::now();
         let result = self.load_history_into_cache(chat_id).await;
+        tracing::info!(
+            chat_id,
+            history_load_ms = started.elapsed().as_secs_f64() * 1000.0,
+            "chat history loaded"
+        );
         self.lifecycle.touch(chat_id);
         drop(claim);
         result
@@ -52,26 +61,12 @@ impl ChatManager {
         let Some(session) = self.history_session(chat_id) else {
             return Vec::new();
         };
-        let sources = session.history_sources().await;
-        let fingerprint = HistoryFingerprint::compute(&sources).await;
-        if let Some(fp) = &fingerprint
-            && let Some(cached) = self.history_cache.read(chat_id, fp).await
+        match self
+            .shared
+            .load_cached_history(chat_id, session.as_ref())
+            .await
         {
-            return self.finish_history_load(chat_id, cached);
-        }
-
-        match session.load_history().await {
-            Ok(history) => {
-                let remapped = remap_history(history, chat_id);
-                if let Some(fp) = fingerprint {
-                    self.history_cache.write_in_background(
-                        chat_id.to_string(),
-                        fp,
-                        remapped.clone(),
-                    );
-                }
-                self.finish_history_load(chat_id, remapped)
-            }
+            Ok(history) => self.finish_history_load(chat_id, history),
             Err(_) => Vec::new(),
         }
     }
@@ -92,6 +87,7 @@ impl ChatManager {
             .permissions
             .lock_recover()
             .restore_pending_permission(chat_id, &remapped);
+        self.shared.mark_history_restored(chat_id);
         remapped
     }
 
@@ -127,7 +123,16 @@ impl ChatManager {
             return Vec::new();
         };
         match session.load_history().await {
-            Ok(history) => remap_history(history, chat_id),
+            Ok(history) => match self
+                .shared
+                .merge_idle_history(chat_id, remap_history(history, chat_id))
+            {
+                Ok(history) => history,
+                Err(_) => {
+                    tracing::warn!(chat_id, "idle history provenance unavailable");
+                    Vec::new()
+                }
+            },
             Err(err) => {
                 tracing::warn!(error = ?err, chat_id, "getMessagesFromDisk failed");
                 Vec::new()
@@ -180,9 +185,25 @@ impl ChatManager {
         crate::degraded_recovery::recreate_chat_worktree(&self.shared, chat_id).await
     }
 
-    /// Build a stateless history-load session for `chat_id`, or `None` when the chat
-    /// has no Claude session / adapter / project. Mirrors `getMessages`'s guard chain.
-    fn history_session(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
+    pub async fn get_subagent_history(
+        &self,
+        chat_id: &str,
+        agent_id: String,
+    ) -> Result<Vec<mainframe_types::display::DisplayMessage>, AdapterError> {
+        let session = self
+            .history_session(chat_id)
+            .ok_or(AdapterError::Unavailable("Chat history is unavailable"))?;
+        let raw = session.load_subagent_history(agent_id).await?;
+        let categories = self.shared.deps.get_tool_categories(chat_id);
+        Ok(self
+            .shared
+            .deps
+            .prepare_messages_for_client(chat_id, &raw, categories.as_ref()))
+    }
+
+    /// Build a stateless history-load session using the chat's worktree,
+    /// scratch directory, or project path.
+    pub(super) fn history_session(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
         let chat = self.get_chat(chat_id)?;
         build_history_session(&self.shared.deps, &chat, chat_id)
     }
@@ -204,23 +225,63 @@ impl ChatManager {
     /// catch-up restores it. The overlay never enters the settled cache: this
     /// read neither writes the cache nor persists the overlay anywhere.
     pub async fn get_resume_snapshot(&self, chat_id: &str) -> ResumeSnapshot {
+        self.read_resume_snapshot(chat_id, |messages, streaming, pending| ResumeSnapshot {
+            messages: messages.to_vec(),
+            streaming,
+            pending,
+        })
+        .await
+    }
+
+    pub async fn read_resume_snapshot<R>(
+        &self,
+        chat_id: &str,
+        read: impl FnOnce(
+            &[mainframe_types::display::DisplayMessage],
+            Option<mainframe_types::display::StreamingLeafKind>,
+            Option<mainframe_types::adapter::ControlRequest>,
+        ) -> R,
+    ) -> R {
+        let read = match self.try_read_cached_resume(chat_id, read).await {
+            Ok(result) => return result,
+            Err(read) => read,
+        };
         let raw = self.get_messages(chat_id).await;
-        let (messages, streaming) = self.event_handler.display_snapshot(chat_id, &raw);
-        // Reconcile the persisted `transcriptMissing` flag the same way
-        // `get_display_messages` did — the resume snapshot doesn't surface
-        // the flag itself, only the side effect (persist + broadcast).
         if let Some(mut chat) = self.get_chat(chat_id) {
             self.reconcile_transcript(&mut chat).await;
         }
-        // `get_messages` already loaded the transcript and restored any
-        // pending permission from it, so read the restored state rather than
-        // letting `get_pending_permission` load it a second time.
         let pending = self.permission_handler.pending_permission_as_known(chat_id);
-        ResumeSnapshot {
-            messages,
-            streaming,
-            pending,
+        self.event_handler
+            .read_display_snapshot(chat_id, &raw, |messages, streaming| {
+                read(messages, streaming, pending)
+            })
+    }
+
+    async fn try_read_cached_resume<R, F>(&self, chat_id: &str, read: F) -> Result<R, F>
+    where
+        F: FnOnce(
+            &[mainframe_types::display::DisplayMessage],
+            Option<mainframe_types::display::StreamingLeafKind>,
+            Option<mainframe_types::adapter::ControlRequest>,
+        ) -> R,
+    {
+        self.lifecycle.await_restoring(chat_id).await;
+        self.lifecycle.await_offload(chat_id).await;
+        let present = self
+            .shared
+            .messages
+            .lock_recover()
+            .get(chat_id)
+            .is_some_and(|messages| !messages.is_empty());
+        if !present {
+            return Err(read);
         }
+        // Reading a chat's history is a use of it.
+        self.lifecycle.touch(chat_id);
+        if let Some(mut chat) = self.get_chat(chat_id) {
+            self.reconcile_transcript(&mut chat).await;
+        }
+        self.event_handler.try_read_cached_resume(chat_id, read)
     }
 
     pub async fn get_session_context(

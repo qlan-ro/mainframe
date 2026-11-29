@@ -15,10 +15,26 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { clampSidebarWidth } from '@/components/ui/sidebar';
 
-/** Matches the sidebar primitive's `SIDEBAR_WIDTH` (260px) — the un-dragged default. */
-export const SIDEBAR_DEFAULT_WIDTH = 260;
-/** The default before v8; a persisted copy of it migrates to the new default. */
-const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
+import {
+  clampHistoryTurns,
+  clampTranscriptWidth,
+  HISTORY_TURNS_DEFAULT,
+  migrateUiPrefs,
+  sanitizeShowRunningSteps,
+  SIDEBAR_DEFAULT_WIDTH,
+  TRANSCRIPT_DEFAULT_WIDTH,
+  UI_PREFS_VERSION,
+} from './ui-prefs-migrations';
+
+export {
+  clampHistoryTurns,
+  clampTranscriptWidth,
+  HISTORY_TURNS_DEFAULT,
+  HISTORY_TURNS_MAX,
+  HISTORY_TURNS_MIN,
+  SIDEBAR_DEFAULT_WIDTH,
+  TRANSCRIPT_DEFAULT_WIDTH,
+} from './ui-prefs-migrations';
 
 /**
  * Which list the sidebar hosts; the nav rail selects, the sidebar renders.
@@ -27,9 +43,6 @@ const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
  * `sanitizeBootSidebarView`.
  */
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';
-
-/** The pre-v8 stacked panels — kept only so the v8 migration can name them. */
-type LegacySessionPanelId = 'session' | 'activity' | 'launch' | 'tasks';
 
 /** The session card's collapsible sections (Summary is never collapsible). */
 export type SessionPanelSectionId = 'summary' | 'plan' | 'context';
@@ -41,6 +54,21 @@ const SESSION_PANEL_SECTION_DEFAULTS: Record<SessionPanelOpenSectionId, boolean>
   plan: false,
   context: true,
 };
+
+/** Every section the session panel can show, in panel order. */
+export const SESSION_PANEL_SECTION_KEYS = [
+  'prs',
+  'plan',
+  'activity',
+  'launch',
+  'memory',
+  'mentions',
+  'skills',
+  'attachments',
+  'tasks',
+] as const;
+
+export type SessionPanelSectionKey = (typeof SESSION_PANEL_SECTION_KEYS)[number];
 
 export type SessionPanelSections = Partial<Record<SessionPanelOpenSectionId, boolean>>;
 
@@ -63,20 +91,45 @@ export function dialogSizeFor(sizes: DialogSizes, key: string, fallback: DialogS
   return sizes[key] ?? fallback;
 }
 
-const SIDE_CHAT_DEFAULT_FRAC = 0.4;
+/** Whether a turn's work row folds once the turn has ended, or stays open. */
+export type FinishedWork = 'fold' | 'open';
+/** Where a URL in a reply opens: the workspace browser, or the system's own. */
+export type LinkTarget = 'workspace' | 'browser';
 
-export type TranscriptMode = 'verbose' | 'compact';
+/** What Enter does while a turn runs; ⌥↵ does the other (C9). */
+export type EnterWhileRunning = 'queue' | 'steer';
 
 interface UiPrefsState {
-  transcriptMode: TranscriptMode;
-  setTranscriptMode: (mode: TranscriptMode) => void;
+  showRunningSteps: boolean;
+  setShowRunningSteps: (showRunningSteps: boolean) => void;
+  finishedWork: FinishedWork;
+  setFinishedWork: (finishedWork: FinishedWork) => void;
+  openLinksIn: LinkTarget;
+  setOpenLinksIn: (openLinksIn: LinkTarget) => void;
+  enterWhileRunning: EnterWhileRunning;
+  setEnterWhileRunning: (mode: EnterWhileRunning) => void;
+  /** The composer shows `@` and `/` tokens as atomic chips (a Lexical field). Off by default while it is tested. */
+  chipComposer: boolean;
+  setChipComposer: (on: boolean) => void;
+  /** Turns the transcript loads at a time: the first window and every older page.
+   *  It only changes what is requested, so the next open or page picks it up. */
+  historyTurns: number;
+  setHistoryTurns: (turns: number) => void;
+  /** The transcript is plain rows with one scroll owner and no virtualizer (todo #461). Off by default for one release. */
+  plainTranscript: boolean;
+  setPlainTranscript: (on: boolean) => void;
+  /** The composer's activity strip shows only its first row (K5). */
+  activityStripCollapsed: boolean;
+  setActivityStripCollapsed: (collapsed: boolean) => void;
+  /** The transcript column's cap, dragged from its edge grips. A narrower
+   *  chat column still squeezes it — this is a max, not a fixed width. */
+  transcriptWidth: number;
+  setTranscriptWidth: (width: number) => void;
   sidebarVisible: boolean;
   sidebarWidth: number;
   sidebarView: SidebarView;
   /** Once true, the mid-session model/effort/feature change warning is suppressed for good. */
   dontWarnOnTuningChange: boolean;
-  /** Once true, switching a chat's provider no longer asks for confirmation. */
-  dontConfirmProviderSwitch: boolean;
   /** Whether the session panel is open. ONE bit for the whole panel — it is a
    *  single docked column of sections, not a stack of cards. This store is the
    *  sole owner so the choice survives a remount and a session switch. */
@@ -84,39 +137,45 @@ interface UiPrefsState {
   /** Per-section open state inside the session card. Absent keys read as the
    *  section's default; see isSessionPanelSectionOpen. */
   sessionPanelSections: SessionPanelSections;
+  /** Sections the viewer turned off in the panel's Sections menu. */
+  sessionPanelHiddenSections: readonly SessionPanelSectionKey[];
   /** Committed sizes for opt-in resizable dialogs. Absent keys read as that
    *  dialog's declared default; see dialogSizeFor. */
   dialogSizes: DialogSizes;
-  /** The side chat's share of its parent's row while docked beside it. */
-  sideChatFrac: number;
   toggleSidebar: () => void;
   setSidebarVisible: (visible: boolean) => void;
   setSidebarWidth: (width: number) => void;
   setSidebarView: (view: SidebarView) => void;
   dismissTuningChangeWarning: () => void;
-  dismissProviderSwitchConfirm: () => void;
   toggleSessionPanel: () => void;
   setSessionPanelOpen: (open: boolean) => void;
   toggleSessionPanelSection: (id: SessionPanelOpenSectionId) => void;
+  setSessionPanelSectionShown: (key: SessionPanelSectionKey, shown: boolean) => void;
   /** Overwrites the committed size for one dialog key. Callers clamp before
    *  committing — the store doesn't know a dialog's measured minimum. */
   setDialogSize: (key: string, size: DialogSize) => void;
-  setSideChatFrac: (frac: number) => void;
 }
 
 /** The persisted subset. */
 function partializeUiPrefs(s: UiPrefsState) {
   return {
-    transcriptMode: s.transcriptMode,
+    showRunningSteps: s.showRunningSteps,
+    finishedWork: s.finishedWork,
+    openLinksIn: s.openLinksIn,
+    enterWhileRunning: s.enterWhileRunning,
+    chipComposer: s.chipComposer,
+    historyTurns: s.historyTurns,
+    plainTranscript: s.plainTranscript,
+    activityStripCollapsed: s.activityStripCollapsed,
+    transcriptWidth: s.transcriptWidth,
     sidebarVisible: s.sidebarVisible,
     sidebarWidth: s.sidebarWidth,
     sidebarView: s.sidebarView,
     dontWarnOnTuningChange: s.dontWarnOnTuningChange,
-    dontConfirmProviderSwitch: s.dontConfirmProviderSwitch,
     sessionPanelOpen: s.sessionPanelOpen,
     sessionPanelSections: s.sessionPanelSections,
+    sessionPanelHiddenSections: s.sessionPanelHiddenSections,
     dialogSizes: s.dialogSizes,
-    sideChatFrac: s.sideChatFrac,
   };
 }
 
@@ -138,61 +197,76 @@ function sanitizeBootSidebarView(value: unknown): SidebarView {
   return view === 'settings' ? 'chats' : view;
 }
 
-function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPrefs> {
-  const state = persisted !== null && typeof persisted === 'object' ? (persisted as Record<string, unknown>) : {};
-  return {
-    ...state,
-    transcriptMode: state.transcriptMode === 'compact' ? 'compact' : 'verbose',
-    sidebarView: sanitizeBootSidebarView(state.sidebarView),
-  };
+function sanitizeHiddenSections(value: unknown): SessionPanelSectionKey[] {
+  return Array.isArray(value) ? SESSION_PANEL_SECTION_KEYS.filter((key) => value.includes(key)) : [];
 }
 
-/** The pre-v8 per-card defaults — the session card alone opened by default. */
-const LEGACY_PANEL_DEFAULTS: Record<LegacySessionPanelId, boolean> = {
-  session: true,
-  activity: false,
-  launch: false,
-  tasks: false,
-};
-
 /**
- * v8: the four stacked cards became one docked panel, so their four open bits
- * collapse to one — open if ANY card was open (an absent key reads as that
- * card's old default). The legacy 256px default width maps to the new 260;
- * a width the user dragged to is left alone.
+ * The retired cards-or-rows choice carries over until this one is made: Verbose
+ * kept everything in sight. Main wrote `verbose` for the default too, so a
+ * viewer who never chose it also starts on Keep open; nothing stored is Fold.
  */
-function migrateToV8(next: Record<string, unknown>): void {
-  const raw = next.sessionPanelOpen;
-  if (typeof raw !== 'boolean') {
-    const legacy = (raw ?? {}) as Partial<Record<LegacySessionPanelId, boolean>>;
-    next.sessionPanelOpen = (Object.keys(LEGACY_PANEL_DEFAULTS) as LegacySessionPanelId[]).some(
-      (id) => legacy[id] ?? LEGACY_PANEL_DEFAULTS[id],
-    );
-  }
-  if (next.sidebarWidth === SIDEBAR_LEGACY_DEFAULT_WIDTH) next.sidebarWidth = SIDEBAR_DEFAULT_WIDTH;
-  next.sidebarView = sanitizeSidebarView(next.sidebarView);
+function sanitizeFinishedWork({ finishedWork, transcriptMode }: Record<string, unknown>): FinishedWork {
+  if (finishedWork === 'open' || finishedWork === 'fold') return finishedWork;
+  return transcriptMode === 'verbose' ? 'open' : 'fold';
+}
+
+function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPrefs> {
+  const stored = persisted !== null && typeof persisted === 'object' ? (persisted as Record<string, unknown>) : {};
+  const { transcriptMode: _retired, ...state } = stored;
+  return {
+    ...state,
+    showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
+    finishedWork: sanitizeFinishedWork(stored),
+    openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',
+    enterWhileRunning: state.enterWhileRunning === 'steer' ? 'steer' : 'queue',
+    chipComposer: state.chipComposer === true,
+    historyTurns: clampHistoryTurns(state.historyTurns),
+    plainTranscript: state.plainTranscript === true,
+    activityStripCollapsed: state.activityStripCollapsed === true,
+    transcriptWidth:
+      typeof state.transcriptWidth === 'number'
+        ? clampTranscriptWidth(state.transcriptWidth)
+        : TRANSCRIPT_DEFAULT_WIDTH,
+    sidebarView: sanitizeBootSidebarView(state.sidebarView),
+    sessionPanelHiddenSections: sanitizeHiddenSections(state.sessionPanelHiddenSections),
+  };
 }
 
 export const useUiPrefs = create<UiPrefsState>()(
   persist(
     (set) => ({
-      transcriptMode: 'verbose',
-      setTranscriptMode: (transcriptMode) => set({ transcriptMode }),
+      showRunningSteps: true,
+      setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
+      finishedWork: 'fold',
+      setFinishedWork: (finishedWork) => set({ finishedWork }),
+      openLinksIn: 'workspace',
+      setOpenLinksIn: (openLinksIn) => set({ openLinksIn }),
+      enterWhileRunning: 'queue',
+      setEnterWhileRunning: (enterWhileRunning) => set({ enterWhileRunning }),
+      chipComposer: false,
+      setChipComposer: (chipComposer) => set({ chipComposer }),
+      historyTurns: HISTORY_TURNS_DEFAULT,
+      setHistoryTurns: (turns) => set({ historyTurns: clampHistoryTurns(turns) }),
+      plainTranscript: false,
+      setPlainTranscript: (plainTranscript) => set({ plainTranscript }),
+      activityStripCollapsed: false,
+      setActivityStripCollapsed: (activityStripCollapsed) => set({ activityStripCollapsed }),
+      transcriptWidth: TRANSCRIPT_DEFAULT_WIDTH,
+      setTranscriptWidth: (width) => set({ transcriptWidth: clampTranscriptWidth(width) }),
       sidebarVisible: true,
       sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
       sidebarView: 'chats',
       dontWarnOnTuningChange: false,
-      dontConfirmProviderSwitch: false,
       sessionPanelOpen: true,
       sessionPanelSections: {},
+      sessionPanelHiddenSections: [],
       dialogSizes: {},
-      sideChatFrac: SIDE_CHAT_DEFAULT_FRAC,
       toggleSidebar: () => set((s) => ({ sidebarVisible: !s.sidebarVisible })),
       setSidebarVisible: (visible) => set({ sidebarVisible: visible }),
       setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
       setSidebarView: (sidebarView) => set({ sidebarView }),
       dismissTuningChangeWarning: () => set({ dontWarnOnTuningChange: true }),
-      dismissProviderSwitchConfirm: () => set({ dontConfirmProviderSwitch: true }),
       toggleSessionPanel: () => set((s) => ({ sessionPanelOpen: !s.sessionPanelOpen })),
       setSessionPanelOpen: (sessionPanelOpen) => set({ sessionPanelOpen }),
       toggleSessionPanelSection: (id) =>
@@ -202,60 +276,20 @@ export const useUiPrefs = create<UiPrefsState>()(
             [id]: !isSessionPanelSectionOpen(s.sessionPanelSections, id),
           },
         })),
+      setSessionPanelSectionShown: (key, shown) =>
+        set((s) => {
+          const others = s.sessionPanelHiddenSections.filter((hidden) => hidden !== key);
+          return { sessionPanelHiddenSections: shown ? others : [...others, key] };
+        }),
       setDialogSize: (key, size) => set((s) => ({ dialogSizes: { ...s.dialogSizes, [key]: size } })),
-      setSideChatFrac: (frac) => set({ sideChatFrac: Math.min(0.85, Math.max(0.15, frac)) }),
     }),
     {
       name: 'mf:ui-prefs',
-      version: 8,
+      version: UI_PREFS_VERSION,
       partialize: partializeUiPrefs,
       merge: (persisted, current) => ({ ...current, ...sanitizeTranscriptPreference(persisted) }),
-      migrate: (persisted, version): PersistedUiPrefs => {
-        if (version >= 8 || persisted === null || typeof persisted !== 'object') {
-          return sanitizeTranscriptPreference(persisted) as PersistedUiPrefs;
-        }
-        const next = { ...(persisted as Record<string, unknown>) };
-        if (version >= 6) {
-          migrateToV8(next);
-          return sanitizeTranscriptPreference(next) as PersistedUiPrefs;
-        }
-        if (version < 2) {
-          // v2 retired the bottom Context/Skills/Agents panel; its two keys are
-          // dropped so a stale tab/height can never rehydrate into the new panel.
-          delete next.bottomPanelTab;
-          delete next.bottomPanelHeight;
-        }
-        if (version < 4) {
-          // v3 retired the right InspectorPane; v4 retired its short-lived docked
-          // successor — the Files tree became a transient floating panel, so
-          // neither flag persisted at the time. (2026-08-15: it's a docked
-          // sidebar again, but its open state lives in its own scoped store —
-          // store/workspace-files-panel, keyed per project/worktree — not here.)
-          delete next.inspectorVisible;
-          delete next.workspaceFilesCollapsed;
-        }
-        if (version < 5) {
-          // v5 split Activity/Launch out of the session card into stacked panels:
-          // their old section bits become panel bits, and the whole-card collapse
-          // becomes the session panel's own open bit.
-          const sections = { ...(next.sessionPanelSections as Record<string, unknown> | undefined) };
-          next.sessionPanelOpen = {
-            ...(typeof sections.activity === 'boolean' ? { activity: sections.activity } : {}),
-            ...(typeof sections.launch === 'boolean' ? { launch: sections.launch } : {}),
-            ...(next.sessionPanelCollapsed === true ? { session: false } : {}),
-          };
-          delete sections.activity;
-          delete sections.launch;
-          next.sessionPanelSections = sections;
-          delete next.sessionPanelCollapsed;
-        }
-        // v6 replaced the Projects section with the scope-selector dropdown: no
-        // collapsible sidebar sections and no right-click affordance remain.
-        delete next.collapsedSidebarSections;
-        delete next.rightClickHintDismissed;
-        migrateToV8(next);
-        return sanitizeTranscriptPreference(next) as PersistedUiPrefs;
-      },
+      migrate: (persisted, version) =>
+        sanitizeTranscriptPreference(migrateUiPrefs(persisted, version)) as PersistedUiPrefs,
     },
   ),
 );

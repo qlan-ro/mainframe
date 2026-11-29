@@ -21,18 +21,12 @@ const testState = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../ProgressiveMessages', () => ({ ProgressiveMessages: () => <div data-testid="tp-messages" /> }));
 vi.mock('@assistant-ui/react', () => {
   type DivProps = HTMLAttributes<HTMLDivElement> & { children?: ReactNode };
   return {
     ThreadPrimitive: {
       Root: ({ children, ...props }: DivProps) => <div {...props}>{children}</div>,
       Viewport: ({ children, ...props }: DivProps) => <div {...props}>{children}</div>,
-      ViewportFooter: ({ children, ...props }: DivProps) => (
-        <div data-testid="tp-viewport-footer" {...props}>
-          {children}
-        </div>
-      ),
       ScrollToBottom: ({ children }: { children?: ReactNode }) => <>{children}</>,
       Messages: () => <div data-testid="tp-messages" />,
     },
@@ -44,9 +38,10 @@ vi.mock('@assistant-ui/react', () => {
   };
 });
 
-vi.mock('../../messages/bounded-messages', () => ({ boundedMessageComponents: {} }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-testid="tp-messages" /> }));
 vi.mock('../../composer/Composer', () => ({ Composer: () => <div data-testid="chat-composer" /> }));
 vi.mock('../../composer/WorktreeSwitchBanner', () => ({ WorktreeSwitchBanner: () => null }));
+vi.mock('../../composer/strips/BottomStrip', () => ({ BottomStrip: () => null }));
 vi.mock('../../orchestration/AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
 vi.mock('../ChatSelectionToolbar', () => ({ ChatSelectionToolbar: () => null }));
 vi.mock('../../composer/edit/composer-edit-context', () => ({

@@ -48,13 +48,17 @@ export interface DelegatedTaskRow {
   status: TaskStatus;
   /** The child, or a task below it, waits on a permission or question gate. */
   waiting: boolean;
+  resumedState?: 'running' | 'waiting';
+  createdAt?: number;
   updatedAt: number;
 }
 
 /** A parent's delegated children, most recently active first, archived ones included. */
 export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: string): DelegatedTaskRow[] {
   const rows: DelegatedTaskRow[] = [];
+  const canonicalIds = new Set(items.map((item) => item.id));
   for (const it of items) {
+    if (it.remoteId != null && it.remoteId !== it.id && canonicalIds.has(it.remoteId)) continue;
     const delegation = it.custom.delegation;
     if (delegation == null || it.custom.parentChatId !== parentChatId) continue;
     rows.push({
@@ -65,38 +69,18 @@ export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: st
       model: it.custom.model,
       status: delegation.status,
       waiting: delegation.status === 'waiting' || it.custom.hasPending || it.custom.delegatedWaiting === true,
+      resumedState: isTerminalTaskStatus(delegation.status)
+        ? it.custom.hasPending || it.custom.delegatedWaiting
+          ? 'waiting'
+          : it.custom.isRunning
+            ? 'running'
+            : undefined
+        : undefined,
+      createdAt: it.custom.createdAt,
       updatedAt: it.custom.updatedAt,
     });
   }
   return rows.sort((a, b) => b.updatedAt - a.updatedAt);
-}
-
-export interface TaskCounts {
-  running: number;
-  waiting: number;
-  done: number;
-}
-
-export function countTasks(rows: readonly DelegatedTaskRow[]): TaskCounts {
-  const counts: TaskCounts = { running: 0, waiting: 0, done: 0 };
-  for (const row of rows) {
-    if (isTerminalTaskStatus(row.status)) counts.done++;
-    else if (row.waiting) counts.waiting++;
-    else counts.running++;
-  }
-  return counts;
-}
-
-function tasks(n: number): string {
-  return `${n} ${n === 1 ? 'task' : 'tasks'}`;
-}
-
-/** `N tasks running · M waiting`; once nothing is open, `N tasks done`. */
-export function taskChipLabel(counts: TaskCounts): string {
-  if (counts.running === 0 && counts.waiting === 0) return `${tasks(counts.done)} done`;
-  if (counts.running === 0) return `${tasks(counts.waiting)} waiting`;
-  const head = `${tasks(counts.running)} running`;
-  return counts.waiting > 0 ? `${head} · ${counts.waiting} waiting` : head;
 }
 
 /**

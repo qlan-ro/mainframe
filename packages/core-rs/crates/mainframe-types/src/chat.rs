@@ -215,11 +215,15 @@ pub enum MessageContentNode {
         content: String,
         is_error: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        structured_patch: Option<Vec<DiffHunk>>,
+        /// Shared, not copied, by every later copy of the result (display
+        /// item, encoded item), like the file text below.
+        structured_patch: Option<crate::shared_slice::SharedSlice<DiffHunk>>,
+        /// The full file text before and after an Edit/Write: one shared
+        /// allocation per result, created by the parser.
         #[serde(skip_serializing_if = "Option::is_none")]
-        original_file: Option<String>,
+        original_file: Option<crate::shared_str::SharedStr>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        modified_file: Option<String>,
+        modified_file: Option<crate::shared_str::SharedStr>,
         /// Base64 image blocks carried on the `tool_result`, in source
         /// order. Never serialized as text; omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -238,6 +242,8 @@ pub enum MessageContentNode {
         parent_tool_use_id: Option<String>,
     },
     Compaction {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        compaction: Option<crate::compaction::CompactionMetadata>,
         #[serde(skip_serializing_if = "Option::is_none")]
         parent_tool_use_id: Option<String>,
     },
@@ -252,6 +258,16 @@ pub enum MessageContentNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedMessageRef {
+    #[serde(skip)]
+    pub attempt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause_reason: Option<String>,
+    /// The pause is the provider's work outlasting the queue's wait, so the
+    /// row offers Send now rather than Resume.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_by_work: Option<bool>,
     /// The display message ID (from `MessageCache`).
     pub message_id: String,
     pub chat_id: String,
@@ -261,6 +277,9 @@ pub struct QueuedMessageRef {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment_ids: Option<Vec<String>>,
     pub timestamp: String,
+    /// Folded into the running turn instead of waiting for it to end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steered: Option<bool>,
 }
 
 #[cfg(test)]

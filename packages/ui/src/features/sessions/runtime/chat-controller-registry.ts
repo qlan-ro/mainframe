@@ -1,3 +1,5 @@
+import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-history-store';
+import { releaseTranscriptViewModels } from '@/features/chat/messages/turn/use-transcript-turns';
 /**
  * Global controller registry — one AcpChatController per thread id, shared
  * across the whole app. assistant-ui keeps every visited thread's subtree
@@ -22,6 +24,10 @@ import { daemonWs } from '../../../lib/daemon/ws-client';
 class ChatControllerRegistry {
   private readonly controllers = new Map<string, AcpChatController>();
 
+  get(chatId: string): AcpChatController | undefined {
+    return this.controllers.get(chatId);
+  }
+
   getOrCreate(chatId: string, port: number): AcpChatController {
     const existing = this.controllers.get(chatId);
     if (existing) return existing;
@@ -40,6 +46,7 @@ class ChatControllerRegistry {
   adopt(controller: AcpChatController, remoteId: string): void {
     const stale = this.controllers.get(remoteId);
     if (stale && stale !== controller) {
+      releaseTranscriptViewModels(stale);
       stale.dispose();
       this.controllers.delete(remoteId);
     }
@@ -48,8 +55,10 @@ class ChatControllerRegistry {
   }
 
   dispose(chatId: string): void {
+    releaseSubagentHistory(chatId);
     const controller = this.controllers.get(chatId);
     if (!controller) return;
+    releaseTranscriptViewModels(controller);
     controller.dispose();
     // Drop the draft key too — an adopted controller is registered under both.
     for (const [id, entry] of this.controllers) {

@@ -66,13 +66,14 @@ impl ChatManager {
                 collab.lifecycle.clone(),
                 teardown.clone(),
             ));
+        let releaser = Arc::new(crate::idle_release::ChatRelease::new(
+            shared.clone(),
+            collab.lifecycle.clone(),
+        ));
         let mut idle_scanner =
-            crate::idle_scanner::IdleSessionScanner::new(shared.active_chats.clone(), offloader);
+            crate::idle_scanner::IdleSessionScanner::new(shared.active_chats.clone(), offloader)
+                .with_releaser(releaser);
         idle_scanner.start();
-
-        let history_cache = Arc::new(HistorySnapshotCache::new(std::path::PathBuf::from(
-            shared.deps.history_cache_dir(),
-        )));
 
         Self {
             shared,
@@ -81,10 +82,10 @@ impl ChatManager {
             permission_handler: collab.permission_handler,
             config: collab.config,
             idle_scanner: Mutex::new(idle_scanner),
+            compaction_scanner: Mutex::new(None),
             external_sessions: None,
             worktree_offers: collab.worktree_offers,
             self_ref,
-            history_cache,
             handoff_locks: mainframe_runtime::sync::KeyedMutex::default(),
             teardown,
         }
@@ -121,6 +122,11 @@ impl ChatManager {
     pub fn attach_self(self: &Arc<Self>) {
         /* expected */
         let _ = self.self_ref.set(Arc::downgrade(self)); // First attachment wins.
+        if self.shared.manager.get().is_none() {
+            /* expected */
+            let _ = self.shared.manager.set(Arc::downgrade(self));
+        }
+        self.start_compaction_scanner();
     }
 
     /// `ctx.chats.getExternalSessionService()` — `None` when the manager was
@@ -148,6 +154,14 @@ impl ChatManager {
             .is_some_and(|cell| is_working(&cell.lock_recover().chat))
     }
 
+    /// Epoch ms at which the chat's current turn was first observed running,
+    /// as recorded once per turn in the live cell; `None` when no turn start
+    /// is known. Every client and every resume replay reads this one value.
+    pub fn turn_started_at_ms(&self, chat_id: &str) -> Option<i64> {
+        self.get_active(chat_id)
+            .and_then(|cell| cell.lock_recover().running_since_ms)
+    }
+
     /// On boot: reset orphaned `processState: 'working'` chats to idle.
     pub fn recover_stale_working_state(&self) {
         let count = storage_event!(self.shared, self.shared.deps.chats_reset_working_to_idle());
@@ -157,6 +171,36 @@ impl ChatManager {
     /// Stop background timers. Idempotent.
     pub fn dispose(&self) {
         self.idle_scanner.lock_recover().stop();
+        if let Some(handle) = self.compaction_scanner.lock_recover().take() {
+            handle.abort();
+        }
+    }
+
+    /// Attach the viewer seam the idle display release consults
+    /// (`chat_viewers.rs`). First attachment wins.
+    pub fn attach_viewers(&self, viewers: Arc<dyn crate::chat_viewers::ChatViewers>) {
+        /* expected */
+        let _ = self.shared.viewers.set(viewers); // First attachment wins.
+    }
+
+    /// A client started or stopped showing the chat: the idle display release
+    /// counts it as use.
+    pub fn note_viewing(&self, chat_id: &str) {
+        self.lifecycle.touch(chat_id);
+    }
+
+    /// The chat's in-memory "last used" clock, if it has a live cell.
+    pub fn last_used_at(&self, chat_id: &str) -> Option<i64> {
+        self.get_active(chat_id)
+            .map(|cell| cell.lock_recover().last_used_at)
+    }
+
+    /// Test seam: age the chat's "last used" clock.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_last_used_at_for_test(&self, chat_id: &str, at: i64) {
+        if let Some(cell) = self.get_active(chat_id) {
+            cell.lock_recover().last_used_at = at;
+        }
     }
 
     /// Exposed for tests — runs one idle-eviction pass immediately. The scanner

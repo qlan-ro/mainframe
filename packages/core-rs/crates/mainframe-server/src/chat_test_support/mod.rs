@@ -6,11 +6,11 @@
 #![cfg(test)]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use mainframe_adapter_api::{
-    Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput,
-    StopBackgroundTaskResult,
+    Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, HistoryPageFuture, ImageInput,
+    StopBackgroundTaskResult, WindowRequest,
 };
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, AdapterProcessStatus, ControlResponse,
@@ -22,6 +22,10 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::transcript::TranscriptLocation;
 
 mod app_ctx;
+mod live;
+mod paged;
+pub(crate) use live::LiveStub;
+pub(crate) use paged::StubHistory;
 
 pub(crate) use app_ctx::build_test_context;
 
@@ -40,6 +44,13 @@ pub(crate) struct StubAdapter {
     /// (shared across every session it hands out) — lets a caller prove a
     /// project/chat teardown actually stopped a live process.
     pub(crate) kills: Arc<AtomicUsize>,
+    /// Set by [`StubAdapter::live`]: sessions stay spawned, keep their sink so
+    /// a test can raise session events, and record permission answers.
+    pub(crate) live: Option<Arc<LiveStub>>,
+    /// What every session's `load_subagent_history` returns; `None` fails it.
+    pub(crate) subagent_rows: Option<Arc<Vec<ChatMessage>>>,
+    /// Pages `load_history_page` serves; see `paged.rs`.
+    pub(crate) pager: Option<Arc<StubHistory>>,
 }
 
 impl StubAdapter {
@@ -51,6 +62,23 @@ impl StubAdapter {
             tool_reader: None,
             conflicts: Vec::new(),
             kills: Arc::new(AtomicUsize::new(0)),
+            live: None,
+            subagent_rows: None,
+            pager: None,
+        })
+    }
+
+    pub(crate) fn live(id: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: id.to_string(),
+            no_persistence: false,
+            transcript_location: None,
+            tool_reader: None,
+            conflicts: Vec::new(),
+            kills: Arc::new(AtomicUsize::new(0)),
+            live: Some(Arc::default()),
+            subagent_rows: None,
+            pager: None,
         })
     }
 }
@@ -87,9 +115,9 @@ impl Adapter for StubAdapter {
     fn capabilities(&self) -> AdapterCapabilities {
         AdapterCapabilities {
             plan_mode: false,
-            auto_mode: false,
             no_persistence: self.no_persistence,
             fork: false,
+            ..AdapterCapabilities::default()
         }
     }
     fn is_installed(&self) -> BoxFuture<'_, Result<bool, AdapterError>> {
@@ -107,20 +135,30 @@ impl Adapter for StubAdapter {
             format!("stub-sess-{n}")
         });
         Arc::new(StubSession {
+            chat_id: options.mainframe_chat_id,
             id,
             adapter_id: self.id.clone(),
             project_path: options.project_path,
             kills: self.kills.clone(),
+            live: self.live.clone(),
+            spawned: AtomicBool::new(false),
+            subagent_rows: self.subagent_rows.clone(),
+            pager: self.pager.clone(),
         })
     }
     fn kill_all(&self) {}
 }
 
 struct StubSession {
+    chat_id: String,
     id: String,
     adapter_id: String,
     project_path: String,
     kills: Arc<AtomicUsize>,
+    live: Option<Arc<LiveStub>>,
+    spawned: AtomicBool,
+    subagent_rows: Option<Arc<Vec<ChatMessage>>>,
+    pager: Option<Arc<StubHistory>>,
 }
 
 fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
@@ -138,7 +176,7 @@ impl AdapterSession for StubSession {
         &self.project_path
     }
     fn is_spawned(&self) -> bool {
-        false
+        self.spawned.load(Ordering::SeqCst)
     }
     fn spawn(
         &self,
@@ -148,6 +186,13 @@ impl AdapterSession for StubSession {
         Box::pin(async move {
             if let Some(sink) = sink {
                 sink.on_init(&self.id);
+                if let Some(live) = &self.live {
+                    live.sinks
+                        .lock()
+                        .unwrap()
+                        .insert(self.chat_id.clone(), sink);
+                    self.spawned.store(true, Ordering::SeqCst);
+                }
             }
             Ok(AdapterProcess {
                 id: self.id.clone(),
@@ -177,8 +222,11 @@ impl AdapterSession for StubSession {
     }
     fn respond_to_permission(
         &self,
-        _response: ControlResponse,
+        response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        if let Some(live) = &self.live {
+            live.answers.lock().unwrap().push(response);
+        }
         ok()
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
@@ -207,7 +255,23 @@ impl AdapterSession for StubSession {
         ContextFiles::default()
     }
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async { Ok(paged::whole(self.pager.as_deref())) })
+    }
+    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
+        paged::window(self.pager.as_deref(), req)
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        paged::will_page(self.pager.as_deref())
+    }
+    fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
+        paged::sources(self.pager.as_deref())
+    }
+    fn load_subagent_history(
+        &self,
+        _agent_id: String,
+    ) -> BoxFuture<'_, Result<Arc<Vec<ChatMessage>>, AdapterError>> {
+        let rows = self.subagent_rows.clone();
+        Box::pin(async move { rows.ok_or(AdapterError::Unavailable("no sub-agent rows")) })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })

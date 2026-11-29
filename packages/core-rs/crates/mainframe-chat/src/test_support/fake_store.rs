@@ -21,6 +21,8 @@ use crate::test_support::test_chat;
 
 #[derive(Default)]
 pub(crate) struct FakeChatStore {
+    pub(crate) idle_claim_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    pub(crate) idle_db: OnceLock<mainframe_db::actor::SqliteActor<mainframe_db::DatabaseManager>>,
     pub(crate) list_failure: Mutex<Option<String>>,
     pub(crate) write_failure: Mutex<Option<String>>,
     pub(crate) owned_sessions: Mutex<Vec<crate::config_transcripts::OwnedNativeSession>>,
@@ -86,6 +88,9 @@ impl FakeChatStore {
         let Some(c) = chats.get_mut(chat_id) else {
             return;
         };
+        if let Some(status) = patch.status {
+            c.status = status;
+        }
         if let Some(ps) = patch.process_state {
             c.process_state = Some(ps);
         }
@@ -103,6 +108,11 @@ impl FakeChatStore {
         }
         if let Some(worktree_path) = patch.worktree_path.clone() {
             c.worktree_path = worktree_path;
+        }
+        if let Some(base_branch) = &patch.base_branch {
+            c.base_branch.clone_from(base_branch);
+        } else if patch.worktree_path.is_some() || patch.branch_name.is_some() {
+            c.base_branch = None;
         }
         if let Some(branch_name) = patch.branch_name.clone() {
             c.branch_name = branch_name;

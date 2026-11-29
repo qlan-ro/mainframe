@@ -15,7 +15,15 @@ const { useCheatSheetStore } = await import('@/features/shortcuts/cheat-sheet-st
 describe('palette-commands', () => {
   it('exposes one command per surface plus the overlay commands', () => {
     const ids = getPaletteCommands().map((c) => c.id);
-    expect(ids).toEqual(['review', 'settings', 'sidebar', 'files', 'workspace', 'keyboard-shortcuts']);
+    expect(ids).toEqual([
+      'review',
+      'settings',
+      'sidebar',
+      'files',
+      'workspace',
+      'keyboard-shortcuts',
+      'scroll-diagnostics',
+    ]);
   });
 
   it('each command emits the right intent on run()', () => {
@@ -55,5 +63,19 @@ describe('palette-commands', () => {
     const r = filterCommands(getPaletteCommands(), 'sett');
     expect(r.map((c) => c.id)).toEqual(['settings']);
     expect(filterCommands(getPaletteCommands(), '')).toHaveLength(6);
+  });
+
+  it('lists the scroll diagnostics toggle only for a search that names it, and flips it', () => {
+    const ids = (term: string) => filterCommands(getPaletteCommands(), term).map((c) => c.id);
+    expect(ids('')).not.toContain('scroll-diagnostics');
+    expect(ids('scr')).not.toContain('scroll-diagnostics');
+    expect(ids('scroll diag')).toEqual(['scroll-diagnostics']);
+    const toggle = () => getPaletteCommands().find((c) => c.id === 'scroll-diagnostics')!;
+    expect(toggle().label).toBe('Turn on scroll diagnostics');
+    toggle().run();
+    expect(localStorage.getItem('mf:scroll-owner-trace')).toBe('1');
+    expect(toggle().label).toBe('Turn off scroll diagnostics');
+    toggle().run();
+    expect(localStorage.getItem('mf:scroll-owner-trace')).toBeNull();
   });
 });

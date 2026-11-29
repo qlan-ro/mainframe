@@ -5,22 +5,19 @@ use mainframe_types::time::now_iso8601;
 
 const MAX_CHATS: usize = 50;
 
-/// In-memory message store keyed by chat id, with no per-chat message cap: a
-/// chat the lifecycle registry still holds is pinned whole, so retention is
-/// never visible on the wire (no resync, no dropped history). `MAX_CHATS`
-/// bounds only unpinned entries — cold reads for a chat with no registry cell
-/// (`get_messages`); see `evict_if_needed`.
-///
-/// `order` records insertion order so `evict_if_needed` drops the oldest
-/// unpinned chat.
+/// Registry-pinned histories stay whole; unpinned histories are bounded by `MAX_CHATS`.
 pub struct MessageCache {
     cache: HashMap<String, Vec<ChatMessage>>,
+    pub(super) generations: HashMap<String, u64>,
+    pub(super) next_generation: u64,
     order: Vec<String>,
     pinned: HashSet<String>,
     tool_timings: HashMap<String, crate::tool_call_timing::ToolTimingStore>,
     /// Per-chat incremental-display-projection state: a display projector plus
     /// its mutation journal. See `projection.rs`.
     projections: HashMap<String, projection::ProjectionSlot>,
+    /// Activity generations for the idle display release (`release.rs`).
+    release: release::ReleaseState,
     now_epoch_ms: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
@@ -39,6 +36,7 @@ impl MessageCache {
     pub fn delete(&mut self, chat_id: &str) {
         self.tool_timings.remove(chat_id);
         self.drop_projection(chat_id);
+        self.generations.remove(chat_id);
         if self.cache.remove(chat_id).is_some() {
             self.order.retain(|k| k != chat_id);
         }
@@ -157,18 +155,18 @@ impl MessageCache {
         true
     }
 
-    /// Strip `queued`/`uuid` metadata from every queued message in `chat_id`
-    /// (session exit: the CLI owns every queued prompt, none can be replayed
-    /// after it dies). Returns whether any message was queued. Records one
-    /// `Structural` entry at the earliest touched index, same as a single
-    /// `strip_queued_and_move_to_end` call would.
-    pub fn strip_all_queued(&mut self, chat_id: &str) -> bool {
+    /// Clear CLI-owned queue flags after exit, preserving daemon-owned prompts.
+    pub fn strip_queued_except(
+        &mut self,
+        chat_id: &str,
+        retained: &std::collections::HashSet<String>,
+    ) -> bool {
         let Some(msgs) = self.cache.get_mut(chat_id) else {
             return false;
         };
         let mut first_touched: Option<usize> = None;
         for (idx, m) in msgs.iter_mut().enumerate() {
-            if !is_queued(m) {
+            if !is_queued(m) || retained.contains(&m.id) {
                 continue;
             }
             if let Some(md) = m.metadata.as_mut() {
@@ -186,7 +184,7 @@ impl MessageCache {
 
     /// Run `edit` over every message of `chat_id` in place; `edit` reports
     /// whether it changed that message. Records one `Structural` entry at the
-    /// earliest changed index (the same journal shape `strip_all_queued` uses
+    /// earliest changed index (the same journal shape `strip_queued_except` uses
     /// for its in-place metadata edits), so the display projector re-folds from
     /// there instead of dropping its slot. Returns whether any message changed.
     pub fn update_in_place(
@@ -251,7 +249,7 @@ impl MessageCache {
     }
 }
 
-/// `metadata.queued === true` (`strip_all_queued`'s per-message test).
+/// `metadata.queued === true` (`strip_queued_except`'s per-message test).
 fn is_queued(m: &ChatMessage) -> bool {
     m.metadata
         .as_ref()
@@ -275,3 +273,6 @@ mod history_timing_tests;
 mod history;
 
 mod projection;
+
+mod release;
+pub(crate) use release::ReleaseOutcome;

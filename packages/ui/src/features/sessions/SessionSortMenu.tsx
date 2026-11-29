@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { JUMP_ACTION } from '@/features/shared/SidebarJumpSection';
 import { SESSION_SORTS, type SortMode } from '@/features/sessions/view-model/group-sessions';
 
 interface SessionSortMenuProps {
@@ -35,13 +36,19 @@ export function SessionSortMenu({ mode, onChange }: SessionSortMenuProps) {
             size="icon-sm"
             data-testid="sessions-sort-button"
             aria-label="Sort sessions"
-            className="size-5"
+            className={JUMP_ACTION}
           >
             <ArrowUpDownIcon />
           </Button>
         </DropdownMenuTrigger>
       </Hint>
-      <DropdownMenuContent data-testid="sessions-sort-popover" align="end" sideOffset={6} className="w-44">
+      <DropdownMenuContent
+        data-testid="sessions-sort-popover"
+        align="start"
+        alignOffset={1}
+        sideOffset={8}
+        className="w-50"
+      >
         <DropdownMenuLabel className="text-muted-foreground">Sort by</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={mode} onValueChange={(value) => onChange(value as SortMode)}>
           {SESSION_SORTS.map((sort) => (

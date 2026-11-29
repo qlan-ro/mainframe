@@ -36,7 +36,7 @@ pub const BODY_LIMIT_BYTES: usize = 30 * 1024 * 1024;
 /// the auth middleware; the WS upgrade at `/` authenticates itself; CORS and the
 /// body limit wrap everything.
 pub fn build_app(ctx: Arc<AppCtx>) -> Router {
-    let mut http = http_routes();
+    let mut http = http_routes().merge(routes::artifact_preview::router());
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
     // sub-routers) mounted under `/api/plugins`, behind the auth layer. Its state
@@ -70,6 +70,7 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         // bearer tokens; outside the auth layer (its loopback bypass would
         // admit any local process) and outside the compressor.
         .merge(routes::mcp::router())
+        .merge(crate::external_mcp::router())
         // axum's built-in 2 MB extractor limit shadows the layer below unless
         // disabled — without this, any body over ~2 MB (a ~1.5 MB attachment,
         // base64-inflated) gets an empty-bodied 413 before the handler runs.
@@ -127,6 +128,19 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
     );
 }
 
+/// The per-chat lifecycle and action routes under `/api/chats`.
+fn chat_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .merge(routes::chats::router())
+        .merge(routes::chat_commands::router())
+        .merge(routes::chat_fork::router())
+        .merge(routes::chat_create::router())
+        .merge(routes::chat_discard::router())
+        .merge(routes::chat_native_session::router())
+        .merge(routes::chat_side_chat::router())
+        .merge(routes::chat_switch::router())
+}
+
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/health", get(routes::health::get_health))
@@ -135,6 +149,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::projects::router())
         .merge(routes::tags::router())
         .merge(routes::settings::router())
+        .merge(crate::external_mcp::clients::router())
         .merge(routes::commands::router())
         .merge(routes::files::router())
         .merge(routes::search::router())
@@ -143,14 +158,9 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::git_write::router())
         .merge(routes::git_chat::router())
         .merge(routes::attachments::router())
-        .merge(routes::chats::router())
+        .merge(chat_routes())
+        .merge(routes::tool_images::router())
         .merge(routes::session_changes::router())
-        .merge(routes::chat_commands::router())
-        .merge(routes::chat_fork::router())
-        .merge(routes::chat_create::router())
-        .merge(routes::chat_discard::router())
-        .merge(routes::chat_side_chat::router())
-        .merge(routes::chat_switch::router())
         .merge(routes::agent_outbox::router())
         .merge(routes::context::router())
         .merge(routes::worktree::router())

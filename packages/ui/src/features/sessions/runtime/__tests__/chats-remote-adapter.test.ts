@@ -1,3 +1,4 @@
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { describe, it, expect, afterEach, vi, type MockedFunction } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import type { SessionCustom } from '../../view-model/chat-to-thread-custom';
@@ -74,7 +75,7 @@ vi.mock('../chat-controller-registry', () => ({
 
 // Import AFTER mocks so the module under test picks them up.
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
-import { useSessionListLoadState } from '../list-load-state';
+import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 import { listChats, getChat, renameChat, archiveChat, discardChat, unarchiveChat } from '../../../../lib/api/chats';
 import { takeArchiveChoice, takeDiscard, takeLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { createForLocal } from '../new-thread-coordinator';
@@ -150,6 +151,29 @@ describe('chats-remote-adapter — list maps chats via chatToThreadCustom', () =
 // chats-remote-adapter — list includes temporary chats (todo #346)
 // ---------------------------------------------------------------------------
 
+describe('chats-remote-adapter — list keeps an unchanged chat’s custom identity', () => {
+  it('reuses custom across reloads when only cost/token fields moved', async () => {
+    const adapter = makeChatsRemoteAdapter(3000);
+    mockListChats.mockResolvedValueOnce([FIXTURE]);
+    const first = await adapter.list();
+    mockListChats.mockResolvedValueOnce([{ ...FIXTURE, totalCost: 2.5, totalTokensInput: 1200 }]);
+    const second = await adapter.list();
+
+    expect(second.threads[0]!.custom).toBe(first.threads[0]!.custom);
+  });
+
+  it('hands out a fresh custom once a projected field moves', async () => {
+    const adapter = makeChatsRemoteAdapter(3000);
+    mockListChats.mockResolvedValueOnce([FIXTURE]);
+    const first = await adapter.list();
+    mockListChats.mockResolvedValueOnce([{ ...FIXTURE, tags: ['backend', 'ui'] }]);
+    const second = await adapter.list();
+
+    expect(second.threads[0]!.custom).not.toBe(first.threads[0]!.custom);
+    expect(custom(second.threads[0]!.custom).tags).toEqual(['backend', 'ui']);
+  });
+});
+
 describe('chats-remote-adapter — list requests temporary chats too (todo #346)', () => {
   it('calls listChats(port, { includeTemporary: true })', async () => {
     mockListChats.mockResolvedValueOnce([FIXTURE]);
@@ -157,6 +181,33 @@ describe('chats-remote-adapter — list requests temporary chats too (todo #346)
     await adapter.list();
     expect(mockListChats).toHaveBeenCalledExactlyOnceWith(31415, { includeTemporary: true });
   });
+});
+
+it('drops an old daemon list before it can mark the current list loaded', async () => {
+  const original = getActiveDaemon();
+  let resolve!: (value: Chat[]) => void;
+  const pending = new Promise<Chat[]>((done) => (resolve = done));
+  mockListChats.mockReturnValueOnce(pending);
+  useSessionListLoadState.setState({ loaded: false, failed: false });
+  const list = makeChatsRemoteAdapter(1).list();
+  try {
+    setActiveDaemon({ ...original, id: 'remote-test' });
+    resolve([FIXTURE]);
+    expect(await list).toEqual({ threads: [] });
+    expect(useSessionListLoadState.getState().loaded).toBe(false);
+  } finally {
+    setActiveDaemon(original);
+  }
+});
+
+it('ignores a list started before a reset even when the daemon identity matches again', async () => {
+  let resolve!: (value: Chat[]) => void;
+  mockListChats.mockReturnValueOnce(new Promise<Chat[]>((done) => (resolve = done)));
+  const list = makeChatsRemoteAdapter(1).list();
+  resetSessionListLoadState();
+  resolve([FIXTURE]);
+  expect(await list).toEqual({ threads: [] });
+  expect(useSessionListLoadState.getState()).toMatchObject({ loaded: false, failed: false });
 });
 
 describe('chats-remote-adapter — list latches the load flag', () => {
@@ -171,6 +222,57 @@ describe('chats-remote-adapter — list latches the load flag', () => {
     mockListChats.mockResolvedValueOnce([]);
     await adapter.list();
     expect(useSessionListLoadState.getState().loaded).toBe(true);
+  });
+
+  it('says whether the last request failed, while loaded stays latched', async () => {
+    useSessionListLoadState.setState({ loaded: false, failed: false });
+    const adapter = makeChatsRemoteAdapter(31415);
+    mockListChats.mockResolvedValueOnce([]);
+    await adapter.list();
+
+    mockListChats.mockRejectedValueOnce(new Error('daemon down'));
+    await expect(adapter.list()).rejects.toThrow('daemon down');
+    expect(useSessionListLoadState.getState()).toMatchObject({ loaded: true, failed: true });
+
+    mockListChats.mockResolvedValueOnce([]);
+    await adapter.list();
+    expect(useSessionListLoadState.getState()).toMatchObject({ loaded: true, failed: false });
+  });
+});
+
+describe('chats-remote-adapter — list records whether the latest request failed', () => {
+  const failed = () => useSessionListLoadState.getState().failed;
+
+  it('says so until a later one succeeds', async () => {
+    useSessionListLoadState.setState({ failed: false });
+    const adapter = makeChatsRemoteAdapter(31415);
+    mockListChats.mockRejectedValueOnce(new Error('daemon down'));
+    await expect(adapter.list()).rejects.toThrow('daemon down');
+    expect(failed()).toBe(true);
+
+    mockListChats.mockResolvedValueOnce([FIXTURE]);
+    await adapter.list();
+    expect(failed()).toBe(false);
+  });
+
+  it.each([
+    ['fails', true],
+    ['succeeds', false],
+  ])('keeps the latest answer when an earlier request %s after it', async (_, earlierFails) => {
+    useSessionListLoadState.setState({ failed: false });
+    const adapter = makeChatsRemoteAdapter(31415);
+    let answer = { settle: (_chats: Chat[]) => undefined as void, fail: (_error: Error) => undefined as void };
+    mockListChats.mockImplementationOnce(() => new Promise((settle, fail) => (answer = { settle, fail })));
+    const earlier = adapter.list().catch(() => undefined);
+    if (earlierFails) mockListChats.mockResolvedValueOnce([FIXTURE]);
+    else mockListChats.mockRejectedValueOnce(new Error('daemon down'));
+    await adapter.list().catch(() => undefined);
+    const latest = failed();
+    if (earlierFails) answer.fail(new Error('daemon down'));
+    else answer.settle([FIXTURE]);
+    await earlier;
+    expect(failed()).toBe(latest);
+    expect(latest).toBe(!earlierFails);
   });
 });
 
@@ -416,10 +518,10 @@ describe('chats-remote-adapter — local-only removal never calls the daemon', (
 // ---------------------------------------------------------------------------
 
 describe('chats-remote-adapter — generateTitle returns an empty ReadableStream', () => {
-  it('result is an instance of ReadableStream', async () => {
+  it('closes the stream without emitting a title', async () => {
     const adapter = makeChatsRemoteAdapter(31415);
     const result = await adapter.generateTitle('chat-1', []);
-    expect(result).toBeInstanceOf(ReadableStream);
+    await expect(result.getReader().read()).resolves.toEqual({ done: true, value: undefined });
   });
 
   it('does not call renameChat or archiveChat', async () => {

@@ -134,11 +134,11 @@ fn convert_assistant_message(
     let (mut content, mut sources) =
         super::display_assistant::convert_assistant_with_sources(msg, categories, decoders);
     if let Some(cats) = categories {
-        let grouped = apply_tool_grouping(content.clone(), cats);
+        let grouped = apply_tool_grouping(&content, cats);
         sources = super::presentation_display::regroup(&content, &grouped, sources);
         content = grouped;
     }
-    let mut metadata = crate::turn_boundary::strip_turn_key(msg.base.metadata.clone());
+    let mut metadata = msg.base.metadata.clone();
     if !sources.is_empty() {
         super::presentation_grouping::store(metadata.get_or_insert_default(), sources);
     }

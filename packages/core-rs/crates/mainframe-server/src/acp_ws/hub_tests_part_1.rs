@@ -6,6 +6,8 @@ mod awaiting_seed_tests;
 mod gate_tests;
 #[path = "hub_tests_notification_tests.rs"]
 mod notification_tests;
+#[path = "hub_tests_release_tests.rs"]
+mod release_tests;
 #[path = "hub_tests_resume_race_tests.rs"]
 mod resume_race_tests;
 #[path = "hub_tests_revision_cursor_tests.rs"]
@@ -116,7 +118,7 @@ fn replay_marker(conn: &crate::acp_ws::facade_conn::FacadeConnection) {
     conn.send_update(
         "chat-1",
         mainframe_types::acp::update::SessionUpdate::StateUpdate(
-            mainframe_types::acp::update::SessionState::Running,
+            mainframe_types::acp::update::SessionState::Running(Default::default()),
         ),
     );
 }
@@ -207,6 +209,7 @@ async fn turn_lifecycle_maps_to_state_updates_with_stop_reasons() {
 
     hub.on_chat_surface_event(ChatSurfaceEvent::TurnStarted {
         chat_id: "chat-1".to_string(),
+        started_at_ms: None,
     });
     hub.on_chat_surface_event(ChatSurfaceEvent::TurnFinished {
         chat_id: "chat-1".to_string(),

@@ -2,6 +2,19 @@
 use super::*;
 
 impl ChatManager {
+    pub async fn update_chat_config_checked<F>(
+        &self,
+        chat_id: &str,
+        changes: crate::config_manager::ConfigUpdate,
+        guard: &F,
+    ) -> Result<(), ConfigError>
+    where
+        F: Fn(&Chat) -> Result<(), ConfigError> + Send + Sync,
+    {
+        self.lifecycle.load_chat(chat_id).await;
+        self.config.update_checked(chat_id, changes, guard).await
+    }
+
     pub async fn update_chat_config(
         &self,
         chat_id: &str,
@@ -38,6 +51,24 @@ impl ChatManager {
         }
         self.config
             .enable_worktree(chat_id, base_branch, branch_name)
+            .await
+    }
+
+    /// `enable_worktree` that reuses `branch_name` when it already exists; see
+    /// `ChatConfigManager::enable_or_reuse_worktree`.
+    pub async fn enable_or_reuse_worktree(
+        &self,
+        chat_id: &str,
+        base_branch: &str,
+        branch_name: &str,
+    ) -> Result<(), ConfigError> {
+        // See `update_chat_config`'s matching call.
+        self.lifecycle.load_chat(chat_id).await;
+        if self.is_chat_working(chat_id) {
+            return Err(ConfigError::ChatBusy);
+        }
+        self.config
+            .enable_or_reuse_worktree(chat_id, base_branch, branch_name)
             .await
     }
 
@@ -140,13 +171,18 @@ impl ChatManager {
         // Unfiltered `ChatsRepository::list` (via `chats_list`), so a temporary
         // chat's live state and row are torn down along with the project.
         let chats = self.shared.deps.chats_list(project_id)?;
-        for chat in chats {
-            self.teardown_live_chat(&chat).await;
+        for chat in &chats {
+            self.teardown_live_chat(chat).await;
         }
         self.shared
             .deps
             .projects_remove(project_id)
             .map_err(RemoveProjectError::Store)?;
+        // The rows are gone for good: clients drop what they kept for these chats.
+        for chat in chats {
+            self.shared
+                .emit(DaemonEvent::ChatEnded { chat_id: chat.id });
+        }
         info!(project_id, "project removed");
         Ok(())
     }

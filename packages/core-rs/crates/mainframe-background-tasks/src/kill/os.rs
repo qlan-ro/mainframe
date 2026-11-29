@@ -1,4 +1,7 @@
-use super::{GRACE_MS, StopResult};
+use super::StopResult;
+use crate::lsof::LsofError;
+
+const SIGKILL_GRACE: Duration = Duration::from_millis(800);
 pub(super) use tree::signal_each;
 mod tree;
 use crate::identity::{InspectionError, ProcessIdentity};
@@ -157,7 +160,7 @@ pub(super) async fn sigterm_then_kill(
     if let Err(sig_err) = tree_kill(process, identity, Signal::Sigterm).await {
         tracing::warn!(pid, error = %sig_err, "SIGTERM failed");
     }
-    tokio::time::sleep(Duration::from_millis(GRACE_MS)).await;
+    tokio::time::sleep(SIGKILL_GRACE).await;
     if let Some(result) = stop_if_unmatched(process, identity).await {
         return result;
     }
@@ -203,18 +206,11 @@ async fn real_command_for_pid(pid: u32, path: mainframe_runtime::ResolvedPath) -
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// The reason a `killOneTaskOS` attempt did not signal a live writer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OsKillReason {
-    NoOutputPath,
+pub(super) enum SignalFailure {
     NoWriter,
-    Survivors,
-    SignalFailed,
-}
-
-pub(super) enum OsKillOutcome {
-    Ok,
-    Err { reason: OsKillReason, error: String },
+    Probe(LsofError),
+    Survivors(Vec<u32>),
+    SignalFailed(String),
 }
 
 pub(super) async fn writer_identities(
@@ -235,23 +231,16 @@ pub(super) async fn writer_identities(
     identities
 }
 
-pub(super) async fn kill_one_task_os(
+pub(super) async fn signal_writers(
     process: &crate::process::ProcessDeps,
-    output_path: Option<&str>,
+    output_path: &str,
     tracked: Option<&ProcessIdentity>,
-) -> OsKillOutcome {
-    let Some(output_path) = output_path else {
-        return OsKillOutcome::Err {
-            reason: OsKillReason::NoOutputPath,
-            error: "no outputPath".to_string(),
-        };
-    };
-    let writers = lsof_writers(process, output_path).await;
+) -> Result<(), SignalFailure> {
+    let writers = lsof_writers(process, output_path)
+        .await
+        .map_err(SignalFailure::Probe)?;
     if writers.is_empty() {
-        return OsKillOutcome::Err {
-            reason: OsKillReason::NoWriter,
-            error: "no live writer".to_string(),
-        };
+        return Err(SignalFailure::NoWriter);
     }
     let mut failed = None;
     for (pid, identity) in writer_identities(process, writers).await {
@@ -274,25 +263,14 @@ pub(super) async fn kill_one_task_os(
         }
     }
     if let Some(error) = failed {
-        return OsKillOutcome::Err {
-            reason: OsKillReason::SignalFailed,
-            error,
-        };
+        return Err(SignalFailure::SignalFailed(error));
     }
-    survivors_outcome(lsof_writers(process, output_path).await)
-}
-
-fn survivors_outcome(remaining: Vec<u32>) -> OsKillOutcome {
-    if !remaining.is_empty() {
-        let joined = remaining
-            .iter()
-            .map(|p| p.to_string())
-            .collect::<Vec<_>>()
-            .join(",");
-        return OsKillOutcome::Err {
-            reason: OsKillReason::Survivors,
-            error: format!("pids still alive: {joined}"),
-        };
+    let survivors = lsof_writers(process, output_path)
+        .await
+        .map_err(SignalFailure::Probe)?;
+    if survivors.is_empty() {
+        Ok(())
+    } else {
+        Err(SignalFailure::Survivors(survivors))
     }
-    OsKillOutcome::Ok
 }

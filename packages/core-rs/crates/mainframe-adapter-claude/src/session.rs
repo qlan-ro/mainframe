@@ -31,7 +31,14 @@ use crate::session_control::{ControlRequestChannel, SendAwaitingOpts, StdinTx};
 use crate::task_events::ClaudeTaskEvents;
 use crate::tuning::tuning_to_flag_settings;
 
+pub(crate) type QueuedWriteGuards =
+    Arc<Mutex<HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>>>;
+
 pub struct ClaudeSession {
+    pub(crate) maintenance_ids: Mutex<std::collections::HashSet<String>>,
+    pub(crate) maintenance: mainframe_adapter_api::compaction_state::CompactionState,
+    pub(crate) cache_evidence: Mutex<crate::cache_classification::CacheEvidence>,
+    pub(crate) quiescence: Arc<Mutex<crate::quiescence::Quiescence>>,
     span: tracing::Span,
     pub id: String,
     pub project_path: String,
@@ -45,11 +52,22 @@ pub struct ClaudeSession {
     shared: Arc<SharedSurface>,
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,
     stdin_tx: Mutex<Option<StdinTx>>,
+    queued_write_guards: QueuedWriteGuards,
     weak_self: OnceLock<Weak<ClaudeSession>>,
     resolved_path: ResolvedPath,
+    history_files: Mutex<Option<mainframe_adapter_api::CollectedHistoryFiles>>,
+    history_index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
 }
 
 impl ClaudeSession {
+    pub(crate) fn with_history_index(
+        mut self,
+        index: Option<Arc<crate::history_source_index::HistorySourceIndex>>,
+    ) -> Self {
+        self.history_index = index;
+        self
+    }
+
     pub fn new(
         options: SessionOptions,
         on_exit: Option<Box<dyn Fn() + Send + Sync>>,
@@ -61,6 +79,10 @@ impl ClaudeSession {
         let control = Arc::new(ControlRequestChannel::new(id.clone()));
         let chat_id = options.chat_id.clone().unwrap_or_default();
         ClaudeSession {
+            maintenance_ids: Default::default(),
+            maintenance: Default::default(),
+            cache_evidence: Default::default(),
+            quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
             id,
             project_path: options.project_path.clone(),
@@ -81,7 +103,7 @@ impl ClaudeSession {
                 chat_id,
                 mainframe_chat_id: options.mainframe_chat_id,
                 real_project_path: options.project_path,
-                buffer: String::new(),
+                buffer: Vec::new(),
                 last_assistant_usage: None,
                 child: None,
                 active_tasks: HashMap::new(),
@@ -94,8 +116,11 @@ impl ClaudeSession {
                 presentation: Default::default(),
             })),
             stdin_tx: Mutex::new(None),
+            queued_write_guards: Default::default(),
             weak_self: OnceLock::new(),
             resolved_path,
+            history_files: Mutex::default(),
+            history_index: None,
         }
     }
     pub fn init_weak(self: &Arc<Self>) {
@@ -185,6 +210,8 @@ mod tests;
 
 #[path = "session_adapter.rs"]
 mod adapter;
+#[path = "session_compaction.rs"]
+mod compaction;
 #[path = "session_controls.rs"]
 mod controls;
 #[path = "session_lifecycle.rs"]

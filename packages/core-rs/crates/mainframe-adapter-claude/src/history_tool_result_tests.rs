@@ -22,8 +22,8 @@ fn extract_null_becomes_empty_json_string() {
 fn derive_modified_from_create_content() {
     let tur = json!({ "type": "create", "content": "new file body" });
     assert_eq!(
-        derive_modified_file(Some(&tur), None),
-        Some("new file body".to_string())
+        derive_modified_file(Some(&tur), None).as_deref(),
+        Some("new file body")
     );
 }
 
@@ -31,8 +31,8 @@ fn derive_modified_from_create_content() {
 fn derive_modified_from_edit_first_occurrence() {
     let tur = json!({ "oldString": "a", "newString": "b" });
     assert_eq!(
-        derive_modified_file(Some(&tur), Some("a a")),
-        Some("b a".to_string())
+        derive_modified_file(Some(&tur), Some("a a")).as_deref(),
+        Some("b a")
     );
 }
 
@@ -40,8 +40,8 @@ fn derive_modified_from_edit_first_occurrence() {
 fn derive_modified_replace_all() {
     let tur = json!({ "oldString": "a", "newString": "b", "replaceAll": true });
     assert_eq!(
-        derive_modified_file(Some(&tur), Some("a a")),
-        Some("b b".to_string())
+        derive_modified_file(Some(&tur), Some("a a")).as_deref(),
+        Some("b b")
     );
 }
 
@@ -68,4 +68,20 @@ fn build_blocks_filters_to_tool_results() {
         }
         _ => panic!("expected tool_result"),
     }
+}
+
+#[test]
+fn retains_structured_question_answers_from_claude_sidecar() {
+    let message = json!({"content": [{
+        "type": "tool_result",
+        "tool_use_id": "question-1",
+        "content": "The user answered: \"Color?\"=\"Blue, with a matte finish\"."
+    }]});
+    let sidecar = json!({"answers": {"Color?": ["Blue, with a matte finish"]}});
+    let blocks = build_tool_result_blocks(&message, Some(&sidecar));
+    assert!(matches!(
+        blocks.as_slice(),
+        [MessageContent::Node(MessageContentNode::ToolResult { content, .. })]
+            if serde_json::from_str::<Value>(content).unwrap() == sidecar
+    ));
 }

@@ -17,10 +17,13 @@
  * zustand. A fake DaemonWsClient injects the event handler; deps are vi.fn()
  * mocks so assertions are trivial.
  */
+import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BackgroundTask, Chat, DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../../lib/daemon/ws-client';
 import { __resetSideChatRegistryForTests, registerSideChat } from '../../../side-chat/side-chat-ids';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { holdUnsent, useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { SessionListRouter } from '../session-list-router';
 
 // ---------------------------------------------------------------------------
@@ -135,11 +138,43 @@ describe('session-list-router — chat.created triggers reload', () => {
 // ---------------------------------------------------------------------------
 
 describe('session-list-router — chat.ended triggers reload', () => {
+  it.each([
+    { type: 'chat.ended', chatId: FULL_CHAT.id },
+    { type: 'chat.updated', chat: { ...FULL_CHAT, status: 'archived' } },
+  ] as const)('clears automatic openings on $type', (event) => {
+    const key = 'archived-row';
+    disclosureStore.rememberAutomatic(key, [], { rootThreadId: FULL_CHAT.id });
+    expect(disclosureStore.autoOpened(key)).toBe(true);
+    dispatch(event);
+    expect(disclosureStore.autoOpened(key)).toBe(false);
+  });
+
   it('calls onReload exactly once and does not call onMarkUnread', () => {
     dispatch({ type: 'chat.ended', chatId: 'c1' });
 
     expect(onReload).toHaveBeenCalledTimes(1);
     expect(onMarkUnread).not.toHaveBeenCalled();
+  });
+
+  it('forgets the messages the ended chat held, and no other chat’s', () => {
+    const held = { messageId: 'm1', chatId: '', uuid: 'u', content: 'text', timestamp: 't' };
+    useHeldQueue.getState().hold('c1', held);
+    useHeldQueue.getState().hold('c2', held);
+
+    dispatch({ type: 'chat.ended', chatId: 'c1' });
+
+    expect(Object.keys(useHeldQueue.getState().byChat)).toEqual(['c2']);
+    useHeldQueue.getState().clearChat('c2');
+  });
+
+  it('forgets the unsent first message of the ended chat, and no other chat’s', () => {
+    const draft = { text: 'x', items: [], attachments: [], references: {} };
+    for (const threadId of ['c1', 'c2']) holdUnsent({ threadId, draft, sent: [] });
+
+    dispatch({ type: 'chat.ended', chatId: 'c1' });
+
+    expect(useUnsentMessages.getState().entries.map((entry) => entry.threadId)).toEqual(['c2']);
+    useUnsentMessages.setState({ entries: [] });
   });
 });
 

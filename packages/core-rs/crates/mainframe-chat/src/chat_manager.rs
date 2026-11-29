@@ -36,7 +36,7 @@ use crate::degraded_recovery::DegradedRecoveryError;
 use crate::event_handler::{EventHandler, PushOut};
 use crate::external_session_service::{ExternalSessionDeps, ExternalSessionService};
 use crate::fork::{PendingForkState, fork_title};
-use crate::history_cache::{HistoryFingerprint, HistorySnapshotCache};
+use crate::history_cache::HistorySnapshotCache;
 use crate::lifecycle_manager::{ChatLifecycleManager, LifecycleError};
 use crate::message_cache::MessageCache;
 use crate::message_markers::visible_message_text;
@@ -49,7 +49,10 @@ use crate::types::ActiveChat;
 use crate::worktree_offer::{OfferError, WorktreeOfferRegistry};
 use mainframe_types::worktree_offer::WorktreeSwitchOffer;
 
+mod adapter_window;
 mod capabilities;
+#[cfg(test)]
+mod codex_idle_mapping_tests;
 mod config_api;
 pub(crate) mod construct;
 mod delivery;
@@ -63,19 +66,36 @@ mod fork_sweep;
 mod handoff_resolve;
 mod handoff_send;
 mod history;
+mod history_refresh;
+mod idle_maintenance;
+mod initial_history;
 mod lifecycle_api;
+#[cfg(test)]
+mod maintenance_delivery_tests;
+mod maintenance_queue;
+mod maintenance_queue_edit;
+mod maintenance_queue_hold;
+mod maintenance_queue_pause;
+mod maintenance_queue_payload;
+mod maintenance_queue_quiescence;
+mod maintenance_queue_recovery;
+mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
+mod queued_message_actions;
 mod reads;
 mod send;
 mod send_entry;
+mod send_outgoing;
 mod send_queue;
 pub(crate) mod shared;
 mod side_chat;
 mod state;
 mod steer;
 mod switch_api;
+mod tool_image;
 mod transcript_refresh;
+mod unarchive;
 mod update;
 
 pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
@@ -85,9 +105,13 @@ pub use errors::{
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
+pub use history_refresh::RefreshedHistory;
+pub use idle_maintenance::validate_idle_compaction_config;
+pub use queued_message_actions::QueuedCancel;
 pub(crate) use shared::remap_history as remap_history_for;
-pub(crate) use shared::{build_history_session, compose_if_multi};
+pub(crate) use shared::{build_history_session, compose_if_multi, is_working};
 pub use side_chat::OpenSideChatError;
+pub use unarchive::UnarchiveNativeSessionError;
 pub use update::ProcessedAttachments;
 
 // `ForkChatError` (the fork-a-chat action, `fork_api.rs`) is distinct from
@@ -98,7 +122,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // `enrich_chat`/`is_working` have no direct caller left in this file — every
 // caller (enrich.rs, construct.rs) reaches them through this re-import via its
 // own `use super::*`, so removing this line would break the glob for them.
-use shared::{apply_tuning_impl, enrich_chat, is_working, now_ms, remap_history};
+use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 use side_chat::is_side_chat;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
@@ -116,14 +140,10 @@ pub struct ChatManager {
     permission_handler: ChatPermissionHandler,
     config: ChatConfigManager,
     idle_scanner: Mutex<crate::idle_scanner::IdleSessionScanner>,
+    compaction_scanner: Mutex<Option<tokio::task::JoinHandle<()>>>,
     external_sessions: Option<Arc<dyn ExternalSessionFacade>>,
     worktree_offers: Arc<WorktreeOfferRegistry>,
     self_ref: Arc<std::sync::OnceLock<std::sync::Weak<ChatManager>>>,
-    /// Persistent cold-load shortcut for `load_history_into_cache`
-    /// (`history.rs`, `history_cache.rs`) — distinct from `messages` (the
-    /// in-memory per-chat cache above), which stays the source of truth for
-    /// any chat that's actually hot.
-    history_cache: Arc<HistorySnapshotCache>,
     /// One lock per chat, held across `prepare_handoff`'s check-then-insert
     /// (`handoff_send.rs`), so two sends racing for the same chat cannot
     /// both build and record a handoff.
@@ -134,3 +154,13 @@ pub struct ChatManager {
 #[cfg(test)]
 #[path = "chat_manager_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+mod idle_compaction_tests;
+#[cfg(test)]
+mod idle_test_session;
+
+#[cfg(test)]
+mod idle_compaction_events;
+#[cfg(test)]
+mod idle_compaction_rejections;

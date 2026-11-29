@@ -1,5 +1,6 @@
 export * from './acp/index.js';
 export * from './adapter.js';
+export * from './artifact.js';
 export * from './cli-update.js';
 export * from './content.js';
 export * from './tags.js';
@@ -64,3 +65,6 @@ export type {
 export * from './tool-call-timing.js';
 export * from './transcript-presentation.js';
 export * from './orchestration.js';
+
+export * from './compaction.js';
+export * from './external-mcp.js';

@@ -1,14 +1,82 @@
 use super::*;
 use std::path::PathBuf;
 
+/// Plan and skill paths a full history read collected on the way, with the
+/// parent-transcript stamps they were read at. Kept in the history snapshot so
+/// a cache hit does not re-read the transcript to find them again.
+#[derive(Default, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CollectedHistoryFiles {
+    pub plans: Vec<String>,
+    pub skill_names: Vec<String>,
+    pub sources: Option<Vec<crate::HistoryDependency>>,
+}
+
+/// The newest part of an adapter's paginated history, oldest first. `older` is
+/// whether turns before it remain.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryPage {
+    pub messages: Vec<ChatMessage>,
+    pub older: bool,
+}
+
+/// What a window read is asked for: the page size, and when to stop paging.
+#[derive(Clone, Copy)]
+pub struct WindowRequest<'a> {
+    pub turns: usize,
+    pub enough: &'a (dyn Fn(&[ChatMessage]) -> bool + Send + Sync),
+}
+
+/// What `AdapterSession::load_history_window` resolves to.
+pub type HistoryPageFuture<'a> = BoxFuture<'a, Result<Option<HistoryPage>, AdapterError>>;
+
+#[derive(Default, Debug)]
+pub struct HistoryFiles {
+    pub plans: Vec<String>,
+    pub skills: Vec<mainframe_types::context::SkillFileEntry>,
+}
+
+#[path = "queued_input.rs"]
+mod queued_input;
+pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
+
 /// A live adapter session. Trait object stored
 /// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is
 /// a hand-rolled `BoxFuture`.
 pub trait AdapterSession: Send + Sync {
+    fn supports_native_compaction(&self) -> bool {
+        false
+    }
+    fn cache_classification(&self) -> crate::idle_compaction::CacheClassification {
+        crate::idle_compaction::CacheClassification::Unknown
+    }
+    fn remember_compaction_boundary(&self, _vendor_id: &str) {}
+    fn ready_for_input(&self) -> bool {
+        true
+    }
+    /// The release condition for a queued prompt; see [`InputQuiescence`].
+    /// Steering ignores it.
+    fn input_quiescence(&self) -> InputQuiescence {
+        InputQuiescence::Quiet
+    }
+    fn turn_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
+    fn native_compact(
+        &self,
+        _request: crate::idle_compaction::NativeCompactionRequest,
+    ) -> BoxFuture<'_, Result<crate::idle_compaction::CompactionMetadata, AdapterError>> {
+        Box::pin(async { Err(AdapterError::Unsupported("native compaction")) })
+    }
+
     fn id(&self) -> &str;
     fn adapter_id(&self) -> &str;
     fn project_path(&self) -> &str;
     fn is_spawned(&self) -> bool;
+    /// A shutdown was requested, and the adapter still owns the departing session.
+    fn is_closing(&self) -> bool {
+        false
+    }
+
     /// `supportsReplayAck?` — default `false` (adapter consumes the message
     /// synchronously, so the chat-manager never enrolls it in `queuedRefs`).
     fn supports_replay_ack(&self) -> bool {
@@ -18,6 +86,14 @@ pub trait AdapterSession: Send + Sync {
     /// idle-eviction scanner treats the session as always-active.
     fn last_activity_at(&self) -> Option<i64> {
         None
+    }
+    /// Commit an idle close after the caller has reserved external work.
+    fn try_reserve_idle_close(&self, _idle_before: i64) -> bool {
+        true
+    }
+
+    fn blocks_idle_offload(&self) -> bool {
+        false
     }
     /// Whether [`AdapterSession::steer`] can fold a message into a running
     /// turn. Defaulted to `false`: an adapter without a steer mechanism keeps
@@ -70,15 +146,89 @@ pub trait AdapterSession: Send + Sync {
         command: String,
         args: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
+    fn acknowledges_queued_input_by_echo(&self) -> bool {
+        false
+    }
+    fn guard_queued_write(&self, _uuid: String, _should_write: QueuedWriteCheck) -> bool {
+        false
+    }
+    fn clear_queued_write_guard(&self, _uuid: &str) {}
+    fn send_queued_command(
+        &self,
+        command: String,
+        args: Option<String>,
+        _uuid: String,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.send_command(command, args)
+    }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>>;
     fn get_context_files(&self) -> ContextFiles;
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>>;
-    /// Canonical tool-use/tool-result records for transcript scanning (PR
-    /// detection). Defaults to `load_history`; Codex overrides it because its
-    /// app-server's `thread/read` never returns `commandExecution` items
-    /// (codex-cli 0.147.0), so its loaded history carries no command output.
-    fn load_scan_records(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+    /// `load_history` for a read nobody is waiting on (the turn-end refresh):
+    /// an adapter may use fewer resources so a foreground load keeps priority.
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
         self.load_history()
+    }
+    /// The newest part of the history, read page by page (`req.turns` turns a
+    /// page, newest first) until `req.enough` accepts the messages gathered so
+    /// far or the transcript starts. The messages are converted together, so
+    /// state that spans turns (a sub-agent opened in one turn and awaited in
+    /// the next) resolves as in `load_history`. `Ok(None)` means the adapter
+    /// cannot page this session, or cannot do it faithfully: the caller reads
+    /// the whole history instead. A window is for the first resume reply only;
+    /// nothing may treat it as the complete history.
+    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
+        let _ = req;
+        Box::pin(async { Ok(None) })
+    }
+    /// Whether [`load_history_window`](Self::load_history_window) is expected
+    /// to page this session rather than decline at once: the same cheap
+    /// checks the window read starts with (file stats, the target thread),
+    /// nothing read. `false` sends the caller to the whole history up front;
+    /// `true` is no promise, since a read can still decline.
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
+    }
+    fn load_subagent_history(
+        &self,
+        _agent_id: String,
+    ) -> BoxFuture<'_, Result<std::sync::Arc<Vec<ChatMessage>>, AdapterError>> {
+        Box::pin(async { Err(AdapterError::Unsupported("read sub-agent history")) })
+    }
+
+    // Codex overrides this because its PR scan reconstructs tool output from rollout files.
+    fn load_scan_records<'a>(
+        &'a self,
+        canonical: Option<&'a [ChatMessage]>,
+    ) -> BoxFuture<'a, Result<std::borrow::Cow<'a, [ChatMessage]>, AdapterError>> {
+        Box::pin(async move {
+            match canonical {
+                Some(history) => Ok(std::borrow::Cow::Borrowed(history)),
+                None => self.load_history().await.map(std::borrow::Cow::Owned),
+            }
+        })
+    }
+    fn take_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        None
+    }
+    /// The files the last `load_history` collected, left in place for
+    /// `take_history_files`; the history snapshot stores a copy.
+    fn peek_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        None
+    }
+    /// Hands back files a history snapshot stored, so a cache hit's scan can
+    /// use them instead of reading the transcript. The scan still checks
+    /// their stamps and reads again when they are stale.
+    fn restore_history_files(&self, _files: crate::CollectedHistoryFiles) {}
+    fn scan_history_files(
+        &self,
+        _collected: Option<crate::CollectedHistoryFiles>,
+    ) -> BoxFuture<'_, Result<crate::HistoryFiles, AdapterError>> {
+        Box::pin(async move {
+            let (plans, skills) =
+                tokio::try_join!(self.extract_plan_files(), self.extract_skill_files())?;
+            Ok(crate::HistoryFiles { plans, skills })
+        })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>>;
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>>;
@@ -96,6 +246,19 @@ pub trait AdapterSession: Send + Sync {
     /// protocol round trip) opts out rather than risk a false cache hit.
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
+    }
+
+    /// Dependencies observed during the last load; `None` disables snapshot writes.
+    fn history_dependencies(&self) -> Option<Vec<crate::HistoryDependency>> {
+        Some(Vec::new())
+    }
+
+    fn history_state(&self) -> serde_json::Value {
+        serde_json::Value::Null
+    }
+
+    fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
+        Box::pin(async move { state.is_null() })
     }
 
     /// Stop a running background task by id. Adapters without bg-task support

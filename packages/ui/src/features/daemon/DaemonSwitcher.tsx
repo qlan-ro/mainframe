@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 // ports with the window-states pass.
 import { ConnectionOverlay } from '@/app/ConnectionOverlay';
 import { useConnectionStatus } from '@/app/ConnectionStatusContext';
-import { getAuthFailureSnapshot, hasAuthFailure, subscribeAuthFailures } from '@/lib/daemon/auth-failure-store';
+import { getAuthFailureSnapshot, subscribeAuthFailures } from '@/lib/daemon/auth-failure-store';
 import { useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { parseRemoteUrl } from '@/features/daemon/pair-daemon';
 import { AddRemoteDialog, type DialogMode } from './AddRemoteDialog';
@@ -52,13 +52,13 @@ function SwitcherTrigger({
       data-tut="daemon"
       className={cn(
         'relative flex size-9.5 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors',
-        'hover:bg-sidebar-accent hover:text-foreground data-[state=open]:bg-sidebar-accent',
+        'hover:bg-sidebar-accent hover:text-foreground focus-visible:focus-line data-[state=open]:bg-sidebar-accent',
         className,
       )}
       {...props}
     >
       <DaemonGlyph kind={meta.kind} className="size-5 text-current" />
-      <span className="absolute right-1.5 bottom-1.5 flex rounded-full ring-2 ring-sidebar">
+      <span className="absolute right-[7px] bottom-[7px] flex rounded-full ring-2 ring-sidebar">
         <ConnDot status={status} />
       </span>
       <span data-testid="shell-rail-daemon-label" className="sr-only">
@@ -82,8 +82,8 @@ export function DaemonSwitcher() {
 
   const activeMeta = registry.daemons.find((d) => d.id === registry.activeId) ?? targetToMeta(target);
 
-  // Re-derive every status whenever an auth-failure marker flips; the snapshot
-  // itself carries no data, statusOf reads the marker per id.
+  // Re-derive every status whenever an auth-failure marker flips. statusOf reads
+  // the markers from the snapshot itself, so its memo is keyed on it.
   const authSnapshot = useSyncExternalStore(subscribeAuthFailures, getAuthFailureSnapshot);
 
   const statusOf = useCallback(
@@ -91,11 +91,10 @@ export function DaemonSwitcher() {
       const isActive = id === registry.activeId;
       // A dead socket outranks a stale token: re-pairing can't reach the daemon.
       if (isActive && connState === 'disconnected') return 'unreachable';
-      if (hasAuthFailure(id)) return 'needs-repair';
+      if (authSnapshot.failedIds.has(id)) return 'needs-repair';
       if (!isActive) return 'connected';
       return connState === 'connected' ? 'connected' : 'connecting';
     },
-    // authSnapshot invalidates the memo; hasAuthFailure reads live state.
     [registry.activeId, connState, authSnapshot],
   );
 

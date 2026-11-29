@@ -1,15 +1,4 @@
-//! `mainframe-adapter-api` — the adapter contract crate.
-//!
-//! - `adapter` holds the behavioral half of the adapter contract (the
-//!   `Adapter` / `AdapterSession` / `SessionSink` traits). The data half lives
-//!   in `mainframe-types::adapter`.
-//! - this `lib.rs` holds the `AdapterRegistry`, plus the shared support types
-//!   (`BoxFuture`, `RunResult`, `AdapterError`) and the `RefreshDeps` injection
-//!   trait.
-//! - `resolve_executable` resolves and persists each adapter's CLI executable path.
-//!
-//! The `AdapterRegistry` tests live in `tests/registry.rs` (they exercise only
-//! the public surface) so this file stays focused on the registry.
+//! Adapter contracts, registry, executable resolution and shared support types.
 #![forbid(unsafe_code)]
 #![cfg_attr(
     test,
@@ -31,6 +20,12 @@ use mainframe_types::adapter::{AdapterInfo, AdapterModel, CatalogSource};
 use mainframe_types::events::DaemonEvent;
 
 pub mod adapter;
+pub mod compaction_state;
+mod error;
+pub mod idle_compaction;
+pub use error::AdapterError;
+pub mod history_dependency;
+pub use history_dependency::HistoryDependency;
 pub mod plan_mode_actions;
 pub mod pr_detection;
 pub mod resolve_executable;
@@ -38,19 +33,17 @@ pub mod title;
 pub mod version;
 
 pub use adapter::{
-    Adapter, AdapterSession, ContextFiles, FORK_CUT_NOT_FOUND_REASON, ForkCut, ForkPinError,
-    ForkPinRequest, ImageInput, LoadedSkill, SessionSink, StopBackgroundTaskResult,
+    Adapter, AdapterSession, CollectedHistoryFiles, ContextFiles, FORK_CUT_NOT_FOUND_REASON,
+    ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, HistoryPage, HistoryPageFuture,
+    ImageInput, LoadedSkill, SessionSink, StopBackgroundTaskResult, WindowRequest,
 };
+pub use mainframe_types::adapter::{ControlRequest, ControlResponse};
 pub use plan_mode_actions::{
     PlanActionContext, PlanChatUpdate, PlanModeActionHandler, clear_context_and_restart,
 };
 pub use title::finalize_title;
-// The control envelopes are DATA (they live in mainframe-types); re-exported here
-// so adapter consumers get them from the contract crate.
-pub use mainframe_types::adapter::{ControlRequest, ControlResponse};
 
-/// A boxed, `Send` future — the manual async-fn-in-trait building block used by
-/// every `dyn`-compatible async trait method in this crate.
+/// Boxed future for async adapter trait methods.
 pub use mainframe_types::BoxFuture;
 
 /// Result of a spawned child process (`{ ok, stdout }`). Shared by `RefreshDeps`
@@ -59,62 +52,6 @@ pub use mainframe_types::BoxFuture;
 pub struct RunResult {
     pub ok: bool,
     pub stdout: String,
-}
-
-/// Errors surfaced across the adapter contract. The texts reach the chat's
-/// error banner and REST bodies verbatim.
-#[derive(Debug, thiserror::Error)]
-pub enum AdapterError {
-    /// An error carried as plain text: the CLI's own `error` events, JSON-RPC
-    /// error replies and recorded fixture failures, plus the daemon-side
-    /// plan-mode relay (`SendError::into_adapter_error` in the chat crate),
-    /// which has no richer channel through this crate.
-    #[error("{0}")]
-    Message(String),
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-    #[error(transparent)]
-    Json(#[from] serde_json::Error),
-    #[error(transparent)]
-    Exec(#[from] mainframe_runtime::process::ExecError),
-    /// The session's CLI process has not been spawned yet (or has exited).
-    #[error("Session {0} not spawned")]
-    NotSpawned(String),
-    #[error("Session {0} stdin queue is full")]
-    StdinFull(String),
-    #[error("Session {0} has no active turn to steer")]
-    NoActiveTurn(String),
-    /// The adapter has no mechanism for the operation (`"steer a running turn"`).
-    #[error("this adapter cannot {0}")]
-    Unsupported(&'static str),
-    #[error("Project directory does not exist or is not accessible: {0}")]
-    ProjectDirMissing(String),
-    /// A helper process could not be started (`"title binary"`).
-    #[error("failed to spawn {what} {binary}: {source}")]
-    Spawn {
-        what: &'static str,
-        binary: String,
-        #[source]
-        source: std::io::Error,
-    },
-    /// The full text names the operation that ran out of time.
-    #[error("{0}")]
-    Timeout(&'static str),
-    /// A helper process exited unsuccessfully; `detail` is its status and,
-    /// when there is one, its stderr.
-    #[error("{what} exited with {detail}")]
-    Exited { what: &'static str, detail: String },
-    /// The CLI answered a control request with anything but success.
-    #[error("{subtype} failed: {reason}")]
-    ControlFailed { subtype: String, reason: String },
-    /// Something the session needs (a resolved model, the model proxy) is not
-    /// available; the static text tells the user what to do.
-    #[error("{0}")]
-    Unavailable(&'static str),
-    /// The adapter's own bookkeeping contradicts itself (a spawn that left no
-    /// process info). Never the user's doing.
-    #[error("{0}")]
-    Invariant(&'static str),
 }
 
 const REFRESH_LIST_CAP_MS: u64 = 2_000;

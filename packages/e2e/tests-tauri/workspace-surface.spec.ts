@@ -51,7 +51,6 @@
  *   workspace-tab-close-<id> / workspace-tab-stop-<id> — per-tab controls
  *   workspace-add-menu-<paneId>               — the "+" menu content
  *   workspace-pane-new-terminal-<paneId> / workspace-pane-launch-<config>-<paneId> — its rows
- *   workspace-surface-close                   — primary-pane hide control
  *   workspace-pane-close-<paneId>             — secondary-pane close (un-split)
  *   run-console-pane                          — full-space ConsolePane (process tabs)
  *   session-panel-toggle                      — the chat header's session-panel switch
@@ -65,9 +64,6 @@
  *                                               the ONE scrolling panel column; there is no
  *                                               more per-card close (`session-panel-card-close-*`
  *                                               is gone — the whole panel opens/closes together)
- *   session-panel-launch-live                 — the Launch section's OWN live dot, in its eyebrow
- *                                               header (PanelEyebrow) — this is where the run
- *                                               signal now lives, not on any outside button
  *   session-panel-launch-row-<name>           — a Launch-section config row
  *   session-panel-launch-start-<name> / -stop-<name> — the row's action glyph. A `span`
  *                                               INSIDE the row `button`, so a click on either
@@ -84,8 +80,7 @@
  * CARD replaced them. The shell redesign then deleted the floating rail itself
  * (`SessionPanelRail`/`SessionRailButton`) — there is no per-card button or dot
  * left outside the panel at all. `session-panel-toggle` is the only switch, for the
- * WHOLE panel; the Launch section's live dot moved into its own eyebrow header
- * (`session-panel-launch-live`). Three consequences this file has to respect:
+ * WHOLE panel; a Launch row's `data-live` carries its run state. Three consequences this file has to respect:
  *   1. The panel lives on the CHAT surface. With chat and workspace both lit,
  *      the chat host never clears `INLINE_MIN_WIDTH` (1044) here, so the panel
  *      FLOATS: `session-panel-toggle` opens it inside `session-panel-overlay`.
@@ -108,11 +103,9 @@ import { mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { DAEMON_PORT } from '../fixtures/daemon.js';
+import { daemonFetch } from '../fixtures/daemon.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { workspace } from '../helpers/tauri/page-objects.js';
-
-const DAEMON_BASE = `http://127.0.0.1:${DAEMON_PORT}`;
 
 /** Write a `.mainframe/launch.json` with the three configs this spec exercises. */
 function seedLaunchConfigs(projectPath: string): void {
@@ -180,22 +173,16 @@ async function openSessionPanel(page: Page) {
 /**
  * Close the whole session panel so the next test starts without it.
  *
- * Docked, the header toggle closes it. Floated, the full-height overlay covers
- * the header (and its toggle), so the scrim — the overlay's light-dismiss — closes it.
+ * Docked or floated, the header toggle closes it: the float starts under the header.
  */
 async function closeSessionPanel(page: Page): Promise<void> {
-  const root = page.getByTestId('session-panel-root');
-  // A click on the scrim, not Escape: after a row click a hint tooltip can be
-  // open, and Escape closes that first.
-  if ((await root.getAttribute('data-mode')) === 'overlay') {
-    await page.getByTestId('session-panel-scrim').click({ position: { x: 10, y: 200 } });
-  } else await page.getByTestId('session-panel-toggle').click();
+  await page.getByTestId('session-panel-toggle').click();
   await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
 }
 
 /** Poll the daemon's launch-status REST endpoint for a config's status. */
-async function launchStatus(page: Page, projectId: string, name: string): Promise<string | undefined> {
-  const res = await page.request.get(`${DAEMON_BASE}/api/projects/${projectId}/launch/status`);
+async function launchStatus(projectId: string, name: string): Promise<string | undefined> {
+  const res = await daemonFetch(`/api/projects/${projectId}/launch/status`);
   const body = (await res.json()) as { data?: { statuses?: Record<string, string> } };
   return body.data?.statuses?.[name];
 }
@@ -304,7 +291,7 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
     // the guard stays: this test opens one, and a later test opens another.
     await waitForMenusClosed(page);
     const paneId = await workspace(page).firstPaneId();
-    const tabCountBefore = await page.locator(`[data-testid="workspace-pane-${paneId}"] [role="tab"]`).count();
+    const tabCountBefore = await page.locator(`[data-testid="workspace-tab-strip-${paneId}"] [role="tab"]`).count();
 
     await page.getByTestId(`workspace-tab-strip-add-${paneId}`).click();
     await expect(page.getByTestId(`workspace-add-menu-${paneId}`)).toBeVisible();
@@ -316,7 +303,9 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
     await expect(page.getByTestId(`workspace-add-menu-${paneId}`)).toHaveCount(0);
     // Same PTY-unavailable no-op as the empty-state card: tab count in this
     // pane is unchanged.
-    await expect(page.locator(`[data-testid="workspace-pane-${paneId}"] [role="tab"]`)).toHaveCount(tabCountBefore);
+    await expect(page.locator(`[data-testid="workspace-tab-strip-${paneId}"] [role="tab"]`)).toHaveCount(
+      tabCountBefore,
+    );
   });
 
   // Previously: the console pane never showed `echo-once`'s stdout — a fast
@@ -434,30 +423,27 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
   // Successor to "the rail then runs/stops it in one click" (T6.4). The floating
   // rail and its per-card quick action are both gone: `session-panel-toggle` opens
   // the whole panel with a static accessible name ("Show/Hide session
-  // details"), and the run signal it used to carry on the card's own button now
-  // lives on the Launch section's eyebrow header. So the run/stop pair is
-  // driven from the section's row — the only place that acts now — and the
-  // section's live dot is asserted as the MIRROR of that state, against the
+  // details"), so the run/stop pair is driven from the section's row — the only
+  // place that acts now — and the row's live state is asserted against the
   // daemon's own status rather than any button's self-report.
-  test('the section row runs and stops a config; the eyebrow mirrors the live state with a dot', async () => {
+  test('the section row runs and stops a config, and mirrors the live state', async () => {
     const { page } = app;
-    const dot = page.getByTestId('session-panel-launch-live');
     const panel = await openSessionPanel(page);
+    const row = panel.getByTestId('session-panel-launch-row-sleep-long');
 
-    // The preceding test left sleep-long stopped, and nothing else in this
-    // describe is live — so the eyebrow carries no dot yet.
+    // The preceding test left sleep-long stopped.
     await expect(panel.getByTestId('session-panel-launch-start-sleep-long')).toBeVisible({ timeout: 10_000 });
-    await expect(dot).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-live', 'false');
 
     await panel.getByTestId('session-panel-launch-start-sleep-long').click();
     await expect(panel.getByTestId('session-panel-launch-stop-sleep-long')).toBeVisible({ timeout: 15_000 });
-    await expect.poll(() => launchStatus(page, project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('running');
-    await expect(dot).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => launchStatus(project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('running');
+    await expect(row).toHaveAttribute('data-live', 'true', { timeout: 10_000 });
 
     await panel.getByTestId('session-panel-launch-stop-sleep-long').click();
     await expect(panel.getByTestId('session-panel-launch-start-sleep-long')).toBeVisible({ timeout: 15_000 });
-    await expect.poll(() => launchStatus(page, project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('stopped');
-    await expect(dot).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(() => launchStatus(project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('stopped');
+    await expect(row).toHaveAttribute('data-live', 'false', { timeout: 10_000 });
 
     await closeSessionPanel(page);
   });
@@ -500,9 +486,7 @@ test.describe('§21 workspace-surface — failed launch config', () => {
     // No dedicated "Failed" UI text exists on the console tab (verified: neither
     // the tab pill's glyph nor ConsolePane render a status word) — the daemon's
     // own launch-status endpoint is the observable source of truth here.
-    await expect
-      .poll(() => launchStatus(page, project.projectId, 'exit-immediately'), { timeout: 15_000 })
-      .toBe('failed');
+    await expect.poll(() => launchStatus(project.projectId, 'exit-immediately'), { timeout: 15_000 }).toBe('failed');
 
     // The tab survives the process exiting — closing it is a distinct user action.
     await expect(tab).toBeVisible();
@@ -533,21 +517,22 @@ test.describe('§21 workspace-surface — pane split, secondary-pane close, clos
     await closeTauriApp(app);
   });
 
-  test('the strip offers no split controls, only hide', async () => {
+  test('the tabs carry no split or hide controls: the title-bar toggle hides the workspace', async () => {
     const { page } = app;
     // The strip's split buttons were deleted (they could only render while the
     // workspace was placed — exactly when `layoutCanSplit` is false). Splitting
     // PANES is the tab-drag gesture below instead.
     await expect(page.getByTestId('workspace-tab-strip-split-right')).toHaveCount(0);
     await expect(page.getByTestId('workspace-tab-strip-split-down')).toHaveCount(0);
-    await expect(page.getByTestId('workspace-surface-close')).toBeEnabled();
+    await expect(page.getByTestId('workspace-surface-close')).toHaveCount(0);
+    await expect(page.getByTestId('surface-rail-workspace')).toBeEnabled();
   });
 
   // (The secondary-pane close case rode the tab-drag gesture, deleted with the
   // surface-drag system 2026-08-12 — pane splitting has no UI path until a
   // replacement lands.)
 
-  test('workspace-surface-close is disabled once the workspace is the sole lit surface (the dynamic floor)', async () => {
+  test('the Workspace toggle is disabled once the workspace is the sole lit surface (the dynamic floor)', async () => {
     const { page } = app;
     // litCount is 2 here (chat + workspace) — hiding chat leaves the workspace alone.
     // Hide Chat lives on the session tab's context menu now (ChatCardHeader and
@@ -556,7 +541,6 @@ test.describe('§21 workspace-surface — pane split, secondary-pane close, clos
     await page.getByTestId('session-tab-ctx-hide-chat').click();
     await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
 
-    await expect(page.getByTestId('workspace-surface-close')).toBeDisabled();
     await expect(page.getByTestId('surface-rail-workspace')).toBeDisabled();
   });
 });

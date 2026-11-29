@@ -53,7 +53,7 @@ export function ErrorState({ error, onRetry, embedded = false, componentStack }:
         ].join(' ')}
       >
         {/* Icon tile */}
-        <div className="w-[44px] h-[44px] mx-auto rounded-[13px] bg-destructive/10 text-destructive flex items-center justify-center">
+        <div className="w-[44px] h-[44px] mx-auto rounded-[13px] bg-fail/10 text-fail flex items-center justify-center">
           <TriangleAlert size={22} />
         </div>
 
@@ -61,7 +61,7 @@ export function ErrorState({ error, onRetry, embedded = false, componentStack }:
         <p className="text-lg font-semibold text-foreground mt-[14px] tracking-tight">Something went wrong</p>
 
         {/* Reassurance */}
-        <p className="text-xs text-muted-foreground mt-[5px] leading-normal">
+        <p className="text-xs text-ink-secondary mt-[5px] leading-normal">
           This view hit an error and stopped rendering. Your session and files are unaffected.
         </p>
 
@@ -110,7 +110,7 @@ export function ErrorState({ error, onRetry, embedded = false, componentStack }:
             onClick={onRetry}
             className={[
               'h-[28px] px-[14px] rounded-[8px]',
-              'bg-primary text-primary-foreground',
+              'bg-accent-fill text-primary-foreground',
               'text-xs font-medium',
               'cursor-pointer',
             ].join(' ')}

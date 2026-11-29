@@ -1,6 +1,14 @@
 use super::*;
 
 impl SessionSinkImpl {
+    pub(super) fn holds_turn_queue(&self) -> bool {
+        self.shared.active(&self.chat_id).is_some_and(|cell| {
+            cell.lock_recover().session.as_ref().is_some_and(|session| {
+                crate::chat_manager::shared::holds_turn_queue(session.adapter_id())
+            })
+        })
+    }
+
     pub(super) fn emit_display(&self) {
         let categories = self.shared.deps.get_tool_categories(&self.chat_id);
         emit_display_for(
@@ -86,6 +94,17 @@ impl SessionSinkImpl {
 }
 
 impl SessionSink for SessionSinkImpl {
+    fn on_compact_with_metadata(&self, metadata: mainframe_types::compaction::CompactionMetadata) {
+        self.handle_idle_compact(metadata);
+    }
+    fn on_maintenance_result(
+        &self,
+        request: mainframe_types::compaction::NativeCompactionRequest,
+        _result: SessionResult,
+    ) {
+        self.shared.maintenance.finish(&self.chat_id, &request);
+    }
+
     fn on_message_with_presentation(
         &self,
         content: Vec<MessageContent>,
@@ -128,6 +147,9 @@ impl SessionSink for SessionSinkImpl {
     }
     fn on_queued_processed(&self, uuid: &str) {
         self.handle_queued_processed(uuid);
+    }
+    fn on_quiescent(&self) {
+        self.shared.wake_quiescent_queue(&self.chat_id);
     }
     fn on_exit(&self, _code: Option<i32>) {
         self.handle_exit(_code);
@@ -179,5 +201,11 @@ impl SessionSink for SessionSinkImpl {
     }
     fn on_attention_request(&self, message: &str) {
         self.handle_attention_request(message);
+    }
+    fn on_artifact_published(&self, url: &str) {
+        // Global, not chat-scoped: a preview tab can belong to any chat's workspace.
+        self.shared.emit(DaemonEvent::ArtifactPublished {
+            url: url.to_string(),
+        });
     }
 }

@@ -1,29 +1,17 @@
-/**
- * Per-chat controller — the ONE desktop chat controller (the legacy
- * `chat-thread-controller.ts` is deleted). Two planes over one reducer:
- *  - `AcpSessionPlane` (transcript, run frames, gates) on the shared
- *    per-adapter `/acp/{profile}` facade client — SUBSCRIBED only while
- *    active or held by a split zone (D2 dormancy, todo #350 T33; gating in
- *    `chat-activation.ts`, load/bind in `chat-plane-loader.ts`). `load()`
- *    seeds config and binds the client unconditionally (prompt/cancel/reply
- *    work dormant too); a switch-back resumes from the last settled item.
- *  - `ChatWsSubscription` (side-band: config, background tasks, worktree
- *    offers, workflow runs) gated to the active thread exactly as before.
- *
- * Created once per thread id in the global registry and kept warm across
- * switches. A new (`__LOCALID_*`) thread adopts its daemon id via
- * `setRemoteId` once createChat resolves; that's also where the adapter
- * profile becomes known. A `__LOCALID_*` thread can be marked active before
- * it has a remote id (nothing to attach yet) — adoption re-checks
- * activation. Queued cancel/edit and attachment upload stay REST; sends go
- * through `session/prompt` with the `_mainframe.dev` send meta.
- */
+import { SubagentHistoryClient } from './subagent-history-client';
 import type { AppendMessage } from '@assistant-ui/react';
-import type { ControlResponse } from '@qlan-ro/mainframe-types';
+import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-plane';
-import { cancelQueuedMessage, editQueuedMessage } from '../../../lib/api/chats';
+import {
+  editQueuedMessage,
+  getChat,
+  interruptChat,
+  resumeQueuedMessages,
+  sendHeldQueueNow,
+} from '../../../lib/api/chats';
+import { emitUserSent } from './user-sent';
 import {
   createChatThreadState,
   reduceChatThreadState,
@@ -35,12 +23,19 @@ import { reconcilePendings } from './chat-reconcile';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,
+  dropFailedMessage,
   markAttachmentsRestoredForFailure,
+  holdQueuedMessages,
   retryChatMessage,
   sendChatMessage,
+  sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
+import { removeQueuedMessage } from './remove-queued';
+import { matchQueued } from '../composer/queue/sent-order';
+import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
+import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import { ChatActivation } from './chat-activation';
 import { ChatLiveSubscription } from './chat-live-subscription';
 
@@ -53,6 +48,10 @@ export class AcpChatController {
   private readonly plane: AcpSessionPlane;
   private readonly loader: ChatPlaneLoader;
   private disposed = false;
+  private readonly targetId = getActiveDaemon().id;
+  /** Bumped by each config broadcast, each applied response and the start of each re-read: the latest wins. */
+  private configVersion = 0;
+  private modelRequests = 0;
   // The id for all network ops: the daemon chat id for pre-existing threads; for a
   // new (__LOCALID_*) thread it starts local and setRemoteId() swaps in the real id
   // once createChat resolves. Neither plane opens while this is still local.
@@ -89,6 +88,7 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
       sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
+      announceUserSend: () => this.announceUserSend(),
     };
     this.loader = new ChatPlaneLoader({
       getPort: () => this.port,
@@ -100,14 +100,14 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       resolveClient: (profile) => this.resolveClient(profile),
       bindPlane: (client) => this.plane.bindClient(client),
-      reactivatePlane: (client) => this.plane.reactivate(client),
+      reactivatePlane: (client) => this.reactivatePlane(client),
     });
     this.activation = new ChatActivation({
       isLocalOnly: () => this.isLocalOnly(),
       isReady: () => this.state.loadState.type === 'ready',
       getClient: () => this.loader.getClient(),
       load: () => this.load(),
-      reactivatePlane: (client) => this.plane.reactivate(client),
+      reactivatePlane: (client) => this.reactivatePlane(client),
       detachPlane: () => this.plane.detach(),
     });
     this.liveSub = new ChatLiveSubscription({
@@ -116,9 +116,74 @@ export class AcpChatController {
       getChatId: () => this.daemonId,
       getPort: () => this.port,
       getWs: () => this.ws,
-      dispatch: (event) => this.dispatch(event),
+      dispatch: (event) => {
+        if (event.type === 'chat.config.updated') this.configVersion += 1;
+        this.dispatch(event);
+      },
       isFacadeAttached: () => this.plane.isAttached,
     });
+  }
+
+  isHistoryContext = (itemId: string) => this.plane.history.isContextItem(itemId);
+
+  /** Changes when a history load on its way is dropped. */
+  get historyGeneration(): number {
+    return this.plane.history.loadGeneration;
+  }
+
+  loadEarlier(untilItemId?: string): Promise<boolean> {
+    return this.plane.history.load(untilItemId);
+  }
+
+  /** Scrolling down from a window around a jump target: the next items, and at its end the live tail. */
+  loadLater(): Promise<boolean> {
+    return this.plane.history.loadLater();
+  }
+
+  /** Leaves a window around a jump target for the live tail. */
+  returnToTail(): void {
+    this.plane.history.returnToTail();
+  }
+
+  /** The reader is back at the tail: cut the window back to its newest page (when the daemon can follow). */
+  trimToNewestPage(): void {
+    void this.plane.history.trim();
+  }
+
+  /** Pages the live window, whatever window the reader is in: export and the sub-agent fallback need it, not a jump window. */
+  loadEarlierLive(untilItemId?: string): Promise<boolean> {
+    return this.plane.history.loadLive(untilItemId);
+  }
+
+  /** The live window's paging state, which a window around a jump target leaves alone. */
+  get liveHistory() {
+    return this.plane.history.liveHistory;
+  }
+
+  /** What the transcript list shows: the window around a jump target while there is one, else the live window. */
+  get shownMessages() {
+    return this.state.windowMessages ?? this.state.messages;
+  }
+
+  private async reactivatePlane(client: AcpClientHandle): Promise<void> {
+    // Wait for a validated initial transcript before opening the replay.
+    await this.liveSub.whenTranscriptReady();
+    if (this.disposed || !this.activation.isActive || this.loader.getClient() !== client) return;
+    await this.plane.reactivate(client);
+  }
+  readonly subagentHistory = new SubagentHistoryClient(
+    async () => {
+      await this.load();
+      return this.loader.getClient();
+    },
+    () => this.daemonId,
+  );
+
+  searchHistory(query: string) {
+    return this.plane.history.search(query);
+  }
+  get canSearchHistory(): boolean {
+    return this.plane.canSearchHistory;
   }
 
   // useSyncExternalStore interface
@@ -167,10 +232,14 @@ export class AcpChatController {
   /**
    * Gates the facade plane's subscription (D2 dormancy, T33) from the runtime
    * hook's `opts.active` effect (the one gating `subscribeLive`); idempotent.
-   * `holdActive` keeps it attached while a split zone shows the chat.
+   * `holdActive` keeps it attached while a workspace tab shows the chat.
    */
   public setActive(active: boolean): void {
     this.activation.setActive(active);
+  }
+  /** Another view (the main thread, a workspace tab, a task row) still has this chat attached or subscribed. */
+  public isInUse(): boolean {
+    return this.activation.isActive || this.liveSub.isSubscribed;
   }
   public holdActive(): () => void {
     return this.activation.hold();
@@ -215,24 +284,42 @@ export class AcpChatController {
     return this.load(true);
   }
 
+  /** The user's own send (composer, Compact, review comments via `onNew`), announced once its bubble is in state. */
   public sendMessage(message: AppendMessage): Promise<void> {
     return sendChatMessage(this.actionHost, message);
+  }
+
+  /** Tells this chat's transcript the user sent something (`user-sent.ts`). */
+  private announceUserSend(): void {
+    this.plane.history.returnToTail();
+    emitUserSent([this.threadId, this.daemonId]);
   }
 
   public markAttachmentsRestoredForFailure(error: unknown): void {
     markAttachmentsRestoredForFailure(this.actionHost, error);
   }
 
-  /** Re-send a failed optimistic user message (the "Failed to send" indicator). */
-  public retryMessage(clientId: string): Promise<void> {
-    return retryChatMessage(this.actionHost, clientId);
+  /** Re-send a failed optimistic user message, applying its `remedy` first. */
+  public retryMessage(clientId: string, remedy?: PromptRemedy): Promise<void> {
+    return retryChatMessage(this.actionHost, clientId, remedy);
+  }
+
+  /** Take the failed bubble of a draft's first message off the transcript. */
+  public dropFailedMessage(unsentId: string): void {
+    dropFailedMessage(this.actionHost, unsentId);
   }
 
   public async cancel(): Promise<void> {
-    // Idle guard (#324 QA): cancelling an already-idle chat is a daemon no-op —
-    // nothing would ever clear 'cancelling', stranding the "Working…" indicator.
-    if (this.state.runState.type !== 'running') return;
+    // Before the guard: "Send now" can be under way before its turn shows.
+    useHeldQueue.getState().releaseUnsent(this.daemonId);
+    const adapter = this.state.chatConfig?.adapterId;
+    const daemonQueue = adapter === 'claude' || adapter === 'codex';
+    if (this.state.runState.type !== 'running') {
+      if (daemonQueue) await interruptChat(this.port, this.daemonId);
+      return;
+    }
     this.dispatch({ type: 'run.cancelling' });
+    if (!daemonQueue) await holdQueuedMessages(this.actionHost);
     try {
       this.plane.cancel();
     } catch (error) {
@@ -250,11 +337,31 @@ export class AcpChatController {
     this.plane.replyToPermission(response, selectedOptionId);
   }
 
-  public async cancelQueued(messageId: string): Promise<void> {
-    await cancelQueuedMessage(this.port, this.daemonId, messageId);
+  /** Send a message a Stop held back, and line up the ones behind it. */
+  public sendHeld(messageId: string): Promise<void> {
+    return sendHeldMessages(this.actionHost, messageId);
+  }
+
+  /** Resume a paused queue: the daemon sends the oldest held prompt as the next turn. */
+  public async resumeQueue(): Promise<void> {
+    await resumeQueuedMessages(this.port, this.daemonId);
+    this.announceUserSend();
+  }
+
+  /** Send now on a queue held by the provider's work: the clicked head may enter work still running. */
+  public async sendQueueNow(messageId: string): Promise<void> {
+    await sendHeldQueueNow(this.port, this.daemonId, messageId);
+    this.announceUserSend();
+  }
+
+  /** Remove a queued row; when it could not be taken back, tells the user whether it was sent or may have been. */
+  public cancelQueued(messageId: string): Promise<boolean> {
+    return removeQueuedMessage(this.actionHost, messageId);
   }
 
   public async editQueued(messageId: string, content: string): Promise<void> {
+    // Its place in the held queue goes by its text until its id is known: learn that first.
+    matchQueued(this.daemonId, Object.values(this.getState().interactions.queued));
     await editQueuedMessage(this.port, this.daemonId, messageId, content);
   }
 
@@ -289,9 +396,33 @@ export class AcpChatController {
     this.dispatch(event);
   }
 
+  public async reconcileModelResponse(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
+    const matches = () => !this.disposed && this.daemonId === chatId && getActiveDaemon().id === this.targetId;
+    const usable = (chat: Chat | undefined): chat is Chat =>
+      chat?.id === chatId &&
+      typeof chat.adapterId === 'string' &&
+      (chat.model === undefined || typeof chat.model === 'string');
+    if (!matches()) return;
+    const atStart = this.configVersion;
+    const requestId = ++this.modelRequests;
+    const response = await request();
+    if (!matches()) return;
+    // A response is only current when nothing else has changed or is changing the chat; otherwise ask the daemon.
+    const current = this.configVersion === atStart && requestId === this.modelRequests && usable(response);
+    const version = ++this.configVersion;
+    const chat = current ? response : await getChat(this.port, chatId);
+    if (!matches() || this.configVersion !== version) return;
+    if (!usable(chat)) throw new Error('Could not reload the chat configuration');
+    this.dispatch({ type: 'chat.config.updated', chat });
+  }
+
   /** Single dispatch choke point. `run.started` (any source) and `run.failed` both cancel the plane's deferred `run.stopped` (D7 finding 10) — a failure inside the settle delay must not be clobbered by the stale deferred idle. */
   private dispatch(event: ChatStateEvent): void {
     if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
+    // A window around a jump target is a snapshot: these events may have outdated it.
+    if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {
+      this.plane.history.resnapshot();
+    }
     const nextState = reduceChatThreadState(this.state, event);
     if (nextState === this.state) return;
     this.state = nextState;

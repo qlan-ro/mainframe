@@ -3,12 +3,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 mod capabilities;
+mod history;
+mod prompt;
+mod replay;
+mod retry;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
-    COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams, MainframeCapabilities,
-    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
+    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams,
+    MainframeCapabilities, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
+    RevisionCursor,
 };
+pub use history::*;
+pub use prompt::*;
+pub use replay::*;
+pub use retry::*;
 
 /// The `_meta` key every extension value below is namespaced under.
 pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";
@@ -23,17 +32,6 @@ pub struct UsageMeta {
     pub percentage: f64,
 }
 
-/// A slash-command invocation riding [`PromptSendMeta`] (formerly the legacy
-/// `message.send` frame's `metadata.command`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MessageSendCommand {
-    pub name: String,
-    pub source: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<String>,
-}
-
 /// Display-fidelity payload riding every encoded item's
 /// `_meta["_mainframe.dev"]` (desktop-cutover pass): the legacy
 /// `DisplayMessage` context the core ACP item grammar has no field for.
@@ -43,6 +41,9 @@ pub struct MessageSendCommand {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemMeta {
+    /// Native tool identity for result lookup and transcript actions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_tool_call_id: Option<String>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -72,16 +73,17 @@ pub struct ItemMeta {
     /// True when the system container carries a compaction marker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_compacted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<crate::compaction::CompactionMetadata>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actionable: Option<bool>,
     /// The divider a provider switch (or context reset) opens a segment with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider_switch: Option<crate::segment::ProviderSwitchMarker>,
-    /// The containing `DisplayMessage.metadata` map, passed through verbatim
-    /// (attachments, command, cost_usd, turnDurationMs, …) — the same data
-    /// the legacy dialect already serializes on every display frame.
+    /// The containing display message's metadata, passed through verbatim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_meta: Option<HashMap<String, Value>>,
-    /// The daemon's `tool_group` membership: members share the first
-    /// member's id as their group id (tool-call items only).
+    /// Tool-group membership uses the first member's native ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_id: Option<String>,
     /// True on the tool-call item that represents a subagent task group —
@@ -119,19 +121,6 @@ pub struct SkillLoadedMeta {
     pub content: String,
 }
 
-/// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries
-/// (desktop-cutover pass): uploaded attachment ids and the slash-command
-/// invocation — the two fields the legacy `message.send` frame carried that
-/// the core ACP prompt has no construct for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PromptSendMeta {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attachment_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<MessageSendCommand>,
-}
-
 /// `api_retry` modeled as a content-replacing patch plus this marker,
 /// riding a message/tool-call upsert's `_meta["_mainframe.dev"]`
 /// alongside the replaced `content` — never a distinct lifecycle frame.
@@ -146,10 +135,12 @@ pub struct RetryMarker {
 /// Queued-prompt state: an ordinary accepted prompt's
 /// `PromptResponse._meta["_mainframe.dev"]` carries this while the prompt
 /// waits for its turn. No `queue.*` frame family exists on the facade.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedPromptState {
     pub position: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 /// The rich permission answer: today's `ControlResponse`
@@ -173,11 +164,11 @@ pub struct RichPermissionAnswer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StructuredDiff {
-    pub structured_patch: Vec<DiffHunk>,
+    pub structured_patch: crate::shared_slice::SharedSlice<DiffHunk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original_file: Option<String>,
+    pub original_file: Option<crate::shared_str::SharedStr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub modified_file: Option<String>,
+    pub modified_file: Option<crate::shared_str::SharedStr>,
 }
 
 /// Params for the daemon's custom `_mainframe.dev/heartbeat` notification.
@@ -244,41 +235,6 @@ pub struct SessionDetachParams {
 #[serde(rename_all = "camelCase")]
 pub struct ResyncParams {
     pub session_id: String,
-}
-
-/// `_mainframe.dev/replay_complete`'s params: closes exactly one
-/// `session/resume` replay. Sent after `queue_state` and
-/// before the buffered catch-up, in every arm that sent a successful reply.
-/// `aborted` is present and `true` only when a resume delivery failed after
-/// its reply went out; a normal close carries no `aborted` key at all, so a
-/// client can tell "discard the staged replay" apart from "publish it" by
-/// key presence, not by a `false` value that never ships.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReplayCompleteParams {
-    pub session_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aborted: Option<bool>,
-}
-
-/// The one `encoding` [`ReplayBatchParams`] ships today: `data` is the
-/// standard base64 of a zlib-deflated JSON array of `SessionUpdate`s.
-pub const REPLAY_BATCH_ENCODING: &str = "deflate+base64";
-
-/// `_mainframe.dev/replay_batch`'s params: one slice of a
-/// `session/resume` replay for a connection that opted in with
-/// [`COMPRESSED_REPLAY_OPT_IN_KEY`]. `count` is the number of `session/update`
-/// payloads inside `data`, in replay order; batches for one reply arrive in
-/// order and all precede the reply's gate, `queue_state` and
-/// `replay_complete`. A client that cannot decode `encoding` must treat the
-/// replay as failed, never apply a partial batch.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReplayBatchParams {
-    pub session_id: String,
-    pub encoding: String,
-    pub count: usize,
-    pub data: String,
 }
 
 /// The `_meta["_mainframe.dev"]` key `create_update` stamps on an item's

@@ -1,16 +1,41 @@
 use super::*;
 
 impl DaemonChatDeps {
-    /// `scan_loaded_history` only receives the chatId (trait contract), so it
-    /// re-derives a session from the same chat row `doLoadChat` already read
-    /// rather than reusing the live one — both are stateless reads over the
-    /// on-disk transcript, so results match. `scan_loaded_history` then reads
-    /// this session twice, once via `load_history` (mentions) and once via
-    /// `load_scan_records` (PRs) — for Claude, where `load_scan_records`
-    /// defaults to `load_history`, that is the same file read twice; for
-    /// Codex it is `thread/read` plus a rollout reconstruction (no app-server
-    /// spawn). Correctness (the rollout's injected preamble
-    /// must never feed the mention scan) outweighs the extra I/O here.
+    pub(super) async fn scan_history(
+        &self,
+        chat_id: &str,
+        canonical: Option<&[ChatMessage]>,
+        files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
+    ) {
+        let Some(session) = self.session_for_scan(chat_id) else {
+            return;
+        };
+        let loaded;
+        let canonical = match canonical {
+            Some(history) => Some(history),
+            None => match session.load_history().await {
+                Ok(history) => {
+                    loaded = history;
+                    Some(loaded.as_slice())
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, chat_id, "load_history failed");
+                    None
+                }
+            },
+        };
+        if let Some(history) = canonical {
+            self.scan_and_persist_mentions(chat_id, history);
+        }
+        match session.load_scan_records(canonical).await {
+            Ok(history) => self.scan_and_persist_prs(chat_id, &history),
+            Err(err) => tracing::warn!(error = %err, chat_id, "load_scan_records failed"),
+        }
+        let files = files.or_else(|| session.take_history_files());
+        self.persist_plan_and_skill_files(chat_id, session.as_ref(), files)
+            .await;
+    }
+
     pub(super) fn session_for_scan(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
         let chat = match self.chats_get(chat_id) {
             Ok(chat) => chat?,
@@ -91,25 +116,25 @@ impl DaemonChatDeps {
         }
     }
 
-    /// `Promise.all([extractPlanFiles(), extractSkillFiles()])` — either failing
-    /// drops both (best-effort).
     pub(super) async fn persist_plan_and_skill_files(
         &self,
         chat_id: &str,
         session: &dyn AdapterSession,
+        files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
     ) {
-        let Ok((plan_paths, skill_paths)) =
-            tokio::try_join!(session.extract_plan_files(), session.extract_skill_files())
-        else {
-            return;
-        };
-        for p in plan_paths {
+        match session.scan_history_files(files).await {
+            Ok(files) => self.persist_history_files(chat_id, files),
+            Err(error) => tracing::warn!(%error, chat_id, "history file scan failed"),
+        }
+    }
+    fn persist_history_files(&self, chat_id: &str, files: mainframe_adapter_api::HistoryFiles) {
+        for p in files.plans {
             if let Err(error) = self.add_plan_file(chat_id, &p) {
                 self.emit_storage_error(chat_id, error);
                 return;
             }
         }
-        for entry in skill_paths {
+        for entry in files.skills {
             if let Err(error) = self.add_skill_file(chat_id, &entry) {
                 self.emit_storage_error(chat_id, error);
                 return;

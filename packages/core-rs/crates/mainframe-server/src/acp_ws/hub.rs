@@ -27,8 +27,13 @@ use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
 mod fanout;
 mod handlers;
+mod raw_frame_kind;
 mod revisions;
 pub use fanout::ResumeSeed;
+mod adapter_window;
+mod history;
+mod history_refresh;
+mod history_tail;
 use fanout::drain_into;
 use revisions::RevisionRegistry;
 
@@ -43,6 +48,8 @@ pub struct FacadeHub {
     throttle_interval_ms: i64,
     /// Per-chat revision logs — see `revisions.rs`.
     revisions: RevisionRegistry,
+    history_tails: Option<Arc<history_tail::TailStore>>,
+    history_refresh: Arc<history_refresh::HistoryRefresher>,
 }
 
 impl Default for FacadeHub {
@@ -58,6 +65,8 @@ impl FacadeHub {
             gates: Mutex::new(GateRegistry::new()),
             throttle_interval_ms,
             revisions: RevisionRegistry::default(),
+            history_tails: None,
+            history_refresh: Arc::default(),
         }
     }
 
@@ -99,7 +108,13 @@ impl FacadeHub {
         connection
             .locked_sessions()
             .entry(chat_id.to_string())
-            .or_insert_with(|| SessionSlot::Live(SessionStream::new(self.throttle_interval_ms)));
+            .or_insert_with(|| {
+                let mut stream = SessionStream::new(self.throttle_interval_ms);
+                if connection.is_windowed_history_opted_in() {
+                    stream.enable_window(chat_id);
+                }
+                SessionSlot::Live(stream)
+            });
     }
 
     /// Mark `chat_id` as awaiting a resume snapshot, before that snapshot is
@@ -189,6 +204,12 @@ impl FacadeHub {
         let mut stream = SessionStream::new(self.throttle_interval_ms);
         stream.set_previews(seed.preview_ids.clone());
         stream.seed_containers(seed.containers);
+        if connection.is_windowed_history_opted_in() {
+            stream.seed_window(chat_id, seed.containers);
+            if let Some(floor) = history::resume_floor(seed.reply) {
+                stream.set_history_floor(floor);
+            }
+        }
         let catch_up = drain_into(&mut stream, previous, connection, seed.redelivered_gate);
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
         connection.send_json(seed.reply);

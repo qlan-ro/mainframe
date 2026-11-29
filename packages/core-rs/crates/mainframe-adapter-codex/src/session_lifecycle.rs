@@ -1,62 +1,64 @@
 use super::*;
 impl CodexSession {
     pub(super) async fn kill_inner(&self) -> Result<(), AdapterError> {
-        let sink = self.sink.lock_recover().clone();
-        clear_after_exit(&self.state, &*sink);
         let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
-            return Ok(());
-        };
-        if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-            approval.reject_all();
+        if let Some(client) = client {
+            if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
+                approval.reject_all();
+            }
+            client.close();
+            tokio::time::timeout(Duration::from_secs(3), client.closed())
+                .await
+                .map_err(|_| {
+                    AdapterError::Message("Codex app-server termination was not confirmed".into())
+                })?;
+        } else {
+            let sink = self.sink.lock_recover().clone();
+            clear_after_exit(&self.state, &*sink);
         }
-        client.close();
-        /* expected */
-        let _ = tokio::time::timeout(Duration::from_millis(3000), client.closed()).await;
-        *self.client.lock_recover() = None;
         Ok(())
     }
     pub(super) async fn interrupt_inner(&self) -> Result<(), AdapterError> {
+        let maintenance = self.state.lock_recover().maintenance.clone();
+        if !maintenance.ready() {
+            maintenance.timeout();
+            return Ok(());
+        }
         let client = self.client.lock_recover().clone();
         let (thread_id, turn_id) = {
             let mut st = self.state.lock_recover();
             st.command_state.clear();
+            if st.current_turn_id.is_none() && st.turn_start_pending {
+                st.interrupt_on_start = true;
+            }
             (st.thread_id.clone(), st.current_turn_id.clone())
         };
         let (Some(client), Some(thread_id), Some(turn_id)) = (client, thread_id, turn_id) else {
             return Ok(());
         };
-        client
-            .request(
-                "turn/interrupt",
-                Some(json!({ "threadId": thread_id, "turnId": turn_id })),
-            )
-            .await
-            .map_err(AdapterError::from)?;
-        Ok(())
+        interrupt_turn(&client, thread_id, turn_id).await
     }
     pub(super) fn build_handlers(&self, approval: Arc<ApprovalHandler>) -> JsonRpcHandlers {
-        let sink_n = self.sink.clone();
-        let state_n = self.state.clone();
         let state_x = self.state.clone();
         let sink_e = self.sink.clone();
+        let state_e = self.state.clone();
         let status_x = self.status.clone();
         let client_slot_x = self.client.clone();
         let sink_x = self.sink.clone();
         let on_exit_cb = self.on_exit_callback.clone();
 
-        let notification_span = self.span.clone();
+        let intake = Arc::new(idle_intake::Intake::default());
+        *self.idle_intake.lock_recover() = intake.clone();
         let error_span = self.span.clone();
         let exit_span = self.span.clone();
         JsonRpcHandlers {
-            on_notification: Box::new(move |method, params| {
-                let _span = notification_span.enter();
-                let s = sink_n.lock_recover().clone();
-                handle_notification(&method, &params, &s, &mut state_n.lock_recover());
-            }),
-            on_request: self.request_handler(approval),
+            on_notification: self.notification_handler(approval.clone(), intake.clone()),
+            on_request: self.request_handler(approval, intake),
             on_error: Box::new(move |error| {
                 let _span = error_span.enter();
+                if state_e.lock_recover().maintenance.suppressing() {
+                    return;
+                }
                 let s = sink_e.lock_recover().clone();
                 s.on_error(AdapterError::Message(error));
             }),
@@ -65,25 +67,81 @@ impl CodexSession {
                 let s = sink_x.lock_recover().clone();
                 clear_after_exit(&state_x, &*s);
                 *status_x.lock_recover() = AdapterProcessStatus::Stopped;
-                *client_slot_x.lock_recover() = None;
                 s.on_exit(code);
                 if let Some(cb) = on_exit_cb.lock_recover().take() {
                     cb();
                 }
+                *client_slot_x.lock_recover() = None;
             }),
         }
     }
+    fn notification_handler(
+        &self,
+        approval: Arc<ApprovalHandler>,
+        intake: Arc<idle_intake::Intake>,
+    ) -> Box<dyn Fn(String, Value) + Send + Sync> {
+        let sink = self.sink.clone();
+        let state = self.state.clone();
+        let client = self.client.clone();
+        let activity = self.last_activity_ms.clone();
+        let span = self.span.clone();
+        Box::new(move |method, params| {
+            let Some(_intake) = intake.enter() else {
+                return;
+            };
+            let _span = span.enter();
+            if is_activity_notification(&method) {
+                activity.fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
+            }
+            if method == "serverRequest/resolved" {
+                approval.handle_resolved(&params);
+                return;
+            }
+            let sink = sink.lock_recover().clone();
+            let (interrupt, reconcile) = {
+                let mut state = state.lock_recover();
+                handle_notification(&method, &params, &sink, &mut state);
+                let reconcile = std::mem::take(&mut state.children_to_reconcile);
+                (
+                    take_start_interrupt(&mut state, &method, &params),
+                    reconcile,
+                )
+            };
+            if !reconcile.is_empty()
+                && let Some(client) = client.lock_recover().clone()
+            {
+                let (state, sink) = (state.clone(), sink.clone());
+                crate::child_work::reconcile_status(reconcile, client, state, sink);
+            }
+            if let Some((thread_id, turn_id)) = interrupt
+                && let Some(client) = client.lock_recover().clone()
+            {
+                tokio::spawn(async move {
+                    if let Err(error) = interrupt_turn(&client, thread_id, turn_id).await {
+                        sink.on_error(error);
+                    }
+                });
+            }
+        })
+    }
+
     fn request_handler(
         &self,
         approval: Arc<ApprovalHandler>,
+        intake: Arc<idle_intake::Intake>,
     ) -> Box<dyn Fn(String, Value, crate::types::RequestId) + Send + Sync> {
         let state_r = self.state.clone();
         let config_r = self.config.clone();
         let client_slot_r = self.client.clone();
         let approval_r = approval;
         let span = self.span.clone();
+        let activity = self.last_activity_ms.clone();
         Box::new(move |method, params, id| {
+            let Some(_intake) = intake.enter() else {
+                return;
+            };
             let _span = span.enter();
+            activity.fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
             let plan_mode = config_r.lock_recover().plan_mode;
             let current_turn_plan = state_r.lock_recover().current_turn_plan.clone();
             approval_r.set_plan_context(PlanContext {
@@ -91,17 +149,64 @@ impl CodexSession {
                 current_turn_plan,
             });
             let cs = client_slot_r.clone();
+            let activity = activity.clone();
             approval_r.handle_request(
                 &method,
                 &params,
                 id,
-                Box::new(move |rpc_id, result| match cs.lock_recover().as_ref() {
-                    Some(c) => c.respond(rpc_id, result),
-                    None => Ok(()),
+                Box::new(move |rpc_id, result| {
+                    activity.fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
+                    match cs.lock_recover().as_ref() {
+                        Some(c) => c.respond(rpc_id, result),
+                        None => Ok(()),
+                    }
                 }),
             );
         })
     }
+}
+
+fn take_start_interrupt(
+    state: &mut CodexSessionState,
+    method: &str,
+    params: &Value,
+) -> Option<(String, String)> {
+    if method != "turn/started" || !state.turn_start_pending {
+        return None;
+    }
+    let turn_id = state.current_turn_id.as_ref()?;
+    if params.pointer("/turn/id").and_then(Value::as_str) != Some(turn_id) {
+        return None;
+    }
+    state.turn_start_pending = false;
+    if !std::mem::take(&mut state.interrupt_on_start) {
+        return None;
+    }
+    Some((state.thread_id.clone()?, turn_id.clone()))
+}
+
+async fn interrupt_turn(
+    client: &JsonRpcClient,
+    thread_id: String,
+    turn_id: String,
+) -> Result<(), AdapterError> {
+    client
+        .request(
+            "turn/interrupt",
+            Some(json!({ "threadId": thread_id, "turnId": turn_id })),
+        )
+        .await
+        .map_err(AdapterError::from)?;
+    Ok(())
+}
+
+fn is_activity_notification(method: &str) -> bool {
+    method.starts_with("item/")
+        || method.starts_with("turn/")
+        || matches!(
+            method,
+            "thread/started" | "thread/compacted" | "serverRequest/resolved"
+        )
 }
 
 pub(super) fn clear_after_exit(state: &Mutex<CodexSessionState>, sink: &dyn SessionSink) {

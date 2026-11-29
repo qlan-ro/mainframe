@@ -1,6 +1,32 @@
 use super::*;
 use tracing::Instrument as _;
 impl AdapterSession for ClaudeSession {
+    fn supports_native_compaction(&self) -> bool {
+        true
+    }
+    fn cache_classification(&self) -> mainframe_adapter_api::idle_compaction::CacheClassification {
+        self.cache_evidence.lock_recover().classification
+    }
+    fn ready_for_input(&self) -> bool {
+        self.maintenance.ready()
+    }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.quiescence.lock_recover().turn_quiescence()
+    }
+
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().status(now)
+    }
+    fn native_compact(
+        &self,
+        request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
+    ) -> BoxFuture<
+        '_,
+        Result<mainframe_adapter_api::idle_compaction::CompactionMetadata, AdapterError>,
+    > {
+        Box::pin(self.compact_idle(request))
+    }
     fn id(&self) -> &str {
         &self.id
     }
@@ -120,6 +146,32 @@ impl AdapterSession for ClaudeSession {
                 .instrument(self.span.clone()),
         )
     }
+    fn acknowledges_queued_input_by_echo(&self) -> bool {
+        true
+    }
+    fn guard_queued_write(
+        &self,
+        uuid: String,
+        should_write: mainframe_adapter_api::adapter::QueuedWriteCheck,
+    ) -> bool {
+        self.queued_write_guards
+            .lock_recover()
+            .insert(uuid, should_write);
+        true
+    }
+    fn clear_queued_write_guard(&self, uuid: &str) {
+        self.queued_write_guards.lock_recover().remove(uuid);
+    }
+    fn send_queued_command(
+        &self,
+        command: String,
+        args: Option<String>,
+        uuid: String,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin(async move {
+            self.write_command(&command, &args.unwrap_or_default(), Some(&uuid), false)
+        })
+    }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((ClaudeSession::cancel_queued_message(self, uuid)).instrument(self.span.clone()))
     }
@@ -129,8 +181,88 @@ impl AdapterSession for ClaudeSession {
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
         Box::pin((ClaudeSession::load_history(self)).instrument(self.span.clone()))
     }
+    fn load_history_window<'a>(
+        &'a self,
+        req: mainframe_adapter_api::WindowRequest<'a>,
+    ) -> mainframe_adapter_api::HistoryPageFuture<'a> {
+        Box::pin(ClaudeSession::load_history_window(self, req).instrument(self.span.clone()))
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        Box::pin(ClaudeSession::will_page_history(self).instrument(self.span.clone()))
+    }
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+        Box::pin((ClaudeSession::load_history_background(self)).instrument(self.span.clone()))
+    }
+    fn load_subagent_history(
+        &self,
+        agent_id: String,
+    ) -> BoxFuture<'_, Result<std::sync::Arc<Vec<ChatMessage>>, AdapterError>> {
+        Box::pin(async move {
+            let (_, _, discovery) = self
+                .discover_history()
+                .await
+                .ok_or(AdapterError::Unavailable("Claude history is unavailable"))?;
+            crate::history::run_history_worker(move || {
+                crate::history::load_child(discovery, &agent_id)
+            })
+            .await?
+        })
+    }
     fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
         Box::pin((ClaudeSession::history_sources(self)).instrument(self.span.clone()))
+    }
+    fn take_history_files(&self) -> Option<mainframe_adapter_api::CollectedHistoryFiles> {
+        self.history_files.lock_recover().take()
+    }
+    fn peek_history_files(&self) -> Option<mainframe_adapter_api::CollectedHistoryFiles> {
+        self.history_files.lock_recover().clone()
+    }
+    fn restore_history_files(&self, files: mainframe_adapter_api::CollectedHistoryFiles) {
+        *self.history_files.lock_recover() = Some(files);
+    }
+    fn scan_history_files(
+        &self,
+        collected: Option<mainframe_adapter_api::CollectedHistoryFiles>,
+    ) -> BoxFuture<'_, Result<mainframe_adapter_api::HistoryFiles, AdapterError>> {
+        Box::pin(async move {
+            let collected = match collected {
+                Some(files) if files.sources.is_some() => {
+                    let current = match self.discover_history().await {
+                        Some((_, _, sources)) if sources.complete => {
+                            let parents: Vec<_> = sources.parent_files().cloned().collect();
+                            crate::history::source_stamps(&parents).await
+                        }
+                        _ => None,
+                    };
+                    (files.sources == current).then_some(files)
+                }
+                _ => None,
+            };
+            let files = match collected {
+                Some(files) => files,
+                None => self.read_history(false).await?.1,
+            };
+            let project = self.project_path.clone();
+            crate::history::run_history_worker(move || {
+                let skills = files
+                    .skill_names
+                    .into_iter()
+                    .map(|display_name| SkillFileEntry {
+                        path: crate::skill_path::resolve_skill_path(
+                            Some(&project),
+                            &display_name,
+                            None,
+                        ),
+                        display_name,
+                    })
+                    .collect();
+                mainframe_adapter_api::HistoryFiles {
+                    plans: files.plans,
+                    skills,
+                }
+            })
+            .await
+        })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
         Box::pin((ClaudeSession::extract_plan_files(self)).instrument(self.span.clone()))

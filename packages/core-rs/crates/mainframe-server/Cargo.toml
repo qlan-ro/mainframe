@@ -12,6 +12,9 @@ workspace = true
 test-support = []
 
 [dependencies]
+base64 = { workspace = true }
+rand = { workspace = true }
+sha2 = { workspace = true }
 axum = { workspace = true }
 tower-http = { workspace = true }
 tokio = { workspace = true }
@@ -51,6 +54,7 @@ grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+base64 = { workspace = true }
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }
 mainframe-chat = { workspace = true, features = ["test-support"] }
 mainframe-server = { path = ".", features = ["test-support"] }

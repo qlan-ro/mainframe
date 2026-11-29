@@ -5,14 +5,14 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::errors::cap_chars;
 use crate::state::is_agent_message;
 
 const TOOL_INPUT_SUMMARY_CHARS: usize = 200;
 
-pub(super) struct Item {
+pub struct Item {
     pub position: usize,
     pub message_id: String,
     pub role: &'static str,
@@ -24,7 +24,7 @@ pub(super) struct Item {
 
 /// The item for `messages[position]`, or `None` when the view skips it
 /// (`messages` keeps only user and assistant text).
-pub(super) fn to_item(position: usize, msg: &ChatMessage, activity: bool) -> Option<Item> {
+pub fn to_item(position: usize, msg: &ChatMessage, activity: bool) -> Option<Item> {
     let role = match msg.r#type {
         ChatMessageType::User => "user",
         ChatMessageType::Assistant => "assistant",
@@ -110,24 +110,46 @@ fn render_node(node: &MessageContentNode) -> Option<(String, Option<String>)> {
     }
 }
 
+/// An [`Item`] as a tool result carries it: its text bounded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderedItem {
+    pub position: usize,
+    pub message_id: String,
+    pub role: &'static str,
+    pub origin: &'static str,
+    pub tool_name: Option<String>,
+    pub text: String,
+    pub text_truncated: bool,
+    pub next_text_offset: Option<usize>,
+    pub timestamp: String,
+}
+
+impl RenderedItem {
+    /// Bytes this item adds to a result.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        serde_json::to_string(self).map_or(0, |json| json.len())
+    }
+}
+
 /// Renders `item` from char `offset`, cut to `max_chars`.
-pub(super) fn render(item: &Item, offset: usize, max_chars: usize) -> Value {
-    let total = item.text.chars().count();
-    let start = offset.min(total);
-    let slice: String = item.text.chars().skip(start).take(max_chars).collect();
-    let end = start + slice.chars().count();
-    let truncated = end < total;
-    json!({
-        "position": item.position,
-        "messageId": item.message_id,
-        "role": item.role,
-        "origin": item.origin,
-        "toolName": item.tool_name,
-        "text": slice,
-        "textTruncated": truncated,
-        "nextTextOffset": if truncated { json!(end) } else { Value::Null },
-        "timestamp": item.timestamp,
-    })
+#[must_use]
+pub fn render(item: &Item, offset: usize, max_chars: usize) -> RenderedItem {
+    let mut rest = item.text.chars().skip(offset);
+    let text: String = rest.by_ref().take(max_chars).collect();
+    let next_text_offset = rest.next().is_some().then(|| offset + text.chars().count());
+    RenderedItem {
+        position: item.position,
+        message_id: item.message_id.clone(),
+        role: item.role,
+        origin: item.origin,
+        tool_name: item.tool_name.clone(),
+        text,
+        text_truncated: next_text_offset.is_some(),
+        next_text_offset,
+        timestamp: item.timestamp.clone(),
+    }
 }
 
 pub(super) fn encode_cursor(position: usize, message_id: &str) -> String {

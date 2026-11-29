@@ -25,7 +25,12 @@ use crate::title_generator::resolve_title_binary;
 use crate::types::ActiveChat;
 use crate::worktree_offer::WorktreeOfferRegistry;
 
+mod history;
+mod interrupt;
+mod load_history;
+mod release;
 mod spawn_prep;
+mod transcript_ready;
 
 /// True when no chat OTHER than `exclude_chat_id` is still active (non-archived)
 /// and resolves to the same launch scope (`worktreePath ?? projectPath`).
@@ -79,34 +84,8 @@ impl HttpStatus for LifecycleError {
     }
 }
 
-/// Single-flight decision computed under the guard, applied after the guard drops.
-enum Flight {
-    Await(FlightWaiter),
-    Claimed(FlightClaim),
-    Skip,
-}
-
-/// Flight families share an outer lock for cross-operation exclusion.
-#[derive(Default)]
-struct Guards {
-    loading: SingleFlight,
-    starting: SingleFlight,
-    interrupting: SingleFlight,
-    /// In-flight idle offload per chat (`flight_claims.rs`). An offload claims
-    /// this slot only when every other map below is empty for the chat and no
-    /// send is registered;
-    /// `load_chat`/`start_chat`/`get_messages`/`send_message` all wait it out
-    /// before touching the registry or cache.
-    offloading: SingleFlight,
-    /// In-flight `send_message` calls per chat (`flight_claims.rs`).
-    /// A count, not a flag: nothing in this codebase serializes concurrent
-    /// sends to the same chat today, so offload must treat any of them as busy.
-    sending: HashMap<String, usize>,
-    /// In-flight on-disk transcript read behind `get_messages` per chat
-    /// (`flight_claims.rs`) — single-flights a read that would otherwise race
-    /// (two concurrent misses both hit disk).
-    history: SingleFlight,
-}
+mod guards;
+use guards::Guards;
 
 pub struct ChatLifecycleManager {
     shared: Arc<ChatShared>,
@@ -161,12 +140,12 @@ impl ChatLifecycleManager {
     /// Bump `chat_id`'s in-memory "last used" clock to now, if its registry
     /// cell exists; a no-op otherwise. Called on every path that counts as use
     /// (`load_chat` — including its single-flight `Skip` branch, `start_chat`,
-    /// send begin/end, history completion, and a claim-free config read) so an
-    /// unspawned cell's idle clock (`idle_scanner::idle_since`) tracks real
-    /// activity rather than the persisted chat's own age.
+    /// send begin/end, history completion, a config read) so an unspawned cell's
+    /// idle clock tracks real use; advances the release's activity generation.
     pub(crate) fn touch(&self, chat_id: &str) {
         if let Some(cell) = self.get_active(chat_id) {
             cell.lock_recover().last_used_at = now_ms();
+            self.shared.messages.lock_recover().note_activity(chat_id);
         }
     }
 
@@ -279,69 +258,7 @@ impl ChatLifecycleManager {
             }
         }
 
-        self.shared.emit(DaemonEvent::ChatUpdated {
-            chat: chat.clone(),
-            reason: None,
-        });
-
-        if let Some(todos) = chat.todos {
-            self.shared.emit(DaemonEvent::TodosUpdated {
-                chat_id: chat_id.to_string(),
-                todos,
-            });
-        }
-    }
-
-    /// Returns whether this call actually reloaded the message cache from
-    /// history (`do_load_chat`'s doc) — `false` for both the single-flight
-    /// `Skip` (already active — untouched) and `Await` (another in-flight
-    /// call owns the reload and, if it happened, that caller is the one
-    /// responsible for notifying) branches.
-    pub async fn load_chat(&self, chat_id: &str) -> bool {
-        // Wait out an in-flight offload FIRST: it may be about to remove this
-        // chat's registry cell, and this call must see the post-offload state
-        // (empty registry → fresh load) rather than a half-torn-down cell.
-        self.await_offload(chat_id).await;
-        // Single-flight: await an in-flight load, else claim the slot (guard is
-        // dropped before any `.await` — std MutexGuard is not Send).
-        let action = {
-            let g = self.guards.lock_recover();
-            if let Some(existing) = g.loading.get(chat_id) {
-                Flight::Await(existing)
-            } else if self.shared.active_chats.contains_key(chat_id) {
-                Flight::Skip
-            } else {
-                match g.loading.claim(chat_id) {
-                    Ok(claim) => Flight::Claimed(claim),
-                    Err(waiter) => Flight::Await(waiter),
-                }
-            }
-        };
-        let notify = match action {
-            Flight::Await(existing) => {
-                existing.wait().await;
-                return false;
-            }
-            // The cell already exists: no reload needed, but this is still a
-            // use — touch its clock so an unspawned cell left on screen doesn't
-            // look idle just because it was never reloaded.
-            Flight::Skip => {
-                self.touch(chat_id);
-                return false;
-            }
-            Flight::Claimed(n) => n,
-        };
-        let reloaded = self.do_load_chat(chat_id).await;
-        drop(notify);
-        reloaded
-    }
-
-    /// Await any in-flight load (chat_manager's `getMessages` inflight check).
-    pub(crate) async fn await_loading(&self, chat_id: &str) {
-        let n = self.guards.lock_recover().loading.get(chat_id);
-        if let Some(n) = n {
-            n.wait().await;
-        }
+        self.publish_resume_state(chat_id);
     }
 
     /// Await any in-flight spawn (config_manager's `startingChats` check).
@@ -379,26 +296,8 @@ impl ChatLifecycleManager {
             }
         }
 
-        // Claim the single-flight slot WITHOUT
-        // holding the guard across the `.await` (std MutexGuard is not Send).
-        let action = {
-            let g = self.guards.lock_recover();
-            if let Some(existing) = g.starting.get(chat_id) {
-                Flight::Await(existing)
-            } else {
-                match g.starting.claim(chat_id) {
-                    Ok(claim) => Flight::Claimed(claim),
-                    Err(waiter) => Flight::Await(waiter),
-                }
-            }
-        };
-        let notify = match action {
-            Flight::Await(existing) => {
-                existing.wait().await;
-                return;
-            }
-            Flight::Skip => return, // start_chat never claims Skip
-            Flight::Claimed(n) => n,
+        let Some(notify) = self.claim_start(chat_id).await else {
+            return;
         };
         let result = self.do_start_chat(chat_id).await;
         drop(notify);
@@ -408,51 +307,6 @@ impl ChatLifecycleManager {
                 chat_id: Some(chat_id.to_string()),
                 error: err.to_string(),
             });
-        }
-    }
-
-    pub async fn interrupt_chat(&self, chat_id: &str) {
-        let Some(cell) = self.get_active(chat_id) else {
-            return;
-        };
-        let session = {
-            let guard = cell.lock_recover();
-            if !guard.session.as_ref().is_some_and(|s| s.is_spawned()) {
-                return;
-            }
-            guard.session.clone()
-        };
-
-        {
-            let mut perms = self.shared.permissions.lock_recover();
-            perms.clear(chat_id);
-            perms.mark_interrupted(chat_id);
-        }
-
-        // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
-        let claim = self.guards.lock_recover().interrupting.claim(chat_id);
-        if let Ok(claim) = claim {
-            let cell_poll = cell.clone();
-            tokio::spawn(async move {
-                let _claim = claim;
-                let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
-                loop {
-                    let spawned = {
-                        let g = cell_poll.lock_recover();
-                        g.session.as_ref().is_some_and(|s| s.is_spawned())
-                    };
-                    if !spawned || tokio::time::Instant::now() >= deadline {
-                        return;
-                    }
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            });
-        }
-
-        if let Some(session) = session
-            && let Err(err) = session.interrupt().await
-        {
-            warn!(error = ?err, chat_id, "interrupt failed");
         }
     }
 
@@ -505,8 +359,7 @@ impl ChatLifecycleManager {
             && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
         {
             self.shared
-                .deps
-                .remove_worktree(project_path, wt, branch)
+                .remove_archived_worktree(chat_id, project_path, wt, branch)
                 .await;
         }
 
@@ -712,116 +565,6 @@ impl ChatLifecycleManager {
         });
     }
 
-    /// Returns whether this call actually changed the message cache —
-    /// `ChatManager::load_chat` uses it to decide whether an attached facade
-    /// session needs a `Resync` (a chat left on screen through an idle offload
-    /// keeps its facade session, which offload deliberately leaves un-notified
-    /// — see `idle_offload.rs`'s step 4 — so the NEXT `load_chat` is what
-    /// rebuilds the cache under the transcript's own ids and must tell that
-    /// attached session to re-replay rather than diff against the ids it cached
-    /// live). An identical reload of an already-warm cache — a cold chat's
-    /// first send after `session/resume` — raises no resync: "no previous
-    /// entry" counts as changed, an unchanged list does not.
-    async fn do_load_chat(&self, chat_id: &str) -> bool {
-        let Some((chat, effective_path)) = self.prepare_load(chat_id).await else {
-            return false;
-        };
-        // Compose earlier segments even when the active session has no transcript.
-        let composed = self.compose_history(chat_id).await;
-        let own_id = chat.vendor_session_id.clone();
-        // A pending fork snapshot can resume before the new session writes its own transcript.
-        let fork_source = storage_event!(
-            self.shared, Some(chat_id);
-            self.shared.deps.get_pending_fork(chat_id),
-            false
-        )
-        .map(|pending| pending.fork_source);
-        if own_id.is_none() && fork_source.is_none() {
-            return match composed {
-                Some(history) => self.finish_load(chat_id, Some(history)).await,
-                None => false,
-            };
-        }
-
-        let Some(session) = self.shared.deps.create_session(
-            &chat.adapter_id,
-            SessionOptions {
-                project_path: effective_path,
-                chat_id: own_id,
-                mainframe_chat_id: chat_id.to_string(),
-                session_file_path: chat.session_file_path.clone(),
-                fork_source,
-            },
-        ) else {
-            return false;
-        };
-        if let Some(cell) = self.get_active(chat_id) {
-            cell.lock_recover().session = Some(session.clone());
-        }
-
-        let history = match composed {
-            Some(history) => Some(history),
-            None => session.load_history().await.ok().map(|history| {
-                let remapped: Vec<_> = history
-                    .into_iter()
-                    .map(|mut m| {
-                        m.chat_id = chat_id.to_string();
-                        m
-                    })
-                    .collect();
-                (remapped, 0)
-            }),
-        };
-        self.finish_load(chat_id, history).await
-    }
-
-    /// Settles a loaded history into the cache, restores a pending permission
-    /// from the active segment's slice only (`active_from`), runs the
-    /// post-load scan, and raises a resync when the cache changed.
-    async fn finish_load(&self, chat_id: &str, history: Option<(Vec<ChatMessage>, usize)>) -> bool {
-        let mut cache_reloaded = false;
-        if let Some((remapped, active_from)) = history
-            && !remapped.is_empty()
-        {
-            let mut messages = self.shared.messages.lock_recover();
-            let previous = messages.get(chat_id).cloned();
-            messages.set(chat_id, remapped);
-            let remapped = messages.get(chat_id).cloned().unwrap_or_default();
-            drop(messages);
-            let active_slice = &remapped[active_from.min(remapped.len())..];
-            self.shared
-                .permissions
-                .lock_recover()
-                .restore_pending_permission(chat_id, active_slice);
-            // Raise the resync only when the reload actually changed the
-            // cached list — "no previous entry" counts as changed, but a
-            // cold chat's identical re-read (the first send after
-            // `session/resume`) must not force a full replay (finding 6).
-            cache_reloaded = previous.as_ref() != Some(&remapped);
-        }
-
-        // Mention extraction and the PR-URL scan are adapter-specific and out
-        // of this crate's dep set, so the whole post-load scan is one injected
-        // seam; `mainframe-server`'s `chat_deps.rs` implements it over the
-        // session's own history.
-        self.shared.deps.scan_loaded_history(chat_id).await;
-        if cache_reloaded {
-            // Notify here, not just from the public `load_chat` wrapper: a
-            // resumed SEND also reaches this via `do_start_chat`'s own
-            // `self.load_chat(chat_id)` call, a path `ChatManager::load_chat`
-            // never sees (an on-screen chat that sends after an idle offload
-            // must resync through this branch too, not just an explicit
-            // reopen).
-            chat_surface::notify(
-                self.chat_surface.get(),
-                ChatSurfaceEvent::Resync {
-                    chat_id: chat_id.to_string(),
-                },
-            );
-        }
-        cache_reloaded
-    }
-
     /// One `provider.<adapter>.<field>` setting; `None` when unset or unreadable.
     async fn provider_setting(&self, adapter_id: &str, field: &str) -> Option<String> {
         read_setting(
@@ -838,7 +581,7 @@ impl ChatLifecycleManager {
     }
 
     async fn do_start_chat(&self, chat_id: &str) -> Result<(), LifecycleError> {
-        self.load_chat(chat_id).await;
+        self.load_chat_for_start(chat_id).await?;
 
         let cell = self
             .get_active(chat_id)
@@ -894,11 +637,7 @@ impl ChatLifecycleManager {
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
         let process = session.spawn(Some(options), Some(sink)).await?;
-        info!(chat_id, "chat session started");
-        self.shared.emit(DaemonEvent::ProcessStarted {
-            chat_id: chat_id.to_string(),
-            process,
-        });
+        self.announce_spawn(chat_id, process);
         Ok(())
     }
     async fn release_archived_scope(
@@ -968,16 +707,6 @@ impl ChatLifecycleManager {
             chat.scratch_path.as_deref(),
             project_path.clone(),
         )?;
-        // Before the early returns below: a chat with no session still needs a
-        // baseline, and it must be re-seeded on every activation after a restart.
-        // A non-project chat has no worktrees to baseline (`project_path` is
-        // `None` for the hidden scratch row).
-        if let Some(project_path) = &project_path {
-            self.worktree_offers
-                .seed_baseline(chat_id, project_path)
-                .await;
-        }
-
         if let Some(wt) = &chat.worktree_path
             && !self.shared.deps.path_exists(wt)
         {
@@ -989,8 +718,7 @@ impl ChatLifecycleManager {
 }
 
 /// Offload/send/history single-flight claims sharing the `Guards` above. A child
-/// module so it can see the private `Guards`/`Flight` without
-/// widening their visibility.
+/// module so it can see the private `Guards` without widening their visibility.
 mod flight_claims;
 
 mod session_helpers;

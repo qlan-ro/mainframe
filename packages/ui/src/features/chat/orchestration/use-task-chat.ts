@@ -1,60 +1,74 @@
 /**
- * A task chat's live transcript and gate, for its parent's `delegate_task`
- * card — read through the same per-chat controller the child's own thread
- * uses (`chatControllerRegistry`), so opening the child afterwards finds it
- * warm and a gate answered here is the gate the child's thread shows.
+ * A task chat's live transcript, for its parent's `delegate_task` card — read
+ * through the same per-chat controller the child's own thread uses (`chatControllerRegistry`), so opening the child afterwards finds it
+ * warm. Its requests show above the parent's composer (`gates/use-gate-queue`).
  *
  * Mounted only while the card is expanded: the hook holds the controller's
- * facade activation (`holdActive`, the split-zone hold), which attaches the
+ * facade activation (`holdActive`), which attaches the
  * child's session on the shared per-adapter `/acp/{profile}` connection — a
  * `session/resume` on a socket the app already has, not a new one — and
  * releases it on collapse or unmount, which detaches the stream again. The
- * side-band subscription (config, background tasks) is not taken: the card
- * reads only the transcript and the gate.
+ * side-band subscription goes with it: the rows of the task's own sub-agents
+ * read its background tasks.
  */
-import { useCallback, useEffect, useMemo } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
-import type { ControlResponse } from '@qlan-ro/mainframe-types';
-import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { useEffect, useMemo } from 'react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import type { ChatPermissionEntry, LoadState } from '../controller/chat-thread-state';
-import { selectPermissionFront } from '../gates/select-front';
+import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
+import type { ChatThreadState, LoadState } from '../controller/chat-thread-state';
+import type { AgentWorld } from '../messages/turn/agent-world';
+import { chatTurns, overCalls } from '../messages/turn/chat-turns';
+import { useAgentWorld } from '../messages/turn/use-live-children';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '../runtime/use-native-thread-messages';
+import { TurnCache } from '../view-model/turn/turn-cache';
 import { latestMessages } from './task-chat-window';
 
 export interface TaskChatView {
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   hiddenCount: number;
   loadState: LoadState;
-  /** The child's queue-front gate, answered into the child's own session. */
-  gate: ChatPermissionEntry | undefined;
-  reply: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  adapterId: string | undefined;
+  /** The calls of the child's that wait on a request. */
+  pendingToolIds: ReadonlySet<string>;
+  state: ChatThreadState;
+  /** What the child's chat knows of its sub-agents. */
+  world: AgentWorld;
 }
 
 export function useTaskChat(chatId: string): TaskChatView {
   const port = useDaemonPort();
-  const controller = chatControllerRegistry.getOrCreate(chatId, port);
+  const controller = useChatController(chatId, port);
   // The hold also loads a cold controller (ChatActivation.ensureFacadeActive).
-  useEffect(() => controller.holdActive(), [controller]);
+  useEffect(() => {
+    const stop = controller.subscribeLive();
+    const release = controller.holdActive();
+    return () => {
+      release();
+      stop();
+    };
+  }, [controller]);
 
   const state = useControllerState(controller);
   const all = useNativeThreadMessages(state);
   const bounded = useMemo(() => latestMessages(all), [all]);
-  const permissions = state.interactions.permissions;
-  const gate = useMemo(() => selectPermissionFront(permissions), [permissions]);
-  const reply = useCallback(
-    (response: ControlResponse, selectedOptionId?: string) => controller.replyToPermission(response, selectedOptionId),
-    [controller],
+  const pendingToolIds = useMemo(() => pendingCalls(state), [state]);
+  const cache = useMemo(() => new TurnCache(), []);
+  const turns = useMemo(() => chatTurns(all, state, cache), [all, state, cache]);
+  const agents = useMemo(
+    () => [...turns.turns.values()].some((turn) => turn.children.some((child) => child.call)),
+    [turns],
   );
+  const adapterId = state.chatConfig?.adapterId;
+  const known = useAgentWorld(chatId, state.backgroundTasks, agents, sessionRuns(state), adapterId);
+  const world = useMemo(() => ({ ...known, over: overCalls(turns) }), [known, turns]);
 
   return {
     messages: bounded.shown,
     hiddenCount: bounded.hiddenCount,
     loadState: state.loadState,
-    gate,
-    reply,
-    adapterId: state.chatConfig?.adapterId,
+    pendingToolIds,
+    state,
+    world,
   };
 }

@@ -8,6 +8,72 @@ use crate::encoder::delta::EncodedDelta;
 pub(crate) struct ContainerIndex(Vec<Vec<String>>);
 
 impl ContainerIndex {
+    pub(crate) fn positions_changed(&self, delta: &EncodedDelta) -> bool {
+        delta.changes.iter().any(|(pos, items)| {
+            self.0.get(*pos).is_some_and(|old| {
+                old.first().map(String::as_str) != items.first().map(EncodedItem::id)
+            })
+        })
+    }
+
+    pub(crate) fn position(&self, id: &str) -> Option<usize> {
+        self.0
+            .iter()
+            .position(|items| items.iter().any(|item| item == id))
+    }
+
+    /// `(container, index within it)` of an item: the order a floor moves in.
+    pub(crate) fn offset(&self, id: &str) -> Option<(usize, usize)> {
+        self.0
+            .iter()
+            .enumerate()
+            .find_map(|(pos, items)| items.iter().position(|item| item == id).map(|i| (pos, i)))
+    }
+
+    /// Empties every container before `pos` and returns the item ids that were in them.
+    pub(crate) fn forget_before(&mut self, pos: usize) -> Vec<String> {
+        self.0
+            .iter_mut()
+            .take(pos)
+            .flat_map(std::mem::take)
+            .collect()
+    }
+
+    pub(crate) fn ids_from(&self, floor: usize) -> HashSet<&str> {
+        self.0
+            .iter()
+            .skip(floor)
+            .flatten()
+            .map(String::as_str)
+            .collect()
+    }
+
+    pub(crate) fn ids_after(&self, floor: usize, floor_id: &str) -> HashSet<&str> {
+        let mut ids = self.ids_from(floor + 1);
+        if let Some(items) = self.0.get(floor)
+            && let Some(offset) = items.iter().position(|id| id == floor_id)
+        {
+            ids.extend(items[offset..].iter().map(String::as_str));
+        }
+        ids
+    }
+
+    pub(crate) fn prepend(&mut self, start: usize, containers: &[Vec<EncodedItem>]) {
+        self.0
+            .resize_with(self.0.len().max(start + containers.len()), Vec::new);
+        for (pos, items) in containers.iter().enumerate() {
+            let mut merged: Vec<String> = items.iter().map(|item| item.id().to_owned()).collect();
+            let incoming: HashSet<&str> = items.iter().map(EncodedItem::id).collect();
+            merged.extend(
+                self.0[start + pos]
+                    .iter()
+                    .filter(|id| !incoming.contains(id.as_str()))
+                    .cloned(),
+            );
+            self.0[start + pos] = merged;
+        }
+    }
+
     pub(crate) fn old_ids_for(&self, delta: &EncodedDelta) -> HashSet<String> {
         let mut ids = HashSet::new();
         for (ordinal, _) in &delta.changes {

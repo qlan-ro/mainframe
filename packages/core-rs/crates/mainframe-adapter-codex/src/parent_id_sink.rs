@@ -97,6 +97,16 @@ impl SessionSink for ParentIdSink {
     fn on_error(&self, error: mainframe_adapter_api::AdapterError) {
         self.inner.on_error(error);
     }
+    fn on_compact_with_metadata(&self, metadata: mainframe_types::compaction::CompactionMetadata) {
+        self.inner.on_compact_with_metadata(metadata);
+    }
+    fn on_maintenance_result(
+        &self,
+        request: mainframe_types::compaction::NativeCompactionRequest,
+        result: mainframe_types::adapter::SessionResult,
+    ) {
+        self.inner.on_maintenance_result(request, result);
+    }
     fn on_compact(&self, vendor_id: Option<&str>) {
         self.inner.on_compact(vendor_id);
     }
@@ -114,6 +124,9 @@ impl SessionSink for ParentIdSink {
     }
     fn on_queued_processed(&self, uuid: &str) {
         self.inner.on_queued_processed(uuid);
+    }
+    fn on_quiescent(&self) {
+        self.inner.on_quiescent();
     }
     fn on_todo_update(&self, todos: Vec<TodoItem>) {
         self.inner.on_todo_update(todos);

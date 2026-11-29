@@ -26,6 +26,11 @@ impl ChatManager {
         self.lifecycle.resume_chat(chat_id).await;
     }
 
+    pub async fn resume_transcript(&self, chat_id: &str) {
+        self.lifecycle.load_transcript(chat_id).await;
+        self.lifecycle.finish_resume_in_background(chat_id);
+    }
+
     /// Trust the chat's workspace in `~/.claude.json` (path derived server-side
     /// from the chat). Backs `POST /api/chats/:id/trust-workspace`.
     pub async fn trust_workspace(&self, chat_id: &str) -> Result<(), TrustWorkspaceError> {
@@ -64,8 +69,31 @@ impl ChatManager {
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
     pub async fn interrupt_chat(&self, chat_id: &str) {
+        if let Err(error) = self.stop_chat(chat_id).await {
+            self.emit(DaemonEvent::Error {
+                chat_id: Some(chat_id.to_owned()),
+                error: error.to_string(),
+            });
+        }
+    }
+
+    pub async fn stop_chat(&self, chat_id: &str) -> Result<(), SendError> {
+        let _queue_control = self
+            .handoff_locks
+            .acquire(&format!("queue-control:{chat_id}"))
+            .await;
+        if self
+            .get_chat(chat_id)
+            .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
+        {
+            self.shared.persist_queue_pause(chat_id, "Stopped")?;
+            self.notify_queue_changed(chat_id);
+        } else {
+            self.cancel_maintenance_queue(chat_id)?;
+        }
         self.lifecycle.orchestration().stopping(chat_id).await;
         self.lifecycle.interrupt_chat(chat_id).await;
+        Ok(())
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then
@@ -82,6 +110,7 @@ impl ChatManager {
     /// and discarding first keeps the side chat from referencing a worktree the
     /// archive is about to remove.
     pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
+        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Some(chat) =
             storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id))
@@ -100,6 +129,7 @@ impl ChatManager {
     }
 
     pub async fn end_chat(&self, chat_id: &str) {
+        storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
         self.lifecycle.end_chat(chat_id).await;
         self.teardown.clear(chat_id, TeardownMode::End);
         self.shared.deps.tracker_remove_chat(chat_id);
@@ -175,5 +205,30 @@ impl ChatManager {
 
     pub fn has_pending_permission(&self, chat_id: &str) -> bool {
         self.permission_handler.has_pending_permission(chat_id)
+    }
+}
+
+impl ChatManager {
+    pub(super) fn cancel_maintenance_queue(
+        &self,
+        chat_id: &str,
+    ) -> Result<(), mainframe_types::seam_error::SeamError> {
+        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
+        // Disarmed under the write gate first, so no final check admits a
+        // row meanwhile; the store is updated after the gate is released.
+        self.shared.with_queue_write_gate(chat_id, |gate| {
+            for input in &inputs {
+                gate.disarm(&input.uuid);
+            }
+        });
+        for input in inputs {
+            self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
+            self.remove_queued_ref(chat_id, &input.uuid);
+            self.shared
+                .messages
+                .lock_recover()
+                .remove_by_id(chat_id, &input.message.id);
+        }
+        Ok(())
     }
 }

@@ -4,6 +4,16 @@ use super::*;
 /// (see the module doc). `Send + Sync` so the session's stdout reader task can
 /// own an `Arc<dyn SessionSink>`.
 pub trait SessionSink: Send + Sync {
+    fn on_compact_with_metadata(&self, metadata: mainframe_types::compaction::CompactionMetadata) {
+        self.on_compact(metadata.vendor_id.as_deref());
+    }
+    fn on_maintenance_result(
+        &self,
+        _request: mainframe_types::compaction::NativeCompactionRequest,
+        _result: SessionResult,
+    ) {
+    }
+
     fn on_message_with_presentation(
         &self,
         content: Vec<MessageContent>,
@@ -54,6 +64,8 @@ pub trait SessionSink: Send + Sync {
     fn on_plan_file(&self, file_path: &str);
     fn on_skill_file(&self, entry: SkillFileEntry);
     fn on_queued_processed(&self, uuid: &str);
+    /// The provider's work settled, so a held queued prompt may go out now.
+    fn on_quiescent(&self) {}
     fn on_todo_update(&self, todos: Vec<TodoItem>);
     fn on_pr_detected(&self, pr: DetectedPr);
     /// CLI-synthesized feedback text (e.g. unknown-command errors).
@@ -80,6 +92,10 @@ pub trait SessionSink: Send + Sync {
     /// taxonomy. Default no-op: adapters with no retry-reporting event need not
     /// implement it.
     fn on_api_retry(&self, _attempt: i64, _reason: Option<String>) {}
+    /// A tool call finished publishing the artifact at `url` (a claude.ai artifact
+    /// link), from the session or one of its subagents. Default no-op: adapters
+    /// without artifacts need not implement it.
+    fn on_artifact_published(&self, _url: &str) {}
     /// The in-flight assistant message's partial content, re-sent accumulated
     /// on every call (Claude's `--include-partial-messages` stream deltas).
     /// `api_message_id` is the provider

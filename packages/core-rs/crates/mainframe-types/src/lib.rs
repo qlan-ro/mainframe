@@ -27,6 +27,7 @@ pub mod claude_workflow;
 pub mod cli_update;
 pub mod command;
 pub mod command_execution;
+pub mod compaction;
 pub mod content;
 pub mod context;
 pub mod device;
@@ -50,6 +51,8 @@ pub mod serde_util;
 pub mod settings;
 pub mod settings_kv;
 pub mod setup_advisor;
+pub mod shared_slice;
+pub mod shared_str;
 pub mod skill;
 pub mod suggestion;
 pub mod tags;
@@ -69,3 +72,6 @@ pub mod sync;
 pub mod chat_patch;
 
 pub mod todo_normalize;
+
+pub mod external_mcp;
+pub mod message_markers;

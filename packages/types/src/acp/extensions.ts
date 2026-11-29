@@ -127,6 +127,22 @@ export const MainframeCapabilitiesSchema = z
      * `COMPRESSED_REPLAY_OPT_IN_KEY` (spec Decision 42).
      */
     compressedReplay: z.boolean().optional(),
+    windowedHistory: z.boolean().optional(),
+    historySearch: z.boolean().optional(),
+    /** Whether `_mainframe.dev/history_around` is available. */
+    historyAround: z.boolean().optional(),
+    /** Whether `history_around` honours `includeDescendants`. */
+    historyAroundDescendants: z.boolean().optional(),
+    /** Whether `_mainframe.dev/history_trim` is available. */
+    historyTrim: z.boolean().optional(),
+    lazyToolImages: z.boolean().optional(),
+    /**
+     * Whether history responses (`history_page`, `history_around`,
+     * `subagent_history_page`) can carry their compressed batches as binary
+     * WebSocket frames for a connection that opted in with
+     * `BINARY_HISTORY_FRAMES_OPT_IN_KEY`.
+     */
+    binaryHistoryFrames: z.boolean().optional(),
   })
   .loose();
 export type MainframeCapabilities = z.infer<typeof MainframeCapabilitiesSchema>;
@@ -155,6 +171,14 @@ export const REPLAY_RESULT_PREVIEWS_OPT_IN_KEY = 'replayResultPreviews';
  * `MainframeCapabilities.compressedReplay` advertises server support.
  */
 export const COMPRESSED_REPLAY_OPT_IN_KEY = 'compressedReplay';
+
+/**
+ * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+ * `true` to receive history responses with their compressed batches as binary
+ * frames instead of base64 inside the JSON. Absent or `false` keeps the
+ * `batches` (or `updates`) form exactly as it was.
+ */
+export const BINARY_HISTORY_FRAMES_OPT_IN_KEY = 'binaryHistoryFrames';
 
 /**
  * The replay boundary a revision-cursor `session/resume` reply returns and

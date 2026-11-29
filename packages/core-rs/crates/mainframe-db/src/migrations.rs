@@ -6,6 +6,8 @@ mod base;
 mod orchestration;
 mod special;
 pub(crate) mod v31_segments;
+mod v33_idle_compaction;
+mod v34_external_mcp;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -200,19 +202,45 @@ const MIGRATIONS: &[Migration] = &[
         version: orchestration::VERSION,
         up: orchestration::up,
     },
+    Migration {
+        version: 33,
+        up: v33_idle_compaction::up,
+    },
+    Migration {
+        version: 34,
+        up: v34_external_mcp::up,
+    },
+    column!(
+        35,
+        "external_mcp_clients",
+        "answer_prompts",
+        "ALTER TABLE external_mcp_clients ADD COLUMN answer_prompts INTEGER NOT NULL DEFAULT 0"
+    ),
+    column!(
+        36,
+        "chats",
+        "base_branch",
+        "ALTER TABLE chats ADD COLUMN base_branch TEXT"
+    ),
+    column!(
+        37,
+        "chats",
+        "queue_pause_reason",
+        "ALTER TABLE chats ADD COLUMN queue_pause_reason TEXT"
+    ),
 ];
 
-pub fn migrations() -> Vec<Migration> {
-    MIGRATIONS.to_vec()
+pub fn migrations() -> &'static [Migration] {
+    MIGRATIONS
 }
 
 /// Highest migration version: the target a fresh DB stamps to.
-pub const LATEST_VERSION: i64 = 32;
+pub const LATEST_VERSION: i64 = MIGRATIONS[MIGRATIONS.len() - 1].version;
 
 /// Applies every migration whose version is greater than the DB's current
 /// `PRAGMA user_version`, each in its own transaction that also stamps the
 /// version. Legacy DBs report version 0 and re-run the whole idempotent
 /// chain; fresh DBs build from scratch.
 pub fn run_migrations(db: &Connection, target: i64) -> Result<(), DbError> {
-    run_versioned(db, &migrations(), target)
+    run_versioned(db, MIGRATIONS, target)
 }

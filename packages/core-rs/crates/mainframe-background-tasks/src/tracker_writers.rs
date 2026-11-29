@@ -5,6 +5,9 @@ pub(super) type Writers = dashmap::DashMap<(String, String), WriterObservation>;
 
 impl BackgroundTaskTracker {
     pub(crate) async fn track_writer(&self, chat_id: &str, task_id: &str, pid: u32) {
+        let Some(observed_task) = self.get(chat_id, task_id) else {
+            return;
+        };
         let identity = self
             .process
             .inspect(pid)
@@ -12,7 +15,16 @@ impl BackgroundTaskTracker {
             .ok()
             .flatten()
             .map(|info| info.identity);
-        self.record_writer(chat_id, task_id, pid, identity);
+        let Some(chat) = self.by_chat.get(chat_id) else {
+            return;
+        };
+        if chat.get(task_id).is_some_and(|task| {
+            task.started_at == observed_task.started_at
+                && task.status == observed_task.status
+                && task.output_path == observed_task.output_path
+        }) {
+            self.record_writer(chat_id, task_id, pid, identity);
+        }
     }
 
     fn record_writer(

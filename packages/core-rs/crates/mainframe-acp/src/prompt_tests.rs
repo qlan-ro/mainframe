@@ -13,6 +13,10 @@ struct FakePort {
     queue_next_at: Option<i64>,
     /// When set, every call fails with this message (dead/degraded session).
     fails_with: Option<String>,
+    /// The remedy a `fails_with` prompt refusal carries.
+    remedy: Option<PromptRemedy>,
+    /// Whether a `fails_with` prompt refusal is known not to have reached the agent.
+    never_delivered: bool,
 }
 
 impl PromptPort for FakePort {
@@ -26,6 +30,8 @@ impl PromptPort for FakePort {
             if let Some(message) = &self.fails_with {
                 return Err(PromptError {
                     message: message.clone(),
+                    remedy: self.remedy,
+                    never_delivered: self.never_delivered,
                 });
             }
             self.sent
@@ -34,6 +40,7 @@ impl PromptPort for FakePort {
                 .push((session_id.to_string(), text.to_string(), send_meta));
             Ok(PromptAcceptance {
                 queued_position: self.queue_next_at,
+                queued_message_id: self.queue_next_at.map(|_| "queued-1".to_owned()),
             })
         })
     }
@@ -41,9 +48,7 @@ impl PromptPort for FakePort {
     fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>> {
         Box::pin(async move {
             if let Some(message) = &self.fails_with {
-                return Err(PromptError {
-                    message: message.clone(),
-                });
+                return Err(PromptError::new(message.clone()));
             }
             self.cancelled.lock().unwrap().push(session_id.to_string());
             Ok(())
@@ -96,6 +101,10 @@ async fn a_queued_prompt_accepts_with_the_mainframe_extension_meta() {
         panic!("expected a result, got {:?}", response.outcome);
     };
     assert_eq!(result["_meta"]["_mainframe.dev"]["position"], json!(2));
+    assert_eq!(
+        result["_meta"]["_mainframe.dev"]["messageId"],
+        json!("queued-1")
+    );
 }
 
 #[tokio::test]
@@ -111,6 +120,33 @@ async fn a_dead_session_prompt_gets_a_structured_error() {
     };
     assert_eq!(error.code, error_codes::RESOURCE_NOT_FOUND);
     assert!(error.message.contains("chat not running"));
+    assert_eq!(
+        error.data,
+        Some(json!({ "_mainframe.dev": { "reason": "chat not running" } }))
+    );
+}
+
+#[tokio::test]
+async fn a_refusal_carries_its_remedy_and_that_it_never_reached_the_agent_in_the_error_data() {
+    let port = FakePort {
+        fails_with: Some("This chat's Codex thread is archived in Codex".to_string()),
+        remedy: Some(PromptRemedy::UnarchiveNativeSession),
+        never_delivered: true,
+        ..Default::default()
+    };
+    let response = dispatch_prompt(prompt_request("chat_1", "hi"), &port).await;
+
+    let JsonRpcOutcome::Error { error } = response.outcome else {
+        panic!("expected an error, got {:?}", response.outcome);
+    };
+    assert_eq!(
+        error.data,
+        Some(json!({ "_mainframe.dev": {
+            "reason": "This chat's Codex thread is archived in Codex",
+            "remedy": "unarchive_native_session",
+            "neverDelivered": true,
+        } }))
+    );
 }
 
 #[tokio::test]

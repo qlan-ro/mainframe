@@ -9,6 +9,7 @@
  * path calls it on the runtime the hook itself produced.
  */
 import { renderHook, act } from '@testing-library/react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
 import type { AppendMessage } from '@assistant-ui/react';
@@ -56,10 +57,12 @@ vi.mock('../../controller/transcript-projector', () => ({
   },
 }));
 
-vi.mock('../../gates/select-front', () => ({
-  selectPermissionFront: () => undefined,
-}));
-
+import {
+  draftItemsOf,
+  holdSentCaptures,
+  restoreSentCapture,
+  type DraftCapture,
+} from '../../composer/draft-content/draft-content-store';
 import { useChatThreadRuntime as _useChatThreadRuntime } from '../use-chat-thread-runtime';
 import { createChatThreadState } from '../../controller/chat-thread-state';
 import type { ChatThreadState } from '../../controller/chat-thread-state';
@@ -72,6 +75,50 @@ const useChatThreadRuntime = _useChatThreadRuntime as (
 ) => AssistantRuntime;
 
 const PORT = 9999;
+
+it('activates before paint and balances StrictMode subscriptions across a controller switch', () => {
+  const order: string[] = [];
+  const makeTracked = (id: string) => {
+    const controller = makeController(async () => {});
+    vi.spyOn(controller, 'subscribeLive').mockImplementation(() => {
+      order.push(`${id}:subscribe`);
+      return () => order.push(`${id}:unsubscribe`);
+    });
+    vi.spyOn(controller, 'setActive').mockImplementation((active) => {
+      order.push(`${id}:${active ? 'activate' : 'deactivate'}`);
+    });
+    return controller;
+  };
+  const first = makeTracked('first');
+  const second = makeTracked('second');
+  const { rerender, unmount } = renderHook(
+    ({ controller, id }) => {
+      useChatThreadRuntime(controller, PORT, { active: true });
+      useLayoutEffect(() => {
+        expect(order[order.length - 1]).toBe(`${id}:activate`);
+      }, [controller, id]);
+    },
+    { initialProps: { controller: first, id: 'first' }, wrapper: StrictMode },
+  );
+  expect(order).toEqual([
+    'first:subscribe',
+    'first:activate',
+    'first:unsubscribe',
+    'first:deactivate',
+    'first:subscribe',
+    'first:activate',
+  ]);
+  rerender({ controller: second, id: 'second' });
+  unmount();
+  expect(order.slice(6)).toEqual([
+    'first:unsubscribe',
+    'first:deactivate',
+    'second:subscribe',
+    'second:activate',
+    'second:unsubscribe',
+    'second:deactivate',
+  ]);
+});
 
 function makeController(
   sendMessage: (msg: AppendMessage) => Promise<void>,
@@ -197,6 +244,30 @@ describe('useChatThreadRuntime — attachments return to the composer on a faile
     expect(sendMessage).not.toHaveBeenCalled();
     expect(addAttachmentSpy).toHaveBeenCalledTimes(1);
     expect(addAttachmentSpy.mock.calls[0]![0]).toBe(fileA);
+    unmount();
+  });
+
+  it('gives a capture back as its tile, not as a file, when the chat could not be created', async () => {
+    const { createForLocal } = await import('../../../sessions/runtime/new-thread-coordinator');
+    vi.mocked(createForLocal).mockRejectedValueOnce(new Error('401'));
+    const capture: DraftCapture = {
+      id: 'att-0',
+      kind: 'capture',
+      type: 'screenshot',
+      imageDataUrl: 'data:image/png;base64,AA',
+      note: 'wide',
+    };
+    holdSentCaptures('t1', [capture]);
+    const controller = makeController(() => Promise.resolve(), { hasRemoteId: false });
+    const { unmount } = renderHook(() => useChatThreadRuntime(controller, PORT, { active: false }));
+
+    await expect(capturedOnNew.current?.(messageWithAttachments([makeFile('element1.png')]))).rejects.toThrow('401');
+
+    expect(draftItemsOf('t1')).toEqual([capture]);
+    expect(addAttachmentSpy).not.toHaveBeenCalled();
+    expect(controller.markAttachmentsRestoredForFailure).toHaveBeenCalled();
+    // Settled: a later failure of something else does not bring it back again.
+    expect(restoreSentCapture('att-0')).toBe(false);
     unmount();
   });
 

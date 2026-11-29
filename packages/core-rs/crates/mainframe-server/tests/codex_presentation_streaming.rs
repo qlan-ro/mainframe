@@ -241,7 +241,7 @@ fn adjacent_commentary_and_final_keep_the_same_native_text_container() {
     );
     let items = h.encoded();
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].id(), "comment");
+    assert_eq!(items[0].id(), "message:0:top:comment");
     let p = sources(&items);
     assert_eq!(p.len(), 2);
     assert_eq!(p[0]["sourceMessageId"], "comment");
@@ -258,6 +258,8 @@ fn nonempty_legacy_message_metadata_survives_presentation_transport() {
         serde_json::from_value(json!([{"type":"text","text":"legacy"}])).unwrap(),
         Some(mainframe_types::adapter::MessageMetadata {
             vendor_id: Some("legacy".into()),
+            hidden_prompt_event: None,
+            turn_group: None,
             model: Some("keep-model".into()),
             usage: None,
         }),

@@ -16,23 +16,28 @@ import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-vi.mock('../ProgressiveMessages', () => ({ ProgressiveMessages: () => <div data-testid="tp-messages" /> }));
+vi.mock('../VirtualMessages', () => ({ VirtualMessages: () => <div data-testid="tp-messages" /> }));
 vi.mock('@assistant-ui/react', () => ({
   ThreadPrimitive: {
     Root: ({ children }: { children?: ReactNode }) => <div data-testid="tp-root">{children}</div>,
     Viewport: ({ children }: { children?: ReactNode }) => <div data-testid="tp-viewport">{children}</div>,
-    ViewportFooter: ({ children }: { children?: ReactNode }) => <div data-testid="tp-viewport-footer">{children}</div>,
     ScrollToBottom: ({ children }: { children?: ReactNode }) => <>{children}</>,
     Messages: () => <div data-testid="tp-messages" />,
   },
   // No bound threadListItem at all — the scope is the only source of an id.
+  useAui: () => ({}),
   useAuiState: (sel: (s: { thread: { isRunning: boolean; messages: unknown[] } }) => unknown) =>
     sel({ thread: { isRunning: false, messages: [] } }),
 }));
 
-vi.mock('../../messages/bounded-messages', () => ({ boundedMessageComponents: {} }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-testid="messages-stub" /> }));
 vi.mock('../../composer/WorktreeSwitchBanner', () => ({
   WorktreeSwitchBanner: () => <div data-testid="worktree-banner" />,
+}));
+vi.mock('../../composer/strips/BottomStrip', () => ({
+  BottomStrip: ({ fixed }: { fixed?: boolean }) => (
+    <div data-testid="bottom-strip" data-fixed={String(fixed === true)} />
+  ),
 }));
 vi.mock('../../orchestration/AgentOutboxChip', () => ({
   AgentOutboxChip: () => <div data-testid="agent-outbox-chip" />,
@@ -99,6 +104,7 @@ describe('ChatThread — variant="side" (todo #344)', () => {
     render(<ChatThread variant="side" />);
 
     expect(screen.queryByTestId('worktree-banner')).toBeNull();
+    expect(screen.queryByTestId('bottom-strip')).toBeNull();
   });
 
   it('hides the agent-outbox chip in the side variant (nothing is ever held for a side chat)', () => {

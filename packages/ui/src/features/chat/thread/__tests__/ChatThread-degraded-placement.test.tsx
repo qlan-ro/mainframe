@@ -20,18 +20,12 @@ const testState = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../ProgressiveMessages', () => ({ ProgressiveMessages: () => <div data-testid="tp-messages" /> }));
 vi.mock('@assistant-ui/react', () => {
   type DivProps = HTMLAttributes<HTMLDivElement> & { children?: ReactNode };
   return {
     ThreadPrimitive: {
       Root: ({ children, ...props }: DivProps) => <div {...props}>{children}</div>,
       Viewport: ({ children, ...props }: DivProps) => <div {...props}>{children}</div>,
-      ViewportFooter: ({ children, ...props }: DivProps) => (
-        <div data-testid="tp-viewport-footer" {...props}>
-          {children}
-        </div>
-      ),
       ScrollToBottom: ({ children }: { children?: ReactNode }) => <>{children}</>,
       Messages: () => <div data-testid="tp-messages" />,
     },
@@ -43,9 +37,14 @@ vi.mock('@assistant-ui/react', () => {
   };
 });
 
-vi.mock('../../messages/bounded-messages', () => ({ boundedMessageComponents: {} }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-testid="tp-messages" /> }));
 vi.mock('../../composer/Composer', () => ({ Composer: () => <div data-testid="chat-composer" /> }));
 vi.mock('../../composer/WorktreeSwitchBanner', () => ({ WorktreeSwitchBanner: () => null }));
+vi.mock('../../composer/strips/BottomStrip', () => ({
+  BottomStrip: ({ fixed }: { fixed?: boolean }) => (
+    <div data-testid="bottom-strip" data-fixed={String(fixed === true)} />
+  ),
+}));
 vi.mock('../../orchestration/AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
 vi.mock('../ChatSelectionToolbar', () => ({ ChatSelectionToolbar: () => null }));
 vi.mock('../../composer/edit/composer-edit-context', () => ({
@@ -97,6 +96,15 @@ describe('ChatThread — degraded card footer placement', () => {
     render(<ChatThread />);
 
     expect(screen.queryAllByTestId('chat-composer')).toHaveLength(0);
+  });
+
+  it('keeps the branch and changes strip there, with where it runs fixed', () => {
+    testState.extrasState.chatConfig = chat({ directoryMissing: true, missingDirectoryPath: '/gone/proj' });
+
+    render(<ChatThread />);
+
+    expect(screen.getAllByTestId('bottom-strip')).toHaveLength(1);
+    expect(screen.getByTestId('bottom-strip')).toHaveAttribute('data-fixed', 'true');
   });
 
   it('keeps the composer for transcript-only degradation and places the card in the footer', () => {

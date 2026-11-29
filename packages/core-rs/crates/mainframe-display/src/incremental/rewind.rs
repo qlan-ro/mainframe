@@ -85,16 +85,20 @@ pub(crate) fn refold_start(groups: &[Group], r: usize) -> usize {
 
 /// The raw slice an incremental call must (re)fold: `raw[start..]` plus a
 /// synthetic overlay tail, if present.
-pub(crate) fn combined_tail(
-    raw: &[mainframe_types::chat::ChatMessage],
+pub(crate) fn combined_tail<'a>(
+    raw: &'a [mainframe_types::chat::ChatMessage],
     start: usize,
     overlay: Option<&mainframe_types::chat::ChatMessage>,
-) -> Vec<mainframe_types::chat::ChatMessage> {
-    let mut combined = raw[start.min(raw.len())..].to_vec();
-    if let Some(overlay) = overlay {
-        combined.push(overlay.clone());
+) -> std::borrow::Cow<'a, [mainframe_types::chat::ChatMessage]> {
+    let tail = &raw[start.min(raw.len())..];
+    match overlay {
+        None => std::borrow::Cow::Borrowed(tail),
+        Some(overlay) => {
+            let mut combined = tail.to_vec();
+            combined.push(overlay.clone());
+            std::borrow::Cow::Owned(combined)
+        }
     }
-    combined
 }
 
 /// Tool ids owned by the groups about to be discarded (`groups[r..]`) —
@@ -108,11 +112,16 @@ pub(crate) fn ids_owned_by_discarded(groups: &[Group], r: usize) -> Vec<String> 
 }
 
 /// Display ids owned by the groups about to be discarded — the
-/// `display_owner` equivalent of [`ids_owned_by_discarded`].
-pub(crate) fn display_ids_owned_by_discarded(groups: &[Group], r: usize) -> Vec<String> {
+/// `display_owner` equivalent of [`ids_owned_by_discarded`]. A settled
+/// group's container is read from `parked`, the snapshot list.
+pub(crate) fn display_ids_owned_by_discarded(
+    groups: &[Group],
+    r: usize,
+    parked: &[mainframe_types::display::DisplayMessage],
+) -> Vec<String> {
     groups[r..]
         .iter()
-        .filter_map(|g| g.display.as_ref().map(|d| d.id.clone()))
+        .filter_map(|g| g.display.id(g.ordinal, parked).map(str::to_string))
         .collect()
 }
 
@@ -124,7 +133,7 @@ mod tests {
         Group {
             raw_range: 0..1,
             mergeable,
-            display: None,
+            display: super::super::group::DisplaySlot::None,
             ordinal: None,
             claimed_tool_ids: Vec::new(),
             late_results: Default::default(),

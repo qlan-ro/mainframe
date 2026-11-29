@@ -116,6 +116,7 @@ fn worktreed_chat() -> Chat {
     chat.vendor_session_id = Some("sess1".to_string());
     chat.worktree_path = Some("/old/wt".to_string());
     chat.branch_name = Some("old-branch".to_string());
+    chat.base_branch = Some("old-base".to_string());
     chat
 }
 
@@ -187,6 +188,11 @@ mod config;
 
 #[path = "config_manager_tests_worktree.rs"]
 mod worktree;
+#[path = "config_manager_tests_worktree_reuse.rs"]
+mod worktree_reuse;
 
 #[path = "config_manager_tests_storage_failures.rs"]
 mod storage_failures;
+
+#[path = "config_manager_tests_guard.rs"]
+mod guard;

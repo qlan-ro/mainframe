@@ -17,10 +17,12 @@ pub mod chat_deps;
 pub mod chat_seams;
 #[cfg(test)]
 pub(crate) mod chat_test_support;
+mod chat_viewers;
 pub mod cli_update;
 pub mod cors_origin;
 pub mod ctx;
 pub mod db;
+pub mod external_mcp;
 pub mod fs_utils;
 pub mod http;
 pub(crate) mod input_error;
@@ -98,3 +100,6 @@ mod lsp_websocket;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+
+#[cfg(test)]
+mod worktree_base_tests;

@@ -43,7 +43,7 @@ function IssueRow({ issue, selected, onToggle }: RowProps): React.ReactElement {
         onCheckedChange={() => onToggle(issue.number)}
         className="shrink-0"
       />
-      <span className="shrink-0 font-mono text-xs font-medium text-primary">#{issue.number}</span>
+      <span className="shrink-0 font-mono text-xs font-medium text-accent-ink">#{issue.number}</span>
       <span className={cn('min-w-0 flex-1 truncate text-sm', paired ? 'text-muted-foreground' : 'text-foreground')}>
         {issue.title}
       </span>
@@ -114,7 +114,7 @@ export function ImportIssuesDialog(): React.ReactElement | null {
           {issues.length === 0 ? (
             error !== null ? (
               <div className="flex flex-col items-start gap-2 px-2 py-4">
-                <p data-testid="tasks-github-import-error" className="text-sm text-destructive">
+                <p data-testid="tasks-github-import-error" className="text-sm text-fail">
                   {error}
                 </p>
                 {errorAuth && (

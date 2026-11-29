@@ -26,13 +26,18 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ControlUpdate, PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
 import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
 import { PermissionGate, type ReplyFn } from '../PermissionGate';
+import { installGateLayout } from './gate-layout';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function wrap(ui: React.ReactElement) {
-  return render(<TooltipProvider>{ui}</TooltipProvider>);
+  return render(
+    <TooltipProvider>
+      <div data-chat-gate>{ui}</div>
+    </TooltipProvider>,
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +86,41 @@ describe('PermissionGate', () => {
 
   beforeEach(() => {
     reply = vi.fn<ReplyFn>();
+    installGateLayout();
+  });
+
+  describe('an Artifact request', () => {
+    const ARTIFACT = 'https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2';
+
+    function artifactEntry(input: Record<string, unknown>): ChatPermissionEntry {
+      const entry = makeEntry();
+      return { ...entry, request: { ...entry.request, toolName: 'Artifact', input } };
+    }
+
+    it('says what is being published, with its title', () => {
+      wrap(
+        <PermissionGate entry={artifactEntry({ type_url: `${ARTIFACT}x`, title: 'Coffee Pricing' })} reply={reply} />,
+      );
+      expect(screen.getByText('Create artifact: Coffee Pricing')).toBeInTheDocument();
+    });
+
+    it('hides the internal fields from the details', () => {
+      wrap(
+        <PermissionGate
+          entry={artifactEntry({
+            url: ARTIFACT,
+            __artifactPublishTarget: ARTIFACT,
+            __artifactRoomJoinDisclosed: false,
+          })}
+          reply={reply}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
+
+      const details = screen.getByTestId('chat-permission-details-pre');
+      expect(details).toHaveTextContent(ARTIFACT);
+      expect(details).not.toHaveTextContent('__artifact');
+    });
   });
 
   // --- Behavior 1: root renders and shows tool name ---
@@ -113,7 +153,7 @@ describe('PermissionGate', () => {
     fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
 
     const pre = screen.getByTestId('chat-permission-details-pre');
-    expect(pre).toHaveClass('bg-muted', 'text-foreground');
+    expect(pre).toHaveClass('bg-code-surface', 'text-foreground');
   });
 
   // --- Details reveal mounts with an enter transition ---
@@ -123,17 +163,6 @@ describe('PermissionGate', () => {
     fireEvent.click(screen.getByTestId('chat-permission-details-toggle'));
 
     expect(screen.getByTestId('chat-permission-details-pre')).toHaveClass('animate-in', 'fade-in-0');
-  });
-
-  // --- ToolNameRow/DetailsDisclosure indent aligns to the head's own title
-  //     column: the px-4 gutter + the size-6 tile + the gap-2.5 between them,
-  //     expressed once as GATE_BODY_INSET so the two cannot drift. ---
-
-  it('the tool-name row aligns to the head title column via GATE_BODY_INSET', () => {
-    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
-    const row = screen.getByText('Bash').closest('div');
-    expect(row).toHaveClass('pl-[calc(1rem+1.5rem+0.625rem)]');
-    expect(row).not.toHaveClass('pl-12');
   });
 
   // --- disclosure chevron sits on the 12px step of the v2 scale ---
@@ -238,15 +267,17 @@ describe('PermissionGate', () => {
 
   // --- Behavior 5: kind drives styling, id/name never do ---
 
-  it('renders allow_once outline, allow_always default, and reject_once destructive — by kind, not id/name', () => {
+  it('renders allow_once primary, allow_always outline, and reject_once destructive — by kind, not id/name', () => {
     // Deliberately mismatched id/name so a bug that keys off them would show up here.
     const scrambled: PermissionOption[] = [
       { optionId: 'reject-once', name: 'Reject', kind: 'allow_once' },
       { optionId: 'allow-once', name: 'Allow once', kind: 'reject_once' },
+      { optionId: 'x', name: 'Always', kind: 'allow_always' },
     ];
     wrap(<PermissionGate entry={makeEntry(scrambled)} reply={reply} />);
 
-    expect(screen.getByTestId('chat-permission-option-reject-once')).toHaveAttribute('data-variant', 'outline');
+    expect(screen.getByTestId('chat-permission-option-reject-once')).toHaveAttribute('data-variant', 'default');
+    expect(screen.getByTestId('chat-permission-option-x')).toHaveAttribute('data-variant', 'outline');
     expect(screen.getByTestId('chat-permission-option-allow-once')).toHaveAttribute('data-variant', 'destructive');
   });
 
@@ -279,5 +310,66 @@ describe('PermissionGate', () => {
       },
       'do-something-new',
     );
+  });
+});
+
+describe('PermissionGate — redesigned content (G1, G2, G5)', () => {
+  const reply = vi.fn<ReplyFn>();
+
+  it('shows the command a Bash request runs, without opening the details', () => {
+    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
+
+    expect(screen.getByTestId('chat-permission-command')).toHaveTextContent('ls -la');
+    expect(screen.queryByTestId('chat-permission-details-pre')).toBeNull();
+  });
+
+  it('shows no command line for a request without a command', () => {
+    const entry = makeEntry();
+    entry.request.input = { path: '/tmp/x' };
+
+    wrap(<PermissionGate entry={entry} reply={reply} />);
+
+    expect(screen.queryByTestId('chat-permission-command')).toBeNull();
+  });
+
+  it('names the rule "Always allow" will save on that button, and only there', () => {
+    wrap(<PermissionGate entry={makeEntry(STANDARD_OPTIONS, [SUG])} reply={reply} />);
+
+    const rule = screen.getByTestId('chat-permission-rule');
+    expect(rule).toHaveTextContent('git:*');
+    expect(screen.getByTestId('chat-permission-option-allow-always')).toContainElement(rule);
+    expect(screen.getByTestId('chat-permission-option-allow-once')).not.toContainElement(rule);
+  });
+
+  it('names no rule when the CLI suggested none', () => {
+    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
+
+    expect(screen.queryByTestId('chat-permission-rule')).toBeNull();
+  });
+
+  it('eyebrow is just "Permission required" for the session itself', () => {
+    wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
+
+    expect(screen.getByText('Permission required')).toBeInTheDocument();
+    expect(screen.getByText('Permission Required')).toBeInTheDocument();
+  });
+
+  it('eyebrow names the asker and "· N more waiting"; the title is what the asker is doing', () => {
+    wrap(
+      <PermissionGate
+        entry={makeEntry()}
+        reply={reply}
+        context={{ asker: 'code-reviewer', title: 'Review the diff', more: 2 }}
+      />,
+    );
+
+    expect(screen.getByText('Permission required · code-reviewer · 2 more waiting')).toBeInTheDocument();
+    expect(screen.getByText('Review the diff')).toBeInTheDocument();
+  });
+
+  it('leaves "more waiting" out when nothing waits behind it', () => {
+    wrap(<PermissionGate entry={makeEntry()} reply={reply} context={{ asker: 'code-reviewer', more: 0 }} />);
+
+    expect(screen.getByText('Permission required · code-reviewer')).toBeInTheDocument();
   });
 });

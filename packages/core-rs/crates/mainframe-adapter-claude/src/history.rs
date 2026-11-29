@@ -4,8 +4,6 @@ use std::path::Path;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::context::SkillFileEntry;
 use serde_json::Value;
-use tokio::fs::File;
-use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 
 use crate::history_converters::{
     convert_history_entry, synthesize_skill_loaded_from_user_entry,
@@ -23,25 +21,40 @@ fn is_strict_true(v: Option<&Value>) -> bool {
     matches!(v, Some(Value::Bool(true)))
 }
 
-async fn open_lines(file_path: &str) -> Option<Lines<BufReader<File>>> {
-    File::open(file_path)
-        .await
-        .ok()
-        .map(|f| BufReader::new(f).lines())
-}
+#[path = "history_reader.rs"]
+mod reader;
+use reader::visit_lines;
+#[path = "history_parallel_budget.rs"]
+mod budget;
+#[path = "history_parallel.rs"]
+mod parallel;
 
 pub struct DiscoveredFiles {
     pub primary_path: String,
     pub all_files: Vec<String>,
     pub subagent_files: HashSet<String>,
+    pub complete: bool,
 }
 
 impl DiscoveredFiles {
+    pub(crate) fn parent_files(&self) -> impl Iterator<Item = &String> {
+        self.all_files
+            .iter()
+            .take(1)
+            .map(|_| &self.primary_path)
+            .chain(
+                self.all_files.iter().filter(|path| {
+                    *path != &self.primary_path && !self.subagent_files.contains(*path)
+                }),
+            )
+    }
+
     fn missing(primary_path: String) -> Self {
         Self {
             primary_path,
             all_files: Vec::new(),
             subagent_files: HashSet::new(),
+            complete: false,
         }
     }
 }
@@ -50,50 +63,86 @@ pub async fn load_history(
     session_id: &str,
     project_path: &str,
     session_file_path: Option<&str>,
-) -> Vec<ChatMessage> {
-    let discovered =
-        discover_session_jsonl_files(session_id, project_path, session_file_path).await;
-    load_discovered_history(session_id, &discovered).await
-}
-pub async fn load_history_in_dir(session_id: &str, project_dir: &str) -> Vec<ChatMessage> {
-    let discovered = discover_session_jsonl_files_in_dir(session_id, project_dir).await;
-    load_discovered_history(session_id, &discovered).await
+) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    load_history_with_index(session_id, project_path, session_file_path, None).await
 }
 
-async fn load_discovered_history(
+pub(crate) async fn load_history_with_index(
     session_id: &str,
-    discovered: &DiscoveredFiles,
-) -> Vec<ChatMessage> {
-    if discovered.all_files.is_empty() {
-        return Vec::new();
+    project_path: &str,
+    session_file_path: Option<&str>,
+    index: Option<&crate::history_source_index::HistorySourceIndex>,
+) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    let discovered = history_discovery::discover_indexed_session_files(
+        session_id,
+        project_path,
+        session_file_path,
+        index,
+    )
+    .await;
+    load_discovered_history(
+        session_id,
+        &discovered,
+        &get_session_jsonl_path(session_id, project_path).project_dir,
+        true,
+    )
+    .await
+    .map(|(messages, _)| messages)
+}
+pub async fn load_history_in_dir(
+    session_id: &str,
+    project_dir: &str,
+) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    load_history_in_dir_with_index(session_id, project_dir, None).await
+}
+
+pub(crate) async fn load_history_in_dir_with_index(
+    session_id: &str,
+    project_dir: &str,
+    index: Option<&crate::history_source_index::HistorySourceIndex>,
+) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    let discovered =
+        history_discovery::discover_indexed_files_in_dir(session_id, project_dir, index).await;
+    load_discovered_history(session_id, &discovered, project_dir, true)
+        .await
+        .map(|(messages, _)| messages)
+}
+
+#[path = "history_child.rs"]
+mod history_child;
+pub(crate) use history_child::load as load_child;
+#[path = "history_agent_facts.rs"]
+mod history_agent_facts;
+#[path = "history_worker.rs"]
+pub(crate) mod history_worker;
+pub(crate) use history_worker::history_window_eligible;
+pub(crate) use history_worker::{load_discovered_history, load_history_window};
+
+pub(crate) async fn run_history_worker<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, mainframe_adapter_api::AdapterError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(worker_error)
+}
+
+pub(crate) fn worker_error(_: tokio::task::JoinError) -> mainframe_adapter_api::AdapterError {
+    mainframe_adapter_api::AdapterError::Unavailable("Claude history worker failed")
+}
+
+pub(crate) async fn source_stamps(
+    files: &[String],
+) -> Option<Vec<mainframe_adapter_api::HistoryDependency>> {
+    let mut stamps = Vec::new();
+    for file in files {
+        stamps.push(mainframe_adapter_api::HistoryDependency::capture(file.into()).await?);
     }
-    let subagent_files = &discovered.subagent_files;
-
-    let mut load = HistoryLoad::default();
-    for file in &discovered.all_files {
-        let is_subagent_file = subagent_files.contains(file);
-        let Some(mut lines) = open_lines(file).await else {
-            continue;
-        };
-        while let Ok(Some(line)) = lines.next_line().await {
-            if line.trim().is_empty() {
-                continue;
-            }
-            tracing::trace!(session_id = %session_id, file = %file, line = %line, "jsonl line");
-
-            let entry: Value = match serde_json::from_str(&line) {
-                Ok(v) => v,
-                Err(_) => continue, // skip malformed lines
-            };
-            load.entry(&entry, session_id, is_subagent_file);
-        }
-    }
-
-    load.finish()
+    stamps.sort_by(|a, b| a.path.cmp(&b.path));
+    Some(stamps)
 }
 
 #[path = "history_discovery.rs"]
-mod history_discovery;
+pub(crate) mod history_discovery;
 #[cfg(test)]
 #[path = "history_tests.rs"]
 mod tests;
@@ -102,7 +151,7 @@ pub(crate) use history_discovery::*;
 mod history_paths;
 pub(crate) use history_paths::*;
 #[path = "history_prompt_groups.rs"]
-mod history_prompt_groups;
+pub(crate) mod history_prompt_groups;
 use history_prompt_groups::PromptGroups;
 
 #[derive(Default)]
@@ -114,11 +163,12 @@ struct HistoryLoad {
     seen_api_message_ids: HashSet<String>,
     agent_id_to_parent_tool_use_id: HashMap<String, String>,
     prompt_groups: PromptGroups,
+    turn_running: bool,
 }
 impl HistoryLoad {
     fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
         if !is_subagent_file {
-            self.prompt_groups.observe(entry, session_id);
+            self.observe_turn_boundary(entry, session_id);
         }
         if self.filtered(entry, session_id, is_subagent_file) {
             return;
@@ -155,7 +205,8 @@ impl HistoryLoad {
             return;
         }
 
-        let msg = match convert_history_entry(entry, session_id, &mut self.seen_api_message_ids) {
+        let mut msg = match convert_history_entry(entry, session_id, &mut self.seen_api_message_ids)
+        {
             Some(m) => m,
             None => return,
         };
@@ -163,11 +214,42 @@ impl HistoryLoad {
             return;
         }
         self.seen_uuids.insert(msg.id.clone());
-        if msg.r#type == ChatMessageType::Assistant {
-            self.prompt_groups.track(self.messages.len(), entry);
-        }
+        self.classify_turn_entry(entry, &mut msg);
         self.messages.push(msg);
     }
+    fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {
+        self.prompt_groups.observe(entry, session_id);
+        if entry.get("type").and_then(Value::as_str) == Some("result") {
+            self.turn_running = false;
+        }
+    }
+
+    fn classify_turn_entry(&mut self, entry: &Value, message: &mut ChatMessage) {
+        match entry.get("type").and_then(Value::as_str) {
+            Some("attachment") if message.r#type == ChatMessageType::User => {
+                if !self.turn_running
+                    && let Some(meta) = &mut message.metadata
+                {
+                    meta.remove("steered");
+                }
+                self.turn_running = true;
+            }
+            Some("user") if message.r#type == ChatMessageType::User => {
+                self.turn_running = true;
+            }
+            Some("assistant") => {
+                self.prompt_groups.track(self.messages.len(), entry);
+                let reason = entry
+                    .get("message")
+                    .and_then(|m| m.get("stop_reason"))
+                    .and_then(Value::as_str);
+                self.turn_running =
+                    !matches!(reason, Some("end_turn" | "stop_sequence" | "max_tokens"));
+            }
+            _ => {}
+        }
+    }
+
     fn finish(mut self) -> Vec<ChatMessage> {
         std::mem::take(&mut self.prompt_groups).apply(&mut self.messages);
         if !self.agent_tools.is_empty() {
@@ -218,3 +300,19 @@ impl HistoryLoad {
         false
     }
 }
+
+#[cfg(test)]
+#[path = "history_queue_tests.rs"]
+mod history_queue_tests;
+#[cfg(test)]
+#[path = "history_parallel_budget_tests.rs"]
+mod parallel_budget_tests;
+#[cfg(test)]
+#[path = "history_parallel_fixture.rs"]
+mod parallel_fixture;
+#[cfg(test)]
+#[path = "history_parallel_perf_tests.rs"]
+mod parallel_perf_tests;
+#[cfg(test)]
+#[path = "history_parallel_tests.rs"]
+mod parallel_tests;

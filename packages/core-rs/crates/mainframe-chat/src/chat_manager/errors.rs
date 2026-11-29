@@ -15,6 +15,12 @@ pub struct CommandMeta {
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
+    #[error("Queued message is gone")]
+    QueuedMessageGone,
+    /// Send now named a row that is no longer the queue head waiting for
+    /// background agents (the hold ended, or the head changed).
+    #[error("This queued message is no longer waiting for background agents.")]
+    SendNowStale,
     #[error("Chat {0} not running")]
     NotRunning(String),
     #[error("Chat {0}'s adapter cannot steer a running turn")]
@@ -37,6 +43,31 @@ pub enum SendError {
 }
 
 impl SendError {
+    /// Whether a message that failed to send certainly never reached the agent, so
+    /// sending it again cannot deliver it twice. Any other failure leaves that
+    /// unknown.
+    pub fn never_delivered(&self) -> bool {
+        match self {
+            Self::QueuedMessageGone
+            | Self::SendNowStale
+            | Self::NotRunning(_)
+            | Self::SteerUnsupported(_)
+            | Self::NoActiveTurn(_)
+            | Self::HandoffTooLarge(_) => true,
+            Self::Adapter(error) => matches!(
+                error,
+                AdapterError::DeliveryRejected(_)
+                    | AdapterError::NotSpawned(_)
+                    | AdapterError::StdinFull(_)
+                    | AdapterError::NoActiveTurn(_)
+                    | AdapterError::Unsupported(_)
+                    | AdapterError::ProjectDirMissing(_)
+                    | AdapterError::NativeSessionArchived(_)
+            ),
+            Self::Recovery(_) | Self::Store(_) => false,
+        }
+    }
+
     /// The plan-mode follow-up send answers the adapter's handler, whose seam
     /// speaks `AdapterError`: an adapter failure passes through unchanged and
     /// any other refusal reaches it as its text.

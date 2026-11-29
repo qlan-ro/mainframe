@@ -13,13 +13,14 @@ import { Lock } from 'lucide-react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { Hint } from '@/components/ui/hint';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ProviderLogo } from '@/features/shared/ProviderLogo';
+import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 
 export interface ProviderTabsProps {
   adapters: AdapterInfo[];
   /** The tab whose catalog is shown. */
   selectedId: string;
+  pending?: boolean;
   /** The chat's current provider — never disabled. */
   activeId: string;
   /** Why the other providers can't be picked right now, or null. */
@@ -27,7 +28,7 @@ export interface ProviderTabsProps {
   onSelect: (id: string) => void;
 }
 
-export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, onSelect }: ProviderTabsProps) {
+export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, pending, onSelect }: ProviderTabsProps) {
   return (
     // manual activation: automatic mode also fires onValueChange on FOCUS,
     // which would double-issue the adapter PATCH on every click.
@@ -35,10 +36,10 @@ export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, on
       value={selectedId}
       activationMode="manual"
       onValueChange={(v) => {
-        if (v) onSelect(v);
+        if (v && !pending) onSelect(v);
       }}
     >
-      <TabsList variant="line" className="w-full">
+      <TabsList className="h-8! w-full overflow-x-auto gap-0.5 rounded-[9px] bg-[color-mix(in_srgb,var(--foreground)_6%,transparent)] p-0.5">
         {adapters.map((a) => {
           const blocked = a.installed && blockedReason != null && a.id !== activeId;
           const trigger = (
@@ -47,11 +48,15 @@ export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, on
               value={a.id}
               data-testid={`composer-adapter-select-option-${a.id}`}
               aria-label={`Provider: ${a.name}`}
-              disabled={!a.installed || blocked}
-              className={cn(blocked && 'w-full')}
+              title={a.name}
+              disabled={pending || !a.installed || blocked}
+              className={cn(
+                'h-7 min-w-8 flex-1 gap-1.5 rounded-[7px] border-0 px-1.5 py-1 text-small/[20px] font-medium text-foreground dark:text-foreground data-active:bg-card group-data-[variant=default]/tabs-list:data-active:shadow-segment dark:data-active:bg-card',
+                blocked && 'w-full',
+              )}
             >
-              <ProviderLogo adapterId={a.id} testId={`composer-adapter-logo-${a.id}`} className="size-4 shrink-0" />
-              <span className="truncate">{a.name}</span>
+              <ProviderDot adapterId={a.id} testId={`composer-adapter-logo-${a.id}`} className="size-[7px]" />
+              <span className="min-w-0 truncate">{a.name}</span>
               {!a.installed && <Lock className="size-3 shrink-0" />}
             </TabsTrigger>
           );
@@ -60,7 +65,7 @@ export function ProviderTabs({ adapters, selectedId, activeId, blockedReason, on
           // rides on a wrapper span.
           return (
             <Hint key={a.id} label={blockedReason} side="top">
-              <span data-testid={`composer-adapter-switch-blocked-${a.id}`} className="h-full min-w-0 flex-1">
+              <span data-testid={`composer-adapter-switch-blocked-${a.id}`} className="h-full min-w-8 flex-1">
                 {trigger}
               </span>
             </Hint>

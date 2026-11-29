@@ -37,6 +37,10 @@ import { renderHook, act } from '@testing-library/react';
 // ---------------------------------------------------------------------------
 
 const setActiveDaemonMock = vi.fn();
+const prewarmMock = vi.fn();
+vi.mock('../../features/sessions/runtime/boot-chat-prewarm', () => ({
+  startBootChatPrewarm: (...args: unknown[]) => prewarmMock(...args),
+}));
 vi.mock('../../lib/daemon/active-daemon', () => ({
   setActiveDaemon: (...args: unknown[]) => setActiveDaemonMock(...args),
   getActiveDaemon: vi.fn(() => ({
@@ -60,7 +64,7 @@ const mockGetDaemonPort = vi.fn();
 const mockGetDaemonStatus = vi.fn();
 const mockOnDaemonStatus = vi.fn();
 
-import { useConnectionState, healthUrl } from '../useConnectionState';
+import { BOOT_POLL_INTERVAL_MS, BOOT_POLL_WINDOW_MS, useConnectionState, healthUrl } from '../useConnectionState';
 
 // ---------------------------------------------------------------------------
 // healthUrl unit tests (no mocks needed — pure function)
@@ -245,5 +249,92 @@ describe('useConnectionState', () => {
       baseUrl: 'http://127.0.0.1:31415',
       token: null,
     });
+  });
+
+  it('asks for the remembered chat once, right after the local target is seeded', async () => {
+    mockGetDaemonPort.mockResolvedValue(31415);
+    mockGetDaemonStatus.mockResolvedValue('ready');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true } as Response));
+    setActiveDaemonMock.mockImplementation(() => {
+      expect(prewarmMock).not.toHaveBeenCalled();
+    });
+
+    renderHook(() => useConnectionState());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6500);
+    });
+
+    expect(prewarmMock).toHaveBeenCalledTimes(1);
+    expect(prewarmMock).toHaveBeenCalledWith(31415);
+  });
+
+  it('notices a just-started daemon within a boot poll, not a 2 s liveness poll', async () => {
+    mockGetDaemonPort.mockResolvedValue(31415);
+    mockGetDaemonStatus.mockResolvedValue('started:pid=1');
+    // The shell reports the daemon before it listens: the first asks are refused.
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('connection refused'))
+      .mockRejectedValueOnce(new TypeError('connection refused'))
+      .mockResolvedValue({ ok: true } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() => useConnectionState());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.ready).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BOOT_POLL_INTERVAL_MS * 2 + 10);
+    });
+    expect(result.current.ready).toBe(true);
+    expect(prewarmMock).toHaveBeenCalledTimes(1);
+
+    // Once it has answered, liveness goes back to the slow poll.
+    const calls = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  it('falls back to the liveness interval when the daemon never answers within the boot window', async () => {
+    mockGetDaemonPort.mockResolvedValue(31415);
+    mockGetDaemonStatus.mockResolvedValue('started:pid=1');
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('connection refused'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderHook(() => useConnectionState());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    // Fast while the window lasts: about one ask per boot interval.
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(8);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(BOOT_POLL_WINDOW_MS);
+    });
+    const calls = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    // Past it, every 2 s: two asks in 4 s, not forty.
+    expect(fetchMock.mock.calls.length - calls).toBeLessThanOrEqual(2);
+  });
+
+  it('does not ask before the daemon answers', async () => {
+    mockGetDaemonPort.mockResolvedValue(31415);
+    mockGetDaemonStatus.mockResolvedValue('ready');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false } as Response));
+
+    renderHook(() => useConnectionState());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(prewarmMock).not.toHaveBeenCalled();
   });
 });

@@ -1525,8 +1525,10 @@ dependencies = [
  "chrono",
  "dashmap",
  "dirs",
+ "mainframe-acp",
  "mainframe-adapter-api",
  "mainframe-adapter-claude",
+ "mainframe-adapter-codex",
  "mainframe-background-tasks",
  "mainframe-db",
  "mainframe-display",
@@ -1619,7 +1621,6 @@ dependencies = [
 name = "mainframe-git"
 version = "0.0.0"
 dependencies = [
- "dashmap",
  "mainframe-runtime",
  "mainframe-types",
  "serde",
@@ -1718,6 +1719,7 @@ dependencies = [
 name = "mainframe-runtime"
 version = "0.0.0"
 dependencies = [
+ "base64",
  "dirs",
  "hex",
  "hmac",
@@ -1741,6 +1743,7 @@ name = "mainframe-server"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "base64",
  "brotli",
  "chrono",
  "dashmap",
@@ -1774,6 +1777,7 @@ dependencies = [
  "mainframe-services",
  "mainframe-types",
  "nanoid",
+ "rand 0.8.6",
  "reqwest",
  "serde",
  "serde_json",

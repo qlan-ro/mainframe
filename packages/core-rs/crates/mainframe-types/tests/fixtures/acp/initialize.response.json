@@ -16,7 +16,14 @@
       "heartbeatIntervalMs": 15000,
       "itemCreationMarkers": true,
       "replayComplete": true,
-      "authoritativeItemStreaming": true
+      "authoritativeItemStreaming": true,
+      "windowedHistory": true,
+      "historySearch": true,
+      "historyAround": true,
+      "historyAroundDescendants": true,
+      "historyTrim": true,
+      "lazyToolImages": true,
+      "binaryHistoryFrames": true
     }
   }
 }

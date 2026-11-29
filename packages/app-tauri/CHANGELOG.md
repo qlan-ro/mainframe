@@ -1,5 +1,99 @@
 # @qlan-ro/mainframe-app-tauri
 
+## 2.4.0
+
+### Minor Changes
+
+- [#922](https://github.com/qlan-ro/mainframe/pull/922) [`0d9af35`](https://github.com/qlan-ro/mainframe/commit/0d9af357a7432986576b91ee9b3284ebf895e936) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Connect local MCP clients to selected projects with revocable credentials and read-only or chat-control access. Manage clients in Settings, choose a maximum permission level, and let external clients read, launch, message, stop, or configure chats.
+
+### Patch Changes
+
+- [#914](https://github.com/qlan-ro/mainframe/pull/914) [`c358e55`](https://github.com/qlan-ro/mainframe/commit/c358e55b54b6f17d22d4090bf0670215476d04ee) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Fix missing final answers after tool calls, including replay of existing chats after compaction. Give transcript items separate stable identities and preserve native tool references for result expansion.
+
+- [#919](https://github.com/qlan-ro/mainframe/pull/919) [`a68e751`](https://github.com/qlan-ro/mainframe/commit/a68e75129c2fb5b287d22283d5a7c0064096962d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Stop a background task from being reported as ended twice when the CLI's notification races the liveness sweep or a kill.
+
+- [#909](https://github.com/qlan-ro/mainframe/pull/909) [`223a96f`](https://github.com/qlan-ro/mainframe/commit/223a96f3fb13ff6ef9bc7ef94836178f36ef8bba) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Keep Claude proxy model diagnostics and connector warnings from marking an active chat as failed or hiding compaction progress. Show connector availability as a short transcript notice.
+
+- [#925](https://github.com/qlan-ro/mainframe/pull/925) [`7f216cd`](https://github.com/qlan-ro/mainframe/commit/7f216cde73591601fbb8f0ebc0677b7841318b08) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Keep editor language features working after the editor reconnects, and let idle language servers actually stop.
+
+- Updated dependencies [[`1879723`](https://github.com/qlan-ro/mainframe/commit/187972381c4d539fc88a07579126e498c0393355), [`d5b3207`](https://github.com/qlan-ro/mainframe/commit/d5b320755ad40d8bea65a03ff281290fd1c24d29)]:
+  - @qlan-ro/mainframe-ui@2.16.0
+
+## 2.3.10
+
+### Patch Changes
+
+- [#898](https://github.com/qlan-ro/mainframe/pull/898) [`0a18c70`](https://github.com/qlan-ro/mainframe/commit/0a18c70253784973268f63b6711f641fcef143dd) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Close pending Codex approval and question cards when the server withdraws their requests, without sending a stale reply.
+
+- Updated dependencies [[`17b6701`](https://github.com/qlan-ro/mainframe/commit/17b6701512fc0de0bb7afd2d7489b540ceab3cc1), [`5ccc00f`](https://github.com/qlan-ro/mainframe/commit/5ccc00fbc49f0fa76f339e8aaa2e5885f3f6d83d), [`3b56cda`](https://github.com/qlan-ro/mainframe/commit/3b56cda55305bc431f970a6d4b753f96b02b64b3), [`9df004a`](https://github.com/qlan-ro/mainframe/commit/9df004adb8c3eda727f6b60f764be905da3f764e), [`49be5bb`](https://github.com/qlan-ro/mainframe/commit/49be5bb914500206ad90d3cb81caf40ebb0a1e7a), [`3cbdb43`](https://github.com/qlan-ro/mainframe/commit/3cbdb4340d14160e26fe962b7268fbf813439722), [`b20f932`](https://github.com/qlan-ro/mainframe/commit/b20f932f77dab33b74637c0e01a19c8640475baa), [`b9b257c`](https://github.com/qlan-ro/mainframe/commit/b9b257cf3dd2db3e454050e88e8bb9a9838f285d), [`57dd00a`](https://github.com/qlan-ro/mainframe/commit/57dd00a8f81f991acf562e41e0e437cf316f940d), [`3921ca1`](https://github.com/qlan-ro/mainframe/commit/3921ca159f1392a5a0070e3be23e81878490c8a5), [`fdac402`](https://github.com/qlan-ro/mainframe/commit/fdac402ee425172f8b074af9c35948972ee72acb)]:
+  - @qlan-ro/mainframe-ui@2.15.0
+
+## 2.3.9
+
+### Patch Changes
+
+- [#888](https://github.com/qlan-ro/mainframe/pull/888) [`86fd1b5`](https://github.com/qlan-ro/mainframe/commit/86fd1b515e10a957f1554cfb4fac1c42892a4972) Thanks [@doruchiulan](https://github.com/doruchiulan)! - If a message can't start a turn, the chat no longer stays stuck as working. The message shows as failed, with the actual reason and a Retry option. When the cause is a Codex thread that was archived in Codex, the failed message also has an Unarchive button: it unarchives the thread and sends the message again, so you don't need to open the Codex app.
+
+- [#886](https://github.com/qlan-ro/mainframe/pull/886) [`11de55e`](https://github.com/qlan-ro/mainframe/commit/11de55e654791debe38bd8117a20272b1baa36b4) Thanks [@doruchiulan](https://github.com/doruchiulan)! - `~/.mainframe/config.json`, which holds the device auth secret and tunnel token, is now readable only by your user, and existing files are tightened at the next daemon start. Removing a named tunnel in Settings now deletes its saved token and URL. Saving settings no longer writes environment overrides such as `TUNNEL_TOKEN` to disk, keeps keys it does not recognise, and moves an unreadable config aside as `config.json.invalid.<timestamp>` instead of overwriting it. Trusting a workspace no longer widens the permissions of `~/.claude.json`. The daemon finds your `PATH` when shell start-up files print a banner and no longer hangs at start-up on a stuck shell. Automation `run_command` steps finish when a background job outlives the script, and the job keeps running, and Codex and CLI updates keep running after a non-UTF-8 output line.
+
+- Updated dependencies [[`024caae`](https://github.com/qlan-ro/mainframe/commit/024caae520817cdb220816f6e972ba192bc17a9a)]:
+  - @qlan-ro/mainframe-ui@2.14.0
+
+## 2.3.8
+
+### Patch Changes
+
+- [#880](https://github.com/qlan-ro/mainframe/pull/880) [`764e4b8`](https://github.com/qlan-ro/mainframe/commit/764e4b81173dca2bb85cea52f2d61d6244c85fed) Thanks [@doruchiulan](https://github.com/doruchiulan)! - An automation's Ask agent step with a fixed worktree branch now runs again after its first run instead of failing with "a branch named … already exists". It continues in the worktree that has the branch checked out, or checks the existing branch out into a new worktree.
+
+- Updated dependencies [[`b433082`](https://github.com/qlan-ro/mainframe/commit/b43308210a2e190c191d063a97e9583d03613af7)]:
+  - @qlan-ro/mainframe-ui@2.13.0
+
+## 2.3.7
+
+### Patch Changes
+
+- Updated dependencies [[`208ca81`](https://github.com/qlan-ro/mainframe/commit/208ca81bf1a0f3d0955d3e27f34aa524ba2836d1), [`b9f32b3`](https://github.com/qlan-ro/mainframe/commit/b9f32b3581f9e15dd4be8af5e6aca6124b20f4c7), [`6ea55df`](https://github.com/qlan-ro/mainframe/commit/6ea55dfeb584a181fc7ac0dd5970e7f14fae9e6d)]:
+  - @qlan-ro/mainframe-ui@2.12.5
+
+## 2.3.6
+
+### Patch Changes
+
+- Updated dependencies [[`580495e`](https://github.com/qlan-ro/mainframe/commit/580495ee8fa7ce86cf81b2a86fbccce7a2d3f5d3), [`c1fa157`](https://github.com/qlan-ro/mainframe/commit/c1fa157ece9e955824ba6d5d417f9e75570bc9f4), [`de42046`](https://github.com/qlan-ro/mainframe/commit/de4204619f74d0b201ff741cb50cf609f745de63), [`1af004d`](https://github.com/qlan-ro/mainframe/commit/1af004daa70ecae6e681eccc1a29de64652eafea)]:
+  - @qlan-ro/mainframe-ui@2.12.4
+
+## 2.3.5
+
+### Patch Changes
+
+- Updated dependencies [[`7435f8e`](https://github.com/qlan-ro/mainframe/commit/7435f8e6c496dd93374754be13f064cf376b140e), [`b1cc1ba`](https://github.com/qlan-ro/mainframe/commit/b1cc1ba06743a31d7a5567aa0ab09339d0c2d7ee)]:
+  - @qlan-ro/mainframe-ui@2.12.3
+
+## 2.3.4
+
+### Patch Changes
+
+- [#861](https://github.com/qlan-ro/mainframe/pull/861) [`459500d`](https://github.com/qlan-ro/mainframe/commit/459500de39267ebff81765500ecc379cee17e0cf) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Aborting a merge or rebase from the branch menu now works in a project's main checkout, the branch list shows the merge or rebase in progress there, and a rebase that stops on conflicts reports them instead of failing. Committing with no changes now says "Nothing to commit". Branch and remote names that look like git options are passed to git as names, never as options.
+
+- Updated dependencies [[`02a46d9`](https://github.com/qlan-ro/mainframe/commit/02a46d9a23f1535dae0a983f1c54f76b0e676a86)]:
+  - @qlan-ro/mainframe-ui@2.12.2
+
+## 2.3.3
+
+### Patch Changes
+
+- Updated dependencies [[`3d14767`](https://github.com/qlan-ro/mainframe/commit/3d14767ea72127e3dee26eb74c0a7d48c4b8ae41), [`eb3df82`](https://github.com/qlan-ro/mainframe/commit/eb3df82b5a00efc93a695e0ec39ee366c814124b), [`38e20a9`](https://github.com/qlan-ro/mainframe/commit/38e20a97b30b1a8bd41b33cfac116695f82d1dcb), [`23991c6`](https://github.com/qlan-ro/mainframe/commit/23991c61d32b05a62b9865d8031ef963f545467b), [`257f7a0`](https://github.com/qlan-ro/mainframe/commit/257f7a01049ba757eb9b040d3df8c987c6719b32)]:
+  - @qlan-ro/mainframe-ui@2.12.1
+
+## 2.3.2
+
+### Patch Changes
+
+- [#847](https://github.com/qlan-ro/mainframe/pull/847) [`851d617`](https://github.com/qlan-ro/mainframe/commit/851d61787f5fb6915328e8f8a538bf28bc5c953a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - A Codex usage limit that Codex stops reporting (for example the 5-hour window after a plan change) no longer stays on screen at its last value. Codex snapshots now replace the stored limits, Refresh clears a dropped one, and limits from Codex's other metered buckets no longer overwrite the plan's.
+
+- Updated dependencies [[`e35d109`](https://github.com/qlan-ro/mainframe/commit/e35d109ed9b9f46df6e105ca37eb6f5a2b96d859), [`851d617`](https://github.com/qlan-ro/mainframe/commit/851d61787f5fb6915328e8f8a538bf28bc5c953a)]:
+  - @qlan-ro/mainframe-ui@2.12.0
+
 ## 2.3.1
 
 ### Patch Changes

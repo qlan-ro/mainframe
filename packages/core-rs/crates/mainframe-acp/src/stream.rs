@@ -20,7 +20,8 @@ use std::collections::HashSet;
 
 use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, RetryMarker, RevisionCursor};
 use mainframe_types::acp::update::{
-    IdleStateUpdate, SessionState as WireSessionState, SessionUpdate, StopReason, UsageUpdate,
+    IdleStateUpdate, RunningStateUpdate, SessionState as WireSessionState, SessionUpdate,
+    StopReason, UsageUpdate,
 };
 use serde_json::{Map, Value};
 
@@ -29,7 +30,10 @@ use crate::encoder::delta::EncodedDelta;
 use crate::session_state::SessionState;
 use crate::throttle::{Throttle, ThrottledFrame};
 
+mod window;
+
 pub struct SessionStream {
+    window: Option<Box<window::WindowStream>>,
     state: SessionState,
     throttle: Throttle,
     /// Set by `api_retry`, attached to the next content-carrying upsert's
@@ -43,6 +47,7 @@ impl SessionStream {
     pub fn new(throttle_interval_ms: i64) -> Self {
         Self {
             state: SessionState::new(),
+            window: None,
             throttle: Throttle::new(throttle_interval_ms),
             pending_retry: None,
         }
@@ -111,6 +116,29 @@ impl SessionStream {
         now_ms: i64,
         cursor: Option<RevisionCursor>,
     ) -> Vec<ThrottledFrame> {
+        let delta = if self.window.is_some() {
+            match self.window_delta(delta, full) {
+                Ok(delta) => delta,
+                Err(Some(resync)) => {
+                    let mut frames = self.throttle.flush(now_ms);
+                    frames.push(ThrottledFrame::Raw(resync));
+                    return frames;
+                }
+                Err(None) => return Vec::new(),
+            }
+        } else {
+            return self.apply_revision_delta(delta, full, now_ms, cursor);
+        };
+        self.apply_revision_delta(&delta, Vec::new, now_ms, cursor)
+    }
+
+    fn apply_revision_delta(
+        &mut self,
+        delta: &EncodedDelta,
+        full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
+        now_ms: i64,
+        cursor: Option<RevisionCursor>,
+    ) -> Vec<ThrottledFrame> {
         let mut updates = self.state.apply(delta, full);
         if self.pending_retry.is_some() {
             self.attach_retry_marker(&mut updates);
@@ -126,10 +154,19 @@ impl SessionStream {
         self.pending_retry = Some(marker);
     }
 
-    pub fn on_turn_started(&mut self, now_ms: i64) -> Vec<ThrottledFrame> {
+    /// `started_at_ms` is the daemon's recorded start of this turn (the same
+    /// value every attached stream and every resume replay carries); `None`
+    /// when the daemon does not know it.
+    pub fn on_turn_started(
+        &mut self,
+        now_ms: i64,
+        started_at_ms: Option<i64>,
+    ) -> Vec<ThrottledFrame> {
         self.throttle.push(
             now_ms,
-            SessionUpdate::StateUpdate(WireSessionState::Running),
+            SessionUpdate::StateUpdate(WireSessionState::Running(RunningStateUpdate::started_at(
+                started_at_ms,
+            ))),
         )
     }
 
@@ -254,3 +291,7 @@ pub(crate) fn merge_namespace(existing: Option<Value>, value: Value) -> Value {
 #[cfg(test)]
 #[path = "stream_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "stream/window_tests.rs"]
+mod window_tests;

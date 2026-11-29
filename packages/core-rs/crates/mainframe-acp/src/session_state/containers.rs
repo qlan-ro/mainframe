@@ -16,6 +16,42 @@ use crate::encoder::EncodedItem;
 use crate::encoder::delta::EncodedDelta;
 
 impl SessionState {
+    pub(crate) fn holds_item(&self, id: &str) -> bool {
+        self.items.contains_key(id)
+    }
+
+    pub(crate) fn container_position(&self, id: &str) -> Option<usize> {
+        self.containers.position(id)
+    }
+
+    pub(crate) fn item_offset(&self, id: &str) -> Option<(usize, usize)> {
+        self.containers.offset(id)
+    }
+
+    /// Forgets the items of every container before `pos`: a floor moved above them, and a page
+    /// that later brings them back must replace them, not find them already held.
+    pub(crate) fn forget_before(&mut self, pos: usize) {
+        for id in self.containers.forget_before(pos) {
+            self.items.remove(&id);
+        }
+    }
+
+    pub fn prepend_containers(
+        &mut self,
+        start: usize,
+        containers: &[Vec<EncodedItem>],
+        previews: HashSet<String>,
+    ) {
+        self.previews.extend(previews);
+        for item in containers.iter().flatten() {
+            if !self.items.contains_key(item.id()) {
+                self.items
+                    .insert(item.id().to_string(), self.previewed(item).into_owned());
+            }
+        }
+        self.containers.prepend(start, containers);
+    }
+
     /// Mark `containers` as the known baseline with no updates emitted —
     /// the resume-replay seed path (mirrors [`crate::revision_log::RevisionLog::seed`]).
     /// Only takes effect the first time, while the state is unseeded.

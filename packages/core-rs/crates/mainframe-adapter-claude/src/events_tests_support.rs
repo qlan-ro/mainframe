@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 pub(super) struct Rec {
     pub(super) init: Vec<String>,
     pub(super) messages: usize,
+    pub(super) message_content: Vec<Vec<MessageContent>>,
     pub(super) last_message_metadata: Option<MessageMetadata>,
     pub(super) tool_results: usize,
     pub(super) last_tool_result_vendor_id: Option<String>,
@@ -34,6 +35,7 @@ pub(super) struct Rec {
     pub(super) provider_quota: Vec<(String, mainframe_types::adapter::ProviderQuota)>,
     pub(super) attention_requests: Vec<String>,
     pub(super) api_retries: Vec<(i64, Option<String>)>,
+    pub(super) artifacts_published: Vec<String>,
 }
 
 #[derive(Default)]
@@ -51,9 +53,10 @@ impl SessionSink for RecordingSink {
     fn on_init(&self, session_id: &str) {
         self.r().init.push(session_id.to_string());
     }
-    fn on_message(&self, _content: Vec<MessageContent>, metadata: Option<MessageMetadata>) {
+    fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>) {
         let mut r = self.r();
         r.messages += 1;
+        r.message_content.push(content);
         r.last_message_metadata = metadata;
     }
     fn on_tool_result(&self, _content: Vec<MessageContent>, vendor_id: Option<String>) {
@@ -122,6 +125,9 @@ impl SessionSink for RecordingSink {
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.r().api_retries.push((attempt, reason));
     }
+    fn on_artifact_published(&self, url: &str) {
+        self.r().artifacts_published.push(url.to_string());
+    }
 }
 
 pub(super) fn session_at(path: &str, tracker: Arc<BackgroundTaskTracker>) -> Arc<ClaudeSession> {
@@ -170,7 +176,12 @@ mod notifications;
 #[path = "events_tests_stderr.rs"]
 mod stderr;
 
+#[path = "events_tests_artifacts.rs"]
+mod artifacts;
 #[path = "events_tests_skills.rs"]
 mod skills;
 #[path = "events_tests_subagents.rs"]
 mod subagents;
+
+#[path = "events_tests_stdout.rs"]
+mod stdout;

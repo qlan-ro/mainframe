@@ -4,7 +4,7 @@
  * file under the 300-line cap.
  */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { AccumulatedItem } from '../acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 import type { ContentPart } from '../content';
@@ -219,7 +219,7 @@ describe('convertAcpItems — subagent nesting', () => {
     const container = convertAcpItems(items, stampFor)[0]!;
     const part = container.content[0] as ContentPart & {
       type: 'tool-call';
-      messages: readonly ThreadMessageLike[];
+      messages: readonly TranscriptMessageLike[];
     };
 
     expect(part.type).toBe('tool-call');
@@ -236,7 +236,11 @@ describe('convertAcpItems — subagent nesting', () => {
     expect(transcriptMsg!.role).toBe('assistant');
     expect(transcriptMsg!.id).toBe(`${taskId}:transcript`);
     const transcriptContent = transcriptMsg!.content as ContentPart[];
-    expect(transcriptContent[0]).toEqual({ type: 'text', text: 'still investigating' });
+    expect(transcriptContent[0]).toEqual({
+      type: 'text',
+      providerMetadata: { mainframe: { itemId: 'task-1-message' } },
+      text: 'still investigating',
+    });
     expect(transcriptContent[1]).toMatchObject({
       type: 'tool-call',
       toolCallId: `${taskId}-tool`,

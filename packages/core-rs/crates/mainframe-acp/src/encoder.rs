@@ -41,6 +41,7 @@ use serde_json::{Value, json};
 mod accum;
 mod content;
 pub mod delta;
+mod idle_marker;
 mod presentation;
 mod result_content;
 mod tool_call;
@@ -48,7 +49,7 @@ use content::encode_content;
 use result_content::result_content;
 use tool_call::{encode_tool_group, task_group_item, tool_call_item};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ItemRole {
     User,
     Agent,
@@ -57,7 +58,7 @@ pub enum ItemRole {
 /// One encoded item, addressed by [`EncodedItem::id`]. The diff engine compares
 /// two `Vec<EncodedItem>` snapshots by id to decide chunk-append vs.
 /// full-revision vs. patch.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum EncodedItem {
     Message {
         id: String,
@@ -103,23 +104,11 @@ struct Container<'a> {
 }
 
 impl Container<'_> {
-    /// The container's message-item id. Top-level containers use the
-    /// `DisplayMessage` id itself (the item id IS the message id); a task-group
-    /// child suffixes it — its container id is the parent Task tool call's id,
-    /// and an unsuffixed message item would collide with (and clobber) that
-    /// tool-call item in any id-keyed accumulator.
-    fn message_item_id(&self) -> String {
-        match self.parent_tool_call_id {
-            Some(_) => format!("{}-message", self.id),
-            None => self.id.to_string(),
-        }
-    }
-
     fn base_meta(&self) -> ItemMeta {
         ItemMeta {
             timestamp: Some(self.timestamp.to_string()),
             container_id: Some(self.id.to_string()),
-            parent_tool_call_id: self.parent_tool_call_id.map(str::to_string),
+            parent_tool_call_id: self.parent_tool_call_id.map(|id| format!("tool:{id}")),
             kind: self.kind,
             message_meta: presentation::legacy_meta(self.message_meta),
             ..ItemMeta::default()
@@ -174,6 +163,9 @@ fn encode_messages(
         .collect()
 }
 
+#[cfg(test)]
+thread_local! { pub(crate) static ENCODED_CONTAINERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
 /// Encode one top-level container (a single `DisplayMessage`) into its items —
 /// empty for a queued message. `streaming`, when `Some`, marks whichever leaf
 /// accumulator segment is still open at `finish`, exactly as `encode_content`
@@ -183,6 +175,8 @@ pub fn encode_container(
     message: &DisplayMessage,
     streaming: Option<StreamingLeafKind>,
 ) -> Vec<EncodedItem> {
+    #[cfg(test)]
+    ENCODED_CONTAINERS.with(|count| count.set(count.get() + 1));
     if is_queued(message) {
         return Vec::new();
     }
@@ -203,6 +197,14 @@ pub fn encode_container(
         role_for(message.r#type),
         &mut out,
         streaming,
+    );
+    debug_assert_eq!(
+        out.iter()
+            .map(EncodedItem::id)
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        out.len(),
+        "duplicate ACP item IDs"
     );
     out
 }

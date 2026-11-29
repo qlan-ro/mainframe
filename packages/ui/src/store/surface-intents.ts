@@ -1,10 +1,15 @@
 import type { TabMode } from './run-pane';
 
+export interface FileRevealScope {
+  scopeKey: string;
+  daemonId: string;
+}
+
 export type SurfaceIntent =
   /** `mode` requests a permanent tab; omitted (or 'preview') keeps today's preview behavior. */
   | { type: 'open-file'; path: string; line?: number; character?: number; mode?: TabMode }
   | { type: 'open-diff'; path: string; original?: string; modified?: string; mode?: TabMode }
-  | { type: 'reveal-file'; path: string }
+  | { type: 'reveal-file'; path: string; scope?: FileRevealScope }
   | { type: 'activate-surface'; surface: 'chat' | 'workspace' }
   /** Trigger the file-open picker / command palette. */
   | { type: 'open-file-picker' }
@@ -13,9 +18,9 @@ export type SurfaceIntent =
   /**
    * Open (or focus) a URL tab in the workspace (optionally targeting a pane).
    * Omit `url` for a blank tab — it renders the address bar with nothing loaded,
-   * which is what ⌘T opens.
+   * which is what ⌘T opens. `title` names the tab; omit it to label it by host.
    */
-  | { type: 'open-url-tab'; url?: string; paneId?: string }
+  | { type: 'open-url-tab'; url?: string; paneId?: string; title?: string }
   /** Open the global search / command palette overlay. */
   | { type: 'open-search-palette' }
   /** Open the find-in-path overlay scoped to a file or directory. */

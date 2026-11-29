@@ -131,10 +131,51 @@ async fn write_in_background_eventually_lands_a_hit() {
     let fp = HistoryFingerprint::compute(&[source_file(&dir, "a.jsonl", "x").await])
         .await
         .unwrap();
-    cache.write_in_background("c1".to_string(), fp.clone(), vec![msg("m1")]);
+    cache.write_in_background(
+        "c1".to_string(),
+        Snapshot {
+            fingerprint: fp.clone(),
+            messages: vec![msg("m1")],
+            dependencies: Vec::new(),
+            adapter_state: serde_json::Value::Null,
+            history_files: None,
+        },
+    );
 
     cache.flush().await;
     assert_eq!(cache.read("c1", &fp).await, Some(vec![msg("m1")]));
+}
+
+#[tokio::test]
+async fn child_only_edits_and_deletions_invalidate_a_history_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = HistorySnapshotCache::new(dir.path().join("cache"));
+    let parent = source_file(&dir, "parent.jsonl", "parent").await;
+    let child = source_file(&dir, "child.jsonl", "child").await;
+    let fp = HistoryFingerprint::compute(&[parent]).await.unwrap();
+    let dependency = mainframe_adapter_api::HistoryDependency::capture(child.clone())
+        .await
+        .unwrap();
+    cache
+        .write_snapshot(
+            "c1",
+            Snapshot {
+                fingerprint: fp.clone(),
+                messages: vec![msg("m1")],
+                dependencies: vec![dependency],
+                adapter_state: serde_json::Value::Null,
+                history_files: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(cache.read("c1", &fp).await.is_some());
+    tokio::fs::write(&child, "child changed independently")
+        .await
+        .unwrap();
+    assert!(cache.read("c1", &fp).await.is_none());
+    tokio::fs::remove_file(&child).await.unwrap();
+    assert!(cache.read("c1", &fp).await.is_none());
 }
 
 // ── pruning ───────────────────────────────────────────────────────────────
@@ -161,4 +202,89 @@ async fn pruning_keeps_only_the_newest_snapshots_by_mtime() {
     assert!(cache.read("oldest", &fp).await.is_none());
     assert_eq!(cache.read("middle", &fp).await, Some(vec![msg("middle")]));
     assert_eq!(cache.read("newest", &fp).await, Some(vec![msg("newest")]));
+}
+
+#[tokio::test]
+async fn claude_history_files_survive_cache_hits_and_appends() {
+    use mainframe_adapter_api::Adapter;
+    use mainframe_adapter_claude::adapter::ClaudeAdapter;
+    use mainframe_types::adapter::SessionOptions;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("session.jsonl");
+    let plan = r#"{"type":"user","sessionId":"session","uuid":"u","message":{"role":"user","content":"hello"},"toolUseResult":{"plan":"text","filePath":"/p.md"}}"#;
+    let skill = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"example"}}]}}"#;
+    std::fs::write(&source, format!("{plan}\n{skill}\n")).unwrap();
+    let adapter = ClaudeAdapter::default();
+    let session = || {
+        adapter.create_session(SessionOptions {
+            project_path: dir.path().to_string_lossy().into_owned(),
+            chat_id: Some("session".into()),
+            session_file_path: Some(source.to_string_lossy().into_owned()),
+            mainframe_chat_id: "chat".into(),
+            fork_source: None,
+        })
+    };
+    let cache = Arc::new(HistorySnapshotCache::new(dir.path().join("cache")));
+    for pass in 0..3 {
+        if pass == 2 {
+            std::fs::write(
+                &source,
+                format!(
+                    "{plan}\n{skill}\n{plan}\n{}",
+                    skill.replace("example", "second")
+                ),
+            )
+            .unwrap();
+        }
+        let session = session();
+        assert!(
+            !cache
+                .load("chat", session.as_ref(), Some("project"))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        cache.flush().await;
+        let files = session.take_history_files();
+        assert!(
+            files.is_some(),
+            "pass {pass}: a hit restores the collected files, so the scan does not reread"
+        );
+        let files = session.scan_history_files(files).await.unwrap();
+        assert_eq!(files.plans, vec!["/p.md"; if pass == 2 { 2 } else { 1 }]);
+        assert_eq!(files.skills, session.extract_skill_files().await.unwrap());
+        assert_eq!(files.skills.len(), if pass == 2 { 2 } else { 1 });
+    }
+}
+
+#[tokio::test]
+async fn a_snapshot_hit_hands_the_session_the_files_its_miss_collected() {
+    use mainframe_adapter_api::AdapterSession as _;
+    use mainframe_adapter_api::test_support::FakeSession;
+    let dir = tempfile::tempdir().unwrap();
+    let source = source_file(&dir, "a.jsonl", "x").await;
+    let files = mainframe_adapter_api::CollectedHistoryFiles {
+        plans: vec!["/plan.md".into()],
+        skill_names: vec!["example".into()],
+        sources: Some(Vec::new()),
+    };
+    let cache = Arc::new(HistorySnapshotCache::new(dir.path().join("cache")));
+    let miss = FakeSession {
+        history: vec![msg("m1")],
+        history_sources: vec![source.clone()],
+        history_files: std::sync::Mutex::new(Some(files.clone())),
+        ..FakeSession::default()
+    };
+    cache.load("c1", &miss, Some("ctx")).await.unwrap();
+    cache.flush().await;
+
+    let hit = FakeSession {
+        history_sources: vec![source],
+        ..FakeSession::default()
+    };
+    assert_eq!(
+        cache.load("c1", &hit, Some("ctx")).await.unwrap(),
+        vec![msg("m1")]
+    );
+    assert_eq!(hit.peek_history_files(), Some(files));
 }

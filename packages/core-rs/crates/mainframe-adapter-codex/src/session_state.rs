@@ -39,6 +39,11 @@ pub struct SubAgentCard {
 /// session actor). Set/map fields are always-present, possibly empty collections.
 #[derive(Debug, Default)]
 pub struct CodexSessionState {
+    pub maintenance: Arc<mainframe_adapter_api::compaction_state::CompactionState>,
+    pub pending_idle_legacy: bool,
+    pub maintenance_item_id: Option<String>,
+    pub maintenance_turn_ids: std::collections::HashSet<String>,
+    pub compact_item_ids: std::collections::HashSet<String>,
     pub thread_id: Option<String>,
     pub command_state: crate::command_state::CommandState,
     /// The model the app-server resolved on `thread/start`/`thread/resume` — the
@@ -46,6 +51,8 @@ pub struct CodexSessionState {
     /// configured model.
     pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
+    pub turn_start_pending: bool,
+    pub interrupt_on_start: bool,
     pub current_turn_plan: Option<CurrentTurnPlan>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
@@ -70,6 +77,21 @@ pub struct CodexSessionState {
     /// child thread id → its live tracker task id. Presence means "a row is live".
     pub agent_task_ids: HashMap<String, String>,
     pub agent_task_names: HashMap<String, String>,
+    /// Child threads still working, kept past the parent turn (`child_work`).
+    pub busy_children: std::collections::HashSet<String>,
+    /// Threads seen working before a card made them children (`child_work`).
+    pub unowned_busy_threads: std::collections::HashSet<String>,
+    /// A thread's work went unrecorded because `unowned_busy_threads` was
+    /// full, so a child adopted without a record may still be busy.
+    pub unowned_overflowed: bool,
+    /// Children adopted without a record after an overflow, whose status the
+    /// session asks the server for (`child_work::reconcile_status`), each
+    /// with its read's generation.
+    pub children_to_reconcile: Vec<(String, u64)>,
+    /// Child → generation of its status read in flight; a lifecycle event for
+    /// the child removes it, so the older reply is discarded.
+    pub status_reads: HashMap<String, u64>,
+    pub status_read_seq: u64,
     /// The parent's own in-flight `item/agentMessage/delta`
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
@@ -77,6 +99,20 @@ pub struct CodexSessionState {
 }
 
 impl CodexSessionState {
+    pub(crate) fn blocks_idle_offload(&self) -> bool {
+        self.current_turn_id.is_some()
+            || !self.maintenance.ready()
+            || !self.agent_task_ids.is_empty()
+            || self
+                .sub_agent_cards
+                .values()
+                .any(|card| card.open && !card.resolved)
+            || self
+                .background_tasks
+                .as_ref()
+                .is_some_and(|tracker| !tracker.list_live(&self.mainframe_chat_id).is_empty())
+    }
+
     pub fn card_for_thread(&self, tid: &str) -> Option<&SubAgentCard> {
         self.sub_agent_cards.get(tid)
     }
@@ -88,9 +124,17 @@ impl CodexSessionState {
     /// early would let a late delta from the same turn restart the text
     /// mid-message.
     pub fn clear_transient(&mut self) {
+        self.turn_start_pending = false;
+        self.interrupt_on_start = false;
+        self.maintenance.finish(false);
         self.presentation.clear();
         self.command_state.clear();
         self.agent_message_partial.clear();
+        self.busy_children.clear();
+        self.unowned_busy_threads.clear();
+        self.unowned_overflowed = false;
+        self.children_to_reconcile.clear();
+        self.status_reads.clear();
     }
 
     pub fn open_card_ids(&self) -> Vec<String> {

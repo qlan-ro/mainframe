@@ -1,3 +1,4 @@
+import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-history-store';
 /**
  * SessionListRouter — maps daemon WS chat events to sessions-list actions.
  *
@@ -29,6 +30,9 @@
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
+import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
+import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { isRegisteredSideChatId, isSideChat } from '../../side-chat/side-chat-ids';
@@ -71,8 +75,17 @@ export class SessionListRouter {
   private route(event: DaemonEvent): void {
     if (this.disposed) return;
     switch (event.type) {
-      case 'chat.created':
       case 'chat.ended':
+        // Deleted or closed: nothing it held may outlive it.
+        useHeldQueue.getState().clearChat(event.chatId);
+        dropUnsentOf(event.chatId);
+        disclosureStore.clearAutomaticChat(event.chatId);
+        releaseSubagentHistory(event.chatId);
+        this.deps.onReload();
+        return;
+
+      case 'delegated_task.updated':
+      case 'chat.created':
         this.deps.onReload();
         return;
 
@@ -81,6 +94,10 @@ export class SessionListRouter {
         return;
 
       case 'chat.updated':
+        if (event.chat.status === 'archived') {
+          disclosureStore.clearAutomaticChat(event.chat.id);
+          releaseSubagentHistory(event.chat.id);
+        }
         if (this.deps.onChatUpdated) {
           this.deps.onChatUpdated(event.chat);
         } else {

@@ -18,6 +18,8 @@
 
 pub mod adapter;
 pub mod agent_description;
+pub mod artifact_client;
+mod artifact_publish;
 pub mod assistant_event;
 pub mod cliproxy;
 pub mod constants;
@@ -33,6 +35,7 @@ mod fork_cut;
 pub mod frontmatter;
 pub mod history;
 pub mod history_converters;
+mod history_source_index;
 pub mod history_subagents;
 pub mod history_tool_result;
 pub mod messages;
@@ -42,6 +45,7 @@ pub mod partial_stream;
 pub mod permission_updates;
 pub mod plan_mode_handler;
 pub mod probe_models;
+mod quiescence;
 pub mod quota_parse;
 pub mod quota_pull;
 pub mod quota_rate_limit;
@@ -75,3 +79,5 @@ mod quota_source;
 pub mod layout;
 
 mod external_sessions_provider;
+
+mod cache_classification;

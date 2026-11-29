@@ -57,6 +57,18 @@ pub(super) fn store(meta: &mut HashMap<String, Value>, sources: Vec<DisplayPrese
 }
 
 pub(super) fn append(previous: &mut ChatMessage, next: &ChatMessage) {
+    if let Some(meta) = &next.metadata {
+        for key in [TURN_GROUP_KEY, HIDDEN_PROMPT_EVENT_KEY] {
+            if let Some(value) = meta.get(key) {
+                previous
+                    .metadata
+                    .get_or_insert_default()
+                    .entry(key.into())
+                    .or_insert_with(|| value.clone());
+            }
+        }
+    }
+    merge_subagent_facts(previous, next);
     let Some(mut next_sources) = sources(next.metadata.as_ref()) else {
         return;
     };
@@ -75,6 +87,25 @@ pub(super) fn append(previous: &mut ChatMessage, next: &ChatMessage) {
                 .into_iter()
                 .filter_map(|s| serde_json::to_value(s).ok()),
         );
+    }
+}
+
+fn merge_subagent_facts(previous: &mut ChatMessage, next: &ChatMessage) {
+    let Some(facts) = next
+        .metadata
+        .as_ref()
+        .and_then(|meta| meta.get("subagentFacts"))
+        .and_then(Value::as_object)
+    else {
+        return;
+    };
+    let target = previous
+        .metadata
+        .get_or_insert_default()
+        .entry("subagentFacts".into())
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(target) = target.as_object_mut() {
+        target.extend(facts.clone());
     }
 }
 

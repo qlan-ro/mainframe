@@ -17,6 +17,9 @@ export const QueuedRefSchema = z
     content: z.string(),
     attachmentIds: z.array(z.string()).optional(),
     timestamp: z.string(),
+    steered: z.boolean().optional(),
+    pauseReason: z.string().optional(),
+    heldByWork: z.boolean().optional(),
   })
   .loose();
 
@@ -57,6 +60,21 @@ export const CompactionParamsSchema = z
   })
   .loose();
 export type CompactionParams = z.infer<typeof CompactionParamsSchema>;
+
+/**
+ * `_mainframe.dev/retry_status`'s params: a provider call is being retried.
+ * Transient (never persisted or replayed). `maxAttempts` is present only when
+ * the provider's own text carried the maximum for this attempt.
+ */
+export const RetryStatusParamsSchema = z
+  .object({
+    sessionId: z.string(),
+    attempt: z.number(),
+    maxAttempts: z.number().optional(),
+    reason: z.string().optional(),
+  })
+  .loose();
+export type RetryStatusParams = z.infer<typeof RetryStatusParamsSchema>;
 
 /**
  * `_mainframe.dev/session_detach`'s params: the client is dropping this

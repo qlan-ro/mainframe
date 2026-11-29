@@ -130,6 +130,16 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_error(error);
     }
 
+    fn on_compact_with_metadata(&self, metadata: mainframe_types::compaction::CompactionMetadata) {
+        self.inner.on_compact_with_metadata(metadata);
+    }
+    fn on_maintenance_result(
+        &self,
+        request: mainframe_types::compaction::NativeCompactionRequest,
+        result: mainframe_types::adapter::SessionResult,
+    ) {
+        self.inner.on_maintenance_result(request, result);
+    }
     fn on_compact(&self, vendor_id: Option<&str>) {
         self.inner.on_compact(vendor_id);
     }
@@ -152,6 +162,9 @@ impl SessionSink for PrDetectionSink {
 
     fn on_queued_processed(&self, uuid: &str) {
         self.inner.on_queued_processed(uuid);
+    }
+    fn on_quiescent(&self) {
+        self.inner.on_quiescent();
     }
 
     fn on_todo_update(&self, todos: Vec<TodoItem>) {
@@ -188,6 +201,10 @@ impl SessionSink for PrDetectionSink {
 
     fn on_api_retry(&self, attempt: i64, reason: Option<String>) {
         self.inner.on_api_retry(attempt, reason);
+    }
+
+    fn on_artifact_published(&self, url: &str) {
+        self.inner.on_artifact_published(url);
     }
 
     fn on_message_partial(&self, api_message_id: &str, content: Vec<MessageContent>) {

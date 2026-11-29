@@ -7,7 +7,6 @@ export const T = {
   sessionRow: 'sessions-row',
   composerInput: 'chat-composer-input',
   composerSend: 'chat-composer-send',
-  planToggle: 'composer-plan-toggle',
   thread: 'chat-thread',
   userMessage: 'chat-user-message',
   assistantMessage: 'chat-assistant-message',
@@ -39,9 +38,11 @@ export const TOAST = {
   title: '[data-title]',
   description: '[data-description]',
   /** Only rendered for the persistent types. */
-  close: '[data-close-button]',
+  close: '[data-testid="toast-close"]',
   /** The action row ("Open session", "Details"). */
-  action: '[data-button]',
+  action: '[data-testid="toast-action"]',
+  /** Footer Details button (explicit or auto when the description clamps). */
+  details: '[data-testid="toast-details"]',
 } as const;
 
 /**
@@ -59,10 +60,10 @@ export const TOAST = {
 export const WORKSPACE = {
   /** One pane's tab-strip row. */
   strip: '[data-testid^="workspace-tab-strip-pane-"]',
-  /** One pane's root (strip + bodies). */
+  /** One pane's root (its bodies; the primary pane's tabs are in the title bar). */
   pane: '[data-testid^="workspace-pane-pane-"]',
   /** Every tab pill in the surface. `[role=tab]` excludes the per-tab close/stop buttons. */
   tab: '[data-testid^="workspace-tab-"][role="tab"]',
-  /** A pane's `+` trigger. */
+  /** The `+` trigger: a pane's, or `…-add-empty` while nothing is open. */
   add: '[data-testid^="workspace-tab-strip-add-"]',
 } as const;

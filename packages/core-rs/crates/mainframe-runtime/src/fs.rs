@@ -1,4 +1,6 @@
+use std::fs::Permissions;
 use std::io::{self, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -47,7 +49,8 @@ impl AtomicWriteError {
 
 /// Writes a unique sibling, syncs its contents and metadata, then renames it.
 /// The directory is not fsynced: replacement is atomic, not crash-durable.
-/// `owner_only` sets Unix mode 0600 before any bytes are written.
+/// `owner_only` sets mode 0600 before any bytes are written; otherwise a file
+/// being replaced keeps its permissions.
 /// Submitted writes stay serialized through publication after caller cancellation.
 pub async fn write_atomic(
     path: &Path,
@@ -56,6 +59,25 @@ pub async fn write_atomic(
 ) -> Result<(), AtomicWriteError> {
     let ordering = ordering::for_path(path).await?;
     write_ordered(path, contents, owner_only, ordering, || {}).await
+}
+
+/// Like [`write_atomic`], for contents too large to hold twice: `fill`
+/// streams them straight into the sibling file, so nothing is buffered here.
+pub async fn write_atomic_streaming(
+    path: &Path,
+    owner_only: bool,
+    fill: impl FnOnce(&mut dyn Write) -> io::Result<()> + Send + 'static,
+) -> Result<(), AtomicWriteError> {
+    let ordering = ordering::for_path(path).await?;
+    let guard = ordering.lock_owned().await;
+    let path = path.to_path_buf();
+    let error_path = path.clone();
+    tokio::task::spawn_blocking(move || {
+        let _guard = guard;
+        write_atomic_with(&path, owner_only, || {}, fill)
+    })
+    .await
+    .map_err(|error| AtomicWriteError::write(&error_path, io::Error::other(error)))?
 }
 
 async fn write_ordered(
@@ -77,21 +99,41 @@ async fn write_ordered(
     .map_err(|error| AtomicWriteError::write(&error_path, io::Error::other(error)))?
 }
 
-fn write_atomic_blocking(
+pub(crate) fn write_atomic_blocking(
     path: &Path,
     contents: &[u8],
     owner_only: bool,
     before_rename: impl FnOnce(),
 ) -> Result<(), AtomicWriteError> {
+    write_atomic_with(path, owner_only, before_rename, |file| {
+        file.write_all(contents)
+    })
+}
+
+fn write_atomic_with(
+    path: &Path,
+    owner_only: bool,
+    before_rename: impl FnOnce(),
+    fill: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+) -> Result<(), AtomicWriteError> {
     let (temporary, mut file) = create_sibling(path, owner_only)?;
-    #[cfg(unix)]
-    if owner_only {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+    let permissions = if owner_only {
+        Some(Permissions::from_mode(0o600))
+    } else {
+        std::fs::metadata(path)
+            .ok()
+            .map(|target| target.permissions())
+    };
+    if let Some(permissions) = permissions {
+        file.set_permissions(permissions)
             .map_err(|error| AtomicWriteError::write(&temporary.0, error))?;
     }
-    file.write_all(contents)
-        .map_err(|error| AtomicWriteError::write(&temporary.0, error))?;
+    {
+        let mut buffered = io::BufWriter::new(&mut file);
+        fill(&mut buffered)
+            .and_then(|()| buffered.flush())
+            .map_err(|error| AtomicWriteError::write(&temporary.0, error))?;
+    }
     file.sync_all()
         .map_err(|error| AtomicWriteError::write(&temporary.0, error))?;
     drop(file);
@@ -117,16 +159,12 @@ fn create_sibling(
         let temporary = PathBuf::from(name);
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
         if owner_only {
-            use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        #[cfg(not(unix))]
-        let _ = owner_only;
         match options.open(&temporary) {
             Ok(file) => return Ok((Temporary(temporary), file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(AtomicWriteError::write(&temporary, error)),
         }
     }

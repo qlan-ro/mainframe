@@ -6,8 +6,8 @@
  * from this file. No other file re-declares them.
  *
  * unread is NOT a field of SessionCustom. It is client-only store state
- * injected at call sites (e.g. deriveSessionBadge). This
- * keeps the mapper side-effect-free.
+ * injected at call sites (`isSessionUnread`). This keeps the mapper
+ * side-effect-free.
  *
  * The return type satisfies RemoteThreadMetadata (from @assistant-ui/react)
  * at the call site; we do not import it here to keep this module aui-free.
@@ -34,6 +34,7 @@ export interface SessionCustom {
   transcriptMissing: boolean;
   /** Worktree branch — read by the shell MainToolbar identity (additive). */
   branchName?: string;
+  baseBranch?: string;
   /**
    * Fixed at creation. Excluded from default listings; never pinned, tagged
    * or archived. The sidebar's temporary glyph and any "include temporary"
@@ -47,6 +48,7 @@ export interface SessionCustom {
    * project" section rather than a per-project or ghost section (todo #346).
    */
   noProject: boolean;
+  createdAt?: number;
   updatedAt: number;
   /** The chat this one was forked from, or absent/null for a chat with no parent (todo #343). */
   parentChatId?: string | null;
@@ -71,8 +73,7 @@ export interface SessionCustom {
   /**
    * True when this chat's side chat has a pending permission or question.
    * `hasPending` above stays this chat's OWN value (fork-availability reads
-   * it), so the badge derivation ORs this in separately (see
-   * `deriveSessionBadge`).
+   * it), so the row's status ORs this in separately (see `sessionStatus`).
    */
   sideChatWaiting?: boolean;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */
@@ -119,8 +120,10 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     worktreeMissing: chat.worktreeMissing ?? false,
     transcriptMissing: chat.transcriptMissing ?? false,
     branchName: chat.branchName,
+    baseBranch: chat.baseBranch,
     temporary: chat.temporary,
     noProject: chat.noProject,
+    createdAt: new Date(chat.createdAt).getTime(),
     updatedAt: new Date(chat.updatedAt).getTime(),
     parentChatId: chat.parentChatId,
     directoryMissing: chat.directoryMissing ?? false,
@@ -219,15 +222,36 @@ function hasSessionCustom(entry: ThreadListEntry): entry is SessionThreadEntry {
   return entry.custom != null;
 }
 
+/**
+ * The last SessionItem built per `custom`. The chats adapter keeps an
+ * unchanged chat's `custom` across list reloads, so keying on it hands the same
+ * SessionItem back until the entry really moves — memoized rows and every
+ * projection over the list stay put while a background chat churns.
+ */
+const sessionItemCache = new WeakMap<object, SessionItem>();
+
 /** Map one aui thread-list entry to a SessionItem (status + custom narrowed once). */
 function threadEntryToSessionItem(entry: SessionThreadEntry): SessionItem {
-  return {
+  const status = entry.status === 'archived' ? 'archived' : 'regular';
+  const title = entry.title ?? undefined;
+  const cached = sessionItemCache.get(entry.custom);
+  if (
+    cached != null &&
+    cached.id === entry.id &&
+    cached.remoteId === entry.remoteId &&
+    cached.title === title &&
+    cached.status === status
+  )
+    return cached;
+  const item: SessionItem = {
     id: entry.id,
     remoteId: entry.remoteId,
-    title: entry.title ?? undefined,
-    status: entry.status === 'archived' ? 'archived' : 'regular',
+    title,
+    status,
     custom: narrowSessionCustom(entry.custom),
   };
+  sessionItemCache.set(entry.custom, item);
+  return item;
 }
 
 /**
@@ -273,4 +297,12 @@ export function archivedThreadItemsToSessionItems(entries: readonly ThreadListEn
     .filter(hasSessionCustom)
     .filter((entry) => entry.status === 'archived')
     .map(threadEntryToSessionItem);
+}
+
+/** Every chat of a project the list knows: archived sessions, delegated tasks and side chats included. */
+export function projectChatIds(entries: readonly ThreadListEntry[], projectId: string): string[] {
+  return threadItemsToSessionItems(entries)
+    .filter((item) => item.custom.projectId === projectId)
+    .flatMap((item) => [item.remoteId, item.custom.sideChatId])
+    .filter((id): id is string => id != null);
 }

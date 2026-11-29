@@ -1,45 +1,51 @@
-//! `session/resume`: the one method whose cost is unbounded — a cold chat's
-//! snapshot loads the whole transcript off disk — so it runs off the
-//! socket-loop task. Only the `AwaitingSeed` claim stays inline, because live
-//! frames racing the snapshot must be buffered from the moment the client
-//! asked, not from whenever the spawned task gets scheduled.
-
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_acp::resume::ResumePort;
 use mainframe_acp::revision_log::RevisionLog;
-use mainframe_acp::{ResumeOptions, dispatch_resume_with, rpc};
+use mainframe_acp::{ResumeOptions, ResumeReplay, rpc};
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::acp::jsonrpc::{JsonRpcRequest, RequestId};
-use tracing::error;
+use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse, RequestId};
 
 use crate::ctx::AppCtx;
 
-use super::super::facade_conn::{FacadeConnection, SessionLockWait, rpc_id_string};
+use super::super::facade_conn::{FacadeConnection, SessionLockWait};
 use super::super::hub::ResumeSeed;
 use super::params_session_id;
+#[path = "resume_helpers.rs"]
+mod helpers;
+#[path = "resume_prepare.rs"]
+mod prepare;
+#[path = "resume_seed.rs"]
+mod seed;
+use helpers::{ResumeFailure, fail_resume, queued_for, redelivered_gate_id};
+use prepare::{PreparedResume, prepare_resume};
 
-/// Claim the session's slot inline, then run the snapshot behind the same
-/// per-session lock `session/prompt` and `session/cancel` take — a resume
-/// that overtook an in-flight prompt would replay a snapshot from the middle
-/// of that send.
 pub(super) fn start_resume(
     request: JsonRpcRequest,
     ctx: &Arc<AppCtx>,
     connection: &Arc<FacadeConnection>,
     ports: Arc<dyn ResumePort>,
 ) {
+    if connection.is_windowed_history_opted_in()
+        && let Err(err) = mainframe_acp::history_window::parse_window(
+            request
+                .params
+                .as_ref()
+                .and_then(|params| params.get("_meta")),
+        )
+    {
+        connection.send_json(&rpc::error_response(
+            request.id,
+            rpc::invalid_params(&err.to_string()),
+        ));
+        return;
+    }
     let session_id = params_session_id(request.params.as_ref());
-    // Mark this session as awaiting its snapshot BEFORE anything awaits, so a
-    // live revision that races it is buffered rather than lost. `begin_resume`
-    // also hands back the chat's revision log paired with its pre-snapshot
-    // boundary, which the reply's `cursor` must carry (see `begin_resume`'s doc
-    // for the race argument).
     let (revision_log, resume_boundary) = session_id
         .as_deref()
-        .and_then(|id| ctx.chat.facade_hub.begin_resume(connection, id))
+        .and_then(|id| crate::chat_viewers::begin_facade_resume(ctx, connection, id))
         .map_or((None, None), |(log, boundary)| (Some(log), Some(boundary)));
     // Queued here, on the socket loop, so arrival order is acquisition order.
     let wait = session_id
@@ -58,9 +64,6 @@ pub(super) fn start_resume(
     tokio::spawn(task.run(wait));
 }
 
-/// The two settlement flags a resume delivery and its failure path share —
-/// bundled so `deliver_resume` stays under clippy's argument-count limit
-/// now that it also takes `revision_log`.
 struct DeliveryProgress {
     /// Set the moment the reply goes out, so the failure path below knows
     /// whether the client's promise has settled without asking the session
@@ -72,9 +75,6 @@ struct DeliveryProgress {
     completed: Arc<AtomicBool>,
 }
 
-/// One `session/resume` past the socket loop: everything the spawned task
-/// needs to deliver the snapshot, and to answer for it if the delivery never
-/// returns.
 struct ResumeTask {
     request: JsonRpcRequest,
     request_id: Option<RequestId>,
@@ -91,11 +91,29 @@ struct ResumeTask {
 }
 
 impl ResumeTask {
-    async fn run(self, wait: Option<SessionLockWait>) {
+    fn reclaim_window(&mut self) {
+        if !self.connection.is_windowed_history_opted_in()
+            || !self
+                .session_id
+                .as_deref()
+                .is_some_and(|id| self.connection.is_attached(id))
+        {
+            return;
+        }
+        let current = self
+            .session_id
+            .as_deref()
+            .and_then(|id| self.ctx.chat.facade_hub.begin_resume(&self.connection, id));
+        (self.revision_log, self.resume_boundary) =
+            current.map_or((None, None), |(log, boundary)| (Some(log), Some(boundary)));
+    }
+
+    async fn run(mut self, wait: Option<SessionLockWait>) {
         let _guard = match wait {
             Some(wait) => Some(wait.guard().await),
             None => None,
         };
+        self.reclaim_window();
         let ResumeTask {
             request,
             request_id,
@@ -119,16 +137,16 @@ impl ResumeTask {
         // the connection's remaining life, silently. Run it as its own task
         // so `fail_resume` can answer for it.
         let delivery = tokio::spawn(async move {
-            // Zipped here, not threaded as two parameters, so the reply
+            // Paired here, not threaded as two parameters, so the reply
             // cursor can never drift from the log it was planned against.
-            let revision_log = revision_log.as_deref().zip(resume_boundary);
+            let log = DeliveryLog::new(revision_log, resume_boundary);
             deliver_resume(
                 request,
                 session_id,
                 &task_ctx,
                 &task_conn,
-                ports.as_ref(),
-                revision_log,
+                &ports,
+                log,
                 task_progress,
             )
             .await;
@@ -146,101 +164,57 @@ impl ResumeTask {
     }
 }
 
-/// One `session/resume` delivery that never returned, as its failure path
-/// needs it.
-struct ResumeFailure<'a> {
-    connection: &'a FacadeConnection,
-    request_id: Option<RequestId>,
-    session_id: Option<&'a str>,
-    /// Whether the success reply already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
-    replied: bool,
-    /// Whether `replay_complete` already went out — `reset_session` sets it
-    /// as it sends, in whichever arm sends it.
-    completed: bool,
-    cause: String,
+/// The chat's revision log with `begin_resume`'s pre-snapshot boundary: one
+/// value, so the reply cursor cannot drift from the planned-against log. The
+/// log is owned, so it can be seeded once the reply is out.
+struct DeliveryLog {
+    log: Option<Arc<Mutex<RevisionLog>>>,
+    boundary: Option<RevisionCursor>,
 }
 
-/// Answer for a resume whose delivery never returned. The resync sends the
-/// client back for a fresh one, which nothing else would: heartbeats are
-/// connection-level, so its watchdog sees no gap, and a first attach has not
-/// attached yet, so its own gap resume returns early.
-///
-/// A claim whose reply never went out also owes the client one — its promise
-/// is still pending, and it has no other end. Once that reply is on the wire,
-/// a second response for that id could only be dropped, and the seeded stream
-/// it left behind is the one the client is reading.
-fn fail_resume(failure: ResumeFailure<'_>) {
-    let ResumeFailure {
-        connection,
-        request_id,
-        session_id,
-        replied,
-        completed,
-        cause,
-    } = failure;
-    if !replied {
-        connection.send_json(&rpc::error_response(
-            request_id,
-            rpc::internal_error("resume failed"),
-        ));
-    }
-    let Some(session_id) = session_id else {
-        error!(%cause, "resume delivery failed with no session to recover");
-        return;
-    };
-    // The reply reached the client, but the panic struck before
-    // `reset_session`'s own `replay_complete` send — this delivery still
-    // owes the client the closing marker for the reply it already has, with
-    // `aborted: true` so a staged client discards whatever partial replay it
-    // received.
-    if replied && !completed {
-        connection.send_json(&mainframe_acp::replay_complete_notification(
-            session_id, true,
-        ));
-    }
-    let failures = connection.record_resume_failure(session_id);
-    error!(
-        %cause,
-        session_id,
-        failures,
-        resync_suppressed = failures > 1,
-        "resume delivery failed"
-    );
-    // The client answers a resync with another resume, so a failure that
-    // repeats on the same transcript would loop at round-trip speed. After
-    // the first, recovery is left to its gap/reconnect path.
-    //
-    // Sent directly rather than through the hub's per-session throttle: an
-    // unseeded slot has no stream to queue against, and the buffer it does
-    // hold is about to be dropped.
-    if failures == 1 {
-        connection.send_json(&mainframe_acp::resync_notification(session_id));
-    }
-    if !replied {
-        connection.forget_chat(session_id);
+impl DeliveryLog {
+    fn new(log: Option<Arc<Mutex<RevisionLog>>>, boundary: Option<RevisionCursor>) -> Self {
+        Self { log, boundary }
     }
 }
 
-/// Compute the snapshot, then — atomically with respect to live fan-out for
-/// this session — seed the stream state and push the reply, the replay
-/// updates, and any redelivered open gate through the connection channel in
-/// that order.
+fn resume_options(connection: &FacadeConnection) -> ResumeOptions {
+    let windowed_history = connection.is_windowed_history_opted_in();
+    ResumeOptions {
+        result_previews: connection.is_replay_result_previews_opted_in(),
+        windowed_history,
+        // The reply goes out first; the log is seeded behind it (`resume_seed.rs`).
+        defer_log_seed: windowed_history,
+    }
+}
+
 async fn deliver_resume(
     request: JsonRpcRequest,
     session_id: Option<String>,
     ctx: &Arc<AppCtx>,
     connection: &Arc<FacadeConnection>,
-    ports: &dyn ResumePort,
-    // The log paired with `begin_resume`'s pre-snapshot boundary:
-    // one tuple, so the reply cursor cannot drift from the planned-against log.
-    revision_log: Option<(&Mutex<RevisionLog>, RevisionCursor)>,
+    ports: &Arc<dyn ResumePort>,
+    log: DeliveryLog,
     progress: DeliveryProgress,
 ) {
-    let options = ResumeOptions {
-        result_previews: connection.is_replay_result_previews_opted_in(),
-    };
-    let (response, replay) = dispatch_resume_with(request, ports, revision_log, options).await;
+    let options = resume_options(connection);
+    let planned = log.log.as_deref().zip(log.boundary);
+    let PreparedResume {
+        cache_request,
+        cache_validation,
+        from_cache,
+        tail_request,
+        response,
+        mut replay,
+    } = prepare_resume(
+        request,
+        session_id.as_deref(),
+        ctx,
+        ports.as_ref(),
+        planned,
+        options,
+    )
+    .await;
 
     let Some(session_id) = session_id else {
         // Malformed params: dispatch_resume already produced the structured
@@ -251,57 +225,64 @@ async fn deliver_resume(
         return;
     };
 
-    let queued = queued_for(ctx, &session_id);
-    let redelivered_gate = redelivered_gate_id(&replay);
+    deliver_seed(
+        ctx,
+        connection,
+        &session_id,
+        &response,
+        &mut replay,
+        progress,
+    );
+    connection.clear_resume_failures(&session_id);
+    let windowed = options.windowed_history;
+    prepare::complete_history(Arc::clone(ctx), session_id.clone(), tail_request, windowed);
+    // A cache hit leaves the log unseeded on purpose; only a resume that read
+    // the transcript has the work to do.
+    if !from_cache && let (Some(log), Some(copy)) = (log.log, replay.seed_copy.take()) {
+        seed::seed_after_reply(log, copy, session_id.clone());
+    }
+    if !from_cache {
+        ctx.chat.facade_hub.persist_resume(
+            Arc::clone(&ctx.chat.chat_manager),
+            cache_request,
+            response,
+            replay,
+            options,
+            cache_validation,
+        );
+    }
+}
+
+fn deliver_seed(
+    ctx: &Arc<AppCtx>,
+    connection: &FacadeConnection,
+    session_id: &str,
+    response: &JsonRpcResponse,
+    replay: &mut ResumeReplay,
+    progress: DeliveryProgress,
+) {
+    let queued = queued_for(ctx, session_id);
+    let redelivered_gate = redelivered_gate_id(replay);
     let seed = ResumeSeed {
         containers: &replay.containers,
-        reply: &response,
+        reply: response,
         replied: progress.replied,
         completed: progress.completed,
         redelivered_gate: redelivered_gate.as_deref(),
         preview_ids: &replay.preview_ids,
     };
     let hub = &ctx.chat.facade_hub;
-    hub.reset_session(connection, &session_id, seed, |conn| {
-        // An opted-in connection takes the replay as a few
-        // compressed batches; every other arm below is unchanged either way.
-        if conn.is_compressed_replay_opted_in() {
-            for note in mainframe_acp::replay_batch_notifications(&session_id, &replay.updates) {
-                conn.send_json(&note);
-            }
-        } else {
-            for update in replay.updates {
-                conn.send_update(&session_id, update);
-            }
-        }
+    hub.reset_session(connection, session_id, seed, |conn| {
+        conn.send_replay(session_id, std::mem::take(&mut replay.updates));
         if let (Some(frame), Some(control)) =
             (&replay.pending_permission_request, &replay.pending_gate)
         {
-            hub.redeliver_gate(conn, &session_id, control, frame);
+            hub.redeliver_gate(conn, session_id, control, frame);
         }
         // Queue snapshot LAST, and even when empty: resume is the
         // reconnecting client's only stale-queued-turn eviction.
-        conn.send_json(&mainframe_acp::queue_state_notification(
-            &session_id,
-            queued,
-        ));
+        conn.send_json(&mainframe_acp::queue_state_notification(session_id, queued));
     });
-    connection.clear_resume_failures(&session_id);
-}
-
-/// The queued-prompt snapshot every resume replay closes with — empty when
-/// the harness runs without a `ChatManager`.
-fn queued_for(ctx: &Arc<AppCtx>, session_id: &str) -> Vec<mainframe_types::chat::QueuedMessageRef> {
-    ctx.chat.chat_manager.get_queued_for_chat(session_id)
-}
-
-/// The rpc id of the gate this replay redelivers itself, which the hub's
-/// buffered-frame drain must not raise a second time.
-fn redelivered_gate_id(replay: &mainframe_acp::ResumeReplay) -> Option<String> {
-    replay
-        .pending_gate
-        .as_ref()
-        .map(|gate| rpc_id_string(&gate.request_id))
 }
 
 #[cfg(test)]

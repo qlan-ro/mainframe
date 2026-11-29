@@ -72,7 +72,6 @@ async fn a_touch_injected_after_selection_keeps_an_unspawned_cell_live() {
 }
 
 // ──: pending/queued/Working still block an unspawned cell ───────
-
 #[tokio::test]
 async fn a_pending_permission_blocks_offload_of_an_unspawned_backdated_cell() {
     let deps = FakeDeps::arc();
@@ -106,12 +105,17 @@ async fn a_queued_message_blocks_offload_of_an_unspawned_backdated_cell() {
         .lock()
         .unwrap()
         .push(QueuedMessageRef {
+            attempt: None,
+            delivery: None,
+            pause_reason: None,
+            held_by_work: None,
             message_id: "m1".to_string(),
             chat_id: "c1".to_string(),
             uuid: "u1".to_string(),
             content: "queued".to_string(),
             attachment_ids: None,
             timestamp: String::new(),
+            steered: None,
         });
 
     mgr.scan_idle_sessions().await;
@@ -240,5 +244,57 @@ async fn disable_worktree_rebuilds_an_offloaded_cell_and_clears_the_binding() {
     assert_eq!(
         active_worktree, None,
         "the rebuilt active chat's binding is cleared too"
+    );
+}
+
+#[tokio::test]
+async fn codex_offload_respects_orchestration_and_turn_guards() {
+    let manager = ChatManager::new(FakeDeps::arc());
+    let session = FakeSession::with_activity(true, Some(long_idle()));
+    let mut chat = test_chat("c1");
+    chat.adapter_id = "codex".into();
+    chat.orchestration.has_running_delegated_task = true;
+    seed_active(&manager, "c1", chat, session.clone());
+
+    manager.scan_idle_sessions().await;
+    assert_eq!(session.kills(), 0, "live delegated task");
+
+    let cell = manager
+        .shared
+        .active_chats
+        .get("c1")
+        .unwrap()
+        .value()
+        .clone();
+    cell.lock()
+        .unwrap()
+        .chat
+        .orchestration
+        .has_running_delegated_task = false;
+    cell.lock()
+        .unwrap()
+        .chat
+        .orchestration
+        .active_child_ids
+        .push("child".into());
+    manager.scan_idle_sessions().await;
+    assert_eq!(session.kills(), 0, "live child");
+
+    cell.lock()
+        .unwrap()
+        .chat
+        .orchestration
+        .active_child_ids
+        .clear();
+    cell.lock().unwrap().turn_started_at = Some(1);
+    manager.scan_idle_sessions().await;
+    assert_eq!(session.kills(), 0, "turn in progress");
+
+    cell.lock().unwrap().turn_started_at = None;
+    manager.scan_idle_sessions().await;
+    assert_eq!(
+        session.kills(),
+        1,
+        "past the idle threshold with no live work"
     );
 }

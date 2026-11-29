@@ -7,9 +7,9 @@
 import type { ReactNode } from 'react';
 import {
   ArchiveIcon,
-  Columns2,
   CopyIcon,
   MessageSquarePlus,
+  PanelRight,
   PencilIcon,
   PinIcon,
   PinOffIcon,
@@ -35,9 +35,14 @@ interface SessionContextMenuProps {
   onPin: () => void;
   onUnpin: () => void;
   onRename: () => void;
+  /**
+   * Called when the menu closes after Rename was chosen. Return true to keep
+   * the menu from handing focus back to the trigger (the rename input owns it).
+   */
+  onCloseAutoFocus?: () => boolean;
   onTags: () => void;
   onArchive: () => void;
-  onOpenInSplit: () => void;
+  onOpenBeside: () => void;
   forkAvailability: ForkAvailability;
   onFork: () => void;
   /**
@@ -58,9 +63,10 @@ export function SessionContextMenu({
   onPin,
   onUnpin,
   onRename,
+  onCloseAutoFocus,
   onTags,
   onArchive,
-  onOpenInSplit,
+  onOpenBeside,
   forkAvailability,
   onFork,
   canOpenSideChat,
@@ -75,7 +81,12 @@ export function SessionContextMenu({
   return (
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-44">
+      <ContextMenuContent
+        className="w-44"
+        onCloseAutoFocus={(e) => {
+          if (onCloseAutoFocus?.()) e.preventDefault();
+        }}
+      >
         {!temporary && (
           <ContextMenuItem data-testid="sessions-ctx-pin" onSelect={pinned ? onUnpin : onPin}>
             {pinned ? <PinOffIcon /> : <PinIcon />}
@@ -92,9 +103,9 @@ export function SessionContextMenu({
             Tags
           </ContextMenuItem>
         )}
-        <ContextMenuItem data-testid="sessions-ctx-open-split" onSelect={onOpenInSplit}>
-          <Columns2 />
-          Open in Split
+        <ContextMenuItem data-testid="sessions-ctx-open-workspace" onSelect={onOpenBeside}>
+          <PanelRight />
+          Open in Workspace
         </ContextMenuItem>
         {forkAvailability.enabled ? (
           <ContextMenuItem data-testid="sessions-ctx-fork" onSelect={onFork}>

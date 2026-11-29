@@ -35,7 +35,7 @@ impl ClaudeSession {
         self.apply_spawn_tuning(&options);
         let pumps = [
             self.start_output(child.stdout.take(), active_sink.clone(), handle_stdout),
-            self.start_output(child.stderr.take(), active_sink.clone(), handle_stderr),
+            self.start_stderr(child.stderr.take(), active_sink.clone()),
         ]
         .into_iter()
         .flatten()
@@ -136,7 +136,17 @@ pub(super) fn build_spawn_command(
     let mut cmd = mainframe_runtime::process::cli_command(executable, &path);
     cmd.args(args)
         .current_dir(project_path)
+        // Artifacts are off for SDK entrypoints by default; Mainframe renders them.
+        .env("CLAUDE_CODE_ARTIFACT", "1")
+        // `session_state_changed` is the turn-over signal queued prompts wait for.
+        .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
         .env_remove("CLAUDECODE");
+    if proxy.is_none() {
+        cmd.env(
+            "CLAUDE_CODE_ENTRYPOINT",
+            crate::constants::CLAUDE_ENTRYPOINT,
+        );
+    }
     if let Some(proxy) = proxy {
         cmd.env("ANTHROPIC_BASE_URL", &proxy.base_url)
             .env("ANTHROPIC_AUTH_TOKEN", &proxy.auth_token)

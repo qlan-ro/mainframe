@@ -1,4 +1,6 @@
 mod commands;
+mod daemon_launch;
+mod env_boot;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
@@ -6,13 +8,13 @@ mod memory_logger;
 mod menu;
 mod presence;
 mod preview;
+mod quit;
 mod shell_env;
 mod sidecar;
 mod terminal;
 mod updater;
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
 use tauri::{Emitter, Manager};
 
@@ -29,10 +31,9 @@ use preview::{
     preview_set_bounds, preview_set_visible, PreviewManager,
 };
 
-/// The daemon handle lives for the entire app lifetime.
-/// OnceLock ensures single-init; Drop isn't guaranteed on all platforms,
-/// so we also stop it on the `app::exit` event.
-static DAEMON: OnceLock<sidecar::DaemonHandle> = OnceLock::new();
+/// Retains ownership of the sidecar for shutdown and memory sampling. Filled by the
+/// background launch once the daemon env is ready (see `launch_daemon`).
+static DAEMON: daemon_launch::DaemonSlot = daemon_launch::DaemonSlot::new();
 
 /// Daemon HTTP/WS port for this session. Configurable via the `DAEMON_PORT` env
 /// (the dev launch configs set it, alongside `VITE_DAEMON_HTTP_PORT`); falls back
@@ -59,6 +60,53 @@ fn external_daemon() -> bool {
     )
 }
 
+/// Whether the system appearance is dark, asked before any window exists. macOS only: `defaults`
+/// exits non-zero when the appearance is light (the key is absent). Called by absolute path and
+/// given a short deadline, so a stuck `cfprefsd` can delay startup by at most that long.
+fn system_prefers_dark() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        const DEADLINE: Duration = Duration::from_millis(250);
+        let Ok(mut child) = Command::new("/usr/bin/defaults")
+            .args(["read", "-g", "AppleInterfaceStyle"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        let started = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let mut out = String::new();
+                    if status.success() {
+                        if let Some(mut stdout) = child.stdout.take() {
+                            let _ = stdout.read_to_string(&mut out);
+                        }
+                    }
+                    return out.trim().eq_ignore_ascii_case("dark");
+                }
+                Ok(None) if started.elapsed() < DEADLINE => std::thread::sleep(Duration::from_millis(5)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return false;
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Daily-rotating JSON log sink (renderer + host logs) — held for app lifetime.
@@ -66,15 +114,15 @@ pub fn run() {
     // in run()'s top scope ensures it is dropped only after .run() returns.
     let _log_guard = log_sink::init_logging();
 
-    // Start the 5-min RSS memory sampler (Task 10). Runs in a background thread;
-    // logs via the tracing sink initialised above so output goes to the rotating
-    // JSON log file (same sink as all other host logs).
     memory_logger::start_memory_logger();
 
-    // ── C1: Capture the login-shell environment before doing anything else ──
-    // This must happen before window creation so PATH is available when the
-    // renderer asks for connection status.
-    let shell_env = shell_env::resolve_shell_env_with_timeout();
+    // ── C1: Login-shell environment ──
+    // Start capturing it now, on a background thread, so it runs while Tauri
+    // initialises. Nothing here waits for it: the window is created straight
+    // away, and only the daemon launch (which needs PATH) waits — and not even
+    // that when a cached capture is available. Until the daemon is spawned,
+    // `get_daemon_status` answers `starting`.
+    let env_boot = env_boot::EnvBoot::start(env_boot::EnvBootConfig::for_app());
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -137,6 +185,8 @@ pub fn run() {
             daemon_token_set,
         ])
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            quit::install_native_quit(app.handle());
             // Build the main window ourselves (config has `"create": false`) so we can
             // attach `on_web_resource_request`. Tauri's asset protocol sends no
             // Cache-Control/ETag/Last-Modified headers, and WKWebView's disk cache can
@@ -145,8 +195,17 @@ pub fn run() {
             // doesn't invalidate it. `no-store` forces every asset request to hit the
             // current bundle, at effectively zero cost since these are local reads.
             let window_config = app.config().app.windows[0].clone();
-            let main_window = tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
-                .expect("invalid main window config")
+            // The config colour is the light ground (`--sidebar`, `#f5f5f8`); on a dark system the
+            // window is created with the dark ground (`#262626`) instead, so it never starts with
+            // a mismatched frame. The persisted app theme lives in the webview's localStorage, which
+            // the shell cannot read before the page loads: an app set to light on a dark system
+            // still starts dark for the frames before `public/boot-theme.js` repaints the page.
+            let mut window_builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
+                .expect("invalid main window config");
+            if system_prefers_dark() {
+                window_builder = window_builder.background_color(tauri::window::Color(38, 38, 38, 255));
+            }
+            let main_window = window_builder
                 .on_web_resource_request(|_request, response| {
                     response.headers_mut().insert(
                         tauri::http::header::CACHE_CONTROL,
@@ -155,6 +214,7 @@ pub fn run() {
                 })
                 .build()
                 .expect("failed to create main window");
+            tracing::info!("main window created");
 
             // Manually created windows are not auto-restored by the plugin —
             // reapply the saved geometry explicitly (no-op on first launch).
@@ -184,9 +244,9 @@ pub fn run() {
             #[cfg(feature = "mcp-bridge")]
             mcp_bridge::grant_capability(app.handle());
 
-            // Register the terminal manager (uses the same login-shell env as the
-            // daemon so shells inherit the correct PATH/SHELL).
-            app.manage(TerminalManager::new(shell_env.clone()));
+            // Register the terminal manager. It reads the shared login-shell env at
+            // each spawn, so terminals pick up the fresh capture once it lands.
+            app.manage(TerminalManager::new(env_boot.shared_env()));
 
             // Manage daemon port so the report_activity command can read it.
             app.manage(DaemonPort(daemon_port()));
@@ -194,40 +254,8 @@ pub fn run() {
             // Register the preview child-webview manager.
             app.manage(PreviewManager::new());
 
-            let daemon_result = boot_daemon(&shell_env);
-
-            // Propagate any daemon-boot error to the renderer via the window title
-            // (best-effort — the renderer polls get_daemon_status).
-            if let Err(ref e) = daemon_result {
-                tracing::error!(err = %e, "daemon failed to start");
-            }
-
-            // Emit daemon status to the main window once it's ready.
-            let win = app.get_webview_window("main").expect("main window missing");
-            let status = match &daemon_result {
-                Ok(handle) => format!("started:pid={}", handle.pid().unwrap_or(0)),
-                Err(e) => format!("error:{e}"),
-            };
-            win.emit("daemon:status", &status)
-                .expect("emit daemon:status failed");
-
-            // Store the handle for the lifetime of the app.
-            if let Ok(handle) = daemon_result {
-                let _ = DAEMON.set(handle);
-                // Surface an unexpected daemon death (bind failure, crash) to the
-                // renderer — otherwise the UI keeps polling a port that may be
-                // owned by a stale daemon and everything skews silently.
-                if let Some(h) = DAEMON.get() {
-                    let app_handle = app.handle().clone();
-                    h.watch_exit(move |code| {
-                        let code_label = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into());
-                        tracing::error!(code = %code_label, "daemon sidecar exited unexpectedly");
-                        if let Some(win) = app_handle.get_webview_window("main") {
-                            let _ = win.emit("daemon:status", &format!("error:daemon exited (code {code_label})"));
-                        }
-                    });
-                }
-            }
+            // Spawns the daemon off the main thread once its env is ready.
+            launch_daemon(app.handle().clone(), env_boot);
 
             // Start the OS-idle presence reporter (Plan 3, decision 4).
             // Spawns a background thread; mirrors idle-reporter.ts cadence.
@@ -255,70 +283,70 @@ pub fn run() {
                 }
             }
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                // POST idle on quit — mirrors idle-reporter.ts "before-quit" handler.
-                // Routed through post_state_sync so the 500 ms connect/read timeout
-                // applies and a wedged daemon cannot block window teardown.
-                if let Err(e) = presence::post_state_sync(daemon_port(), presence::Presence::Idle) {
-                    tracing::warn!(err = %e, "quit-path idle presence report failed");
-                }
-
-                // Stop the daemon when the last window closes: SIGTERM so it can
-                // stop its tunnels, then SIGKILL after a short grace period.
-                if let Some(h) = DAEMON.get() {
-                    h.stop();
-                }
-                // Kill all PTY sessions — go through app_handle() because
-                // try_state lives on Manager/AppHandle, not on &Window (M5).
-                if let Some(mgr) = window.app_handle().try_state::<TerminalManager>() {
-                    mgr.kill_all();
-                }
-                // Close all preview child webviews.
-                // NOTE: pane/tab-level teardown is handled by the JS side
-                // calling preview_destroy on each removed 'preview' run tab.
-                if let Some(mgr) = window.app_handle().try_state::<PreviewManager>() {
-                    mgr.kill_all();
-                }
-            }
-        })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
-        .run(|app_handle, event| {
-            // Cmd+Q / updater relaunch can end the run loop WITHOUT destroying
-            // windows, skipping the Destroyed handler above — the daemon then
-            // outlives the app (the rc.2→rc.4 stale-daemon incident). RunEvent::Exit
-            // is the last event before process exit; stop() is idempotent, so a
-            // graceful window close having already run it is fine.
-            if let tauri::RunEvent::Exit = event {
-                if let Some(h) = DAEMON.get() {
-                    h.stop();
-                }
-                if let Some(mgr) = app_handle.try_state::<TerminalManager>() {
-                    mgr.kill_all();
-                }
-                if let Some(mgr) = app_handle.try_state::<PreviewManager>() {
-                    mgr.kill_all();
-                }
-            }
-        });
+        .run(quit::on_run_event);
 }
 
-fn boot_daemon(
-    shell_env: &std::collections::HashMap<String, String>,
-) -> Result<sidecar::DaemonHandle, String> {
-    // External daemon: the user (or a separate process) runs the daemon themselves
-    // (MAINFRAME_EXTERNAL_DAEMON) — don't spawn; the renderer connects to it on
-    // daemon_port(). Mirrors the Electron `MAINFRAME_EXTERNAL_DAEMON` flag.
-    if external_daemon() {
-        tracing::info!(
-            port = daemon_port(),
-            "MAINFRAME_EXTERNAL_DAEMON set — not spawning; assuming an external daemon"
-        );
-        return Ok(sidecar::DaemonHandle::external());
+/// Launch the daemon on a background thread, then report it to the renderer.
+///
+/// With a cached login-shell env this spawns at once; otherwise it waits for the
+/// capture (bounded by `env_boot::DAEMON_ENV_WAIT`, then the fallback env). The
+/// window already exists, so the renderer polls `get_daemon_status` (`starting`
+/// until the spawn) and receives `daemon:status` afterwards.
+fn launch_daemon(app: tauri::AppHandle, env_boot: env_boot::EnvBoot) {
+    let spawned = std::thread::Builder::new()
+        .name("daemon-launch".into())
+        .spawn(move || {
+            // External daemon: the user (or a separate process) runs the daemon
+            // themselves (MAINFRAME_EXTERNAL_DAEMON) — don't spawn and don't wait
+            // for the env; the renderer connects to it on daemon_port().
+            let launched = if external_daemon() {
+                tracing::info!(
+                    port = daemon_port(),
+                    "MAINFRAME_EXTERNAL_DAEMON set — not spawning; assuming an external daemon"
+                );
+                DAEMON.launch(|| Ok(sidecar::DaemonHandle::external()))
+            } else {
+                // `launch_with` logs which env (cached / login_shell / fallback) it used.
+                // Only a real capture lets the daemon skip its own login-shell probe.
+                daemon_launch::launch_with(&DAEMON, &env_boot, |env, source| {
+                    boot_rust_daemon(env, source != env_boot::EnvSource::Fallback)
+                })
+            };
+            let Some(result) = launched else { return };
+            report_daemon_launch(&app, result);
+        });
+    if let Err(err) = spawned {
+        tracing::error!(error = %err, "could not start the daemon launch thread");
+    }
+}
+
+fn report_daemon_launch(app: &tauri::AppHandle, result: Result<&sidecar::DaemonHandle, String>) {
+    let status = match &result {
+        Ok(handle) => format!("started:pid={}", handle.pid().unwrap_or(0)),
+        Err(err) => {
+            tracing::error!(error = %err, "daemon failed to start");
+            format!("error:{err}")
+        }
+    };
+    if let Err(err) = app.emit("daemon:status", &status) {
+        tracing::warn!(error = %err, "could not emit daemon:status");
     }
 
-    boot_rust_daemon(shell_env)
+    // Surface an unexpected daemon death (bind failure, crash) to the renderer —
+    // otherwise the UI keeps polling a port that may be owned by a stale daemon
+    // and everything skews silently.
+    if let Ok(handle) = result {
+        let app_handle = app.clone();
+        handle.watch_exit(move |code| {
+            let code_label = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into());
+            tracing::error!(code = %code_label, "daemon sidecar exited unexpectedly");
+            if let Some(win) = app_handle.get_webview_window("main") {
+                let _ = win.emit("daemon:status", &format!("error:daemon exited (code {code_label})"));
+            }
+        });
+    }
 }
 
 /// Boot the Rust `mainframe-daemon` binary directly.
@@ -328,6 +356,7 @@ fn boot_daemon(
 /// AND its adapter children inherit the resolved PATH.
 fn boot_rust_daemon(
     shell_env: &std::collections::HashMap<String, String>,
+    shell_env_resolved: bool,
 ) -> Result<sidecar::DaemonHandle, String> {
     let daemon_bin = resolve_rust_daemon_bin()?;
 
@@ -340,6 +369,7 @@ fn boot_rust_daemon(
     sidecar::spawn_daemon(sidecar::SidecarConfig {
         program: sidecar::DaemonProgram { daemon_bin },
         shell_env: shell_env.clone(),
+        shell_env_resolved,
         daemon_port: daemon_port(),
         data_dir: daemon_data_dir_override(std::env::var_os("MAINFRAME_DATA_DIR")),
     })
@@ -448,11 +478,5 @@ fn get_daemon_port() -> u16 {
 
 #[tauri::command]
 fn get_daemon_status() -> String {
-    match DAEMON.get() {
-        Some(h) => match h.pid() {
-            Some(pid) => format!("running:{pid}"),
-            None => "exited".to_string(),
-        },
-        None => "not_started".to_string(),
-    }
+    DAEMON.status()
 }

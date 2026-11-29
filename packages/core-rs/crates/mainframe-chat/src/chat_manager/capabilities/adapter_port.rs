@@ -29,7 +29,12 @@ pub trait AdapterPort: Send + Sync {
 
     fn create_plan_mode_handler(&self, adapter_id: &str) -> Option<Arc<dyn PlanModeActionHandler>>;
 
-    fn scan_loaded_history<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    fn scan_loaded_history<'a>(
+        &'a self,
+        chat_id: &'a str,
+        canonical: Option<&'a [ChatMessage]>,
+        files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
+    ) -> BoxFuture<'a, ()>;
 
     fn resolve_tuning<'a>(
         &'a self,
@@ -70,6 +75,17 @@ pub trait AdapterPort: Send + Sync {
     ) -> BoxFuture<'a, Result<ForkSource, ForkPinError>> {
         let _ = (adapter_id, request);
         Box::pin(async { Err(ForkPinError::Unsupported) })
+    }
+
+    /// `Adapter::unarchive_native_session` on `adapter_id`'s adapter.
+    fn unarchive_native_session<'a>(
+        &'a self,
+        adapter_id: &'a str,
+        session_id: &'a str,
+        cwd: &'a str,
+    ) -> BoxFuture<'a, Result<(), AdapterError>> {
+        let _ = (adapter_id, session_id, cwd);
+        Box::pin(async { Err(AdapterError::Unsupported("unarchive a session")) })
     }
 
     fn adapter_info(&self, adapter_id: &str) -> Option<mainframe_types::adapter::AdapterInfo> {

@@ -20,6 +20,8 @@ pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 /// gets the same id `make_message(id, ..)` would give it on history reload.
 pub(crate) fn vendor_metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
+        hidden_prompt_event: None,
+        turn_group: None,
         model: None,
         usage: None,
         vendor_id: Some(id.to_string()),
@@ -125,7 +127,7 @@ pub(crate) fn thinking_block(text: &str) -> MessageContent {
 pub(crate) fn image_block(media_type: &str, data: &str) -> MessageContent {
     MessageContent::Leaf(LeafContent::Image {
         media_type: media_type.to_string(),
-        data: data.to_string(),
+        data: data.into(),
         parent_tool_use_id: None,
     })
 }
@@ -155,7 +157,8 @@ pub(crate) fn tool_result_block(
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
-        structured_patch,
+        // One shared allocation for every later copy of the hunks.
+        structured_patch: structured_patch.map(mainframe_types::shared_slice::SharedSlice::from),
         original_file: None,
         modified_file: None,
         images: Vec::new(),
@@ -259,9 +262,12 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             message,
             parent_tool_use_id: pid,
         }),
-        MessageContent::Node(N::Compaction { .. }) => MessageContent::Node(N::Compaction {
-            parent_tool_use_id: pid,
-        }),
+        MessageContent::Node(N::Compaction { compaction, .. }) => {
+            MessageContent::Node(N::Compaction {
+                compaction,
+                parent_tool_use_id: pid,
+            })
+        }
         // A segment divider is chat-level; it never belongs to a subagent.
         divider @ MessageContent::Node(N::ProviderSwitch { .. }) => divider,
     }

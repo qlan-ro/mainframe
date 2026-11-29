@@ -1,35 +1,4 @@
-//! A persistent on-disk cache of a cold chat's already-parsed transcript.
-//!
-//! `ChatManager::get_messages`'s cold path (`load_history_into_cache`, in
-//! `chat_manager/history.rs`) re-parses an adapter's whole transcript from
-//! disk every time a chat's in-memory cache is empty — on first open, and
-//! again every time the idle scanner offloads it. For a large transcript
-//! (tens of MB, thousands of lines) that reparse dominates a cold
-//! `session/resume` reply. This module lets a cold load skip the reparse
-//! when the transcript hasn't changed since the last time this chat loaded,
-//! by persisting the already-converted `Vec<ChatMessage>` next to a
-//! [`HistoryFingerprint`] of the files it was built from.
-//!
-//! ## Correctness
-//!
-//! - The snapshot is consulted **only** on a cold load (an empty in-memory
-//!   cache): `load_history_into_cache` checks `cached_messages` first, same
-//!   as before this module existed. While a chat is hot, the in-memory
-//!   `MessageCache` stays the single source of truth — this cache is never
-//!   read or written on that path.
-//! - A fingerprint is the sorted `(path, byte length, mtime)` of every file
-//!   [`AdapterSession::history_sources`] reports, plus [`FORMAT_VERSION`] and
-//!   this crate's own version. The instant any of those files changes —
-//!   append, truncate, or an unrelated edit that merely touches mtime — the
-//!   stored fingerprint no longer matches and `read` reports a miss, so the
-//!   chat reloads from the transcript exactly as it did before this cache
-//!   existed. A fingerprint that cannot be computed (a source stat fails, or
-//!   `history_sources` returns nothing) is treated the same as "do not
-//!   cache" — the load falls through to a normal parse, neither consulting
-//!   nor writing a snapshot.
-//! - A snapshot that fails to deserialize, or whose stored fingerprint
-//!   doesn't match the freshly computed one, is a miss, not an error: the
-//!   caller reparses and (on success) overwrites the stale file.
+//! Persist converted history only while its source and dependency stamps remain current.
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -37,12 +6,9 @@ use std::time::SystemTime;
 use mainframe_types::chat::ChatMessage;
 use serde::{Deserialize, Serialize};
 
-/// Bumped whenever the on-disk shape of [`Snapshot`] changes incompatibly,
-/// or history conversion adds data the stored messages lack (2: Claude
-/// prompt-group `turnGroup` metadata) — included in the fingerprint so an
-/// old snapshot is always a miss rather than a failed (or, worse, silently
-/// wrong) decode.
-const FORMAT_VERSION: u32 = 2;
+// Version 4 replaces inlined Claude child histories with parent row facts.
+// Version 5 adds the sub-agent ids carried by those rows' agent facts.
+const FORMAT_VERSION: u32 = 5;
 
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.
@@ -53,12 +19,15 @@ struct SourceFingerprint {
     path: String,
     len: u64,
     mtime_ns: u64,
+    identity: Option<[u64; 4]>,
 }
 
 /// What a cached load is pinned to: the exact files `load_history` would
 /// read, at the size/mtime they had when the snapshot was written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct HistoryFingerprint {
+    #[serde(default)]
+    context: String,
     format_version: u32,
     daemon_version: String,
     /// Sorted by `path` — `history_sources`' own order isn't guaranteed
@@ -83,6 +52,7 @@ impl HistoryFingerprint {
         }
         stats.sort_by(|a, b| a.path.cmp(&b.path));
         Some(Self {
+            context: String::new(),
             format_version: FORMAT_VERSION,
             daemon_version: env!("CARGO_PKG_VERSION").to_string(),
             sources: stats,
@@ -91,23 +61,33 @@ impl HistoryFingerprint {
 }
 
 async fn stat(path: &Path) -> Option<SourceFingerprint> {
-    let meta = tokio::fs::metadata(path).await.ok()?;
-    let modified = meta.modified().ok()?;
-    let mtime_ns = modified
+    let source = mainframe_adapter_api::HistoryDependency::capture(path.to_path_buf()).await?;
+    let mtime_ns = source
+        .modified
         .duration_since(SystemTime::UNIX_EPOCH)
         .ok()?
         .as_nanos() as u64;
     Some(SourceFingerprint {
         path: path.to_string_lossy().into_owned(),
-        len: meta.len(),
+        len: source.len,
         mtime_ns,
+        identity: source.identity,
     })
 }
 
+/// Written in field order: `fingerprint` first, so a stale snapshot is told
+/// from the file's first bytes (`history_cache_peek.rs`). Files written before
+/// it led hold it after `adapter_state` and `dependencies`; they still parse,
+/// and the peek's limit decides whether they are served (see `HEAD_LIMIT`).
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
     fingerprint: HistoryFingerprint,
+    adapter_state: serde_json::Value,
+    dependencies: Vec<mainframe_adapter_api::HistoryDependency>,
     messages: Vec<ChatMessage>,
+    /// Older snapshots lack it; the scan then reads the transcript as before.
+    #[serde(default)]
+    history_files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
 }
 
 /// A directory of `<chat_id>.json` snapshots under `<data_dir>/cache/history`
@@ -116,13 +96,23 @@ struct Snapshot {
 pub(crate) struct HistorySnapshotCache {
     #[cfg(test)]
     writes: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    pub(crate) validated:
+        std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
+    pub(crate) served:
+        std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
+    /// The tail a paged first window showed, per chat, until the full load
+    /// that follows it settles whether the client must resync.
+    windows: std::sync::Mutex<std::collections::BTreeMap<String, Vec<crate::window_marker::Mark>>>,
     dir: PathBuf,
-    max_snapshots: usize,
+    pub(crate) max_snapshots: usize,
 }
 
 impl HistorySnapshotCache {
     pub(crate) fn new(dir: PathBuf) -> Self {
         Self {
+            validated: std::sync::Mutex::default(),
+            served: std::sync::Mutex::default(),
+            windows: std::sync::Mutex::default(),
             dir,
             max_snapshots: DEFAULT_MAX_SNAPSHOTS,
             #[cfg(test)]
@@ -133,60 +123,110 @@ impl HistorySnapshotCache {
     #[cfg(test)]
     fn with_max_snapshots(dir: PathBuf, max_snapshots: usize) -> Self {
         Self {
+            validated: std::sync::Mutex::default(),
+            served: std::sync::Mutex::default(),
+            windows: std::sync::Mutex::default(),
             dir,
             max_snapshots,
             writes: std::sync::Mutex::default(),
         }
     }
 
-    fn snapshot_path(&self, chat_id: &str) -> PathBuf {
+    pub(crate) fn mark_window(&self, chat_id: &str, marker: Vec<crate::window_marker::Mark>) {
+        let mut windows = self.windows.lock().unwrap_or_else(|e| e.into_inner());
+        if windows.len() >= self.max_snapshots
+            && !windows.contains_key(chat_id)
+            && let Some(id) = windows.keys().next().cloned()
+        {
+            windows.remove(&id);
+        }
+        windows.insert(chat_id.to_owned(), marker);
+    }
+
+    pub(crate) fn take_window(&self, chat_id: &str) -> Option<Vec<crate::window_marker::Mark>> {
+        self.windows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(chat_id)
+    }
+
+    pub(super) fn snapshot_path(&self, chat_id: &str) -> PathBuf {
         self.dir.join(format!("{chat_id}.json"))
     }
 
     /// `None` on a missing file, a corrupt/unreadable file, or a fingerprint
     /// mismatch — every one of those is "reparse", never an error the caller
     /// has to handle specially.
+    #[cfg(test)]
     pub(crate) async fn read(
         &self,
         chat_id: &str,
         expected: &HistoryFingerprint,
     ) -> Option<Vec<ChatMessage>> {
+        self.read_candidate(chat_id, expected)
+            .await
+            .map(|snapshot| snapshot.messages)
+    }
+
+    async fn read_candidate(
+        &self,
+        chat_id: &str,
+        expected: &HistoryFingerprint,
+    ) -> Option<Snapshot> {
+        // A stale snapshot is told from its first bytes, not a whole read.
+        if self.peek_fingerprint(chat_id).await.as_ref() != Some(expected) {
+            return None;
+        }
         let bytes = tokio::fs::read(self.snapshot_path(chat_id)).await.ok()?;
-        let snapshot: Snapshot = match serde_json::from_slice(&bytes) {
-            Ok(s) => s,
-            Err(err) => {
-                tracing::warn!(error = ?err,
-                    chat_id,
-                    "corrupt snapshot, reparsing"
-                );
-                return None;
-            }
-        };
+        let snapshot: Snapshot =
+            match tokio::task::spawn_blocking(move || serde_json::from_slice(&bytes))
+                .await
+                .ok()?
+            {
+                Ok(s) => s,
+                Err(err) => {
+                    tracing::warn!(error = ?err,
+                        chat_id,
+                        "corrupt snapshot, reparsing"
+                    );
+                    return None;
+                }
+            };
         if &snapshot.fingerprint != expected {
             return None;
         }
-        Some(snapshot.messages)
+        for source in &snapshot.dependencies {
+            if !source.is_current().await {
+                return None;
+            }
+        }
+        Some(snapshot)
     }
 
     /// Fire-and-forget: spawns the write (+ prune) so a cold load's caller
     /// never waits on it. A failed write only warns — the next cold load
     /// just reparses, same as if this cache didn't exist.
-    pub(crate) fn write_in_background(
-        self: &Arc<Self>,
-        chat_id: String,
-        fingerprint: HistoryFingerprint,
-        messages: Vec<ChatMessage>,
-    ) {
+    fn write_in_background(self: &Arc<Self>, chat_id: String, snapshot: Snapshot) {
         let cache = Arc::clone(self);
         let handle = tokio::spawn(async move {
-            if let Err(err) = cache.write(&chat_id, fingerprint, messages).await {
-                tracing::warn!(error = %err, chat_id, "write failed");
-            }
+            cache.write_logged(&chat_id, snapshot).await;
         });
         #[cfg(test)]
         self.writes.lock().unwrap().push(handle);
         #[cfg(not(test))]
         drop(handle);
+    }
+
+    /// Writes `snapshot` and hands its messages back, so a caller that wants
+    /// them afterwards never needs a second copy kept alive during the write.
+    async fn write_logged(&self, chat_id: &str, snapshot: Snapshot) -> Option<Vec<ChatMessage>> {
+        match self.write_snapshot(chat_id, snapshot).await {
+            Ok(messages) => Some(messages),
+            Err(err) => {
+                tracing::warn!(error = %err, chat_id, "write failed");
+                None
+            }
+        }
     }
 
     #[cfg(test)]
@@ -197,20 +237,49 @@ impl HistorySnapshotCache {
         }
     }
 
+    #[cfg(test)]
     async fn write(
         &self,
         chat_id: &str,
         fingerprint: HistoryFingerprint,
         messages: Vec<ChatMessage>,
     ) -> Result<(), SnapshotWriteError> {
+        self.write_snapshot(
+            chat_id,
+            Snapshot {
+                fingerprint,
+                messages,
+                dependencies: Vec::new(),
+                adapter_state: serde_json::Value::Null,
+                history_files: None,
+            },
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Streams the snapshot straight into its file (the messages are
+    /// borrowed by the serializer; neither a second copy of them nor the
+    /// serialized text is ever held whole) and returns the messages once the
+    /// file is written.
+    async fn write_snapshot(
+        &self,
+        chat_id: &str,
+        snapshot: Snapshot,
+    ) -> Result<Vec<ChatMessage>, SnapshotWriteError> {
         tokio::fs::create_dir_all(&self.dir).await?;
-        let json = serde_json::to_vec(&Snapshot {
-            fingerprint,
-            messages,
-        })?;
-        mainframe_runtime::fs::write_atomic(&self.snapshot_path(chat_id), &json, false).await?;
+        let snapshot = Arc::new(snapshot);
+        let streamed = Arc::clone(&snapshot);
+        mainframe_runtime::fs::write_atomic_streaming(
+            &self.snapshot_path(chat_id),
+            false,
+            move |writer| serde_json::to_writer(writer, &*streamed).map_err(std::io::Error::from),
+        )
+        .await?;
         self.prune().await;
-        Ok(())
+        let snapshot = Arc::into_inner(snapshot)
+            .ok_or_else(|| std::io::Error::other("snapshot still shared after its write"))?;
+        Ok(snapshot.messages)
     }
 
     /// Keeps only the newest `max_snapshots` `*.json` files by mtime. Runs
@@ -261,3 +330,9 @@ enum SnapshotWriteError {
     #[error(transparent)]
     Write(#[from] mainframe_runtime::fs::AtomicWriteError),
 }
+
+#[path = "history_cache_load.rs"]
+mod load;
+
+#[path = "history_cache_peek.rs"]
+mod peek;

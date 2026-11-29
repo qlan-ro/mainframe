@@ -18,6 +18,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AdapterInfo, Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
+import { CombinedSelect } from '../CombinedSelect';
 import { PermissionSelect } from '../PermissionSelect';
 
 // ---------------------------------------------------------------------------
@@ -70,6 +71,18 @@ async function openMenu(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+it.each([true, false])('shows the permission footer only while planning (%s)', async (planMode) => {
+  renderSelect(makeChat({ planMode }));
+  await openMenu();
+  const note = screen.queryByText('Plan mode is active. Your choice applies once the plan is approved.');
+  if (planMode) {
+    expect(note).toBeInTheDocument();
+    expect(note?.previousElementSibling).toHaveAttribute('role', 'separator');
+  } else {
+    expect(note).toBeNull();
+  }
+});
 
 describe('PermissionSelect — default label with no providerDefaults', () => {
   it('shows "Interactive" when chat.permissionMode is unset', () => {
@@ -135,15 +148,15 @@ describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both r
     const trigger = screen.getByTestId('composer-permission-mode-select');
     expect(trigger.className).toContain('text-warning');
     expect(trigger.className).not.toContain('text-destructive');
-    expect(trigger.className).not.toContain('bg-warning/10');
+    expect(trigger.className).not.toContain('bg-warning-surface');
   });
 
   it('tints the trigger text-warning AND gives it a warning-tinted chip when Unattended is the current mode', () => {
     renderSelect(makeChat({ permissionMode: 'yolo' }));
     const trigger = screen.getByTestId('composer-permission-mode-select');
     expect(trigger.className).toContain('text-warning');
-    expect(trigger.className).toContain('border-warning/40');
-    expect(trigger.className).toContain('bg-warning/10');
+    expect(trigger.className).toContain('ring-warning-border');
+    expect(trigger.className).toContain('bg-warning-surface');
     expect(trigger.className).not.toContain('text-destructive');
   });
 
@@ -159,4 +172,41 @@ describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both r
     expect(yoloLabel.className).toContain('text-warning');
     expect(yoloLabel.className).not.toContain('text-destructive');
   });
+});
+
+it('reserves room for the full standalone planning status', () => {
+  renderSelect(makeChat({ permissionMode: 'acceptEdits', planMode: true }));
+  const status = 'Planning · then Auto-Edits';
+  const trigger = screen.getByRole('button', { name: `Permission mode: ${status}` });
+  expect(trigger).toHaveAttribute('title', status);
+  expect(trigger).toHaveClass('shrink-0');
+  expect(trigger).toHaveTextContent(status);
+  expect(trigger.querySelector('.truncate')).toBeNull();
+});
+
+it('shows the post-plan mode in the combined selector and lets the model truncate', () => {
+  const model = { id: 'spark', label: 'GPT-5.3-Codex-Spark' };
+  const adapter = { ...makeAdapter({ planMode: true }), models: [model] };
+  render(
+    <TooltipProvider>
+      <CombinedSelect
+        chat={makeChat({ permissionMode: 'yolo', planMode: true })}
+        adapters={[adapter]}
+        adapter={adapter}
+        model={model}
+        disabled={false}
+        locked={false}
+        draftMode={false}
+        setAdapter={vi.fn()}
+        setModel={vi.fn()}
+        setEffort={vi.fn()}
+        setFeature={vi.fn()}
+        setPermissionMode={vi.fn()}
+      />
+    </TooltipProvider>,
+  );
+  const status = 'Planning · then Unattended';
+  const trigger = screen.getByRole('button', { name: `Model and permissions: ${model.label} · ${status}` });
+  expect(within(trigger).getByText(status)).toHaveClass('shrink-0');
+  expect(within(trigger).getByText(/GPT-5.3-Codex-Spark/)).toHaveClass('truncate');
 });

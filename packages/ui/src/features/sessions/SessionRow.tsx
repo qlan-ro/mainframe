@@ -10,14 +10,13 @@
  */
 import { memo, useCallback, useRef, useState } from 'react';
 import { ThreadListItemPrimitive, useAui, useAuiState } from '@assistant-ui/react';
-import { openInSplit } from '@/features/chat/zones/open-in-split';
-import { useZonesStore } from '@/features/chat/zones/zones-store';
+import { openSessionBeside } from '@/features/workspace-chat/open-session';
+import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
 import type { TagColor } from '@qlan-ro/mainframe-types';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { deriveSessionBadge } from '@/features/sessions/view-model/session-status';
 import { isSessionUnread } from '@/features/sessions/view-model/session-unread';
 import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
@@ -28,15 +27,12 @@ import { SessionContextMenu } from './SessionContextMenu';
 import { SessionMetaCard } from './SessionMetaCard';
 import { RowBody } from './SessionRowBody';
 import { SessionRowRename } from './SessionRowRename';
-import { canOpenMetaCard, useHoverCardWedgeGuard } from './use-hover-card-wedge-guard';
+import { useSessionMetaCard } from './use-session-meta-card';
 import { useForkLineageRow } from './sidebar/use-fork-lineage-row';
 import { useRowActions } from './sidebar/use-row-actions';
 import { forkCount } from './view-model/fork-lineage';
 import { startedByTitle } from './view-model/agent-provenance';
 import { useSessionLineage } from './SessionLineageContext';
-
-/** The section owns the horizontal inset; the row only keeps the stock pad. */
-const ROW_INDENT = 'pl-2';
 
 /** Rows rendered outside the sidebar's tag registry still paint their dots. */
 const DEFAULT_COLOR_OF = (): TagColor => 'blue';
@@ -44,35 +40,26 @@ const DEFAULT_COLOR_OF = (): TagColor => 'blue';
 interface SessionRowInnerProps {
   item: SessionItem;
   colorOf: (name: string) => TagColor;
-  inPinnedGroup: boolean;
   projectName?: string;
   /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
   depth: 0 | 1 | 2;
 }
 
-function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: SessionRowInnerProps) {
+function SessionRowInner({ item, colorOf, projectName, depth }: SessionRowInnerProps) {
   const { custom } = item;
   const aui = useAui();
   const lineage = useForkLineageRow(item, depth);
   const { allItems } = useSessionLineage();
   const childForkCount = forkCount(allItems, item.id);
-  const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
-  // Visible-but-unfocused zone chats get the dimmed selection tint — the
-  // focused one keeps the native full data-active treatment. A parked pair is
-  // off screen, so its rows carry no tint.
-  const zoneDimmed = useZonesStore(
-    (s) =>
-      s.zones != null &&
-      s.splitFits &&
-      mainThreadId != null &&
-      s.zones.includes(mainThreadId) &&
-      s.zones.includes(item.id) &&
-      mainThreadId !== item.id,
-  );
-  const unreadIds = useUnreadStore((s) => s.unread);
+  // Per-row booleans, never the raw mainThreadId or unread set: an unread mark
+  // re-renders only its own row. (A switch still renders every row once — aui
+  // hands each client consumer a fresh context — but adds nothing on top.)
+  // A session showing in the workspace gets the dimmed selection tint — the
+  // conversation itself keeps the native full data-active treatment.
+  const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
+  const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
   const [isRenaming, setIsRenaming] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [metaOpen, setMetaOpen] = useState(false);
   const actions = useRowActions(item);
   const openSideChat = useOpenSideChat();
   // A draft has no chat id, an archived row 409s the daemon open route, and a
@@ -82,23 +69,34 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
   // cursor rather than at the host's default (0,0).
   const menuPoint = useRef<{ x: number; y: number } | null>(null);
   const rowRef = useRef<HTMLLIElement | null>(null);
-  // A ref, not state: the menu only gates the card, and re-rendering the row on
-  // every right-click would cost the open menu its anchor.
-  const menuOpen = useRef(false);
-  const closeMeta = useCallback(() => setMetaOpen(false), []);
-  useHoverCardWedgeGuard(metaOpen, rowRef, closeMeta);
+  const meta = useSessionMetaCard(rowRef);
+  const { onOpenParent } = lineage;
+  const openParent =
+    onOpenParent &&
+    (() => {
+      meta.closeAfterUse();
+      onOpenParent();
+    });
 
-  const handleMetaOpenChange = useCallback((next: boolean) => {
-    setMetaOpen(next && !menuOpen.current && canOpenMetaCard(rowRef.current, document.activeElement));
-  }, []);
-
-  const handleMenuOpenChange = useCallback((open: boolean) => {
-    menuOpen.current = open;
-    if (open) setMetaOpen(false);
-  }, []);
-
-  const unread = isSessionUnread(item, unreadIds);
   const title = item.title ?? 'Untitled session';
+
+  // Rename opens from the menu's close auto-focus, not from onSelect. The modal
+  // menu traps focus until its FocusScope unmounts (after the ~100 ms exit
+  // animation), so an input mounted earlier is pulled back out, blurs and
+  // cancels. Radix then restores focus to the previously focused element from
+  // that same unmount; preventing it leaves the input in charge of focus.
+  const renameChosen = useRef(false);
+
+  function openRenameFromMenu() {
+    renameChosen.current = true;
+  }
+
+  const handleCloseAutoFocus = useCallback(() => {
+    const chosen = renameChosen.current;
+    renameChosen.current = false;
+    if (chosen) setIsRenaming(true);
+    return chosen;
+  }, []);
 
   function openTagsFromMenu() {
     // Radix's context menu is modal: on select it hands focus back to the
@@ -115,14 +113,15 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
     <SessionContextMenu
       pinned={custom.pinned}
       temporary={custom.temporary}
-      onOpenChange={handleMenuOpenChange}
+      onOpenChange={meta.onMenuOpenChange}
       onPin={actions.onPin}
       onUnpin={actions.onUnpin}
-      onRename={() => queueMicrotask(() => setIsRenaming(true))}
+      onRename={openRenameFromMenu}
+      onCloseAutoFocus={handleCloseAutoFocus}
       onTags={openTagsFromMenu}
       onArchive={actions.onArchive}
-      onOpenInSplit={() => {
-        if (!openInSplit(mainThreadId, item.id)) aui.threads.switchToThread(item.id);
+      onOpenBeside={() => {
+        if (!openSessionBeside(aui.threads, item.id)) aui.threads.switchToThread(item.id);
       }}
       forkAvailability={actions.forkAvailability}
       onFork={actions.onFork}
@@ -133,49 +132,44 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
       <ThreadListItemPrimitive.Root asChild data-testid="sessions-row" data-chat-id={item.id}>
         <SidebarMenuItem
           ref={rowRef}
+          // Named so the row's own width, not the panel's, decides what fits: a
+          // nested fork is narrower than its neighbours.
+          className="@container/row"
           onContextMenu={(e) => {
             menuPoint.current = { x: e.clientX, y: e.clientY };
           }}
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
         >
-          {/* Controlled so the wedge guard can force-close and `canOpenMetaCard`
-              can refuse an open the pointer never asked for: under load Radix's
-              open timer can fire after the pointer already left the row (or on a
-              click, which focuses it), and then no pointerleave ever closes the
-              card. */}
-          <HoverCard open={metaOpen} onOpenChange={handleMetaOpenChange} openDelay={500} closeDelay={60}>
+          <HoverCard open={meta.open} onOpenChange={meta.onOpenChange} openDelay={500} closeDelay={60}>
             <HoverCardTrigger asChild>
               <ThreadListItemPrimitive.Trigger asChild>
                 <SidebarMenuButton
+                  ref={meta.triggerRef}
+                  {...meta.triggerProps}
                   size="sm"
-                  data-zone-visible={zoneDimmed || undefined}
-                  // ⌘-click opens/retargets the split; capture so the native
+                  data-in-workspace={inWorkspace || undefined}
+                  // ⌘-click opens it in the workspace; capture so the native
                   // trigger's switchToThread never fires for the absorbed case.
                   onClickCapture={(e) => {
                     if (!e.metaKey) return;
-                    if (openInSplit(mainThreadId, item.id)) {
+                    if (openSessionBeside(aui.threads, item.id)) {
                       e.preventDefault();
                       e.stopPropagation();
                     }
                   }}
                   // pr-2!: the variants reserve a gutter for an overlaid
                   // SidebarMenuAction, but the actions render inline now.
-                  // h-11 clamps the row to its two lines; the draft row stays single-line.
+                  // Selection is neutral (L1) and a step darker than hover.
                   className={cn(
-                    ROW_INDENT,
-                    'h-11 rounded-md py-1 pr-2! hover:bg-sidebar-accent group-data-active/menu-item:bg-sidebar-selection',
-                    zoneDimmed && 'bg-sidebar-selection/40',
+                    'py-0 pr-2! pl-1.5 hover:bg-sidebar-accent group-data-active/menu-item:bg-chrome-selected! group-data-active/menu-item:hover:bg-chrome-selected!',
+                    inWorkspace && 'bg-sidebar-accent/50',
                   )}
                 >
                   <RowBody
                     item={item}
-                    badge={deriveSessionBadge(custom, unread)}
-                    colorOf={colorOf}
+                    unread={unread}
                     projectName={projectName}
-                    showPinGlyph={custom.pinned && !inPinnedGroup}
-                    nestedFork={lineage.nested}
-                    forkFallback={lineage.fallback}
                     actionsSlot={
                       hovered ? (
                         <RowHoverActions
@@ -204,12 +198,14 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
                 </SidebarMenuButton>
               </ThreadListItemPrimitive.Trigger>
             </HoverCardTrigger>
-            <HoverCardContent side="right" align="start">
+            <HoverCardContent ref={meta.cardRef} {...meta.cardProps} side="right" align="start">
               <SessionMetaCard
                 title={title}
                 projectId={custom.projectId}
                 projectName={projectName}
                 noProject={custom.noProject}
+                adapterId={custom.adapterId}
+                temporary={custom.temporary}
                 worktreePath={custom.worktreePath}
                 branchName={custom.branchName}
                 worktreeMissing={custom.worktreeMissing}
@@ -218,6 +214,7 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
                 tags={custom.tags}
                 colorOf={colorOf}
                 parentState={lineage.parentState}
+                onOpenParent={openParent}
                 delegation={custom.delegation}
                 startedBy={startedByTitle(allItems, custom)}
                 forkCount={childForkCount}
@@ -230,7 +227,7 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
   );
 
   // Variant D: the indented wrapper (left rule) only exists for a nested row —
-  // everything else (fallback glyph, hover card) renders on the plain row.
+  // everything else (the hover card's lineage line) renders on the plain row.
   // Indentation goes one step per level and stops at two: a depth-2 row (a
   // fork of a fork) gets a second nested wrapper so it reads as a child of
   // its own (already-indented) parent rather than a sibling of it.
@@ -251,8 +248,6 @@ function SessionRowInner({ item, colorOf, inPinnedGroup, projectName, depth }: S
 interface SessionRowProps {
   item: SessionItem;
   colorOf?: (name: string) => TagColor;
-  /** True inside the 'Pinned' group, where the pin glyph would be redundant. */
-  inPinnedGroup?: boolean;
   projectName?: string;
   /** This row's indent depth from the group's `nestForks` pass — 0 when not nested. */
   depth?: 0 | 1 | 2;
@@ -266,25 +261,13 @@ interface SessionRowProps {
  * change. `threadItems` holds regular and archived entries alike, so an archive
  * does not trip this guard; a delete does.
  */
-function SessionRowResolver({
-  item,
-  colorOf = DEFAULT_COLOR_OF,
-  inPinnedGroup = false,
-  projectName,
-  depth = 0,
-}: SessionRowProps) {
+function SessionRowResolver({ item, colorOf = DEFAULT_COLOR_OF, projectName, depth = 0 }: SessionRowProps) {
   const present = useAuiState((s) => s.threads.threadItems.some((t) => t.id === item.id));
   if (!present) return null;
 
   return (
     <SessionRowItemScope id={item.id}>
-      <SessionRowInner
-        item={item}
-        colorOf={colorOf}
-        inPinnedGroup={inPinnedGroup}
-        projectName={projectName}
-        depth={depth}
-      />
+      <SessionRowInner item={item} colorOf={colorOf} projectName={projectName} depth={depth} />
     </SessionRowItemScope>
   );
 }

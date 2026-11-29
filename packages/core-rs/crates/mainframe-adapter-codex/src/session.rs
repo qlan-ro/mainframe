@@ -1,5 +1,5 @@
+mod idle_intake;
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -27,12 +27,11 @@ use serde_json::{Map, Value, json};
 use crate::approval_handler::{ApprovalHandler, PlanContext};
 use crate::event_mapper::{CodexSessionState, handle_notification};
 use crate::fork::ThreadTarget;
-use crate::history_convert::convert_thread_items;
 use crate::history_load::load_history_inner;
 use crate::jsonrpc::{JsonRpcClient, JsonRpcHandlers};
-use crate::rollout_reader::{RolloutReaderDeps, read_rollout_items};
+use crate::rollout_reader::RolloutReaderDeps;
 use crate::thread_registry::{ThreadRegistryDeps, lookup_agent_metadata_with};
-use crate::thread_request::thread_request_for;
+use crate::thread_request::{thread_request_error, thread_request_for};
 use crate::turn_config::{CodexProviderTuning, build_turn_config};
 use crate::turn_model::{non_empty, resolve_turn_model};
 use crate::types::{ThreadStartResult, TurnStartResult};
@@ -80,6 +79,9 @@ pub struct CodexScanDeps {
     pub rollout: RolloutReaderDeps,
 }
 
+type QueuedWriteGuards =
+    std::collections::HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>;
+
 pub struct CodexSession {
     span: tracing::Span,
     id: String,
@@ -91,13 +93,18 @@ pub struct CodexSession {
     approval_handler: Arc<Mutex<Option<Arc<ApprovalHandler>>>>,
     sink: Arc<Mutex<Arc<dyn SessionSink>>>,
     state: Arc<Mutex<CodexSessionState>>,
+    queued_write_guards: Mutex<QueuedWriteGuards>,
     config: Arc<Mutex<PendingConfig>>,
     pid: AtomicI64,
+    last_activity_ms: Arc<AtomicI64>,
+    idle_intake: Mutex<Arc<idle_intake::Intake>>,
     status: Arc<Mutex<AdapterProcessStatus>>,
     resolved_path: ResolvedPath,
     scan_deps: Arc<Mutex<Option<CodexScanDeps>>>,
     transcript_present_override: Arc<Mutex<Option<bool>>>,
     history_executable: Arc<Mutex<String>>,
+    history_dependencies: Mutex<Option<Vec<mainframe_adapter_api::HistoryDependency>>>,
+    history_state: Mutex<serde_json::Value>,
 }
 
 impl CodexSession {
@@ -124,15 +131,25 @@ impl CodexSession {
             approval_handler: Arc::new(Mutex::new(None)),
             sink: Arc::new(Mutex::new(null_sink())),
             state: Arc::new(Mutex::new(state)),
+            queued_write_guards: Default::default(),
             config: Arc::new(Mutex::new(PendingConfig::default())),
             pid: AtomicI64::new(0),
+            last_activity_ms: Arc::new(AtomicI64::new(mainframe_types::time::now_ms())),
+            idle_intake: Mutex::new(Arc::default()),
             status: Arc::new(Mutex::new(AdapterProcessStatus::Starting)),
             resolved_path,
             scan_deps: Arc::new(Mutex::new(None)),
             transcript_present_override: Arc::new(Mutex::new(None)),
             history_executable: Arc::new(Mutex::new("codex".to_string())),
+            history_dependencies: Mutex::new(None),
+            history_state: Mutex::new(serde_json::Value::Null),
         }
     }
+    fn touch_activity(&self) {
+        self.last_activity_ms
+            .fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
+    }
+
     pub fn set_scan_deps(&self, deps: CodexScanDeps) {
         *self.scan_deps.lock_recover() = Some(deps);
     }
@@ -196,6 +213,8 @@ mod presentation_exit_tests;
 
 #[path = "session_adapter.rs"]
 mod adapter;
+#[path = "session_compaction.rs"]
+mod compaction;
 #[path = "session_history.rs"]
 mod history;
 #[path = "session_lifecycle.rs"]
@@ -212,3 +231,12 @@ use spawn::build_app_server_command;
 pub(crate) use spawn::spawn_temp_app_server;
 #[cfg(test)]
 use thread::permission_mode_policy;
+
+#[cfg(test)]
+mod request_resolved_tests;
+
+#[cfg(test)]
+mod idle_activity_tests;
+
+#[cfg(test)]
+mod queued_start_tests;

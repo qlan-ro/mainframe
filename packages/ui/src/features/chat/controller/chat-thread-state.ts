@@ -1,3 +1,4 @@
+import type { HistoryLoadState } from './acp-history';
 /**
  * Pure state shape + reducer for a single chat thread.
  *
@@ -21,11 +22,12 @@
  *    worktree offers) — side-band `/` WS events, reduced in
  *    `chat-environment-state.ts`
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { ControlRequest, PermissionOption, PromptSendMeta, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEvent } from './chat-environment-state';
 import type { LocalMessageEvent } from './chat-reconcile';
 import type { LocalAttachmentPreview } from './local-attachments';
+import type { RunInProgress, RunStart } from './run-start';
 
 // ---------------------------------------------------------------------------
 // State shape
@@ -42,8 +44,12 @@ export interface PendingUserMessage {
   attachmentsRestored?: boolean;
   /** The send meta (e.g. a `/command` invocation) a retry must re-carry — text-only, attachmentIds are never re-added here. */
   sendMeta?: PromptSendMeta;
+  /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
+  queueing?: boolean;
   /** The composer's attachment bytes, previewed while the send is in flight. */
   attachments?: LocalAttachmentPreview[];
+  /** A draft's first message: its copy in `unsent-store.ts`. */
+  unsentId?: string;
 }
 
 export interface ChatPermissionEntry {
@@ -68,8 +74,12 @@ export interface ChatPermissionEntry {
 
 export type LoadState = { type: 'idle' } | { type: 'loading' } | { type: 'ready' } | { type: 'error'; error: unknown };
 
+/** `startedAtMs` is the daemon's start of the current turn, when it reports one (survives reload and reopen). */
 export type RunState =
-  { type: 'idle' } | { type: 'running' } | { type: 'cancelling' } | { type: 'error'; error: unknown };
+  | { type: 'idle' }
+  | { type: 'running'; startedAtMs?: number }
+  | { type: 'cancelling'; startedAtMs?: number }
+  | { type: 'error'; error: unknown };
 
 export interface ChatThreadState extends ChatEnvironmentSlice {
   /**
@@ -79,12 +89,21 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
    * reader (composer tuning PATCHes, the diff-expand fetch, the `@`-file search
    * scope) depends on this flip to stop targeting a dead local id after adopt.
    */
+  readonly historyWindow: HistoryLoadState;
   readonly chatId: string;
   readonly authoritativeItemStreaming: boolean;
   readonly loadState: LoadState;
   readonly runState: RunState;
-  /** The converted transcript, projected as-is into the message repository. */
-  readonly messages: readonly ThreadMessageLike[];
+  /** Forgotten when the session goes idle: nothing is kept of how a run ended. */
+  readonly run: RunInProgress | null;
+  /** The converted live transcript: what export, the session panel, gates and sub-agent tabs read. */
+  readonly messages: readonly TranscriptMessageLike[];
+  /**
+   * While the reader is in a window around a jump target (`history_around`), that window. Only the
+   * main transcript list shows it (the runtime it feeds projects it); everything else reads
+   * `messages`, which keeps taking every live update.
+   */
+  readonly windowMessages: readonly TranscriptMessageLike[] | null;
   readonly interactions: {
     readonly permissions: Readonly<Record<string, ChatPermissionEntry>>;
     readonly queued: Readonly<Record<string, QueuedMessageRef>>;
@@ -105,6 +124,8 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
   /** True between the compaction `started` and `done` phases (also cleared on
    *  run end) — drives the transcript "Compacting…" pill. */
   readonly compacting: boolean;
+  /** A provider call is being retried (`_mainframe.dev/retry_status`) — transient, scoped to the running turn. `maxAttempts` is absent when the provider gave none. */
+  readonly retry: { readonly attempt: number; readonly maxAttempts?: number } | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -113,13 +134,15 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
 
 export type ChatStateEvent =
   | { type: 'capabilities.updated'; authoritativeItemStreaming: boolean }
+  | { type: 'history.window'; history: HistoryLoadState }
   | { type: 'history.loading' }
   | { type: 'history.refresh.refused' }
   | { type: 'history.ready' }
   | { type: 'history.failed'; error: unknown }
-  | { type: 'transcript.updated'; messages: readonly ThreadMessageLike[] }
+  | { type: 'transcript.updated'; messages: readonly TranscriptMessageLike[] }
+  | { type: 'window.updated'; messages: readonly TranscriptMessageLike[] | null }
   | { type: 'transcript.cleared' }
-  | { type: 'run.started' }
+  | ({ type: 'run.started' } & RunStart)
   | { type: 'run.cancelling' }
   | { type: 'run.stopped' }
   | { type: 'run.failed'; error: unknown }
@@ -136,6 +159,8 @@ export type ChatStateEvent =
   | { type: 'context.usage'; percentage: number; totalTokens: number; maxTokens: number }
   | { type: 'compact.started' }
   | { type: 'compact.done' }
+  | { type: 'retry.status'; attempt: number; maxAttempts?: number }
+  | { type: 'retry.cleared' }
   | LocalMessageEvent
   | EnvironmentEvent;
 
@@ -146,10 +171,13 @@ export type ChatStateEvent =
 export function createChatThreadState(chatId: string): ChatThreadState {
   return {
     chatId,
+    historyWindow: { hasMore: false, loading: false },
     authoritativeItemStreaming: false,
     loadState: { type: 'idle' },
     runState: { type: 'idle' },
+    run: null,
     messages: [],
+    windowMessages: null,
     interactions: {
       permissions: {} as Readonly<Record<string, ChatPermissionEntry>>,
       queued: {} as Readonly<Record<string, QueuedMessageRef>>,
@@ -158,6 +186,7 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     queuedAttachmentPreviews: {},
     contextUsage: null,
     compacting: false,
+    retry: null,
     ...createEnvironmentSlice(),
   };
 }

@@ -1,23 +1,29 @@
 /**
- * TitleBar — unit tests.
- *
- * D1/D2/D6: the 48px strip spanning the window, the ONE drag region, in
- * normal flow (nothing `fixed`). Four sections: the 80px traffic-light
- * reserve, the usage capsule, the sidebar section
- * (`calc(56px + var(--sidebar-width) - 80px - 176px)`, collapsing to 0), and
- * the chat column (session tabs + right cluster). The surface toggle pill
- * lives in the chat column's right cluster.
+ * TitleBar — the 48px strip spanning the window, the ONE drag region, in normal
+ * flow (nothing `fixed`), cut into segments whose separators stand on the column
+ * edges below (W1). The columns report those edges; these tests report them by
+ * hand, since jsdom has no layout.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useLayoutStore, type WorkspaceLayout } from '@/store/layout';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { beginBootRestore, resetBootRestore, decideBootRestore } from '@/features/sessions/runtime/boot-restore';
+import { useColumnEdges } from '../column-edges';
 
 vi.mock('@/features/session-tabs/SessionTabs', () => ({ SessionTabs: () => <div data-testid="session-tabs-stub" /> }));
+vi.mock('../surfaces/use-scoped-run', () => ({ useScopedRun: () => ({ run: null }) }));
+vi.mock('../WorkspaceTabs', () => ({
+  WorkspaceTabs: () => <button data-testid="workspace-add-stub">Add tab</button>,
+}));
 
 import { TitleBar } from '../TitleBar';
 
-function renderBar(open: boolean) {
+const place = (top: WorkspaceLayout['top']) => useLayoutStore.setState({ layout: { top, topFlex: {} } });
+
+function renderBar(open = true) {
   return render(
     <SidebarProvider open={open} onOpenChange={() => {}}>
       <TooltipProvider>
@@ -27,77 +33,202 @@ function renderBar(open: boolean) {
   );
 }
 
+beforeEach(() => {
+  resetBootRestore();
+  place(['chat']);
+  useColumnEdges.setState({ content: 316, workspace: null });
+  useUiPrefs.setState({ sidebarView: 'chats' });
+});
+
 describe('TitleBar — drag region', () => {
   it('carries data-drag-region on the root, in normal flow', () => {
-    renderBar(true);
+    renderBar();
     const bar = screen.getByTestId('title-bar');
     expect(bar).toHaveAttribute('data-drag-region');
     expect(bar.className).not.toContain('fixed');
   });
 });
 
-describe('TitleBar — sidebar section width', () => {
-  it('sizes the sidebar section to end on the sidebar edge, net of the lights and the capsule, while open', () => {
-    renderBar(true);
-    const section = screen.getByTestId('title-bar-sidebar-section');
-    expect(section.style.width).toBe('calc(56px + var(--sidebar-width) - 80px - 176px)');
-    expect(section).not.toHaveAttribute('data-collapsed');
+describe('TitleBar — sidebar segment', () => {
+  it('ends on the measured sidebar edge, its separator covering the last pixel', () => {
+    renderBar();
+    const segment = screen.getByTestId('title-bar-sidebar-segment');
+    expect(segment.style.width).toBe('316px');
+    expect(segment.lastElementChild).toBe(screen.getByTestId('title-bar-separator-sidebar'));
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
   });
 
-  it('collapses the sidebar section to 0 while closed', () => {
-    renderBar(false);
-    const section = screen.getByTestId('title-bar-sidebar-section');
-    expect(section.style.width).toBe('0px');
-    expect(section).toHaveAttribute('data-collapsed', '');
+  it('lets the narrowest sidebar (208px, after the 56px rail) set the edge', () => {
+    useColumnEdges.setState({ content: 264 });
+    renderBar();
+    const { width, minWidth } = screen.getByTestId('title-bar-sidebar-segment').style;
+    expect(width).toBe('264px');
+    expect(minWidth).toBe('');
   });
-});
 
-describe('TitleBar — usage capsule', () => {
-  it.each([
-    ['open', true],
-    ['collapsed', false],
-  ])('sits right after the traffic lights, ahead of the sidebar section, while %s', (_, open) => {
+  it('follows the sidebar as it is resized', () => {
+    renderBar();
+    act(() => useColumnEdges.getState().report('content', 402));
+    expect(screen.getByTestId('title-bar-sidebar-segment').style.width).toBe('402px');
+  });
+
+  it.each([true, false])('tracks an intermediate sidebar edge with open=%s', (open) => {
+    useColumnEdges.setState({ content: 120 });
     renderBar(open);
-    const capsule = screen.getByTestId('usage-capsule');
-    const section = screen.getByTestId('title-bar-sidebar-section');
-    expect(capsule.parentElement).toBe(screen.getByTestId('title-bar'));
-    expect(capsule.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const segment = screen.getByTestId('title-bar-sidebar-segment');
+    expect(segment.style.width).toBe('120px');
+    expect(segment.style.minWidth).toBe('');
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+
+    act(() => useColumnEdges.getState().report('content', null));
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+  });
+
+  it('hides the divider near the traffic lights during the sidebar transition', () => {
+    renderBar();
+    const divider = 'title-bar-separator-sidebar';
+    for (const edge of [88, 80, 56]) {
+      act(() => useColumnEdges.getState().report('content', edge));
+      expect(screen.queryByTestId(divider)).toBeNull();
+    }
+
+    expect(screen.getByTestId('title-bar-sidebar-segment')).toHaveStyle({ width: '89px' });
+
+    act(() => useColumnEdges.getState().report('content', 89));
+    expect(screen.getByTestId(divider)).toBeInTheDocument();
+  });
+
+  it('follows the capsule while the sidebar is collapsed', () => {
+    useColumnEdges.setState({ content: null });
+    renderBar(false);
+    const segment = screen.getByTestId('title-bar-sidebar-segment');
+    expect(segment.style.width).toBe('');
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
+    expect(screen.getByTestId('title-bar-separator-sidebar')).toBeInTheDocument();
+  });
+
+  it('has no separator outside Chats, where there are no tabs to set apart', () => {
+    useUiPrefs.setState({ sidebarView: 'tasks' });
+    renderBar();
+    expect(screen.queryByTestId('title-bar-separator-sidebar')).toBeNull();
+    expect(screen.queryByTestId('title-bar-trailing')).toBeNull();
+    expect(screen.getByTestId('title-bar-sidebar-segment').style.width).toBe('316px');
   });
 });
 
-describe('TitleBar — surface controls', () => {
-  it('renders the chat/workspace pill in the right cluster', () => {
-    renderBar(true);
-    const actions = screen.getByTestId('title-bar-actions');
-    expect(actions.contains(screen.getByTestId('surface-rail'))).toBe(true);
+describe('TitleBar — workspace segment', () => {
+  it('is absent while the workspace is closed', () => {
+    renderBar();
+    expect(screen.queryByTestId('title-bar-separator-workspace')).toBeNull();
+    expect(screen.queryByTestId('title-bar-separator-actions')).toBeNull();
+    expect(screen.queryByTestId('title-bar-workspace')).toBeNull();
   });
 
-  it('keeps the sidebar section free of controls while open', () => {
-    renderBar(true);
-    const section = screen.getByTestId('title-bar-sidebar-section');
-    expect(section.querySelector('button')).toBeNull();
+  it('starts on the measured workspace edge and is closed by the third separator', () => {
+    place(['chat', 'workspace']);
+    useColumnEdges.setState({ workspace: 879 });
+    renderBar();
+
+    const trailing = screen.getByTestId('title-bar-trailing');
+    expect(trailing.style.width).toBe('calc(100% - 878px)');
+    expect([...trailing.children].map((el) => el.getAttribute('data-testid'))).toEqual([
+      'title-bar-separator-workspace',
+      'title-bar-workspace',
+      'title-bar-separator-actions',
+      'title-bar-actions',
+    ]);
   });
 
-  it('keeps the right cluster in the chat column while collapsed', () => {
-    renderBar(false);
-    const column = screen.getByTestId('title-bar-chat-column');
-    const actions = screen.getByTestId('title-bar-actions');
-    expect(column.contains(actions)).toBe(true);
-    const showSidebar = screen.getByTestId('show-sidebar-button');
-    expect(showSidebar.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  it('keeps Files after the drag spacer, which can collapse at narrow widths', () => {
+    place(['chat', 'workspace']);
+    useColumnEdges.setState({ workspace: 879 });
+    renderBar();
+
+    const segment = screen.getByTestId('title-bar-workspace');
+    const files = screen.getByRole('button', { name: 'Files' });
+    expect(segment.lastElementChild).toBe(files);
+    expect(files).toHaveClass('shrink-0');
+    const spacer = screen.getByTestId('workspace-add-stub').nextElementSibling;
+    expect(spacer?.nextElementSibling).toBe(files);
+    expect(spacer).toHaveClass('flex-1', '@max-[23rem]/trailing:min-w-0');
+    expect(spacer).not.toHaveAttribute('data-no-drag');
+
+    fireEvent.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('shows no show-sidebar button while open', () => {
-    renderBar(true);
+  it('keeps the tabs but stands on no edge while the workspace is alone', () => {
+    place(['workspace']);
+    renderBar();
+    expect(screen.getByTestId('title-bar-workspace')).toBeInTheDocument();
+    expect(screen.getByTestId('title-bar-trailing').style.width).toBe('');
+  });
+});
+
+describe('TitleBar — surface toggles', () => {
+  it('are two independent toggles, both pressed while both surfaces show', () => {
+    place(['chat', 'workspace']);
+    renderBar();
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Workspace' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps focus on the toggle that opened the workspace', () => {
+    renderBar();
+    const toggle = screen.getByTestId('surface-rail-workspace');
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('title-bar-workspace')).toBeInTheDocument();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('refuses to turn off the last lit surface, and says why', async () => {
+    renderBar();
+    const chat = screen.getByTestId('surface-rail-chat');
+    expect(chat).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('surface-rail-workspace')).not.toHaveAttribute('aria-disabled');
+
+    fireEvent.click(chat);
+    expect(useLayoutStore.getState().layout.top).toEqual(['chat']);
+
+    fireEvent.focus(chat);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Chat is the only surface left');
+  });
+});
+
+describe('TitleBar — chat column', () => {
+  it('renders the session tabs', () => {
+    renderBar();
+    expect(screen.getByTestId('title-bar-chat-column')).toContainElement(screen.getByTestId('session-tabs-stub'));
     expect(screen.queryByTestId('show-sidebar-button')).toBeNull();
   });
+
+  it('leads with the show-sidebar button while the sidebar is collapsed', () => {
+    useColumnEdges.setState({ content: null });
+    renderBar(false);
+    expect(screen.getByTestId('title-bar-chat-column')).toContainElement(screen.getByTestId('show-sidebar-button'));
+  });
 });
 
-describe('TitleBar — composition', () => {
-  it('renders the session tabs and the right-cluster actions in the chat column', () => {
-    renderBar(true);
-    const column = screen.getByTestId('title-bar-chat-column');
-    expect(column.contains(screen.getByTestId('session-tabs-stub'))).toBe(true);
-    expect(column.contains(screen.getByTestId('title-bar-actions'))).toBe(true);
+describe('TitleBar — boot restore hold', () => {
+  it('keeps the session tabs and the trailing actions unpainted until the last chat is back', () => {
+    beginBootRestore();
+    renderBar();
+    expect(screen.getByTestId('title-bar')).toHaveAttribute('data-boot-restoring');
+    expect(screen.getByTestId('session-tabs-stub').parentElement).toHaveClass('contents');
+    expect(screen.getByTestId('title-bar').className).toContain('[&_[data-boot-held]]:invisible');
+    expect(screen.getByTestId('title-bar-trailing')).toHaveClass('invisible');
+    // The frame itself stays: the capsule is drawn (empty until the quota is known).
+    expect(screen.getByTestId('usage-capsule')).toBeInTheDocument();
+
+    act(() => decideBootRestore(null));
+    expect(screen.getByTestId('title-bar')).not.toHaveAttribute('data-boot-restoring');
+    expect(screen.getByTestId('title-bar').className).not.toContain('invisible');
+    expect(screen.getByTestId('title-bar-trailing')).not.toHaveClass('invisible');
   });
 });

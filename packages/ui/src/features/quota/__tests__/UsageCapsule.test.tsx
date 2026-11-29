@@ -14,7 +14,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 function seed(byId: Record<string, ProviderQuota>) {
-  useQuotaStore.setState({ byId });
+  useQuotaStore.setState({ byId, seeded: true });
 }
 
 const claude = (session: number): ProviderQuota => ({
@@ -85,9 +85,39 @@ describe('UsageCapsule — cycle', () => {
   });
 
   it('reads as unknown, with no dots, when no provider reports a trusted window', () => {
+    seed({});
     render(<UsageCapsule now={NOW} />);
     expect(capsule()).toHaveAttribute('aria-label', 'Usage: quota unknown');
+    expect(screen.getByText('quota unknown')).toBeInTheDocument();
     expect(screen.queryByTestId('usage-capsule-dots')).toBeNull();
+  });
+
+  it('says nothing while the first seed has not answered: not asked yet is not unknown', () => {
+    useQuotaStore.setState({ byId: {}, seeded: false });
+    render(<UsageCapsule now={NOW} />);
+    expect(screen.queryByText('quota unknown')).toBeNull();
+    expect(capsule()).toHaveAttribute('aria-label', 'Usage: loading');
+    expect(capsule().textContent).toBe('');
+  });
+});
+
+describe('UsageCapsule — row', () => {
+  it('names the provider and the window in full, a per-model weekly by its model', () => {
+    seed({
+      claude: {
+        ...claude(3),
+        modelWindows: [{ kind: 'weekly-model', usedPercent: 18, resetsAt: NOW + 6 * DAY, label: 'Fable' }],
+      },
+    });
+    render(<UsageCapsule now={NOW} />);
+
+    expect(screen.getByTestId('usage-capsule-item-claude:5-hour').textContent).toBe('Claude5-hour3%2h 36m');
+    expect(screen.getByTestId('usage-capsule-item-claude:Weekly')).toHaveTextContent('Week');
+    expect(screen.getByTitle('Claude Weekly')).toHaveTextContent('Week');
+    expect(screen.getByTitle('Claude Weekly Fable')).toHaveTextContent('Weekly Fable');
+    expect(screen.getByTestId('usage-capsule-item-claude:Weekly · Fable').textContent).toBe(
+      'ClaudeWeekly Fable18%6d 0h',
+    );
   });
 });
 

@@ -172,3 +172,62 @@ async fn a_failed_initialize_does_not_mark_the_opt_in() {
     assert!(!connection.is_negotiated());
     assert!(!connection.is_revision_cursors_opted_in());
 }
+
+fn binary_initialize(opt_in: serde_json::Value) -> String {
+    let mut request = initialize_request(1, None);
+    request.params.as_mut().unwrap()["_meta"] =
+        json!({ "_mainframe.dev": { "binaryHistoryFrames": opt_in } });
+    serde_json::to_string(&request).unwrap()
+}
+
+/// Binary history frames are negotiated like the other opt-ins: only a client
+/// that sets the key to `true` in a successful `initialize` gets them, and
+/// the daemon advertises the capability so a client can tell.
+#[tokio::test]
+async fn binary_history_frames_are_opt_in_per_connection() {
+    let ctx = AppCtx::test_ctx();
+    for (opt_in, expected) in [
+        (json!(true), true),
+        (json!(false), false),
+        (json!("yes"), false),
+    ] {
+        let (_id, connection, _rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+        let reply = handle_inbound(&binary_initialize(opt_in), &daemon(), &ctx, &connection).await;
+        assert_eq!(connection.is_binary_history_frames_opted_in(), expected);
+        let reply: serde_json::Value = serde_json::from_str(&reply.unwrap()).unwrap();
+        assert_eq!(
+            reply["result"]["_meta"]["_mainframe.dev"]["binaryHistoryFrames"],
+            true
+        );
+    }
+    let (_id, connection, _rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
+    handle_inbound(
+        &serde_json::to_string(&initialize_request(1, None)).unwrap(),
+        &daemon(),
+        &ctx,
+        &connection,
+    )
+    .await;
+    assert!(!connection.is_binary_history_frames_opted_in());
+}
+
+/// A `session_detach` ends a view, which the idle display release counts as
+/// use, so a chat left between two scans waits out the whole idle time.
+#[tokio::test]
+async fn a_session_detach_restarts_the_idle_clock() {
+    let ctx = AppCtx::test_ctx();
+    let chat_id = crate::chat_viewers::tests::chat_with_a_cell(&ctx).await;
+    let (_id, connection, _rx) = ctx.chat.facade_hub.register("claude".to_string());
+    ctx.chat.facade_hub.attach(&connection, &chat_id);
+    ctx.chat.chat_manager.set_last_used_at_for_test(&chat_id, 1);
+
+    let detach = json!({
+        "jsonrpc": "2.0",
+        "method": "_mainframe.dev/session_detach",
+        "params": { "sessionId": chat_id },
+    });
+    handle_inbound(&detach.to_string(), &daemon(), &ctx, &connection).await;
+
+    assert!(!connection.is_attached(&chat_id));
+    assert!(ctx.chat.chat_manager.last_used_at(&chat_id).unwrap() > 1);
+}

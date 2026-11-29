@@ -1,14 +1,18 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { parseDelegateResult } from '@/features/chat/orchestration/delegate-result';
 import { isErrorResult, resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 
-export type ActivityKind = 'workflow' | 'subagent' | 'delegated' | 'monitor' | 'scheduled' | 'command';
-export type ActivityState = 'running' | 'waiting' | 'completed' | 'failed' | 'stopped' | 'cancelled';
+export type ActivityKind = 'workflow' | 'subagent' | 'delegated' | 'monitor' | 'scheduled' | 'command' | 'background';
+/** `needs-you`, `running`, `queued` and `scheduled` are ongoing; the rest are finished. */
+export type ActivityState =
+  'needs-you' | 'running' | 'queued' | 'scheduled' | 'completed' | 'failed' | 'stopped' | 'removed';
 export interface ActivitySource {
-  messageId: string;
+  /** Absent while the call's message isn't loaded; the jump loads the history that holds it. */
+  messageId?: string;
   toolCallId?: string;
+  /** The message nearest the start, for work that names no call. */
   approximate?: boolean;
 }
 export interface ActivityEntry {
@@ -22,6 +26,8 @@ export interface ActivityEntry {
   nextAt?: number;
   prompt?: string;
   schedule?: string;
+  /** A schedule that runs more than once. */
+  recurring?: boolean;
   command?: string;
   summary?: string;
   usage?: { totalTokens: number; toolUses: number; durationMs: number };
@@ -53,32 +59,42 @@ function resultRecord(value: unknown): Record<string, unknown> {
   }
 }
 
-export function transcriptTools(messages: readonly ThreadMessage[]): ToolRef[] {
+/**
+ * Tool refs per message. A settled message keeps its identity while the tail
+ * streams, so a chunk re-scans only the message that moved, not the transcript.
+ */
+const toolsByMessage = new WeakMap<TranscriptMessage, readonly ToolRef[]>();
+
+function messageTools(message: TranscriptMessage): readonly ToolRef[] {
+  const cached = toolsByMessage.get(message);
+  if (cached) return cached;
   const tools: ToolRef[] = [];
-  for (const message of messages) {
-    if (message.role !== 'assistant') continue;
-    for (const part of message.content) {
-      if (part.type !== 'tool-call') continue;
-      tools.push({
-        messageId: message.id,
-        toolCallId: part.toolCallId,
-        toolName: part.toolName,
-        args: record(part.args),
-        result: part.result,
-        isError: isErrorResult(part.result, part.isError),
-        createdAt: message.createdAt?.getTime() ?? 0,
-      });
-    }
+  for (const part of message.content) {
+    if (part.type !== 'tool-call') continue;
+    tools.push({
+      messageId: message.id,
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      args: record(part.args),
+      result: part.result,
+      isError: isErrorResult(part.result, part.isError),
+      createdAt: message.createdAt?.getTime() ?? 0,
+    });
   }
+  toolsByMessage.set(message, tools);
   return tools;
 }
 
-function taskKind(task: BackgroundTask): ActivityKind | null {
+export function transcriptTools(messages: readonly TranscriptMessage[]): ToolRef[] {
+  return messages.flatMap((message) => (message.role === 'assistant' ? messageTools(message) : []));
+}
+
+function taskKind(task: BackgroundTask): ActivityKind {
   if (task.kind === 'workflow') return 'workflow';
   if (task.kind === 'agent') return 'subagent';
   if (task.toolName === 'Monitor') return 'monitor';
   if (task.kind === 'bash') return 'command';
-  return null;
+  return 'background';
 }
 
 function monitorTarget(args: Record<string, unknown>, fallback: string): string {
@@ -98,11 +114,10 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
   const byCall = new Map(tools.map((tool) => [tool.toolCallId, tool]));
   return tasks.flatMap((task) => {
     const kind = taskKind(task);
-    if (!kind) return [];
     const tool = byCall.get(task.toolUseId);
-    if (kind === 'command' && tool?.args.run_in_background !== true) return [];
+    if (kind === 'command' && task.status !== 'running' && tool?.args.run_in_background !== true) return [];
     const args = tool?.args ?? {};
-    const source = tool && { messageId: tool.messageId, toolCallId: tool.toolCallId };
+    const source = task.toolUseId ? { messageId: tool?.messageId, toolCallId: task.toolUseId } : undefined;
     const command = kind === 'monitor' ? monitorTarget(args, task.command) : task.command;
     const title = kind === 'workflow' ? task.workflowName || task.description : task.description || command;
     const detail =
@@ -114,12 +129,14 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
           ? command
           : kind === 'command'
             ? command
-            : 'Workflow';
+            : kind === 'background'
+              ? 'Background task'
+              : 'Workflow';
     return [
       {
         id: `task:${task.id}`,
         kind,
-        title: title || kind,
+        title: title || (kind === 'background' ? 'Background task' : kind),
         detail,
         state: task.status,
         startedAt: task.startedAt,
@@ -135,6 +152,24 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
   });
 }
 
+const ONGOING: readonly ActivityState[] = ['needs-you', 'running', 'queued', 'scheduled'];
+export const isOngoing = (state: ActivityState): boolean => ONGOING.includes(state);
+
+function delegatedState(row: DelegatedTaskRow): ActivityState {
+  if (row.resumedState) return row.resumedState === 'waiting' ? 'needs-you' : 'running';
+  switch (row.status) {
+    case 'completed':
+    case 'failed':
+      return row.status;
+    case 'cancelled':
+    case 'interrupted':
+      return 'stopped';
+    default:
+      if (row.waiting) return 'needs-you';
+      return row.status === 'queued' ? 'queued' : 'running';
+  }
+}
+
 export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: readonly ToolRef[]): ActivityEntry[] {
   const sources = new Map<string, ToolRef>();
   for (const tool of tools) {
@@ -145,26 +180,17 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
   return rows.map((row) => {
     const tool = sources.get(row.taskId);
     const source = tool && { messageId: tool.messageId, toolCallId: tool.toolCallId };
-    const state =
-      row.status === 'completed'
-        ? 'completed'
-        : row.status === 'failed'
-          ? 'failed'
-          : row.status === 'cancelled'
-            ? 'cancelled'
-            : row.status === 'interrupted'
-              ? 'stopped'
-              : row.status === 'queued' || row.waiting
-                ? 'waiting'
-                : 'running';
+    const state = delegatedState(row);
     return {
       id: `delegated:${row.taskId}`,
       kind: 'delegated',
       title: row.title,
-      detail: ['Child chat', row.adapterId, row.model].filter(Boolean).join(' · '),
+      detail: [row.resumedState ? `Resumed chat · task ${row.status}` : 'Child chat', row.adapterId, row.model]
+        .filter(Boolean)
+        .join(' · '),
       state,
-      startedAt: tool?.createdAt ?? row.updatedAt,
-      endedAt: state === 'running' || state === 'waiting' ? undefined : row.updatedAt,
+      startedAt: tool?.createdAt ?? row.createdAt ?? row.updatedAt,
+      endedAt: isOngoing(state) ? undefined : row.updatedAt,
       prompt: string(tool?.args.task) || undefined,
       source,
       delegated: row,
@@ -174,9 +200,9 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
 
 function scheduledEntry(tool: ToolRef): ActivityEntry | null {
   if (tool.isError || tool.result === undefined) return null;
-  const output = resultRecord(tool.result);
   const name = tool.toolName.split('__').pop();
   if (name !== 'CronCreate' && name !== 'ScheduleWakeup') return null;
+  const output = resultRecord(tool.result);
   const prompt = string(tool.args.prompt);
   const delay = Number(tool.args.delaySeconds);
   const nextRaw = output.nextRunAt ?? output.nextRunAtMs ?? output.scheduledAt;
@@ -188,7 +214,8 @@ function scheduledEntry(tool: ToolRef): ActivityEntry | null {
       : undefined;
   const schedule = name === 'CronCreate' ? string(output.humanSchedule || tool.args.cron) : '';
   const id = string(output.id) || tool.toolCallId;
-  const cadence = output.recurring || tool.args.recurring ? 'Every' : 'Once';
+  const recurring = Boolean(output.recurring ?? tool.args.recurring);
+  const cadence = recurring ? 'Every' : 'Once';
   const detail =
     name === 'ScheduleWakeup'
       ? 'Once · wakeup'
@@ -200,7 +227,8 @@ function scheduledEntry(tool: ToolRef): ActivityEntry | null {
     kind: 'scheduled',
     title: prompt || string(tool.args.reason) || 'Scheduled work',
     detail,
-    state: 'waiting',
+    state: 'scheduled',
+    recurring,
     startedAt: tool.createdAt,
     nextAt,
     prompt: prompt || undefined,
@@ -219,21 +247,91 @@ export function scheduledEntries(tools: readonly ToolRef[]): ActivityEntry[] {
     }
     if (tool.toolName.split('__').pop() === 'CronDelete' && !tool.isError && tool.result !== undefined) {
       const previous = rows.get(`schedule:${string(tool.args.id)}`);
-      if (previous) rows.set(previous.id, { ...previous, state: 'cancelled', endedAt: tool.createdAt });
+      if (previous) rows.set(previous.id, { ...previous, state: 'removed', endedAt: tool.createdAt });
     }
   }
   return [...rows.values()];
 }
 
-export function anchorEntries(entries: ActivityEntry[], messages: readonly ThreadMessage[]): ActivityEntry[] {
+function containsToolCall(messages: readonly TranscriptMessage[] | undefined, ids: ReadonlySet<string>): boolean {
+  return (messages ?? []).some((message) =>
+    message.content.some(
+      (part) => part.type === 'tool-call' && (ids.has(part.toolCallId) || containsToolCall(part.messages, ids)),
+    ),
+  );
+}
+
+/** The tool calls that started an agent now waiting on one of these requests. */
+export function agentsAwaiting(
+  messages: readonly TranscriptMessage[],
+  pendingToolIds: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const awaiting = new Set<string>();
+  if (pendingToolIds.size === 0) return awaiting;
+  for (const message of messages)
+    for (const part of message.content)
+      if (part.type === 'tool-call' && containsToolCall(part.messages, pendingToolIds)) awaiting.add(part.toolCallId);
+  return awaiting;
+}
+
+/** A running agent with a request open above the composer needs you. */
+export function markNeedsYou(entries: ActivityEntry[], awaiting: ReadonlySet<string>): ActivityEntry[] {
+  if (awaiting.size === 0) return entries;
+  return entries.map((entry) =>
+    entry.kind === 'subagent' && entry.state === 'running' && entry.task && awaiting.has(entry.task.toolUseId)
+      ? { ...entry, state: 'needs-you' }
+      : entry,
+  );
+}
+
+/** A message as the thread or the controller holds it; only what the search reads. */
+interface MessageNode {
+  readonly id?: string;
+  readonly content:
+    | string
+    | readonly {
+        readonly type: string;
+        readonly toolCallId?: string;
+        readonly messages?: readonly MessageNode[];
+      }[];
+}
+
+function holdsCall(message: MessageNode, toolCallId: string): string | undefined {
+  if (typeof message.content === 'string') return undefined;
+  return message.content.find(
+    (part) =>
+      part.type === 'tool-call' &&
+      (part.toolCallId === toolCallId || part.messages?.some((child) => holdsCall(child, toolCallId) !== undefined)),
+  )?.toolCallId;
+}
+
+/** Where a loaded tool call shows: its message, and the call whose row stands for it (its sub-agent's, when nested). */
+export function findToolCall(
+  messages: readonly MessageNode[],
+  toolCallId: string,
+): { messageId: string; toolCallId: string } | undefined {
+  for (const message of messages) {
+    const row = holdsCall(message, toolCallId);
+    if (row && message.id) return { messageId: message.id, toolCallId: row };
+  }
+  return undefined;
+}
+
+/**
+ * Work that names no call goes to the message nearest its start, as long as
+ * that is in the loaded history (`hasMore`: there is an older part that isn't).
+ */
+export function anchorEntries(
+  entries: ActivityEntry[],
+  messages: readonly TranscriptMessage[],
+  hasMore = false,
+): ActivityEntry[] {
   const assistants = messages.filter((message) => message.role === 'assistant');
   const candidates = assistants.length ? assistants : messages;
   return entries.map((entry) => {
-    if (entry.source || candidates.length === 0) return entry;
+    if (entry.source || !entry.task || candidates.length === 0) return entry;
     const prior = candidates.filter((message) => (message.createdAt?.getTime() ?? Infinity) <= entry.startedAt);
-    const nearest = prior.length
-      ? prior[prior.length - 1]!
-      : (candidates.find((message) => message.createdAt) ?? candidates[candidates.length - 1]!);
-    return { ...entry, source: { messageId: nearest.id, approximate: true } };
+    const nearest = prior[prior.length - 1] ?? (hasMore ? undefined : candidates[0]);
+    return nearest ? { ...entry, source: { messageId: nearest.id, approximate: true } } : entry;
   });
 }

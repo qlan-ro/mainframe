@@ -15,7 +15,6 @@ beforeEach(() => {
     sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
     sidebarView: 'chats',
     dontWarnOnTuningChange: false,
-    dontConfirmProviderSwitch: false,
     sessionPanelOpen: true,
     sessionPanelSections: {},
     dialogSizes: {},
@@ -180,16 +179,23 @@ describe('useUiPrefs persistence', () => {
     expect(parsed.state.sidebarWidth).toBe(300);
     expect(Object.keys(parsed.state).sort()).toEqual(
       [
+        'activityStripCollapsed',
+        'chipComposer',
         'dialogSizes',
-        'dontConfirmProviderSwitch',
         'dontWarnOnTuningChange',
+        'enterWhileRunning',
+        'historyTurns',
+        'plainTranscript',
+        'sessionPanelHiddenSections',
         'sessionPanelOpen',
         'sessionPanelSections',
-        'sideChatFrac',
+        'showRunningSteps',
         'sidebarVisible',
         'sidebarWidth',
         'sidebarView',
-        'transcriptMode',
+        'finishedWork',
+        'openLinksIn',
+        'transcriptWidth',
       ].sort(),
     );
     // Actions are never serialized.
@@ -197,13 +203,23 @@ describe('useUiPrefs persistence', () => {
   });
 });
 
-describe('useUiPrefs — side chat share', () => {
-  it('clamps the persisted side-chat share to 15–85% of the row', () => {
-    useUiPrefs.getState().setSideChatFrac(0.02);
-    expect(useUiPrefs.getState().sideChatFrac).toBe(0.15);
-    useUiPrefs.getState().setSideChatFrac(0.99);
-    expect(useUiPrefs.getState().sideChatFrac).toBe(0.85);
-    useUiPrefs.getState().setSideChatFrac(0.5);
-    expect(useUiPrefs.getState().sideChatFrac).toBe(0.5);
+describe('ui-prefs — session panel sections', () => {
+  it('turns a section off and on again', () => {
+    const { setSessionPanelSectionShown } = useUiPrefs.getState();
+    setSessionPanelSectionShown('launch', false);
+    setSessionPanelSectionShown('launch', false);
+    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual(['launch']);
+    setSessionPanelSectionShown('launch', true);
+    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual([]);
+  });
+
+  it('drops keys it does not know from a stored list', async () => {
+    localStorage.setItem(
+      'mf:ui-prefs',
+      JSON.stringify({ state: { sessionPanelHiddenSections: ['tasks', 'gone'] }, version: 8 }),
+    );
+    await useUiPrefs.persist.rehydrate();
+    expect(useUiPrefs.getState().sessionPanelHiddenSections).toEqual(['tasks']);
+    useUiPrefs.setState({ sessionPanelHiddenSections: [] });
   });
 });

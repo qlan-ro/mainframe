@@ -70,7 +70,10 @@ pub struct LoadedSkill {
 
 mod adapter_session;
 mod session_sink;
-pub use adapter_session::AdapterSession;
+pub use adapter_session::{
+    AdapterSession, CollectedHistoryFiles, FirstWrite, HistoryFiles, HistoryPage,
+    HistoryPageFuture, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard, WindowRequest,
+};
 pub use session_sink::SessionSink;
 
 /// Input to `Adapter::pin_fork_point` — everything an adapter needs to pin a
@@ -257,6 +260,20 @@ pub trait Adapter: Send + Sync {
     ) -> BoxFuture<'_, Result<ForkSource, ForkPinError>> {
         let _ = request;
         Box::pin(async { Err(ForkPinError::Unsupported) })
+    }
+
+    /// Unarchive `session_id`, a native session the provider archived outside
+    /// Mainframe, so the chat can continue it (the remedy for
+    /// [`crate::AdapterError::NativeSessionArchived`]). `cwd` is the chat's
+    /// working directory. Default `Unsupported`: only an adapter that can report
+    /// that error needs to override this.
+    fn unarchive_native_session(
+        &self,
+        session_id: String,
+        cwd: String,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        let _ = (session_id, cwd);
+        Box::pin(async { Err(AdapterError::Unsupported("unarchive a session")) })
     }
 
     /// Report the CLI version the registry's refresh observed, so a

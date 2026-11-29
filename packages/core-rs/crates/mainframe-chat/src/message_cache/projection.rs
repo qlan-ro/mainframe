@@ -26,6 +26,7 @@ impl MessageCache {
     /// just dropped) has nothing to journal — its next projection call starts
     /// fresh and rebuilds from the raw cache directly.
     pub(crate) fn record_change(&mut self, chat_id: &str, change: RawChange) {
+        self.mark_mutated(chat_id);
         if let Some(slot) = self.projections.get_mut(chat_id) {
             slot.journal.push(change);
         }
@@ -35,6 +36,7 @@ impl MessageCache {
     /// plan's table marks as a full-rebuild trigger (`set`, `set_and_snapshot`,
     /// `delete`, `release`, eviction).
     pub(crate) fn drop_projection(&mut self, chat_id: &str) {
+        self.mark_mutated(chat_id);
         self.projections.remove(chat_id);
     }
 
@@ -114,16 +116,64 @@ impl MessageCache {
         categories: Option<&ToolCategories>,
         make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
     ) -> Vec<DisplayMessage> {
-        let delta =
-            self.advance_projection(chat_id, Some(raw), overlay, categories, make_projector);
-        let materialized = delta.snapshot.materialize();
+        self.read_display_snapshot(
+            chat_id,
+            raw,
+            overlay,
+            categories,
+            make_projector,
+            |messages| messages.to_vec(),
+        )
+    }
+
+    pub fn read_display_snapshot<R>(
+        &mut self,
+        chat_id: &str,
+        raw: &[ChatMessage],
+        overlay: Option<&ChatMessage>,
+        categories: Option<&ToolCategories>,
+        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
+        read: impl FnOnce(&[DisplayMessage]) -> R,
+    ) -> R {
+        self.read_projection_snapshot(
+            chat_id,
+            Some(raw),
+            overlay,
+            categories,
+            make_projector,
+            read,
+        )
+    }
+
+    pub(crate) fn read_cached_display_snapshot<R>(
+        &mut self,
+        chat_id: &str,
+        overlay: Option<&ChatMessage>,
+        categories: Option<&ToolCategories>,
+        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
+        read: impl FnOnce(&[DisplayMessage]) -> R,
+    ) -> R {
+        self.read_projection_snapshot(chat_id, None, overlay, categories, make_projector, read)
+    }
+
+    fn read_projection_snapshot<R>(
+        &mut self,
+        chat_id: &str,
+        raw: Option<&[ChatMessage]>,
+        overlay: Option<&ChatMessage>,
+        categories: Option<&ToolCategories>,
+        make_projector: impl FnOnce() -> Box<dyn DisplayProjector>,
+        read: impl FnOnce(&[DisplayMessage]) -> R,
+    ) -> R {
+        let delta = self.advance_projection(chat_id, raw, overlay, categories, make_projector);
+        let result = delta.snapshot.read(read);
         if let Some(slot) = self.projections.get_mut(chat_id) {
             slot.pending = Some(match slot.pending.take() {
                 Some(pending) => pending.merge(delta),
                 None => delta,
             });
         }
-        materialized
+        result
     }
 }
 

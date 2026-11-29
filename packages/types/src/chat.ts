@@ -69,6 +69,7 @@ export interface Chat {
   modifiedFiles?: string[];
   worktreePath?: string;
   branchName?: string;
+  baseBranch?: string;
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;
@@ -185,15 +186,11 @@ export interface DiffHunk {
   lines: string[];
 }
 
-/**
- * An image block carried inside a `tool_result` (todo #363) — a Claude tool
- * such as `Read` returning a PNG. Mirrors the Rust
- * `mainframe_types::content::ToolResultImage`. `data` is base64, never
- * transformed; there is no downscaling or caching (out of scope).
- */
+/** Original base64 pixels, or empty data with a daemon-relative URI for deferred loading. */
 export interface ToolResultImage {
   mediaType: string;
   data: string;
+  uri?: string;
 }
 
 /**
@@ -231,13 +228,30 @@ export type MessageContent =
     }
   | { type: 'permission_request'; request: ControlRequest; parentToolUseId?: string }
   | { type: 'error'; message: string; parentToolUseId?: string }
-  | { type: 'compaction'; parentToolUseId?: string }
+  | { type: 'compaction'; parentToolUseId?: string; compaction?: import('./compaction.js').CompactionMetadata }
   | { type: 'provider_switch'; marker: ProviderSwitchMarker };
 
 export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_result' }>;
 
+/**
+ * Why `DELETE /api/chats/{id}/queue/{messageId}` could not take a queued message back. Only `sent` means it
+ * reached the provider; `unknown` means the daemon cannot tell; `not_found` means no queued message has that id.
+ */
+export type QueueCancelReason = 'sent' | 'unknown' | 'not_found';
+
+/** The body of `DELETE /api/chats/{id}/queue/{messageId}`. */
+export interface QueueCancelResponse {
+  cancelled: boolean;
+  /** Set when `cancelled` is false. A daemon from before this field sends none. */
+  reason?: QueueCancelReason;
+}
+
 /** Tracks a message that was sent to stdin while the CLI was busy. */
 export interface QueuedMessageRef {
+  pauseReason?: string;
+  /** The pause is the provider's work outlasting the queue's wait: the row offers Send now, not Resume. */
+  heldByWork?: boolean;
+  delivery?: string;
   /** The display message ID (from MessageCache) */
   messageId: string;
   chatId: string;
@@ -246,4 +260,6 @@ export interface QueuedMessageRef {
   content: string;
   attachmentIds?: string[];
   timestamp: string;
+  /** Folded into the running turn instead of waiting for it to end. */
+  steered?: boolean;
 }

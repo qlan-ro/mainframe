@@ -9,5 +9,12 @@
   "authoritativeItemStreaming": true,
   "revisionCursors": true,
   "replayResultPreviews": true,
-  "compressedReplay": true
+  "compressedReplay": true,
+  "windowedHistory": true,
+  "historySearch": true,
+  "historyAround": true,
+  "historyAroundDescendants": true,
+  "historyTrim": true,
+  "lazyToolImages": true,
+  "binaryHistoryFrames": true
 }

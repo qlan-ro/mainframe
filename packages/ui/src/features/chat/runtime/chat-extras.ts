@@ -1,5 +1,7 @@
 'use client';
 
+import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
+
 /**
  * The chat runtime's `extras` contract and its consumer hooks — the surface
  * gates, markers, composer toolbar, session panel, and skills read through
@@ -12,10 +14,15 @@
  */
 import { useAuiState } from '@assistant-ui/react';
 import { useMemo, useRef } from 'react';
-import type { ControlResponse, QueuedMessageRef, WorktreeSwitchOffer } from '@qlan-ro/mainframe-types';
+import type {
+  Chat,
+  ControlResponse,
+  PromptRemedy,
+  QueuedMessageRef,
+  WorktreeSwitchOffer,
+} from '@qlan-ro/mainframe-types';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import type { ChatThreadState, ChatPermissionEntry } from '../controller/chat-thread-state';
-import { selectPermissionFront } from '../gates/select-front';
 
 const symbolMfExtras = Symbol('mainframe-chat-extras');
 
@@ -31,12 +38,29 @@ export interface ChatRuntimeExtras {
   readonly permissions: Readonly<Record<string, ChatPermissionEntry>>;
   readonly queued: Readonly<Record<string, QueuedMessageRef>>;
   readonly port: number;
+  readonly reconcileModelResponse: (chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>;
+  readonly loadEarlier?: (untilItemId?: string) => Promise<boolean>;
+  /** Scrolling down from a window around a jump target. */
+  readonly loadLater?: () => Promise<boolean>;
+  readonly returnToTail?: () => void;
+  readonly trimToNewestPage?: () => void;
+  readonly searchHistory?: (query: string) => Promise<HistorySearchResult>;
+  readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  readonly cancelQueued: (messageId: string) => Promise<void>;
+  readonly cancelQueued: (messageId: string) => Promise<boolean>;
+  /** Send a message a Stop held back (C10). */
+  readonly sendHeld: (messageId: string) => Promise<void>;
+  /** Resume a paused queue (C10). */
+  readonly resumeQueue: () => Promise<void>;
+  /** Send the clicked head of a queue held by the provider's work now (C10). */
+  readonly sendQueueNow: (messageId: string) => Promise<void>;
   readonly editQueued: (messageId: string, content: string) => Promise<void>;
-  /** Re-send a failed optimistic user message (the "Failed to send" indicator). */
-  readonly retryMessage: (clientId: string) => Promise<void>;
+  /** Re-send a failed optimistic user message (the "Failed to send" indicator),
+   *  applying the failure's `remedy` (Unarchive) first when given. */
+  readonly retryMessage: (clientId: string, remedy?: PromptRemedy) => Promise<void>;
+  /** Take the failed bubble of a draft's first message off the transcript. */
+  readonly dropFailedMessage: (unsentId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
   readonly acceptWorktreeOffer: (worktreePath: string) => Promise<void>;
@@ -50,8 +74,8 @@ function isChatRuntimeExtras(extras: unknown): extras is ChatRuntimeExtras {
 
 /**
  * The one place extras are assembled — shared by the native runtime hook and
- * the split-view zone mount so `useChatExtras()` consumers behave identically
- * in a zone. Lives here because the brand symbol is module-private on purpose.
+ * the workspace tabs' mount so `useChatExtras()` consumers behave identically
+ * in a tab. Lives here because the brand symbol is module-private on purpose.
  */
 export function buildChatExtras(
   controller: AcpChatController,
@@ -64,11 +88,22 @@ export function buildChatExtras(
     permissions: state.interactions.permissions,
     queued: state.interactions.queued,
     port,
+    reconcileModelResponse: (chatId, request) => controller.reconcileModelResponse(chatId, request),
+    loadEarlier: (target) => controller.loadEarlier(target),
+    loadLater: () => controller.loadLater(),
+    returnToTail: () => controller.returnToTail(),
+    trimToNewestPage: () => controller.trimToNewestPage(),
+    searchHistory: (query) => controller.searchHistory(query),
+    canSearchHistory: controller.canSearchHistory,
     cancel: () => controller.cancel(),
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
+    sendHeld: (messageId) => controller.sendHeld(messageId),
+    resumeQueue: () => controller.resumeQueue(),
+    sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
-    retryMessage: (clientId) => controller.retryMessage(clientId),
+    retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
+    dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
     acceptWorktreeOffer: (worktreePath) => controller.acceptWorktreeOffer(worktreePath),
     dismissWorktreeOffer: (worktreePath) => controller.dismissWorktreeOffer(worktreePath),
@@ -80,7 +115,7 @@ function sameExceptMessages(a: ChatThreadState, b: ChatThreadState): boolean {
   const keys = Object.keys(b) as Array<keyof ChatThreadState>;
   if (keys.length !== Object.keys(a).length) return false;
   for (const key of keys) {
-    if (key === 'messages') continue;
+    if (key === 'messages' || key === 'windowMessages') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
   return true;
@@ -110,9 +145,8 @@ export function useChatExtrasState(state: ChatThreadState): ChatThreadState {
  * idle while it waits, and `run.started` follows the answer. This keeps that
  * cue even though `isRunning:false` is now ignored while the facade is
  * attached (`handle-daemon-event.ts`) — the gate-time dip doesn't depend on
- * the side-band backstop, it is derived here, in the ONE place this used to
- * be duplicated three ways (`ChatZone.tsx`, `SideChatPanel.tsx`, and this
- * file).
+ * the side-band backstop, it is derived here, for every place
+ * a chat shows.
  */
 export function isRunningFromState(state: ChatThreadState): boolean {
   if (Object.keys(state.interactions.permissions).length > 0) return false;
@@ -130,12 +164,15 @@ export function useChatExtras(): ChatRuntimeExtras | undefined {
   );
 }
 
-/** Queued messages (waiting to be sent to the CLI). */
-export function useChatQueuedMessages(): QueuedMessageRef[] {
-  const extras = useChatExtras();
-  return useMemo(
-    () => (extras ? Object.values(extras.queued).filter((q): q is QueuedMessageRef => q != null) : []),
-    [extras],
+/**
+ * One slice of extras: the caller re-renders only when `select`'s result
+ * changes (Object.is), not on every extras move. For hosts that read a field
+ * or two — the active identity, the skills provider, the transcript. `select`
+ * must return a primitive or a reference already held in extras.
+ */
+export function useChatExtrasSelector<T>(select: (extras: ChatRuntimeExtras | undefined) => T): T {
+  return useAuiState((s: { thread: { extras: unknown } }) =>
+    select(isChatRuntimeExtras(s.thread.extras) ? s.thread.extras : undefined),
   );
 }
 
@@ -176,21 +213,4 @@ export function useWorktreeOffer(): {
 
 async function notReady(): Promise<never> {
   throw new Error('Chat runtime not ready');
-}
-
-/** Queue-front gate: pending sorted by askedAt asc, take [0]. Stable ref via useMemo([extras]). */
-export function useChatPermissionFront(): {
-  front: ChatPermissionEntry | undefined;
-  reply: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-} {
-  const extras = useChatExtras();
-  return useMemo(() => {
-    const front = selectPermissionFront(extras?.permissions);
-    const reply: (response: ControlResponse, selectedOptionId?: string) => Promise<void> =
-      extras?.replyToPermission ??
-      (async () => {
-        throw new Error('Chat runtime not ready');
-      });
-    return { front, reply };
-  }, [extras]);
 }

@@ -9,8 +9,8 @@
  *
  * What remains: subscribe on attach (the daemon replays the worktree-offer
  * snapshot to a new subscriber), re-subscribe on socket reconnect, and the
- * `POST /chats/:id/resume` warm-up that keeps the CLI process lifecycle
- * behavior of the attach path.
+ * `POST /chats/:id/resume?waitFor=transcript&initialWindow=true` prepares
+ * a validated tail or full transcript before attachment.
  */
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -29,8 +29,23 @@ export interface ChatWsHost {
 export class ChatWsSubscription {
   private unsubscribeFromWs: (() => void) | null = null;
   private unsubscribeFromConn: (() => void) | null = null;
+  private warm: Promise<void> = Promise.resolve();
+  /** The last warm-up request failed, so the next open of the socket asks again. */
+  private warmFailed = false;
+  /** The failed warm-up was already retried on an open socket. */
+  private retried = false;
+  /** The socket was seen down since the last subscribe. */
+  private sawDrop = false;
 
   constructor(private readonly host: ChatWsHost) {}
+
+  async whenTranscriptReady(): Promise<void> {
+    let current: Promise<void>;
+    do {
+      current = this.warm;
+      await current;
+    } while (current !== this.warm);
+  }
 
   attach(): void {
     if (this.unsubscribeFromWs) return;
@@ -45,9 +60,16 @@ export class ChatWsSubscription {
 
     this.subscribeAndWarm();
 
+    // A subscription made before the socket first opens needs nothing on that open: its frame is
+    // buffered until then and the warm-up request has already gone out (boot attaches the
+    // remembered chat that way). Subscribe again only after a drop, or if the warm-up failed.
     this.unsubscribeFromConn = ws.subscribeConnection(() => {
-      if (this.host.isDisposed() || !ws.connected) return;
-      this.subscribeAndWarm();
+      if (this.host.isDisposed()) return;
+      if (!ws.connected) {
+        this.sawDrop = true;
+        return;
+      }
+      if (this.sawDrop || this.warmFailed) this.subscribeAndWarm();
     });
   }
 
@@ -60,9 +82,27 @@ export class ChatWsSubscription {
   }
 
   private subscribeAndWarm(): void {
+    this.sawDrop = false;
+    this.retried = false;
     this.host.ws.subscribe(this.host.chatId);
-    void resumeChat(this.host.port, this.host.chatId).catch((err: unknown) =>
-      console.warn('[chat-ws] resumeChat failed', err),
+    this.warmUp();
+  }
+
+  /**
+   * The history request. One that fails after the socket is already open has no later open to
+   * retry on, so it is retried once here; one that fails before it retries on the first open.
+   */
+  private warmUp(): void {
+    this.warmFailed = false;
+    this.warm = resumeChat(this.host.port, this.host.chatId, { waitFor: 'transcript', initialWindow: true }).catch(
+      (err: unknown) => {
+        this.warmFailed = true;
+        console.warn('[chat-ws] resumeChat failed', err);
+        if (this.host.ws.connected && !this.retried && !this.host.isDisposed()) {
+          this.retried = true;
+          this.warmUp();
+        }
+      },
     );
   }
 }

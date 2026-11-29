@@ -5,10 +5,11 @@
 //! `heartbeat.notification.json` — this module only assembles them.
 
 use mainframe_types::acp::extensions::{
-    COMPRESSED_REPLAY_OPT_IN_KEY, CompactionParams, CompactionWirePhase, CursorParams,
-    GateResolvedParams, HeartbeatParams, MAINFRAME_META_NAMESPACE, MainframeCapabilities,
-    QueueStateParams, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
-    ReplayCompleteParams, ResyncParams, RevisionCursor, TranscriptClearedParams,
+    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CompactionParams,
+    CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
+    MAINFRAME_META_NAMESPACE, MainframeCapabilities, QueueStateParams,
+    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, ReplayCompleteParams,
+    ResyncParams, RetryStatusParams, RevisionCursor, TranscriptClearedParams, attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::chat::QueuedMessageRef;
@@ -45,6 +46,15 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // resume replays as `_mainframe.dev/replay_batch` frames; one that does
         // not keeps the per-update replay.
         compressed_replay: Some(true),
+        windowed_history: Some(true),
+        history_search: Some(true),
+        history_around: Some(true),
+        history_around_descendants: Some(true),
+        history_trim: Some(true),
+        lazy_tool_images: Some(true),
+        // A connection that opts in via `BINARY_HISTORY_FRAMES_OPT_IN_KEY` gets
+        // history responses with their batches as binary frames.
+        binary_history_frames: Some(true),
     }
 }
 
@@ -71,8 +81,18 @@ pub fn client_opts_into_compressed_replay(params: Option<&Value>) -> bool {
     client_opt_in(params, COMPRESSED_REPLAY_OPT_IN_KEY)
 }
 
+/// Whether an `initialize` request opted into binary history frames:
+/// `params._meta["_mainframe.dev"].binaryHistoryFrames == true`.
+pub fn client_opts_into_binary_history_frames(params: Option<&Value>) -> bool {
+    client_opt_in(params, BINARY_HISTORY_FRAMES_OPT_IN_KEY)
+}
+
 /// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —
 /// absent, non-boolean, or `false` all read as not opted in.
+pub fn client_opts_into_windowed_history(params: Option<&Value>) -> bool {
+    client_opt_in(params, "windowedHistory") && client_opt_in(params, "revisionCursors")
+}
+
 fn client_opt_in(params: Option<&Value>, key: &str) -> bool {
     params
         .and_then(|params| params.get("_meta"))
@@ -139,6 +159,31 @@ pub fn compaction_notification(
         params: Some(serde_json::json!(CompactionParams {
             session_id: session_id.to_string(),
             phase,
+        })),
+    }
+}
+
+/// The `_mainframe.dev/retry_status` notification: a provider call is being
+/// retried. `maxAttempts` is set only when the reason's first `N/M` names this
+/// very attempt (Codex's `Reconnecting... 2/5`), so a reason that merely
+/// contains an unrelated fraction never invents a maximum.
+pub fn retry_status_notification(
+    session_id: &str,
+    attempt: i64,
+    reason: Option<&str>,
+) -> JsonRpcNotification {
+    let max_attempts = reason
+        .and_then(attempt_fraction)
+        .filter(|(n, _)| *n == attempt)
+        .map(|(_, m)| m);
+    JsonRpcNotification {
+        jsonrpc: "2.0".into(),
+        method: "_mainframe.dev/retry_status".into(),
+        params: Some(serde_json::json!(RetryStatusParams {
+            session_id: session_id.to_string(),
+            attempt,
+            max_attempts,
+            reason: reason.map(str::to_string),
         })),
     }
 }

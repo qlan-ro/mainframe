@@ -8,7 +8,7 @@
  * `created` frame for a known id patches in place rather than duplicating.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { ChatStateEvent } from '../chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
@@ -30,7 +30,7 @@ function transcripts(host: ReturnType<typeof makeHost>): TranscriptUpdated[] {
     .filter((e): e is TranscriptUpdated => e.type === 'transcript.updated');
 }
 
-function idsOf(messages: readonly ThreadMessageLike[]): Array<string | number | undefined> {
+function idsOf(messages: readonly TranscriptMessageLike[]): Array<string | number | undefined> {
   return messages.map((m) => m.id);
 }
 

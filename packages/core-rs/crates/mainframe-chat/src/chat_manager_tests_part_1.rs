@@ -24,14 +24,20 @@ mod fork_segments;
 mod fork_sweep;
 #[path = "chat_manager_tests_fork_title.rs"]
 mod fork_title;
+#[path = "chat_manager_tests_adapter_window.rs"]
+mod adapter_window;
 #[path = "chat_manager_tests_history_eviction.rs"]
 mod history_eviction;
 #[path = "chat_manager_tests_history_snapshot.rs"]
 mod history_snapshot;
+#[path = "chat_manager_tests_history_memory.rs"]
+mod history_memory;
 #[path = "chat_manager_tests_offload.rs"]
 mod offload;
 #[path = "chat_manager_tests_orchestration.rs"]
 mod orchestration;
+#[path = "chat_manager_tests_permission_answers.rs"]
+mod permission_answers;
 #[path = "chat_manager_tests_plan_mode.rs"]
 mod plan_mode;
 #[path = "chat_manager_tests_provider_switch.rs"]
@@ -44,8 +50,12 @@ mod resume_snapshot;
 mod segment_fake;
 #[path = "chat_manager_tests_side_chat.rs"]
 mod side_chat;
+#[path = "chat_manager_tests_steer_waits.rs"]
+mod steer_waits;
 #[path = "chat_manager_tests_teardown.rs"]
 mod teardown;
+#[path = "chat_manager_tests_unarchive.rs"]
+mod unarchive;
 #[path = "chat_manager_tests_wire_golden.rs"]
 mod wire_golden;
 
@@ -74,6 +84,11 @@ struct RecSession {
     /// When set, `steer` fails with this message instead of recording the
     /// call (a Codex `turn/steer` rejected because the turn already ended).
     steer_err: Mutex<Option<String>>,
+    /// When set, `send_message` fails with this message instead of recording
+    /// the call (Codex refusing `thread/resume` for an archived thread).
+    send_err: Mutex<Option<String>>,
+    /// Set once the CLI has exited (an interrupt lands).
+    exited: std::sync::atomic::AtomicBool,
 }
 
 impl RecSession {
@@ -92,6 +107,8 @@ impl RecSession {
             permission_mode_calls: Mutex::new(Vec::new()),
             steer_calls: Mutex::new(Vec::new()),
             steer_err: Mutex::new(None),
+            send_err: Mutex::new(None),
+            exited: std::sync::atomic::AtomicBool::new(false),
         })
     }
     fn with_order(label: &str, order: Arc<Mutex<Vec<String>>>) -> Arc<Self> {
@@ -109,6 +126,8 @@ impl RecSession {
             permission_mode_calls: Mutex::new(Vec::new()),
             steer_calls: Mutex::new(Vec::new()),
             steer_err: Mutex::new(None),
+            send_err: Mutex::new(None),
+            exited: std::sync::atomic::AtomicBool::new(false),
         })
     }
 }
@@ -128,7 +147,7 @@ impl AdapterSession for RecSession {
         "/tmp/test"
     }
     fn is_spawned(&self) -> bool {
-        true
+        !self.exited.load(Ordering::SeqCst)
     }
     fn supports_replay_ack(&self) -> bool {
         self.supports_replay_ack
@@ -157,6 +176,9 @@ impl AdapterSession for RecSession {
         images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        if let Some(msg) = self.send_err.lock().unwrap().clone() {
+            return Box::pin(async move { Err(AdapterError::Message(msg)) });
+        }
         self.images_calls.lock().unwrap().push(images.len());
         self.send_message_calls
             .lock()

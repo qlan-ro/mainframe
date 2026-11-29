@@ -8,8 +8,13 @@ pub(super) async fn assemble(
     resources: Resources,
 ) -> Result<Daemon, BootError> {
     let quota = quota(&bound, &resources).await;
-    let facade = Arc::new(crate::FacadeHub::default());
+    let facade = Arc::new(
+        crate::FacadeHub::default()
+            .with_history_tails(bound.input.paths.data_dir.join("cache/transcript-tails")),
+    );
     let chats = chats(&bound, &resources, &quota, &facade);
+    facade.attach_history_refresh(&chats);
+    let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
     let orchestration = build_orchestration(
@@ -24,6 +29,7 @@ pub(super) async fn assemble(
     let automations = automations(&bound, &resources, &chats).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
+        .ws_clients(ws_clients)
         .facade_hub(facade)
         .chat_manager(chats)
         .orchestration(orchestration)
@@ -42,6 +48,27 @@ pub(super) async fn assemble(
             keepalive: resources._keepalive_rx,
         },
     })
+}
+
+/// The idle display release's view of who is looking at a chat: facade
+/// sessions, event-socket subscriptions and orchestration waits (whose start
+/// and end also count as use). Returns the socket registry the context shares.
+fn attach_viewers(
+    chats: &Arc<ChatManager>,
+    facade: &Arc<crate::FacadeHub>,
+) -> crate::websocket::WsClients {
+    let ws_clients: crate::websocket::WsClients = Arc::new(dashmap::DashMap::new());
+    chats.attach_viewers(Arc::new(crate::chat_viewers::DaemonChatViewers::new(
+        facade.clone(),
+        ws_clients.clone(),
+    )));
+    let watched_chats = Arc::downgrade(chats);
+    mainframe_orchestration::waiter::on_watch_activity(move |chat_id| {
+        if let Some(chats) = watched_chats.upgrade() {
+            chats.note_viewing(chat_id);
+        }
+    });
+    ws_clients
 }
 
 async fn quota(bound: &BoundBootstrap, resources: &Resources) -> Arc<QuotaManager> {
@@ -144,7 +171,7 @@ async fn plugins(
 
 fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxBuilder {
     let input = &bound.input;
-    let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.as_str());
+    let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.clone());
     AppCtx::builder(bound.db.clone(), input.paths.data_dir.clone())
         .git(GitFactory)
         .services(r.services.clone())
@@ -154,7 +181,6 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
         .auth_secret(input.auth_secret.clone())
         .resolved_path(input.resolved_path.clone())
         .tunnel_url(Arc::new(RwLock::new(None)))
-        .ws_clients(Arc::new(dashmap::DashMap::new()))
         .facade_heartbeat_interval_ms(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)
         .adapter_registry(r.adapters.clone())
         .background_tasks(r.background_tasks.clone())
@@ -162,7 +188,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
         .launch_registry(r.launch_registry.clone())
         .tunnel_manager(r.tunnel_manager.clone())
         .port_tunnels(r.port_tunnels.clone())
-        .lsp_manager(Arc::new(LspManager::new(Arc::new(lsp))))
+        .lsp_manager(Arc::new(LspManager::new(lsp)))
 }
 
 async fn initialize_quota(

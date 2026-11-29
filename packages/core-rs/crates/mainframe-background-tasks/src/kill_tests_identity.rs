@@ -33,7 +33,7 @@ async fn signals_after_term(
         }),
     );
     let identity = tracker.process.inspect(42).await.unwrap().unwrap().identity;
-    let result = sigterm_then_kill(&tracker.process, &identity).await;
+    let result = super::os::sigterm_then_kill(&tracker.process, &identity).await;
     (result, tk_calls(&log))
 }
 

@@ -1,6 +1,6 @@
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startDaemon, stopDaemon, type DaemonHandle } from './daemon.js';
-import { PREVIEW_BASE } from './global-setup.js';
+import { PREVIEW_BASE, assertOwnPreview } from './global-setup.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
 export interface TauriAppFixture {
@@ -50,16 +50,23 @@ const TOUR_SUPPRESS = JSON.stringify({ state: { completed: true, step: 4 }, vers
 
 export async function launchTauriApp(opts?: {
   recordingKey?: string;
+  recordingsDir?: string;
+  dataDir?: string;
   suppressTour?: boolean;
+  beforeNavigate?: (page: Page) => Promise<void>;
   mockMaxDelayMs?: number;
   mockFork?: boolean;
   mockSwitch?: boolean;
+  home?: string;
 }): Promise<TauriAppFixture> {
   const daemonHandle = await startDaemon({
     recordingKey: opts?.recordingKey,
+    recordingsDir: opts?.recordingsDir,
+    dataDir: opts?.dataDir,
     mockMaxDelayMs: opts?.mockMaxDelayMs,
     mockFork: opts?.mockFork,
     mockSwitch: opts?.mockSwitch,
+    home: opts?.home,
   });
   let context: BrowserContext | undefined;
   try {
@@ -77,6 +84,8 @@ export async function launchTauriApp(opts?: {
       console.log(`[browser:${message.type()}] ${message.text()}`);
     });
     page.on('pageerror', (error) => console.log(`[browser:pageerror] ${error.message}`));
+    await opts?.beforeNavigate?.(page);
+    assertOwnPreview();
     await page.goto(PREVIEW_BASE, { waitUntil: 'domcontentloaded' });
     await waitConnected(page);
 

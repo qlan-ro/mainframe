@@ -5,7 +5,9 @@ use crate::config_transcripts::RelocateError;
 use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_services::settings::read_setting;
 use mainframe_services::workspace::worktree::WorktreeError;
-use mainframe_services::workspace::{create_worktree, remove_worktree};
+use mainframe_services::workspace::{
+    branch_exists, checkout_worktree, create_worktree, find_branch_worktree, remove_worktree,
+};
 use mainframe_types::adapter::model_endpoint;
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::http_status::{HttpStatus, NotFound, StatusKind};
@@ -92,13 +94,15 @@ struct LiveRebind<'a> {
     active: ActiveSession<'a>,
     worktree_path: String,
     branch_name: Option<String>,
+    base_branch: Option<String>,
 }
 
-struct RespawnChanges {
-    adapter_id: Option<String>,
-    model: Option<String>,
-    permission_mode: Option<ExecutionMode>,
-    plan_mode: Option<bool>,
+#[derive(Default)]
+pub struct ConfigUpdate {
+    pub adapter_id: Option<String>,
+    pub model: Option<String>,
+    pub permission_mode: Option<ExecutionMode>,
+    pub plan_mode: Option<bool>,
 }
 
 pub struct ChatConfigManager {

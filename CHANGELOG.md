@@ -1,5 +1,219 @@
 # Changelog
 
+## 2.16.0
+
+
+### Minor Changes
+
+- [#922](https://github.com/qlan-ro/mainframe/pull/922) [`0d9af35`](https://github.com/qlan-ro/mainframe/commit/0d9af357a7432986576b91ee9b3284ebf895e936) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Connect local MCP clients to selected projects with revocable credentials and read-only or chat-control access. Manage clients in Settings, choose a maximum permission level, and let external clients read, launch, message, stop, or configure chats.
+
+### Patch Changes
+
+- [#914](https://github.com/qlan-ro/mainframe/pull/914) [`c358e55`](https://github.com/qlan-ro/mainframe/commit/c358e55b54b6f17d22d4090bf0670215476d04ee) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Fix missing final answers after tool calls, including replay of existing chats after compaction. Give transcript items separate stable identities and preserve native tool references for result expansion.
+
+
+### Patch Changes
+
+- [#913](https://github.com/qlan-ro/mainframe/pull/913) [`1879723`](https://github.com/qlan-ro/mainframe/commit/187972381c4d539fc88a07579126e498c0393355) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show every live task counted by the provider switch guard in Activity, including tracked Bash commands without a background flag and unknown CLI task types.
+
+- [#912](https://github.com/qlan-ro/mainframe/pull/912) [`d5b3207`](https://github.com/qlan-ro/mainframe/commit/d5b320755ad40d8bea65a03ff281290fd1c24d29) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show resumed child chat activity alongside its original task outcome, reflect the current session in the activity inspector, and clarify that project tasks are todos.
+
+- Updated dependencies [[`c358e55`](https://github.com/qlan-ro/mainframe/commit/c358e55b54b6f17d22d4090bf0670215476d04ee), [`0d9af35`](https://github.com/qlan-ro/mainframe/commit/0d9af357a7432986576b91ee9b3284ebf895e936)]:
+  - @qlan-ro/mainframe-types@2.16.0
+
+
+## 2.15.0
+
+
+### Minor Changes
+
+- [#907](https://github.com/qlan-ro/mainframe/pull/907) [`49be5bb`](https://github.com/qlan-ro/mainframe/commit/49be5bb914500206ad90d3cb81caf40ebb0a1e7a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Add an opt-in setting to compact long idle Claude and Codex chats before the assumed prompt-cache expiry, with a quiet transcript marker.
+
+### Patch Changes
+
+- [#894](https://github.com/qlan-ro/mainframe/pull/894) [`17b6701`](https://github.com/qlan-ro/mainframe/commit/17b6701512fc0de0bb7afd2d7489b540ceab3cc1) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Add Fable 5.1, Sonnet 5.5 and Haiku 5.5 to the Claude fallback catalog so probed aliases receive their 1M context windows.
+
+- [#896](https://github.com/qlan-ro/mainframe/pull/896) [`5ccc00f`](https://github.com/qlan-ro/mainframe/commit/5ccc00fbc49f0fa76f339e8aaa2e5885f3f6d83d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Preserve multi-byte UTF-8 characters split across Claude stdout reads in the live transcript.
+
+- [#903](https://github.com/qlan-ro/mainframe/pull/903) [`3b56cda`](https://github.com/qlan-ro/mainframe/commit/3b56cda55305bc431f970a6d4b753f96b02b64b3) Thanks [@doruchiulan](https://github.com/doruchiulan)! - When Codex loses its connection to OpenAI, the chat now shows "Reconnecting…" instead of looking frozen, and a turn that finally fails gets a clear message with a next step.
+
+
+### Minor Changes
+
+- [#907](https://github.com/qlan-ro/mainframe/pull/907) [`49be5bb`](https://github.com/qlan-ro/mainframe/commit/49be5bb914500206ad90d3cb81caf40ebb0a1e7a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Add an opt-in setting to compact long idle Claude and Codex chats before the assumed prompt-cache expiry, with a quiet transcript marker.
+
+### Patch Changes
+
+- [#894](https://github.com/qlan-ro/mainframe/pull/894) [`17b6701`](https://github.com/qlan-ro/mainframe/commit/17b6701512fc0de0bb7afd2d7489b540ceab3cc1) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Add Fable 5.1, Sonnet 5.5 and Haiku 5.5 to the Claude fallback catalog so probed aliases receive their 1M context windows.
+
+- [#896](https://github.com/qlan-ro/mainframe/pull/896) [`5ccc00f`](https://github.com/qlan-ro/mainframe/commit/5ccc00fbc49f0fa76f339e8aaa2e5885f3f6d83d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Preserve multi-byte UTF-8 characters split across Claude stdout reads in the live transcript.
+
+- [#903](https://github.com/qlan-ro/mainframe/pull/903) [`3b56cda`](https://github.com/qlan-ro/mainframe/commit/3b56cda55305bc431f970a6d4b753f96b02b64b3) Thanks [@doruchiulan](https://github.com/doruchiulan)! - When Codex loses its connection to OpenAI, the chat now shows "Reconnecting…" instead of looking frozen, and a turn that finally fails gets a clear message with a next step.
+
+- [#892](https://github.com/qlan-ro/mainframe/pull/892) [`9df004a`](https://github.com/qlan-ro/mainframe/commit/9df004adb8c3eda727f6b60f764be905da3f764e) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Correct GPT-6.1 Terra catalog and fallback context windows to 500K.
+
+- [#906](https://github.com/qlan-ro/mainframe/pull/906) [`3cbdb43`](https://github.com/qlan-ro/mainframe/commit/3cbdb4340d14160e26fe962b7268fbf813439722) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Render Markdown images that point at a local file path or file:// URL inline, instead of a broken image.
+
+- [#899](https://github.com/qlan-ro/mainframe/pull/899) [`b20f932`](https://github.com/qlan-ro/mainframe/commit/b20f932f77dab33b74637c0e01a19c8640475baa) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Choosing Rename on a session now focuses the rename input with the title selected.
+
+- [#900](https://github.com/qlan-ro/mainframe/pull/900) [`b9b257c`](https://github.com/qlan-ro/mainframe/commit/b9b257cf3dd2db3e454050e88e8bb9a9838f285d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Send file review comments from a draft session by creating the chat first; keep comments and show a toast when the send fails or no session is open.
+
+- [#901](https://github.com/qlan-ro/mainframe/pull/901) [`57dd00a`](https://github.com/qlan-ro/mainframe/commit/57dd00a8f81f991acf562e41e0e437cf316f940d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show the command text, or "Running command", instead of the bare word "command" while an unparseable shell command runs in the compact transcript.
+
+- [#904](https://github.com/qlan-ro/mainframe/pull/904) [`3921ca1`](https://github.com/qlan-ro/mainframe/commit/3921ca159f1392a5a0070e3be23e81878490c8a5) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Toasts follow the resolved app theme, keep the close button inside the card, clamp long descriptions to three lines and offer a Details button for the full text.
+
+- [#905](https://github.com/qlan-ro/mainframe/pull/905) [`fdac402`](https://github.com/qlan-ro/mainframe/commit/fdac402ee425172f8b074af9c35948972ee72acb) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The chat transcript now fades at its top edge and just above the composer, and the left session sidebar labels fade out when they overflow instead of ending in an ellipsis.
+
+- Updated dependencies [[`17b6701`](https://github.com/qlan-ro/mainframe/commit/17b6701512fc0de0bb7afd2d7489b540ceab3cc1), [`5ccc00f`](https://github.com/qlan-ro/mainframe/commit/5ccc00fbc49f0fa76f339e8aaa2e5885f3f6d83d), [`3b56cda`](https://github.com/qlan-ro/mainframe/commit/3b56cda55305bc431f970a6d4b753f96b02b64b3), [`49be5bb`](https://github.com/qlan-ro/mainframe/commit/49be5bb914500206ad90d3cb81caf40ebb0a1e7a)]:
+  - @qlan-ro/mainframe-types@2.15.0
+
+
+## 2.14.0
+
+
+### Minor Changes
+
+- [#889](https://github.com/qlan-ro/mainframe/pull/889) [`024caae`](https://github.com/qlan-ro/mainframe/commit/024caae520817cdb220816f6e972ba192bc17a9a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Artifact previews: designs open on a pannable, zoomable canvas that keeps their layout, pages and notes; designs migrated from standalone Claude Design open with their own page picker; open previews follow every publish, including ones by subagents and delegated chats; a preview whose version is gone recovers on its own; and when Mainframe can't show an artifact it says so as it opens claude.ai.
+
+
+### Minor Changes
+
+- [#889](https://github.com/qlan-ro/mainframe/pull/889) [`024caae`](https://github.com/qlan-ro/mainframe/commit/024caae520817cdb220816f6e972ba192bc17a9a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Artifact previews: designs open on a pannable, zoomable canvas that keeps their layout, pages and notes; designs migrated from standalone Claude Design open with their own page picker; open previews follow every publish, including ones by subagents and delegated chats; a preview whose version is gone recovers on its own; and when Mainframe can't show an artifact it says so as it opens claude.ai.
+
+### Patch Changes
+
+- Updated dependencies [[`024caae`](https://github.com/qlan-ro/mainframe/commit/024caae520817cdb220816f6e972ba192bc17a9a)]:
+  - @qlan-ro/mainframe-types@2.14.0
+
+
+## 2.13.0
+
+
+### Minor Changes
+
+- [#882](https://github.com/qlan-ro/mainframe/pull/882) [`b433082`](https://github.com/qlan-ro/mainframe/commit/b43308210a2e190c191d063a97e9583d03613af7) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show Claude artifacts in the workspace: artifact cards get a clean row with an Open button, and artifact links open in Mainframe. The daemon downloads each artifact through the CLI, with no model or claude.ai sign-in, and shows it in a sandbox. Docs, Dashboards and Design Systems open on claude.ai. Inspect picks elements inside a design to send to the agent, open tabs update after a publish, and `/design` and `/slides` now work in chats.
+
+
+### Minor Changes
+
+- [#882](https://github.com/qlan-ro/mainframe/pull/882) [`b433082`](https://github.com/qlan-ro/mainframe/commit/b43308210a2e190c191d063a97e9583d03613af7) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show Claude artifacts in the workspace: artifact cards get a clean row with an Open button, and artifact links open in Mainframe. The daemon downloads each artifact through the CLI, with no model or claude.ai sign-in, and shows it in a sandbox. Docs, Dashboards and Design Systems open on claude.ai. Inspect picks elements inside a design to send to the agent, open tabs update after a publish, and `/design` and `/slides` now work in chats.
+
+### Patch Changes
+
+- Updated dependencies [[`b433082`](https://github.com/qlan-ro/mainframe/commit/b43308210a2e190c191d063a97e9583d03613af7)]:
+  - @qlan-ro/mainframe-types@2.13.0
+
+
+## 2.12.5
+
+
+### Patch Changes
+
+- [#877](https://github.com/qlan-ro/mainframe/pull/877) [`b9f32b3`](https://github.com/qlan-ro/mainframe/commit/b9f32b3581f9e15dd4be8af5e6aca6124b20f4c7) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The status line above the composer now says what the turn is doing ("Reading src/app.ts", "Thinking", "Needs your input"). Its timer counts from when the turn really started, so it survives reopening a chat. It stays visible while background tasks run after the turn, showing "N running tasks", which opens the Activity panel.
+
+
+### Patch Changes
+
+- [#875](https://github.com/qlan-ro/mainframe/pull/875) [`208ca81`](https://github.com/qlan-ro/mainframe/commit/208ca81bf1a0f3d0955d3e27f34aa524ba2836d1) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Compact mode's activity groups now read like a status line. Live work shimmers, settled groups give counts and failures ("Read 3 files, ran 2 commands (1 failed)"), a lone finished call shows as its own row, and unfamiliar tools join the group instead of splitting it.
+
+- [#877](https://github.com/qlan-ro/mainframe/pull/877) [`b9f32b3`](https://github.com/qlan-ro/mainframe/commit/b9f32b3581f9e15dd4be8af5e6aca6124b20f4c7) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The status line above the composer now says what the turn is doing ("Reading src/app.ts", "Thinking", "Needs your input"). Its timer counts from when the turn really started, so it survives reopening a chat. It stays visible while background tasks run after the turn, showing "N running tasks", which opens the Activity panel.
+
+- [#878](https://github.com/qlan-ro/mainframe/pull/878) [`6ea55df`](https://github.com/qlan-ro/mainframe/commit/6ea55dfeb584a181fc7ac0dd5970e7f14fae9e6d) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The turn's live status moved from above the composer into the transcript, as in the Claude and Codex desktop apps. A status row at the end of the turn shows the phase (Thinking, Writing, Working, Needs your input, Stopping, Compacting), the elapsed time and running background tasks. When an activity group or a running tool ends the transcript, its header shows the time and tasks instead, so each turn has a single live indicator. The separate "Compacting…" pill is gone.
+
+- Updated dependencies [[`b9f32b3`](https://github.com/qlan-ro/mainframe/commit/b9f32b3581f9e15dd4be8af5e6aca6124b20f4c7)]:
+  - @qlan-ro/mainframe-types@2.12.5
+
+
+## 2.12.4
+
+
+### Patch Changes
+
+- [#870](https://github.com/qlan-ro/mainframe/pull/870) [`580495e`](https://github.com/qlan-ro/mainframe/commit/580495ee8fa7ce86cf81b2a86fbccce7a2d3f5d3) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Stop earlier-message scroll anchoring when the reader continues scrolling, preventing the transcript from snapping back while a loaded page settles.
+
+- [#873](https://github.com/qlan-ro/mainframe/pull/873) [`c1fa157`](https://github.com/qlan-ro/mainframe/commit/c1fa157ece9e955824ba6d5d417f9e75570bc9f4) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Remember Claude transcript file membership across restarts, avoiding repeated header reads of unchanged sessions while detecting new, changed, replaced and deleted files.
+
+- [#874](https://github.com/qlan-ro/mainframe/pull/874) [`de42046`](https://github.com/qlan-ro/mainframe/commit/de4204619f74d0b201ff741cb50cf609f745de63) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Display validated transcript tails after a restart without reconstructing full Claude or Codex history before the first paint.
+
+- [#872](https://github.com/qlan-ro/mainframe/pull/872) [`1af004d`](https://github.com/qlan-ro/mainframe/commit/1af004daa70ecae6e681eccc1a29de64652eafea) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Reuse validated transcript snapshots when restoring chats after restart or idle offload, including checks for changed subagent history.
+
+- Updated dependencies []:
+  - @qlan-ro/mainframe-types@2.12.4
+
+
+## 2.12.3
+
+
+### Patch Changes
+
+- [#867](https://github.com/qlan-ro/mainframe/pull/867) [`7435f8e`](https://github.com/qlan-ro/mainframe/commit/7435f8e6c496dd93374754be13f064cf376b140e) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Bound the initial transcript and earlier pages by encoded items as well as message containers, so large tool and subagent turns load progressively. Preserve parent task cards, reconnect state and find navigation within partially loaded turns.
+
+
+### Patch Changes
+
+- [#867](https://github.com/qlan-ro/mainframe/pull/867) [`7435f8e`](https://github.com/qlan-ro/mainframe/commit/7435f8e6c496dd93374754be13f064cf376b140e) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Bound the initial transcript and earlier pages by encoded items as well as message containers, so large tool and subagent turns load progressively. Preserve parent task cards, reconnect state and find navigation within partially loaded turns.
+
+- [#866](https://github.com/qlan-ro/mainframe/pull/866) [`b1cc1ba`](https://github.com/qlan-ro/mainframe/commit/b1cc1ba06743a31d7a5567aa0ab09339d0c2d7ee) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Show chat transcripts after history and pending permissions are restored, while metadata discovery, worktree bookkeeping and session startup continue in the background. Keep late warmup work from reactivating closed chats.
+
+- Updated dependencies [[`7435f8e`](https://github.com/qlan-ro/mainframe/commit/7435f8e6c496dd93374754be13f064cf376b140e)]:
+  - @qlan-ro/mainframe-types@2.12.3
+
+
+## 2.12.2
+
+
+### Patch Changes
+
+- [#864](https://github.com/qlan-ro/mainframe/pull/864) [`02a46d9`](https://github.com/qlan-ro/mainframe/commit/02a46d9a23f1535dae0a983f1c54f76b0e676a86) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Load tool-result images when they become visible instead of embedding every image in transcript replay. Preserve gallery access to original images, cache fetched pixels, and allow failed image loads to retry. Reduce Claude session warmup allocations by skipping message payloads while scanning plan and skill metadata.
+
+
+### Patch Changes
+
+- [#864](https://github.com/qlan-ro/mainframe/pull/864) [`02a46d9`](https://github.com/qlan-ro/mainframe/commit/02a46d9a23f1535dae0a983f1c54f76b0e676a86) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Load tool-result images when they become visible instead of embedding every image in transcript replay. Preserve gallery access to original images, cache fetched pixels, and allow failed image loads to retry. Reduce Claude session warmup allocations by skipping message payloads while scanning plan and skill metadata.
+
+- Updated dependencies [[`02a46d9`](https://github.com/qlan-ro/mainframe/commit/02a46d9a23f1535dae0a983f1c54f76b0e676a86)]:
+  - @qlan-ro/mainframe-types@2.12.2
+
+
+## 2.12.1
+
+
+### Patch Changes
+
+- [#855](https://github.com/qlan-ro/mainframe/pull/855) [`fda17d7`](https://github.com/qlan-ro/mainframe/commit/fda17d782c50fd058e80dab9a5f2f01ac6f8b18c) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Add opt-in transcript windows, older-history pages and full-transcript prose search to the daemon facade. Existing clients keep full replays until they opt in.
+
+
+### Patch Changes
+
+- [#853](https://github.com/qlan-ro/mainframe/pull/853) [`3d14767`](https://github.com/qlan-ro/mainframe/commit/3d14767ea72127e3dee26eb74c0a7d48c4b8ae41) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The desktop UI now builds with the React Compiler, which memoizes components and hooks automatically so fewer of them re-render on each update. Relative times ("5m") in the session list, automation runs, archived sessions, webhook deliveries and GitHub sync now keep counting while the view sits idle.
+
+- [#852](https://github.com/qlan-ro/mainframe/pull/852) [`eb3df82`](https://github.com/qlan-ro/mainframe/commit/eb3df82b5a00efc93a695e0ec39ee366c814124b) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The app shell does less work while a chat streams. The title bar, rail, sidebar and dialog hosts no longer re-render on every streamed chunk or background chat update. A chat whose only change is cost or tokens no longer re-renders the session list. In compact mode, a streamed chunk now re-renders only the turn being written instead of every message above it.
+
+- [#859](https://github.com/qlan-ro/mainframe/pull/859) [`38e20a9`](https://github.com/qlan-ro/mainframe/commit/38e20a97b30b1a8bd41b33cfac116695f82d1dcb) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The usage capsule fills the title bar over the open sidebar and names each limit in full ("Claude · Weekly Fable") in place of the provider dot and the 5h/wk tag; a name that doesn't fit fades out at its end.
+
+- [#856](https://github.com/qlan-ro/mainframe/pull/856) [`23991c6`](https://github.com/qlan-ro/mainframe/commit/23991c61d32b05a62b9865d8031ef963f545467b) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Open long chats at the newest messages and load earlier history on demand. Find searches the whole chat, and stepping to an older match loads through to it in one request.
+
+- [#857](https://github.com/qlan-ro/mainframe/pull/857) [`257f7a0`](https://github.com/qlan-ro/mainframe/commit/257f7a01049ba757eb9b040d3df8c987c6719b32) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Virtualize long transcripts with lightweight rows during fast scrolling. Retain reading position, find navigation, selection and expanded tool output, reuse unchanged warm history projections, and keep virtual rows safe during draft replacement.
+
+- Updated dependencies [[`fda17d7`](https://github.com/qlan-ro/mainframe/commit/fda17d782c50fd058e80dab9a5f2f01ac6f8b18c)]:
+  - @qlan-ro/mainframe-types@2.12.1
+
+
+## 2.12.0
+
+
+### Minor Changes
+
+- [#850](https://github.com/qlan-ro/mainframe/pull/850) [`e35d109`](https://github.com/qlan-ro/mainframe/commit/e35d109ed9b9f46df6e105ca37eb6f5a2b96d859) Thanks [@doruchiulan](https://github.com/doruchiulan)! - The transcript column can now be resized: hover either edge of the conversation and drag. The width is remembered across sessions, and double-clicking an edge returns it to the default 680px. Vertical scrollbars across the app now sit a few pixels in from the edge, so the transcript's no longer touches the session panel's border.
+
+- [#847](https://github.com/qlan-ro/mainframe/pull/847) [`851d617`](https://github.com/qlan-ro/mainframe/commit/851d61787f5fb6915328e8f8a538bf28bc5c953a) Thanks [@doruchiulan](https://github.com/doruchiulan)! - Plan usage moves from the sidebar footer to a capsule beside the traffic lights. It cycles through every Claude and Codex limit every 4 seconds, pins a limit at 75% or more in warning (90% or more in destructive), and opens every limit at once on hover or click.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @qlan-ro/mainframe-types@2.12.0
+
+
 ## 2.11.1
 
 

@@ -5,7 +5,7 @@
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use mainframe_acp::{ThrottledFrame, gate_request_id};
@@ -15,6 +15,8 @@ use mainframe_types::adapter::ControlRequest;
 use tokio::sync::mpsc;
 use tracing::warn;
 
+mod capabilities;
+mod delivery;
 mod slots;
 pub(super) use slots::{LazyFullEncoding, SessionSlot, StreamOp};
 pub use slots::{PendingGate, SessionLockWait};
@@ -22,6 +24,10 @@ pub use slots::{PendingGate, SessionLockWait};
 pub struct FacadeConnection {
     pub profile: String,
     tx: mpsc::UnboundedSender<String>,
+    /// Binary history frames, drained by the same socket loop as `tx`. The
+    /// receiver is taken once by that loop (`take_binary_frames`).
+    binary_tx: mpsc::UnboundedSender<Vec<u8>>,
+    binary_rx: Mutex<Option<mpsc::UnboundedReceiver<Vec<u8>>>>,
     sessions: Mutex<HashMap<String, SessionSlot>>,
     pending_gates: Mutex<HashMap<String, PendingGate>>,
     /// Set once a successful `initialize` negotiates the pinned protocol
@@ -41,11 +47,10 @@ pub struct FacadeConnection {
     /// and its seeded streams keep trimming those ids. Never set means every
     /// replayed result stays full, byte-identical to before.
     replay_result_previews_opted_in: AtomicBool,
-    /// Set once a successful `initialize` opted into compressed replay
-    /// batches (`COMPRESSED_REPLAY_OPT_IN_KEY`): this
-    /// connection's resume replays travel as `_mainframe.dev/replay_batch`
-    /// frames instead of one `session/update` per item.
     compressed_replay_opted_in: AtomicBool,
+    windowed_history_opted_in: AtomicBool,
+    lazy_tool_images_opted_in: AtomicBool,
+    binary_history_frames_opted_in: AtomicBool,
     /// One `tokio::sync::Mutex` per session, held for the duration of a spawned
     /// `session/prompt`. Serializes concurrent prompts for the SAME session —
     /// queue position and the queue's tail ordering both depend on which of two
@@ -61,15 +66,21 @@ pub struct FacadeConnection {
 
 impl FacadeConnection {
     pub(super) fn new(profile: String, tx: mpsc::UnboundedSender<String>) -> Self {
+        let (binary_tx, binary_rx) = mpsc::unbounded_channel();
         Self {
             profile,
             tx,
+            binary_tx,
+            binary_rx: Mutex::new(Some(binary_rx)),
             sessions: Mutex::new(HashMap::new()),
             pending_gates: Mutex::new(HashMap::new()),
             negotiated: AtomicBool::new(false),
             revision_cursors_opted_in: AtomicBool::new(false),
             replay_result_previews_opted_in: AtomicBool::new(false),
             compressed_replay_opted_in: AtomicBool::new(false),
+            windowed_history_opted_in: AtomicBool::new(false),
+            lazy_tool_images_opted_in: AtomicBool::new(false),
+            binary_history_frames_opted_in: AtomicBool::new(false),
             prompt_locks: mainframe_runtime::sync::KeyedMutex::default(),
             resume_failures: Mutex::new(HashMap::new()),
         }
@@ -120,39 +131,11 @@ impl FacadeConnection {
         self.resume_failures.lock_recover()
     }
 
-    pub(crate) fn is_negotiated(&self) -> bool {
-        self.negotiated.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_negotiated(&self) {
-        self.negotiated.store(true, Ordering::Relaxed);
-    }
-
-    pub(crate) fn is_revision_cursors_opted_in(&self) -> bool {
-        self.revision_cursors_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub fn mark_revision_cursors_opted_in(&self) {
-        self.revision_cursors_opted_in
-            .store(true, Ordering::Relaxed);
-    }
-
-    pub(crate) fn is_replay_result_previews_opted_in(&self) -> bool {
-        self.replay_result_previews_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_replay_result_previews_opted_in(&self) {
-        self.replay_result_previews_opted_in
-            .store(true, Ordering::Relaxed);
-    }
-
-    pub(crate) fn is_compressed_replay_opted_in(&self) -> bool {
-        self.compressed_replay_opted_in.load(Ordering::Relaxed)
-    }
-
-    pub(crate) fn mark_compressed_replay_opted_in(&self) {
-        self.compressed_replay_opted_in
-            .store(true, Ordering::Relaxed);
+    /// Test seam: hold the lock a session attach or resume claim needs, to
+    /// stop a registering thread right at its publish.
+    #[cfg(test)]
+    pub(crate) fn hold_sessions_for_test(&self) -> impl Sized + '_ {
+        self.locked_sessions()
     }
 
     pub(super) fn locked_sessions(
@@ -195,6 +178,11 @@ impl FacadeConnection {
     /// lifetime.
     ///
     /// Pruning weak entries never replaces a lock held by an active prompt.
+    /// The chats this connection holds a session on.
+    pub(crate) fn attached_chats(&self) -> Vec<String> {
+        self.locked_sessions().keys().cloned().collect()
+    }
+
     pub fn forget_chat(&self, chat_id: &str) {
         self.locked_sessions().remove(chat_id);
         self.locked_gates()
@@ -208,7 +196,10 @@ impl FacadeConnection {
         let _ = self.tx.send(payload);
     }
 
-    pub fn send_update(&self, chat_id: &str, update: SessionUpdate) {
+    pub fn send_update(&self, chat_id: &str, mut update: SessionUpdate) {
+        if self.is_lazy_tool_images_opted_in() {
+            mainframe_acp::tool_images::reference_images(chat_id, &mut update);
+        }
         let note = JsonRpcNotification {
             jsonrpc: "2.0".into(),
             method: "session/update".into(),

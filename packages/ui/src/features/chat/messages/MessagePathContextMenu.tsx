@@ -2,9 +2,8 @@
  * MessagePathContextMenu — wraps a message's rendered parts so right-clicking
  * a `[data-file-path]` pill (tool-card file paths) offers copy actions.
  *
- * The wrapper re-declares `flex flex-col gap-2` because GroupedParts renders
- * as a Fragment — without it, ContextMenuTrigger's single child would
- * collapse N flex siblings into one.
+ * The wrapper is a flex column: ContextMenuTrigger takes a single child, and a
+ * message's entries are siblings.
  *
  * Right-clicking anywhere else in the message (prose, a code block, a
  * selection) must fall through to the webview's OWN menu — Copy / Look Up /
@@ -21,11 +20,11 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@/components/ui/context-menu';
-import { useActiveBasesStore } from '@/store/active-bases-store';
 import { useMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { writeToClipboard } from '@/lib/editor/copy-reference';
 import { toFileRef } from '@/lib/files/file-ref';
+import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
 
 /**
@@ -47,7 +46,7 @@ function suppressRadixTrigger(event: React.MouseEvent): void {
 
 export function MessagePathContextMenu({ children }: { children: ReactNode }) {
   const [path, setPath] = useState<string | null>(null);
-  const bases = useActiveBasesStore((s) => s.bases);
+  const bases = useFileBases();
   const { openFile } = useOpenFile();
   const { statusFor, handleOpenChange, onCopySelect } = useMenuCopyFeedback();
 
@@ -72,7 +71,7 @@ export function MessagePathContextMenu({ children }: { children: ReactNode }) {
   return (
     <ContextMenu onOpenChange={handleOpenChange}>
       <ContextMenuTrigger asChild onContextMenu={handleContextMenu}>
-        <div data-testid="chat-message-menu-trigger" className="flex flex-col gap-2">
+        <div data-testid="chat-message-menu-trigger" className="flex min-w-0 flex-col">
           {children}
         </div>
       </ContextMenuTrigger>

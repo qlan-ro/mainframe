@@ -2,15 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { ChatDelegation } from '@qlan-ro/mainframe-types';
 import type { SessionItem, SessionCustom } from '../chat-to-thread-custom';
 import { forkCount, lineageRelation, nestForks, parentLineageText } from '../fork-lineage';
-import {
-  countTasks,
-  delegatedByValue,
-  delegatedTasksOf,
-  outboxHeadline,
-  startedByTitle,
-  taskChipLabel,
-} from '../agent-provenance';
-import { deriveSessionBadge } from '../session-status';
+import { delegatedByValue, delegatedTasksOf, outboxHeadline, startedByTitle } from '../agent-provenance';
+import { sessionStatus } from '../session-status';
 import { withoutTaskChats } from '../task-chats';
 
 function item(
@@ -73,9 +66,9 @@ describe('task chats in the fork lineage', () => {
 });
 
 describe('parent waiting state', () => {
-  it('a waiting delegated child shows on the parent badge, ahead of working', () => {
+  it('a waiting delegated child makes the parent need you, ahead of running', () => {
     const parent = item('p', { delegatedWaiting: true, displayStatus: 'working' }).custom;
-    expect(deriveSessionBadge(parent, false)).toEqual({ base: 'waiting', unread: false });
+    expect(sessionStatus(parent)).toBe('needs-you');
   });
 });
 
@@ -93,7 +86,7 @@ describe('startedByTitle', () => {
   });
 });
 
-describe('delegatedTasksOf + taskChipLabel', () => {
+describe('delegatedTasksOf', () => {
   const items = [
     item('p'),
     item('a', { parentChatId: 'p', delegation: task('task_a'), updatedAt: 3 }),
@@ -102,6 +95,15 @@ describe('delegatedTasksOf + taskChipLabel', () => {
     item('fork', { parentChatId: 'p' }),
   ];
 
+  it('uses the completed canonical child instead of its stale running alias', () => {
+    const alias = item('__LOCALID_child', { remoteId: 'child', parentChatId: 'p', delegation: task('t') });
+    const child = item('child', { parentChatId: 'p', delegation: task('t', 'completed') });
+
+    expect(delegatedTasksOf([alias, child], 'p').map(({ itemId, status }) => [itemId, status])).toEqual([
+      ['child', 'completed'],
+    ]);
+  });
+
   it('lists only delegated children, most recently active first, with live waiting', () => {
     const rows = delegatedTasksOf(items, 'p');
     expect(rows.map((r) => [r.taskId, r.waiting])).toEqual([
@@ -109,19 +111,11 @@ describe('delegatedTasksOf + taskChipLabel', () => {
       ['task_b', true],
       ['task_c', false],
     ]);
-    expect(countTasks(rows)).toEqual({ running: 1, waiting: 1, done: 1 });
   });
 
   it('counts a task as waiting while a task below it waits on a gate', () => {
     const nested = [item('d', { parentChatId: 'p', delegation: task('task_d'), delegatedWaiting: true })];
     expect(delegatedTasksOf(nested, 'p').map((r) => r.waiting)).toEqual([true]);
-  });
-
-  it('labels the chip by what is still open', () => {
-    expect(taskChipLabel({ running: 2, waiting: 1, done: 4 })).toBe('2 tasks running · 1 waiting');
-    expect(taskChipLabel({ running: 1, waiting: 0, done: 0 })).toBe('1 task running');
-    expect(taskChipLabel({ running: 0, waiting: 2, done: 0 })).toBe('2 tasks waiting');
-    expect(taskChipLabel({ running: 0, waiting: 0, done: 1 })).toBe('1 task done');
   });
 
   it('formats the hover card’s delegated-by value', () => {

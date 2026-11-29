@@ -7,6 +7,9 @@ impl SessionSinkImpl {
         metadata: Option<MessageMetadata>,
         presentation: Option<mainframe_types::transcript_presentation::TranscriptPresentation>,
     ) {
+        if self.shared.maintenance.active(&self.chat_id) {
+            return;
+        }
         debug!(
             chat_id = self.chat_id,
             block_count = content.len(),
@@ -39,6 +42,9 @@ impl SessionSinkImpl {
             self.transient_with_id(ChatMessageType::Assistant, cleaned, Some(meta), vendor_id);
         self.append_timed_and_display(message);
     }
+    /// An assistant message while the chat is not `Working` means the CLI began
+    /// a turn without a user send (e.g. after a background-task notification):
+    /// the daemon observes the turn running here, so this is its start.
     fn promote_working(&self) {
         if let Some(cell) = self.shared.active(&self.chat_id) {
             let updated = {
@@ -60,6 +66,7 @@ impl SessionSinkImpl {
                         },
                     )
                     .emit(chat, None);
+                self.notify_surface(self.shared.turn_started_event(&self.chat_id));
             }
         }
     }
@@ -158,6 +165,18 @@ impl SessionSinkImpl {
         let mut vendor_id = None;
         if let Some(m) = metadata {
             vendor_id = m.vendor_id;
+            if let Some(group) = m.turn_group {
+                meta.insert(
+                    mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                    serde_json::Value::String(group),
+                );
+            }
+            if let Some(event) = m.hidden_prompt_event {
+                meta.insert(
+                    mainframe_types::transcript_presentation::HIDDEN_PROMPT_EVENT_KEY.into(),
+                    serde_json::Value::String(event),
+                );
+            }
             if let Some(model) = m.model {
                 meta.insert("model".to_string(), serde_json::Value::String(model));
             }
@@ -200,7 +219,9 @@ fn has_child_owner(content: &MessageContent) -> bool {
             | MessageContentNode::Error {
                 parent_tool_use_id, ..
             }
-            | MessageContentNode::Compaction { parent_tool_use_id },
+            | MessageContentNode::Compaction {
+                parent_tool_use_id, ..
+            },
         ) => parent_tool_use_id,
         MessageContent::Node(MessageContentNode::ProviderSwitch { .. }) => return false,
     };

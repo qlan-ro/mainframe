@@ -1,9 +1,13 @@
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader},
     process::ChildStdin,
     sync::mpsc,
     task::JoinHandle,
 };
+
+/// How long an output pump may keep reading after its child exited before it
+/// is abandoned: a grandchild that inherited the pipe must not hold the exit.
+pub const PUMP_DRAIN_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Queued stdin writes a child may fall behind on before the daemon stops
 /// buffering. Generous for line-oriented protocols (one entry per message);
@@ -57,35 +61,39 @@ impl StdinWriter {
 /// The writer task stops at the first failed write or flush, closing the
 /// queue so later writes report [`StdinWriteError::Closed`].
 pub fn spawn_stdin_writer(stdin: Option<ChildStdin>) -> StdinWriter {
-    let (writer, mut receiver) = StdinWriter::channel(STDIN_QUEUE_CAPACITY);
-    if let Some(mut stdin) = stdin {
-        tokio::spawn(async move {
-            while let Some(bytes) = receiver.recv().await {
-                if let Err(error) = stdin.write_all(&bytes).await {
-                    tracing::debug!(%error, "child stdin closed");
-                    break;
-                }
-                if let Err(error) = stdin.flush().await {
-                    tracing::debug!(%error, "child stdin flush failed");
-                    break;
-                }
-            }
-        });
-    }
-    writer
+    spawn_filtered_stdin_writer(stdin, |_| true)
 }
 
+pub fn spawn_filtered_stdin_writer(
+    stdin: Option<ChildStdin>,
+    should_write: impl Fn(&[u8]) -> bool + Send + 'static,
+) -> StdinWriter {
+    use super::gated_writer::{LineAdmission, spawn_gated_writer};
+    spawn_gated_writer(stdin, move |line| {
+        if should_write(line) {
+            LineAdmission::Write
+        } else {
+            LineAdmission::Skip
+        }
+    })
+}
+
+/// Delivers each line without its `\n` or `\r\n`. Children write arbitrary
+/// bytes, so invalid UTF-8 is replaced rather than ending the pump: a stopped
+/// reader would close the pipe under a child that is still running.
 pub fn spawn_line_pump<R, F>(reader: R, mut on_line: F) -> JoinHandle<()>
 where
     R: AsyncRead + Unpin + Send + 'static,
     F: FnMut(String) + Send + 'static,
 {
     tokio::spawn(async move {
-        let mut lines = BufReader::new(reader).lines();
+        let mut reader = BufReader::new(reader);
+        let mut line = Vec::new();
         loop {
-            match lines.next_line().await {
-                Ok(Some(line)) => on_line(line),
-                Ok(None) => break,
+            line.clear();
+            match reader.read_until(b'\n', &mut line).await {
+                Ok(0) => break,
+                Ok(_) => on_line(decode_line(&line)),
                 Err(error) => {
                     tracing::debug!(%error, "child line reader closed");
                     break;
@@ -93,6 +101,12 @@ where
             }
         }
     })
+}
+
+fn decode_line(line: &[u8]) -> String {
+    let line = line.strip_suffix(b"\n").unwrap_or(line);
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    String::from_utf8_lossy(line).into_owned()
 }
 
 pub fn spawn_chunk_pump<R, F>(mut reader: R, mut on_chunk: F) -> JoinHandle<()>
@@ -115,10 +129,6 @@ where
         }
     })
 }
-
-/// How long an output pump may keep reading after its child exited before it
-/// is abandoned: a grandchild that inherited the pipe must not hold the exit.
-pub const PUMP_DRAIN_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
 
 pub async fn finish_pumps(pumps: Vec<JoinHandle<()>>) {
     for mut pump in pumps {

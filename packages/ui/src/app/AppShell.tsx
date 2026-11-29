@@ -6,7 +6,8 @@
  *
  * The chrome is a COLUMN over a ROW: the title bar spans the window; under it
  * the nav rail and the one content card (sidebar + chat). The app root is the
- * `sidebar` ground; the card is the only `background` surface. The
+ * `sidebar` ground; the card is the only `background` surface. The content pane
+ * reports its left edge, which the title bar's first separator stands on. The
  * SidebarProvider wraps the whole column so the title bar reads
  * `--sidebar-width` live during a resize.
  */
@@ -27,7 +28,7 @@ import { AutomationsSurface } from '../features/automations/AutomationsSurface';
 import { AdvisorSurface } from '../features/setup-advisor/AdvisorSurface';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 import { ConfirmDialogHost } from '../components/overlays/ConfirmDialogHost';
-import { ReviewPanel } from '../features/review/ReviewPanel';
+import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
 import { TutorialOverlay } from '../features/tour/TutorialOverlay';
 import { useFirstRunTour } from '../features/tour/use-first-run-tour';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
@@ -36,9 +37,11 @@ import { useOffloadRelease } from '../features/sessions/runtime/use-offload-rele
 import { useStartNewSession } from '../features/sessions/new-thread/use-start-new-session';
 import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useActiveBasesStore } from '../store/active-bases-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '../lib/launch-scope';
 import { useUiPrefs } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
+import { useColumnEdge } from '../layout/column-edges';
 import { ContentCard } from '../layout/ContentCard';
 import { NavRail } from '../layout/NavRail';
 import { SurfaceHost } from '../layout/SurfaceHost';
@@ -47,6 +50,7 @@ import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-act
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
 import { navigateToSession } from '../features/side-chat/navigate-to-session';
+import { useTrackConversationFocus } from './use-track-conversation-focus';
 import { useShortcutDispatcher } from '../features/shortcuts/use-shortcut-dispatcher';
 import { useIndexHintReveal } from '../features/shortcuts/index-hints';
 import { ShortcutsCheatSheet } from '../features/shortcuts/ShortcutsCheatSheet';
@@ -82,7 +86,14 @@ function MainSurface({ port }: { port: number }) {
   }
 }
 
-function RuntimeBody({ port }: { port: number }) {
+/**
+ * The shell's subscribing hooks, hoisted out of RuntimeBody into a leaf that
+ * renders nothing: thread-list reloads, chat switches and active-chat churn
+ * re-render this alone, never the chrome RuntimeBody draws (title bar, rail,
+ * sidebar, the modal hosts). Mounted last so its effects still run after the
+ * chrome's, as they did from RuntimeBody.
+ */
+function ShellRuntime({ port }: { port: number }) {
   useSessionListRouter();
   // Idle whole-chat offload (#178): releases a chat's controller/thread subtree
   // on chat.offloaded, deferring while it's on screen. Beside useSessionListRouter
@@ -91,6 +102,7 @@ function RuntimeBody({ port }: { port: number }) {
   useSandboxWsRouter();
   // The app's ONE keydown listener — every app chord dispatches through it.
   useShortcutDispatcher();
+  useTrackConversationFocus();
   // Hold ⌘ (Ctrl off-mac) to reveal which number each session tab answers to.
   useIndexHintReveal();
   // D3: a session activation (tab click, ⌘N, a task/automation's "open
@@ -118,20 +130,34 @@ function RuntimeBody({ port }: { port: number }) {
   // active session's project → none) and opens the draft there.
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
-  // First-run coachmark tour — auto-opens only on an empty workspace.
-  const showTour = useFirstRunTour();
-  const sidebarVisible = useUiPrefs((s) => s.sidebarVisible);
-  const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
-  const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
-  const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
-  const { worktreePath, projectPath, projectId } = useActiveIdentity();
+  const { worktreePath, projectPath, projectId, chatId } = useActiveIdentity();
+  const daemonId = getActiveDaemon().id;
 
   // Sync the active bases into the store so the intent subscriber (outside React)
   // can normalize open-file path flavors to a canonical relative key (F1 fix).
   const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
   useEffect(() => {
-    setActiveBases({ worktreePath, projectPath }, activeLaunchScope(projectId, worktreePath, projectPath));
-  }, [projectId, worktreePath, projectPath, setActiveBases]);
+    setActiveBases(
+      { worktreePath, projectPath },
+      activeLaunchScope(projectId, worktreePath, projectPath),
+      projectId ? { projectId, chatId, daemonId, port } : null,
+    );
+  }, [projectId, chatId, daemonId, port, worktreePath, projectPath, setActiveBases]);
+
+  return null;
+}
+
+/** First-run coachmark tour — auto-opens only on an empty workspace. */
+function FirstRunTour() {
+  return useFirstRunTour() ? <TutorialOverlay /> : null;
+}
+
+function RuntimeBody({ port }: { port: number }) {
+  const sidebarVisible = useUiPrefs((s) => s.sidebarVisible);
+  const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
+  const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
+  const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
+  const contentEdge = useColumnEdge('content');
 
   return (
     <SidebarProvider
@@ -147,7 +173,7 @@ function RuntimeBody({ port }: { port: number }) {
         <NavRail />
         <ContentCard>
           <AppSidebar />
-          <SidebarInset data-testid="main-surface-shell" className="overflow-hidden">
+          <SidebarInset ref={contentEdge} data-testid="main-surface-shell" className="overflow-hidden">
             <MainSurface port={port} />
           </SidebarInset>
         </ContentCard>
@@ -159,7 +185,7 @@ function RuntimeBody({ port }: { port: number }) {
       <SpotlightPalette />
       <FindInPathModal />
       <DirectoryPickerModal />
-      <ReviewPanel />
+      <LazyReviewPanel />
       <TagPopoverHost port={port} />
       <TasksModalHost port={port} />
       {/* Automations: the always-on runtime (toasts, WS patches, the rail's
@@ -169,7 +195,8 @@ function RuntimeBody({ port }: { port: number }) {
       <AutomationsHost />
       <ConfirmDialogHost />
       <ShortcutsCheatSheet />
-      {showTour && <TutorialOverlay />}
+      <FirstRunTour />
+      <ShellRuntime port={port} />
     </SidebarProvider>
   );
 }

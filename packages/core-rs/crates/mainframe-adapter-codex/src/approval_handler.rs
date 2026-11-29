@@ -59,6 +59,10 @@ impl ApprovalHandler {
         }
     }
 
+    pub(crate) fn has_pending(&self) -> bool {
+        !self.pending.lock_recover().is_empty()
+    }
+
     pub fn set_plan_context(&self, ctx: PlanContext) {
         *self.plan_context.lock_recover() = ctx;
     }
@@ -78,6 +82,29 @@ impl ApprovalHandler {
             answer_user_input(entry, response)
         } else {
             answer_approval(entry, response)
+        }
+    }
+
+    pub fn handle_resolved(&self, params: &Value) {
+        let Some(id) = params.get("requestId") else {
+            return;
+        };
+        let Ok(id) = serde_json::from_value::<RequestId>(id.clone()) else {
+            return;
+        };
+        let request_id = {
+            let mut pending = self.pending.lock_recover();
+            let request_id = pending
+                .iter()
+                .find(|(_, entry)| entry.json_rpc_id == id)
+                .map(|(request_id, _)| request_id.clone());
+            if let Some(request_id) = &request_id {
+                pending.remove(request_id);
+            }
+            request_id
+        };
+        if let Some(request_id) = request_id {
+            self.sink.on_permission_cancelled(&request_id);
         }
     }
 

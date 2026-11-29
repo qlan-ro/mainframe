@@ -11,10 +11,12 @@ import type {
   ExecutionMode,
   ForkChatRequest,
   PermissionMode,
+  QueueCancelReason,
+  QueueCancelResponse,
   SwitchProviderBody,
 } from '@qlan-ro/mainframe-types';
 import { SwitchProviderBodySchema } from '@qlan-ro/mainframe-types';
-import { apiBase, request, requestEmpty } from './http';
+import { ApiRequestError, apiBase, request, requestEmpty } from './http';
 
 /** Body for PATCH /api/chats/:id/config — adapter / model / permission / plan. */
 export interface ChatConfigPatch {
@@ -54,6 +56,17 @@ export const continueChatInProjectRoot = (port: number, chatId: string): Promise
 export const getChat = (port: number, chatId: string): Promise<Chat> =>
   request<Chat>('GET', `${apiBase(port)}/api/chats/${chatId}`);
 
+/** Whether the active daemon still has the chat. Only its own 404 is a no; anything else throws. */
+export async function chatExists(chatId: string): Promise<boolean> {
+  try {
+    await request<Chat>('GET', `${apiBase()}/api/chats/${chatId}`);
+    return true;
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return false;
+    throw error;
+  }
+}
+
 /**
  * Persist a tuning patch (effort + fast/ultracode/adaptiveThinking — the only
  * REST-settable config). Tri-state: undefined skips, null clears, value sets.
@@ -62,34 +75,76 @@ export const getChat = (port: number, chatId: string): Promise<Chat> =>
 export const setChatTuning = (port: number, chatId: string, tuning: SessionTuning): Promise<Chat> =>
   request<Chat>('PATCH', `${apiBase(port)}/api/chats/${chatId}/tuning`, tuning);
 
-export const resumeChat = (port: number, chatId: string): Promise<void> =>
-  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/resume`);
+export const resumeChat = (
+  port: number,
+  chatId: string,
+  options?: { waitFor: 'transcript'; initialWindow?: boolean },
+): Promise<void> =>
+  requestEmpty(
+    'POST',
+    `${apiBase(port)}/api/chats/${chatId}/resume${options ? `?waitFor=transcript${options.initialWindow ? '&initialWindow=true' : ''}` : ''}`,
+  );
 
 /** Mark the chat's workspace trusted in ~/.claude.json (silences the untrusted-workspace advisory). */
 export const trustWorkspace = (port: number, chatId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/trust-workspace`);
 
+export const resumeQueuedMessages = (port: number, chatId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/resume`);
+
+/**
+ * Send the clicked row of a queue held by the provider's work, even though that work may still be running.
+ * The daemon refuses (HTTP 409) when the row is no longer the head the hold is about.
+ */
+export const sendHeldQueueNow = (port: number, chatId: string, messageId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/send-now`, { messageId });
+
+export const confirmQueuedMessage = (port: number, chatId: string, messageId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}/confirm`);
+
 export const interruptChat = (port: number, chatId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/interrupt`);
 
-/**
- * Edit a queued message's text. The message was already forwarded to the CLI,
- * which holds it in its own FIFO queue and may consume it mid-turn or fold it
- * into the next turn — this races that consumption and can no-op if the CLI
- * grabs the message first.
- */
 export const editQueuedMessage = (port: number, chatId: string, messageId: string, content: string): Promise<void> =>
   requestEmpty('PATCH', `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`, { content });
 
-/** Cancel a queued message before the CLI consumes it (races consumption; a lost race is silent). */
-export const cancelQueuedMessage = (port: number, chatId: string, messageId: string): Promise<void> =>
-  requestEmpty('DELETE', `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`);
+/** What became of a Remove: taken back, or why not (`QueueCancelReason`). */
+export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
 
-/** Full (untruncated) output for a tool call, fetched on demand for long results. */
-export async function getToolResultContent(port: number, chatId: string, toolUseId: string): Promise<string> {
+/**
+ * Take a queued message back before the CLI consumes it, or learn why it could
+ * not be. A daemon from before that answer existed sends no data; it is read as
+ * taken back, because losing the text is worse than offering it again (and a
+ * message that reached the conversation is never offered). A refusal without a
+ * reason (an older daemon) is `unknown`: only the daemon can say it was sent.
+ */
+export async function cancelQueuedMessage(
+  port: number,
+  chatId: string,
+  messageId: string,
+): Promise<QueueCancelOutcome> {
+  const data = await request<Partial<QueueCancelResponse> | undefined>(
+    'DELETE',
+    `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`,
+  );
+  if (data?.cancelled !== false) return 'cancelled';
+  return data.reason ?? 'unknown';
+}
+
+/**
+ * Full (untruncated) output for a tool call, fetched on demand for long results.
+ * `agentId` names the saved sub-agent whose transcript holds the call.
+ */
+export async function getToolResultContent(
+  port: number,
+  chatId: string,
+  toolUseId: string,
+  agentId?: string,
+): Promise<string> {
+  const query = agentId ? `?agent=${encodeURIComponent(agentId)}` : '';
   const { content } = await request<{ content: string }>(
     'GET',
-    `${apiBase(port)}/api/chats/${chatId}/tool-result/${toolUseId}`,
+    `${apiBase(port)}/api/chats/${chatId}/tool-result/${toolUseId}${query}`,
   );
   return content;
 }
@@ -159,6 +214,13 @@ export function archiveChat(port: number, chatId: string, deleteWorktree: boolea
 /** Unarchive a chat (POST /api/chats/:id/unarchive). */
 export const unarchiveChat = (port: number, chatId: string): Promise<Chat> =>
   request<Chat>('POST', `${apiBase(port)}/api/chats/${chatId}/unarchive`);
+
+/**
+ * Unarchive the chat's provider session (a Codex thread archived in the Codex
+ * app) so a send can continue it. The remedy a refused prompt offers.
+ */
+export const unarchiveNativeSession = (port: number, chatId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/native-session/unarchive`);
 
 /**
  * Delete a temporary chat and its scratch working directory. 409s for a

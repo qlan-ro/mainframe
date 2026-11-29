@@ -1,24 +1,20 @@
 use super::*;
 use crate::session_control::StdinWriteError;
 impl ClaudeSession {
-    /// Queue one line for the CLI's stdin. A closed stdin is the exit path's
-    /// business and is only logged; a full queue is reported to the caller.
     pub(super) fn write_stdin(&self, line: String) -> Result<(), AdapterError> {
-        if let Some(tx) = self.stdin_clone() {
-            let mut bytes = line.into_bytes();
-            bytes.push(b'\n');
-            self.queue_stdin(&tx, bytes)?;
-        }
+        let tx = self
+            .stdin_clone()
+            .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
+        let mut bytes = line.into_bytes();
+        bytes.push(b'\n');
+        self.queue_stdin(&tx, bytes)?;
         self.bump_last_activity();
         Ok(())
     }
     fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
-            Err(StdinWriteError::Closed) => {
-                tracing::debug!(session_id = %self.id, "stdin write skipped: child stdin closed");
-                Ok(())
-            }
+            Err(StdinWriteError::Closed) => Err(AdapterError::NotSpawned(self.id.clone())),
             Err(error @ StdinWriteError::Full) => {
                 tracing::warn!(session_id = %self.id, %error, "stdin write rejected");
                 Err(AdapterError::StdinFull(self.id.clone()))
@@ -29,17 +25,43 @@ impl ClaudeSession {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
+        self.write_command(&command, &args, None, false)
+    }
+    pub(super) fn write_command(
+        &self,
+        command: &str,
+        args: &str,
+        uuid: Option<&str>,
+        maintenance: bool,
+    ) -> Result<(), AdapterError> {
         let chat_id = self.state().chat_id.clone();
-        let text = format!(
-            "<command-name>/{command}</command-name>\n<command-message>{command}</command-message>\n<command-args>{args}</command-args>"
-        );
-        let payload = json!({
+        let text = if maintenance {
+            format!("/{command} {args}").trim_end().to_owned()
+        } else {
+            format!(
+                "<command-name>/{command}</command-name>\n<command-message>{command}</command-message>\n<command-args>{args}</command-args>"
+            )
+        };
+        let mut payload = json!({
             "type": "user",
             "session_id": chat_id,
             "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
             "parent_tool_use_id": null,
         });
-        self.write_stdin(payload.to_string())
+        if let Some(uuid) = uuid {
+            payload["uuid"] = json!(uuid);
+        }
+        if maintenance {
+            let tx = self
+                .available_stdin()
+                .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
+            let mut bytes = payload.to_string().into_bytes();
+            bytes.push(b'\n');
+            tx.try_write(bytes)
+                .map_err(|_| AdapterError::Message("native compaction stdin unavailable".into()))
+        } else {
+            self.write_stdin(payload.to_string())
+        }
     }
     pub async fn send_message(
         &self,
@@ -195,10 +217,9 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
             inner["updatedInput"] = serde_json::to_value(ui).unwrap_or(Value::Null);
         }
         if let Some(up) = response.updated_permissions.clone() {
-            inner["updatedPermissions"] = serde_json::to_value(
-                crate::permission_updates::keep_mode_changes_session_scoped(up),
-            )
-            .unwrap_or(Value::Null);
+            inner["updatedPermissions"] =
+                serde_json::to_value(crate::permission_updates::forwardable_updates(up))
+                    .unwrap_or(Value::Null);
         }
     } else {
         inner["message"] = Value::String(denial_message(response));

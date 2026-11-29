@@ -1,18 +1,19 @@
-import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
-import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
+import { AlertTriangleIcon } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
+import { LOADING_MIN_VISIBLE_MS, useDelayedVisible } from '@/lib/use-delayed-visible';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
-import { CompactingPill } from '../messages/SystemMessage';
-import { formatElapsedSeconds } from '../format-duration';
-import { useRunElapsed } from './use-run-elapsed';
+import { messageCount } from '../view-model/placeholder';
+
 export function LoadErrorBanner() {
   const extras = useChatExtras();
   if (extras?.state.loadState.type !== 'error') return null;
   return (
     <div data-testid="chat-thread-load-error" className="mx-auto my-8 flex max-w-sm flex-col gap-3">
-      <Alert variant="destructive">
+      <Alert variant="fail">
         <AlertTriangleIcon />
         <AlertTitle>Couldn’t load this chat</AlertTitle>
         <AlertDescription>Its history is on the daemon — retrying re-reads it.</AlertDescription>
@@ -26,12 +27,24 @@ export function LoadErrorBanner() {
   );
 }
 
+/** Shown only when a load outlasts this, so a cached or fast open never flashes it. */
+export const LOADING_DELAY_MS = 200;
+
 export function ChatThreadLoadingSpinner() {
   const extras = useChatExtras();
   const threadId = useSideAwareThreadId();
-  const messageCount = useAuiState((s: { thread: { messages: readonly unknown[] } }) => s.thread.messages.length);
+  // assistant-ui's stand-in for the coming reply is no history.
+  const messages = useThreadMessagesSelector(messageCount);
   const isDraft = threadId?.startsWith('__LOCALID_') === true;
-  if (extras?.state.loadState.type !== 'loading' || messageCount > 0 || isDraft) return null;
+  const loadState = extras?.state.loadState.type;
+  const loading = loadState === 'loading' && messages === 0 && !isDraft;
+  const visible = useDelayedVisible(loading, {
+    delay: LOADING_DELAY_MS,
+    minVisible: LOADING_MIN_VISIBLE_MS,
+    resetKey: threadId,
+  });
+  // An error replaces the spinner at once; so do the first messages.
+  if (!visible || loadState === 'error' || messages > 0) return null;
   return (
     <div
       data-testid="chat-thread-loading"
@@ -39,43 +52,7 @@ export function ChatThreadLoadingSpinner() {
       aria-label="Loading chat history"
       className="absolute inset-0 flex items-center justify-center"
     >
-      <Loader2Icon className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden />
+      <Spinner aria-hidden role="presentation" className="size-6 text-muted-foreground" />
     </div>
   );
-}
-/**
- * The status line above the composer while a turn runs: a pulsing `primary`
- * dot, "Working" (or "Stopping" once Stop was clicked), and the one live
- * clock. Stop itself is the composer's send slot.
- */
-export function GeneratingIndicator() {
-  const isRunning = useAuiState((s: { thread: { isRunning: boolean } }) => s.thread.isRunning);
-  const stopping = useChatExtras()?.state.runState.type === 'cancelling';
-  const elapsed = useRunElapsed(isRunning);
-  if (!isRunning) return null;
-  return (
-    <div data-testid="chat-thread-running" className="flex h-7 items-center gap-2 px-1">
-      <span
-        aria-hidden
-        className="size-1.5 shrink-0 animate-pulse rounded-full bg-primary motion-reduce:animate-none"
-      />
-      <span data-testid="chat-thread-running-text" className="text-xs font-medium text-muted-foreground">
-        {stopping ? 'Stopping' : 'Working'}
-      </span>
-      {elapsed !== undefined && (
-        <span
-          data-testid="chat-thread-running-elapsed"
-          className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
-        >
-          {formatElapsedSeconds(elapsed)}
-        </span>
-      )}
-    </div>
-  );
-}
-
-export function CompactingIndicator() {
-  const extras = useChatExtras();
-  if (!extras?.state.compacting) return null;
-  return <CompactingPill />;
 }

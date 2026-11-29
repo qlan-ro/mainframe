@@ -1,115 +1,38 @@
-import { captureReadingAnchor, restoreReadingAnchor, type ReadingAnchor } from './reading-anchor';
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefCallback } from 'react';
+/**
+ * The transcript's follow mechanism: while the reader is at the bottom, growth
+ * keeps them there; scrolling up releases it; the End key, the scroll-to-bottom
+ * button and the user's own send (`controller/user-sent.ts`) re-pin. Opening a
+ * session lands at the tail before the first frame paints (`followResize`).
+ * assistant-ui's viewport scroll controllers are switched off in
+ * `ChatThreadViewport.tsx`, so this is the only writer that follows new output.
+ */
+import { restoreReadingAnchor } from './reading-anchor';
+import { onUserSent } from '../controller/user-sent';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefCallback } from 'react';
+import {
+  beginLock,
+  createPinState,
+  followResize,
+  pinToBottom,
+  publishPinned,
+  resetPin,
+  trackPosition,
+  trackScroll,
+  trackUserScroll,
+  type PinState,
+} from './bottom-pin';
 
-function createPinState() {
-  return {
-    pinned: true,
-    anchor: null as ReadingAnchor | null,
-    bottom: Infinity,
-    top: Infinity,
-    locks: 0,
-    generation: 0,
-    userScrollUntil: 0,
-    dragging: false,
-    frame: null as number | null,
-    observer: null as ResizeObserver | null,
-    footer: null as HTMLDivElement | null,
-    removeScroll: null as (() => void) | null,
-  };
-}
-type PinState = ReturnType<typeof createPinState>;
-
-function resetPin(state: PinState) {
-  state.pinned = true;
-  state.anchor = null;
-  state.bottom = Infinity;
-  state.top = Infinity;
-  state.locks = 0;
-  state.generation++;
-  state.userScrollUntil = 0;
-}
-
-function scheduleFollow(viewportElement: React.RefObject<HTMLDivElement | null>, state: PinState) {
-  if (state.frame !== null || state.locks || !state.pinned) return;
-  state.frame = requestAnimationFrame(() => {
-    state.frame = null;
-    const viewport = viewportElement.current;
-    if (viewport && state.pinned && !state.locks) viewport.scrollTop = viewport.scrollHeight;
-  });
-}
-
-function trackPosition(element: HTMLDivElement, state: PinState, followGrowth = true) {
-  if (element.clientHeight === 0) return;
-  const bottom = element.scrollHeight - element.clientHeight;
-  // Content can grow before the final scroll-to-bottom event arrives.
-  state.pinned =
-    bottom - element.scrollTop <= 2 ||
-    (followGrowth && state.pinned && element.scrollTop === state.top) ||
-    (followGrowth && bottom > state.bottom && element.scrollTop >= state.bottom - 2);
-  state.bottom = bottom;
-  state.top = element.scrollTop;
-  if (state.pinned) state.anchor = null;
-}
-
-function trackReadingPosition(element: HTMLDivElement, state: PinState, followGrowth = true) {
-  trackPosition(element, state, followGrowth);
-  if (element.clientHeight && !state.pinned) state.anchor = captureReadingAnchor(element, state.anchor);
-}
-
-/** Marks wheel, touch, scroll-key and scrollbar-drag input so their scroll events may unpin. */
-function trackUserScroll(element: HTMLDivElement, state: PinState) {
-  const mark = (event: Event) => {
-    if (event.type === 'keydown' && (event.target as Element).closest('input, textarea, [contenteditable="true"]'))
-      return;
-    state.userScrollUntil = performance.now() + 300;
-  };
-  // Only the scrollbar itself targets the viewport; content clicks target content.
-  const startDrag = (event: PointerEvent) => {
-    if (event.target === element) state.dragging = true;
-  };
-  const endDrag = () => {
-    state.dragging = false;
-  };
-  element.addEventListener('wheel', mark, { passive: true });
-  element.addEventListener('touchmove', mark, { passive: true });
-  element.addEventListener('keydown', mark);
-  element.addEventListener('pointerdown', startDrag);
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
-  return () => {
-    element.removeEventListener('wheel', mark);
-    element.removeEventListener('touchmove', mark);
-    element.removeEventListener('keydown', mark);
-    element.removeEventListener('pointerdown', startDrag);
-    window.removeEventListener('pointerup', endDrag);
-    window.removeEventListener('pointercancel', endDrag);
-  };
-}
-
-function trackScroll(
-  element: HTMLDivElement,
+function usePinObservers(
   viewportElement: React.RefObject<HTMLDivElement | null>,
-  state: PinState,
+  state: React.RefObject<PinState>,
+  setViewport: (element: HTMLDivElement | null) => void,
 ) {
-  const bottom = element.scrollHeight - element.clientHeight;
-  const userScrolling = state.dragging || performance.now() < state.userScrollUntil;
-  if (state.pinned && !userScrolling && element.clientHeight && bottom !== state.bottom) {
-    // Layout moved the offset, not the reader: WebKit can deliver a shrink's
-    // clamp after the content has grown again, which reads as scrolling up.
-    state.bottom = bottom;
-    state.top = element.scrollTop;
-    if (bottom - element.scrollTop > 2) scheduleFollow(viewportElement, state);
-    return;
-  }
-  trackReadingPosition(element, state);
-}
-
-function usePinObservers(viewportElement: React.RefObject<HTMLDivElement | null>, state: React.RefObject<PinState>) {
   const viewportRef: RefCallback<HTMLDivElement> = useCallback(
     (element) => {
       state.current.removeScroll?.();
       if (viewportElement.current) state.current.observer?.unobserve(viewportElement.current);
       viewportElement.current = element;
+      setViewport(element);
       if (!element) return;
       state.current.observer?.observe(element);
       const track = () => {
@@ -123,7 +46,7 @@ function usePinObservers(viewportElement: React.RefObject<HTMLDivElement | null>
         stopUserScrollTracking();
       };
     },
-    [state, viewportElement],
+    [state, viewportElement, setViewport],
   );
   const contentRef: RefCallback<HTMLDivElement> = useCallback(
     (element) => {
@@ -137,7 +60,7 @@ function usePinObservers(viewportElement: React.RefObject<HTMLDivElement | null>
           state.current.anchor = restoreReadingAnchor(viewport, state.current.anchor);
           trackPosition(viewport, state.current);
         }
-        scheduleFollow(viewportElement, state.current);
+        followResize(viewportElement, state.current);
       });
       state.current.observer.observe(element);
       if (viewportElement.current) state.current.observer.observe(viewportElement.current);
@@ -159,8 +82,16 @@ function useFooterObserver(state: React.RefObject<PinState>) {
   );
 }
 
+function useInteractionLock(viewportElement: React.RefObject<HTMLDivElement | null>, state: React.RefObject<PinState>) {
+  const isFollowing = useCallback(() => state.current.pinned && state.current.locks === 0, [state]);
+  const isInteracting = useCallback(() => state.current.locks > 0, [state]);
+  const beginInteraction = useCallback(() => beginLock(viewportElement, state.current), [state, viewportElement]);
+  return { isFollowing, isInteracting, beginInteraction };
+}
+
 export function useThreadBottomPin(threadId: string | null) {
   const viewportElement = useRef<HTMLDivElement | null>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const state = useRef(createPinState());
   const pinnedThread = useRef(threadId);
   if (pinnedThread.current !== threadId) {
@@ -169,28 +100,25 @@ export function useThreadBottomPin(threadId: string | null) {
     pinnedThread.current = threadId;
     resetPin(state.current);
   }
-  const refs = usePinObservers(viewportElement, state);
+  const refs = usePinObservers(viewportElement, state, setViewport);
   const footerRef = useFooterObserver(state);
-  const isFollowing = useCallback(() => state.current.pinned && state.current.locks === 0, []);
-  const beginInteraction = useCallback(() => {
-    state.current.anchor = null;
-    state.current.locks++;
-    const generation = state.current.generation;
-    if (state.current.frame !== null) cancelAnimationFrame(state.current.frame);
-    state.current.frame = null;
-    let released = false;
+  const lock = useInteractionLock(viewportElement, state);
+  // `isPinned` + `subscribePinned`: a `useSyncExternalStore` source for the scroll-to-bottom button.
+  const isPinned = useCallback(() => state.current.pinned, []);
+  const subscribePinned = useCallback((listener: () => void) => {
+    const { listeners } = state.current;
+    listeners.add(listener);
     return () => {
-      if (!released && generation === state.current.generation) {
-        released = true;
-        state.current.locks--;
-        const viewport = viewportElement.current;
-        if (viewport && !state.current.locks) trackReadingPosition(viewport, state.current, false);
-      }
+      listeners.delete(listener);
     };
   }, []);
+  const repin = useCallback(() => pinToBottom(viewportElement.current, state.current), []);
+  // The user's own send in this chat re-pins; a prompt the daemon or another agent sends does not.
+  useEffect(() => (threadId == null ? undefined : onUserSent(threadId, repin)), [threadId, repin]);
   useLayoutEffect(() => {
     const viewport = viewportElement.current;
     if (viewport) viewport.scrollTop = viewport.scrollHeight;
+    publishPinned(state.current);
   }, [threadId]);
   useEffect(() => {
     const current = state.current;
@@ -198,7 +126,8 @@ export function useThreadBottomPin(threadId: string | null) {
       current.removeScroll?.();
       current.observer?.disconnect();
       if (current.frame !== null) cancelAnimationFrame(current.frame);
+      if (current.openingFrame !== null) cancelAnimationFrame(current.openingFrame);
     };
   }, []);
-  return { ...refs, footerRef, viewportElement, beginInteraction, isFollowing };
+  return { ...refs, ...lock, isPinned, subscribePinned, footerRef, viewportElement, viewport, pinToBottom: repin };
 }

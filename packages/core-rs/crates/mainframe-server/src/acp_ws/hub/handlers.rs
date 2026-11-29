@@ -22,7 +22,7 @@ use tracing::{debug, warn};
 
 use super::super::facade_conn::{LazyFullEncoding, StreamOp};
 use super::FacadeHub;
-use super::fanout::RawFrameKind;
+use super::raw_frame_kind::RawFrameKind;
 
 fn stop_reason(reason: TurnStopReason) -> StopReason {
     match reason {
@@ -45,12 +45,13 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 }
 
 impl FacadeHub {
-    pub(super) fn handle_turn_started(&self, chat_id: &str) {
-        self.apply_stream_op(chat_id, StreamOp::TurnStarted);
+    pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
+        self.apply_stream_op(chat_id, StreamOp::TurnStarted { started_at_ms });
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
+        self.schedule_history_refresh(chat_id);
     }
 
     /// Encode only when someone is listening OR the chat has a revision log
@@ -120,7 +121,12 @@ impl FacadeHub {
         }
     }
 
+    /// The status notification rides the session FIFO ahead of the marker: the
+    /// marker only travels on the next content upsert, which never comes while
+    /// a reconnect is pending. It is transient, never replayed.
     pub(super) fn handle_retry(&self, chat_id: &str, attempt: i64, reason: Option<String>) {
+        let note = mainframe_acp::retry_status_notification(chat_id, attempt, reason.as_deref());
+        self.push_notification(chat_id, &note, RawFrameKind::RetryStatus);
         self.apply_stream_op(chat_id, StreamOp::Retry(RetryMarker { attempt, reason }));
     }
 
@@ -183,6 +189,7 @@ impl FacadeHub {
             entry.value().forget_chat(chat_id);
         }
         self.drop_revision_log(chat_id);
+        self.forget_history_refresh(chat_id);
     }
 }
 
@@ -193,7 +200,10 @@ impl ChatSurface for FacadeHub {
             // Acceptance already rides the `session/prompt` response
             // (`PromptResponse` + queued `_meta`), not a stream frame.
             ChatSurfaceEvent::TurnAccepted { .. } => {}
-            ChatSurfaceEvent::TurnStarted { chat_id } => self.handle_turn_started(&chat_id),
+            ChatSurfaceEvent::TurnStarted {
+                chat_id,
+                started_at_ms,
+            } => self.handle_turn_started(&chat_id, started_at_ms),
             ChatSurfaceEvent::TurnFinished {
                 chat_id,
                 stop_reason: reason,
@@ -229,6 +239,7 @@ impl ChatSurface for FacadeHub {
             }
             ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
+            ChatSurfaceEvent::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
         }
     }
 }

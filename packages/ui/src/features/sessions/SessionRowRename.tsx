@@ -16,8 +16,17 @@ export function SessionRowRename({ initialTitle, onCommit, onCancel }: SessionRo
   const [value, setValue] = useState(initialTitle);
   const ref = useRef<HTMLInputElement>(null);
 
+  // Select the title once, on the first focus; later renders must not reset the caret.
+  const selected = useRef(false);
+
   useLayoutEffect(() => {
-    ref.current?.focus();
+    const el = ref.current;
+    if (el == null) return;
+    el.focus();
+    if (!selected.current) {
+      el.select();
+      selected.current = true;
+    }
   });
 
   function commit() {
@@ -30,7 +39,7 @@ export function SessionRowRename({ initialTitle, onCommit, onCancel }: SessionRo
     <input
       ref={ref}
       data-testid="sessions-rename-input"
-      className="h-4.5 w-full min-w-0 rounded-sm border border-input bg-background px-1.5 text-xs text-foreground ring-1 ring-ring outline-hidden"
+      className="h-4.5 w-full min-w-0 rounded-sm border border-input bg-background px-1.5 text-xs text-foreground focus-line-inset"
       value={value}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}
