@@ -40,6 +40,7 @@ import { OwnFiles } from './OwnFiles';
 import { ownTasks, useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
 import { useSubagentCall } from './use-subagent-call';
+import { focusInTab } from './tab-focus';
 import { SubagentScroller } from './SubagentScroller';
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const ignore = () => undefined;
@@ -149,6 +150,8 @@ function kindLine(call: SubagentCall | null): string {
 }
 
 export interface SubagentTabBodyProps {
+  /** The workspace tab, so a focused pill counts as the tab. */
+  tabId: string;
   chatId: string;
   toolCallId: string;
   messageId?: string;
@@ -158,6 +161,7 @@ export interface SubagentTabBodyProps {
 }
 
 export function SubagentTabBody({
+  tabId,
   chatId,
   toolCallId,
   messageId,
@@ -166,9 +170,10 @@ export function SubagentTabBody({
   savedNestedCall,
 }: SubagentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The tab has no Find. It claims the chord while it has the focus, so the chat's Find does not open on another transcript.
-  const focused = useCallback(() => active && !!root.current?.contains(document.activeElement), [active]);
-  useShortcutAction('chat.find', ignore, focused);
+  // The tab has no Find. While it is in front and the focus is anywhere in it, its pill included,
+  // it claims the chord so the chat's Find does not open on another transcript.
+  const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
+  useShortcutAction('chat.find', ignore, inTab);
   const controller = useChatController(chatId, useDaemonPort());
   useKeepAttached(controller);
   useHoldConversation(chatId);

@@ -119,7 +119,7 @@ function Both({ scene, toolCallId }: { scene: Scene; toolCallId: string }) {
               </ThreadPrimitive.Root>
             </RootTranscriptScope>
           </TranscriptScrollProvider>
-          <SubagentTabBody chatId={state.chatId} toolCallId={toolCallId} title="agent" active />
+          <SubagentTabBody tabId="agent-tab" chatId={state.chatId} toolCallId={toolCallId} title="agent" active />
         </TooltipProvider>
       </AssistantRuntimeProvider>
     </ConnectionStatusProvider>
