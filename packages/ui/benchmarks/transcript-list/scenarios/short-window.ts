@@ -40,7 +40,14 @@ const WINDOW = 20;
 const arrived = (events: WheelRecord[], t: number) => events.filter((e) => e.t <= t).length;
 
 /** Residuals of one landing: per frame after `base`, for the anchor offset and the distance to the bottom. */
-export function scoreLanding(all: Sample[], base: number, end: number, events: WheelRecord[], pageHeight: number) {
+export function scoreLanding(
+  all: Sample[],
+  base: number,
+  end: number,
+  events: WheelRecord[],
+  pageHeight: number,
+  heightAtWheel?: readonly number[],
+) {
   const b = all[base]!;
   const top = Array<number>(end - base - 1).fill(Infinity);
   const gap = Array<number>(end - base - 1).fill(Infinity);
@@ -54,7 +61,8 @@ export function scoreLanding(all: Sample[], base: number, end: number, events: W
       for (let m = a0 + 1; m <= hiMax; m++) {
         const next = q[q.length - 1]! + events[m - 1]!.dy;
         // After the landing the content reaches `pageHeight` further up, and the reader can run out of it too.
-        q.push(Math.max(m <= landed ? 0 : -pageHeight, next));
+        const available = Math.max(pageHeight, heightAtWheel?.[m - 1] ?? 0);
+        q.push(Math.max(m <= landed ? 0 : -available, next));
       }
       for (let j = base + 1; j < end; j++) {
         const s = all[j]!;
@@ -69,6 +77,16 @@ export function scoreLanding(all: Sample[], base: number, end: number, events: W
       }
     }
   return { top, gap };
+}
+
+function heightAlreadyMounted(all: Sample[], base: number, end: number, events: WheelRecord[]) {
+  const initial = all[base]!.height;
+  let frame = base;
+  return events.map(({ t }) => {
+    // Count more slices only when they were visible before the earliest plausible wheel application.
+    while (frame + 1 < end && all[frame + 1]!.t <= t - 4 * FRAME_MS) frame++;
+    return Math.max(0, all[frame]!.height - initial);
+  });
 }
 
 export async function sTop({
@@ -139,6 +157,7 @@ export async function sTop({
       Math.max(end, shown + 1),
       events,
       Math.max(0, all[shown]!.height - all[base]!.height),
+      heightAlreadyMounted(all, base, Math.max(end, shown + 1), events),
     );
     const lost = all.slice(base + 1, end).filter((s) => s.top === null).length;
     const last = all[end - 1]!;
