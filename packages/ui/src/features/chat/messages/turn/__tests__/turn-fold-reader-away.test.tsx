@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { TranscriptScrollController } from '../../../thread/transcript-scroll-context';
 import { createFlag } from '../../../thread/scroll-owner-state';
-import { TurnFixture, assistant, bash, running, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, running, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
@@ -85,20 +85,42 @@ describe('a turn that ends while the reader is above the tail', () => {
   });
 });
 
-describe.each([true, false])('running steps with a plain list of %s', (owned) => {
-  it.each([true, false])('uses the running preference %s and folds at completion', (showRunningSteps) => {
-    useUiPrefs.setState({ showRunningSteps });
-    const { scroll } = controller(owned);
-    const rootId = `preference-${roots}`;
-    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
-    expect(opened()).toEqual([showRunningSteps]);
-    view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
-    expect(opened()).toEqual([false]);
-  });
+describe('running steps on the plain list', () => {
+  it.each([true, false])(
+    'keeps the section open with preference %s as prose and a background reply arrive',
+    (enabled) => {
+      useUiPrefs.setState({ showRunningSteps: enabled });
+      const { scroll } = controller(true);
+      const rootId = `preference-${roots}`;
+      const reads = Array.from({ length: 4 }, (_, index) => tool({ toolCallId: `read-${index}` }));
+      const steps = assistant(reads, 'a1', { running: true });
+      const view = render(<TurnFixture rootId={rootId} messages={[prompt, steps]} scroll={scroll} />);
+      if (enabled) expect(screen.getByTestId('chat-row-read-0')).toBeInTheDocument();
+      expect(opened()).toEqual([true]);
+
+      const prose = assistant([...reads, text('Files checked.')], 'a1', { running: true });
+      view.rerender(<TurnFixture rootId={rootId} messages={[prompt, prose]} scroll={scroll} />);
+      expect(opened()).toEqual([true]);
+      expect(Boolean(screen.queryByTestId('chat-row-read-0'))).toBe(enabled);
+
+      const reply = assistant([bash('b2', 'pwd'), text('Verified.')], 'a2', {
+        custom: { hiddenPromptEvent: 'Task finished', turnGroup: 'background' },
+        running: true,
+      });
+      view.rerender(<TurnFixture rootId={rootId} messages={[prompt, prose, reply]} scroll={scroll} />);
+      expect(opened()).toEqual([true]);
+      expect(Boolean(screen.queryByTestId('chat-row-read-0'))).toBe(enabled);
+
+      view.rerender(
+        <TurnFixture rootId={rootId} messages={[prompt, prose, reply]} scroll={scroll} isRunning={false} />,
+      );
+      expect(opened()).toEqual([false]);
+    },
+  );
 
   it('keeps a manually collapsed turn closed as steps arrive', () => {
     useUiPrefs.setState({ showRunningSteps: true });
-    const { scroll } = controller(owned);
+    const { scroll } = controller(true);
     const rootId = `manual-${roots}`;
     const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
     fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
@@ -108,11 +130,12 @@ describe.each([true, false])('running steps with a plain list of %s', (owned) =>
   });
 
   it('keeps a manually expanded turn open at completion', () => {
-    useUiPrefs.setState({ showRunningSteps: false });
-    const { scroll } = controller(owned);
+    const { scroll } = controller(true);
     const rootId = `manual-${roots}`;
     const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
-    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    const toggle = screen.getByTestId(/^chat-work-toggle-/);
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
     view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
     expect(opened()).toEqual([true]);
   });

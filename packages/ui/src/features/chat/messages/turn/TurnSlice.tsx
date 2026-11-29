@@ -2,6 +2,8 @@ import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '../../view-model/turn/types';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { cn } from '@/lib/utils';
 import { Marker, MarkerContent } from '@/components/ui/marker';
 import { EventMarker } from '../../tools/markers/EventMarker';
@@ -20,7 +22,9 @@ function useEntries(slice: MessageSlice): ReactNode[] {
     () => [...slice.work, ...slice.markers, ...slice.answer].sort((a, b) => a.index - b.index),
     [slice.work, slice.markers, slice.answer],
   );
-  const steps = useSteps(ordered, turn?.running);
+  const plain = useTranscriptScroll()?.owned === true;
+  const showRunningSteps = useUiPrefs((state) => state.showRunningSteps);
+  const steps = useSteps(ordered, turn?.running, plain && showRunningSteps && turn?.running);
   const entries: ReactNode[] = [];
   if (slice.hiddenPromptEvent)
     entries.push(

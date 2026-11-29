@@ -75,17 +75,13 @@ function canFold(turn: Turn, live: LiveChildren): boolean {
 }
 
 /** A turn that arrives already over (on open, in an older page, in a jump window) folds before it is first drawn. */
-function foldsAtOnce(
-  key: string,
-  turn: Turn,
-  live: LiveChildren,
-  keepOpen: boolean,
-  showRunningSteps: boolean,
-): boolean {
+function foldsAtOnce(key: string, turn: Turn, live: LiveChildren, keepOpen: boolean): boolean {
   return (
+    !keepOpen &&
+    !live.unplacedAgents &&
     turnDisclosureStore.get(key) === undefined &&
-    ((!showRunningSteps && turnState(turn, live) === 'going') ||
-      (!keepOpen && !live.unplacedAgents && canFold(turn, live) && !disclosureStore.isOpen(turn.workKeys)))
+    canFold(turn, live) &&
+    !disclosureStore.isOpen(turn.workKeys)
   );
 }
 
@@ -100,18 +96,16 @@ function freshFolds(
   folded: ReadonlySet<string>,
   live: LiveChildren,
   keepOpen: boolean,
-  showRunningSteps: boolean,
 ): ReadonlySet<string> {
   const fresh = new Set<string>();
   for (const [key, turn] of turns)
-    if (!known.has(key) && !folded.has(key) && foldsAtOnce(key, turn, live, keepOpen, showRunningSteps)) fresh.add(key);
+    if (!known.has(key) && !folded.has(key) && foldsAtOnce(key, turn, live, keepOpen)) fresh.add(key);
   return fresh;
 }
 
 export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObject<HTMLDivElement | null>) {
   'use no memo'; // `open` reads the mutable disclosure store and the known turns; `revision` only marks a change
   const revision = useSyncExternalStore(turnDisclosureStore.subscribe, turnDisclosureStore.snapshot, () => 0);
-  const showRunningSteps = useUiPrefs((state) => state.showRunningSteps);
   const keepOpen = useUiPrefs((state) => state.finishedWork === 'open');
   const holds = useHoldRevision(root, model.turns);
   const readerAway = useReaderAway();
@@ -120,9 +114,9 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
   // `revision` and `holds` mark changes of the disclosure stores that `freshFolds` reads.
   const fresh = useMemo(
-    () => freshFolds(model.turns, known, folded, live, keepOpen, showRunningSteps),
+    () => freshFolds(model.turns, known, folded, live, keepOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model.turns, known, folded, live, keepOpen, showRunningSteps, revision, holds],
+    [model.turns, known, folded, live, keepOpen, revision, holds],
   );
   const anchors = useRef(new Map<string, (automatic?: boolean) => void>());
   const register = useCallback((key: string, before: (automatic?: boolean) => void) => {
@@ -138,9 +132,7 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     for (const [key, turn] of model.turns) {
       const shut = next.has(key);
       const unknownAgent = live.unplacedAgents && !shut;
-      const fold =
-        (!showRunningSteps && turnState(turn, live) === 'going') ||
-        (!keepOpen && canFold(turn, live) && !unknownAgent && (shut || (!held.has(key) && !readerAway)));
+      const fold = !keepOpen && canFold(turn, live) && !unknownAgent && (shut || (!held.has(key) && !readerAway));
       if (turnDisclosureStore.get(key) !== undefined || fold === shut) continue;
       anchors.current.get(key)?.(true);
       if (fold) next.add(key);
@@ -149,7 +141,7 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     if (model.turns.size !== known.size || [...model.turns.keys()].some((key) => !known.has(key)))
       setKnown(new Set(model.turns.keys()));
     if (next.size !== folded.size || [...next].some((key) => !folded.has(key))) setFolded(next);
-  }, [model, live, revision, holds, folded, fresh, known, keepOpen, showRunningSteps, root, readerAway]);
+  }, [model, live, revision, holds, folded, fresh, known, keepOpen, root, readerAway]);
 
   const open = (key: string) => {
     const choice = turnDisclosureStore.get(key);
