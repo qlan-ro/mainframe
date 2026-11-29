@@ -19,6 +19,8 @@ pub struct AskUserQuestionAnswer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,

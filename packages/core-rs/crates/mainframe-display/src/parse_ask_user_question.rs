@@ -1,7 +1,7 @@
 use mainframe_types::display::AskUserQuestionAnswer;
 #[path = "parse_question_reply.rs"]
 mod current;
-pub(crate) use current::structured_answers;
+pub(crate) use current::{render_question_reply, structured_answers};
 
 const PREFIXES: [&str; 2] = [
     "User has answered your questions: ",
@@ -161,20 +161,15 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
 
         let segment = &body[ans_start..seg_end];
         let pn = extract_preview_notes(segment);
-        let mut entry = AskUserQuestionAnswer {
+        let entry = AskUserQuestionAnswer {
             question: q.question.clone(),
             answer: split_answer(&pn.answer, q.multi_select),
             choices: None,
             other: None,
-            preview: None,
-            notes: None,
+            other_index: None,
+            preview: pn.preview,
+            notes: pn.notes,
         };
-        if pn.preview.is_some() {
-            entry.preview = pn.preview;
-        }
-        if pn.notes.is_some() {
-            entry.notes = pn.notes;
-        }
         out.push(entry);
         cursor = seg_end;
     }
@@ -258,6 +253,7 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
             answer,
             choices: None,
             other: None,
+            other_index: None,
             preview: None,
             notes: None,
         };

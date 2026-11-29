@@ -10,12 +10,16 @@ export const OTHER = '__other__';
 export interface QuestionSelection {
   options: string[];
   other?: string;
+  otherIndex?: number;
 }
 
 export function selectedAnswer(selections: ReadonlySet<string> | undefined, otherText: string): QuestionSelection {
-  const options = [...(selections ?? [])].filter((label) => label && label !== OTHER);
+  const picks = [...(selections ?? [])].filter(Boolean);
+  const options = picks.filter((label) => label !== OTHER);
   const other = selections?.has(OTHER) ? otherText.trim() : '';
-  return other ? { options, other } : { options };
+  if (!other) return { options };
+  const otherIndex = picks.indexOf(OTHER);
+  return otherIndex < options.length ? { options, other, otherIndex } : { options, other };
 }
 
 export function assembleAnswers(

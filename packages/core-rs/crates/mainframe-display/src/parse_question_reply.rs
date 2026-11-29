@@ -7,6 +7,7 @@ fn entry(question: &KnownQuestion, answer: Vec<String>) -> AskUserQuestionAnswer
         answer,
         choices: None,
         other: None,
+        other_index: None,
         preview: None,
         notes: None,
     }
@@ -98,6 +99,11 @@ pub(crate) fn structured_answers(
                     .get("other")
                     .and_then(Value::as_str)
                     .map(str::to_owned);
+                answer.other_index = selection
+                    .get("otherIndex")
+                    .and_then(Value::as_u64)
+                    .and_then(|index| usize::try_from(index).ok())
+                    .filter(|index| other.is_some() && *index <= options.len());
                 return Some(answer);
             }
             let answer = match value {
@@ -115,4 +121,23 @@ fn labels(values: &[Value]) -> Option<Vec<String>> {
         .iter()
         .map(|value| value.as_str().map(str::to_owned))
         .collect()
+}
+
+pub(crate) fn render_question_reply(
+    content: &str,
+    answers: Option<&[AskUserQuestionAnswer]>,
+) -> Option<String> {
+    let envelope = serde_json::from_str::<Value>(content).ok()?;
+    envelope.get("answers")?.as_object()?;
+    if let Some(reply) = envelope.get("originalReply").and_then(Value::as_str) {
+        return Some(reply.to_owned());
+    }
+    Some(
+        answers
+            .unwrap_or_default()
+            .iter()
+            .map(|entry| format!("{}: {}", entry.question, entry.answer.join(", ")))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
 }

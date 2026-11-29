@@ -9,6 +9,7 @@ fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
         answer: a.iter().map(|s| s.to_string()).collect(),
         choices: None,
         other: None,
+        other_index: None,
         preview: None,
         notes: None,
     }

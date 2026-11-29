@@ -226,3 +226,55 @@ fn preserves_grouping_for_a_single_subagent() {
     assert_eq!(groups[0]["taskArgs"]["description"], "investigate auth bug");
     assert_eq!(groups[0]["calls"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn question_envelopes_are_rendered_before_truncation() {
+    for size in [18 * 1024, 40 * 1024, 20] {
+        let other = "x".repeat(size);
+        let reply = format!("Your questions have been answered: \"Which DB?\"=\"{other}\".");
+        let block = content_from(json!({
+            "type": "tool_result",
+            "toolUseId": "toolu_ask",
+            "content": json!({
+                "answers": {"Which DB?": {"options": [], "other": other, "legacy": other}},
+                "originalReply": reply,
+            }).to_string(),
+            "isError": false,
+        }));
+        let input = HashMap::from([("questions".into(), json!([{"question": "Which DB?"}]))]);
+        let result = to_tool_call_result(&block, Some("AskUserQuestion"), Some(&input)).unwrap();
+        let expected = truncate_tool_content(&reply);
+        assert!(
+            result.content == expected.content,
+            "unexpected reply preview for {size} bytes"
+        );
+        assert_eq!(result.full_bytes, expected.full_bytes);
+        let answers = result.ask_user_question.unwrap();
+        assert!(answers[0].other.as_deref() == Some(&other));
+    }
+}
+
+#[test]
+fn question_envelope_without_original_reply_keeps_short_text_and_other_position() {
+    let block = content_from(json!({
+        "type": "tool_result",
+        "toolUseId": "toolu_ask",
+        "content": json!({
+            "answers": {
+                "Which DB?": {
+                    "options": ["SQLite"],
+                    "other": "Local, please",
+                    "otherIndex": 0,
+                    "legacy": ["Local, please", "SQLite"],
+                },
+            },
+        }).to_string(),
+        "isError": false,
+    }));
+    let input = HashMap::from([("questions".into(), json!([{"question": "Which DB?"}]))]);
+    let result = to_tool_call_result(&block, Some("AskUserQuestion"), Some(&input)).unwrap();
+    assert_eq!(result.content, "Which DB?: Local, please, SQLite");
+    let answer = &result.ask_user_question.unwrap()[0];
+    assert_eq!(answer.other_index, Some(0));
+    assert_eq!(answer.answer, ["Local, please", "SQLite"]);
+}

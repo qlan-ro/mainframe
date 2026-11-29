@@ -189,7 +189,7 @@ describe('AskUserQuestionGate', () => {
       ...multi().request.input,
       answers: { 'Pick tags': ['a, matte', 'b'] },
     });
-    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte' } });
+    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte', otherIndex: 0 } });
   });
 
   // -------------------------------------------------------------------------
