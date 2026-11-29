@@ -1,0 +1,282 @@
+[
+  {
+    "name": "option",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Color?\"=\"Blue\", \"Mode?\"=\"fast\". Read the answers carefully.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Blue"]
+      },
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  },
+  {
+    "name": "options",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Color?\"=\"Blue, Green, dark\", \"Mode?\"=\"fast\". Read the answers carefully.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Blue", "Green, dark"]
+      },
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  },
+  {
+    "name": "other",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Color?\"=\"Blue, with a matte finish\", \"Mode?\"=\"fast\". Read the answers carefully.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Blue", "with a matte finish"]
+      },
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  },
+  {
+    "name": "unlisted",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Color?\"=\"Navy, with a matte finish\", \"Mode?\"=\"fast\". Read the answers carefully.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Navy, with a matte finish"]
+      },
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  },
+  {
+    "name": "quotes",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Color?\"=\"Use \"Mode?\"=\"safe\" as an example\", \"Mode?\"=\"fake here\", \"Mode?\"=\"fast\". Read the answers carefully.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Use \"Mode?\"=\"safe\" as an example\", \"Mode?\"=\"fake here"]
+      },
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  },
+  {
+    "name": "skipped",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "User skipped the question",
+    "expected": []
+  },
+  {
+    "name": "legacy",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "Your questions have been answered: \"Color?\"=\"Blue,Red\". You can now continue with these answers in mind.",
+    "expected": [
+      {
+        "question": "Color?",
+        "answer": ["Blue", "Red"]
+      }
+    ]
+  },
+  {
+    "name": "unknown anchor",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Unknown?\"=\"wrong\". Read the answers carefully.",
+    "expected": []
+  },
+  {
+    "name": "skipped first",
+    "questions": [
+      {
+        "question": "Color?",
+        "multiSelect": true,
+        "options": [
+          {
+            "label": "Blue"
+          },
+          {
+            "label": "Red"
+          },
+          {
+            "label": "Green, dark"
+          }
+        ]
+      },
+      {
+        "question": "Mode?"
+      }
+    ],
+    "reply": "The user answered: \"Mode?\"=\"fast\".",
+    "expected": [
+      {
+        "question": "Mode?",
+        "answer": ["fast"]
+      }
+    ]
+  }
+]

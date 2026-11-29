@@ -7,6 +7,7 @@ use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
 use mainframe_types::shared_slice::SharedSlice;
 use mainframe_types::shared_str::SharedStr;
+use serde::Deserialize;
 use serde_json::Value;
 
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
@@ -119,6 +120,26 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
         .collect()
 }
 
+fn question_result(content: String, sidecar: Option<&Value>) -> String {
+    let Some(answers) = sidecar
+        .and_then(|value| value.get("answers"))
+        .filter(|value| value.is_object())
+    else {
+        return content;
+    };
+    if [
+        "The user answered: ",
+        "User has answered your questions: ",
+        "Your questions have been answered: ",
+    ]
+    .iter()
+    .any(|prefix| content.starts_with(prefix))
+    {
+        return serde_json::json!({ "answers": answers }).to_string();
+    }
+    content
+}
+
 pub(crate) fn build_tool_result_blocks(
     message: &Value,
     tur: Option<&Value>,
@@ -133,9 +154,8 @@ pub(crate) fn build_tool_result_blocks(
     // item, revision log), clones the handle, not the text.
     let sp: Option<SharedSlice<DiffHunk>> = tur
         .and_then(|t| t.get("structuredPatch"))
-        .and_then(Value::as_array)
-        .filter(|a| !a.is_empty())
-        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok())
+        .filter(|value| value.as_array().is_some_and(|hunks| !hunks.is_empty()))
+        .and_then(|value| Vec::<DiffHunk>::deserialize(value).ok())
         .map(SharedSlice::from);
     let original_text = tur
         .and_then(|t| t.get("originalFile"))
@@ -155,7 +175,7 @@ pub(crate) fn build_tool_result_blocks(
                 .filter(|s| !s.is_empty())
                 .unwrap_or("")
                 .to_string(),
-            content: extract_tool_result_content(block.get("content")),
+            content: question_result(extract_tool_result_content(block.get("content")), tur),
             is_error: js_truthy(block.get("is_error")),
             structured_patch: sp.clone(),
             original_file: original_file.clone(),

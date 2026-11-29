@@ -44,7 +44,7 @@
       "y": 0
     },
     "Automations-Pickers.dc.html": {
-      "h": 7448,
+      "h": 7686,
       "page": "automations",
       "title": "Automations — pickers and menus",
       "w": 3008,
@@ -416,7 +416,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1831,
+      "h": 2160,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -461,7 +461,7 @@
       "title": "Automations — errors",
       "w": 2304,
       "x": 0,
-      "y": 13804
+      "y": 13962
     },
     "Tasks-Errors.dc.html": {
       "h": 1088,
