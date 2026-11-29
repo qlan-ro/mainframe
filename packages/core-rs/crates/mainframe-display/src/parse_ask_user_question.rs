@@ -1,4 +1,8 @@
 use mainframe_types::display::AskUserQuestionAnswer;
+#[path = "parse_question_reply.rs"]
+mod current;
+pub(crate) use current::structured_answers;
+
 const PREFIXES: [&str; 2] = [
     "User has answered your questions: ",
     "Your questions have been answered: ",
@@ -48,7 +52,6 @@ fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     }
 }
 
-/// `/selected preview:\r?\n([\s\S]*?)(?: user notes: |$)/` — group 1.
 fn match_preview(s: &str) -> Option<String> {
     let p = s.find("selected preview:")?;
     let mut j = p + "selected preview:".len();
@@ -66,7 +69,6 @@ fn match_preview(s: &str) -> Option<String> {
     Some(s[j..end].to_string())
 }
 
-/// `/user notes: ([\s\S]*?)\s*,?\s*$/` — group 1 (the maximal `\s*,?\s*` suffix removed).
 fn match_notes(s: &str) -> Option<String> {
     let p = s.find("user notes: ")?;
     let start = p + "user notes: ".len();
@@ -88,7 +90,6 @@ fn match_notes(s: &str) -> Option<String> {
     Some(x[..boundary].to_string())
 }
 
-/// `segment.search(/ selected preview:| user notes: /)` — first index of either.
 fn search_cut(segment: &str) -> Option<usize> {
     let a = segment.find(" selected preview:");
     let b = segment.find(" user notes: ");
@@ -187,7 +188,6 @@ struct Pair {
     end: usize,
 }
 
-/// PAIR = `/"([^"]*)"="([^"]*)"/g` — all non-overlapping matches.
 fn find_pairs(body: &str) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
     let mut i = 0;
@@ -280,6 +280,9 @@ pub(crate) fn parse_ask_user_question_result(
     content: &str,
     questions: Option<&[KnownQuestion]>,
 ) -> Vec<AskUserQuestionAnswer> {
+    if let Some(body) = content.strip_prefix("The user answered: ") {
+        return current::parse(body, questions.unwrap_or_default()).unwrap_or_default();
+    }
     let body = match strip_body(content) {
         Some(b) => b,
         None => return Vec::new(),

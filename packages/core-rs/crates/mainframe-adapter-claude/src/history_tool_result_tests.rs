@@ -69,3 +69,19 @@ fn build_blocks_filters_to_tool_results() {
         _ => panic!("expected tool_result"),
     }
 }
+
+#[test]
+fn retains_structured_question_answers_from_claude_sidecar() {
+    let message = json!({"content": [{
+        "type": "tool_result",
+        "tool_use_id": "question-1",
+        "content": "The user answered: \"Color?\"=\"Blue, with a matte finish\"."
+    }]});
+    let sidecar = json!({"answers": {"Color?": ["Blue, with a matte finish"]}});
+    let blocks = build_tool_result_blocks(&message, Some(&sidecar));
+    assert!(matches!(
+        blocks.as_slice(),
+        [MessageContent::Node(MessageContentNode::ToolResult { content, .. })]
+            if serde_json::from_str::<Value>(content).unwrap() == sidecar
+    ));
+}
