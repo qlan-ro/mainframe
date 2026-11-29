@@ -6,9 +6,8 @@
 //! The wire form is unchanged: `Fidelity` serializes byte-for-byte as
 //! `json!({ "_mainframe.dev": structured_diff })` did. Without serde_json's
 //! `preserve_order` feature a `Value` object writes its keys in sorted order,
-//! so this serializer writes every object's keys sorted too. Any `_meta`
-//! read off the wire deserializes as `Other`, and the two forms compare
-//! equal when their JSON does.
+//! so this serializer writes every object's keys sorted too. Unknown metadata
+//! stays in `Other`, and the two forms compare equal when their JSON does.
 
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -60,8 +59,33 @@ impl Serialize for DiffMeta {
 
 impl<'de> Deserialize<'de> for DiffMeta {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Value::deserialize(deserializer).map(Self::Other)
+        let value = Value::deserialize(deserializer)?;
+        Ok(match decode_fidelity(&value) {
+            Some(diff) => Self::Fidelity(diff),
+            None => Self::Other(value),
+        })
     }
+}
+
+fn decode_fidelity(value: &Value) -> Option<StructuredDiff> {
+    let envelope = value.as_object()?;
+    let payload = envelope.get(MAINFRAME_META_NAMESPACE)?;
+    let fields = payload.as_object()?;
+    let hunks = fields.get("structuredPatch")?.as_array()?;
+    // Preserve fields that the typed serializer would drop.
+    if envelope.len() != 1
+        || fields.iter().any(|(key, value)| match key.as_str() {
+            "structuredPatch" => false,
+            "originalFile" | "modifiedFile" => !value.is_string(),
+            _ => true,
+        })
+        || hunks
+            .iter()
+            .any(|hunk| hunk.as_object().is_none_or(|fields| fields.len() != 5))
+    {
+        return None;
+    }
+    StructuredDiff::deserialize(payload).ok()
 }
 
 /// `StructuredDiff` with its keys in sorted order.
