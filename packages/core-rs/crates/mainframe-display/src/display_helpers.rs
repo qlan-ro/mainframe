@@ -133,13 +133,15 @@ pub(crate) fn to_tool_call_result_with_decoders(
     else {
         return None;
     };
-    let answers = (tool_name == Some("AskUserQuestion"))
-        .then(|| decoders.ask_user_question(content, tool_input))
-        .flatten();
-    let reply = if tool_name == Some("AskUserQuestion") {
-        crate::parse_ask_user_question::render_question_reply(content, answers.as_deref())
+    let (answers, reply) = if tool_name == Some("AskUserQuestion") {
+        let envelope = serde_json::from_str::<Value>(content).ok();
+        let answers = decoders.ask_user_question(content, tool_input, envelope.as_ref());
+        let reply = envelope.as_ref().and_then(|envelope| {
+            crate::parse_ask_user_question::render_question_reply(envelope, answers.as_deref())
+        });
+        (answers, reply)
     } else {
-        None
+        (None, None)
     };
     let t = truncate_tool_content(reply.as_deref().unwrap_or(content));
     Some(ToolCallResult {

@@ -163,7 +163,10 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
         let pn = extract_preview_notes(segment);
         let entry = AskUserQuestionAnswer {
             question: q.question.clone(),
-            answer: split_answer(&pn.answer, q.multi_select),
+            answer: split_answer(&pn.answer, q.multi_select)
+                .into_iter()
+                .map(Into::into)
+                .collect(),
             choices: None,
             other: None,
             other_index: None,
@@ -237,15 +240,15 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
         let preview_match = match_preview(tail);
         let notes_match = match_notes(tail);
 
-        let mut answer: Vec<String> = cur
+        let mut answer: Vec<_> = cur
             .a
             .split(',')
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .map(Into::into)
             .collect();
         if answer.is_empty() {
-            answer = vec![cur.a.clone()];
+            answer = vec![cur.a.as_str().into()];
         }
 
         let mut entry = AskUserQuestionAnswer {

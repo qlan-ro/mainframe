@@ -1,7 +1,8 @@
 use super::{AskUserQuestionAnswer, KnownQuestion};
+use mainframe_types::shared_str::SharedStr;
 use serde_json::{Map, Value};
 
-fn entry(question: &KnownQuestion, answer: Vec<String>) -> AskUserQuestionAnswer {
+fn entry(question: &KnownQuestion, answer: Vec<SharedStr>) -> AskUserQuestionAnswer {
     AskUserQuestionAnswer {
         question: question.question.clone(),
         answer,
@@ -13,9 +14,9 @@ fn entry(question: &KnownQuestion, answer: Vec<String>) -> AskUserQuestionAnswer
     }
 }
 
-fn selections(mut value: &str, question: &KnownQuestion) -> Vec<String> {
+fn selections(mut value: &str, question: &KnownQuestion) -> Vec<SharedStr> {
     if question.multi_select != Some(true) {
-        return vec![value.to_owned()];
+        return vec![value.into()];
     }
     let mut answers = Vec::new();
     loop {
@@ -32,10 +33,10 @@ fn selections(mut value: &str, question: &KnownQuestion) -> Vec<String> {
             })
             .max_by_key(|label| label.len());
         let Some(label) = label else {
-            answers.push(value.to_owned());
+            answers.push(value.into());
             return answers;
         };
-        answers.push(label.to_owned());
+        answers.push(label.into());
         if label == value {
             return answers;
         }
@@ -85,29 +86,38 @@ pub(crate) fn structured_answers(
             if let Value::Object(selection) = value {
                 let options = selection.get("options")?.as_array()?;
                 let choices = labels(options)?;
-                let other = selection.get("other").and_then(Value::as_str);
-                let mut legacy = choices.clone();
-                legacy.extend(other.map(str::to_owned));
+                let other = selection
+                    .get("other")
+                    .and_then(Value::as_str)
+                    .map(SharedStr::from);
+                let share_other = |text: &str| match &other {
+                    Some(other) if other.as_str() == text => other.clone(),
+                    _ => text.into(),
+                };
                 let legacy = match selection.get("legacy") {
-                    Some(Value::String(text)) => vec![text.clone()],
-                    Some(Value::Array(values)) => labels(values)?,
-                    _ => legacy,
+                    Some(Value::String(text)) => vec![share_other(text)],
+                    Some(Value::Array(values)) => values
+                        .iter()
+                        .map(|value| value.as_str().map(share_other))
+                        .collect::<Option<Vec<_>>>()?,
+                    _ => choices
+                        .iter()
+                        .cloned()
+                        .chain(other.iter().cloned())
+                        .collect(),
                 };
                 let mut answer = entry(question, legacy);
                 answer.choices = Some(choices);
-                answer.other = selection
-                    .get("other")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
                 answer.other_index = selection
                     .get("otherIndex")
                     .and_then(Value::as_u64)
                     .and_then(|index| usize::try_from(index).ok())
                     .filter(|index| other.is_some() && *index <= options.len());
+                answer.other = other;
                 return Some(answer);
             }
             let answer = match value {
-                Value::String(text) => vec![text.clone()],
+                Value::String(text) => vec![text.as_str().into()],
                 Value::Array(values) => labels(values)?,
                 _ => return None,
             };
@@ -116,18 +126,17 @@ pub(crate) fn structured_answers(
         .collect()
 }
 
-fn labels(values: &[Value]) -> Option<Vec<String>> {
+fn labels(values: &[Value]) -> Option<Vec<SharedStr>> {
     values
         .iter()
-        .map(|value| value.as_str().map(str::to_owned))
+        .map(|value| value.as_str().map(SharedStr::from))
         .collect()
 }
 
 pub(crate) fn render_question_reply(
-    content: &str,
+    envelope: &Value,
     answers: Option<&[AskUserQuestionAnswer]>,
 ) -> Option<String> {
-    let envelope = serde_json::from_str::<Value>(content).ok()?;
     envelope.get("answers")?.as_object()?;
     if let Some(reply) = envelope.get("originalReply").and_then(Value::as_str) {
         return Some(reply.to_owned());
