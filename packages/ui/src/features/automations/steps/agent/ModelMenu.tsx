@@ -60,7 +60,14 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
           swallow the menu's own ref and onClick. */}
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
-          <ChipButton icon={Sparkles} label={label} testId={`${testId}-model`} chevron className="min-w-0">
+          <ChipButton
+            icon={Sparkles}
+            label={label}
+            testId={`${testId}-model`}
+            chevron
+            title={label}
+            className="min-w-0 shrink"
+          >
             <span className="truncate">{activeModel.label}</span>
           </ChipButton>
         </DropdownMenuTrigger>
@@ -69,7 +76,8 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
         data-testid={`${testId}-model-menu`}
         align="start"
         sideOffset={6}
-        className="max-h-[320px] min-w-44 overflow-y-auto"
+        collisionPadding={8}
+        className="max-h-[min(320px,var(--radix-dropdown-menu-content-available-height))] w-44 min-w-0 max-w-[calc(100dvw-1rem)]"
       >
         {adapters.map((a) => (
           <div key={a.id}>
@@ -83,7 +91,9 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
                   a.id === activeAdapter.id && m.id === activeModel.id ? 'bg-sidebar-selection font-medium' : ''
                 }
               >
-                {m.label}
+                <span className="min-w-0 truncate" title={m.label}>
+                  {m.label}
+                </span>
               </DropdownMenuItem>
             ))}
           </div>

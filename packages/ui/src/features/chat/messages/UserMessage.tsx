@@ -8,7 +8,6 @@
  * Variants rendered by this file:
  *   - Plain text    → CoolCard + ReadMoreBubble + markdown + @mention chips
  *   - /command|skill → CoolCard + leading pill badge (metadata-driven) + user text
- *   - Steered       → a line under the bubble (C9)
  *   - Inline images → thumbnail row (regular image parts)
  *   - Attachments   → UserAttachments: file pills + clickable capture-image
  *     tiles with their selector context (native message.attachments)
@@ -206,11 +205,6 @@ function UserMessageImpl() {
             <>
               {body && <UserBubble>{body}</UserBubble>}
               {extras}
-              {meta.steered && (
-                <span data-testid="chat-user-steered" className="text-xs text-muted-foreground">
-                  Steered into the running turn
-                </span>
-              )}
             </>
           )}
 
