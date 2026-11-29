@@ -161,7 +161,9 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
   const label = `Show ${items.length} ongoing item${items.length === 1 ? '' : 's'}`;
   return (
     <div role="listitem" data-testid="composer-activity-summary" className={cn(ROW, 'gap-1.5')}>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">Also ongoing</span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {running || waiting ? 'Also ongoing' : `Also ongoing · ${items.length} queued`}
+      </span>
       {running && (
         <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
           <ActivitySpinner />

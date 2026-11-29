@@ -28,7 +28,7 @@ async fn cli_path_stop_task_succeeds_transitions_to_stopped() {
     killed.sort();
     assert_eq!(killed, vec!["t1", "t2"]);
     assert!(out.failed.is_empty());
-    assert!(tracker.list_all_running().is_empty());
+    assert!(tracker.list_live("c1").is_empty());
 }
 
 #[tokio::test(start_paused = true)]

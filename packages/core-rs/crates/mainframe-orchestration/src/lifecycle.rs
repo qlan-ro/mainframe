@@ -104,12 +104,11 @@ impl OrchestrationService {
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 let event = tokio::select! {
-                    biased;
-                    event = rx.recv() => event,
-                    _ = tick.tick() => {
+                    _ = tick.tick(), if svc.has_tracked_tasks() => {
                         svc.reconcile_tracked_tasks().await;
                         continue;
                     }
+                    event = rx.recv() => event,
                 };
                 match event {
                     Ok(event) => svc.on_event(&event).await,

@@ -58,6 +58,7 @@ pub struct BackgroundTaskTracker {
     pub(crate) process: crate::process::ProcessDeps,
     emitter: broadcast::Sender<TaskEvent>,
     by_chat: DashMap<String, HashMap<String, BackgroundTask>>,
+    running_bash: DashMap<String, std::collections::HashSet<String>>,
     /// chat id → task id → last pid seen writing the spool file. Advisory only:
     /// every kill probes the writers again.
     pid_by_chat: DashMap<String, HashMap<String, u32>>,
@@ -81,6 +82,7 @@ impl BackgroundTaskTracker {
             process: crate::process::ProcessDeps::default(),
             emitter,
             by_chat: DashMap::new(),
+            running_bash: DashMap::new(),
             pid_by_chat: DashMap::new(),
         }
     }
@@ -122,6 +124,7 @@ impl BackgroundTaskTracker {
             workflow_name: seed.workflow_name,
             run_id: None,
         };
+        self.index_bash(chat_id, &task);
         chat.insert(task.id.clone(), task.clone());
         let chat_id = chat_id.to_string();
         self.emit(if is_resume {
@@ -161,6 +164,7 @@ impl BackgroundTaskTracker {
         task.summary = Some(update.summary);
         task.usage = update.usage;
         task.ended_at = Some(now_ms());
+        self.index_bash(chat_id, task);
         let ended = task.clone();
         self.emit(TaskEvent::Ended {
             chat_id: chat_id.to_string(),
@@ -206,6 +210,7 @@ impl BackgroundTaskTracker {
     /// a terminal one.
     pub fn adopt(&self, chat_id: &str, task: BackgroundTask) {
         let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
+        self.index_bash(chat_id, &task);
         chat.insert(task.id.clone(), task.clone());
         let chat_id = chat_id.to_string();
         self.emit(if task.status == BackgroundTaskStatus::Running {
@@ -252,24 +257,6 @@ impl BackgroundTaskTracker {
         }
     }
 
-    /// Cross-chat iterator over running tasks.
-    pub(crate) fn list_all_running(&self) -> Vec<(String, BackgroundTask)> {
-        let mut out = Vec::new();
-        for chat in self.by_chat.iter() {
-            for task in chat.value().values() {
-                if task.status == BackgroundTaskStatus::Running {
-                    out.push((chat.key().clone(), task.clone()));
-                }
-            }
-        }
-        out
-    }
-
-    pub fn remove_chat(&self, chat_id: &str) {
-        self.by_chat.remove(chat_id);
-        self.pid_by_chat.remove(chat_id);
-    }
-
     pub(crate) fn set_pid(&self, chat_id: &str, task_id: &str, pid: u32) {
         self.pid_by_chat
             .entry(chat_id.to_string())
@@ -294,3 +281,6 @@ impl BackgroundTaskTracker {
 #[cfg(test)]
 #[path = "tracker_tests.rs"]
 mod tests;
+
+#[path = "tracker_running.rs"]
+mod running;

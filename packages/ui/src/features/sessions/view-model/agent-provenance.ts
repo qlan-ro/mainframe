@@ -49,6 +49,7 @@ export interface DelegatedTaskRow {
   /** The child, or a task below it, waits on a permission or question gate. */
   waiting: boolean;
   resumedState?: 'running' | 'waiting';
+  createdAt?: number;
   updatedAt: number;
 }
 
@@ -75,6 +76,7 @@ export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: st
             ? 'running'
             : undefined
         : undefined,
+      createdAt: it.custom.createdAt,
       updatedAt: it.custom.updatedAt,
     });
   }

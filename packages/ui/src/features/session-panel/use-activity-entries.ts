@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
-import type { BackgroundActivityTask, BackgroundTask } from '@qlan-ro/mainframe-types';
+import { isTerminalTaskStatus, type BackgroundActivityTask, type BackgroundTask } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';
 import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
-import { listBackgroundTasks } from '@/lib/api/background-tasks';
-import { errorMessage } from '@/lib/error-message';
+import { subscribeActivityTasks, updateActivityTasks } from './activity-task-poll';
 import {
   agentsAwaiting,
   anchorEntries,
@@ -48,37 +47,23 @@ export function useActivityEntries() {
   const permissions = extras?.permissions;
   const liveTasks = extras?.state.backgroundTasks;
   const hasMore = extras?.state.historyWindow?.hasMore;
-  const [loaded, setLoaded] = useState<{ chatId: string; tasks: BackgroundTask[] } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<{ chatId: string; tasks?: BackgroundTask[]; error: string | null }>();
+  const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
+  const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
   const now = useNow(true);
 
   useEffect(() => {
     if (!chatId || chatId.startsWith('__LOCALID_')) return;
-    const request = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      try {
-        const tasks = await listBackgroundTasks(chatId, request.signal);
-        if (request.signal.aborted) return;
-        setLoaded({ chatId, tasks });
-        setLoadError(null);
-      } catch (error) {
-        if (!request.signal.aborted) setLoadError(errorMessage(error));
-      } finally {
-        if (!request.signal.aborted) timer = setTimeout(() => void refresh(), 5000);
-      }
-    };
-    void refresh();
-    return () => {
-      request.abort();
-      clearTimeout(timer);
-    };
-  }, [chatId, liveTasks]);
+    return subscribeActivityTasks(chatId, setLoaded);
+  }, [chatId]);
+
+  useEffect(() => {
+    if (chatId) updateActivityTasks(chatId, liveTasks, hasActiveDelegated);
+  }, [chatId, liveTasks, hasActiveDelegated]);
 
   const entries = useMemo(() => {
     const tools = transcriptTools(messages);
-    const tasks = loaded?.chatId === chatId && loaded ? loaded.tasks : fallbackTasks(liveTasks);
-    const delegated = chatId ? delegatedTasksOf(sessionItems, chatId) : [];
+    const tasks = (loaded?.chatId === chatId ? loaded?.tasks : undefined) ?? fallbackTasks(liveTasks);
     const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
     return anchorEntries(
       [
@@ -89,13 +74,13 @@ export function useActivityEntries() {
       messages,
       hasMore,
     ).sort((a, b) => b.startedAt - a.startedAt);
-  }, [messages, loaded, chatId, liveTasks, sessionItems, permissions, hasMore]);
+  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore]);
 
   return {
     entries,
     chatId,
     adapterId: extras?.state.chatConfig?.adapterId,
-    loadError,
+    loadError: loaded?.chatId === chatId ? (loaded?.error ?? null) : null,
     now,
   };
 }
