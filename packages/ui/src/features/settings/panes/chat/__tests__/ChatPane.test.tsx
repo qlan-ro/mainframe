@@ -132,3 +132,13 @@ describe('ChatPane — plain transcript list', () => {
     expect(screen.getByTestId('settings-chat-plain-transcript')).toHaveAttribute('aria-checked', 'true');
   });
 });
+
+it('saves the choice to fold running steps', () => {
+  useUiPrefs.setState({ showRunningSteps: true });
+  render(<ChatPane />);
+  const toggle = screen.getByRole('switch', { name: 'Show steps while a turn runs' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(toggle);
+  expect(useUiPrefs.getState().showRunningSteps).toBe(false);
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+});
