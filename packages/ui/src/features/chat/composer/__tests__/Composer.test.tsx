@@ -194,9 +194,18 @@ describe('Composer — structure', () => {
     __messages = [];
   });
 
-  it('allows the card to shrink to the composer frame', () => {
+  it('lets the card shrink and the send controls wrap together in a narrow pane', () => {
     renderComposer();
-    expect(screen.getByTestId('chat-composer')).toHaveClass('min-w-0');
+
+    const card = screen.getByTestId('chat-composer');
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    const sendGroup = screen.getByTestId('send-controls-stub').parentElement;
+
+    expect(card).toHaveClass('min-w-0');
+    expect([...card.classList].filter((name) => /(?:^|:)!?min-w-/.test(name))).toEqual(['min-w-0']);
+    expect(toolbar).toHaveClass('@max-[360px]/composer:flex-wrap');
+    expect(toolbar).toContainElement(sendGroup);
+    expect(sendGroup).toHaveClass('shrink-0', '@max-[360px]/composer:ml-auto');
   });
 
   it('hosts the send controls inside the card and the strip above it', () => {
