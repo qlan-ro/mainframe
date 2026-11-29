@@ -63,13 +63,13 @@ describe('a turn that ends while the reader is above the tail', () => {
     view.rerender(<TurnFixture rootId={rootId} messages={messages} scroll={scroll} isRunning={false} />);
     expect(opened()).toEqual([true]);
     expect(screen.getByTestId('chat-row-read-0')).toBe(firstRead);
-    expect(screen.queryByTestId('chat-explore-read-0')).toBeNull();
+    expect(screen.queryByTestId('chat-step-group-read-0')).toBeNull();
 
     act(() => pinned.set(true));
     expect(opened()).toEqual([false]);
     expect(firstRead).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
-    expect(screen.getByTestId('chat-explore-read-0-toggle')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('chat-step-group-read-0-toggle')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('folds at once when the reader is at the tail', () => {

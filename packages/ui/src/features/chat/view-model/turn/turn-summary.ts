@@ -1,6 +1,6 @@
 /** "read 2 files, searched 1 pattern": what a turn's steps did, in the order of weight. Pure. */
 import { normalizedPath } from './file-summary';
-import { toolKind } from './tool-kind';
+import { EXPLORE_KINDS, toolKind, type ToolKind } from './tool-kind';
 import { commandSummary, mcpName } from './tool-values';
 import type { ToolPart } from './types';
 import { displayText, record } from './values';
@@ -104,4 +104,29 @@ export function exploreSummary(parts: readonly ToolPart[]): string {
   return [files ? plural(files, 'file') : '', searches ? plural(searches, 'search', 'searches') : '']
     .filter(Boolean)
     .join(', ');
+}
+
+export interface GroupLabel {
+  readonly verb: string;
+  readonly target: string;
+  /** What the calls all are: reads and searches together, or one kind of call. Left out for a mix. */
+  readonly kind?: ToolKind | 'explore';
+}
+
+/**
+ * What a folded run of calls says: "Explored 5 files, 2 searches" for reads and searches, else the words of the
+ * turn's own summary, "Edited 2 files, ran 3 commands".
+ */
+export function groupLabel(parts: readonly ToolPart[]): GroupLabel {
+  const kinds = new Set(parts.map((part) => toolKind(part.toolName)));
+  if ([...kinds].every((kind) => EXPLORE_KINDS.has(kind)))
+    return { verb: 'Explored', target: exploreSummary(parts), kind: 'explore' };
+  const summary = turnSummary(parts) || phrases.tool(parts.length);
+  const [first = '', ...rest] = summary.split(' ');
+  const [kind] = kinds;
+  return {
+    verb: first.charAt(0).toUpperCase() + first.slice(1),
+    target: rest.join(' '),
+    ...(kinds.size === 1 && kind && { kind }),
+  };
 }

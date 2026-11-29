@@ -156,6 +156,28 @@ it('shows a background command as running and its output in its row', async () =
   await act(async () => {});
 });
 
+it('keeps a command that still runs in the background out of a folded run', async () => {
+  vi.mocked(listBackgroundTasks).mockResolvedValue([
+    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
+  ] as never);
+  const command = bash('cmd', 'pnpm dev', {
+    args: { command: 'pnpm dev', run_in_background: true },
+    result: 'Started bg',
+  });
+  render(
+    <TurnFixture
+      rootId={`cw-${roots}`}
+      messages={[user('Hi'), assistant([bash('build', 'pnpm build'), command, text('Started')])]}
+      extras={extrasWith({ bg: { id: 'bg', kind: 'bash', description: 'x', startedAt: 1 } })}
+    />,
+  );
+  fireEvent.click(header());
+  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running/));
+  expect(screen.getByTestId('chat-row-build')).toBeVisible();
+  expect(screen.queryByTestId('chat-step-group-build')).toBeNull();
+  await act(async () => {});
+});
+
 it('reads the output of a finished command the CLI moved to the background itself', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'completed', startedAt: 1 },

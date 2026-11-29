@@ -1,30 +1,60 @@
 import { expect, it } from 'vitest';
-import { groupSteps } from '../group-steps';
+import { groupSteps, type Grouping } from '../group-steps';
 import type { ToolPart, TurnUnit } from '../types';
-import { bash, call } from './fixtures';
+import { bash, call, text } from './fixtures';
 
 const unit = (part: ToolPart): TurnUnit => ({ key: part.toolCallId, messageId: 'm', index: 0, part });
 const read = (id: string, overrides = {}) => unit(call('Read', { file_path: id }, { toolCallId: id, ...overrides }));
-const shape = (units: TurnUnit[], open = false) =>
-  groupSteps(units, new Set(), open).map((step) => (step.type === 'explore' ? step.units.map((u) => u.key) : step.key));
-const four = () => ['a', 'b', 'c', 'd'].map((id) => read(id));
+const run = (id: string) => unit(bash('pnpm test', { toolCallId: id }));
+const named = (toolName: string, id: string) => unit(call(toolName, {}, { toolCallId: id }));
+const words: TurnUnit = { key: 'words', messageId: 'm', index: 0, part: text('Next') as TurnUnit['part'] };
+const shape = (units: TurnUnit[], grouping: Partial<Grouping> = {}) =>
+  groupSteps(units, { pending: new Set(), ...grouping }).map((step) =>
+    step.type === 'group' ? step.units.map((u) => u.key) : step.key,
+  );
 
-it('folds a run of four, keyed by its first step', () => {
-  const steps = groupSteps(four(), new Set());
+it('folds calls in a row into one step, whatever they are, keyed by the first', () => {
+  const steps = groupSteps([read('a'), run('b'), named('Edit', 'c')], { pending: new Set() });
   expect(steps).toHaveLength(1);
-  expect(steps[0]).toMatchObject({ type: 'explore', key: 'a' });
+  expect(steps[0]).toMatchObject({ type: 'group', key: 'a' });
+  expect(shape([read('a'), run('b'), named('Edit', 'c')])).toEqual([['a', 'b', 'c']]);
 });
 
-it('leaves three as rows', () => expect(shape(four().slice(0, 3))).toEqual(['a', 'b', 'c']));
+it('leaves a call by itself as a row', () => {
+  expect(shape([read('a')])).toEqual(['a']);
+  expect(shape([read('a'), words, run('b')])).toEqual(['a', 'words', 'b']);
+});
 
-it('ends a run at any other step, and at one that did not succeed', () => {
-  const run = unit(bash('ls', { toolCallId: 'run' }));
-  expect(shape([...four(), run, read('e')])).toEqual([['a', 'b', 'c', 'd'], 'run', 'e']);
-  const [a, b, c] = four() as [TurnUnit, TurnUnit, TurnUnit];
-  expect(shape([a, b, read('bad', { isError: true }), c])).toEqual(['a', 'b', 'bad', 'c']);
+it('ends a run at text, and at a call that did not succeed or waits on a request', () => {
+  expect(shape([read('a'), read('b'), words, run('c'), run('d')])).toEqual([['a', 'b'], 'words', ['c', 'd']]);
+  expect(shape([read('a'), read('b'), read('bad', { isError: true }), read('c')])).toEqual([['a', 'b'], 'bad', 'c']);
+  expect(shape([read('a'), read('b'), read('c')], { pending: new Set(['b']) })).toEqual(['a', 'b', 'c']);
+});
+
+it('keeps the calls with a row of their own kind out of a run', () => {
+  expect(
+    shape([
+      read('a'),
+      named('Task', 'agent'),
+      read('b'),
+      named('Artifact', 'page'),
+      read('c'),
+      named('Skill', 'skill'),
+      read('d'),
+    ]),
+  ).toEqual(['a', 'agent', 'b', 'page', 'c', 'skill', 'd']);
+});
+
+it('keeps a call whose background command still runs as a row', () => {
+  expect(shape([run('a'), run('b'), run('c')], { background: new Set(['b']) })).toEqual(['a', 'b', 'c']);
+  expect(shape([run('a'), run('b'), run('c')], { background: new Set(['c']) })).toEqual([['a', 'b'], 'c']);
 });
 
 it('does not fold a run the turn may still add to', () => {
-  expect(shape(four(), true)).toEqual(['a', 'b', 'c', 'd']);
-  expect(shape([...four(), unit(bash('ls', { toolCallId: 'run' }))], true)).toEqual([['a', 'b', 'c', 'd'], 'run']);
+  expect(shape([read('a'), read('b')], { open: true })).toEqual(['a', 'b']);
+  expect(shape([read('a'), read('b'), words], { open: true })).toEqual([['a', 'b'], 'words']);
+});
+
+it('keeps every step a row when asked', () => {
+  expect(shape([read('a'), read('b'), words], { keepExpanded: true })).toEqual(['a', 'b', 'words']);
 });

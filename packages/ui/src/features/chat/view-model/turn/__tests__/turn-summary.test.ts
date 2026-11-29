@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { exploreSummary, turnSummary } from '../turn-summary';
+import { exploreSummary, groupLabel, turnSummary } from '../turn-summary';
 import { bash, call } from './fixtures';
 
 it('counts a file once however often it was touched', () => {
@@ -40,4 +40,23 @@ it('sums up a run of reads and searches', () => {
     '2 files, 2 searches',
   );
   expect(exploreSummary([call('Read', {})])).toBe('1 file');
+});
+
+it('labels a folded run by what its calls did', () => {
+  expect(groupLabel([call('Read', {}), call('Grep', {})])).toEqual({
+    verb: 'Explored',
+    target: '1 file, 1 search',
+    kind: 'explore',
+  });
+  expect(groupLabel([bash('pnpm test'), bash('pnpm lint')])).toEqual({
+    verb: 'Ran',
+    target: '2 commands',
+    kind: 'shell',
+  });
+  expect(
+    groupLabel([call('Edit', { file_path: '/a.ts' }), bash('pnpm test'), call('Read', { file_path: '/b.ts' })]),
+  ).toEqual({
+    verb: 'Edited',
+    target: '1 file, read 1 file, ran 1 command',
+  });
 });

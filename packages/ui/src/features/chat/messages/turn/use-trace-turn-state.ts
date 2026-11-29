@@ -42,7 +42,7 @@ export function useTraceExplored(turnKey: string, steps: readonly Step[], open: 
       previous.current = undefined;
       return;
     }
-    const groups = open ? steps.filter((step) => step.type === 'explore') : [];
+    const groups = open ? steps.filter((step) => step.type === 'group') : [];
     const signature = JSON.stringify(groups.map((group) => [group.key, group.units.length]));
     if (
       signature !== previous.current &&

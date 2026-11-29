@@ -308,33 +308,40 @@ it('draws a picture made between steps as a row', () => {
   expect(screen.getByTestId('chat-image-pic-1')).toHaveTextContent('Generated image');
 });
 
-describe('explored runs', () => {
+describe('runs of calls', () => {
   const read = (n: number) => tool({ toolCallId: `r${n}`, args: { file_path: `/src/${n}.ts` } });
-  it('folds four or more reads and searches into one row, naming their calls', () => {
+  it('folds reads and searches in a row into one row, naming their calls', () => {
     show([
       user('Hi'),
-      assistant([
-        read(1),
-        read(2),
-        read(3),
-        tool({ toolCallId: 'g', toolName: 'Grep', args: { pattern: 'x' } }),
-        text('ok'),
-      ]),
+      assistant([read(1), read(2), tool({ toolCallId: 'g', toolName: 'Grep', args: { pattern: 'x' } }), text('ok')]),
     ]);
     fireEvent.click(header());
-    const group = screen.getByTestId('chat-explore-r1');
-    expect(group).toHaveAttribute('data-activity-group', 'r1 r2 r3 g');
+    const group = screen.getByTestId('chat-step-group-r1');
+    expect(group).toHaveAttribute('data-activity-group', 'r1 r2 g');
     expect(group).toHaveTextContent('Explored');
-    expect(group).toHaveTextContent('3 files, 1 search');
+    expect(group).toHaveTextContent('2 files, 1 search');
+    expect(group).toHaveTextContent('3 steps');
     expect(row('r1')).toBeNull();
-    fireEvent.click(screen.getByTestId('chat-explore-r1-toggle'));
+    fireEvent.click(screen.getByTestId('chat-step-group-r1-toggle'));
     expect(row('r1')).toBeVisible();
   });
 
-  it('lists a shorter run as rows', () => {
-    show([user('Hi'), assistant([read(1), read(2), read(3), text('ok')])]);
+  it('folds calls of any kind in a row, and says what they did', () => {
+    show([user('Hi'), assistant([read(1), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(row('r3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(row('r1')).toBeNull();
+    expect(row('b')).toBeNull();
+  });
+
+  it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {
+    show([user('Hi'), assistant([read(1), read(2), text('Now the tests.'), bash('b', 'pnpm test'), text('ok')])]);
+    fireEvent.click(header());
+    expect(screen.getByTestId('chat-step-group-r1')).toHaveTextContent('2 steps');
+    expect(row('b')).toBeVisible();
   });
 });
 
