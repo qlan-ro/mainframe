@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+chrono = { workspace = true }
 mainframe-runtime = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }

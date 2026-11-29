@@ -1,3 +1,4 @@
+use crate::identity::ProcessIdentity;
 use std::collections::HashMap;
 
 use dashmap::DashMap;
@@ -59,9 +60,7 @@ pub struct BackgroundTaskTracker {
     emitter: broadcast::Sender<TaskEvent>,
     by_chat: DashMap<String, HashMap<String, BackgroundTask>>,
     running_bash: DashMap<String, std::collections::HashSet<String>>,
-    /// chat id → task id → last pid seen writing the spool file. Advisory only:
-    /// every kill probes the writers again.
-    pid_by_chat: DashMap<String, HashMap<String, u32>>,
+    writers: writers::Writers,
 }
 
 impl Default for BackgroundTaskTracker {
@@ -83,7 +82,7 @@ impl BackgroundTaskTracker {
             emitter,
             by_chat: DashMap::new(),
             running_bash: DashMap::new(),
-            pid_by_chat: DashMap::new(),
+            writers: DashMap::new(),
         }
     }
 
@@ -106,6 +105,9 @@ impl BackgroundTaskTracker {
             None => (now_ms(), None),
         };
         let is_resume = resumed.is_some();
+        if !is_resume {
+            self.writers.remove(&(chat_id.to_owned(), seed.id.clone()));
+        }
         let task = BackgroundTask {
             id: seed.id,
             kind: seed.kind,
@@ -257,13 +259,6 @@ impl BackgroundTaskTracker {
         }
     }
 
-    pub(crate) fn set_pid(&self, chat_id: &str, task_id: &str, pid: u32) {
-        self.pid_by_chat
-            .entry(chat_id.to_string())
-            .or_default()
-            .insert(task_id.to_string(), pid);
-    }
-
     /// Broadcast an event. Callers emit while still holding the chat's map
     /// entry, so a chat's events go out in the order its state changed;
     /// `send` never blocks and takes no map lock. A send fails only when
@@ -271,12 +266,10 @@ impl BackgroundTaskTracker {
     fn emit(&self, event: TaskEvent) {
         let _ = self.emitter.send(event);
     }
-
-    #[cfg(test)]
-    pub(crate) fn get_pid(&self, chat_id: &str, task_id: &str) -> Option<u32> {
-        self.pid_by_chat.get(chat_id)?.get(task_id).copied()
-    }
 }
+
+#[path = "tracker_writers.rs"]
+mod writers;
 
 #[cfg(test)]
 #[path = "tracker_tests.rs"]
