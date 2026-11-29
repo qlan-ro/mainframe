@@ -107,7 +107,9 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const note = (kind: Kind | TraceEventKind | ReadKind | 'rows', detail = '') => {
     if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind as Kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
-    entries[next] = [
+    // Built before it is stored: reading the position can itself note a layout read (`scroll-trace-reads.ts`), and
+    // that entry must land before this one, not under it.
+    const entry = [
       round(performance.now() - start),
       kind,
       round(viewport.scrollTop),
@@ -121,6 +123,7 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
       decision,
       detail || 'none',
     ];
+    entries[next] = entry;
     next = (next + 1) % SIZE;
   };
   const flush = (reason: string) => {

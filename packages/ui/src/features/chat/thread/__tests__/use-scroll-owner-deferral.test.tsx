@@ -227,7 +227,10 @@ describe('the opt-in trace', () => {
     for (const entry of data.entries as unknown[][]) {
       // A layout read (`scroll-trace-reads.ts`) adds the accessor's name and its code location, and nothing else.
       const read = entry[1] === 'read' || entry[1] === 'call';
-      expect(entry.slice(0, read ? -1 : undefined).every(plain)).toBe(true);
+      const ops = entry[1] === 'ops';
+      expect(entry.slice(0, read || ops ? -1 : undefined).every(plain)).toBe(true);
+      // What ran in a commit that swapped rows: letters and accessor names, in order.
+      if (ops) expect(String(entry[entry.length - 1])).toMatch(/^[\w: ]+$/);
       if (!read) continue;
       const detail = JSON.parse(String(entry[entry.length - 1])) as unknown[];
       expect(detail.slice(0, -1).every((value) => typeof value === 'number' || /^[A-Za-z]+$/.test(String(value)))).toBe(

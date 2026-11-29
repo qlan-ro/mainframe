@@ -10,10 +10,15 @@
  *
  * While the trace is on, the layout accessors below are wrapped on their prototypes. Each wrapper calls the
  * original first, so the extra position read never forces a layout the caller did not already force.
+ *
+ * A commit that takes rows out and puts others in is also written down as one `ops` entry: what happened, in
+ * order, from the first row leaving to the end of the task (`R` a node left, `A` a node landed, `r:` a watched
+ * read, `c:` a call that may lay out). Whatever stands between an `R` and the `A`s after it ran while the content
+ * was short of its rows.
  */
 import type { OwnerState } from './scroll-owner-state';
 
-export type ReadKind = 'read' | 'call';
+export type ReadKind = 'read' | 'call' | 'ops';
 type Note = (kind: ReadKind, detail: string) => void;
 
 interface Watcher {
@@ -24,11 +29,14 @@ interface Watcher {
   last: number;
   /** A node left the content in this task: a layout now sees the rows gone and not yet their replacements. */
   armed: boolean;
-  calls: number;
+  /** The calls already noted in this task, each once. */
+  called: Set<string>;
+  ops: string[];
 }
 
-/** Calls that may lay out, noted per task once a row has left: at most this many. */
-const MAX_CALLS = 6;
+/** Calls that may lay out, noted per task once a row has left: at most this many, each name once. */
+const MAX_CALLS = 8;
+const MAX_OPS = 80;
 const FRAMES = 8;
 
 const watchers = new Set<Watcher>();
@@ -59,8 +67,12 @@ function observe(name: string, laysOut: boolean) {
   busy = true;
   try {
     for (const watcher of watchers) {
+      mark(watcher, `${laysOut ? 'r' : 'c'}:${name}`);
       if (!laysOut) {
-        if (watcher.armed && watcher.calls++ < MAX_CALLS) watcher.note('call', JSON.stringify([name, stack()]));
+        if (watcher.armed && watcher.called.size < MAX_CALLS && !watcher.called.has(name)) {
+          watcher.called.add(name);
+          watcher.note('call', JSON.stringify([name, stack()]));
+        }
         continue;
       }
       const top = watcher.viewport.scrollTop;
@@ -74,30 +86,70 @@ function observe(name: string, laysOut: boolean) {
   }
 }
 
+function mark(watcher: Watcher, token: string) {
+  if (watcher.armed && watcher.ops.length < MAX_OPS) watcher.ops.push(token);
+}
+
+/** "R R c:focus A" as "R2 c:focus A". */
+function runs(ops: readonly string[]): string {
+  const out: string[] = [];
+  let count = 0;
+  ops.forEach((token, index) => {
+    count++;
+    if (ops[index + 1] === token) return;
+    out.push(count > 1 ? `${token}${count}` : token);
+    count = 0;
+  });
+  return out.join(' ');
+}
+
+/** A node leaves `parent`: from here to the end of the task the content may be short of its rows. */
 function arm(parent: Node) {
   for (const watcher of watchers) {
-    if (watcher.armed || !watcher.content.contains(parent)) continue;
+    if (!watcher.content.contains(parent)) continue;
+    if (watcher.armed) {
+      mark(watcher, 'R');
+      continue;
+    }
     watcher.armed = true;
-    watcher.calls = 0;
+    watcher.called = new Set();
+    watcher.ops = ['R'];
     queueMicrotask(() => {
       watcher.armed = false;
+      // Rows that only left moved nothing a later insertion could hide.
+      if (watcher.ops.includes('A')) watcher.note('ops', runs(watcher.ops));
     });
   }
 }
 
+function land(parent: Node) {
+  for (const watcher of watchers) if (watcher.armed && watcher.content.contains(parent)) mark(watcher, 'A');
+}
+
 type Target = Record<string, unknown>;
 
-function wrapGetter(target: object, name: string, undo: (() => void)[]) {
+const setterName = (name: string) => `set${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+
+/** `writes`: the setter is watched too, as a call that may lay out. */
+function wrapGetter(target: object, name: string, undo: (() => void)[], laysOut = true, writes = false) {
   const descriptor = Object.getOwnPropertyDescriptor(target, name);
   const get = descriptor?.get;
   if (!descriptor || !get || !descriptor.configurable) return;
+  const set = descriptor.set;
   Object.defineProperty(target, name, {
     ...descriptor,
     get(this: unknown) {
       const value: unknown = get.call(this);
-      observe(name, true);
+      observe(name, laysOut);
       return value;
     },
+    ...(writes &&
+      set && {
+        set(this: unknown, value: unknown) {
+          set.call(this, value);
+          observe(setterName(name), false);
+        },
+      }),
   });
   undo.push(() => Object.defineProperty(target, name, descriptor));
 }
@@ -132,23 +184,58 @@ const READ = { laysOut: true };
 /** Lays out only sometimes, so no position is read after it: noted once a row has left. */
 const CALL = { laysOut: false };
 
+const SCROLLS = ['scrollTo', 'scrollBy', 'scroll'];
+const SELECTION = ['toString', 'modify', 'addRange', 'removeAllRanges', 'collapse', 'extend', 'setBaseAndExtent'];
+/** The other ways to lay out, by the interface that has them: members a browser lacks are skipped. */
+const CALLS: readonly (readonly [string, readonly string[]])[] = [
+  ['Element', [...SCROLLS, 'scrollLeft', 'clientTop', 'clientLeft', 'scrollIntoView', 'scrollIntoViewIfNeeded']],
+  ['Element', ['checkVisibility', 'getAnimations', 'computedStyleMap']],
+  ['HTMLElement', ['focus', 'blur', 'outerText']],
+  ['SVGElement', ['focus']],
+  ['SVGGraphicsElement', ['getBBox', 'getCTM', 'getScreenCTM']],
+  ['HTMLInputElement', ['select', 'setSelectionRange']],
+  ['HTMLTextAreaElement', ['select', 'setSelectionRange']],
+  ['Document', ['elementsFromPoint', 'caretRangeFromPoint', 'getSelection', 'execCommand', 'scrollingElement']],
+  ['Selection', SELECTION],
+  ['CSSStyleDeclaration', ['getPropertyValue']],
+  ['MouseEvent', ['offsetX', 'offsetY']],
+  ['VisualViewport', ['width', 'height', 'offsetTop', 'pageTop']],
+  ['IntersectionObserver', ['takeRecords']],
+];
+const WINDOW_CALLS = [...SCROLLS, 'getComputedStyle', 'getSelection', 'matchMedia'];
+const WINDOW_GETTERS = ['scrollX', 'scrollY', 'pageXOffset', 'pageYOffset', 'innerWidth', 'innerHeight'];
+
+function wrapCalls(target: object | undefined, names: readonly string[], undo: (() => void)[]) {
+  if (!target) return;
+  for (const name of names) {
+    if (Object.getOwnPropertyDescriptor(target, name)?.get) wrapGetter(target, name, undo, false);
+    else wrapMethod(target, name, undo, CALL);
+  }
+}
+
 function wrapAll(view: Window & typeof globalThis): () => void {
   const undo: (() => void)[] = [];
-  for (const name of ELEMENT_GETTERS) wrapGetter(view.Element.prototype, name, undo);
+  for (const name of ELEMENT_GETTERS) wrapGetter(view.Element.prototype, name, undo, true, name === 'scrollTop');
   for (const name of HTML_GETTERS) wrapGetter(view.HTMLElement.prototype, name, undo);
   for (const name of RECT_METHODS) {
     wrapMethod(view.Element.prototype, name, undo, READ);
     wrapMethod(view.Range.prototype, name, undo, READ);
   }
   wrapMethod(view.Document.prototype, 'elementFromPoint', undo, READ);
-  wrapMethod(view.HTMLElement.prototype, 'focus', undo, CALL);
-  wrapMethod(view.Element.prototype, 'scrollIntoView', undo, CALL);
-  wrapMethod(view, 'getComputedStyle', undo, CALL);
-  wrapMethod(view.Node.prototype, 'removeChild', undo, {
-    before: (self) => {
-      if (self instanceof view.Node) arm(self);
-    },
-  });
+  const interfaces = view as unknown as Record<string, { prototype?: object } | undefined>;
+  for (const [name, members] of CALLS) wrapCalls(interfaces[name]?.prototype, members, undo);
+  wrapCalls(view, WINDOW_CALLS, undo);
+  for (const target of [view, Object.getPrototypeOf(view) as object])
+    for (const name of WINDOW_GETTERS) wrapGetter(target, name, undo, false);
+  const leaves = (self: unknown) => {
+    if (self instanceof view.Node) arm(self);
+  };
+  const lands = (self: unknown) => {
+    if (self instanceof view.Node) land(self);
+  };
+  wrapMethod(view.Node.prototype, 'removeChild', undo, { before: leaves });
+  wrapMethod(view.Node.prototype, 'appendChild', undo, { before: lands });
+  wrapMethod(view.Node.prototype, 'insertBefore', undo, { before: lands });
   return () => undo.reverse().forEach((step) => step());
 }
 
@@ -156,7 +243,16 @@ function wrapAll(view: Window & typeof globalThis): () => void {
 export function watchLayoutReads(viewport: HTMLElement, content: HTMLElement, current: OwnerState, note: Note) {
   const view = viewport.ownerDocument.defaultView;
   if (!view) return nothing;
-  const watcher: Watcher = { viewport, content, current, note, last: viewport.scrollTop, armed: false, calls: 0 };
+  const watcher: Watcher = {
+    viewport,
+    content,
+    current,
+    note,
+    last: viewport.scrollTop,
+    armed: false,
+    called: new Set(),
+    ops: [],
+  };
   watchers.add(watcher);
   restore ??= wrapAll(view);
   return () => {

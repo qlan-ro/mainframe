@@ -56,7 +56,7 @@ it('notes the read that first sees the position moved up, and whether a row had 
   }
 });
 
-it('notes calls that may lay out only once a row has left, a few per task', () => {
+it('notes calls that may lay out only once a row has left, each name once per task', () => {
   const { viewport, content, row } = transcript();
   const note = vi.fn();
   const stop = watchLayoutReads(viewport, content, createOwnerState(true, false), note);
@@ -64,10 +64,40 @@ it('notes calls that may lay out only once a row has left, a few per task', () =
     getComputedStyle(viewport);
     expect(note).not.toHaveBeenCalled();
     content.removeChild(row);
-    for (let index = 0; index < 10; index++) getComputedStyle(viewport);
-    expect(note.mock.calls.map(([kind, detail]) => [kind, JSON.parse(detail as string)[0]])).toEqual(
-      Array.from({ length: 6 }, () => ['call', 'getComputedStyle']),
-    );
+    for (let index = 0; index < 3; index++) getComputedStyle(viewport);
+    window.getSelection();
+    expect(note.mock.calls.map(([kind, detail]) => [kind, JSON.parse(detail as string)[0]])).toEqual([
+      ['call', 'getComputedStyle'],
+      ['call', 'getSelection'],
+    ]);
+  } finally {
+    stop();
+  }
+});
+
+it('writes down what ran between rows leaving and others landing, once the task is over', async () => {
+  const { viewport, content, row } = transcript();
+  const note = vi.fn();
+  const stop = watchLayoutReads(viewport, content, createOwnerState(true, false), note);
+  try {
+    const kept = content.appendChild(document.createElement('div'));
+    content.removeChild(row);
+    content.removeChild(kept);
+    getComputedStyle(viewport);
+    content.appendChild(document.createElement('div'));
+    content.insertBefore(document.createElement('div'), content.firstChild);
+    void document.body.offsetHeight;
+    await Promise.resolve();
+    const ops = note.mock.calls.filter(([kind]) => kind === 'ops');
+    expect(ops).toEqual([['ops', 'R2 c:getComputedStyle A2 r:offsetHeight']]);
+
+    // Rows that only leave are not worth an entry, and neither is a row landing by itself.
+    note.mockClear();
+    content.removeChild(content.firstChild!);
+    await Promise.resolve();
+    content.appendChild(document.createElement('div'));
+    await Promise.resolve();
+    expect(note).not.toHaveBeenCalled();
   } finally {
     stop();
   }
@@ -76,6 +106,7 @@ it('notes calls that may lay out only once a row has left, a few per task', () =
 it('puts the accessors back when the last transcript stops', () => {
   const before = offsetHeight();
   const removeChild = Node.prototype.removeChild;
+  const appendChild = Node.prototype.appendChild;
   const ownStyle = Object.prototype.hasOwnProperty.call(window, 'getComputedStyle');
   const first = transcript();
   const second = transcript();
@@ -87,5 +118,6 @@ it('puts the accessors back when the last transcript stops', () => {
   stopSecond();
   expect(offsetHeight()).toBe(before);
   expect(Node.prototype.removeChild).toBe(removeChild);
+  expect(Node.prototype.appendChild).toBe(appendChild);
   expect(Object.prototype.hasOwnProperty.call(window, 'getComputedStyle')).toBe(ownStyle);
 });
