@@ -6,21 +6,27 @@ import { NOW, entry, mockActivity, renderStrip, rowIds, setGates, type Front } f
 describe('ActivityStrip — trailing columns', () => {
   it('reserves the same trailing slots with and without Stop, including when folded', () => {
     mockActivity.entries = [
-      entry('stoppable', { startedAt: NOW - 3_240_000, task: { id: 'bg-1', kind: 'agent' } as never }),
+      entry('stoppable', { startedAt: NOW - 3_720_000, task: { id: 'bg-1', kind: 'agent' } as never }),
+      entry('checks', { startedAt: NOW - 3_240_000 }),
       entry('agent', { startedAt: NOW - 180_000 }),
     ];
     renderStrip();
 
     const withStop = screen.getByTestId('composer-activity-stoppable');
     const withoutStop = screen.getByTestId('composer-activity-agent');
-    const time = within(withStop).getByText('54m');
+    const time = within(withStop).getByText('1h 2m');
     const otherTime = within(withoutStop).getByText('3m');
     const stop = within(withStop).getByRole('button', { name: 'Stop Title stoppable' });
     expect(time.previousElementSibling).toContainElement(stop);
     expect(otherTime.previousElementSibling).toBeEmptyDOMElement();
     expect(otherTime.previousElementSibling?.className).toBe(time.previousElementSibling?.className);
-    expect(time.previousElementSibling).toHaveClass('w-16', 'shrink-0');
-    expect(time).toHaveClass('w-20', 'text-right', 'tabular-nums', 'shrink-0');
+    const list = screen.getByRole('list', { name: 'Ongoing work' });
+    expect(list).toHaveClass('grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]', 'gap-x-2');
+    for (const row of within(list).getAllByRole('listitem')) {
+      expect(row).toHaveClass('col-span-full', 'grid-cols-subgrid');
+    }
+    expect(time.previousElementSibling).toHaveClass('justify-end');
+    expect(time).toHaveClass('text-right', 'tabular-nums', 'whitespace-nowrap');
     expect(otherTime.className).toBe(time.className);
     expect(time.childElementCount).toBe(0);
     expect(otherTime.childElementCount).toBe(0);

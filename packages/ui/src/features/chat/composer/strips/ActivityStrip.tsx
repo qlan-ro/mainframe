@@ -25,7 +25,7 @@ import { ComposerHint } from '../composer-card-context';
 import { stripItems, stripSummary, type StripItem } from './activity-strip-model';
 import { TOP_STRIP } from './strip-chrome';
 
-const ROW = 'flex min-h-7 min-w-0 items-center gap-2 rounded-md pr-0.5 pl-2 text-small text-ink-secondary';
+const ROW = 'min-h-7 min-w-0 items-center rounded-md pr-0.5 pl-2 text-small text-ink-secondary';
 const TOGGLE =
   'size-6 shrink-0 rounded-sm text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground dark:hover:bg-sidebar-accent';
 const ACTION = 'h-6 shrink-0 rounded-sm px-[7px] text-meta/[1.45] hover:bg-sidebar-accent';
@@ -93,7 +93,7 @@ function ItemStatus({ item, now }: { item: StripItem; now: number }) {
   return (
     <span
       className={cn(
-        'pointer-events-none w-20 shrink-0 text-right tabular-nums',
+        'pointer-events-none whitespace-nowrap text-right tabular-nums',
         needsYou ? 'font-medium text-warning' : 'text-muted-foreground',
       )}
     >
@@ -116,7 +116,7 @@ function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: ItemRowProp
       role="listitem"
       data-testid={`composer-activity-${entry.id}`}
       data-needs-you={needsYou || undefined}
-      className={cn(ROW, 'relative isolate')}
+      className={cn(ROW, 'relative isolate col-span-full grid grid-cols-subgrid')}
     >
       {open && (
         <button
@@ -129,13 +129,13 @@ function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: ItemRowProp
         />
       )}
       <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
-      <span className="pointer-events-none min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
-      {hidden != null && (
-        <span className="pointer-events-none shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">
-          +{hidden}
-        </span>
-      )}
-      <span className="pointer-events-none flex w-16 shrink-0 justify-end [&_button]:pointer-events-auto">
+      <div className="pointer-events-none flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+        {hidden != null && (
+          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>
+        )}
+      </div>
+      <span className="pointer-events-none flex justify-end [&_button]:pointer-events-auto">
         {needsYou && open ? (
           <OpenAction onClick={open} />
         ) : (
@@ -181,7 +181,7 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
   const { running, waiting } = stripSummary(items);
   const label = `Show ${items.length} ongoing item${items.length === 1 ? '' : 's'}`;
   return (
-    <div role="listitem" data-testid="composer-activity-summary" className={cn(ROW, 'gap-1.5')}>
+    <div role="listitem" data-testid="composer-activity-summary" className={cn(ROW, 'flex gap-1.5')}>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">Also ongoing</span>
       {running && (
         <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">{running}</span>
@@ -241,7 +241,14 @@ export function ActivityStrip() {
   return (
     <div className={TOP_STRIP} data-testid="composer-activity-strip">
       {/* Six rows of height, then it scrolls (K4). */}
-      <div role="list" aria-label="Ongoing work" className="max-h-42 min-w-0 flex-1 overflow-y-auto">
+      <div
+        role="list"
+        aria-label="Ongoing work"
+        className={cn(
+          'grid max-h-42 min-w-0 flex-1 auto-rows-min gap-x-2 overflow-y-auto',
+          toggle ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto_auto]',
+        )}
+      >
         {shown.map((item, index) => (
           <ItemRow
             key={item.entry.id}
