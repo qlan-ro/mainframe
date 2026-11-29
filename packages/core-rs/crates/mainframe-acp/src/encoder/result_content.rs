@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use mainframe_types::acp::content::ContentBlock;
+use mainframe_types::acp::diff_meta::DiffMeta;
 use mainframe_types::acp::extensions::{
     MAINFRAME_META_NAMESPACE, StructuredDiff, TruncationMarker,
 };
@@ -76,7 +77,8 @@ fn truncation_meta(result: &ToolCallResult) -> Option<Value> {
 /// A result carrying structured hunks becomes a `diff` content entry after the
 /// text block: `changes` + `patch` are the ACP-conformant surface a generic
 /// client renders, and the hunks/full-file text the desktop Edit/Write cards
-/// consume ride the diff's own `_meta["_mainframe.dev"]`.
+/// consume ride the diff's own `_meta["_mainframe.dev"]`, sharing the
+/// result's file text and hunks rather than copying them.
 fn diff_content(
     name: &str,
     input: &HashMap<String, Value>,
@@ -112,7 +114,8 @@ fn diff_content(
             format: DiffPatchFormat::GitPatch,
             text: git_patch_text(path, is_add, hunks),
         }),
-        meta: Some(json!({ MAINFRAME_META_NAMESPACE: fidelity })),
+        // Typed, so the encoded item shares the result's file text and hunks.
+        meta: Some(DiffMeta::Fidelity(fidelity)),
     }))
 }
 

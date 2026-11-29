@@ -1,10 +1,11 @@
-//! Golden test: what clients receive for a chat with images is byte-for-byte
-//! fixed. Guards the in-memory representation of image payloads and the
-//! display projector's internals, which may change how the daemon holds a
-//! chat but never what it sends.
+//! Golden test: what clients receive for a chat with images and file edits is
+//! byte-for-byte fixed. Guards the in-memory representation of image payloads
+//! and Edit/Write file contents and the display projector's internals, which
+//! may change how the daemon holds a chat but never what it sends.
 //!
-//! A synthetic Claude transcript with prompt images, tool-result images and a
-//! repeated image goes through the real cold-load parser, then the
+//! A synthetic Claude transcript with prompt images, tool-result images, a
+//! repeated image and a file-editing turn (`Edit`, `MultiEdit`, two `Write`s
+//! with full before/after file text) goes through the real cold-load parser, then the
 //! incremental projector one append at a time (each preceded by a streaming
 //! overlay of the next message), then live-only events: a timing completion
 //! on a settled tool call and turn-duration markers, one of which patches a
@@ -14,9 +15,10 @@
 //! Each output's SHA-256 and length must match
 //! `fixtures/image_wire.golden.json`.
 //!
-//! The golden was captured on `main` at `874cdfd0e`, before images were
-//! shared, so a match proves the representation change is invisible on the
-//! wire. To re-capture (only for an intended wire change), run with
+//! The golden was first captured on `main` at `874cdfd0e`, before images were
+//! shared, and recaptured with the file-editing turn added on `main` at
+//! `1dc6f0536`, before Edit file contents were shared, so a match proves each
+//! representation change is invisible on the wire. To re-capture (only for an intended wire change), run with
 //! `IMAGE_WIRE_GOLDEN_UPDATE=1`; to diff a mismatch, set
 //! `IMAGE_WIRE_GOLDEN_DUMP=<dir>` to write each output there.
 #![allow(
@@ -246,6 +248,10 @@ async fn client_visible_output_for_a_chat_with_images_is_unchanged() {
     assert!(outputs["encoded_items"].len() > 700_000);
     assert!(outputs["page_plain"].len() > 700_000);
     assert!(outputs["page_lazy_images"].len() < outputs["page_plain"].len());
+    // ... and the Edit/Write results' full file text.
+    let encoded = String::from_utf8_lossy(&outputs["encoded_items"]);
+    assert!(encoded.contains("\"originalFile\"") && encoded.contains("\"modifiedFile\""));
+    assert!(encoded.contains("item_1_1999") && encoded.contains("item_5_399"));
     assert_eq!(
         actual.keys().collect::<Vec<_>>(),
         expected.keys().collect::<Vec<_>>()

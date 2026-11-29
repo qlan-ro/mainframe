@@ -156,7 +156,8 @@ pub(crate) fn tool_result_block(
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
-        structured_patch,
+        // One shared allocation for every later copy of the hunks.
+        structured_patch: structured_patch.map(mainframe_types::shared_slice::SharedSlice::from),
         original_file: None,
         modified_file: None,
         images: Vec::new(),

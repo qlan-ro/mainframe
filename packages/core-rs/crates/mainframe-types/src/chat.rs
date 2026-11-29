@@ -215,11 +215,15 @@ pub enum MessageContentNode {
         content: String,
         is_error: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
-        structured_patch: Option<Vec<DiffHunk>>,
+        /// Shared, not copied, by every later copy of the result (display
+        /// item, encoded item), like the file text below.
+        structured_patch: Option<crate::shared_slice::SharedSlice<DiffHunk>>,
+        /// The full file text before and after an Edit/Write: one shared
+        /// allocation per result, created by the parser.
         #[serde(skip_serializing_if = "Option::is_none")]
-        original_file: Option<String>,
+        original_file: Option<crate::shared_str::SharedStr>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        modified_file: Option<String>,
+        modified_file: Option<crate::shared_str::SharedStr>,
         /// Base64 image blocks carried on the `tool_result`, in source
         /// order. Never serialized as text; omitted when empty.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
