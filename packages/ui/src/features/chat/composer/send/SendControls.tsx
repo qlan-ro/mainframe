@@ -23,9 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
-import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { ComposerHint } from '../composer-card-context';
-import { useDraftItems } from '../draft-content/draft-content-store';
 import { useCanSubmit, type SubmitComposition } from '../segments/use-submit-composition';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
@@ -89,19 +87,14 @@ const MODES: readonly { id: EnterWhileRunning; label: string; description?: stri
   { id: 'steer', label: 'Steer', Icon: CornerDownLeft },
 ];
 
-function steerNote(canSteer: boolean, hasFiles: boolean): string {
+function steerNote(canSteer: boolean): string {
   if (!canSteer) return 'This agent can’t take messages mid-turn, so it will queue';
-  if (hasFiles) return 'A message with files queues';
   return 'Add to the running turn without stopping it';
 }
 
 function QueueSplit({ submit }: { submit: SubmitComposition }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
-  const hasAttachments = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
-  // A capture is sent as a file; a code annotation is text.
-  const hasCaptures = useDraftItems(useActiveThreadId()).some((item) => item.kind === 'capture');
-  const hasFiles = hasAttachments || hasCaptures;
   const [open, setOpen] = useState(false);
   // White, not the focus blue: the line sits on a blue fill.
   const half =
@@ -154,7 +147,7 @@ function QueueSplit({ submit }: { submit: SubmitComposition }) {
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{mode.label}</span>
                 <span className="text-meta/[1.35] font-normal text-muted-foreground">
-                  {mode.id === 'steer' ? steerNote(canSteer, hasFiles) : mode.description}
+                  {mode.id === 'steer' ? steerNote(canSteer) : mode.description}
                 </span>
               </span>
               <span className="flex h-5 shrink-0 items-center">

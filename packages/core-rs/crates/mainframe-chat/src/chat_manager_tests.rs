@@ -9,3 +9,7 @@ include!("chat_manager_tests_part_5.rs");
 include!("chat_manager_tests_part_6.rs");
 include!("chat_manager_tests_part_7.rs");
 include!("chat_manager_tests_part_8.rs");
+include!("chat_manager_tests_steer_attachments.rs");
+
+#[path = "chat_manager_tests_adapter_window.rs"]
+mod adapter_window;

@@ -106,9 +106,10 @@ pub trait AdapterSession: Send + Sync {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let _ = (message, uuid);
+        let _ = (message, images, uuid);
         Box::pin(async { Err(AdapterError::Unsupported("steer a running turn")) })
     }
 

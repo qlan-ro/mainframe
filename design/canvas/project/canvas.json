@@ -518,6 +518,14 @@
       "w": 2164,
       "x": 0,
       "y": 15473
+    },
+    "Chat-ComposerSteer.dc.html": {
+      "h": 2060,
+      "page": "composer",
+      "title": "Chat — steering with attachments",
+      "w": 1536,
+      "x": 0,
+      "y": 9540
     }
   },
   "createdOnFiles": {
@@ -589,6 +597,7 @@
     "Chat-States-Failures.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
+    "Chat-ComposerSteer.dc.html",
     "Chat-SessionPanel-Modes.dc.html",
     "Chat-SessionPanel-States.dc.html",
     "Chat-SessionPanel-ActivitySection.dc.html",

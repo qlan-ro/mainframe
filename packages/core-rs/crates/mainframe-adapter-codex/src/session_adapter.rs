@@ -113,7 +113,6 @@ impl AdapterSession for CodexSession {
                 .instrument(self.span.clone()),
         )
     }
-
     fn guard_queued_write(&self, uuid: String, check: QueuedWriteCheck) -> bool {
         self.queued_write_guards.lock_recover().insert(uuid, check);
         true
@@ -127,11 +126,12 @@ impl AdapterSession for CodexSession {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         _uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(self.steer_inner(message).instrument(self.span.clone()))
+        let steer = self.steer_inner(message, images);
+        Box::pin(steer.instrument(self.span.clone()))
     }
-
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))
     }
