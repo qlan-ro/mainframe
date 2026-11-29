@@ -3,7 +3,14 @@ import { Button } from '@/components/ui/button';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { AgentSteps, type AgentStepsProps } from './AgentSteps';
-import { historyKey, loadSubagentPage, useSubagentHistoryStore, type LoadSide } from './subagent-history-store';
+import {
+  historyKey,
+  loadSubagentPage,
+  useSubagentHistoryStore,
+  type LoadSide,
+  type RequestPage,
+} from './subagent-history-store';
+import { watchResumedAgent } from './resumed-agent-refresh';
 import { SubagentTranscriptScope, useTranscriptScope } from './transcript-scope';
 import { useAnnounceSubagentPages, useEdgePaging } from './use-subagent-paging';
 
@@ -39,22 +46,21 @@ export function HistoricalAgentSteps({
   const top = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
+  const request = useCallback<RequestPage>(
+    (before, until) => {
+      const controller = chatControllerRegistry.getOrCreate(chatId, port!);
+      const agentId = nativeAgentId ?? toolCallId;
+      return until
+        ? controller.subagentHistory.page(agentId, before, until)
+        : controller.subagentHistory.page(agentId, before);
+    },
+    [chatId, nativeAgentId, port, toolCallId],
+  );
   const load = useCallback(
     (side: LoadSide = 'open', refresh = false) => {
-      if (port === null || nativeAgentId === null) return;
-      const controller = chatControllerRegistry.getOrCreate(chatId, port);
-      const agentId = nativeAgentId ?? toolCallId;
-      void loadSubagentPage(
-        key,
-        (before, until) =>
-          until
-            ? controller.subagentHistory.page(agentId, before, until)
-            : controller.subagentHistory.page(agentId, before),
-        side,
-        refresh,
-      );
+      if (port !== null && nativeAgentId !== null) void loadSubagentPage(key, request, side, refresh);
     },
-    [chatId, key, nativeAgentId, port, toolCallId],
+    [key, nativeAgentId, port, request],
   );
   const loadOlder = useCallback(() => load('older'), [load]);
   const loadNewer = useCallback(() => load('newer'), [load]);
@@ -63,7 +69,13 @@ export function HistoricalAgentSteps({
   useEffect(() => {
     load('open', outcome !== undefined && outcome !== 'going');
   }, [load, outcome]);
-  const idle = entry !== undefined && !entry.loading && !entry.error;
+  useEffect(() => {
+    if (port === null || !nativeAgentId || outcome !== 'going') return;
+    return watchResumedAgent(historyKey(chatId, nativeAgentId), request, (page) => {
+      void loadSubagentPage(key, page, 'open', true, true);
+    });
+  }, [chatId, key, nativeAgentId, outcome, port, request]);
+  const idle = entry !== undefined && (!entry.loading || !entry.side) && !entry.error;
   useEdgePaging(top, 'older', idle && Boolean(entry?.before), loadOlder);
   useEdgePaging(bottom, 'newer', idle && entry?.later === true, loadNewer);
   useAnnounceSubagentPages(key);
@@ -72,7 +84,7 @@ export function HistoricalAgentSteps({
   return (
     <>
       <div ref={top} className="text-xs text-muted-foreground">
-        {entry?.loading && !loadingNewer && <Loading />}
+        {entry?.loading && entry.side && !loadingNewer && <Loading />}
         {(!entry || entry.error) && (
           <div role="alert">
             Could not load sub-agent history.

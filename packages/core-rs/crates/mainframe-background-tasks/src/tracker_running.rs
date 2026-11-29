@@ -17,6 +17,10 @@ impl BackgroundTaskTracker {
         }
     }
 
+    pub(crate) fn has_running_bash(&self) -> bool {
+        !self.running_bash.is_empty()
+    }
+
     pub(crate) fn running_bash(&self) -> Vec<(String, BackgroundTask)> {
         let mut keys = Vec::new();
         for chat in &self.running_bash {
