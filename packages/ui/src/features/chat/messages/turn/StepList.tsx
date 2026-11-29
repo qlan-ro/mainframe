@@ -44,9 +44,12 @@ export const StepUnit = memo(function StepUnit({ unit, turnKey }: { unit: TurnUn
 });
 
 /** The entries a list of steps draws, each keyed by its first unit so a row keeps its place as others join. */
-export function useSteps(units: readonly TurnUnit[], open = false) {
+export function useSteps(units: readonly TurnUnit[], open = false, keepExpanded = false) {
   const { pendingToolIds } = useTranscriptScope();
-  return useMemo(() => groupSteps(units, pendingToolIds, open), [units, pendingToolIds, open]);
+  return useMemo(
+    () => groupSteps(units, pendingToolIds, open, keepExpanded),
+    [units, pendingToolIds, open, keepExpanded],
+  );
 }
 
 export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {

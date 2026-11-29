@@ -84,6 +84,7 @@ export class SessionListRouter {
         this.deps.onReload();
         return;
 
+      case 'delegated_task.updated':
       case 'chat.created':
         this.deps.onReload();
         return;

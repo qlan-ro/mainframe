@@ -39,6 +39,7 @@ async fn answer(updates: Vec<ControlUpdate>) -> (Vec<ControlUpdate>, Vec<String>
             tool_name: Some("Bash".into()),
             behavior: ControlBehavior::Allow,
             updated_input: None,
+            question_answers: None,
             updated_permissions: Some(updates),
             message: None,
             execution_mode: None,

@@ -49,13 +49,16 @@ export interface DelegatedTaskRow {
   /** The child, or a task below it, waits on a permission or question gate. */
   waiting: boolean;
   resumedState?: 'running' | 'waiting';
+  createdAt?: number;
   updatedAt: number;
 }
 
 /** A parent's delegated children, most recently active first, archived ones included. */
 export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: string): DelegatedTaskRow[] {
   const rows: DelegatedTaskRow[] = [];
+  const canonicalIds = new Set(items.map((item) => item.id));
   for (const it of items) {
+    if (it.remoteId != null && it.remoteId !== it.id && canonicalIds.has(it.remoteId)) continue;
     const delegation = it.custom.delegation;
     if (delegation == null || it.custom.parentChatId !== parentChatId) continue;
     rows.push({
@@ -73,6 +76,7 @@ export function delegatedTasksOf(items: readonly SessionItem[], parentChatId: st
             ? 'running'
             : undefined
         : undefined,
+      createdAt: it.custom.createdAt,
       updatedAt: it.custom.updatedAt,
     });
   }

@@ -34,7 +34,7 @@ describe('assembleAnswers — single-select', () => {
     const selections = new Map([[0, new Set(['MP4'])]]);
     const otherText = new Map<number, string>();
 
-    expect(assembleAnswers(questions, selections, otherText)).toEqual({ Format: 'MP4' });
+    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Format: 'MP4' });
   });
 });
 
@@ -50,7 +50,7 @@ describe('assembleAnswers — multi-select', () => {
     const selections = new Map([[0, new Set(['a', 'b'])]]);
     const otherText = new Map<number, string>();
 
-    expect(assembleAnswers(questions, selections, otherText)).toEqual({ Tags: ['a', 'b'] });
+    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Tags: ['a', 'b'] });
   });
 });
 
@@ -64,7 +64,7 @@ describe('assembleAnswers — OTHER sentinel with text', () => {
     const selections = new Map([[0, new Set([OTHER])]]);
     const otherText = new Map([[0, 'because reasons']]);
 
-    expect(assembleAnswers(questions, selections, otherText)).toEqual({ Why: 'because reasons' });
+    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Why: 'because reasons' });
   });
 });
 
@@ -78,7 +78,7 @@ describe('assembleAnswers — OTHER sentinel with blank text', () => {
     const selections = new Map([[0, new Set([OTHER])]]);
     const otherText = new Map([[0, '   ']]);
 
-    expect(assembleAnswers(questions, selections, otherText)).toEqual({ Why: '' });
+    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Why: '' });
   });
 });
 
@@ -98,7 +98,7 @@ describe('assembleAnswers — two questions', () => {
     ]);
     const otherText = new Map<number, string>();
 
-    expect(assembleAnswers(questions, selections, otherText)).toEqual({
+    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({
       Format: 'GIF',
       Quality: 'High',
     });

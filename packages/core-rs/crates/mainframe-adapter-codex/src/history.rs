@@ -21,6 +21,7 @@ pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 pub(crate) fn vendor_metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
         hidden_prompt_event: None,
+        turn_group: None,
         model: None,
         usage: None,
         vendor_id: Some(id.to_string()),

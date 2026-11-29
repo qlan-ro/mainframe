@@ -1,4 +1,8 @@
 use mainframe_types::display::AskUserQuestionAnswer;
+#[path = "parse_question_reply.rs"]
+mod current;
+pub(crate) use current::structured_answers;
+
 const PREFIXES: [&str; 2] = [
     "User has answered your questions: ",
     "Your questions have been answered: ",
@@ -27,7 +31,6 @@ fn strip_body(content: &str) -> Option<String> {
 }
 fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     if multi_select != Some(true) {
-        // Free-text / single-select answers are kept verbatim.
         let trimmed = raw.trim();
         return if !trimmed.is_empty() {
             vec![trimmed.to_string()]
@@ -48,7 +51,6 @@ fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     }
 }
 
-/// `/selected preview:\r?\n([\s\S]*?)(?: user notes: |$)/` — group 1.
 fn match_preview(s: &str) -> Option<String> {
     let p = s.find("selected preview:")?;
     let mut j = p + "selected preview:".len();
@@ -66,7 +68,6 @@ fn match_preview(s: &str) -> Option<String> {
     Some(s[j..end].to_string())
 }
 
-/// `/user notes: ([\s\S]*?)\s*,?\s*$/` — group 1 (the maximal `\s*,?\s*` suffix removed).
 fn match_notes(s: &str) -> Option<String> {
     let p = s.find("user notes: ")?;
     let start = p + "user notes: ".len();
@@ -88,7 +89,6 @@ fn match_notes(s: &str) -> Option<String> {
     Some(x[..boundary].to_string())
 }
 
-/// `segment.search(/ selected preview:| user notes: /)` — first index of either.
 fn search_cut(segment: &str) -> Option<usize> {
     let a = segment.find(" selected preview:");
     let b = segment.find(" user notes: ");
@@ -114,7 +114,6 @@ fn extract_preview_notes(segment: &str) -> PreviewNotes {
         Some(idx) => segment[..idx].to_string(),
         None => segment.to_string(),
     };
-    // Drop the answer's structural closing quote.
     if let Some(stripped) = answer.strip_suffix('"') {
         answer = stripped.to_string();
     }
@@ -165,6 +164,8 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
         let mut entry = AskUserQuestionAnswer {
             question: q.question.clone(),
             answer: split_answer(&pn.answer, q.multi_select),
+            choices: None,
+            other: None,
             preview: None,
             notes: None,
         };
@@ -187,7 +188,6 @@ struct Pair {
     end: usize,
 }
 
-/// PAIR = `/"([^"]*)"="([^"]*)"/g` — all non-overlapping matches.
 fn find_pairs(body: &str) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
     let mut i = 0;
@@ -256,6 +256,8 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
         let mut entry = AskUserQuestionAnswer {
             question: cur.q.clone(),
             answer,
+            choices: None,
+            other: None,
             preview: None,
             notes: None,
         };
@@ -280,6 +282,9 @@ pub(crate) fn parse_ask_user_question_result(
     content: &str,
     questions: Option<&[KnownQuestion]>,
 ) -> Vec<AskUserQuestionAnswer> {
+    if let Some(body) = content.strip_prefix("The user answered: ") {
+        return current::parse(body, questions.unwrap_or_default()).unwrap_or_default();
+    }
     let body = match strip_body(content) {
         Some(b) => b,
         None => return Vec::new(),

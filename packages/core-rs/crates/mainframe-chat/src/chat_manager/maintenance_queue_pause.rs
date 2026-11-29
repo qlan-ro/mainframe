@@ -2,6 +2,11 @@ use super::*;
 #[cfg(test)]
 use mainframe_types::sync::LockExt as _;
 
+pub(super) struct QueuePauseOutcome {
+    pub(super) changed: bool,
+    pub(super) save_result: Result<(), SendError>,
+}
+
 impl ChatShared {
     pub(super) fn queue_input_paused(&self, chat_id: &str, task_result: bool) -> bool {
         self.queue_pauses
@@ -10,48 +15,54 @@ impl ChatShared {
     }
 
     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
-        if let dashmap::mapref::entry::Entry::Vacant(entry) =
-            self.queue_pauses.entry(chat_id.to_owned())
-            && let Some(reason) = self
-                .deps
-                .idle_queue_pause_reason(chat_id)
-                .map_err(|_| AdapterError::Message("Queue pause unavailable".into()))?
+        if self.queue_pauses.contains_key(chat_id) {
+            return Ok(());
+        }
+        if let Some(reason) = self
+            .deps
+            .idle_queue_pause_reason(chat_id)
+            .map_err(|_| AdapterError::Message("Queue pause unavailable".into()))?
         {
-            entry.insert(reason);
+            self.queue_pauses
+                .entry(chat_id.to_owned())
+                .or_insert(reason);
         }
         Ok(())
     }
 
     pub(crate) fn pause_maintenance_queue(&self, chat_id: &str, reason: &str) -> bool {
-        use dashmap::mapref::entry::Entry;
-        // Under the write gate: a final check sees the pause, or ran before
-        // it. The pause is persisted after the gate is released.
-        let changed = self.with_queue_write_gate(chat_id, |_| {
-            // A Send now the drain has not used yet ends with the pause, so
-            // it cannot carry over into Resume and skip the wait for
-            // quiescence.
-            self.drop_forced_release(chat_id);
-            match self.queue_pauses.entry(chat_id.to_owned()) {
-                Entry::Occupied(mut entry) if reason == "Stopped" => {
-                    entry.insert(reason.to_owned());
-                    true
-                }
-                Entry::Occupied(_) => false,
-                Entry::Vacant(entry) => {
-                    let _pause = entry.insert(reason.to_owned());
-                    true
-                }
-            }
-        });
-        if changed
-            && self
-                .deps
-                .idle_queue_set_pause(chat_id, Some(reason))
-                .is_err()
-        {
-            tracing::warn!(chat_id, "queue pause persistence failed");
+        let outcome = self.persist_queue_pause(chat_id, reason);
+        if let Err(error) = outcome.save_result {
+            self.emit(DaemonEvent::Error {
+                chat_id: Some(chat_id.to_owned()),
+                error: error.to_string(),
+            });
         }
-        changed
+        outcome.changed
+    }
+
+    pub(super) fn persist_queue_pause(&self, chat_id: &str, reason: &str) -> QueuePauseOutcome {
+        let changed = self.with_queue_write_gate(chat_id, |_| {
+            if reason != "Stopped" && self.queue_pauses.contains_key(chat_id) {
+                return false;
+            }
+            self.drop_forced_release(chat_id);
+            self.queue_pauses
+                .insert(chat_id.to_owned(), reason.to_owned());
+            true
+        });
+        let save_result = if changed {
+            self.deps
+                .idle_queue_set_pause(chat_id, Some(reason))
+                .inspect_err(|error| tracing::warn!(chat_id, %error, "queue pause save failed"))
+                .map_err(SendError::from)
+        } else {
+            Ok(())
+        };
+        QueuePauseOutcome {
+            changed,
+            save_result,
+        }
     }
 }
 
@@ -94,13 +105,10 @@ impl ChatManager {
                 .into());
             }
         }
-        let dashmap::mapref::entry::Entry::Occupied(pause) =
-            self.shared.queue_pauses.entry(chat_id.to_owned())
-        else {
-            return Ok(());
-        };
         self.shared.deps.idle_queue_set_pause(chat_id, None)?;
-        pause.remove();
+        self.shared.with_queue_write_gate(chat_id, |_| {
+            self.shared.queue_pauses.remove(chat_id);
+        });
         self.notify_queue_changed(chat_id);
         if head.is_some() {
             self.shared.schedule_maintenance_drain(chat_id);

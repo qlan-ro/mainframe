@@ -21,7 +21,8 @@ function useEntries(slice: MessageSlice): ReactNode[] {
     () => [...slice.work, ...slice.markers, ...slice.answer].sort((a, b) => a.index - b.index),
     [slice.work, slice.markers, slice.answer],
   );
-  const steps = useSteps(ordered, turn?.running);
+  const expandSteps = useTurnSelector((state) => state.expandSteps(slice.turnKey), false);
+  const steps = useSteps(ordered, turn?.running, expandSteps);
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   if (slice.hiddenPromptEvent)

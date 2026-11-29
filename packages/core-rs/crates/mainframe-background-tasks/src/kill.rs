@@ -29,6 +29,8 @@ pub enum Via {
 pub enum KillError {
     #[error("task not found")]
     NotFound,
+    #[error("{0}")]
+    SignalFailed(String),
     #[error("writer probe failed: {0}")]
     ProbeFailed(String),
     /// No session stopped the task and there was nothing to signal: no
@@ -98,7 +100,9 @@ async fn stop_task(
     let Some(output_path) = task.output_path.as_deref() else {
         return Err(KillError::Unreachable { stop_error });
     };
-    match os::signal_writers(&tracker.process, output_path).await {
+    let tracked = tracker.writer_identity(chat_id, &task.id);
+    match os::signal_writers(&tracker.process, output_path, tracked.as_ref()).await {
+        Err(os::SignalFailure::SignalFailed(error)) => Err(KillError::SignalFailed(error)),
         Ok(()) => {
             mark_stopped(tracker, chat_id, &task.id, "killed via signal");
             Ok(Via::Signal)

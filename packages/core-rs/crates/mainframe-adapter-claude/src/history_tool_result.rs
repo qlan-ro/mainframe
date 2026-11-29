@@ -7,6 +7,7 @@ use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
 use mainframe_types::shared_slice::SharedSlice;
 use mainframe_types::shared_str::SharedStr;
+use serde::Deserialize;
 use serde_json::Value;
 
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
@@ -119,6 +120,42 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
         .collect()
 }
 
+pub(super) fn question_result(
+    content: String,
+    sidecar: Option<&Value>,
+    saved_answers: impl FnOnce() -> Option<Value>,
+) -> String {
+    if ![
+        "The user answered: ",
+        "User has answered your questions: ",
+        "Your questions have been answered: ",
+    ]
+    .iter()
+    .any(|prefix| content.starts_with(prefix))
+    {
+        return content;
+    }
+    let provider = sidecar.and_then(|value| value.get("answers"));
+    let mut saved = saved_answers();
+    if let Some(saved) = saved.as_mut().and_then(Value::as_object_mut) {
+        for (question, selection) in saved {
+            if let Some(selection) = selection.as_object_mut() {
+                let legacy = provider.and_then(|answers| answers.get(question));
+                if let Some(legacy) = legacy {
+                    selection.insert("legacy".into(), legacy.clone());
+                }
+            }
+        }
+    }
+    if let Some(answers) = saved.filter(Value::is_object) {
+        return serde_json::json!({ "answers": answers, "originalReply": content }).to_string();
+    }
+    match provider.filter(|value| value.is_object()) {
+        Some(answers) => serde_json::json!({ "answers": answers }).to_string(),
+        None => content,
+    }
+}
+
 pub(crate) fn build_tool_result_blocks(
     message: &Value,
     tur: Option<&Value>,
@@ -133,9 +170,8 @@ pub(crate) fn build_tool_result_blocks(
     // item, revision log), clones the handle, not the text.
     let sp: Option<SharedSlice<DiffHunk>> = tur
         .and_then(|t| t.get("structuredPatch"))
-        .and_then(Value::as_array)
-        .filter(|a| !a.is_empty())
-        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok())
+        .filter(|value| value.as_array().is_some_and(|hunks| !hunks.is_empty()))
+        .and_then(|value| Vec::<DiffHunk>::deserialize(value).ok())
         .map(SharedSlice::from);
     let original_text = tur
         .and_then(|t| t.get("originalFile"))
@@ -148,14 +184,17 @@ pub(crate) fn build_tool_result_blocks(
         if block.get("type").and_then(Value::as_str) != Some("tool_result") {
             continue;
         }
+        let tool_use_id = block
+            .get("tool_use_id")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
-            tool_use_id: block
-                .get("tool_use_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("")
-                .to_string(),
-            content: extract_tool_result_content(block.get("content")),
+            tool_use_id: tool_use_id.to_string(),
+            content: question_result(
+                extract_tool_result_content(block.get("content")),
+                tur,
+                || crate::question_answers::load(tool_use_id),
+            ),
             is_error: js_truthy(block.get("is_error")),
             structured_patch: sp.clone(),
             original_file: original_file.clone(),

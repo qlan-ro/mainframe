@@ -358,6 +358,29 @@ describe('status', () => {
     expect(status()).toBe('needs you');
   });
 
+  it('opens the resumed agent sidechain and waits for its report', async () => {
+    controller.subagentHistory.page.mockClear().mockResolvedValueOnce({
+      hasMore: false,
+      updates: [
+        {
+          sessionUpdate: 'agent_message',
+          messageId: 'resumed-step',
+          content: [{ type: 'text', text: 'Resumed step' }],
+        },
+      ],
+    });
+    world.tasks = [bg({ summary: 'Provisional' })];
+    const result = JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' });
+    const view = await show({ args: {}, result });
+    expect(controller.subagentHistory.page).toHaveBeenCalledWith('agent-fixture', undefined);
+    expect(screen.getByTestId('steps')).toHaveTextContent('resumed-step');
+    expect(status()).toBe('running');
+    expect(screen.queryByTestId(RESULT)).toBeNull();
+    world.tasks = [bg({ status: 'completed', summary: 'Final report' })];
+    await event(view);
+    expect(screen.getByTestId(RESULT)).toHaveTextContent('Final report');
+  });
+
   it('keeps live steps when a restored background agent needs permission', async () => {
     world.tasks = [bg()];
     const call = {

@@ -2,7 +2,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'mf:ui-prefs';
-// The v9 persisted shape. Older versions are written without the two v9 fields.
 const savedPreferences = {
   sidebarVisible: false,
   sidebarWidth: 320,
@@ -100,6 +99,7 @@ it.each([7, 8].flatMap((version) => invalidValues.map((value) => ({ version, val
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
+      showRunningSteps: true,
       finishedWork: 'fold',
       openLinksIn: 'workspace',
     });

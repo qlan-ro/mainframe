@@ -69,7 +69,7 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
-import { parseSubagentFact } from './subagent-facts';
+import { parseSubagentFact, resumedAgentId } from './subagent-facts';
 
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
@@ -77,7 +77,9 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   // sent one yet, not that the id itself is presentable.
   // Every sub-agent is a `Task` to the renderer, whatever its provider calls it; a Codex one says so in its row.
   const codexAgent = item.title === 'CollabAgent';
-  const toolName = parsed.meta.subagent && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
+  const result = toolCallResult(item);
+  const resumed = item.title === 'SendMessage' && resumedAgentId(result);
+  const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
   const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
   const historical = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
@@ -87,7 +89,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
     toolCallId,
     toolName,
     args: toJsonArgs((item.rawInput ?? {}) as object),
-    result: toolCallResult(item),
+    result,
     ...(parsed.meta.toolCallTiming ? { timing: parsed.meta.toolCallTiming } : {}),
     isError: item.status === 'failed' ? true : undefined,
     ...((lifecycle || subagentFact || parsed.meta.commandExecution) && {

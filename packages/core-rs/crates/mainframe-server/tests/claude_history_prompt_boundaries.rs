@@ -76,9 +76,9 @@ async fn hidden_prompt_replies_reload_as_separate_acp_messages() {
             LIMIT,
             LIMIT,
             LIMIT,
-            // The CLI gives a resume continuation the prompt id of the hidden
-            // prompt it queued ahead of, so they form one prompt group.
-            "No response requested.Progress: the build passed.",
+            // The resume and task notification share a prompt ID but have distinct record UUIDs.
+            "No response requested.",
+            "Progress: the build passed.",
             // An API error reply stays in its prompt's group.
             "Progress: the tests passed.Invalid API key · Please run /login",
             // Unknown ancestry joins the open group rather than guessing.

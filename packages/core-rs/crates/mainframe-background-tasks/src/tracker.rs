@@ -1,3 +1,4 @@
+use crate::identity::ProcessIdentity;
 use std::collections::HashMap;
 
 use dashmap::DashMap;
@@ -58,9 +59,8 @@ pub struct BackgroundTaskTracker {
     pub(crate) process: crate::process::ProcessDeps,
     emitter: broadcast::Sender<TaskEvent>,
     by_chat: DashMap<String, HashMap<String, BackgroundTask>>,
-    /// chat id → task id → last pid seen writing the spool file. Advisory only:
-    /// every kill probes the writers again.
-    pid_by_chat: DashMap<String, HashMap<String, u32>>,
+    running_bash: DashMap<String, std::collections::HashSet<String>>,
+    writers: writers::Writers,
 }
 
 impl Default for BackgroundTaskTracker {
@@ -81,7 +81,8 @@ impl BackgroundTaskTracker {
             process: crate::process::ProcessDeps::default(),
             emitter,
             by_chat: DashMap::new(),
-            pid_by_chat: DashMap::new(),
+            running_bash: DashMap::new(),
+            writers: DashMap::new(),
         }
     }
 
@@ -104,6 +105,9 @@ impl BackgroundTaskTracker {
             None => (now_ms(), None),
         };
         let is_resume = resumed.is_some();
+        if !is_resume {
+            self.writers.remove(&(chat_id.to_owned(), seed.id.clone()));
+        }
         let task = BackgroundTask {
             id: seed.id,
             kind: seed.kind,
@@ -122,6 +126,7 @@ impl BackgroundTaskTracker {
             workflow_name: seed.workflow_name,
             run_id: None,
         };
+        self.index_bash(chat_id, &task);
         chat.insert(task.id.clone(), task.clone());
         let chat_id = chat_id.to_string();
         self.emit(if is_resume {
@@ -161,6 +166,7 @@ impl BackgroundTaskTracker {
         task.summary = Some(update.summary);
         task.usage = update.usage;
         task.ended_at = Some(now_ms());
+        self.index_bash(chat_id, task);
         let ended = task.clone();
         self.emit(TaskEvent::Ended {
             chat_id: chat_id.to_string(),
@@ -206,6 +212,7 @@ impl BackgroundTaskTracker {
     /// a terminal one.
     pub fn adopt(&self, chat_id: &str, task: BackgroundTask) {
         let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
+        self.index_bash(chat_id, &task);
         chat.insert(task.id.clone(), task.clone());
         let chat_id = chat_id.to_string();
         self.emit(if task.status == BackgroundTaskStatus::Running {
@@ -252,31 +259,6 @@ impl BackgroundTaskTracker {
         }
     }
 
-    /// Cross-chat iterator over running tasks.
-    pub(crate) fn list_all_running(&self) -> Vec<(String, BackgroundTask)> {
-        let mut out = Vec::new();
-        for chat in self.by_chat.iter() {
-            for task in chat.value().values() {
-                if task.status == BackgroundTaskStatus::Running {
-                    out.push((chat.key().clone(), task.clone()));
-                }
-            }
-        }
-        out
-    }
-
-    pub fn remove_chat(&self, chat_id: &str) {
-        self.by_chat.remove(chat_id);
-        self.pid_by_chat.remove(chat_id);
-    }
-
-    pub(crate) fn set_pid(&self, chat_id: &str, task_id: &str, pid: u32) {
-        self.pid_by_chat
-            .entry(chat_id.to_string())
-            .or_default()
-            .insert(task_id.to_string(), pid);
-    }
-
     /// Broadcast an event. Callers emit while still holding the chat's map
     /// entry, so a chat's events go out in the order its state changed;
     /// `send` never blocks and takes no map lock. A send fails only when
@@ -284,13 +266,14 @@ impl BackgroundTaskTracker {
     fn emit(&self, event: TaskEvent) {
         let _ = self.emitter.send(event);
     }
-
-    #[cfg(test)]
-    pub(crate) fn get_pid(&self, chat_id: &str, task_id: &str) -> Option<u32> {
-        self.pid_by_chat.get(chat_id)?.get(task_id).copied()
-    }
 }
+
+#[path = "tracker_writers.rs"]
+mod writers;
 
 #[cfg(test)]
 #[path = "tracker_tests.rs"]
 mod tests;
+
+#[path = "tracker_running.rs"]
+mod running;

@@ -93,7 +93,7 @@ function foldsAtOnce(key: string, turn: Turn, live: LiveChildren, keepOpen: bool
  */
 function freshFolds(
   turns: ReadonlyMap<string, Turn>,
-  known: ReadonlySet<string>,
+  known: ReadonlyMap<string, boolean>,
   folded: ReadonlySet<string>,
   live: LiveChildren,
   keepOpen: boolean,
@@ -104,21 +104,7 @@ function freshFolds(
   return fresh;
 }
 
-export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObject<HTMLDivElement | null>) {
-  'use no memo'; // `open` reads the mutable disclosure store and the known turns; `revision` only marks a change
-  const revision = useSyncExternalStore(turnDisclosureStore.subscribe, turnDisclosureStore.snapshot, () => 0);
-  const keepOpen = useUiPrefs((state) => state.finishedWork === 'open');
-  const holds = useHoldRevision(root, model.turns);
-  const readerAway = useReaderAway();
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
-  /** The turns a committed render drew: only one of those can fold under the reader's eyes. */
-  const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
-  // `revision` and `holds` mark changes of the disclosure stores that `freshFolds` reads.
-  const fresh = useMemo(
-    () => freshFolds(model.turns, known, folded, live, keepOpen),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model.turns, known, folded, live, keepOpen, revision, holds],
-  );
+function useTurnDisclosure(folded: ReadonlySet<string>, fresh: ReadonlySet<string>) {
   const anchors = useRef(new Map<string, (automatic?: boolean) => void>());
   const register = useCallback((key: string, before: (automatic?: boolean) => void) => {
     anchors.current.set(key, before);
@@ -127,38 +113,72 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     };
   }, []);
 
-  useLayoutEffect(() => {
-    const held = heldTurns(root.current, model.turns);
-    const next = new Set([...folded, ...fresh]);
-    for (const [key, turn] of model.turns) {
-      const shut = next.has(key);
-      const unknownAgent = live.unplacedAgents && !shut;
-      const fold = !keepOpen && canFold(turn, live) && !unknownAgent && (shut || (!held.has(key) && !readerAway));
-      if (turnDisclosureStore.get(key) !== undefined || fold === shut) continue;
-      anchors.current.get(key)?.(true);
-      if (fold) next.add(key);
-      else next.delete(key);
-    }
-    if (model.turns.size !== known.size || [...model.turns.keys()].some((key) => !known.has(key)))
-      setKnown(new Set(model.turns.keys()));
-    if (next.size !== folded.size || [...next].some((key) => !folded.has(key))) setFolded(next);
-  }, [model, live, revision, holds, folded, fresh, known, keepOpen, root, readerAway]);
-
   const open = (key: string) => {
     const choice = turnDisclosureStore.get(key);
     return choice ? choice === 'open' : !folded.has(key) && !fresh.has(key);
   };
-  useTraceTurnState(model, open);
   const set = (key: string, choice: 'open' | 'closed') => {
     anchors.current.get(key)?.();
     turnDisclosureStore.set(key, choice);
   };
   return {
+    anchors,
     open,
     toggle: (key: string) => set(key, open(key) ? 'closed' : 'open'),
     reveal: (key: string) => {
       if (!open(key)) set(key, 'open');
     },
     register,
+  };
+}
+
+export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObject<HTMLDivElement | null>) {
+  'use no memo'; // `open` reads the mutable disclosure store and the known turns; `revision` only marks a change
+  const revision = useSyncExternalStore(turnDisclosureStore.subscribe, turnDisclosureStore.snapshot, () => 0);
+  const keepOpen = useUiPrefs((state) => state.finishedWork === 'open');
+  const holds = useHoldRevision(root, model.turns);
+  const readerAway = useReaderAway();
+  const showRunningSteps = useUiPrefs((state) => state.showRunningSteps);
+  const expandRunningSteps = useTranscriptScroll()?.owned === true && showRunningSteps;
+  const [{ known, folded }, setCommitted] = useState(() => ({
+    known: new Map<string, boolean>(),
+    folded: new Set<string>(),
+  }));
+  // `revision` and `holds` mark changes of the disclosure stores that `freshFolds` reads.
+  const fresh = useMemo(
+    () => freshFolds(model.turns, known, folded, live, keepOpen),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [model.turns, known, folded, live, keepOpen, revision, holds],
+  );
+  const { anchors, ...actions } = useTurnDisclosure(folded, fresh);
+  useTraceTurnState(model, actions.open);
+  useLayoutEffect(() => {
+    const nextKnown = new Map<string, boolean>();
+    const held = heldTurns(root.current, model.turns);
+    const next = new Set([...folded, ...fresh]);
+    for (const [key, turn] of model.turns) {
+      const shut = next.has(key);
+      const unknownAgent = live.unplacedAgents && !shut;
+      const fold = !keepOpen && canFold(turn, live) && !unknownAgent && (shut || (!held.has(key) && !readerAway));
+      const automatic = turnDisclosureStore.get(key) === undefined;
+      const deferred = !keepOpen && automatic && !shut && !fold && readerAway && known.get(key) === true;
+      nextKnown.set(key, expandRunningSteps && (turn.running || deferred));
+      if (!automatic || fold === shut) continue;
+      anchors.current.get(key)?.(true);
+      if (fold) next.add(key);
+      else next.delete(key);
+    }
+    const expansionChanged =
+      nextKnown.size !== known.size || [...nextKnown].some(([key, value]) => known.get(key) !== value);
+    const foldChanged = next.size !== folded.size || [...next].some((key) => !folded.has(key));
+    if (expansionChanged || foldChanged) setCommitted({ known: nextKnown, folded: next });
+  }, [model, live, revision, holds, folded, fresh, known, keepOpen, root, readerAway, expandRunningSteps, anchors]);
+
+  return {
+    ...actions,
+    expandSteps: (key: string) =>
+      expandRunningSteps &&
+      (model.turns.get(key)?.running === true ||
+        (known.get(key) === true && !keepOpen && turnDisclosureStore.get(key) === undefined && actions.open(key))),
   };
 }

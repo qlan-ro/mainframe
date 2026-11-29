@@ -14,7 +14,7 @@ async fn skips_tasks_younger_than_grace_ms() {
         }),
     );
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, now_ms(), false).await;
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(
@@ -29,13 +29,13 @@ async fn two_strike_first_empty_does_not_end() {
     set_lsof_for_tests(&tracker.process, writers_lsof(&[]));
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
     let task_start = tracker.get("c1", "t1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, false).await;
     assert_eq!(
         tracker.get("c1", "t1").unwrap().status,
         BackgroundTaskStatus::Running
     );
-    assert!(miss.contains(&("c1".to_string(), "t1".to_string())));
+    assert!(miss.values().any(|probe| probe.missing));
 }
 
 #[tokio::test]
@@ -44,7 +44,7 @@ async fn two_strike_second_empty_ends() {
     set_lsof_for_tests(&tracker.process, writers_lsof(&[]));
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
     let task_start = tracker.get("c1", "t1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, false).await;
     run_liveness_sweep(&tracker, &mut miss, task_start + 160_000, false).await;
     let t = tracker.get("c1", "t1").unwrap();
@@ -58,7 +58,7 @@ async fn wake_mode_one_empty_observation_suffices() {
     set_lsof_for_tests(&tracker.process, writers_lsof(&[]));
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
     let task_start = tracker.get("c1", "t1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, true).await;
     assert_eq!(
         tracker.get("c1", "t1").unwrap().status,
@@ -75,14 +75,14 @@ async fn lsof_error_causes_no_status_change() {
     );
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
     let task_start = tracker.get("c1", "t1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, true).await;
     run_liveness_sweep(&tracker, &mut miss, task_start + 160_000, true).await;
     assert_eq!(
         tracker.get("c1", "t1").unwrap().status,
         BackgroundTaskStatus::Running
     );
-    assert_eq!(miss.len(), 0);
+    assert!(!miss.values().any(|probe| probe.missing));
 }
 
 #[tokio::test]
@@ -90,15 +90,15 @@ async fn live_writer_found_resets_miss_and_refreshes_pid() {
     let tracker = BackgroundTaskTracker::new();
     seed_running(&tracker, "c1", "t1", "/p/t1.out");
     let task_start = tracker.get("c1", "t1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
 
     set_lsof_for_tests(&tracker.process, writers_lsof(&[]));
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, false).await;
-    assert!(miss.contains(&("c1".to_string(), "t1".to_string())));
+    assert!(miss.values().any(|probe| probe.missing));
 
     set_lsof_for_tests(&tracker.process, writers_lsof(&[555]));
     run_liveness_sweep(&tracker, &mut miss, task_start + 160_000, false).await;
-    assert!(miss.is_empty());
+    assert!(!miss.values().any(|probe| probe.missing));
     assert_eq!(tracker.get_pid("c1", "t1"), Some(555));
 }
 
@@ -128,7 +128,7 @@ async fn non_bash_kinds_are_exempt_from_lsof_probe_and_sweep() {
         "/p/a1.out".to_string(),
     );
     let task_start = tracker.get("c1", "a1").unwrap().started_at;
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
     run_liveness_sweep(&tracker, &mut miss, task_start + 100_000, true).await;
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(
@@ -155,7 +155,7 @@ async fn wallclock_jump_triggers_wake_mode_end() {
     let mut old = tracker.get("c1", "t1").unwrap();
     old.started_at = start - 200_000;
     tracker.adopt("c1", old);
-    let mut miss = Suspects::new();
+    let mut miss = Probes::new();
 
     // First tick at +60s: normal mode → one miss, task stays running.
     let now1 = start + 60_000;
@@ -227,4 +227,29 @@ async fn dropping_the_handle_prevents_further_ticks() {
     ticked.notified().await;
     drop(sched);
     assert_no_ticks_after(&calls).await;
+}
+
+#[path = "liveness_tests_budget.rs"]
+mod budget;
+
+#[tokio::test(start_paused = true)]
+async fn scheduler_waits_for_running_bash() {
+    let tracker = Arc::new(BackgroundTaskTracker::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let clock_calls = calls.clone();
+    let _scheduler = start_liveness_scheduler_with_clock(tracker.clone(), PERIOD, move || {
+        clock_calls.fetch_add(1, Ordering::SeqCst);
+        now_ms()
+    });
+    tokio::task::yield_now().await;
+    let idle_calls = calls.load(Ordering::SeqCst);
+    tokio::time::advance(PERIOD * 3).await;
+    tokio::task::yield_now().await;
+    assert_eq!(calls.load(Ordering::SeqCst), idle_calls);
+
+    seed_running(&tracker, "c1", "t1", "/p/t1.out");
+    tokio::task::yield_now().await;
+    tokio::time::advance(PERIOD * 2).await;
+    tokio::task::yield_now().await;
+    assert!(calls.load(Ordering::SeqCst) > idle_calls);
 }

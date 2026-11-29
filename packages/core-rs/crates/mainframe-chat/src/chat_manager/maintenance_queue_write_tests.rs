@@ -23,6 +23,26 @@ async fn released() -> (Arc<ChatManager>, Arc<IdleTestSession>, String) {
     (manager, session, id)
 }
 
+#[tokio::test]
+async fn failed_pause_save_blocks_a_prompt_waiting_for_stdin() {
+    let (manager, session, id) = released().await;
+    let mut guard = take_guard(&session).await;
+    assert!(attempt_write(
+        &mut guard,
+        InputQuiescence::Quiet,
+        FirstWrite::Full
+    ));
+
+    crate::test_support::FAIL_QUEUE_PAUSE.set(true);
+    let result = manager.shared.persist_queue_pause("c", "Stopped");
+    crate::test_support::FAIL_QUEUE_PAUSE.set(false);
+
+    assert!(result.changed);
+    assert!(matches!(result.save_result, Err(SendError::Store(_))));
+    assert!(!write_through(&mut guard, InputQuiescence::Quiet));
+    assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_before_the_final_check_is_never_written() {
     let (manager, session, id) = released().await;
@@ -233,5 +253,36 @@ async fn a_stale_unwritten_update_never_overwrites_a_later_edit() {
             .get("c")
             .is_some_and(|echo| echo.uuid == row.uuid),
         "the retry's echo is kept"
+    );
+}
+
+#[tokio::test]
+async fn partial_write_cancel_has_unknown_outcome() {
+    let (manager, session, id) = released().await;
+    let mut guard = take_guard(&session).await;
+    guard.admit(InputQuiescence::Quiet, &mut || FirstWrite::Accepted);
+    assert_eq!(
+        manager
+            .cancel_queued_message_outcome("c", &id)
+            .await
+            .unwrap(),
+        QueuedCancel::Unknown
+    );
+    assert_eq!(manager.get_queued_for_chat("c").len(), 1);
+}
+
+#[tokio::test]
+async fn put_back_keeps_a_newer_attempts_delivery_label() {
+    let (manager, _, _) = released().await;
+    let input = manager.shared.deps.idle_queue_list("c").unwrap().remove(0);
+    {
+        let mut refs = manager.shared.queued_refs.lock_recover();
+        refs[0].attempt = Some("newer".into());
+        refs[0].delivery = Some("rejected".into());
+    }
+    assert!(manager.retain_unwritten("c", input));
+    assert_eq!(
+        manager.get_queued_for_chat("c")[0].delivery.as_deref(),
+        Some("rejected")
     );
 }

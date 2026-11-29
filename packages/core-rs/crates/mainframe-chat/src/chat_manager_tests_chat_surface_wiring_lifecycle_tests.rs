@@ -10,6 +10,7 @@ fn allow_response(request_id: &str, tool_use_id: &str) -> ControlResponse {
         tool_name: Some("Bash".to_string()),
         behavior: ControlBehavior::Allow,
         updated_input: None,
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,
