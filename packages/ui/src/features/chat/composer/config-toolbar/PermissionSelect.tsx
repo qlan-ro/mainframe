@@ -135,10 +135,11 @@ export function PermissionSelect({
             data-permissions-control
             data-planning={planning || undefined}
             aria-label={`Permission mode: ${status}`}
+            title={status}
             className={toolbarButton(open, cn('font-medium', permissionTone(mode, planning), className))}
           >
             <Icon className="size-4 shrink-0" />
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               {planning ? 'Planning' : permissionLabel(mode)}
               {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>
@@ -151,7 +152,13 @@ export function PermissionSelect({
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>
-      <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-auto min-w-72.5">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-72.5 min-w-0 max-w-[calc(100dvw-1rem)]"
+      >
         <PermissionItems
           mode={mode}
           planning={planning}

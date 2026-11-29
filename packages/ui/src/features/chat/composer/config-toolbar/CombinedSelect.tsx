@@ -49,14 +49,17 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
             data-testid="composer-model-permission-select"
             data-permissions-control
             aria-label={`Model and permissions: ${summary}`}
+            title={summary}
             style={open ? { pointerEvents: 'auto' } : undefined}
             className={toolbarButton(open, cn(permissionTone(mode, planning), 'text-ink-secondary', className))}
           >
             <ProviderDot adapterId={activeId} className="@max-[320px]/composer:hidden" />
-            <span className="flex min-w-0 items-baseline">
+            <span className="flex min-w-0 items-baseline overflow-hidden">
               <span className="min-w-0 truncate @max-[320px]/composer:hidden">{modelLabel}</span>
               <span className="shrink-0 @max-[320px]/composer:hidden">&nbsp;·&nbsp;</span>
-              <span className={cn('shrink-0', permissionTone(mode, planning), 'bg-transparent ring-0')}>
+              <span
+                className={cn('max-w-full shrink-0 truncate', permissionTone(mode, planning), 'bg-transparent ring-0')}
+              >
                 {planning ? 'Planning' : permissionLabel(mode)}
               </span>
             </span>
@@ -64,7 +67,13 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>
-      <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-65">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-65 min-w-0 max-w-[calc(100dvw-1rem)]"
+      >
         {disabled ? (
           <DropdownMenuLabel className="text-meta font-normal">{MODEL_LOCKED_HINT}</DropdownMenuLabel>
         ) : (

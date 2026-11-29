@@ -172,3 +172,11 @@ describe('PermissionSelect — D19: reverses #325 — Auto and Unattended both r
     expect(yoloLabel.className).not.toContain('text-destructive');
   });
 });
+
+it('retains the full planning status when the toolbar label truncates', () => {
+  renderSelect(makeChat({ permissionMode: 'acceptEdits', planMode: true }));
+  const status = 'Planning · then Auto-Edits';
+  const trigger = screen.getByRole('button', { name: `Permission mode: ${status}` });
+  expect(trigger).toHaveAttribute('title', status);
+  expect(trigger.querySelector('.truncate')).toHaveClass('min-w-0');
+});
