@@ -16,6 +16,7 @@ pub trait ToolResultDecoders: Send + Sync {
         &self,
         _content: &str,
         _input: Option<&HashMap<String, Value>>,
+        _result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
         None
     }
@@ -36,21 +37,17 @@ impl ToolResultDecoders for MainframeDecoders {
         &self,
         content: &str,
         input: Option<&HashMap<String, Value>>,
+        result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
         let questions = crate::display_helpers::extract_known_questions(input);
-        let result = serde_json::from_str::<Value>(content).ok();
         let answers = result
-            .as_ref()
             .and_then(|value| value.get("answers")?.as_object())
             .or_else(|| input?.get("answers")?.as_object());
         if let Some(answers) = answers {
             use crate::parse_ask_user_question::structured_answers;
             let known = questions.as_deref().unwrap_or_default();
             let mut decoded = structured_answers(answers, known);
-            if let Some(reply) = result
-                .as_ref()
-                .and_then(|value| value.get("originalReply")?.as_str())
-            {
+            if let Some(reply) = result.and_then(|value| value.get("originalReply")?.as_str()) {
                 let legacy = input
                     .and_then(|input| input.get("answers")?.as_object())
                     .map_or_else(
@@ -67,6 +64,13 @@ impl ToolResultDecoders for MainframeDecoders {
                         && let Some(old) = legacy.iter().find(|old| old.question == entry.question)
                     {
                         entry.answer.clone_from(&old.answer);
+                        if let Some(other) = &entry.other {
+                            for value in &mut entry.answer {
+                                if value == other {
+                                    *value = other.clone();
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -6,9 +6,10 @@ const SUFFIX: &str = ". You can now continue with the user's answers in mind.";
 fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
     AskUserQuestionAnswer {
         question: q.to_string(),
-        answer: a.iter().map(|s| s.to_string()).collect(),
+        answer: a.iter().map(|&s| s.into()).collect(),
         choices: None,
         other: None,
+        other_index: None,
         preview: None,
         notes: None,
     }
@@ -280,12 +281,16 @@ fn native_result_answers_take_precedence_over_input_and_text() {
     .unwrap();
     let text = r#"The user answered: "Color?"="Blue"."#;
     assert_eq!(
-        MainframeDecoders.ask_user_question(text, Some(&input)),
+        MainframeDecoders.ask_user_question(text, Some(&input), None),
         Some(vec![ans("Color?", &["Red"])])
     );
     let result = r#"{"answers":{"Color?":["Blue, with a matte finish"]}}"#;
     assert_eq!(
-        MainframeDecoders.ask_user_question(result, Some(&input)),
+        MainframeDecoders.ask_user_question(
+            result,
+            Some(&input),
+            serde_json::from_str(result).ok().as_ref()
+        ),
         Some(vec![ans("Color?", &["Blue, with a matte finish"])])
     );
 }
