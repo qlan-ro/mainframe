@@ -51,6 +51,27 @@ describe('a turn that ends while the reader is above the tail', () => {
     expect(opened()).toEqual([false]);
   });
 
+  it('keeps individual reads in place until the reader returns to the tail', () => {
+    const { scroll, pinned } = controller(true);
+    const rootId = `reads-${roots}`;
+    const reads = Array.from({ length: 4 }, (_, index) => tool({ toolCallId: `read-${index}` }));
+    const messages = [prompt, assistant([...reads, text('Files checked.')], 'a1', { running: true })];
+    const view = render(<TurnFixture rootId={rootId} messages={messages} scroll={scroll} />);
+    const firstRead = screen.getByTestId('chat-row-read-0');
+
+    act(() => pinned.set(false));
+    view.rerender(<TurnFixture rootId={rootId} messages={messages} scroll={scroll} isRunning={false} />);
+    expect(opened()).toEqual([true]);
+    expect(screen.getByTestId('chat-row-read-0')).toBe(firstRead);
+    expect(screen.queryByTestId('chat-explore-read-0')).toBeNull();
+
+    act(() => pinned.set(true));
+    expect(opened()).toEqual([false]);
+    expect(firstRead).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    expect(screen.getByTestId('chat-explore-read-0-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('folds at once when the reader is at the tail', () => {
     const { scroll } = controller(true);
     const view = render(<TurnFixture rootId={`tail-${roots}`} messages={live} scroll={scroll} />);
