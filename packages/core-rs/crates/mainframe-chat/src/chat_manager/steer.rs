@@ -18,6 +18,27 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
     ) -> Result<(), SendError> {
+        self.steer_with_message_id(chat_id, content, attachment_ids, None)
+            .await
+    }
+
+    pub async fn steer_with_message_id(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        message_id: Option<&str>,
+    ) -> Result<(), SendError> {
+        let message_id = message_id.filter(|id| {
+            id.len() == 36
+                && id.bytes().enumerate().all(|(i, byte)| {
+                    if matches!(i, 8 | 13 | 18 | 23) {
+                        byte == b'-'
+                    } else {
+                        byte.is_ascii_hexdigit()
+                    }
+                })
+        });
         // The same gates an ordinary send passes: it must not race an offload, reach
         // a session that is being interrupted, or jump maintenance's queue.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
@@ -48,7 +69,7 @@ impl ChatManager {
             chat_id,
             content,
             attachment_ids,
-            Delivery::Steer,
+            Delivery::Steer { message_id },
         )
         .await?;
         info!(chat_id, "steer message sent");

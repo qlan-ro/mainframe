@@ -2,6 +2,7 @@ import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from './acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
+import { parseItemMeta } from '../view-model/parse-item-meta';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
@@ -16,7 +17,7 @@ import { ResumeCursorTracker } from './acp-resume-cursor';
 
 export type { AcpSessionClientPort } from './acp-session-attachment';
 
-type ReconcilableUserMessage = { content: Array<{ type: 'text'; text: string }> };
+type ReconcilableUserMessage = { messageId?: string; content: Array<{ type: 'text'; text: string }> };
 
 function asReconcilable(text: string): ReconcilableUserMessage {
   return { content: [{ type: 'text', text }] };
@@ -161,10 +162,10 @@ export class AcpSessionPlane {
   // Stable IDs prevent historical duplicates from reconciling a new optimistic send.
   takeUnreconciledUserMessages(): ReconcilableUserMessage[] {
     const fresh: ReconcilableUserMessage[] = [];
-    for (const { id, text } of this.userItems()) {
+    for (const { id, text, messageId } of this.userItems()) {
       if (this.reconciledUserItemIds.has(id)) continue;
       this.reconciledUserItemIds.add(id);
-      fresh.push(asReconcilable(text));
+      fresh.push({ ...asReconcilable(text), messageId });
     }
     return fresh;
   }
@@ -186,11 +187,14 @@ export class AcpSessionPlane {
     return this.attachment.currentClient?.mainframeCapabilities?.historySearch === true;
   }
 
-  private userItems(): Array<{ id: string; text: string }> {
+  private userItems(): Array<{ id: string; text: string; messageId?: string }> {
     return this.store.accumulator.itemsInOrder.flatMap((item) => {
       if (item.kind !== 'message' || item.role !== 'user') return [];
       const text = item.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-      return [{ id: item.id, text }];
+      const meta = parseItemMeta(item, MAINFRAME_META_NAMESPACE);
+      const uuid = meta.messageMeta?.providerInputUuid;
+      const messageId = typeof uuid === 'string' ? uuid : (meta.containerId ?? item.id);
+      return [{ id: item.id, text, messageId }];
     });
   }
 

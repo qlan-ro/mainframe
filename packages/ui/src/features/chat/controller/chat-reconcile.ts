@@ -79,7 +79,7 @@ export function buildPendingMessage(
   attachments: readonly LocalAttachmentPreview[] = [],
 ): PendingUserMessage {
   return {
-    clientId: createLocalId('local'),
+    clientId: sendMeta.steer ? crypto.randomUUID() : createLocalId('local'),
     chatId,
     text,
     createdAt: Date.now(),
@@ -89,28 +89,32 @@ export function buildPendingMessage(
   };
 }
 
-export function uncertainAttachmentSteer(pending: PendingUserMessage): boolean {
+export function uncertainSteer(pending: PendingUserMessage): boolean {
   return (
     pending.status === 'failed' &&
     pending.stage === 'send' &&
     pending.sendMeta?.steer === true &&
-    Boolean(pending.sendMeta.attachmentIds?.length) &&
     sendRefusal(pending.error) === undefined
   );
 }
 
 export function reconcilePendings(
   pendings: Readonly<Record<string, PendingUserMessage>>,
-  serverMessages: readonly { content: readonly ReconcilableContent[] }[],
+  serverMessages: readonly { messageId?: string; content: readonly ReconcilableContent[] }[],
 ): string[] {
   const remaining = new Map<string, number>();
+  const matched: string[] = [];
   for (const m of serverMessages) {
+    const pending = m.messageId ? pendings[m.messageId] : undefined;
+    if (pending?.sendMeta?.steer) {
+      matched.push(pending.clientId);
+      continue;
+    }
     const k = contentKey(m.content);
     remaining.set(k, (remaining.get(k) ?? 0) + 1);
   }
-  const matched: string[] = [];
   const oldestFirst = Object.values(pendings)
-    .filter((p): p is PendingUserMessage => p.status === 'pending')
+    .filter((p): p is PendingUserMessage => p.status === 'pending' && !p.sendMeta?.steer)
     .sort((a, b) => a.createdAt - b.createdAt);
   for (const p of oldestFirst) {
     const k = reconcileKey(p.text);
@@ -166,7 +170,9 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
       return removePending(state, event.clientId);
 
     case 'local.message.failed': {
-      const current = state.pendingUserMessages[event.clientId] ?? event.pending;
+      const existing = state.pendingUserMessages[event.clientId];
+      if (!existing && event.pending?.sendMeta?.steer) return state;
+      const current = existing ?? event.pending;
       if (!current) return state;
       const { attachments, ...rest } = current;
       const steer = current.sendMeta?.steer === true;

@@ -8,5 +8,5 @@ pub(super) enum Delivery<'a> {
     Turn { handoff: Option<&'a str> },
     /// Folded into the running turn. A turn is already under way, so no
     /// handoff can be pending for it.
-    Steer,
+    Steer { message_id: Option<&'a str> },
 }

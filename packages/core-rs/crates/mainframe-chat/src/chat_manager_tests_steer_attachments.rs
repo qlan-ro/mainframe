@@ -84,15 +84,7 @@ async fn rejected_attachment_steer_can_queue_once_with_its_uploads() {
 
 #[tokio::test]
 async fn unanswered_attachment_steer_waits_for_user_confirmation() {
-    let deps = FakeDeps::arc();
-    let db = mainframe_db::actor::SqliteActor::spawn(|| {
-        let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
-        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','')", [])?;
-        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c1','p1','codex','active','','')", [])?;
-        Ok(db)
-    }).unwrap();
-    assert!(deps.store.idle_db.set(db).is_ok());
-    let mgr = ChatManager::new(deps);
+    let mgr = steer_recovery_manager();
     let session = RecSession::new("c1", false, true);
     *session.steer_err.lock().unwrap() = Some(AdapterError::Message("reply timed out".into()));
     seed_active(
@@ -123,4 +115,38 @@ async fn unanswered_attachment_steer_waits_for_user_confirmation() {
         .unwrap();
     assert!(!sent.metadata.as_ref().unwrap().contains_key("queued"));
     assert!(session.send_message_calls.lock().unwrap().is_empty());
+}
+
+fn steer_recovery_manager() -> ChatManager {
+    let deps = FakeDeps::arc();
+    let db = mainframe_db::actor::SqliteActor::spawn(|| {
+        let db = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;
+        db.connection().execute("INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p1','p','/p','','')", [])?;
+        db.connection().execute("INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at) VALUES ('c1','p1','codex','active','','')", [])?;
+        Ok(db)
+    }).unwrap();
+    assert!(deps.store.idle_db.set(db).is_ok());
+    ChatManager::new(deps)
+}
+
+#[tokio::test]
+async fn claude_exit_retains_steers_without_a_replay_ack() {
+    let mgr = steer_recovery_manager();
+    let session = RecSession::new("c1", true, true);
+    seed_active(&mgr, "c1", working_chat("c1", Some("t"), true), session);
+    let ids = ["att-1".into()];
+    mgr.steer_with_attachments("c1", "with file", Some(&ids))
+        .await
+        .unwrap();
+    mgr.steer_message("c1", "text-only").await.unwrap();
+
+    mgr.event_handler.build_sink("c1", None).on_exit(Some(1));
+
+    let rows = mgr.get_queued_for_chat("c1");
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|row| row.delivery.as_deref() == Some("unconfirmed") && row.steered.is_none())
+    );
+    assert_eq!(rows[0].attachment_ids.as_deref(), Some(ids.as_slice()));
 }

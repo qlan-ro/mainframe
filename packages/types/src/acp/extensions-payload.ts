@@ -180,6 +180,7 @@ export const PromptSendMetaSchema = z
     command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
     /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
     steer: z.boolean().optional(),
+    steerMessageId: z.string().optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;

@@ -28,6 +28,7 @@ it('appends queued text and reports a failed file while adding the others', asyn
 
   await copyQueuedToComposer(composer, 1, 'chat', 'Queued text', ['bad', 'good']);
 
+  expect(composer.addAttachment).toHaveBeenCalledBefore(composer.setText);
   expect(composer.setText).toHaveBeenCalledWith('Existing draft\n\nQueued text');
   expect(composer.addAttachment.mock.calls.map(([file]) => file.name)).toEqual(['bad.txt', 'good.txt']);
   expect(mfToast.info).toHaveBeenCalledWith(

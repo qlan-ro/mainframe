@@ -108,7 +108,10 @@ describe('sendChatMessage — Steer (C9)', () => {
 
     await sendChatMessage(host, userMessage('use the other file'));
 
-    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('use the other file', { steer: true });
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('use the other file', {
+      steer: true,
+      steerMessageId: expect.any(String),
+    });
   });
 
   it('re-pins the transcript for a message that queues behind the running turn (#519)', async () => {
@@ -167,7 +170,11 @@ describe('sendChatMessage — Steer (C9)', () => {
 
     await sendChatMessage(host, userMessage('see this', { attachments } as Partial<AppendMessage>));
 
-    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', { attachmentIds: ['att-1'], steer: true });
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', {
+      attachmentIds: ['att-1'],
+      steer: true,
+      steerMessageId: expect.any(String),
+    });
     expect(host.getState().pendingUserMessages).toEqual({});
     expect(host.getState().interactions.queued['u-q-1']).toMatchObject({ attachmentIds: ['att-1'] });
     expect(host.getState().queuedAttachmentPreviews['att-1']).toMatchObject({ name: 'shot.png' });
@@ -195,7 +202,11 @@ describe('sendChatMessage — Steer (C9)', () => {
     await retryChatMessage(host, pending!.clientId);
 
     expect(sendPrompt).toHaveBeenCalledTimes(refused ? 2 : 1);
-    expect(sendPrompt).toHaveBeenLastCalledWith('see this', { steer: true, attachmentIds: ['att-1'] });
+    expect(sendPrompt).toHaveBeenLastCalledWith('see this', {
+      steer: true,
+      attachmentIds: ['att-1'],
+      steerMessageId: expect.any(String),
+    });
     expect(uploadAttachments).toHaveBeenCalledOnce();
   });
 

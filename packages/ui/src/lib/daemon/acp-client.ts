@@ -162,7 +162,13 @@ export class AcpFacadeClient {
 
   async prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse> {
     const request: PromptRequest = { sessionId, prompt: [{ type: 'text', text }], ...extra };
-    const result = await this.requireConnection().sendRequest('session/prompt', request);
+    const meta = extra?._meta?.[MAINFRAME_META_NAMESPACE] as { steer?: boolean } | undefined;
+    const result = await this.requireConnection().sendRequest(
+      'session/prompt',
+      request,
+      undefined,
+      meta?.steer === true ? null : undefined,
+    );
     return PromptResponseSchema.parse(result);
   }
 

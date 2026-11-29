@@ -16,7 +16,7 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { buildPendingMessage, parseSendInput, uncertainAttachmentSteer } from './chat-reconcile';
+import { buildPendingMessage, parseSendInput, uncertainSteer } from './chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 import { previewsById, type LocalAttachmentPreview } from './local-attachments';
 import { wantsSteer } from './steer';
@@ -115,6 +115,7 @@ async function promptUserMessage(
 ): Promise<void> {
   const { queued, queuedMessageId } = await host.sendPrompt(pending.text, {
     ...pending.sendMeta,
+    ...(pending.sendMeta?.steer && { steerMessageId: pending.clientId }),
     ...(attachmentIds?.length ? { attachmentIds } : {}),
   });
   // Successful replay steers and uncertain steers have a position without a fallback queue ID.
@@ -127,13 +128,15 @@ async function promptUserMessage(
     if (attachmentIds) {
       host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
     }
+  }
+  if (queued || pending.sendMeta?.steer) {
     host.dispatch({ type: 'local.message.reconciled', clientId: pending.clientId });
   }
 }
 
 export async function retryChatMessage(host: ChatActionHost, clientId: string, remedy?: PromptRemedy): Promise<void> {
   const pending = host.getState().pendingUserMessages[clientId];
-  if (pending?.status !== 'failed' || uncertainAttachmentSteer(pending)) return;
+  if (pending?.status !== 'failed' || uncertainSteer(pending)) return;
   if (refuseIfDirectoryMissing(host)) return;
 
   const { unsentId } = pending;

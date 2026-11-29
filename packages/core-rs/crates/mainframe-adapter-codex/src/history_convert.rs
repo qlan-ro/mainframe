@@ -123,15 +123,15 @@ pub fn convert_thread_items(
             }
             ThreadItem::UserMessage(u) => {
                 let text = user_message_text(u);
-                if text.is_empty() && u.client_id.is_none() {
+                let mut content: Vec<_> =
+                    u.content.iter().flatten().filter_map(user_image).collect();
+                if !text.is_empty() || u.client_id.is_some() {
+                    content.push(text_block(&text));
+                }
+                if content.is_empty() {
                     continue;
                 }
-                let mut message = make_message(
-                    &u.id,
-                    chat_id,
-                    ChatMessageType::User,
-                    vec![text_block(&text)],
-                );
+                let mut message = make_message(&u.id, chat_id, ChatMessageType::User, content);
                 if let Some(uuid) = &u.client_id {
                     message.metadata.get_or_insert_default().insert(
                         "providerInputUuid".into(),
@@ -204,4 +204,44 @@ fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
         })
         .or_else(|| u.text.clone())
         .unwrap_or_default()
+}
+
+fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageContent> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use std::io::Read as _;
+
+    if matches!(block.kind.as_str(), "image" | "input_image") {
+        let (media_type, data) = block
+            .url
+            .as_deref()?
+            .strip_prefix("data:")?
+            .split_once(";base64,")?;
+        return media_type
+            .starts_with("image/")
+            .then(|| crate::history::image_block(media_type, data));
+    }
+    if block.kind != "localImage" {
+        return None;
+    }
+    let path = std::path::Path::new(block.path.as_deref()?);
+    let media_type = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => return None,
+    };
+    const LIMIT: u64 = 20 * 1024 * 1024;
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > LIMIT {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= LIMIT)
+        .then(|| crate::history::image_block(media_type, &STANDARD.encode(bytes)))
 }

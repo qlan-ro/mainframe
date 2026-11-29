@@ -8,6 +8,7 @@ import type { TranscriptMessageLike } from '@/features/chat/view-model/transcrip
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
+import { reconcilePendings } from '../chat-reconcile';
 
 function textMessage(id: string, role: TranscriptMessageLike['role'], text: string): TranscriptMessageLike {
   return { id, role, content: [{ type: 'text', text }] } as TranscriptMessageLike;
@@ -133,4 +134,37 @@ describe('pending sends behind a running turn', () => {
 
     expect(projectChatThreadMessages(state)[0]?.metadata?.custom?.mainframe).not.toHaveProperty('steered');
   });
+});
+
+it('projects one steer when the queue snapshot arrives before the prompt response', () => {
+  const state = reduceChatThreadState(stateWithQueued([queuedRef({ steered: true, attachmentIds: ['att-1'] })]), {
+    type: 'local.message.queued',
+    pending: {
+      clientId: 'm1',
+      chatId: 'chat-1',
+      text: 'queued text',
+      createdAt: 1,
+      status: 'pending',
+      sendMeta: { steer: true },
+    },
+  });
+
+  expect(projectChatThreadMessages(state).map((message) => message.id)).toEqual(['m1']);
+});
+
+it('reconciles a failed steer only when the matching provider message arrives', () => {
+  const pending = {
+    clientId: 'steer-id',
+    chatId: 'chat-1',
+    text: 'same',
+    createdAt: 1,
+    status: 'failed',
+    stage: 'send',
+    sendMeta: { steer: true },
+  } as const;
+  const messages = [{ messageId: 'other', content: [{ type: 'text', text: 'same' }] }];
+  expect(reconcilePendings({ [pending.clientId]: pending }, messages)).toEqual([]);
+  expect(
+    reconcilePendings({ [pending.clientId]: pending }, [{ ...messages[0]!, messageId: pending.clientId }]),
+  ).toEqual([pending.clientId]);
 });

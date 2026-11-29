@@ -100,10 +100,7 @@ impl ChatManager {
             .await
         {
             let error = SendError::from(err);
-            if !session.supports_replay_ack()
-                && attachment_ids.is_some_and(|ids| !ids.is_empty())
-                && !error.never_delivered()
-            {
+            if !session.supports_replay_ack() && !error.never_delivered() {
                 return self.retain_uncertain_steer(
                     chat_id,
                     content,

@@ -35,7 +35,7 @@ interface PendingEntry {
   resolve: (result: unknown) => void;
   reject: (error: unknown) => void;
   onSuccess?: (result: unknown) => void;
-  deadline: ReturnType<typeof setTimeout>;
+  deadline: ReturnType<typeof setTimeout> | undefined;
 }
 
 /** A reply that never arrives must not hang `prompt()`/`resume()` forever — the caller always leaves its waiting state. */
@@ -118,14 +118,22 @@ export class RpcConnection {
     this.rejectAllPending(CLOSED_ERROR);
   }
 
-  sendRequest(method: string, params?: unknown, onSuccess?: (result: unknown) => void): Promise<unknown> {
+  sendRequest(
+    method: string,
+    params?: unknown,
+    onSuccess?: (result: unknown) => void,
+    timeout: number | null = REQUEST_DEADLINE_MS,
+  ): Promise<unknown> {
     const id = this.nextId++;
     const key = String(id);
     return new Promise((resolve, reject) => {
-      const deadline = setTimeout(() => {
-        this.dropPending(key);
-        reject({ code: -32000, message: 'request timed out' });
-      }, REQUEST_DEADLINE_MS);
+      const deadline =
+        timeout === null
+          ? undefined
+          : setTimeout(() => {
+              this.dropPending(key);
+              reject({ code: -32000, message: 'request timed out' });
+            }, timeout);
       this.pending.set(key, { resolve, reject, deadline, onSuccess });
       this.write({ jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) });
     });

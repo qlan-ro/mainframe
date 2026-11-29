@@ -47,9 +47,16 @@ async fn failed_steer_mentions_do_not_fail_delivered_steer() {
     *deps.store.write_failure.lock().unwrap() = Some("write failed".into());
     let cell = mgr.get_active("chat-1").unwrap();
     let live: Arc<dyn AdapterSession> = session.clone();
-    mgr.send_plain_text(&cell, &live, "chat-1", "hello", None, Delivery::Steer)
-        .await
-        .unwrap();
+    mgr.send_plain_text(
+        &cell,
+        &live,
+        "chat-1",
+        "hello",
+        None,
+        Delivery::Steer { message_id: None },
+    )
+    .await
+    .unwrap();
     assert_eq!(session.steer_calls.lock().unwrap().as_slice(), &["hello"]);
     assert_storage_events(&deps.events(), &["error"]);
     mgr.dispose();

@@ -153,7 +153,6 @@ impl ChatManager {
         }
         Ok(())
     }
-
     pub(super) async fn send_plain_text(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
@@ -169,7 +168,7 @@ impl ChatManager {
         let (transient_metadata, message_uuid, is_queued) =
             self.queued_message_metadata(post, session, &outgoing.attachment_previews, &delivery);
         let handoff = match delivery {
-            Delivery::Steer => {
+            Delivery::Steer { .. } => {
                 let message = self
                     .shared
                     .messages

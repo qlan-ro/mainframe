@@ -24,10 +24,6 @@ export async function appendQueuedDraft(
   content: string,
   attachmentIds?: readonly string[],
 ) {
-  const draft = readLiveComposerState(composer).text;
-  composer.setText([draft, content].filter((part) => part !== '').join('\n\n'));
-  focusVisibleComposer();
-
   const failures = await Promise.all(
     (attachmentIds ?? []).map(async (id) => {
       let name = id;
@@ -42,6 +38,9 @@ export async function appendQueuedDraft(
       }
     }),
   );
+  const draft = readLiveComposerState(composer).text;
+  composer.setText([draft, content].filter((part) => part !== '').join('\n\n'));
+  focusVisibleComposer();
   const names = failures.filter((name) => name !== undefined);
   return names;
 }

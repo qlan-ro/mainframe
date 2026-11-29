@@ -93,12 +93,7 @@ impl JsonRpcClient {
         params: Option<Value>,
         guard: Option<WriteGate>,
     ) -> Result<Value, RpcFailure> {
-        // Leave time to report an uncertain steer before the desktop's ACP deadline.
-        let timeout_ms = if method == "turn/steer" {
-            self.request_timeout_ms.min(20_000)
-        } else {
-            self.request_timeout_ms
-        };
+        let timeout_ms = self.request_timeout_ms;
         if self.closed.load(Ordering::SeqCst) {
             return Err(RpcFailure::NotWritten(JsonRpcError(
                 "Client closed".to_string(),
