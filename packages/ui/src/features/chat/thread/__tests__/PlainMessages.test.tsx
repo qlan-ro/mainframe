@@ -159,6 +159,41 @@ describe('a folded turn’s messages that draw nothing', () => {
   });
 });
 
+describe('a sent message', () => {
+  const pending: ThreadMessageLike = { id: 'local:c1', role: 'user', content: 'sent' };
+
+  it('keeps the row of the pending bubble it replaces: no row leaves the tail', () => {
+    const { rerender } = render(
+      <Harness messages={[...make(2), pending]}>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    const last = (back = 1) => {
+      const rows = screen.getAllByTestId('row');
+      return rows[rows.length - back]!;
+    };
+    const bubble = last();
+    expect(bubble).toHaveTextContent('sent');
+    rerender(
+      <Harness messages={[...make(2), { ...pending, id: 'confirmed-1' }]}>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.getAllByTestId('row')).toHaveLength(3);
+    expect(last()).toBe(bubble);
+    // The reply that follows is a row of its own, and the sent message stays where it is.
+    rerender(
+      <Harness
+        messages={[...make(2), { ...pending, id: 'confirmed-1' }, { id: 'a9', role: 'assistant', content: 'reply' }]}
+      >
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(last(2)).toBe(bubble);
+    expect(last()).toHaveTextContent('reply');
+  });
+});
+
 describe('the turn status row', () => {
   it('is not drawn while the thread runs: a row under the newest message is rebuilt on every append', () => {
     const { rerender } = render(

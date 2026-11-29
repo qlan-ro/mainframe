@@ -6,6 +6,7 @@ import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
+import { useRowKeys } from './use-row-keys';
 import { useTailFirstRows } from './use-tail-first-rows';
 
 type MessageComponents = ComponentProps<typeof ThreadPrimitive.MessageByIndex>['components'];
@@ -50,6 +51,8 @@ function useRows(): Row[] {
  */
 export function PlainMessages({ components }: { components: MessageComponents }) {
   const loaded = useRows();
+  // A sent message keeps the row of the pending bubble it replaces.
+  const keys = useRowKeys(loaded);
   const foldedAway = useFoldedAwayRows();
   const all = useMemo(
     () => (foldedAway.size ? loaded.filter((row) => !foldedAway.has(row.id)) : loaded),
@@ -80,7 +83,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
         {rows.map(({ id, index }) => (
-          <MessageRow key={id} index={index} components={components} />
+          <MessageRow key={keys.get(id) ?? id} index={index} components={components} />
         ))}
       </div>
     </DisclosureStateProvider>
