@@ -420,7 +420,7 @@ panel (long-running bash/agent work started from a session).
 |---|---|---|---|
 | `GET /api/chats/{chatId}/background-tasks` | List a chat's background tasks | — | Task list |
 | `GET /api/chats/{chatId}/background-tasks/{taskId}/output` | Tail a task's output file | `?bytes=` (default reads from the end) | Output text; `X-Output-Truncated` when the start is left out |
-| `POST /api/chats/{chatId}/background-tasks/{taskId}/kill` | Kill a running task | — | `ok_empty` |
+| `POST /api/chats/{chatId}/background-tasks/{taskId}/kill` | Kill a running task. Returns HTTP 409 for recovered tasks. | — | `ok_empty` or `data: { warning: string }` when the root stopped but descendant cleanup could not be verified or completed |
 
 ### External Sessions
 

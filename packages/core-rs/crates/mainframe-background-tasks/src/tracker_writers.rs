@@ -14,7 +14,8 @@ impl BackgroundTaskTracker {
             .await
             .ok()
             .flatten()
-            .map(|info| info.identity);
+            .map(|info| info.identity)
+            .filter(ProcessIdentity::is_precise);
         let Some(chat) = self.by_chat.get(chat_id) else {
             return;
         };

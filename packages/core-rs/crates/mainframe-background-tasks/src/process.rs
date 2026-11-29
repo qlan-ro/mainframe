@@ -31,10 +31,10 @@ impl ProcessDeps {
         &self,
         identity: &ProcessIdentity,
     ) -> Result<bool, InspectionError> {
-        Ok(self
-            .inspect(identity.pid)
-            .await?
-            .is_some_and(|info| info.identity == *identity))
+        match self.inspect(identity.pid).await? {
+            Some(info) => identity.verify(&info.identity),
+            None => Ok(false),
+        }
     }
 
     pub(crate) async fn inspect(&self, pid: u32) -> Inspection {

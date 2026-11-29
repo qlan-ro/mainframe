@@ -61,6 +61,7 @@ pub struct BackgroundTaskTracker {
     by_chat: DashMap<String, HashMap<String, BackgroundTask>>,
     running_bash: DashMap<String, std::collections::HashSet<String>>,
     writers: writers::Writers,
+    recovered_outputs: dashmap::DashSet<String>,
 }
 
 impl Default for BackgroundTaskTracker {
@@ -83,6 +84,7 @@ impl BackgroundTaskTracker {
             by_chat: DashMap::new(),
             running_bash: DashMap::new(),
             writers: DashMap::new(),
+            recovered_outputs: dashmap::DashSet::new(),
         }
     }
 
@@ -211,6 +213,11 @@ impl BackgroundTaskTracker {
     /// with the same id, and emit `Started` for a running task or `Ended` for
     /// a terminal one.
     pub fn adopt(&self, chat_id: &str, task: BackgroundTask) {
+        if task.recovered == Some(true)
+            && let Some(path) = &task.output_path
+        {
+            self.recovered_outputs.insert(path.clone());
+        }
         let mut chat = self.by_chat.entry(chat_id.to_string()).or_default();
         self.index_bash(chat_id, &task);
         chat.insert(task.id.clone(), task.clone());
