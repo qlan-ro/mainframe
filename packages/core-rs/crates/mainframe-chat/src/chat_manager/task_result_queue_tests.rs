@@ -113,3 +113,48 @@ async fn unconfirmed_task_result_holds_prompt_until_stalled() {
     manager.drain_scheduled_queue("c").await.unwrap();
     assert_eq!(sent(&session), ["result", "next"]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn task_result_stall_retries_after_queue_read_error() {
+    use mainframe_types::orchestration::OutboxDelivery;
+    use std::time::Duration;
+
+    let mut fake = claude();
+    fake.acknowledge_by_echo = true;
+    fake.capture_guard = true;
+    let (manager, deps, session) = fixture(fake).await;
+    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+    manager
+        .enqueue_task_result("c", "result", "Review", &["task".into()])
+        .await
+        .unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    let delivery = || {
+        manager
+            .get_chat("c")
+            .unwrap()
+            .orchestration
+            .agent_outbox
+            .unwrap()[0]
+            .delivery
+    };
+    assert_eq!(delivery(), Some(OutboxDelivery::Delivering));
+
+    manager.send_message("c", "next", None, None).await.unwrap();
+    tokio::time::advance(Duration::from_secs(29)).await;
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["result"]);
+    assert_eq!(deps.idle_queue_list("c").unwrap()[1].content, "next");
+    assert_eq!(delivery(), Some(OutboxDelivery::Delivering));
+
+    crate::test_support::FAIL_QUEUE_READ.set(true);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::task::yield_now().await;
+    crate::test_support::FAIL_QUEUE_READ.set(false);
+    assert_eq!(delivery(), Some(OutboxDelivery::Delivering));
+    tokio::time::advance(Duration::from_secs(30)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(delivery(), Some(OutboxDelivery::Stalled));
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), ["result", "next"]);
+}

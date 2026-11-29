@@ -235,3 +235,34 @@ async fn a_stale_unwritten_update_never_overwrites_a_later_edit() {
         "the retry's echo is kept"
     );
 }
+
+#[tokio::test]
+async fn partial_write_cancel_has_unknown_outcome() {
+    let (manager, session, id) = released().await;
+    let mut guard = take_guard(&session).await;
+    guard.admit(InputQuiescence::Quiet, &mut || FirstWrite::Accepted);
+    assert_eq!(
+        manager
+            .cancel_queued_message_outcome("c", &id)
+            .await
+            .unwrap(),
+        QueuedCancel::Unknown
+    );
+    assert_eq!(manager.get_queued_for_chat("c").len(), 1);
+}
+
+#[tokio::test]
+async fn put_back_keeps_a_newer_attempts_delivery_label() {
+    let (manager, _, _) = released().await;
+    let input = manager.shared.deps.idle_queue_list("c").unwrap().remove(0);
+    {
+        let mut refs = manager.shared.queued_refs.lock_recover();
+        refs[0].attempt = Some("newer".into());
+        refs[0].delivery = Some("rejected".into());
+    }
+    assert!(manager.retain_unwritten("c", input));
+    assert_eq!(
+        manager.get_queued_for_chat("c")[0].delivery.as_deref(),
+        Some("rejected")
+    );
+}
