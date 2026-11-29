@@ -46,21 +46,34 @@ pub async fn cwd(pid: u32, path: Option<&ResolvedPath>) -> Option<String> {
     (!value.is_empty()).then(|| value.to_string())
 }
 
-pub async fn children(pid: u32, path: Option<&ResolvedPath>) -> Vec<u32> {
-    output("pgrep", &["-P", &pid.to_string()], path)
+pub async fn children(pid: u32, path: Option<&ResolvedPath>) -> std::io::Result<Vec<u32>> {
+    let mut command = Command::new("pgrep");
+    command.args(["-P", &pid.to_string()]);
+    if let Some(path) = path {
+        path.apply(&mut command);
+    }
+    let output = run_captured(command, Some(Duration::from_secs(5)))
         .await
-        .unwrap_or_default()
-        .split_whitespace()
-        .filter_map(|value| value.parse::<u32>().ok())
-        .filter(|pid| *pid > 0)
-        .collect()
+        .map_err(std::io::Error::other)?;
+    match output.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .filter_map(|value| value.parse::<u32>().ok())
+            .filter(|pid| *pid > 0)
+            .collect()),
+        Some(1) => Ok(Vec::new()),
+        _ => Err(std::io::Error::other(format!(
+            "exited with {}",
+            output.status
+        ))),
+    }
 }
 
 pub async fn descendants(pid: u32, path: Option<&ResolvedPath>) -> Vec<u32> {
     let mut all = vec![pid];
     let mut index = 0;
     while index < all.len() {
-        for child in children(all[index], path).await {
+        for child in children(all[index], path).await.unwrap_or_default() {
             if !all.contains(&child) {
                 all.push(child);
             }
