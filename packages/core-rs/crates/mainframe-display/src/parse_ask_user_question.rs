@@ -1,7 +1,8 @@
 use mainframe_types::display::AskUserQuestionAnswer;
-const PREFIXES: [&str; 2] = [
+const PREFIXES: [&str; 3] = [
     "User has answered your questions: ",
     "Your questions have been answered: ",
+    "The user answered: ",
 ];
 const SUFFIXES: [&str; 2] = [
     ". You can now continue with the user's answers in mind.",
@@ -22,6 +23,11 @@ fn strip_body(content: &str) -> Option<String> {
     let mut body = &content[prefix.len()..];
     if let Some(suffix) = SUFFIXES.iter().find(|s| body.ends_with(**s)) {
         body = &body[..body.len() - suffix.len()];
+    }
+    if *prefix == "The user answered: "
+        && let Some((answers, _)) = body.rsplit_once("\". Read the answers carefully")
+    {
+        body = &body[..answers.len() + 1];
     }
     Some(body.to_string())
 }
@@ -48,7 +54,6 @@ fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     }
 }
 
-/// `/selected preview:\r?\n([\s\S]*?)(?: user notes: |$)/` — group 1.
 fn match_preview(s: &str) -> Option<String> {
     let p = s.find("selected preview:")?;
     let mut j = p + "selected preview:".len();
@@ -66,7 +71,6 @@ fn match_preview(s: &str) -> Option<String> {
     Some(s[j..end].to_string())
 }
 
-/// `/user notes: ([\s\S]*?)\s*,?\s*$/` — group 1 (the maximal `\s*,?\s*` suffix removed).
 fn match_notes(s: &str) -> Option<String> {
     let p = s.find("user notes: ")?;
     let start = p + "user notes: ".len();
@@ -88,7 +92,6 @@ fn match_notes(s: &str) -> Option<String> {
     Some(x[..boundary].to_string())
 }
 
-/// `segment.search(/ selected preview:| user notes: /)` — first index of either.
 fn search_cut(segment: &str) -> Option<usize> {
     let a = segment.find(" selected preview:");
     let b = segment.find(" user notes: ");
@@ -187,7 +190,6 @@ struct Pair {
     end: usize,
 }
 
-/// PAIR = `/"([^"]*)"="([^"]*)"/g` — all non-overlapping matches.
 fn find_pairs(body: &str) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
     let mut i = 0;

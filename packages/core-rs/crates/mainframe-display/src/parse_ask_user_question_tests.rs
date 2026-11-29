@@ -239,3 +239,12 @@ fn canonical_cli_string_matches_shared_fixture() {
         vec![ans("Which DB?", &["Postgres"]), second]
     );
 }
+
+#[test]
+fn decodes_current_claude_answers() {
+    let content = "The user answered: \"Choose a color\"=\"Blue, with a \"matte\" finish\". Read the answers carefully before continuing.";
+    assert_eq!(
+        parse_ask_user_question_result(content, Some(&[kq("Choose a color", Some(false))])),
+        vec![ans("Choose a color", &["Blue, with a \"matte\" finish"])]
+    );
+}
