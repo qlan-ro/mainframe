@@ -23,6 +23,25 @@ async fn released() -> (Arc<ChatManager>, Arc<IdleTestSession>, String) {
     (manager, session, id)
 }
 
+#[tokio::test]
+async fn failed_pause_save_blocks_a_prompt_waiting_for_stdin() {
+    let (manager, session, id) = released().await;
+    let mut guard = take_guard(&session).await;
+    assert!(attempt_write(
+        &mut guard,
+        InputQuiescence::Quiet,
+        FirstWrite::Full
+    ));
+
+    crate::test_support::FAIL_QUEUE_PAUSE.set(true);
+    let result = manager.shared.persist_queue_pause("c", "Stopped");
+    crate::test_support::FAIL_QUEUE_PAUSE.set(false);
+
+    assert!(matches!(result, Err(SendError::Store(_))));
+    assert!(!write_through(&mut guard, InputQuiescence::Quiet));
+    assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_before_the_final_check_is_never_written() {
     let (manager, session, id) = released().await;

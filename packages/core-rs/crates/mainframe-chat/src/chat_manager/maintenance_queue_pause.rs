@@ -43,25 +43,21 @@ impl ChatShared {
         chat_id: &str,
         reason: &str,
     ) -> Result<bool, SendError> {
-        if reason != "Stopped" && self.queue_pauses.contains_key(chat_id) {
-            return Ok(false);
-        }
-        self.deps.idle_queue_set_pause(chat_id, Some(reason))?;
-        Ok(self.with_queue_write_gate(chat_id, |_| {
+        let changed = self.with_queue_write_gate(chat_id, |_| {
+            if reason != "Stopped" && self.queue_pauses.contains_key(chat_id) {
+                return false;
+            }
             self.drop_forced_release(chat_id);
-            if reason == "Stopped" {
-                self.queue_pauses
-                    .insert(chat_id.to_owned(), reason.to_owned());
-                return true;
-            }
-            if let dashmap::mapref::entry::Entry::Vacant(entry) =
-                self.queue_pauses.entry(chat_id.to_owned())
-            {
-                entry.insert(reason.to_owned());
-                return true;
-            }
-            false
-        }))
+            self.queue_pauses
+                .insert(chat_id.to_owned(), reason.to_owned());
+            true
+        });
+        if changed {
+            self.deps
+                .idle_queue_set_pause(chat_id, Some(reason))
+                .inspect_err(|error| tracing::warn!(chat_id, %error, "queue pause save failed"))?;
+        }
+        Ok(changed)
     }
 }
 
