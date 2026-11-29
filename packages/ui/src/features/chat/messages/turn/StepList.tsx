@@ -10,7 +10,7 @@ import { EventMarker } from '../../tools/markers/EventMarker';
 import { RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { ImageRow, TextUnit, ThoughtRow } from './TextUnit';
-import { ToolRow } from './ToolRow';
+import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
@@ -18,12 +18,16 @@ import { useTurnSelector } from './turn-context';
 function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: string; tail?: boolean }) {
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
+  const latest = step.units[step.units.length - 1]!;
+  const latestPart = latest.part as ToolPart;
+  const facts = useToolFacts({ unit: latest, part: latestPart });
+  const { target } = useRowTarget(latestPart, facts);
   // A call in progress is in the run only while the work is (`groupSteps`), so its own status says the row goes on.
   const going = parts.some((part) => resolveToolStatus(part, pendingToolIds) === 'running');
-  // While the next call would still join it, the row says what its latest call does, when that call says so itself;
-  // otherwise, and after that, what they all did.
-  const described = step.live && tail ? latestLabel(parts[parts.length - 1]!) : undefined;
-  const label = described ?? groupLabel(parts, going);
+  // While the next call would still join it, the row says what its latest call does, where that reads well
+  // (`latestLabel`); otherwise, and after that, what they all did.
+  const current = step.live && tail ? latestLabel(latestPart, { verb: facts.verb, target }) : undefined;
+  const label = current ?? groupLabel(parts, going);
   const icon = label.kind === 'explore' ? FolderSearch : label.kind ? KIND_ICONS[label.kind] : ListChecks;
   return (
     <RowDisclosure

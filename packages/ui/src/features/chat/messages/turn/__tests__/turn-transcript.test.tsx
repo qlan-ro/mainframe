@@ -371,6 +371,10 @@ describe('runs of calls', () => {
     expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
     expect(screen.getByRole('button', { name: 'Check the code style' })).toBeVisible();
     expect(group).toHaveTextContent('3 steps');
+    // A call on a file needs no description: its row words read well.
+    const reading = tool({ toolCallId: 'r', args: { file_path: '/src/main.ts' }, ...running });
+    view.update(turn([...three, reading]), { isRunning: true });
+    expect(screen.getByRole('button', { name: /^Reading .*main\.ts$/ })).toBeVisible();
     // Text follows the run: no call joins it any more, so it says what they all did.
     view.update(turn([...three, text('All green.')]), { isRunning: true });
     expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();

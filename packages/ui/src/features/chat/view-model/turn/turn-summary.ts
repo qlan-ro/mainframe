@@ -145,12 +145,17 @@ export function groupLabel(parts: readonly ToolPart[], going = false): GroupLabe
   };
 }
 
+const FILE_KINDS: ReadonlySet<ToolKind> = new Set(['read', 'edit', 'write']);
+
 /**
- * What a run says while the work may still add to it, when its latest call describes itself ("Print the trace
- * around the two events"). A call's own row words can be long or cryptic (a whole command), so without a
- * description the run keeps its counted summary.
+ * What a run says while the work may still add to it: what its latest call does. The call's own description when
+ * it gives one ("Print the trace around the two events"), and for a call on a file the words of its row ("Reading",
+ * "src/main.ts"). Other rows' words can be long or cryptic (a whole command, a pattern), so those runs keep their
+ * counted summary.
  */
-export function latestLabel(part: ToolPart): GroupLabel | undefined {
+export function latestLabel(part: ToolPart, row: { verb: string; target: string }): GroupLabel | undefined {
+  const kind = toolKind(part.toolName);
   const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
-  return first ? { verb: first, target: rest.join(' '), kind: toolKind(part.toolName) } : undefined;
+  if (first) return { verb: first, target: rest.join(' '), kind };
+  return FILE_KINDS.has(kind) && row.target ? { verb: row.verb, target: row.target, kind } : undefined;
 }
