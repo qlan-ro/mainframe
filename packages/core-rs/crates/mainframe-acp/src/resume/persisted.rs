@@ -86,3 +86,7 @@ impl PreparedHistoryTail {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "persisted_tests.rs"]
+mod tests;

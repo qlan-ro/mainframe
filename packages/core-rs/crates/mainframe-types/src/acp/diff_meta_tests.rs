@@ -48,10 +48,35 @@ fn fidelity_serializes_byte_for_byte_like_the_value_form() {
 }
 
 #[test]
-fn wire_meta_deserializes_as_other_and_equals_the_fidelity_it_came_from() {
+fn known_meta_deserializes_as_fidelity() {
     let typed = DiffMeta::Fidelity(diff(Some("x"), Some("y")));
     let back: DiffMeta = serde_json::from_str(&serde_json::to_string(&typed).unwrap()).unwrap();
-    assert!(matches!(back, DiffMeta::Other(_)));
+    assert!(matches!(back, DiffMeta::Fidelity(_)));
     assert_eq!(back, typed);
     assert_ne!(back, DiffMeta::Fidelity(diff(Some("x"), Some("z"))));
+}
+
+#[test]
+fn unfamiliar_meta_round_trips_without_losing_fields() {
+    let known = json!({ MAINFRAME_META_NAMESPACE: diff(Some("before"), Some("after")) });
+    let mut sibling = known.clone();
+    sibling["other"] = json!(true);
+    let mut extra_field = known.clone();
+    extra_field[MAINFRAME_META_NAMESPACE]["future"] = json!(true);
+    let mut extra_hunk_field = known.clone();
+    extra_hunk_field[MAINFRAME_META_NAMESPACE]["structuredPatch"][0]["future"] = json!(true);
+    let mut null_text = known;
+    null_text[MAINFRAME_META_NAMESPACE]["originalFile"] = json!(null);
+
+    for value in [
+        sibling,
+        extra_field,
+        extra_hunk_field,
+        null_text,
+        json!([1]),
+    ] {
+        let decoded = serde_json::from_value::<DiffMeta>(value.clone()).unwrap();
+        assert!(matches!(decoded, DiffMeta::Other(_)));
+        assert_eq!(serde_json::to_value(decoded).unwrap(), value);
+    }
 }
