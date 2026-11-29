@@ -7,7 +7,7 @@
  * nothing hard-codes an offset. Both columns draw their hairline on the pixel
  * just left of their edge, so a separator covers `[edge - 1, edge)`.
  *
- * `null` means "no such edge on screen": the sidebar's content pane has not
+ * `null` means "no such edge on screen": the sidebar is collapsed or its content pane has not
  * mounted, or the workspace is hidden or alone.
  */
 import { useCallback, type RefCallback } from 'react';
@@ -28,21 +28,18 @@ export const useColumnEdges = create<ColumnEdgesStore>()((set) => ({
   report: (column, left) => set((s) => (s[column] === left ? s : { ...s, [column]: left })),
 }));
 
-/**
- * Ref for a column: reports its left edge while mounted. Watching the column
- * alone is not enough: one clamped at its minimum MOVES without resizing. So the
- * row it sits in is watched too, and the window, which covers a row that moves
- * whole. Between them every reflow is seen, including each frame of the
- * sidebar's collapse.
- */
 export function useColumnEdge(column: ColumnId): RefCallback<HTMLElement> {
   return useCallback(
     (el: HTMLElement | null) => {
       if (el == null) return undefined;
       const { report } = useColumnEdges.getState();
-      const measure = () => report(column, el.getBoundingClientRect().left);
+      // The content pane can move without resizing while the sidebar animates.
+      const sidebar = column === 'content' ? el.previousElementSibling : null;
+      const measure = () =>
+        report(column, sidebar?.getBoundingClientRect().width === 0 ? null : el.getBoundingClientRect().left);
       const observer = new ResizeObserver(measure);
       observer.observe(el);
+      if (sidebar) observer.observe(sidebar);
       if (el.parentElement) observer.observe(el.parentElement);
       window.addEventListener('resize', measure);
       measure();

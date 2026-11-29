@@ -52,7 +52,8 @@ describe('TitleBar — sidebar segment', () => {
     const segment = screen.getByTestId('title-bar-sidebar-segment');
     expect(segment.style.width).toBe('316px');
     expect(segment.lastElementChild).toBe(screen.getByTestId('title-bar-separator-sidebar'));
-    expect(screen.getByTestId('usage-capsule').style.width).toBe('min(100%, 224px)');
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
   });
 
   it('lets the narrowest sidebar (208px, after the 56px rail) set the edge', () => {
@@ -60,7 +61,7 @@ describe('TitleBar — sidebar segment', () => {
     renderBar();
     const { width, minWidth } = screen.getByTestId('title-bar-sidebar-segment').style;
     expect(width).toBe('264px');
-    expect(parseInt(minWidth, 10)).toBeLessThanOrEqual(264);
+    expect(minWidth).toBe('');
   });
 
   it('follows the sidebar as it is resized', () => {
@@ -69,12 +70,39 @@ describe('TitleBar — sidebar segment', () => {
     expect(screen.getByTestId('title-bar-sidebar-segment').style.width).toBe('402px');
   });
 
+  it.each([true, false])('tracks an intermediate sidebar edge with open=%s', (open) => {
+    useColumnEdges.setState({ content: 120 });
+    renderBar(open);
+    const segment = screen.getByTestId('title-bar-sidebar-segment');
+    expect(segment.style.width).toBe('120px');
+    expect(segment.style.minWidth).toBe('');
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+
+    act(() => useColumnEdges.getState().report('content', null));
+    expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+  });
+
+  it('hides the divider near the traffic lights during the sidebar transition', () => {
+    renderBar();
+    const divider = 'title-bar-separator-sidebar';
+    for (const edge of [88, 80, 56]) {
+      act(() => useColumnEdges.getState().report('content', edge));
+      expect(screen.queryByTestId(divider)).toBeNull();
+    }
+
+    expect(screen.getByTestId('title-bar-sidebar-segment')).toHaveStyle({ width: '89px' });
+
+    act(() => useColumnEdges.getState().report('content', 89));
+    expect(screen.getByTestId(divider)).toBeInTheDocument();
+  });
+
   it('follows the capsule while the sidebar is collapsed', () => {
-    useColumnEdges.setState({ content: 56 });
+    useColumnEdges.setState({ content: null });
     renderBar(false);
     const segment = screen.getByTestId('title-bar-sidebar-segment');
     expect(segment.style.width).toBe('');
     expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
     expect(screen.getByTestId('title-bar-separator-sidebar')).toBeInTheDocument();
   });
 
@@ -158,6 +186,7 @@ describe('TitleBar — chat column', () => {
   });
 
   it('leads with the show-sidebar button while the sidebar is collapsed', () => {
+    useColumnEdges.setState({ content: null });
     renderBar(false);
     expect(screen.getByTestId('title-bar-chat-column')).toContainElement(screen.getByTestId('show-sidebar-button'));
   });
