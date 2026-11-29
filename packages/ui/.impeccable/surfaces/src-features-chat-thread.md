@@ -48,7 +48,7 @@ Markdown images, local and remote, inline badges included, sit in a 240 px tall 
 ## Direction contract
 
 THESIS: one work row per turn, folded once the answer starts. Events are pills on the spine. This replaces a stack of tool cards.
-OWN-WORLD: rows of glyph, verb, target and receipt. Pills for skills, plans, schedules, monitors, worktrees and notifications. Failures in muted rose. Answered questions are small cards outside the fold.
+OWN-WORLD: rows of glyph, verb, target and receipt. Pills for skills, plans, schedules, monitors, worktrees and notifications. Failures in muted rose. Question cards sit outside the fold. They show selected options and free-text answers as chips and identify skipped questions in the header.
 STORY: the user reads the answer first, opens the work only when needed, and sees child agents hold the turn open until they finish.
 FIRST VIEWPORT: user bubble, "Worked for 1m 14s · 2 agents", the answer, a quiet footer on hover.
 FORM: seed: none (pinned) "we shouldn't have more than one 'Worked' block in one turn".
