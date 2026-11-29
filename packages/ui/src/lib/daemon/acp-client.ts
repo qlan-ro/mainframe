@@ -216,8 +216,8 @@ export class AcpFacadeClient {
     return requestHistoryPage(this.requireConnection(), params, apply);
   }
 
-  historySearch(sessionId: string, query: string, agentId?: string) {
-    return requestHistorySearch(this.requireConnection(), sessionId, query, agentId);
+  historySearch(sessionId: string, query: string) {
+    return requestHistorySearch(this.requireConnection(), sessionId, query);
   }
 
   subagentHistoryExport(sessionId: string, agentId: string) {

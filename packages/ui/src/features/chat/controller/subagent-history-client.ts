@@ -14,12 +14,6 @@ export class SubagentHistoryClient {
     return client;
   }
 
-  async search(agentId: string, query: string) {
-    const client = await this.connect();
-    if (!client.historySearch) throw new Error('Sub-agent search is unavailable');
-    return client.historySearch(this.sessionId(), query, agentId);
-  }
-
   async export(agentId: string) {
     const client = await this.connect();
     if (!client.subagentHistoryExport) throw new Error('Sub-agent export is unavailable');

@@ -20,17 +20,13 @@ it('requests the child page and passes the decoded response to the caller', asyn
   expect(accept).toHaveBeenCalledWith(page);
 });
 
-it('finds saved child text without searching the parent session', async () => {
-  const result = { total: 1, matches: [{ containerId: 'child', itemId: 'child-text', occurrence: 0 }] };
+it('searches the chat’s own history', async () => {
+  const result = { total: 1, matches: [{ containerId: 'parent', itemId: 'parent-text', occurrence: 0 }] };
   const sendRequest = vi.fn().mockResolvedValue(result);
-  await expect(
-    requestHistorySearch({ sendRequest } as unknown as RpcConnection, 'parent', 'needle', 'call'),
-  ).resolves.toEqual(result);
-  expect(sendRequest).toHaveBeenCalledWith('_mainframe.dev/subagent_history_search', {
-    sessionId: 'parent',
-    agentId: 'call',
-    query: 'needle',
-  });
+  await expect(requestHistorySearch({ sendRequest } as unknown as RpcConnection, 'parent', 'needle')).resolves.toEqual(
+    result,
+  );
+  expect(sendRequest).toHaveBeenCalledWith('_mainframe.dev/history_search', { sessionId: 'parent', query: 'needle' });
 });
 
 it('requests a full child export and preserves the Markdown verbatim', async () => {
