@@ -73,11 +73,9 @@ async fn stop_wins_when_dispatch_waits_for_queue_control() {
     let (_, result) = tokio::join!(stop, drain);
     result.unwrap();
     assert!(session.sent.lock_recover().is_empty());
-    assert!(
-        deps.idle_queue_list("c").unwrap()[0]
-            .delivery
-            .ready_to_dispatch()
-    );
+    assert!(deps.idle_queue_list("c").unwrap()[0]
+        .delivery
+        .ready_to_dispatch());
 }
 
 #[tokio::test]
@@ -159,11 +157,9 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
     );
     manager.drain_maintenance_queue("c").await.unwrap();
     assert_eq!(session.sent.lock_recover().len(), 1);
-    assert!(
-        deps.idle_queue_list("c").unwrap()[1]
-            .delivery
-            .ready_to_dispatch()
-    );
+    assert!(deps.idle_queue_list("c").unwrap()[1]
+        .delivery
+        .ready_to_dispatch());
 }
 
 #[tokio::test]

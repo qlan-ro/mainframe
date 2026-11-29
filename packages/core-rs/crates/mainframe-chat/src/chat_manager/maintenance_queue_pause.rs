@@ -59,7 +59,10 @@ impl ChatShared {
         } else {
             Ok(())
         };
-        QueuePauseOutcome { changed, save_result }
+        QueuePauseOutcome {
+            changed,
+            save_result,
+        }
     }
 }
 
