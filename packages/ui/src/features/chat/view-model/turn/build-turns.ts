@@ -134,7 +134,7 @@ function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
     const units = draft.units[index]!;
     return {
       messageId: message.id,
-      hiddenPromptEvent: messageMeta(message)?.hiddenPromptEvent,
+      hiddenPromptEvent: draft.notifications.get(message.id),
       work: units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit)),
       markers: units.filter(isMarkerUnit),
       answer: units.filter((unit) => answer.has(unit)),
@@ -165,9 +165,9 @@ export function buildTurns(
   const standing = standings(drafted, messages, scope);
   for (const draft of drafts) {
     const stand = standing.get(draft)!;
-    const state = JSON.stringify([stand, draft.error > draft.said, draft.partStarts]);
+    const state = JSON.stringify([stand, draft.error > draft.said, draft.partStarts, [...draft.notifications]]);
     const built = cache.turn(draft.key, draft.messages, draft.units, state, () => {
-      const answer = answersOf(draft, stand.running, scope.pendingToolIds);
+      const answer = answersOf(draft, stand.running);
       return { turn: turnOf(draft, stand, scope, now, answer), slices: slicesOf(draft, answer) };
     });
     turns.set(draft.key, built.turn);

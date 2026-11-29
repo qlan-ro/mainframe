@@ -348,9 +348,15 @@ describe('a turn that waits on the viewer', () => {
     expect(turn).toMatchObject({ running: true, needsYou: true, live: true });
   });
 
-  it('keeps the prose before a pending permission request visible', () => {
-    const model = build(asked, { pendingToolIds: new Set(['w']) });
-    expect(roles(model, 'a1')).toEqual({ work: ['Write'], markers: [], answer: ['I will write it'] });
+  it('folds an intervening note before a generic permission gate in live and reloaded transcripts', () => {
+    const approved = [user('u1'), assistant('a1', [text('I will write it'), { ...pendingWrite, result: 'Written' }])];
+    const history = [...approved, assistant('a2', [text('The file is ready')])];
+    const cache = new TurnCache();
+    const pending = build(asked, { pendingToolIds: new Set(['w']) }, cache);
+    const resumed = build(approved, { isRunning: true }, cache);
+    for (const model of [pending, resumed, build(history, {}, cache), build(history)]) {
+      expect(roles(model, 'a1')).toEqual({ work: ['I will write it', 'Write'], markers: [], answer: [] });
+    }
   });
 
   it.each([

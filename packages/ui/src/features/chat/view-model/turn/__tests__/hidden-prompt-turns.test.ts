@@ -129,3 +129,51 @@ it.each(['claude', 'codex'] as const)('keeps the same answers in live and replay
     });
   }
 });
+
+it.each(['turnGroup', 'providerTurn'] as const)('preserves a changed %s across compaction', (identity) => {
+  const meta = (id: string) =>
+    identity === 'turnGroup' ? { turnGroup: id } : { partSources: sources(1, presented({ turnId: id })) };
+  const model = build([
+    user('prompt'),
+    assistant('before', [text('Before')], meta('first')),
+    system('compact', { isCompacted: true }),
+    assistant('after', [text('After')], meta('second')),
+  ]);
+  expect([...model.turns.values()].map(({ lastMessageId }) => lastMessageId)).toEqual(['before', 'after']);
+});
+
+it('shows a task notification and its answer boundary once per prompt', () => {
+  const meta = { turnGroup: 'task', hiddenPromptEvent: 'Task finished' };
+  const model = build([
+    user('prompt'),
+    assistant('first', [text('First answer')], { turnGroup: 'first' }),
+    assistant('note', [text('Checking the result')], meta),
+    system('compact', { isCompacted: true }),
+    assistant('reply', [bash('verify'), text('Verified')], meta),
+    assistant('next-task', [text('Another result')], { ...meta, turnGroup: 'another-task' }),
+  ]);
+  expect([...model.slices.values()].filter((slice) => slice.hiddenPromptEvent).map((slice) => slice.messageId)).toEqual(
+    ['note', 'next-task'],
+  );
+  expect(roles(model, 'first').answer).toEqual(['First answer']);
+  expect(roles(model, 'note').work).toEqual(['Checking the result']);
+  expect(roles(model, 'reply').answer).toEqual(['Verified']);
+
+  const before = assistant('before-compaction', [text('The task returned')], meta);
+  const after = assistant('after-compaction', [text('Verified')], meta);
+  const cache = new TurnCache();
+  expect(build([after], {}, cache).slices.get(after.id)?.hiddenPromptEvent).toBe('Task finished');
+  const paged = build(
+    [
+      before,
+      assistant('intervening', [text('Another reply')], { turnGroup: 'another' }),
+      system('compact', { isCompacted: true }),
+      after,
+    ],
+    {},
+    cache,
+  );
+  expect(paged.turns.size).toBe(2);
+  expect(paged.slices.get(before.id)?.hiddenPromptEvent).toBe('Task finished');
+  expect(paged.slices.get(after.id)?.hiddenPromptEvent).toBeUndefined();
+});

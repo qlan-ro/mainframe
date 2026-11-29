@@ -8,7 +8,7 @@ function unitParts(draft: Draft): TurnUnit[][] {
   return starts.map((start, index) => draft.units.slice(start, starts[index + 1]).flat());
 }
 
-export function answersOf(draft: Draft, running: boolean, pending: ReadonlySet<string>): ReadonlySet<TurnUnit> {
+export function answersOf(draft: Draft, running: boolean): ReadonlySet<TurnUnit> {
   const parts = unitParts(draft);
   const answers = new Set<TurnUnit>();
   const add = (units: readonly TurnUnit[], active: boolean) => {
@@ -17,10 +17,7 @@ export function answersOf(draft: Draft, running: boolean, pending: ReadonlySet<s
   for (const [index, units] of parts.entries()) {
     let start = 0;
     for (const [position, { part }] of units.entries()) {
-      if (
-        part.type === 'tool-call' &&
-        (isQuestionTool(part.toolName) || part.toolName === 'ExitPlanMode' || pending.has(part.toolCallId))
-      ) {
+      if (part.type === 'tool-call' && (isQuestionTool(part.toolName) || part.toolName === 'ExitPlanMode')) {
         add(units.slice(start, position), true);
         start = position + 1;
       }
