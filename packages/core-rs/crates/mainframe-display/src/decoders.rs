@@ -37,10 +37,23 @@ impl ToolResultDecoders for MainframeDecoders {
         content: &str,
         input: Option<&HashMap<String, Value>>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
+        let questions = crate::display_helpers::extract_known_questions(input);
+        let result = serde_json::from_str::<Value>(content).ok();
+        let answers = result
+            .as_ref()
+            .and_then(|value| value.get("answers")?.as_object())
+            .or_else(|| input?.get("answers")?.as_object());
+        if let Some(answers) = answers {
+            use crate::parse_ask_user_question::structured_answers;
+            return Some(structured_answers(
+                answers,
+                questions.as_deref().unwrap_or_default(),
+            ));
+        }
         Some(
             crate::parse_ask_user_question::parse_ask_user_question_result(
                 content,
-                crate::display_helpers::extract_known_questions(input).as_deref(),
+                questions.as_deref(),
             ),
         )
     }
