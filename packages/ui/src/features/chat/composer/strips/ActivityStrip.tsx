@@ -73,7 +73,10 @@ interface ItemRowProps {
 function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
   const { entry, needsYou, queued } = item;
   const activate = useActivateActivity(chatId);
-  const open = () => activate(entry, { cancel: cancelActivityJump, jump: () => jumpToEntry(chatId, entry) });
+  const open = activate(entry, {
+    cancel: cancelActivityJump,
+    jump: entry.source ? () => jumpToEntry(chatId, entry) : undefined,
+  });
   const stop = stopRequest(entry, chatId, adapterId);
   const Icon = ACTIVITY_ICON[entry.kind];
   return (
@@ -83,14 +86,16 @@ function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
       data-needs-you={needsYou || undefined}
       className={cn(ROW, 'relative isolate')}
     >
-      <button
-        type="button"
-        data-testid="composer-activity-row-open"
-        title={entry.title}
-        aria-label={`Open ${entry.title}`}
-        onClick={open}
-        className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
-      />
+      {open && (
+        <button
+          type="button"
+          data-testid="composer-activity-row-open"
+          title={entry.title}
+          aria-label={`Open ${entry.title}`}
+          onClick={open}
+          className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
+        />
+      )}
       <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
       <span className="pointer-events-none min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
       {needsYou ? (
@@ -101,13 +106,14 @@ function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
           {queued ? 'queued' : formatElapsed(entry.startedAt, now)}
         </span>
       )}
-      {needsYou ? (
+      {needsYou && open ? (
         <Button
           type="button"
           variant="ghost"
           size="xs"
           data-testid="composer-activity-open"
-          aria-label={`Open ${entry.title}`}
+          tabIndex={-1}
+          aria-hidden
           onClick={open}
           className={cn(ACTION, 'text-accent-ink hover:text-foreground')}
         >

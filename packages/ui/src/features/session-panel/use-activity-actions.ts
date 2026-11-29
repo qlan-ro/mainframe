@@ -57,30 +57,36 @@ export function useActivateActivity(chatId: string) {
       focusRequest,
     }: {
       cancel: () => void;
-      jump: () => void;
+      jump?: () => void;
       reveal?: () => void;
       focusRequest?: () => boolean;
     },
   ) => {
-    // A jump still on its way would move the transcript under what this opens.
-    cancel();
     const childId = row.delegated?.itemId;
-    if (childId) {
-      reveal?.();
-      openTaskTab(threads, childId, { focus: true });
-      return;
-    }
-    if (row.state === 'needs-you' && focusRequest) {
-      reveal?.();
-      if (focusRequest()) return;
-    }
-    if (row.kind === 'subagent' && row.source?.toolCallId) {
-      reveal?.();
-      const { toolCallId, messageId } = row.source;
-      openSubagentTab({ chatId, toolCallId, messageId, title: row.title }, { focus: true });
-      return;
-    }
-    jump();
+    const request = row.state === 'needs-you' ? focusRequest : undefined;
+    const source = row.kind === 'subagent' ? row.source : undefined;
+    const toolCallId = source?.toolCallId;
+    if (!childId && !request && !toolCallId && !jump) return undefined;
+
+    return () => {
+      // A pending jump could move the transcript under the tab being opened.
+      cancel();
+      if (childId) {
+        reveal?.();
+        openTaskTab(threads, childId, { focus: true });
+        return;
+      }
+      if (request) {
+        reveal?.();
+        if (request()) return;
+      }
+      if (toolCallId) {
+        reveal?.();
+        openSubagentTab({ chatId, toolCallId, messageId: source.messageId, title: row.title }, { focus: true });
+        return;
+      }
+      jump?.();
+    };
   };
 }
 
@@ -106,7 +112,7 @@ export function useActivityActions(
         jump,
         reveal: () => setOverlayOpen(columnId, false),
         focusRequest: () => focusPendingRequest(chatId),
-      }),
+      })?.(),
     onJump: row.source ? jump : undefined,
     readOutput,
     onStop,

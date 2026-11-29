@@ -118,7 +118,10 @@ describe('ActivityStrip — rows', () => {
     const asking = screen.getByTestId('composer-activity-asking');
     expect(asking).toHaveAttribute('data-needs-you', 'true');
     expect(asking).toHaveTextContent('needs you');
-    expect(within(asking).getByTestId('composer-activity-open')).toHaveTextContent('Open');
+    const open = within(asking).getByTestId('composer-activity-open');
+    expect(open).toHaveTextContent('Open');
+    expect(open).toHaveAttribute('tabindex', '-1');
+    expect(within(asking).getAllByRole('button', { name: 'Open Title asking' })).toHaveLength(1);
   });
 
   it('shows a queued delegated task as "queued", with no timer', () => {
@@ -169,6 +172,23 @@ describe('ActivityStrip — rows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open Title child' }));
     expect(openTaskTab).toHaveBeenCalledExactlyOnceWith(threads, 'child-1', { focus: true });
+  });
+
+  it('keeps Stop reachable when a delegated task has no open target', async () => {
+    const user = userEvent.setup();
+    mockActivity.entries = [
+      entry('pending', {
+        kind: 'delegated',
+        delegated: { taskId: 't1', itemId: '', title: 'Pending', status: 'running', waiting: false, updatedAt: 0 },
+      }),
+    ];
+    renderStrip();
+
+    expect(screen.queryByRole('button', { name: 'Open Title pending' })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Stop Title pending' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
   });
 
   it('Open on a delegated task opens its chat in the workspace, and hands it the keyboard', () => {
