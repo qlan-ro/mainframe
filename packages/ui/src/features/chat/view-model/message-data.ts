@@ -29,11 +29,11 @@ export function useMessageSelector<T>(select: (message: TranscriptMessage) => T)
   return useAuiState((s) => select(fromAuiMessage(s.message)));
 }
 
-/** Whether this row's message is the thread's last. */
-export function useIsLastMessage(): boolean {
-  return useAuiState((s) => s.message.isLast);
-}
-
+/**
+ * Whether this row's message is still being written: its own status says running, or the thread
+ * runs and it is the last message. Always false when `enabled` is false (the action bar passes
+ * false for the user's own message).
+ */
 export function useIsMessageRunning(enabled: boolean): boolean {
   return useAuiState(
     (s) => enabled && (s.message.status?.type === 'running' || (s.thread.isRunning && s.message.isLast)),
