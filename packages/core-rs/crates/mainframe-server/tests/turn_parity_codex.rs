@@ -36,8 +36,9 @@ const CHAT_ID: &str = "chat-turn-parity";
 const PLAIN: &str = "agent-message-delta-0.155.1.jsonl";
 const COLLAB: &str = "collab-delegation-0.144.3.jsonl";
 
-/// The daemon mints its own id for a prompt it sends; Codex never sees it.
-fn daemon_id(item: &Value) -> String {
+/// The id the daemon mints for a prompt it sends (and hands Codex as
+/// `clientUserMessageId`).
+pub(crate) fn daemon_id(item: &Value) -> String {
     format!("daemon-sent-{}", item["id"].as_str().unwrap())
 }
 
@@ -119,7 +120,6 @@ async fn a_plain_answer_turn_matches_field_for_field_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: Codex user prompts differ by id: live keeps the daemon's id, history the Codex userMessage item id; closing it needs a clientId round trip verified on the pinned Codex (spec decision 5), not done here"]
 async fn a_turns_prompt_keeps_its_id_live_and_from_history() {
     let (live, history) = both(PLAIN, &[]).await;
     let live = turns(&live, Level::Structure);

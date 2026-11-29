@@ -21,7 +21,13 @@ pub(crate) fn convert_turns(
             turn.items
                 .iter()
                 .filter_map(|item| match item {
-                    ThreadItem::UserMessage(user) => Some(user.id.as_str()),
+                    // The id the prompt keeps (`history_convert`): its clientId, else its own.
+                    ThreadItem::UserMessage(user) => Some(
+                        user.client_id
+                            .as_deref()
+                            .filter(|id| !id.is_empty())
+                            .unwrap_or(&user.id),
+                    ),
                     _ => None,
                 })
                 .skip(1)

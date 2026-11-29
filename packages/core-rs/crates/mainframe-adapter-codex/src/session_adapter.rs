@@ -127,9 +127,9 @@ impl AdapterSession for CodexSession {
     fn steer(
         &self,
         message: String,
-        _uuid: Option<String>,
+        uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(self.steer_inner(message).instrument(self.span.clone()))
+        self.steer_future(message, uuid)
     }
 
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {

@@ -46,7 +46,7 @@ fn has_node(message: &DisplayMessage, wanted: fn(&DisplayNode) -> bool) -> bool 
             .all(|block| matches!(block, DisplayContent::Node(node) if wanted(node)))
 }
 
-fn is_lead_marker(message: &DisplayMessage) -> bool {
+pub(crate) fn is_lead_marker(message: &DisplayMessage) -> bool {
     has_node(message, |node| {
         matches!(
             node,

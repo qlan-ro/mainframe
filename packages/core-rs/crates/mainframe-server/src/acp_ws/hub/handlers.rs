@@ -244,20 +244,15 @@ impl ChatSurface for FacadeHub {
     }
 }
 
-/// `delta.changes` re-encoded one container at a time, with `streaming`
-/// landing on ordinal `len - 1` — the hub-side half of the "last non-queued
-/// container" rule the chat-side projector already enforces when it decides
-/// which ordinal belongs in `changes` for a streaming update.
+/// `delta.changes` re-encoded with the rest of their turns (a role can move to
+/// any container of the turn, #467), with `streaming` landing on the last
+/// non-queued container — the hub-side half of the rule the chat-side
+/// projector enforces when it decides which ordinal belongs in `changes`.
 fn encode_changes(delta: &DisplayDelta, streaming: Option<StreamingLeafKind>) -> EncodedDelta {
-    let streaming_ordinal = delta.len.checked_sub(1);
+    let ordinals = delta.changes.iter().map(|(ordinal, _)| *ordinal);
     let changes = delta
-        .changes
-        .iter()
-        .map(|(ordinal, message)| {
-            let leaf = streaming.filter(|_| Some(*ordinal) == streaming_ordinal);
-            (*ordinal, encoder::encode_container(message, leaf))
-        })
-        .collect();
+        .snapshot
+        .read(|messages| encoder::turns::encode_touched(messages, ordinals, streaming));
     EncodedDelta {
         full: false,
         changes,

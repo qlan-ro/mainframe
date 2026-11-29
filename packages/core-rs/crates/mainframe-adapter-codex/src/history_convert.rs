@@ -126,8 +126,14 @@ pub fn convert_thread_items(
                 if text.is_empty() && u.client_id.is_none() {
                     continue;
                 }
+                // The daemon sends its own message id as `clientUserMessageId`
+                // and the app-server echoes it as `clientId` (verified on Codex
+                // 0.170.0): the prompt keeps the id it had live (#467).
                 let mut message = make_message(
-                    &u.id,
+                    u.client_id
+                        .as_deref()
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or(&u.id),
                     chat_id,
                     ChatMessageType::User,
                     vec![text_block(&text)],

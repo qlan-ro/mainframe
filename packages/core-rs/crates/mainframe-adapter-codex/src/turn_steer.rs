@@ -34,7 +34,24 @@ fn steer_error(failure: RpcFailure) -> AdapterError {
 }
 
 impl CodexSession {
-    pub(super) async fn steer_inner(&self, message: String) -> Result<(), AdapterError> {
+    /// [`Self::steer_inner`] in the session's span, as the adapter trait returns it.
+    pub(super) fn steer_future(
+        &self,
+        message: String,
+        uuid: Option<String>,
+    ) -> mainframe_adapter_api::BoxFuture<'_, Result<(), AdapterError>> {
+        use tracing::Instrument as _;
+        Box::pin(
+            self.steer_inner(message, uuid)
+                .instrument(self.span.clone()),
+        )
+    }
+
+    pub(super) async fn steer_inner(
+        &self,
+        message: String,
+        uuid: Option<String>,
+    ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
         let (thread_id, turn_id) = {
             let st = self.state.lock_recover();
@@ -43,7 +60,11 @@ impl CodexSession {
         let (Some(client), Some(thread_id), Some(turn_id)) = (client, thread_id, turn_id) else {
             return Err(AdapterError::NoActiveTurn(self.id.clone()));
         };
-        let params = steer_params(&thread_id, &turn_id, &message)?;
+        let mut params = steer_params(&thread_id, &turn_id, &message)?;
+        if let Some(uuid) = uuid {
+            // Echoed as the steered prompt's `clientId`, which history keeps as its id.
+            params["clientUserMessageId"] = Value::String(uuid);
+        }
         client
             .request_with_disposition("turn/steer", Some(params))
             .await

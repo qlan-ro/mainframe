@@ -171,7 +171,8 @@ fn only_later_user_items_in_the_same_turn_are_steered() {
         .map(|m| m.id.as_str())
         .collect();
     assert_eq!(steered, ["steer"]);
-    let queued = messages.iter().find(|m| m.id == "queued").unwrap();
+    // A prompt keeps the id the daemon sent it under (its clientId, #467).
+    let queued = messages.iter().find(|m| m.id == "queue-id").unwrap();
     assert_eq!(
         queued.metadata.as_ref().unwrap()["providerInputUuid"],
         "queue-id"

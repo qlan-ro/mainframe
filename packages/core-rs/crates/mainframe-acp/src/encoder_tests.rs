@@ -26,12 +26,12 @@ mod streaming_tests;
 #[path = "encoder_tests_tool_call_tests.rs"]
 mod tool_call_tests;
 
-use std::collections::HashMap;
-
 use mainframe_types::display::{
     DisplayContent, DisplayMessageType, DisplayNode, ToolCallResult, ToolCategory,
 };
+use std::collections::HashMap;
 
+use super::unstamped::{encode, encode_containers, encode_revision};
 use super::*;
 
 fn dmsg(id: &str, r#type: DisplayMessageType, content: Vec<DisplayContent>) -> DisplayMessage {

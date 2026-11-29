@@ -231,7 +231,6 @@ fn prose(turn: &[mainframe_acp::EncodedItem]) -> Vec<(String, Value, Value)> {
 /// prose before it stays its own item and stays an answer. Live and history
 /// agree.
 #[tokio::test]
-#[ignore = "#467: neither path carries the turn's role/part meta yet (daemon turn rows)"]
 async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_from_history() {
     let (live, history) = prompt_groups().await;
     let live = turns(&live, Level::Structure);

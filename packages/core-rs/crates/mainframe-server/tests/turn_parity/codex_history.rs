@@ -77,12 +77,14 @@ impl Recording {
                 }
                 Some("item/completed") => {
                     let turn = params["turnId"].as_str().unwrap_or_default();
+                    let mut item = params["item"].clone();
+                    // The daemon sends its prompt id as `clientUserMessageId`;
+                    // the app-server records it as the item's `clientId`.
+                    if item["type"] == "userMessage" && thread == self.parent {
+                        item["clientId"] = json!(super::daemon_id(&item));
+                    }
                     if let Some(index) = order.iter().position(|t| t == turn) {
-                        turns
-                            .get_mut(&index)
-                            .unwrap()
-                            .2
-                            .push(params["item"].clone());
+                        turns.get_mut(&index).unwrap().2.push(item);
                     }
                 }
                 _ => {}
