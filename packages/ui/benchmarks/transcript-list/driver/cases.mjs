@@ -112,6 +112,9 @@ export const CASES = [
     ['-tasks-end', '&rtt=0', { tasksAfter: 0 }],
     ['-rtt40', '', {}],
     ['-idle', '', { idle: true }],
+    // The reply's growth moves the position up 56 px with no input and no footer change, as WebKit did in the app
+    // 124 ms after the re-pin and twice more later (a model: the rig writes the move after the chunk's commit).
+    ['-shift', '&rtt=0', { shifts: [120, 900, 1800] }],
   ].flatMap(([name, rtt, options]) => [
     { id: `R-send-queued${name}`, query: `&composer=real&queue=1${rtt}`, run: 'sendQueued', options, engines: ['wk'] },
     { id: `R-send-queued${name}-real`, query: `&composer=real&queue=1${rtt}&shape=real`, run: 'sendQueued', options, engines: ['wk'] },

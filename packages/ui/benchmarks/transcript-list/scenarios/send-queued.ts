@@ -38,8 +38,16 @@ export async function sendQueued({
   tasksAfter = tasks,
   strip = 60,
   stripDrop = 12,
+  shifts = [],
+  shiftBy = 56,
   verbose = false,
 }: {
+  /**
+   * Times (ms from the send) after which the next streamed chunk moves the position up by `shiftBy` with no input,
+   * after React's commit and before the frame: WebKit did this during growth in the app, 56 px on 68 px (#519).
+   */
+  shifts?: number[];
+  shiftBy?: number;
   /** No turn running at the send: the prompt is sent (a row in the transcript), not queued. */
   idle?: boolean;
   lines?: number;
@@ -97,6 +105,7 @@ export async function sendQueued({
     log.mark('strip');
   };
   const from = log.records.length;
+  const stopShifts = shiftOnGrowth(viewport, shifts, shiftBy, (at) => log.mark(`shift ${at}`));
   log.mark('send');
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   if (idle) {
@@ -108,12 +117,31 @@ export async function sendQueued({
   }
   await sleep(watch * 1000);
   turn?.pause();
+  stopShifts();
   await sleep(200);
   controls.jump = jump;
   controls.onSend = null;
   viewport.removeEventListener('scroll', onScroll);
   const records = log.stop();
   return { ...score(records.slice(from), verbose), before: verbose ? brief(records.slice(from - 3, from)) : undefined };
+}
+
+/** After each time in `shifts`, the next store write's commit is followed by a move up nothing on the page made. */
+function shiftOnGrowth(viewport: HTMLElement, shifts: number[], by: number, mark: (at: number) => void) {
+  const start = performance.now();
+  const due = [...shifts].sort((a, b) => a - b);
+  const unsubscribe = store.subscribe(() => {
+    if (!due.length || performance.now() - start < due[0]!) return;
+    const at = due.shift()!;
+    // Two microtasks: after the store's synchronous render commits, before the frame (as `forceLayout` does).
+    queueMicrotask(() =>
+      queueMicrotask(() => {
+        viewport.scrollTop -= by;
+        mark(at);
+      }),
+    );
+  });
+  return unsubscribe;
 }
 
 const brief = (records: FrameRecord[]) =>
