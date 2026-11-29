@@ -46,6 +46,13 @@ impl ChatShared {
             .map(|_| HELD_REASON.to_owned())
     }
 
+    /// Whether the surfaced hold is about `uuid`.
+    pub(crate) fn surfaced_hold_for(&self, chat_id: &str, uuid: &str) -> bool {
+        self.queue_holds
+            .get(chat_id)
+            .is_some_and(|hold| hold.surfaced && !hold.forced && hold.uuid == uuid)
+    }
+
     /// Whether the user released `uuid` regardless of provider quiescence.
     pub(crate) fn release_forced(&self, chat_id: &str, uuid: &str) -> bool {
         self.queue_holds

@@ -11,7 +11,11 @@
 //! unknown, so its latest lifecycle state is kept by thread id and applied
 //! when the card opens (`adopt`). That record is bounded; once it overflowed,
 //! a child adopted without a record counts as busy and the session asks the
-//! server for its status (`thread/read`'s `thread.status`), which settles it.
+//! server for its status (`thread/read`'s `thread.status`). Only a recognised
+//! settled status settles it, and only if no lifecycle event for that child
+//! arrived after the read was issued (each read carries a generation); an
+//! unknown status, a failed read or a timeout leaves it busy, for the chat's
+//! bounded hold recovery to cover.
 //! Queue starts its prompt with
 //! `turn/start` only once the parent has no turn and no child is busy; Steer
 //! keeps using `turn/steer` regardless.
@@ -79,6 +83,8 @@ pub(crate) fn observe(
     let (Some(child), Some(busy)) = (child, lifecycle(method, params)) else {
         return;
     };
+    // A newer lifecycle event supersedes a status read still in flight.
+    state.status_reads.remove(&child);
     if busy {
         state.busy_children.insert(child);
         return;
@@ -96,11 +102,19 @@ fn lifecycle(method: &str, params: &Value) -> Option<bool> {
     match method {
         "turn/started" => Some(true),
         "turn/completed" | "thread/closed" => Some(false),
-        "thread/status/changed" => {
-            Some(params.pointer("/status/type").and_then(Value::as_str) == Some("active"))
-        }
+        "thread/status/changed" => match params.pointer("/status/type").and_then(Value::as_str) {
+            Some("active") => Some(true),
+            status if settled(status) => Some(false),
+            _ => None,
+        },
         _ => None,
     }
+}
+
+/// The app-server v2 thread statuses that mean no work is running. Anything
+/// else, including a status this build does not know, leaves a child busy.
+fn settled(status: Option<&str>) -> bool {
+    matches!(status, Some("idle" | "notLoaded" | "systemError"))
 }
 
 /// Bounds the threads remembered before their card opens.
@@ -127,21 +141,41 @@ pub(crate) fn adopt(child: &str, state: &mut CodexSessionState) {
         // server says otherwise or the child reports its own end.
         tracing::info!(thread_id = child, "provider child status unknown");
         state.busy_children.insert(child.to_owned());
-        state.children_to_reconcile.push(child.to_owned());
+        state.status_read_seq += 1;
+        let generation = state.status_read_seq;
+        state.status_reads.insert(child.to_owned(), generation);
+        state
+            .children_to_reconcile
+            .push((child.to_owned(), generation));
     }
 }
 
-/// The server's answer for a child adopted without a record: settles it
-/// unless the thread is still active. Lifecycle events that arrived meanwhile
-/// already updated it, and the answer comes after them on the same stream.
+/// The server's answer to read `generation` for a child adopted without a
+/// record. It settles the child only with a recognised settled status, and
+/// only while no lifecycle event for that child has arrived since the read
+/// went out (such an event already updated it and is newer). A failed read,
+/// including a timeout, or an unknown status leaves the child busy.
 pub(crate) fn reconcile(
     child: &str,
-    status: Option<&str>,
+    generation: u64,
+    status: Result<Option<&str>, &str>,
     sink: &Arc<dyn SessionSink>,
     state: &mut CodexSessionState,
 ) {
+    if state.status_reads.get(child) != Some(&generation) {
+        tracing::info!(thread_id = child, "provider child status read superseded");
+        return;
+    }
+    state.status_reads.remove(child);
+    let status = match status {
+        Ok(status) => status,
+        Err(error) => {
+            tracing::warn!(thread_id = child, error, "provider child status unread");
+            return;
+        }
+    };
     tracing::info!(thread_id = child, status, "provider child status read");
-    if status == Some("active") || !state.busy_children.remove(child) {
+    if !settled(status) || !state.busy_children.remove(child) {
         return;
     }
     tracing::info!(thread_id = child, "provider child work settled");
@@ -150,30 +184,31 @@ pub(crate) fn reconcile(
     }
 }
 
-/// Asks the server for each child `adopt` could not account for. A failed
-/// read leaves the child busy; the chat's bounded hold recovery covers it.
+/// Asks the server for each child `adopt` could not account for.
 pub(crate) fn reconcile_status(
-    children: Vec<String>,
+    children: Vec<(String, u64)>,
     client: Arc<crate::jsonrpc::JsonRpcClient>,
     state: Arc<std::sync::Mutex<CodexSessionState>>,
     sink: Arc<dyn SessionSink>,
 ) {
     use mainframe_types::sync::LockExt as _;
-    for child in children {
+    for (child, generation) in children {
         let (client, state, sink) = (client.clone(), state.clone(), sink.clone());
         tokio::spawn(async move {
             let params = serde_json::json!({"threadId": child, "includeTurns": false});
-            match client.request("thread/read", Some(params)).await {
-                Ok(result) => {
-                    let status = result
+            let reply = client
+                .request("thread/read", Some(params))
+                .await
+                .map_err(|error| error.to_string());
+            let status = reply
+                .as_ref()
+                .map(|result| {
+                    result
                         .pointer("/thread/status/type")
-                        .and_then(Value::as_str);
-                    reconcile(&child, status, &sink, &mut state.lock_recover());
-                }
-                Err(error) => {
-                    tracing::warn!(thread_id = child, %error, "provider child status unread");
-                }
-            }
+                        .and_then(Value::as_str)
+                })
+                .map_err(String::as_str);
+            reconcile(&child, generation, status, &sink, &mut state.lock_recover());
         });
     }
 }

@@ -15,38 +15,37 @@ pub enum InputQuiescence {
     Settling(std::time::Duration),
 }
 
-/// The chat's checks around writing one queued prompt. When the prompt's line
-/// comes up, the adapter's writer runs [`prepare`](Self::prepare) once, then
-/// [`admit`](Self::admit) immediately before the first byte goes to the
-/// provider, then [`committed`](Self::committed) once that byte went.
+/// The chat's final check on one queued prompt. When the prompt's line comes
+/// up, the adapter's writer reads its own [`InputQuiescence`] under the lock
+/// its provider events take, calls [`admit`](Self::admit) while still holding
+/// that lock, and writes the line right after with no wait in between. The
+/// write itself is treated as instant.
 ///
-/// The final check is only as current as the adapter's view: a turn the
-/// provider started but has not reported yet (its event still in the stdout
-/// pipe) cannot stop the write. Only the provider admitting the prompt itself
-/// could close that gap.
+/// Two limits remain, both outside what the daemon can see:
+///
+/// - A turn the provider started but has not reported yet (its event still in
+///   the stdout pipe) cannot stop the write. Only the provider admitting the
+///   prompt itself could close that gap.
+/// - A write that blocks on a full stdin pipe goes out once the provider reads
+///   again, whatever started meanwhile.
 pub trait QueuedWriteGuard: Send {
-    /// Queue bookkeeping (storage reads, the pause state). `false` keeps the
-    /// prompt unwritten; the guard has already settled it.
-    fn prepare(&mut self) -> bool;
-    /// The final check, given the adapter's own [`InputQuiescence`] as of now,
-    /// read without holding a lock the guard could need. It runs again each
-    /// time the write waited for room in the pipe, so admitting must be cheap.
-    /// `false` keeps the prompt unwritten and returns it to Pending; the
-    /// adapter calls nothing further.
+    /// The check and the decision to write, as one step: the row still exists
+    /// and was not cancelled, the queue is not paused, and the provider is
+    /// quiet (or the user chose Send now). Cancel, Send now and Stop take the
+    /// same chat lock, so none of them can land between this check and the
+    /// write. `false` keeps the prompt unwritten (the guard has already put it
+    /// back or dropped it), and the adapter calls nothing further.
     fn admit(&mut self, quiescence: InputQuiescence) -> bool;
-    /// The prompt's first byte reached the provider.
-    fn committed(&mut self);
+    /// The line went to the writer. Runs after the adapter released its lock;
+    /// it only records the commit and never stops the write.
+    fn committed(&mut self) {}
 }
 
 /// A guard with no bookkeeping: the closure is the final check.
 impl<F: FnMut(InputQuiescence) -> bool + Send> QueuedWriteGuard for F {
-    fn prepare(&mut self) -> bool {
-        true
-    }
     fn admit(&mut self, quiescence: InputQuiescence) -> bool {
         self(quiescence)
     }
-    fn committed(&mut self) {}
 }
 
 pub type QueuedWriteCheck = Box<dyn QueuedWriteGuard>;

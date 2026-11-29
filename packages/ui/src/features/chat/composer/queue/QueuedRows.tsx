@@ -191,7 +191,7 @@ function useQueuedRows(): QueueRow[] {
             ? {
                 label: 'Send now',
                 testId: 'chat-queue-send-now',
-                onClick: () => void extras.sendQueueNow().catch(report('send')),
+                onClick: () => void extras.sendQueueNow(messageId).catch(report('send')),
               }
             : actionable
               ? {

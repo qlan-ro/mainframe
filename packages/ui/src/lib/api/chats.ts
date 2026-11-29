@@ -90,9 +90,12 @@ export const trustWorkspace = (port: number, chatId: string): Promise<void> =>
 export const resumeQueuedMessages = (port: number, chatId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/resume`);
 
-/** Send the head of a queue held by the provider's work, even though that work may still be running. */
-export const sendHeldQueueNow = (port: number, chatId: string): Promise<void> =>
-  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/send-now`);
+/**
+ * Send the clicked row of a queue held by the provider's work, even though that work may still be running.
+ * The daemon refuses (HTTP 409) when the row is no longer the head the hold is about.
+ */
+export const sendHeldQueueNow = (port: number, chatId: string, messageId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/send-now`, { messageId });
 
 export const confirmQueuedMessage = (port: number, chatId: string, messageId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}/confirm`);

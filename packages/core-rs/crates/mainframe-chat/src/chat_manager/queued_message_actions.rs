@@ -54,11 +54,12 @@ impl ChatManager {
         chat_id: &str,
         message_id: &str,
     ) -> Result<bool, SendError> {
-        if self
-            .edit_maintenance_input(chat_id, message_id, None)
-            .await?
-        {
-            return Ok(true);
+        match self.edit_maintenance_input(chat_id, message_id, None).await {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            // Its line already went out, so it is part of the conversation.
+            Err(SendError::QueuedMessageGone) => return Ok(false),
+            Err(error) => return Err(error),
         }
         let r = self.find_ref(chat_id, message_id);
         let Some(r) = r else {

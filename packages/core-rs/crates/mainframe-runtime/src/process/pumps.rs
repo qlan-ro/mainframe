@@ -1,5 +1,5 @@
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader},
     process::ChildStdin,
     sync::mpsc,
     task::JoinHandle,
@@ -68,14 +68,25 @@ pub fn spawn_filtered_stdin_writer(
     stdin: Option<ChildStdin>,
     should_write: impl Fn(&[u8]) -> bool + Send + 'static,
 ) -> StdinWriter {
-    use super::gated_writer::{LineAdmission, spawn_gated_writer};
-    spawn_gated_writer(stdin, move |line| {
-        if should_write(line) {
-            LineAdmission::Write
-        } else {
-            LineAdmission::Skip
-        }
-    })
+    let (writer, mut receiver) = StdinWriter::channel(STDIN_QUEUE_CAPACITY);
+    if let Some(mut stdin) = stdin {
+        tokio::spawn(async move {
+            while let Some(bytes) = receiver.recv().await {
+                if !should_write(&bytes) {
+                    continue;
+                }
+                if let Err(error) = stdin.write_all(&bytes).await {
+                    tracing::debug!(%error, "child stdin closed");
+                    break;
+                }
+                if let Err(error) = stdin.flush().await {
+                    tracing::debug!(%error, "child stdin flush failed");
+                    break;
+                }
+            }
+        });
+    }
+    writer
 }
 
 /// Delivers each line without its `\n` or `\r\n`. Children write arbitrary

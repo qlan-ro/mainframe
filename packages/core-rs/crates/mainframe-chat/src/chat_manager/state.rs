@@ -13,6 +13,8 @@ pub(crate) struct ChatShared {
     pub(crate) active_queue_echoes: DashMap<String, String>,
     pub(crate) queue_pauses: DashMap<String, String>,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
+    pub(crate) queue_write_gates:
+        DashMap<String, Arc<Mutex<super::maintenance_queue_write::QueueWriteGate>>>,
     /// Ticks of every hold's recheck loop, so a test can count live loops.
     #[cfg(test)]
     pub(crate) hold_rechecks: std::sync::atomic::AtomicUsize,
@@ -45,6 +47,7 @@ impl ChatShared {
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
             queue_holds: DashMap::new(),
+            queue_write_gates: DashMap::new(),
             #[cfg(test)]
             hold_rechecks: Default::default(),
             orchestration: OrchestrationSlot::default(),

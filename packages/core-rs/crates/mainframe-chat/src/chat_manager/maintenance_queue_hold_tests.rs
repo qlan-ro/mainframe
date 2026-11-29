@@ -44,7 +44,8 @@ async fn a_lost_parent_completion_still_surfaces_the_hold() {
     assert_eq!(pause_reason(&manager).as_deref(), Some(HELD_REASON));
     assert_eq!(sent(&session), ["first"]);
 
-    manager.send_held_queue_now("c").await.unwrap();
+    let head = manager.get_queued_for_chat("c")[0].message_id.clone();
+    manager.send_held_queue_now("c", &head).await.unwrap();
     wait_until_sent(&session, 2).await;
     assert_eq!(sent(&session), ["first", "queued"]);
 }

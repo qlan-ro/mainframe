@@ -97,3 +97,35 @@ async fn queue_edit_returns_conflict_for_missing_row() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body, serde_json::json!({"code":"queued_message_gone"}));
 }
+
+#[tokio::test]
+async fn queue_send_now_requires_the_clicked_message_id() {
+    let ctx = AppCtx::test_ctx();
+    let resp = queue_send_now(State(ctx), Path("c".into()), Bytes::from_static(b"{}")).await;
+    assert_eq!(read(resp).await.unwrap().0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn queue_send_now_refuses_a_row_that_is_not_held() {
+    let ctx = AppCtx::test_ctx();
+    let chat = ctx
+        .core
+        .db
+        .call(|db| {
+            let project = db.projects.create("/tmp/queue-send-now-stale", None)?;
+            db.chats.create(&mainframe_types::chat::NewChat {
+                project_id: project.id,
+                adapter_id: "claude".into(),
+                ..Default::default()
+            })
+        })
+        .await
+        .unwrap();
+    let response = queue_send_now(
+        State(ctx),
+        Path(chat.id),
+        Bytes::from_static(br#"{"messageId":"stale"}"#),
+    )
+    .await;
+    assert_eq!(read(response).await.unwrap().0, StatusCode::CONFLICT);
+}

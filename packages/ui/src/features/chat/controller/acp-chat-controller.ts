@@ -348,9 +348,9 @@ export class AcpChatController {
     this.announceUserSend();
   }
 
-  /** Send now on a queue held by the provider's work: the head may enter work still running. */
-  public async sendQueueNow(): Promise<void> {
-    await sendHeldQueueNow(this.port, this.daemonId);
+  /** Send now on a queue held by the provider's work: the clicked head may enter work still running. */
+  public async sendQueueNow(messageId: string): Promise<void> {
+    await sendHeldQueueNow(this.port, this.daemonId, messageId);
     this.announceUserSend();
   }
 

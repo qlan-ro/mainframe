@@ -219,33 +219,6 @@ fn process_exit_clears_child_work() {
 }
 
 #[test]
-fn the_65th_unknown_thread_is_busy_once_adopted_until_its_status_is_read() {
-    let counts = Arc::new(Counts::default());
-    let sink: Arc<dyn SessionSink> = counts.clone();
-    let mut state = CodexSessionState {
-        thread_id: Some("parent".into()),
-        ..Default::default()
-    };
-    let strangers: Vec<_> = (0..64).map(|n| started(&format!("t{n}"), "x")).collect();
-    feed(&mut state, &sink, &strangers);
-    // The record is full: the 65th thread's start is not kept.
-    feed(
-        &mut state,
-        &sink,
-        &[started("late", "c1"), card_opened("late")],
-    );
-    assert_eq!(state.input_quiescence(), InputQuiescence::Busy);
-    assert_eq!(state.children_to_reconcile, ["late"]);
-
-    // The server says it is still working, then that it finished.
-    reconcile("late", Some("active"), &sink, &mut state);
-    assert_eq!(state.input_quiescence(), InputQuiescence::Busy);
-    reconcile("late", Some("idle"), &sink, &mut state);
-    assert_eq!(state.input_quiescence(), InputQuiescence::Quiet);
-    assert_eq!(counts.wakes.load(Ordering::SeqCst), 1);
-}
-
-#[test]
 fn adoption_without_an_overflow_asks_for_nothing() {
     let sink: Arc<dyn SessionSink> = Arc::new(Counts::default());
     let mut state = CodexSessionState {
@@ -258,3 +231,6 @@ fn adoption_without_an_overflow_asks_for_nothing() {
     );
     assert!(state.children_to_reconcile.is_empty());
 }
+
+#[path = "child_work_status_tests.rs"]
+mod status_tests;

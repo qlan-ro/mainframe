@@ -39,7 +39,7 @@ pub(super) fn write_through(
     guard: &mut WriteGuard,
     quiescence: mainframe_adapter_api::adapter::InputQuiescence,
 ) -> bool {
-    let written = guard.prepare() && guard.admit(quiescence);
+    let written = guard.admit(quiescence);
     if written {
         guard.committed();
     }

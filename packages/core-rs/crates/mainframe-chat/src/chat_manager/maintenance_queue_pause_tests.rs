@@ -2,7 +2,6 @@ use super::super::idle_compaction_tests::fixture;
 use super::super::idle_test_session::IdleTestSession;
 use super::super::maintenance_queue::wait_tests::finish_turn;
 use super::*;
-use mainframe_types::sync::LockExt as _;
 
 #[tokio::test]
 async fn stop_during_maintenance_holds_queue_until_explicit_resume() {

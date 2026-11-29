@@ -167,7 +167,9 @@ async fn steer_still_reaches_the_running_turn_during_background_work() {
     assert_eq!(sent(&session), ["first"]);
 }
 
-async fn take_guard(session: &IdleTestSession) -> mainframe_adapter_api::adapter::QueuedWriteCheck {
+pub(in crate::chat_manager) async fn take_guard(
+    session: &IdleTestSession,
+) -> mainframe_adapter_api::adapter::QueuedWriteCheck {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             if let Some(guard) = session.write_guard.lock_recover().take() {
@@ -181,7 +183,7 @@ async fn take_guard(session: &IdleTestSession) -> mainframe_adapter_api::adapter
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_that_starts_after_the_bookkeeping_returns_the_prompt_unwritten() {
+async fn a_turn_reported_before_the_final_check_returns_the_prompt_unwritten() {
     let mut fake = claude();
     fake.capture_guard = true;
     fake.acknowledge_by_echo = true;
@@ -192,13 +194,11 @@ async fn a_turn_that_starts_after_the_bookkeeping_returns_the_prompt_unwritten()
         .await
         .unwrap();
     manager.drain_scheduled_queue("c").await.unwrap();
-    // The writer takes the line while the session is quiet and does the
-    // bookkeeping; an autonomous turn starts before the first byte goes.
+    // The drain released the line while quiet; an autonomous turn was
+    // reported before the writer's final check.
     let mut guard = take_guard(&session).await;
-    assert!(guard.prepare());
-    set(&session, InputQuiescence::Busy);
     assert!(
-        !guard.admit(InputQuiescence::Busy),
+        !write_through(&mut guard, InputQuiescence::Busy),
         "the line must not reach the running turn"
     );
     let queued = deps.idle_queue_list("c").unwrap();
@@ -264,7 +264,8 @@ async fn long_hold_is_surfaced_and_send_now_sends_it() {
     manager.resume_maintenance_queue("c").await.unwrap();
     settle_tasks().await;
     assert!(sent(&session).is_empty());
-    manager.send_held_queue_now("c").await.unwrap();
+    let head = manager.get_queued_for_chat("c")[0].message_id.clone();
+    manager.send_held_queue_now("c", &head).await.unwrap();
     wait_until_sent(&session, 1).await;
     assert_eq!(sent(&session), ["held"]);
 }

@@ -56,7 +56,7 @@ describe('QueuedRows — queued rows', () => {
     expect(rows()[1]).not.toHaveTextContent('Send now may add');
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
-    expect(sendQueueNow).toHaveBeenCalledOnce();
+    expect(sendQueueNow).toHaveBeenCalledExactlyOnceWith('m1');
     expect(resumeQueue).not.toHaveBeenCalled();
   });
 

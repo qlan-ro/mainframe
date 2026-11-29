@@ -49,12 +49,12 @@ impl CodexSession {
     ) -> Result<(), AdapterError> {
         let state = self.state.clone();
         let mut guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
+        // The final check and the decision to write are one step under the
+        // state lock that child and turn notifications take, and the
+        // jsonrpc writer sends the line right after it returns. A turn the
+        // server started but has not reported yet, or a write that blocks on
+        // a full pipe, is not seen (`QueuedWriteGuard`).
         let before_write = Box::new(move || {
-            if guard.as_mut().is_some_and(|check| !check.prepare()) {
-                return false;
-            }
-            // Quiescence is read after the bookkeeping, under the lock its
-            // notifications take.
             let mut state = state.lock_recover();
             let quiescence = state.input_quiescence();
             if guard.as_mut().is_some_and(|check| !check.admit(quiescence)) {

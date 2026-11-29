@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::sync::LockExt as _;
 
 impl ChatShared {
     pub(crate) fn restore_queue_pause(&self, chat_id: &str) -> Result<(), AdapterError> {
@@ -16,6 +17,9 @@ impl ChatShared {
 
     pub(crate) fn pause_maintenance_queue(&self, chat_id: &str, reason: &str) -> bool {
         use dashmap::mapref::entry::Entry;
+        // Under the write gate: a final check sees the pause, or ran before it.
+        let gate = self.queue_write_gate(chat_id);
+        let _gate = gate.lock_recover();
         let persist = || {
             if self
                 .deps
@@ -97,9 +101,16 @@ impl ChatManager {
 
 impl ChatManager {
     /// Send now, offered only on a surfaced hold ("Waiting for background
-    /// agents"): sends the head even though the provider may still be
-    /// working, so it can enter that work. A no-op once the hold has ended.
-    pub async fn send_held_queue_now(&self, chat_id: &str) -> Result<(), SendError> {
+    /// agents"): sends the clicked row even though the provider may still be
+    /// working, so it can enter that work. The row must still be both the
+    /// queue head and the row the surfaced hold is about; a click that went
+    /// stale (the hold ended, or the head changed) is refused, never applied
+    /// to another row.
+    pub async fn send_held_queue_now(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> Result<(), SendError> {
         let _lock = self
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
@@ -108,14 +119,21 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
-        if self.shared.surfaced_hold(chat_id).is_none() {
-            return Ok(());
+        let head = self
+            .dispatchable_head(chat_id)?
+            .filter(|head| head.message.id == message_id);
+        let Some(head) = head else {
+            return Err(SendError::SendNowStale);
+        };
+        let gate = self.shared.queue_write_gate(chat_id);
+        let gate = gate.lock_recover();
+        if !self.shared.surfaced_hold_for(chat_id, &head.uuid) {
+            return Err(SendError::SendNowStale);
         }
-        if let Some(head) = self.dispatchable_head(chat_id)? {
-            self.force_release(chat_id, &head.uuid);
-            self.notify_queue_changed(chat_id);
-            self.shared.schedule_maintenance_drain(chat_id);
-        }
+        self.force_release(chat_id, &head.uuid);
+        drop(gate);
+        self.notify_queue_changed(chat_id);
+        self.shared.schedule_maintenance_drain(chat_id);
         Ok(())
     }
 }

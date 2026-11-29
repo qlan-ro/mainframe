@@ -50,7 +50,7 @@ impl ChatManager {
                     true
                 });
             self.update_queued_ref_text(&input.uuid, content);
-        } else if !self.dismiss_maintenance_input(chat_id, message_id, &input.uuid)? {
+        } else if !self.dismiss_maintenance_input(chat_id, &input)? {
             return Ok(false);
         }
         self.notify_queue_changed(chat_id);
@@ -95,15 +95,28 @@ impl ChatManager {
         Ok(())
     }
 
+    /// Removes `input` under the chat's write gate, so a final check cannot
+    /// admit it meanwhile. A row whose line already went out is not removed:
+    /// `QueuedMessageGone`.
     fn dismiss_maintenance_input(
         &self,
         chat_id: &str,
-        message_id: &str,
-        uuid: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<bool, SendError> {
+        let (message_id, uuid) = (input.message.id.as_str(), input.uuid.as_str());
+        let gate = self.shared.queue_write_gate(chat_id);
+        let gate = gate.lock_recover();
+        if gate.was_written(input) {
+            info!(
+                chat_id,
+                uuid, "cancel lost race: queued message already written"
+            );
+            return Err(SendError::QueuedMessageGone);
+        }
         if !self.shared.deps.idle_queue_remove(chat_id, uuid)? {
             return Ok(false);
         }
+        drop(gate);
         self.shared
             .messages
             .lock_recover()

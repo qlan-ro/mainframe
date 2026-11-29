@@ -71,25 +71,19 @@ fn stdout_events_drive_the_session_quiescence_and_wake() {
     assert_eq!(sink.0.load(Ordering::SeqCst), before + 1);
 }
 
-/// A queued prompt's guard that records what its final check was given.
+/// A queued prompt's guard that records what its final check was given, and
+/// whether the tracker was still locked while it ran.
 #[derive(Clone)]
 struct Recorder {
     tracker: std::sync::Arc<std::sync::Mutex<Quiescence>>,
-    /// An autonomous turn starts while the chat does its bookkeeping.
-    turn_during_prepare: bool,
-    seen: std::sync::Arc<std::sync::Mutex<Vec<InputQuiescence>>>,
+    seen: std::sync::Arc<std::sync::Mutex<Vec<(InputQuiescence, bool)>>>,
     commits: std::sync::Arc<AtomicUsize>,
 }
 
 impl mainframe_adapter_api::adapter::QueuedWriteGuard for Recorder {
-    fn prepare(&mut self) -> bool {
-        if self.turn_during_prepare {
-            running(&self.tracker);
-        }
-        true
-    }
     fn admit(&mut self, quiescence: InputQuiescence) -> bool {
-        self.seen.lock_recover().push(quiescence);
+        let locked = self.tracker.try_lock().is_err();
+        self.seen.lock_recover().push((quiescence, locked));
         quiescence == InputQuiescence::Quiet
     }
     fn committed(&mut self) {
@@ -97,109 +91,50 @@ impl mainframe_adapter_api::adapter::QueuedWriteGuard for Recorder {
     }
 }
 
-fn running(tracker: &std::sync::Mutex<Quiescence>) {
-    tracker
-        .lock_recover()
-        .observe(&state("running"), Instant::now());
-}
-
-const PIPE: usize = 32;
-
-/// The session's stdin writer over a small in-memory pipe, with one queued
-/// prompt `q1` guarded.
-fn guarded_writer(
-    turn_during_prepare: bool,
-) -> (
-    mainframe_runtime::process::StdinWriter,
-    tokio::io::DuplexStream,
-    Recorder,
-) {
+/// The session's write filter with one queued prompt `q1` guarded.
+fn guarded() -> (crate::session::QueuedWriteGuards, Recorder) {
     let guards = crate::session::QueuedWriteGuards::default();
-    let tracker = std::sync::Arc::new(std::sync::Mutex::new(Quiescence::default()));
     let recorder = Recorder {
-        tracker: tracker.clone(),
-        turn_during_prepare,
+        tracker: Default::default(),
         seen: Default::default(),
         commits: Default::default(),
     };
     guards
         .lock_recover()
         .insert("q1".into(), Box::new(recorder.clone()));
-    let (ours, theirs) = tokio::io::duplex(PIPE);
-    let writer = mainframe_runtime::process::spawn_gated_writer(Some(ours), move |line| {
-        admit_line(&guards, &tracker, line)
-    });
-    (writer, theirs, recorder)
+    (guards, recorder)
 }
 
 fn queued_line() -> Vec<u8> {
     format!("{}\n", json!({"type": "user", "uuid": "q1"})).into_bytes()
 }
 
-async fn read_exact(pipe: &mut tokio::io::DuplexStream, count: usize) -> Vec<u8> {
-    use tokio::io::AsyncReadExt as _;
-    let mut bytes = vec![0; count];
-    tokio::time::timeout(
-        std::time::Duration::from_secs(2),
-        pipe.read_exact(&mut bytes),
-    )
-    .await
-    .expect("bytes never arrived")
-    .unwrap();
-    bytes
-}
-
-/// What reaches the pipe after `marker`, a plain line sent last.
-async fn assert_only(pipe: &mut tokio::io::DuplexStream, marker: &[u8]) {
-    assert_eq!(read_exact(pipe, marker.len()).await, marker);
-}
-
-#[tokio::test]
-async fn a_turn_that_starts_during_the_bookkeeping_stops_the_write() {
-    let (writer, mut pipe, recorder) = guarded_writer(true);
-    writer.write(queued_line()).await.unwrap();
-    writer.write(b"marker\n".to_vec()).await.unwrap();
-    assert_only(&mut pipe, b"marker\n").await;
-    assert_eq!(*recorder.seen.lock_recover(), [InputQuiescence::Busy]);
-    assert_eq!(recorder.commits.load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-async fn a_turn_that_starts_while_the_pipe_is_full_stops_the_write() {
-    let (writer, mut pipe, recorder) = guarded_writer(false);
-    let filler = vec![b'f'; PIPE];
-    writer.write(filler.clone()).await.unwrap();
-    writer.write(queued_line()).await.unwrap();
-    // The guard passed its check, and the line waits for room.
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while recorder.seen.lock_recover().is_empty() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    running(&recorder.tracker);
-    assert_eq!(read_exact(&mut pipe, PIPE).await, filler);
-    writer.write(b"marker\n".to_vec()).await.unwrap();
-    assert_only(&mut pipe, b"marker\n").await;
+#[test]
+fn the_final_check_runs_with_the_tracker_locked() {
+    let (guards, recorder) = guarded();
+    assert!(admit_line(&guards, &recorder.tracker, &queued_line()));
+    // No stdout event could land between the check and the write.
     assert_eq!(
-        recorder.seen.lock_recover().last(),
-        Some(&InputQuiescence::Busy)
+        *recorder.seen.lock_recover(),
+        [(InputQuiescence::Quiet, true)]
+    );
+    assert_eq!(recorder.commits.load(Ordering::SeqCst), 1);
+    assert!(guards.lock_recover().is_empty());
+}
+
+#[test]
+fn a_reported_turn_keeps_the_queued_line_unwritten() {
+    let (guards, recorder) = guarded();
+    recorder
+        .tracker
+        .lock_recover()
+        .observe(&state("running"), Instant::now());
+    assert!(!admit_line(&guards, &recorder.tracker, &queued_line()));
+    assert_eq!(
+        *recorder.seen.lock_recover(),
+        [(InputQuiescence::Busy, true)]
     );
     assert_eq!(recorder.commits.load(Ordering::SeqCst), 0);
-}
-
-#[tokio::test]
-async fn a_quiet_session_writes_the_queued_line_and_commits() {
-    let (writer, mut pipe, recorder) = guarded_writer(false);
-    let line = queued_line();
-    writer.write(line.clone()).await.unwrap();
-    assert_eq!(read_exact(&mut pipe, line.len()).await, line);
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while recorder.commits.load(Ordering::SeqCst) == 0 {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
+    // Lines without a guard pass.
+    assert!(admit_line(&guards, &recorder.tracker, &queued_line()));
 }
