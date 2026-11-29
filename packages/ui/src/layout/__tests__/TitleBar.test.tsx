@@ -14,7 +14,10 @@ import { beginBootRestore, resetBootRestore, decideBootRestore } from '@/feature
 import { useColumnEdges } from '../column-edges';
 
 vi.mock('@/features/session-tabs/SessionTabs', () => ({ SessionTabs: () => <div data-testid="session-tabs-stub" /> }));
-vi.mock('../TitleBarWorkspace', () => ({ TitleBarWorkspace: () => <div data-testid="title-bar-workspace-stub" /> }));
+vi.mock('../surfaces/use-scoped-run', () => ({ useScopedRun: () => ({ run: null }) }));
+vi.mock('../WorkspaceTabs', () => ({
+  WorkspaceTabs: () => <button data-testid="workspace-add-stub">Add tab</button>,
+}));
 
 import { TitleBar } from '../TitleBar';
 
@@ -120,7 +123,7 @@ describe('TitleBar — workspace segment', () => {
     renderBar();
     expect(screen.queryByTestId('title-bar-separator-workspace')).toBeNull();
     expect(screen.queryByTestId('title-bar-separator-actions')).toBeNull();
-    expect(screen.queryByTestId('title-bar-workspace-stub')).toBeNull();
+    expect(screen.queryByTestId('title-bar-workspace')).toBeNull();
   });
 
   it('starts on the measured workspace edge and is closed by the third separator', () => {
@@ -132,16 +135,36 @@ describe('TitleBar — workspace segment', () => {
     expect(trailing.style.width).toBe('calc(100% - 878px)');
     expect([...trailing.children].map((el) => el.getAttribute('data-testid'))).toEqual([
       'title-bar-separator-workspace',
-      'title-bar-workspace-stub',
+      'title-bar-workspace',
       'title-bar-separator-actions',
       'title-bar-actions',
     ]);
   });
 
+  it('keeps Files after the drag spacer, which can collapse at narrow widths', () => {
+    place(['chat', 'workspace']);
+    useColumnEdges.setState({ workspace: 879 });
+    renderBar();
+
+    const segment = screen.getByTestId('title-bar-workspace');
+    const files = screen.getByRole('button', { name: 'Files' });
+    expect(segment.lastElementChild).toBe(files);
+    expect(files).toHaveClass('shrink-0');
+    const spacer = screen.getByTestId('workspace-add-stub').nextElementSibling;
+    expect(spacer?.nextElementSibling).toBe(files);
+    expect(spacer).toHaveClass('flex-1', '@max-[23rem]/trailing:min-w-0');
+    expect(spacer).not.toHaveAttribute('data-no-drag');
+
+    fireEvent.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(files);
+    expect(files).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('keeps the tabs but stands on no edge while the workspace is alone', () => {
     place(['workspace']);
     renderBar();
-    expect(screen.getByTestId('title-bar-workspace-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('title-bar-workspace')).toBeInTheDocument();
     expect(screen.getByTestId('title-bar-trailing').style.width).toBe('');
   });
 });
@@ -159,7 +182,7 @@ describe('TitleBar — surface toggles', () => {
     const toggle = screen.getByTestId('surface-rail-workspace');
     toggle.focus();
     fireEvent.click(toggle);
-    expect(screen.getByTestId('title-bar-workspace-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('title-bar-workspace')).toBeInTheDocument();
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
   });
