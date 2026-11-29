@@ -62,6 +62,25 @@ async fn notification_replies_match_reloaded_history() {
     .await;
 }
 
+#[tokio::test]
+async fn uuid_less_notification_keeps_its_divider_live_and_on_reload() {
+    let previous_prompt = json!({"type":"user","uuid":"prior","promptId":"prior","isMeta":true,
+        "message":{"role":"user","content":"Continue"}});
+    let notification = json!({"type":"user","promptId":"task-prompt","message":{"role":"user",
+        "content":"<task-notification><summary>Checks finished</summary></task-notification>"}});
+    assert_notification_parity(
+        vec![
+            previous_prompt,
+            assistant("previous", "previous", json!("end_turn")),
+            result(),
+            notification,
+            assistant("reply", "reply", json!("end_turn")),
+        ],
+        &[("previous", None), ("reply", Some("Checks finished"))],
+    )
+    .await;
+}
+
 async fn assert_notification_parity(events: Vec<Value>, expected: &[(&str, Option<&str>)]) {
     let session = session();
     let sink = RecordingSink::default();
@@ -74,9 +93,11 @@ async fn assert_notification_parity(events: Vec<Value>, expected: &[(&str, Optio
             continue;
         }
         event["sessionId"] = json!("provider-session");
-        event["parentUuid"] = parent;
+        event["parentUuid"] = parent.clone();
         event["timestamp"] = json!("2026-01-01T00:00:00Z");
-        parent = event["uuid"].clone();
+        if event["uuid"].is_string() {
+            parent = event["uuid"].clone();
+        }
         jsonl.push_str(&format!("{event}\n"));
     }
     let dir = tempfile::Builder::new()

@@ -179,7 +179,6 @@ fn explicit_live_task_prompt_labels_each_message_across_compaction() {
             "session_id": "provider-session",
             "origin": {"kind":"task-notification"},
             "promptId": "task-prompt",
-            "uuid": "task-record",
             "message": {"content": "<task-notification><status>completed</status><summary>Tests finished</summary></task-notification>"}
         }),
     );
@@ -203,7 +202,7 @@ fn explicit_live_task_prompt_labels_each_message_across_compaction() {
     );
     feed(&session, &sink, result());
     feed(&session, &sink, assistant("third", "a3", json!("end_turn")));
-    let group = Some(r#"["provider-session","task-prompt","task-record"]"#.to_string());
+    let group = Some(r#"["provider-session","task-prompt"]"#.to_string());
     assert_eq!(
         *sink.prompt_groups.lock().unwrap(),
         vec![None, group.clone(), group.clone(), group, None]
