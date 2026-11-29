@@ -1,7 +1,7 @@
 /** A run of steps as rows, text between them as plain lines, consecutive calls folded into one row. */
 import { memo, useMemo } from 'react';
 import { FolderSearch, ListChecks } from 'lucide-react';
-import { groupLabel } from '../../view-model/turn/turn-summary';
+import { groupLabel, latestLabel } from '../../view-model/turn/turn-summary';
 import { isMarkerTool } from '../../view-model/turn/tool-kind';
 import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import { groupSteps, type GroupStep, type Step } from '../../view-model/turn/group-steps';
@@ -10,27 +10,34 @@ import { EventMarker } from '../../tools/markers/EventMarker';
 import { RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { ImageRow, TextUnit, ThoughtRow } from './TextUnit';
-import { ToolRow } from './ToolRow';
+import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 
-function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
+function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: string; tail?: boolean }) {
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
+  const latest = step.units[step.units.length - 1]!;
+  const latestPart = latest.part as ToolPart;
+  const facts = useToolFacts({ unit: latest, part: latestPart });
+  const { target: latestTarget } = useRowTarget(latestPart, facts);
   // A call in progress is in the run only while the work is (`groupSteps`), so its own status says the row goes on.
   const going = parts.some((part) => resolveToolStatus(part, pendingToolIds) === 'running');
-  const { verb, target, kind } = groupLabel(parts, going);
-  const icon = kind === 'explore' ? FolderSearch : kind ? KIND_ICONS[kind] : ListChecks;
+  // While the next call would still join it, the row says what its latest call does; after that, what they all did.
+  const label =
+    step.live && tail ? latestLabel(latestPart, { ...facts, target: latestTarget }) : groupLabel(parts, going);
+  const icon = label.kind === 'explore' ? FolderSearch : label.kind ? KIND_ICONS[label.kind] : ListChecks;
   return (
     <RowDisclosure
       rowKey={`group:${step.key}`}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
-      name={`${verb} ${target}`}
+      name={`${label.verb} ${label.target}`.trim()}
       statusWord={going ? 'Running' : 'Done'}
       icon={<RowGlyph icon={icon} status={going ? 'running' : 'success'} />}
-      verb={verb}
-      target={target}
+      verb={label.verb}
+      target={label.target}
+      mono={label.mono}
       receipt={`${parts.length} steps`}
       steps
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
@@ -77,9 +84,10 @@ export function useSteps(units: readonly TurnUnit[], open = false, keepExpanded 
   );
 }
 
-export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {
+/** `tail` false: later messages of the turn follow these steps, so no run here takes another call. */
+export function StepEntry({ step, turnKey, tail }: { step: Step; turnKey?: string; tail?: boolean }) {
   return step.type === 'group' ? (
-    <GroupRow step={step} turnKey={turnKey} />
+    <GroupRow step={step} turnKey={turnKey} tail={tail} />
   ) : (
     <StepUnit unit={step.unit} turnKey={turnKey} />
   );

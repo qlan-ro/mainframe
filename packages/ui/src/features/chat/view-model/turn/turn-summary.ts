@@ -1,7 +1,7 @@
 /** "read 2 files, searched 1 pattern": what a turn's steps did, in the order of weight. Pure. */
 import { normalizedPath } from './file-summary';
 import { EXPLORE_KINDS, toolKind, type ToolKind } from './tool-kind';
-import { commandSummary, mcpName } from './tool-values';
+import { argText, commandSummary, mcpName } from './tool-values';
 import type { ToolPart } from './types';
 import { displayText, record } from './values';
 
@@ -111,6 +111,8 @@ export interface GroupLabel {
   readonly target: string;
   /** What the calls all are: reads and searches together, or one kind of call. Left out for a mix. */
   readonly kind?: ToolKind | 'explore';
+  /** The target is a command. */
+  readonly mono?: boolean;
 }
 
 const GOING: Record<string, string> = {
@@ -143,4 +145,15 @@ export function groupLabel(parts: readonly ToolPart[], going = false): GroupLabe
     target: rest.join(' '),
     ...(explores ? { kind: 'explore' as const } : kinds.size === 1 && kind && { kind }),
   };
+}
+
+/**
+ * What a run says while the work may still add to it: what its latest call does. The call's own description when
+ * it gives one ("Print the trace around the two events"), else the words of its row ("Reading", "src/main.ts").
+ */
+export function latestLabel(part: ToolPart, row: { verb: string; target: string; mono?: boolean }): GroupLabel {
+  const kind = toolKind(part.toolName);
+  const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
+  if (!first) return { verb: row.verb, target: row.target, kind, ...(row.mono && { mono: true }) };
+  return { verb: first, target: rest.join(' '), kind };
 }

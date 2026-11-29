@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { exploreSummary, groupLabel, turnSummary } from '../turn-summary';
+import { exploreSummary, groupLabel, latestLabel, turnSummary } from '../turn-summary';
 import { bash, call } from './fixtures';
 
 it('counts a file once however often it was touched', () => {
@@ -69,5 +69,20 @@ it('labels a folded run by what its calls did', () => {
   ).toEqual({
     verb: 'Edited',
     target: '1 file, read 1 file, ran 1 command',
+  });
+});
+
+it('says what the latest call of a run does: its description, else the words of its row', () => {
+  const row = { verb: 'Running', target: 'pnpm test', mono: true };
+  expect(latestLabel(call('Bash', { command: 'pnpm test', description: '  Run the unit tests ' }), row)).toEqual({
+    verb: 'Run',
+    target: 'the unit tests',
+    kind: 'shell',
+  });
+  expect(latestLabel(bash('pnpm test'), row)).toEqual({ ...row, kind: 'shell' });
+  expect(latestLabel(call('Read', { file_path: '/a.ts' }), { verb: 'Reading', target: 'a.ts' })).toEqual({
+    verb: 'Reading',
+    target: 'a.ts',
+    kind: 'read',
   });
 });

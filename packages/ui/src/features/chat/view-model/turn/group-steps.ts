@@ -15,6 +15,8 @@ export interface GroupStep {
   readonly type: 'group';
   readonly key: string;
   readonly units: readonly TurnUnit[];
+  /** The last run of work that still goes: the next call joins it. */
+  readonly live: boolean;
 }
 
 export type Step = SingleStep | GroupStep;
@@ -45,11 +47,12 @@ function joins({ part }: TurnUnit, { pending, background = NONE, open = false }:
 }
 
 export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step[] {
-  const { keepExpanded = false } = grouping;
+  const { open = false, keepExpanded = false } = grouping;
   const steps: Step[] = [];
   let run: TurnUnit[] = [];
-  const flush = () => {
-    if (!keepExpanded && run.length >= GROUP_MIN) steps.push({ type: 'group', key: run[0]!.key, units: run });
+  const flush = (last = false) => {
+    if (!keepExpanded && run.length >= GROUP_MIN)
+      steps.push({ type: 'group', key: run[0]!.key, units: run, live: last && open });
     else for (const unit of run) steps.push({ type: 'single', key: unit.key, unit });
     run = [];
   };
@@ -61,6 +64,6 @@ export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step
     flush();
     steps.push({ type: 'single', key: unit.key, unit });
   }
-  flush();
+  flush(true);
   return steps;
 }

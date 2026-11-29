@@ -349,20 +349,30 @@ describe('runs of calls', () => {
     expect(row('b')).toBeNull();
   });
 
-  it('folds the calls of a turn that still works as they come, the one in progress with them', () => {
-    const turn = (calls: Parameters<typeof assistant>[0]) => [user('Hi'), assistant(calls, 'a', { running: true })];
+  it('folds the calls of a turn that still works as they come, and says what the latest one does', () => {
+    const turn = (calls: Parameters<typeof assistant>[0], live = true) => [
+      user('Hi'),
+      assistant(calls, 'a', live ? { running: true } : undefined),
+    ];
+    const described = { args: { command: 'pnpm lint', description: 'Check the code style' } };
     const view = show(turn([bash('b1', 'pnpm build', running)]), { isRunning: true });
     expect(row('b1')).toBeVisible();
     view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', running)]), { isRunning: true });
     const group = screen.getByTestId('chat-step-group-b1');
-    expect(screen.getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
+    expect(group).toHaveTextContent('2 steps');
     expect(row('b1')).toBeNull();
     expect(row('b2')).toBeNull();
-    view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', running)]), {
+    const three = [bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', described)];
+    view.update(turn([...three.slice(0, 2), bash('b3', 'pnpm lint', { ...described, ...running })]), {
       isRunning: true,
     });
     expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
-    expect(screen.getByRole('button', { name: 'Running 3 commands' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Check the code style' })).toBeVisible();
+    expect(group).toHaveTextContent('3 steps');
+    // Text follows the run: no call joins it any more, so it says what they all did.
+    view.update(turn([...three, text('All green.')]), { isRunning: true });
+    expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();
   });
 
   it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {

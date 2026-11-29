@@ -57,7 +57,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
           {unit.part.type === 'text' ? (
             <TextUnit unit={unit} step />
           ) : (
-            <StepEntry step={step} turnKey={slice.turnKey} />
+            <StepEntry step={step} turnKey={slice.turnKey} tail={turn?.lastMessageId === slice.messageId} />
           )}
         </div>,
       );

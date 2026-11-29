@@ -59,6 +59,14 @@ it('folds the last run of work that still goes, with the call in progress in it'
   expect(shape([read('a'), read('b'), going])).toEqual([['a', 'b'], 'going']);
 });
 
+it('marks the last run of work that still goes as the one the next call joins', () => {
+  const live = (units: TurnUnit[], open: boolean) =>
+    groupSteps(units, { pending: new Set(), open }).flatMap((step) => (step.type === 'group' ? [step.live] : []));
+  expect(live([read('a'), read('b'), words, read('c'), read('d')], true)).toEqual([false, true]);
+  expect(live([read('a'), read('b'), words], true)).toEqual([false]);
+  expect(live([read('a'), read('b')], false)).toEqual([false]);
+});
+
 it('keeps every step a row when asked', () => {
   expect(shape([read('a'), read('b'), words], { keepExpanded: true })).toEqual(['a', 'b', 'words']);
 });
