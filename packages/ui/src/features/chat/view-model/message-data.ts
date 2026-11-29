@@ -34,6 +34,12 @@ export function useIsLastMessage(): boolean {
   return useAuiState((s) => s.message.isLast);
 }
 
+export function useIsMessageRunning(enabled: boolean): boolean {
+  return useAuiState(
+    (s) => enabled && (s.message.status?.type === 'running' || (s.thread.isRunning && s.message.isLast)),
+  );
+}
+
 /** The message's mainframe metadata as one typed, stable object. */
 export function useMainframeMeta(): MainframeMessageMeta {
   return useAuiState((s) => messageMeta(fromAuiMessage(s.message)) ?? EMPTY_META);

@@ -58,6 +58,9 @@ pub trait AdapterSession: Send + Sync {
     fn input_quiescence(&self) -> InputQuiescence {
         InputQuiescence::Quiet
     }
+    fn turn_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
     fn native_compact(
         &self,
         _request: crate::idle_compaction::NativeCompactionRequest,

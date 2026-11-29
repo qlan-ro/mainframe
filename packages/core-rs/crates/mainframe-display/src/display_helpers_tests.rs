@@ -148,7 +148,10 @@ fn leaves_small_content_and_structured_fields_intact() {
     let r = to_tool_call_result(&block, None, None).unwrap();
     assert_eq!(r.truncated, None);
     assert_eq!(r.content, "ok");
-    assert_eq!(r.structured_patch.as_ref().map(Vec::len), Some(1));
+    assert_eq!(
+        r.structured_patch.as_ref().map(|patch| patch.len()),
+        Some(1)
+    );
 }
 
 // ── applyToolGrouping — task_group agentId uniqueness (regression #184) ─────

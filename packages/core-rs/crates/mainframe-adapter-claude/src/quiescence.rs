@@ -67,6 +67,7 @@ pub(crate) struct Quiescence {
     state_events: bool,
     /// A turn is starting or running.
     busy: bool,
+    turn_running: bool,
     /// Live background agents.
     agents: HashSet<String>,
     /// Shell tasks by id, from the type their start or a task list carried.
@@ -81,6 +82,14 @@ pub(crate) struct Quiescence {
 }
 
 impl Quiescence {
+    pub(crate) fn turn_quiescence(&self) -> InputQuiescence {
+        if self.turn_running {
+            InputQuiescence::Busy
+        } else {
+            InputQuiescence::Quiet
+        }
+    }
+
     pub(crate) fn status(&self, now: Instant) -> InputQuiescence {
         if self.busy || !self.agents.is_empty() {
             return InputQuiescence::Busy;
@@ -143,6 +152,7 @@ impl Quiescence {
             (Some("system"), Some("background_tasks_changed")) => self.replace_tasks(event),
             (Some("result"), _) if !is_subagent(event) => {
                 tracing::info!(subtype, "provider turn ended");
+                self.turn_running = false;
                 if !self.state_events {
                     self.busy = false;
                 }
@@ -161,6 +171,7 @@ impl Quiescence {
         }
         tracing::info!("provider idle");
         self.busy = false;
+        self.turn_running = false;
         self.notified_at = None;
         self.ended_at = Some(now);
         true
@@ -192,6 +203,7 @@ impl Quiescence {
             tracing::info!(signal, "provider turn started");
         }
         self.busy = true;
+        self.turn_running = true;
         // This turn carries any notification that came before it.
         self.notified_at = None;
     }
@@ -271,7 +283,12 @@ impl WriteGate for QueuedLine {
     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
         {
             let tracker = self.tracker.lock_recover();
-            self.guard.admit(tracker.status(Instant::now()), write);
+            let quiescence = if self.guard.waits_only_for_turn() {
+                tracker.turn_quiescence()
+            } else {
+                tracker.status(Instant::now())
+            };
+            self.guard.admit(quiescence, write);
         }
         self.guard.released();
     }

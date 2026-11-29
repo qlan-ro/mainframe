@@ -1,3 +1,4 @@
+use super::maintenance_queue_write::QueueEcho;
 use super::*;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
@@ -21,6 +22,27 @@ impl ChatShared {
 }
 
 impl ChatManager {
+    pub(super) fn handle_failed_queue_write(
+        &self,
+        chat_id: &str,
+        post: &Arc<Mutex<ActiveChat>>,
+        session: &Arc<dyn AdapterSession>,
+        input: &mut QueuedInput,
+        prior: Option<ProcessState>,
+        error: AdapterError,
+    ) -> Result<(), SendError> {
+        session.clear_queued_write_guard(&input.uuid);
+        self.disarm_queue_write(chat_id, &input.uuid);
+        self.shared
+            .active_queue_echoes
+            .remove_if(chat_id, |_, echo| echo.uuid == input.uuid);
+        if self.queued_write_was_retained(chat_id, &input.uuid)? {
+            return Ok(());
+        }
+        self.retain_failed_delivery(chat_id, post, input, prior, &error)?;
+        Err(error.into())
+    }
+
     pub(super) fn retain_failed_delivery(
         &self,
         chat_id: &str,
@@ -53,6 +75,10 @@ impl ChatManager {
             queued.delivery = input.delivery.recovery_label();
         }
         self.notify_queue_changed(chat_id);
+        if input.task_result_title().is_some() {
+            self.emit_chat_updated(chat_id);
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
         self.event_handler.emit_display(chat_id);
         Ok(())
     }
@@ -80,7 +106,7 @@ impl ChatShared {
         changed
     }
 
-    pub(super) fn schedule_queue_echo_timeout(&self, chat_id: &str, uuid: String) {
+    pub(super) fn schedule_queue_echo_timeout(&self, chat_id: &str, echo: QueueEcho) {
         let Some(manager) = self.manager.get().and_then(|m| m.upgrade()) else {
             return;
         };
@@ -89,18 +115,43 @@ impl ChatShared {
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
         tokio::spawn(async move {
             tokio::time::sleep_until(deadline).await;
-            if let Some(manager) = manager.upgrade()
-                && manager
-                    .shared
-                    .expose_uncertain_delivery(&chat_id, Some(&uuid))
-            {
-                manager.notify_queue_changed(&chat_id);
+            if let Some(manager) = manager.upgrade() {
+                manager.handle_queue_echo_timeout(&chat_id, &echo);
             }
         });
     }
 }
 
 impl ChatManager {
+    fn handle_queue_echo_timeout(&self, chat_id: &str, echo: &QueueEcho) {
+        let uuid = echo.uuid.as_str();
+        if self.shared.expose_uncertain_delivery(chat_id, Some(uuid)) {
+            self.notify_queue_changed(chat_id);
+        }
+        let system_result = self
+            .shared
+            .deps
+            .idle_queue_list(chat_id)
+            .is_ok_and(|queue| {
+                queue.iter().any(|input| {
+                    input.uuid == uuid
+                        && input.delivery == DeliveryState::Unconfirmed
+                        && input.attempt == echo.attempt
+                        && echo.task_result
+                })
+            });
+        if system_result
+            && self
+                .shared
+                .active_queue_echoes
+                .remove_if(chat_id, |_, active| active == echo)
+                .is_some()
+        {
+            self.emit_chat_updated(chat_id);
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
+    }
+
     pub(super) async fn wait_for_queue_interrupt(
         &self,
         chat_id: &str,

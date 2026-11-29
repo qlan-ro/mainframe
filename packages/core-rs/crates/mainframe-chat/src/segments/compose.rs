@@ -4,6 +4,9 @@
 //! single-session load stays their path).
 
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use mainframe_adapter_api::AdapterSession;
 
 use mainframe_types::adapter::SessionOptions;
 use mainframe_types::chat::{Chat, ChatMessage};
@@ -28,7 +31,7 @@ pub async fn compose(deps: &dyn ChatManagerDeps, chat: &Chat, layout: &SegmentLa
 }
 
 /// Native rows in first-use order, each once.
-fn natives_in_use(layout: &SegmentLayout) -> Vec<&NativeSessionRecord> {
+pub(super) fn natives_in_use(layout: &SegmentLayout) -> Vec<&NativeSessionRecord> {
     let mut out: Vec<&NativeSessionRecord> = Vec::new();
     for segment in &layout.segments {
         if let Some(native) = layout.native(&segment.native_session_ref)
@@ -67,17 +70,7 @@ async fn load_natives(
         } else {
             None
         };
-        if native.native_session_id.is_none() && fork_source.is_none() {
-            continue;
-        }
-        let options = SessionOptions {
-            project_path: cwd.clone(),
-            chat_id: native.native_session_id.clone(),
-            mainframe_chat_id: chat.id.clone(),
-            session_file_path: native.session_file_path.clone(),
-            fork_source,
-        };
-        let Some(session) = deps.create_session(&native.adapter_id, options) else {
+        let Some(session) = native_session(deps, chat, &cwd, native, fork_source) else {
             continue;
         };
         match session.load_history().await {
@@ -102,23 +95,8 @@ pub fn assemble(
 ) -> Composed {
     let mut slices: HashMap<String, Vec<ChatMessage>> = HashMap::new();
     for native in natives_in_use(layout) {
-        let on_native: Vec<&SegmentRecord> = layout
-            .segments
-            .iter()
-            .filter(|s| s.native_session_ref == native.id)
-            .collect();
         let messages = loaded.remove(&native.id).unwrap_or_default();
-        for (segment_id, slice) in partition(messages, &on_native) {
-            let slice = match on_native.iter().find(|s| s.id == segment_id) {
-                Some(s) if native.borrowed_from_chat_id.is_some() => bound(
-                    slice,
-                    s.end_bound_message_id.as_deref(),
-                    s.end_bound_at.as_deref(),
-                ),
-                _ => slice,
-            };
-            slices.insert(segment_id, slice);
-        }
+        slices.extend(slices_of(layout, native, messages));
     }
     let mut out = Composed::default();
     for (index, segment) in layout.segments.iter().enumerate() {
@@ -136,7 +114,64 @@ pub fn assemble(
     out
 }
 
-fn native_cwd(deps: &dyn ChatManagerDeps, chat: &Chat) -> Option<String> {
+/// The segments `native` backs in `layout`.
+pub(super) fn segments_on<'a>(
+    layout: &'a SegmentLayout,
+    native: &NativeSessionRecord,
+) -> Vec<&'a SegmentRecord> {
+    layout
+        .segments
+        .iter()
+        .filter(|s| s.native_session_ref == native.id)
+        .collect()
+}
+
+/// One native session's transcript split into the segments it backs, a
+/// borrowed session's segments cut at their owner's end.
+pub(super) fn slices_of(
+    layout: &SegmentLayout,
+    native: &NativeSessionRecord,
+    messages: Vec<ChatMessage>,
+) -> HashMap<String, Vec<ChatMessage>> {
+    let on_native = segments_on(layout, native);
+    let mut slices = partition(messages, &on_native);
+    if native.borrowed_from_chat_id.is_some() {
+        for (segment_id, slice) in slices.iter_mut() {
+            if let Some(s) = on_native.iter().find(|s| s.id == *segment_id) {
+                *slice = bound(
+                    std::mem::take(slice),
+                    s.end_bound_message_id.as_deref(),
+                    s.end_bound_at.as_deref(),
+                );
+            }
+        }
+    }
+    slices
+}
+
+/// A history-reading session on `native`; `None` when it has nothing to read
+/// (no provider id and no fork source) or the adapter is unknown.
+pub(super) fn native_session(
+    deps: &dyn ChatManagerDeps,
+    chat: &Chat,
+    cwd: &str,
+    native: &NativeSessionRecord,
+    fork_source: Option<mainframe_types::adapter::ForkSource>,
+) -> Option<Arc<dyn AdapterSession>> {
+    if native.native_session_id.is_none() && fork_source.is_none() {
+        return None;
+    }
+    let options = SessionOptions {
+        project_path: cwd.to_string(),
+        chat_id: native.native_session_id.clone(),
+        mainframe_chat_id: chat.id.clone(),
+        session_file_path: native.session_file_path.clone(),
+        fork_source,
+    };
+    deps.create_session(&native.adapter_id, options)
+}
+
+pub(super) fn native_cwd(deps: &dyn ChatManagerDeps, chat: &Chat) -> Option<String> {
     let project_path = deps.projects_get_path(&chat.project_id)?;
     crate::chat_cwd::chat_cwd(
         chat.worktree_path.as_deref(),

@@ -10,8 +10,8 @@
  */
 
 import { useEffect, useRef, useState, type FC } from 'react';
-import { ActionBarPrimitive, ActionBarMorePrimitive, useAuiState } from '@assistant-ui/react';
-import { useIsLastMessage, useMessageId, useMessageSelector } from '../view-model/message-data';
+import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react';
+import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
 import { cn } from '@/lib/utils';
@@ -132,10 +132,7 @@ const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
 // ── Root export ──────────────────────────────────────────────────────────────
 
 export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
-  const ownRunning = useMessageSelector((message) => message.status?.type === 'running');
-  const last = useIsLastMessage();
-  const threadRunning = useAuiState((s) => s.thread.isRunning);
-  const running = !user && (ownRunning || (threadRunning && last));
+  const running = useIsMessageRunning(!user);
   const id = useMessageId();
   // A turn that waits on a request has not ended, though the thread reports itself idle.
   const going = useTurnSelector(({ model }) => {

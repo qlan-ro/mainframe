@@ -39,6 +39,10 @@ pub use mainframe_runtime::process::FirstWrite;
 ///   all writes nothing: the locks are released, and the check runs again
 ///   once there is room.
 pub trait QueuedWriteGuard: Send {
+    fn waits_only_for_turn(&self) -> bool {
+        false
+    }
+
     /// The check and the first write attempt, as one step: the row still
     /// exists and was not cancelled, the queue is not paused, and the
     /// provider is quiet (or the user chose Send now). Only then does the

@@ -117,6 +117,10 @@ impl AdapterSession for IdleTestSession {
     fn ready_for_input(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
     }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        mainframe_adapter_api::adapter::InputQuiescence::Quiet
+    }
+
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         *self.quiescence.lock_recover()
     }

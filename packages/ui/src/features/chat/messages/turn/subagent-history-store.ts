@@ -33,8 +33,6 @@ interface Entry {
   /** Which way the load in flight goes, or the failed one went (Retry repeats it). */
   side?: LoadSide;
   error?: boolean;
-  /** The Find target the last seek ended on, so the same window is not searched again for it. Any later change clears it. */
-  target?: string;
 }
 
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
@@ -88,7 +86,6 @@ function settled(entry: Entry, window: PageWindow): Entry {
     loading: false,
     side: undefined,
     error: false,
-    target: undefined,
   };
 }
 
@@ -153,50 +150,6 @@ export async function loadSubagentPage(key: string, request: RequestPage, side: 
   try {
     const next = await step(loading, side, request);
     if (current(key) === loading) save(key, next);
-  } catch {
-    if (current(key) === loading) save(key, { ...loading, loading: false, error: true });
-  }
-}
-
-const holds = (entry: Entry, containerId: string) => entry.messages.some(({ id }) => id === containerId);
-
-/** An older page that lands, or `null` when the daemon has nothing above the window up to `until`: the item is below it. */
-async function olderUntil(entry: Entry, request: RequestPage, until: string): Promise<Entry | null> {
-  const cursor = olderCursor(entry.window);
-  if (!cursor) return null;
-  const page = await request(cursor.before, until);
-  if (page.stale) return openWindow(request);
-  checked(page);
-  const updates = page.updates ?? [];
-  if (!updates.length) return null;
-  entry.accumulator.prepend(updates);
-  const floor = page.floorItemId ?? entry.accumulator.itemsInOrder[0]!.id;
-  return apply(entry, landOlder(entry.window, floor, page.hasMore));
-}
-
-/**
- * Where a Find target is, within the bounded window. Above it: the page from the target up to the
- * window lands, as scrolling up to it would. Below it (the daemon has nothing above up to the target):
- * the dropped pages come back one at a time until the target is held, each step bounded like any
- * other. Neither (the item is not in this transcript): the window stays as it is.
- */
-async function seek(entry: Entry, request: RequestPage, containerId: string, itemId: string): Promise<Entry> {
-  const above = await olderUntil(entry, request, itemId);
-  let next = above ?? settled(entry, entry.window);
-  while (!above && !holds(next, containerId) && next.later) next = await step(next, 'newer', request);
-  return next;
-}
-
-/** Brings a Find target (container `containerId`, holding item `itemId`) into the window. */
-export async function loadSubagentTarget(key: string, request: RequestPage, containerId: string, itemId: string) {
-  const existing = current(key);
-  if (!existing || existing.loading || existing.error) return;
-  if (holds(existing, containerId) || existing.target === containerId) return;
-  const loading: Entry = { ...existing, loading: true, side: 'older', error: false };
-  save(key, loading);
-  try {
-    const next = await seek(loading, request, containerId, itemId);
-    if (current(key) === loading) save(key, { ...next, target: containerId });
   } catch {
     if (current(key) === loading) save(key, { ...loading, loading: false, error: true });
   }

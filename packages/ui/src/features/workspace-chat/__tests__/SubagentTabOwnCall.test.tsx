@@ -137,7 +137,7 @@ function around({
 
 const tab = (active = true) => (
   <TooltipProvider>
-    <SubagentTabBody chatId="parent" toolCallId="call-1" title="reviewer" active={active} />
+    <SubagentTabBody tabId="agent-tab" chatId="parent" toolCallId="call-1" title="reviewer" active={active} />
   </TooltipProvider>
 );
 

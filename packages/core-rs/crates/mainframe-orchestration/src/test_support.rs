@@ -24,6 +24,7 @@ pub fn chat_view(id: &str) -> ChatView {
         plan_mode: false,
         status: ChatStatus::Active,
         working: false,
+        queued_only: false,
         pending_permission: None,
         temporary: false,
         automation: false,

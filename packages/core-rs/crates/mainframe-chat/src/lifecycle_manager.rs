@@ -637,11 +637,7 @@ impl ChatLifecycleManager {
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
         let process = session.spawn(Some(options), Some(sink)).await?;
-        info!(chat_id, "chat session started");
-        self.shared.emit(DaemonEvent::ProcessStarted {
-            chat_id: chat_id.to_string(),
-            process,
-        });
+        self.announce_spawn(chat_id, process);
         Ok(())
     }
     async fn release_archived_scope(

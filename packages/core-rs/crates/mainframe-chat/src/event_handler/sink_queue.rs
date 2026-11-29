@@ -45,6 +45,10 @@ impl SessionSinkImpl {
                 .is_some();
         self.confirm_queue_echo(uuid, held, !steered && (!held || (active_echo && running)));
         self.finish_queue_echo(uuid, held && !running);
+        if held && let Some(manager) = self.shared.manager.get().and_then(std::sync::Weak::upgrade)
+        {
+            manager.emit_chat_updated(&self.chat_id);
+        }
     }
 
     fn finish_queue_echo(&self, uuid: &str, drain: bool) {

@@ -22,7 +22,10 @@
  *   the move keeps follow: a move that stops at or below the lowest bottom position since the owner last acted
  *   (sampled in a microtask whenever the rows or the footer change: a composer that clears and then takes a queued
  *   row moves the viewport both ways before the frame; layouts within one task are not sampled), or a move no
- *   larger than the content shrank plus the viewport changed (`layoutExplains`). Any other move up releases (#519),
+ *   larger than the content shrank plus the viewport changed (`layoutExplains`). A move up nothing explains while
+ *   the content or viewport changed (WebKit moves the position during growth by more than any sample) waits until
+ *   the next frame has passed, holding follow writes: reader input, a held pointer (a selection drag), a jump or a
+ *   pin in that window decides, and otherwise the owner pins again. With no layout change it releases at once (#519),
  * - corrects a page that lands within a viewport of the top (or a slice of the opening window)
  *   where the browser did not hold the reader: the block they read is recorded in content
  *   coordinates before the commit, and after layout whatever shift the browser did not apply is
@@ -44,7 +47,8 @@ import { isAtBottom } from './bottom-pin';
 import { HISTORY_PREPEND_EVENT } from './history-prepend-event';
 import { anchoringSupported } from './scroll-anchoring';
 import { observeScrollOwner } from './scroll-owner-observe';
-import { createFlag, createOwnerState, readerAnchor, seen } from './scroll-owner-state';
+import { cancelRecovery, createFlag, createOwnerState, readerAnchor, seen } from './scroll-owner-state';
+import type { PinReason, ReleaseReason } from './scroll-owner-trace';
 import type { TranscriptScrollController } from './transcript-scroll-context';
 
 export { DOWN_INTENT_MS } from './scroll-owner-state';
@@ -83,23 +87,35 @@ export function useScrollOwner(
     current.published = pinned;
     current.listeners.forEach((listener) => listener());
   }, []);
-  const pinToBottom = useCallback(() => {
-    const current = state.current;
-    current.following = !current.away;
-    current.downAt = 0;
-    const el = viewportElement.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-      seen(current, el);
-    }
-    publish();
-  }, [publish]);
-  const release = useCallback(() => {
-    const current = state.current;
-    current.following = false;
-    current.downAt = 0;
-    publish();
-  }, [publish]);
+  const pin = useCallback(
+    (reason: PinReason) => {
+      const current = state.current;
+      cancelRecovery(current);
+      current.following = !current.away;
+      current.downAt = 0;
+      current.trace?.note(`pin:${reason}`);
+      const el = viewportElement.current;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+        seen(current, el);
+      }
+      publish();
+    },
+    [publish],
+  );
+  /** The jump button's and the rig's entry point. */
+  const pinToBottom = useCallback(() => pin('button'), [pin]);
+  const release = useCallback(
+    (reason: ReleaseReason) => {
+      const current = state.current;
+      cancelRecovery(current);
+      current.following = false;
+      current.downAt = 0;
+      current.trace?.note(`release:${reason}`);
+      publish();
+    },
+    [publish],
+  );
   /** Before rows land above the reader (a page, or a slice of the opening window). */
   const beforePrepend = useCallback(() => {
     const current = state.current;
@@ -124,7 +140,7 @@ export function useScrollOwner(
   /** Keeps the owner at the tail from a layout effect, for rows that land before the resize observer exists. */
   const followNow = useCallback(() => {
     const el = viewportElement.current;
-    if (!el || !state.current.following) return;
+    if (!el || !state.current.following || state.current.recovery) return;
     el.scrollTop = el.scrollHeight;
     seen(state.current, el);
   }, []);
@@ -132,8 +148,8 @@ export function useScrollOwner(
     state.current.near = null;
     state.current.restore = null;
     cancelAnimationFrame(state.current.staleFrame);
-    if (atTail) pinToBottom();
-  }, [threadId, pinToBottom, atTail]);
+    if (atTail) pin('open');
+  }, [threadId, pin, atTail]);
   const wasAway = useRef(away);
   useLayoutEffect(() => {
     state.current.away = away;
@@ -144,22 +160,22 @@ export function useScrollOwner(
     current.restore = null;
     cancelAnimationFrame(current.staleFrame);
     if (!away) {
-      pinToBottom();
+      pin('away');
       return;
     }
     // The rows are another window: the old position means nothing in it. The jump that asked for it scrolls on.
-    release();
+    release('away');
     const el = viewportElement.current;
     if (el) {
       el.scrollTop = 0;
       current.lastTop = 0;
     }
-  }, [away, pinToBottom, release]);
-  useEffect(() => (threadId == null ? undefined : onUserSent(threadId, pinToBottom)), [threadId, pinToBottom]);
+  }, [away, pin, release]);
+  useEffect(() => (threadId == null ? undefined : onUserSent(threadId, () => pin('send'))), [threadId, pin]);
   useEffect(() => () => cancelAnimationFrame(state.current.staleFrame), []);
   useEffect(() => {
     const jump = (event: Event) => {
-      if ((event as CustomEvent<ActivityJump>).detail.chatId === chatId) release();
+      if ((event as CustomEvent<ActivityJump>).detail.chatId === chatId) release('jump');
     };
     const prepend = (event: Event) => {
       if ((event as CustomEvent<string>).detail === chatId) beforePrepend();
@@ -173,8 +189,8 @@ export function useScrollOwner(
   }, [chatId, release, beforePrepend]);
   useEffect(() => {
     if (!viewport || !content) return;
-    return observeScrollOwner(viewport, content, state.current, { publish, release, pinToBottom }, footer);
-  }, [viewport, content, footer, publish, release, pinToBottom]);
+    return observeScrollOwner(viewport, content, state.current, { publish, release, pinToBottom: pin }, footer);
+  }, [viewport, content, footer, publish, release, pin]);
   const subscribePinned = useCallback((listener: () => void) => {
     const { listeners } = state.current;
     listeners.add(listener);

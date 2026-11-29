@@ -6,6 +6,7 @@ mod fake_adapters;
 mod fake_deps;
 mod fake_events;
 mod fake_idle_store;
+mod fake_native_sessions;
 mod fake_paths;
 mod fake_projection;
 mod fake_push;

@@ -11,7 +11,9 @@ impl SessionSinkImpl {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
-        self.shared.active_queue_echoes.remove(&self.chat_id);
+        self.shared
+            .active_queue_echoes
+            .remove_if(&self.chat_id, |_, echo| !echo.task_result);
         self.retire_fork();
         let cost = data.total_cost_usd.unwrap_or(0.0);
         let totals = self.result_totals(&cell, &data);
