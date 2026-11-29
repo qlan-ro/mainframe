@@ -138,7 +138,7 @@ function ComposerCard({
         // `z-1` keeps it over the strip tucked behind its top edge. The focus
         // line is the FIELD's: a focused toolbar control draws its own.
         className={cn(
-          'relative z-1 min-h-0 min-w-60 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors has-[textarea:focus-visible]:focus-line-inset',
+          'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors has-[textarea:focus-visible]:focus-line-inset',
           chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
         )}
       >
