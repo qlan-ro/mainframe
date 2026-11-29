@@ -175,3 +175,50 @@ async fn failed_stop_persistence_keeps_the_queue_paused() {
     assert!(matches!(result, Err(SendError::Store(_))));
     assert!(manager.shared.queue_input_paused("c", false));
 }
+
+#[derive(Default)]
+struct QueueSnapshots(Mutex<Vec<Vec<QueuedMessageRef>>>);
+
+impl crate::chat_surface::ChatSurface for QueueSnapshots {
+    fn on_chat_surface_event(&self, event: crate::chat_surface::ChatSurfaceEvent) {
+        if let crate::chat_surface::ChatSurfaceEvent::QueueChanged { chat_id, refs } = event {
+            assert_eq!(chat_id, "c");
+            self.0.lock_recover().push(refs);
+        }
+    }
+}
+
+async fn provider_pause_publishes_snapshot(fail_save: bool) {
+    let (manager, _, session) = fixture(IdleTestSession::new()).await;
+    let message_id = manager
+        .enqueue_maintenance_input("c", "held", None, None)
+        .await
+        .unwrap();
+    let snapshots = Arc::new(QueueSnapshots::default());
+    manager.event_handler.set_chat_surface(snapshots.clone());
+    let sink = session.sink.lock_recover().clone().unwrap();
+    crate::test_support::FAIL_QUEUE_PAUSE.set(fail_save);
+    for _ in 0..2 {
+        sink.on_error(AdapterError::Message("provider error".into()));
+    }
+    crate::test_support::FAIL_QUEUE_PAUSE.set(false);
+
+    let events = snapshots.0.lock_recover();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].len(), 1);
+    assert_eq!(events[0][0].message_id, message_id);
+    assert_eq!(
+        events[0][0].pause_reason.as_deref(),
+        Some("Error: Provider error")
+    );
+}
+
+#[tokio::test]
+async fn failed_provider_pause_save_publishes_snapshot() {
+    provider_pause_publishes_snapshot(true).await;
+}
+
+#[tokio::test]
+async fn successful_provider_pause_save_publishes_snapshot_once() {
+    provider_pause_publishes_snapshot(false).await;
+}

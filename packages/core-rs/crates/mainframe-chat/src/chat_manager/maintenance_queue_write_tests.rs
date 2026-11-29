@@ -37,7 +37,8 @@ async fn failed_pause_save_blocks_a_prompt_waiting_for_stdin() {
     let result = manager.shared.persist_queue_pause("c", "Stopped");
     crate::test_support::FAIL_QUEUE_PAUSE.set(false);
 
-    assert!(matches!(result, Err(SendError::Store(_))));
+    assert!(result.changed);
+    assert!(matches!(result.save_result, Err(SendError::Store(_))));
     assert!(!write_through(&mut guard, InputQuiescence::Quiet));
     assert_eq!(delivery(&manager, &id), Some(DeliveryState::Pending));
 }
