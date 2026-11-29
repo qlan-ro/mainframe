@@ -53,6 +53,18 @@ describe('AgentOutboxChip', () => {
     expect(warning).not.toHaveBeenCalled();
   });
 
+  it('shows a pending task result without message controls', () => {
+    const result = { entryId: 'result', fromChatId: 'child', preview: 'Review', systemOriginated: true };
+    setSessions(entry('target', { agentOutbox: [result] }));
+    renderChip();
+
+    expect(screen.getByTestId('chat-composer-task-result')).toHaveTextContent(
+      'Task result · Review — delivered when this turn ends',
+    );
+    expect(screen.queryByTestId('chat-composer-agent-outbox-chip')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('says so when the message already went out', async () => {
     cancelAgentOutboxEntry.mockRejectedValue(new Error('404'));
     setSessions(entry('target', { agentOutbox: [{ entryId: 'ob1', fromChatId: 'gone', preview: 'x' }] }));

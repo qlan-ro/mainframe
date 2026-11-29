@@ -19,6 +19,7 @@ impl OrchestrationService {
             .list_for(chat_id)
             .into_iter()
             .map(|e| AgentOutboxEntry {
+                system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,

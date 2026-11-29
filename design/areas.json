@@ -62,6 +62,7 @@
       "brief": "packages/ui/.impeccable/surfaces/src-features-chat-composer.md",
       "paths": [
         "packages/ui/src/features/chat/composer/",
+        "packages/ui/src/features/chat/orchestration/AgentOutboxChip",
         "packages/ui/src/features/chat/gates/",
         "packages/ui/src/features/chat/commands/",
         "packages/ui/src/features/sessions/new-thread/ChatEmptyState",

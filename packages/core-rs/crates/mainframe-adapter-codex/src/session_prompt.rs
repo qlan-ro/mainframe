@@ -167,7 +167,15 @@ impl mainframe_runtime::process::WriteGate for TurnStartGate {
         use mainframe_runtime::process::FirstWrite;
         {
             let mut state = self.state.lock_recover();
-            let quiescence = state.input_quiescence();
+            let quiescence = if self
+                .guard
+                .as_ref()
+                .is_some_and(|guard| guard.waits_only_for_turn())
+            {
+                state.turn_quiescence()
+            } else {
+                state.input_quiescence()
+            };
             let mut outcome = None;
             match self.guard.as_mut() {
                 Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),

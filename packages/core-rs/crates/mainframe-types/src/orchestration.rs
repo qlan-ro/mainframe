@@ -227,6 +227,8 @@ pub struct AgentOutboxEntry {
     pub entry_id: String,
     pub from_chat_id: String,
     pub preview: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system_originated: bool,
 }
 
 /// Agent provenance and delegation state on a `Chat`, flattened into its wire

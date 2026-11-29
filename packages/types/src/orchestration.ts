@@ -46,6 +46,7 @@ export interface AgentOutboxEntry {
   entryId: string;
   fromChatId: string;
   preview: string;
+  systemOriginated?: boolean;
 }
 
 const TERMINAL: ReadonlySet<TaskStatus> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);

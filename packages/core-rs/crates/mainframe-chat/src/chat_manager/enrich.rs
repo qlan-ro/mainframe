@@ -37,7 +37,18 @@ impl ChatShared {
                 .iter()
                 .any(|id| self.has_pending(id))
         });
-        let outbox = self.orchestration.agent_outbox(&chat.id);
+        let mut outbox = self.orchestration.agent_outbox(&chat.id);
+        if let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
+            outbox.extend(queue.into_iter().filter_map(|input| {
+                let title = input.task_result_title()?.to_owned();
+                Some(mainframe_types::orchestration::AgentOutboxEntry {
+                    entry_id: input.uuid,
+                    from_chat_id: String::new(),
+                    preview: title,
+                    system_originated: true,
+                })
+            }));
+        }
         lineage.agent_outbox = (!outbox.is_empty()).then_some(outbox);
     }
 

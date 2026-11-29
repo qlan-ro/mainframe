@@ -45,6 +45,14 @@ impl DeliveryState {
     }
 }
 impl QueuedInput {
+    pub fn task_result_title(&self) -> Option<&str> {
+        self.message
+            .metadata
+            .as_ref()?
+            .get("taskResultTitle")?
+            .as_str()
+    }
+
     pub fn matches_provider_uuid(&self, uuid: &str) -> bool {
         self.uuid == uuid
     }

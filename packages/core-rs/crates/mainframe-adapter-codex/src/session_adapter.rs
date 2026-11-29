@@ -14,6 +14,9 @@ impl AdapterSession for CodexSession {
     fn ready_for_input(&self) -> bool {
         self.state.lock_recover().maintenance.ready()
     }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().turn_quiescence()
+    }
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().input_quiescence()
     }
@@ -62,7 +65,6 @@ impl AdapterSession for CodexSession {
                 && !self.blocks_idle_offload()
         })
     }
-
     fn blocks_idle_offload(&self) -> bool {
         self.config.lock_recover().no_persistence
             || self
@@ -72,7 +74,6 @@ impl AdapterSession for CodexSession {
                 .is_some_and(|handler| handler.has_pending())
             || self.state.lock_recover().blocks_idle_offload()
     }
-
     fn get_process_info(&self) -> Option<AdapterProcess> {
         if !self.is_spawned() {
             return None;
@@ -93,7 +94,6 @@ impl AdapterSession for CodexSession {
             model: self.config.lock_recover().model.clone(),
         })
     }
-
     fn spawn(
         &self,
         options: Option<SessionSpawnOptions>,

@@ -94,3 +94,15 @@ fn a_status_read_superseded_by_a_newer_lifecycle_event_is_discarded() {
         InputQuiescence::Quiet
     );
 }
+
+#[test]
+fn child_work_does_not_hold_turn_only_input() {
+    let mut state = overflowed_child();
+    assert_eq!(state.input_quiescence(), InputQuiescence::Busy);
+    assert_eq!(state.turn_quiescence(), InputQuiescence::Quiet);
+    state.turn_start_pending = true;
+    assert_eq!(state.turn_quiescence(), InputQuiescence::Busy);
+    state.turn_start_pending = false;
+    state.current_turn_id = Some("follow-up".into());
+    assert_eq!(state.turn_quiescence(), InputQuiescence::Busy);
+}

@@ -121,9 +121,23 @@ impl Outbox {
 
     /// Removes and returns every entry owed to `target`, oldest first.
     pub(crate) fn take_for(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |_| true)
+    }
+
+    pub(crate) fn take_task_results_for(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| {
+            matches!(entry.kind, OutboxKind::TaskResult { .. })
+        })
+    }
+
+    fn take_matching(
+        &self,
+        target: &str,
+        matches: impl Fn(&OutboxEntry) -> bool,
+    ) -> Vec<OutboxEntry> {
         let taken: Vec<OutboxEntry> = self
             .lock()
-            .extract_if(.., |e| e.target_chat_id == target)
+            .extract_if(.., |e| e.target_chat_id == target && matches(e))
             .collect();
         if !taken.is_empty() {
             self.changed([target]);

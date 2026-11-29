@@ -8,6 +8,7 @@
 //! settles. Steering never consults this.
 use super::*;
 use mainframe_adapter_api::adapter::InputQuiescence;
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 
 const RECHECK_MIN: std::time::Duration = std::time::Duration::from_millis(10);
 const RECHECK_MAX: std::time::Duration = std::time::Duration::from_millis(250);
@@ -29,12 +30,19 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuedInput>, SendError> {
-        let head = self
-            .shared
-            .deps
-            .idle_queue_list(chat_id)?
-            .into_iter()
-            .next();
+        let mut queue = self.shared.deps.idle_queue_list(chat_id)?;
+        if queue
+            .iter()
+            .any(|input| input.delivery == DeliveryState::Unconfirmed)
+        {
+            return Ok(None);
+        }
+        let priority = queue.iter().position(|input| {
+            input.delivery.ready_to_dispatch() && input.task_result_title().is_some()
+        });
+        let head = priority
+            .map(|index| queue.remove(index))
+            .or_else(|| queue.into_iter().next());
         Ok(head.filter(|input| {
             input.delivery.ready_to_dispatch()
                 && !self.shared.queue_pauses.contains_key(chat_id)
@@ -50,8 +58,11 @@ impl ChatManager {
     }
 
     /// The dispatch-time recheck: quiet, or released by the user.
-    pub(super) fn may_dispatch(&self, chat_id: &str, uuid: &str) -> bool {
-        self.shared.release_forced(chat_id, uuid) || self.provider_quiescent(chat_id)
+    pub(super) fn may_dispatch(&self, chat_id: &str, input: &QueuedInput) -> bool {
+        self.shared.release_forced(chat_id, &input.uuid)
+            || self.get_session_for_chat(chat_id).is_none_or(|session| {
+                input_quiescence(session.as_ref(), input) == InputQuiescence::Quiet
+            })
     }
 
     /// The chat's running turn holds the head. A turn whose completion is
@@ -59,7 +70,9 @@ impl ChatManager {
     /// recheck; it surfaces only while the provider reports no work, since
     /// a long turn the provider still runs is not stuck.
     pub(super) fn watch_turn_hold(&self, chat_id: &str) -> Result<(), SendError> {
-        if let Some(head) = self.dispatchable_head(chat_id)? {
+        if let Some(head) = self.dispatchable_head(chat_id)?
+            && head.task_result_title().is_none()
+        {
             let provider_idle = self
                 .get_session_for_chat(chat_id)
                 .is_none_or(|s| s.input_quiescence() != InputQuiescence::Busy);
@@ -72,22 +85,25 @@ impl ChatManager {
         &self,
         chat_id: &str,
         session: &dyn AdapterSession,
-        uuid: &str,
+        input: &QueuedInput,
     ) -> QueueGate {
+        let uuid = &input.uuid;
         if !session.ready_for_input() {
             return QueueGate::Wait(None);
         }
         if self.shared.release_forced(chat_id, uuid) {
             return QueueGate::Release;
         }
-        match session.input_quiescence() {
+        match input_quiescence(session, input) {
             InputQuiescence::Quiet => {
                 self.end_hold(chat_id, uuid);
                 QueueGate::Release
             }
             InputQuiescence::Busy => {
                 info!(chat_id, uuid, state = "busy", "queued message held");
-                self.note_hold(chat_id, uuid, true);
+                if input.task_result_title().is_none() {
+                    self.note_hold(chat_id, uuid, true);
+                }
                 QueueGate::Hold
             }
             InputQuiescence::Settling(after) => {
@@ -103,6 +119,14 @@ impl ChatManager {
                 QueueGate::Wait(Some(after.clamp(RECHECK_MIN, RECHECK_MAX)))
             }
         }
+    }
+}
+
+fn input_quiescence(session: &dyn AdapterSession, input: &QueuedInput) -> InputQuiescence {
+    if input.task_result_title().is_some() {
+        session.turn_quiescence()
+    } else {
+        session.input_quiescence()
     }
 }
 

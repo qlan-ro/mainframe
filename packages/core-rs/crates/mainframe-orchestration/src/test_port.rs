@@ -231,6 +231,15 @@ impl OrchestrationPort for FakePort {
         })
     }
 
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        _title: &'a str,
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        self.send(chat_id, text)
+    }
+
     fn steer<'a>(
         &'a self,
         chat_id: &'a str,

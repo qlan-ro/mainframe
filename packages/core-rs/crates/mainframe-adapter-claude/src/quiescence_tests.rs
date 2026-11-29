@@ -266,3 +266,14 @@ fn subagent_results_do_not_end_the_parent_turn() {
 
 #[path = "quiescence_session_tests.rs"]
 mod session;
+
+#[test]
+fn result_releases_turn_only_input_while_an_agent_is_active() {
+    let mut clock = Clock::new();
+    clock.feed(&[state("running"), task("task_started", "agent")]);
+    assert_eq!(clock.tracker.turn_quiescence(), InputQuiescence::Busy);
+    assert_eq!(clock.feed(&[result()]), InputQuiescence::Busy);
+    assert_eq!(clock.tracker.turn_quiescence(), InputQuiescence::Quiet);
+    clock.feed(&[state("running")]);
+    assert_eq!(clock.tracker.turn_quiescence(), InputQuiescence::Busy);
+}

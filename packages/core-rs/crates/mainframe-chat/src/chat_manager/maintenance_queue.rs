@@ -110,13 +110,9 @@ impl ChatManager {
             && self
                 .get_session_for_chat(chat_id)
                 .is_some_and(|s| s.ready_for_input())
-            && self.provider_quiescent(chat_id)
             && self
-                .shared
-                .deps
-                .idle_queue_list(chat_id)?
-                .first()
-                .is_some_and(|input| input.delivery.ready_to_dispatch())
+                .dispatchable_head(chat_id)?
+                .is_some_and(|input| self.may_dispatch(chat_id, &input))
         {
             self.shared.schedule_maintenance_drain(chat_id);
         }
@@ -159,7 +155,7 @@ impl ChatManager {
                 return self.watch_turn_hold(chat_id);
             }
             let (post, session) = self.queue_session(chat_id)?;
-            match self.queue_gate(chat_id, session.as_ref(), &input.uuid) {
+            match self.queue_gate(chat_id, session.as_ref(), &input) {
                 QueueGate::Release => {}
                 QueueGate::Hold => return Ok(()),
                 QueueGate::Wait(after) => {
@@ -179,7 +175,7 @@ impl ChatManager {
             {
                 return Ok(());
             }
-            if !self.may_dispatch(chat_id, &input.uuid) {
+            if !self.may_dispatch(chat_id, &input) {
                 continue; // Recheck at dispatch: work started since the gate.
             }
             self.deliver_maintenance_input(chat_id, &post, &session, input, queue_control)
@@ -261,6 +257,9 @@ impl ChatManager {
     ) -> Result<(), SendError> {
         self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
         self.remove_queued_ref(chat_id, &input.uuid);
+        if input.task_result_title().is_some() {
+            self.refresh_agent_lineage(chat_id);
+        }
         self.confirm_queued_message(chat_id, &input.message.id, held_queue);
         self.event_handler.emit_display(chat_id);
         self.event_handler

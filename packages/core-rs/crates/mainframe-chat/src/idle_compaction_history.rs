@@ -136,7 +136,7 @@ impl ChatShared {
             }
             restored_head = false;
             let mut refs = self.queued_refs.lock_recover();
-            if !refs.iter().any(|r| r.uuid == input.uuid) {
+            if input.task_result_title().is_none() && !refs.iter().any(|r| r.uuid == input.uuid) {
                 refs.push(input.queued_ref(chat_id));
             }
             history.push(input.message);

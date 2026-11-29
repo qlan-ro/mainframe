@@ -4,6 +4,38 @@ use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInpu
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
+    pub async fn enqueue_task_result(
+        &self,
+        chat_id: &str,
+        content: &str,
+        title: &str,
+    ) -> Result<(), SendError> {
+        let _send = self.lifecycle.begin_send(chat_id).await;
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        self.shared.restore_queue_pause(chat_id)?;
+        let outgoing = self.prepare_outgoing(chat_id, content, None).await;
+        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
+        input
+            .message
+            .metadata
+            .get_or_insert_default()
+            .insert("taskResultTitle".to_owned(), serde_json::json!(title));
+        self.shared.deps.idle_queue_put(chat_id, &input)?;
+        self.shared
+            .messages
+            .lock_recover()
+            .append(chat_id, input.message);
+        if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
+            self.lifecycle.start_chat(chat_id).await;
+        }
+        self.refresh_agent_lineage(chat_id);
+        self.shared.schedule_maintenance_drain(chat_id);
+        Ok(())
+    }
+
     pub(super) fn build_maintenance_input(
         &self,
         chat_id: &str,
@@ -129,3 +161,7 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
         }
     }
 }
+
+#[cfg(test)]
+#[path = "task_result_queue_tests.rs"]
+mod tests;

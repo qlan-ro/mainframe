@@ -29,6 +29,14 @@ use crate::event_mapper::{Owner, resolve_owner};
 use crate::session_state::CodexSessionState;
 
 impl CodexSessionState {
+    pub(crate) fn turn_quiescence(&self) -> InputQuiescence {
+        if self.current_turn_id.is_some() || self.turn_start_pending {
+            InputQuiescence::Busy
+        } else {
+            InputQuiescence::Quiet
+        }
+    }
+
     pub(crate) fn input_quiescence(&self) -> InputQuiescence {
         if self.current_turn_id.is_some() || !self.busy_children.is_empty() {
             InputQuiescence::Busy
