@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostBridge } from '@qlan-ro/mainframe-types';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { emitUserSent } from '../../controller/user-sent';
 import { useScrollOwner } from '../use-scroll-owner';
 import { setTraceEnabled } from '../scroll-owner-trace';
 
@@ -228,6 +229,62 @@ describe('the opt-in trace', () => {
     expect(kinds).toEqual(expect.arrayContaining(['defer', 'held', 'pin:recover', 'release:scroll']));
     for (const entry of data.entries as unknown[][])
       expect(entry.every((value) => typeof value === 'number' || /^[a-z:]+$/.test(String(value)))).toBe(true);
+  });
+
+  function withTracedViewport() {
+    unmount();
+    setTraceEnabled(true);
+    const log = withHost();
+    viewport = render(<Harness />).getByTestId('viewport');
+    return log;
+  }
+
+  it('dumps a reader release after a queued send', () => {
+    const log = withTracedViewport();
+    act(() => emitUserSent(['thread']));
+    fireEvent.wheel(viewport, { deltaY: -100 });
+    expect(log).toHaveBeenCalledWith(
+      'info',
+      'scroll-owner',
+      expect.any(String),
+      expect.objectContaining({ reason: 'release:wheel' }),
+    );
+  });
+
+  it('ignores a reader release outside the send window', () => {
+    const log = withTracedViewport();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+    try {
+      act(() => emitUserSent(['thread']));
+      clock.mockReturnValue(3101);
+      fireEvent.wheel(viewport, { deltaY: -100 });
+      expect(log).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('waits a frame for a re-pin and dumps only sustained drift beyond 48 px', () => {
+    const log = withTracedViewport();
+    layout.top -= 48;
+    runFrame();
+    runFrame();
+    expect(log).not.toHaveBeenCalled();
+    layout.top -= 1;
+    runFrame();
+    owner.pinToBottom();
+    runFrame();
+    expect(log).not.toHaveBeenCalled();
+    layout.top -= 49;
+    runFrame();
+    expect(log).not.toHaveBeenCalled();
+    runFrame();
+    expect(log).toHaveBeenCalledWith(
+      'info',
+      'scroll-owner',
+      expect.any(String),
+      expect.objectContaining({ reason: 'follow:drift' }),
+    );
   });
 
   it('stays off by default', () => {

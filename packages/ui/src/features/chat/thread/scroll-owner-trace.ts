@@ -1,13 +1,3 @@
-/**
- * An opt-in trace of the scroll owner (`use-scroll-owner.ts`), for a follow drop that only happens in the real app
- * (#519). Off by default. When on, it keeps the last few seconds of the viewport's geometry per frame, the
- * owner's observer callbacks, the reader's input, sends and every pin and release decision, and writes them as one
- * batch to the host log on the first release no reader input explains. Numbers and reason codes only, never content.
- *
- * Turn it on with the command palette (⌘K, type "scroll diagnostics"), or in a build with Web Inspector by setting
- * `localStorage['mf:scroll-owner-trace'] = '1'`. It applies to a transcript opened after the change. The batch
- * lands in the app's log (`~/.mainframe/logs/app-tauri.<date>.log`, module `scroll-owner`).
- */
 import { getHost } from '@/lib/host';
 import type { OwnerState } from './scroll-owner-state';
 
@@ -17,10 +7,13 @@ const SIZE = 900;
 
 /** Why follow was taken back. */
 export type PinReason = 'open' | 'away' | 'send' | 'button' | 'end' | 'down' | 'recover';
-/** Why follow was let go. `scroll`: a move up nothing explains, with no reader input; the one the trace is for. */
+/** Why follow was let go. */
 export type ReleaseReason = 'wheel' | 'touch' | 'key' | 'disclosure' | 'jump' | 'away' | 'drag' | 'scroll';
 type Kind =
   | 'frame'
+  | 'key'
+  | 'focus'
+  | 'follow:layout'
   | 'resize'
   | 'held'
   | 'scroll'
@@ -54,19 +47,39 @@ export function setTraceEnabled(on: boolean) {
   }
 }
 
+const AUTO_INTERVAL_MS = 5000;
+const SEND_WINDOW_MS = 3000;
+const DRIFT_PX = 48;
 const round = (value: number) => Math.round(value * 10) / 10;
+const manualSaves = new Set<() => void>();
+const navigationKeys = new Set([
+  'Enter',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Tab',
+  'Escape',
+  'Backspace',
+  'Delete',
+]);
 
-/** Starts tracing one viewport. Returns null when the trace is off. */
-export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTrace | null {
-  if (!traceEnabled()) return null;
+export function saveScrollTrace(): boolean {
+  for (const save of manualSaves) save();
+  return manualSaves.size > 0;
+}
+
+function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const start = performance.now();
-  /** `[ms, kind, scrollTop, scrollHeight, clientHeight, following, lowest, holding]` */
   const entries: (number | string)[][] = [];
   const counts: Record<string, number> = {};
-  let frame = 0;
-  let done = false;
-  const note = (kind: Kind) => {
-    if (done) return;
+  let decision: Kind | 'none' = 'none';
+  const note = (kind: Kind, detail = '') => {
+    if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
     entries.push([
       round(performance.now() - start),
@@ -77,27 +90,88 @@ export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTr
       current.following ? 1 : 0,
       round(current.lowest),
       current.recovery ? 1 : 0,
+      round(viewport.getBoundingClientRect().height),
+      viewport.ownerDocument.activeElement?.localName ?? 'none',
+      decision,
+      detail || 'none',
     ]);
     if (entries.length > SIZE) entries.shift();
-    if (kind === 'release:scroll') flush(kind);
   };
-  const stop = () => {
-    done = true;
-    cancelAnimationFrame(frame);
-  };
-  const flush = (reason: Kind) => {
-    stop();
-    getHost().log('info', 'scroll-owner', 'unexpected release', {
+  const flush = (reason: string) => {
+    getHost().log('info', 'scroll-owner', 'scroll trace', {
       reason,
-      fields: ['ms', 'kind', 'scrollTop', 'scrollHeight', 'clientHeight', 'following', 'lowest', 'holding'],
-      counts,
-      entries,
+      fields: [
+        'ms',
+        'kind',
+        'scrollTop',
+        'scrollHeight',
+        'clientHeight',
+        'following',
+        'lowest',
+        'holding',
+        'viewportHeight',
+        'activeTag',
+        'decision',
+        'detail',
+      ],
+      counts: { ...counts },
+      entries: entries.slice(),
     });
   };
+  return { note, flush };
+}
+
+function listenForTraceInput(doc: Document, note: ReturnType<typeof traceBuffer>['note']) {
+  const key = (event: KeyboardEvent) =>
+    note('key', navigationKeys.has(event.key) ? event.key : event.key === ' ' ? 'Space' : 'other');
+  const focus = (event: FocusEvent) => {
+    if (event.target instanceof Element) note('focus', event.target.localName);
+  };
+  doc.addEventListener('keydown', key, true);
+  doc.addEventListener('focusin', focus, true);
+  return () => {
+    doc.removeEventListener('keydown', key, true);
+    doc.removeEventListener('focusin', focus, true);
+  };
+}
+
+export function startTrace(viewport: HTMLElement, current: OwnerState): ScrollTrace | null {
+  if (!traceEnabled()) return null;
+  const buffer = traceBuffer(viewport, current);
+  let lastDump = -Infinity;
+  let lastSend = -Infinity;
+  let drifted = false;
+  const autoDump = (reason: string, now: number) => {
+    if (now - lastDump < AUTO_INTERVAL_MS) return;
+    lastDump = now;
+    buffer.flush(reason);
+  };
+  const note = (kind: Kind) => {
+    buffer.note(kind);
+    const now = performance.now();
+    if (kind === 'pin:send') lastSend = now;
+    if (!kind.startsWith('release:')) return;
+    drifted = false;
+    if (kind === 'release:scroll' || now - lastSend <= SEND_WINDOW_MS) autoDump(kind, now);
+  };
   const tick = () => {
-    note('frame');
+    buffer.note('frame');
+    const { clientHeight, scrollHeight, scrollTop } = viewport;
+    const drift = current.following && clientHeight > 0 && scrollHeight - clientHeight - scrollTop > DRIFT_PX;
+    if (drift && drifted && !current.recovery) autoDump('follow:drift', performance.now());
+    drifted = drift;
     frame = requestAnimationFrame(tick);
   };
-  frame = requestAnimationFrame(tick);
-  return { note, stop };
+  const save = () => buffer.flush('manual');
+  manualSaves.add(save);
+  const stopInput = listenForTraceInput(viewport.ownerDocument, buffer.note);
+  let frame = requestAnimationFrame(tick);
+  return {
+    note,
+    stop: () => {
+      manualSaves.delete(save);
+      stopInput();
+      cancelAnimationFrame(frame);
+    },
+  };
 }

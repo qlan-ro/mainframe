@@ -142,6 +142,7 @@ export function useScrollOwner(
     const el = viewportElement.current;
     if (!el || !state.current.following || state.current.recovery) return;
     el.scrollTop = el.scrollHeight;
+    state.current.trace?.note('follow:layout');
     seen(state.current, el);
   }, []);
   useLayoutEffect(() => {

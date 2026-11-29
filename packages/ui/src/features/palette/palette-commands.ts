@@ -1,7 +1,7 @@
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
-import { setTraceEnabled, traceEnabled } from '@/features/chat/thread/scroll-owner-trace';
+import { saveScrollTrace, setTraceEnabled, traceEnabled } from '@/features/chat/thread/scroll-owner-trace';
 import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
@@ -68,6 +68,18 @@ export function getPaletteCommands(): PaletteCommand[] {
       run: () => useCheatSheetStore.getState().setOpen(true),
     },
     scrollDiagnosticsCommand(),
+    {
+      id: 'save-scroll-trace',
+      label: 'Save scroll trace',
+      hidden: true,
+      run: () => {
+        if (saveScrollTrace()) mfToast.success('Scroll trace saved');
+        else
+          mfToast.info('No active scroll trace', {
+            description: 'Turn on scroll diagnostics and reopen the transcript.',
+          });
+      },
+    },
   ];
 }
 
