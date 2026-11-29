@@ -72,7 +72,6 @@ async fn a_touch_injected_after_selection_keeps_an_unspawned_cell_live() {
 }
 
 // ──: pending/queued/Working still block an unspawned cell ───────
-
 #[tokio::test]
 async fn a_pending_permission_blocks_offload_of_an_unspawned_backdated_cell() {
     let deps = FakeDeps::arc();
@@ -106,6 +105,7 @@ async fn a_queued_message_blocks_offload_of_an_unspawned_backdated_cell() {
         .lock()
         .unwrap()
         .push(QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
             held_by_work: None,
