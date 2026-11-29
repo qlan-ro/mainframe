@@ -130,17 +130,17 @@ export function observeScrollOwner(
     : undefined;
   const onScroll = scrollHandler(viewport, current, actions);
   const stale = staleHandler(current);
-  const sample = () => {
-    sampleLayout(current, viewport);
+  const sample = (removed = false) => {
+    sampleLayout(current, viewport, removed);
     current.trace?.note('sample');
   };
-  const mutations = new MutationObserver(() => {
-    sample();
+  const mutations = new MutationObserver((records) => {
+    sample(records.some((record) => record.removedNodes.length > 0));
     stale();
   });
   mutations.observe(content, { childList: true, subtree: true });
   // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519).
-  const footerMutations = new MutationObserver(sample);
+  const footerMutations = new MutationObserver(() => sample());
   if (footer) footerMutations.observe(footer, FOOTER_CHANGES);
   const observer = new ResizeObserver(resizeHandler(viewport, content, current, actions));
   observer.observe(content);
