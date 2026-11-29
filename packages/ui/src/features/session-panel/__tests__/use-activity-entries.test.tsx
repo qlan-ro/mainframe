@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, type ChatThreadState } from '@/features/chat/controller/chat-thread-state';
@@ -87,4 +87,50 @@ it("leaves agents running while the session's own tool call waits", async () => 
   const view = renderHook(useActivityEntries);
   await waitFor(() => expect(view.result.current.entries).toHaveLength(2));
   expect(view.result.current.entries.map((entry) => entry.state)).toEqual(['running', 'running']);
+});
+
+it('shares one refresh per chat and stops polling when idle', async () => {
+  vi.useFakeTimers();
+  try {
+    data.list.mockClear();
+    const first = renderHook(useActivityEntries);
+    const second = renderHook(useActivityEntries);
+    await act(async () => {});
+    expect(data.list).toHaveBeenCalledTimes(1);
+    data.list.mockResolvedValue([]);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(first.result.current.entries).toHaveLength(0);
+    expect(second.result.current.entries).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(data.list).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps a live command visible and retries when its first refresh fails', async () => {
+  vi.useFakeTimers();
+  data.list.mockClear().mockResolvedValueOnce([]);
+  const view = renderHook(useActivityEntries);
+  try {
+    await act(async () => {});
+    expect(view.result.current.entries).toHaveLength(0);
+
+    data.list.mockRejectedValueOnce(new Error('request timed out')).mockResolvedValue([]);
+    const command = { id: 'quiet', kind: 'bash', description: 'Quiet command', startedAt: 1 } as const;
+    data.state = { ...createChatThreadState('parent'), backgroundTasks: { quiet: command } };
+    await act(async () => view.rerender());
+    expect(view.result.current.loadError).toBe('request timed out');
+    expect(view.result.current.entries).toMatchObject([{ id: 'task:quiet', state: 'running' }]);
+
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(data.list).toHaveBeenCalledTimes(3);
+    expect(view.result.current.loadError).toBeNull();
+    expect(view.result.current.entries).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(data.list).toHaveBeenCalledTimes(3);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
 });

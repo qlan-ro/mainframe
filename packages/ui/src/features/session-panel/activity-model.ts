@@ -189,7 +189,7 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
         .filter(Boolean)
         .join(' · '),
       state,
-      startedAt: tool?.createdAt ?? row.updatedAt,
+      startedAt: tool?.createdAt ?? row.createdAt ?? row.updatedAt,
       endedAt: isOngoing(state) ? undefined : row.updatedAt,
       prompt: string(tool?.args.task) || undefined,
       source,

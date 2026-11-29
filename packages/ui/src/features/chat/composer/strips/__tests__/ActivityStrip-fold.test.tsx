@@ -33,8 +33,8 @@ describe('ActivityStrip — trailing columns', () => {
 
     fireEvent.click(screen.getByTestId('composer-activity-toggle'));
 
-    expect(rowIds()).toEqual(['composer-activity-stoppable']);
-    expect(time.previousElementSibling).toContainElement(stop);
+    expect(rowIds()).toEqual(['composer-activity-agent']);
+    expect(otherTime.previousElementSibling).toBeEmptyDOMElement();
   });
 });
 
@@ -50,7 +50,7 @@ describe('ActivityStrip — fold (K5)', () => {
   it('shows every row expanded by default, with a "Collapse to one row" chevron on the first', () => {
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-a', 'composer-activity-b', 'composer-activity-c']);
+    expect(rowIds()).toEqual(['composer-activity-c', 'composer-activity-b', 'composer-activity-a']);
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Collapse to one row');
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
@@ -60,7 +60,7 @@ describe('ActivityStrip — fold (K5)', () => {
 
     fireEvent.click(screen.getByTestId('composer-activity-toggle'));
 
-    expect(rowIds()).toEqual(['composer-activity-a']);
+    expect(rowIds()).toEqual(['composer-activity-c']);
     expect(screen.getByText('+2')).toBeInTheDocument();
     expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Show all 3 ongoing items');
     expect(useUiPrefs.getState().activityStripCollapsed).toBe(true);
@@ -81,7 +81,7 @@ describe('ActivityStrip — fold (K5)', () => {
 
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-a']);
+    expect(rowIds()).toEqual(['composer-activity-c']);
   });
 
   it('has no fold control for a single item', () => {
@@ -120,6 +120,7 @@ describe('ActivityStrip — while a request shows above the composer (K10)', () 
 
   it('steps back to one "Also ongoing" line with the running count and waiting count', () => {
     setGates(askedBy('nothing'));
+    mockActivity.entries.push(entry('queued', { state: 'queued' }));
 
     renderStrip();
 
@@ -128,6 +129,15 @@ describe('ActivityStrip — while a request shows above the composer (K10)', () 
     expect(summary).toHaveTextContent('2 running');
     expect(summary).toHaveTextContent('1 more needs you');
     expect(rowIds()).toEqual(['composer-activity-summary']);
+  });
+
+  it('labels a summary containing only queued work', () => {
+    setGates(askedBy('nothing'));
+    mockActivity.entries = [entry('queued', { state: 'queued' })];
+    renderStrip();
+
+    expect(screen.getByTestId('composer-activity-summary')).toHaveTextContent('Also ongoing · 1 queued');
+    expect(screen.getByTestId('composer-activity-gate-toggle')).toHaveAccessibleName('Show 1 ongoing item');
   });
 
   it('leaves out the item that is asking', () => {

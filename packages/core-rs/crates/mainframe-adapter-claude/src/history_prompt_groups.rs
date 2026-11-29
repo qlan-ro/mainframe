@@ -33,7 +33,7 @@ pub(crate) fn prompt_group_key(session: &str, prompt_id: &str) -> String {
     serde_json::json!([session, prompt_id]).to_string()
 }
 
-pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
+pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
     let body = entry.pointer("/message/content")?;
     let text = body.as_str().or_else(|| {
         let blocks = body.as_array()?;
@@ -41,15 +41,20 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
             .then(|| text_field(&blocks[0], "text"))
             .flatten()
     })?;
-    let payload = text
-        .trim()
+    text.trim()
         .strip_prefix("<task-notification>")?
-        .strip_suffix("</task-notification>")?;
-    let field = |open, close| {
-        let (_, contents) = payload.split_once(open)?;
-        let (value, _) = contents.split_once(close)?;
-        Some(value.trim()).filter(|s| !s.is_empty())
-    };
+        .strip_suffix("</task-notification>")
+}
+
+pub(crate) fn notification_field<'a>(payload: &'a str, open: &str, close: &str) -> Option<&'a str> {
+    let (_, contents) = payload.split_once(open)?;
+    let (value, _) = contents.split_once(close)?;
+    Some(value.trim()).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
+    let payload = notification_body(entry)?;
+    let field = |open, close| notification_field(payload, open, close);
     Some(
         field("<summary>", "</summary>")
             .unwrap_or(match field("<status>", "</status>") {

@@ -9,7 +9,7 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
         Some("api_error") => handle_retry(session, event, sink),
         Some("task_started") => handle_task_started(session, event, sink),
         Some("task_updated") => handle_task_updated(session, event, sink),
-        Some("task_notification") => handle_task_notification(session, event, sink),
+        Some("task_notification") => handle_task_notification(session, event),
         Some("status") if event.get("status").and_then(Value::as_str) == Some("compacting") => {
             sink.on_compact_start();
         }
@@ -95,43 +95,32 @@ fn handle_task_updated(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
     }
 }
 
-fn handle_task_notification(session: &ClaudeSession, event: &Value, _sink: &dyn SessionSink) {
+fn handle_task_notification(session: &ClaudeSession, event: &Value) {
+    let text = |key| event.get(key).and_then(Value::as_str).map(str::to_string);
+    let usage = event.get("usage").map(|u| TaskNotificationUsage {
+        total_tokens: u.get("total_tokens").and_then(Value::as_i64).unwrap_or(0),
+        tool_uses: u.get("tool_uses").and_then(Value::as_i64).unwrap_or(0),
+        duration_ms: u.get("duration_ms").and_then(Value::as_i64).unwrap_or(0),
+    });
+    finish_task(
+        session,
+        TaskNotificationPayload {
+            task_id: text("task_id").unwrap_or_default(),
+            status: text("status").unwrap_or_default(),
+            output_file: text("output_file"),
+            summary: text("summary"),
+            usage,
+        },
+    );
+}
+
+fn finish_task(session: &ClaudeSession, payload: TaskNotificationPayload) {
     let mut st = session.state.lock_recover();
-    let task_id = event
-        .get("task_id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
-    st.active_tasks.remove(&task_id);
+    st.active_tasks.remove(&payload.task_id);
     if !st.mainframe_chat_id.is_empty() {
-        let chat_id = st.mainframe_chat_id.clone();
-        let usage = event.get("usage").map(|u| TaskNotificationUsage {
-            total_tokens: u.get("total_tokens").and_then(Value::as_i64).unwrap_or(0),
-            tool_uses: u.get("tool_uses").and_then(Value::as_i64).unwrap_or(0),
-            duration_ms: u.get("duration_ms").and_then(Value::as_i64).unwrap_or(0),
-        });
         let loc = crate::workflow_events::record_location(&st);
-        st.task_events.handle_task_notification(
-            &chat_id,
-            TaskNotificationPayload {
-                task_id,
-                status: event
-                    .get("status")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                output_file: event
-                    .get("output_file")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                summary: event
-                    .get("summary")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                usage,
-            },
-            loc,
-        );
+        st.task_events
+            .handle_task_notification(&st.mainframe_chat_id, payload, loc);
     }
 }
 
@@ -155,4 +144,48 @@ fn task_started_payload(event: &Value, task_id: String) -> TaskStartedPayload {
             .and_then(Value::as_str)
             .map(str::to_string),
     }
+}
+
+pub(crate) fn handle_synthetic_task_notification(session: &ClaudeSession, event: &Value) {
+    use crate::history::history_prompt_groups::{notification_body, notification_field};
+
+    if event.get("isSynthetic").and_then(Value::as_bool) != Some(true)
+        || event
+            .get("parent_tool_use_id")
+            .and_then(Value::as_str)
+            .is_some()
+    {
+        return;
+    }
+    let Some(payload) = notification_body(event) else {
+        return;
+    };
+    let field = |open, close| notification_field(payload, open, close);
+    let (Some(task_id), Some(status)) = (
+        field("<task-id>", "</task-id>"),
+        field("<status>", "</status>"),
+    ) else {
+        return;
+    };
+    if !matches!(
+        status,
+        "completed" | "failed" | "stopped" | "killed" | "cancelled"
+    ) {
+        return;
+    }
+    finish_task(
+        session,
+        TaskNotificationPayload {
+            task_id: task_id.to_string(),
+            status: if status == "cancelled" {
+                "stopped"
+            } else {
+                status
+            }
+            .to_string(),
+            output_file: None,
+            summary: field("<summary>", "</summary>").map(str::to_string),
+            usage: None,
+        },
+    );
 }
