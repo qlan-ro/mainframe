@@ -60,6 +60,7 @@ async fn worktree_sweep_kills_writer_pids_filters_daemon_pid() {
 async fn sweep_with_tree_kill_failure(root_failed: bool) -> KillTasksForChatResult {
     let tracker = BackgroundTaskTracker::new();
     set_lsof_constant(&tracker, vec![999]);
+    mock_stable_identity(&tracker);
     set_tree_kill_for_tests(
         &tracker.process,
         Arc::new(move |_pid, _signal| {

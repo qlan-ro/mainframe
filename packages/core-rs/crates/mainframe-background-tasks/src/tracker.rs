@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::identity::ProcessIdentity;
 use dashmap::DashMap;
 use tokio::sync::broadcast;
 
@@ -76,9 +77,7 @@ pub struct BackgroundTaskTracker {
     pub(crate) process: crate::process::ProcessDeps,
     emitter: broadcast::Sender<TaskEvent>,
     by_chat: Arc<DashMap<String, HashMap<String, BackgroundTask>>>,
-    /// Tracker-private: chatId → taskId → pid. Advisory only — every kill re-runs
-    /// lsofWriters.
-    pid_by_chat: Arc<DashMap<String, HashMap<String, u32>>>,
+    writers: writers::Writers,
 }
 
 impl Default for BackgroundTaskTracker {
@@ -99,7 +98,7 @@ impl BackgroundTaskTracker {
             process: crate::process::ProcessDeps::default(),
             emitter,
             by_chat: Arc::new(DashMap::new()),
-            pid_by_chat: Arc::new(DashMap::new()),
+            writers: DashMap::new(),
         }
     }
 
@@ -122,6 +121,9 @@ impl BackgroundTaskTracker {
             }
             _ => (false, now_ms(), None),
         };
+        if !is_upsert {
+            self.writers.remove(&(chat_id.to_owned(), seed.id.clone()));
+        }
         let task = BackgroundTask {
             id: seed.id,
             kind: seed.kind,
@@ -305,19 +307,12 @@ impl BackgroundTaskTracker {
 
     pub fn remove_chat(&self, chat_id: &str) {
         self.by_chat.remove(chat_id);
-        self.pid_by_chat.remove(chat_id);
-    }
-
-    pub(crate) fn set_pid(&self, chat_id: &str, task_id: &str, pid: u32) {
-        let mut m = self.pid_by_chat.entry(chat_id.to_string()).or_default();
-        m.insert(task_id.to_string(), pid);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn get_pid(&self, chat_id: &str, task_id: &str) -> Option<u32> {
-        self.pid_by_chat.get(chat_id)?.get(task_id).copied()
+        self.writers.retain(|(chat, _), _| chat != chat_id);
     }
 }
+
+#[path = "tracker_writers.rs"]
+mod writers;
 
 #[cfg(test)]
 #[path = "tracker_tests.rs"]

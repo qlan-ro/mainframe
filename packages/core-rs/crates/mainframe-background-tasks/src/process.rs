@@ -1,17 +1,35 @@
 use mainframe_runtime::ResolvedPath;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use crate::identity::{InspectProcess, ProcessIdentity, ProcessInfo};
+use mainframe_types::sync::LockExt;
 
 pub struct ProcessDeps {
     pub(crate) lsof: Mutex<crate::lsof::Seam>,
+    pub(crate) inspect: Mutex<InspectProcess>,
     pub(crate) kill: Mutex<crate::kill::KillSeam>,
 }
 
 impl ProcessDeps {
     pub fn new(path: ResolvedPath) -> Self {
+        let inspect_path = path.clone();
         Self {
+            inspect: Mutex::new(Arc::new(move |pid| {
+                Box::pin(crate::identity::inspect(pid, inspect_path.clone()))
+            })),
             lsof: crate::lsof::new_seam(path.clone()),
             kill: crate::kill::new_seam(path),
         }
+    }
+    pub(crate) async fn matches(&self, identity: &ProcessIdentity) -> bool {
+        self.inspect(identity.pid)
+            .await
+            .is_some_and(|info| info.identity == *identity)
+    }
+
+    pub(crate) async fn inspect(&self, pid: u32) -> Option<ProcessInfo> {
+        let inspect = self.inspect.lock_recover().clone();
+        inspect(pid).await
     }
 }
 

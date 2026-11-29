@@ -76,9 +76,12 @@ async fn kill_task(
         tracing::warn!(chat_id = %args.chat_id, task_id = %task.id, error = ?stop.error, "stop_task failed; OS fallback");
     }
 
-    let os = kill_one_task_os(&args.tracker.process, task.output_path.as_deref(), |pid| {
-        sigterm_then_kill(&args.tracker.process, pid)
-    })
+    let tracked = args.tracker.writer_identity(args.chat_id, &task.id);
+    let os = kill_one_task_os(
+        &args.tracker.process,
+        task.output_path.as_deref(),
+        tracked.as_ref(),
+    )
     .await;
     match os {
         OsKillOutcome::Ok => {
@@ -151,12 +154,10 @@ async fn sweep_file(
     result: &mut KillTasksForChatResult,
 ) {
     let writers = lsof_writers(&args.tracker.process, file).await;
-    for pid in writers {
-        if pid == std::process::id() {
-            continue;
-        }
+    for identity in writer_identities(&args.tracker.process, writers).await {
+        let pid = identity.pid;
         let command = command_for_pid(&args.tracker.process, pid).await;
-        let r = sigterm_then_kill(&args.tracker.process, pid).await;
+        let r = sigterm_then_kill(&args.tracker.process, &identity).await;
         if r.ok {
             result.swept.push(SweptEntry {
                 pid,

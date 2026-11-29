@@ -54,7 +54,10 @@ pub struct KillArgs<'a> {
 mod os;
 pub use os::Signal;
 pub(crate) use os::{KillSeam, new_seam};
-use os::{OsKillOutcome, OsKillReason, command_for_pid, kill_one_task_os, sigterm_then_kill};
+use os::{
+    OsKillOutcome, OsKillReason, command_for_pid, kill_one_task_os, sigterm_then_kill,
+    writer_identities,
+};
 #[cfg(test)]
 use os::{set_ps_comm_for_tests, set_tree_kill_for_tests};
 
@@ -76,9 +79,12 @@ pub async fn kill_background_task(args: KillArgs<'_>) -> KillResult {
         tracing::warn!(chat_id = %args.chat_id, task_id = %args.task_id, error = ?stop.error, "stop_task failed; OS fallback");
     }
 
-    let os = kill_one_task_os(&args.tracker.process, task.output_path.as_deref(), |pid| {
-        sigterm_then_kill(&args.tracker.process, pid)
-    })
+    let tracked = args.tracker.writer_identity(args.chat_id, &task.id);
+    let os = kill_one_task_os(
+        &args.tracker.process,
+        task.output_path.as_deref(),
+        tracked.as_ref(),
+    )
     .await;
     match os {
         OsKillOutcome::Ok => {
@@ -97,20 +103,14 @@ pub async fn kill_background_task(args: KillArgs<'_>) -> KillResult {
         // Preserve prior behavior: no live writer / no outputPath (and stop_task
         // already failed) → via:'none'; an OS signal that ran but left survivors →
         // via:'signal'.
-        OsKillOutcome::Err { reason, error } => {
-            let err = stop_err.unwrap_or(error);
-            if reason == OsKillReason::Survivors {
-                KillResult::Err {
-                    error: err,
-                    via: Via::Signal,
-                }
+        OsKillOutcome::Err { reason, error } => KillResult::Err {
+            error: stop_err.unwrap_or(error),
+            via: if reason == OsKillReason::Survivors {
+                Via::Signal
             } else {
-                KillResult::Err {
-                    error: err,
-                    via: Via::None,
-                }
-            }
-        }
+                Via::None
+            },
+        },
     }
 }
 

@@ -95,7 +95,7 @@ pub(crate) async fn run_liveness_sweep(
         };
         if !pids.is_empty() {
             delete_miss(miss_map, &chat_id, &task.id);
-            tracker.set_pid(&chat_id, &task.id, pids[0]);
+            tracker.track_writer(&chat_id, &task.id, pids[0]).await;
             continue;
         }
         // Empty observation

@@ -115,14 +115,16 @@ async fn reconcile_inner(deps: &ReconcileDeps<'_>, spool_root: &str) {
         };
 
         let writers = lsof_writers(&deps.tracker.process, &entry.fp).await;
+        if let Some(&pid) = writers.first() {
+            deps.tracker
+                .track_writer(&chat.id, &entry.task_id, pid)
+                .await;
+        }
         deps.tracker.adopt(
             &chat.id,
             build_recovered_snapshot(&entry.task_id, &entry.fp, &st, &writers),
             AdoptOptions { emit: true },
         );
-        if !writers.is_empty() {
-            deps.tracker.set_pid(&chat.id, &entry.task_id, writers[0]);
-        }
     }
 }
 

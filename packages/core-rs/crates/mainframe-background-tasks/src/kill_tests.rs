@@ -51,8 +51,25 @@ fn set_lsof_constant(tracker: &BackgroundTaskTracker, pids: Vec<u32>) {
     );
 }
 
+fn mock_stable_identity(tracker: &BackgroundTaskTracker) {
+    use crate::identity::{ProcessIdentity, ProcessInfo};
+    *tracker.process.inspect.lock_recover() = Arc::new(|pid| {
+        Box::pin(async move {
+            Some(ProcessInfo {
+                identity: ProcessIdentity {
+                    pid,
+                    started: "mock".to_owned(),
+                },
+                parent: 1,
+                group: 1,
+            })
+        })
+    });
+}
+
 /// tree-kill stub that records (pid, signal) and succeeds. Returns the log.
 fn record_tree_kill(tracker: &BackgroundTaskTracker) -> Arc<Mutex<Vec<(u32, Signal)>>> {
+    mock_stable_identity(tracker);
     let log = Arc::new(Mutex::new(Vec::new()));
     let log2 = log.clone();
     set_tree_kill_for_tests(
@@ -141,3 +158,6 @@ mod kill_task;
 mod tree_signal;
 #[path = "kill_tests_worktree_sweep.rs"]
 mod worktree_sweep;
+
+#[path = "kill_tests_identity.rs"]
+mod identity;
