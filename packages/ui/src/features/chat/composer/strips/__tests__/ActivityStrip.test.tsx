@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -117,7 +118,10 @@ describe('ActivityStrip — rows', () => {
     const asking = screen.getByTestId('composer-activity-asking');
     expect(asking).toHaveAttribute('data-needs-you', 'true');
     expect(asking).toHaveTextContent('needs you');
-    expect(within(asking).getByTestId('composer-activity-open')).toHaveTextContent('Open');
+    const open = within(asking).getByTestId('composer-activity-open');
+    expect(open).toHaveTextContent('Open');
+    expect(open).toHaveAttribute('tabindex', '-1');
+    expect(within(asking).getAllByRole('button', { name: 'Open Title asking' })).toHaveLength(1);
   });
 
   it('shows a queued delegated task as "queued", with no timer', () => {
@@ -131,6 +135,60 @@ describe('ActivityStrip — rows', () => {
     renderStrip();
 
     expect(screen.getByTestId('composer-activity-line')).toHaveTextContent('queued');
+  });
+
+  it.each(['click', '{Enter}', ' '])('opens a collapsed running sub-agent with %s', async (input) => {
+    const user = userEvent.setup();
+    useUiPrefs.setState({ activityStripCollapsed: true });
+    mockActivity.entries = [entry('sub', { source: { messageId: 'm1', toolCallId: 'call-1' } }), entry('other')];
+    renderStrip();
+
+    const row = screen.getByRole('button', { name: 'Open Title sub' });
+    if (input === 'click') {
+      await user.click(row);
+    } else {
+      await user.tab();
+      expect(row).toHaveFocus();
+      await user.keyboard(input);
+    }
+    expect(openSubagentTab).toHaveBeenCalledExactlyOnceWith(
+      { chatId: 'chat-1', toolCallId: 'call-1', messageId: 'm1', title: 'Title sub' },
+      { focus: true },
+    );
+  });
+
+  it('opens a running delegated task from the row and keeps Stop separate', async () => {
+    const user = userEvent.setup();
+    mockActivity.entries = [
+      entry('child', {
+        delegated: { taskId: 't1', itemId: 'child-1', title: 'Child', status: 'running', waiting: false, updatedAt: 0 },
+      }),
+    ];
+    renderStrip();
+
+    await user.click(screen.getByRole('button', { name: 'Stop Title child' }));
+    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
+    expect(openTaskTab).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Open Title child' }));
+    expect(openTaskTab).toHaveBeenCalledExactlyOnceWith(threads, 'child-1', { focus: true });
+  });
+
+  it('keeps Stop reachable when a delegated task has no open target', async () => {
+    const user = userEvent.setup();
+    mockActivity.entries = [
+      entry('pending', {
+        kind: 'delegated',
+        delegated: { taskId: 't1', itemId: '', title: 'Pending', status: 'running', waiting: false, updatedAt: 0 },
+      }),
+    ];
+    renderStrip();
+
+    expect(screen.queryByRole('button', { name: 'Open Title pending' })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Stop Title pending' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(cancelDelegatedTask).toHaveBeenCalledExactlyOnceWith('chat-1', 't1');
   });
 
   it('Open on a delegated task opens its chat in the workspace, and hands it the keyboard', () => {
@@ -163,11 +221,11 @@ describe('ActivityStrip — rows', () => {
     expect(jumpToActivitySource).not.toHaveBeenCalled();
   });
 
-  it('Open on anything else jumps to its place in the transcript', () => {
-    mockActivity.entries = [entry('run', { kind: 'command', state: 'needs-you', source: { toolCallId: 'call-1' } })];
+  it('Open on a running command jumps to its place in the transcript', () => {
+    mockActivity.entries = [entry('run', { kind: 'command', source: { toolCallId: 'call-1' } })];
     renderStrip();
 
-    fireEvent.click(screen.getByTestId('composer-activity-open'));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Title run' }));
 
     expect(jumpToActivitySource).toHaveBeenCalledExactlyOnceWith('chat-1', { toolCallId: 'call-1' });
   });

@@ -7,7 +7,6 @@
  * the item being answered (K10).
  */
 import { useState } from 'react';
-import { useAui } from '@assistant-ui/react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -18,11 +17,9 @@ import { ActivitySpinner } from '@/features/session-panel/ActivitySpinner';
 import { cancelActivityJump, jumpToActivitySource } from '@/features/session-panel/activity-source';
 import { formatElapsed } from '@/features/session-panel/background-activity-view';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
-import { stopKeyOf, stopRequest } from '@/features/session-panel/use-activity-actions';
+import { stopKeyOf, stopRequest, useActivateActivity } from '@/features/session-panel/use-activity-actions';
 import { useActivityEntries } from '@/features/session-panel/use-activity-entries';
 import { useStop } from '@/features/session-panel/use-stop';
-import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
-import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useGateQueue } from '../../gates/use-gate-queue';
 import { ComposerHint } from '../composer-card-context';
@@ -34,30 +31,14 @@ const TOGGLE =
   'size-6 shrink-0 rounded-sm text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground dark:hover:bg-sidebar-accent';
 const ACTION = 'h-6 shrink-0 rounded-sm px-[7px] text-meta/[1.45] hover:bg-sidebar-accent';
 
-/** Open what an item is doing: a task or sub-agent in the workspace (W8), else its place in the transcript. */
-function useOpen(chatId: string) {
-  const aui = useAui();
-  return (entry: ActivityEntry) => {
-    const childId = entry.delegated?.itemId;
-    // A jump still on its way would move the transcript under what this opens.
-    cancelActivityJump();
-    if (childId) {
-      openTaskTab(aui.threads, childId, { focus: true });
-      return;
-    }
-    if (!entry.source) return;
-    if (entry.kind === 'subagent' && entry.source.toolCallId) {
-      const { toolCallId, messageId } = entry.source;
-      openSubagentTab({ chatId, toolCallId, messageId, title: entry.title }, { focus: true });
-      return;
-    }
-    jumpToActivitySource(chatId, entry.source).then(
-      (outcome) => {
-        if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
-      },
-      (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
-    );
-  };
+function jumpToEntry(chatId: string, entry: ActivityEntry) {
+  if (!entry.source) return;
+  void jumpToActivitySource(chatId, entry.source).then(
+    (outcome) => {
+      if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
+    },
+    (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
+  );
 }
 
 /** Stop is immediate (K4), as the composer's own is. Absent when this item can't be stopped on its own. */
@@ -91,7 +72,11 @@ interface ItemRowProps {
 
 function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
   const { entry, needsYou, queued } = item;
-  const open = useOpen(chatId);
+  const activate = useActivateActivity(chatId);
+  const open = activate(entry, {
+    cancel: cancelActivityJump,
+    jump: entry.source ? () => jumpToEntry(chatId, entry) : undefined,
+  });
   const stop = stopRequest(entry, chatId, adapterId);
   const Icon = ACTIVITY_ICON[entry.kind];
   return (
@@ -99,28 +84,37 @@ function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
       role="listitem"
       data-testid={`composer-activity-${entry.id}`}
       data-needs-you={needsYou || undefined}
-      className={ROW}
+      className={cn(ROW, 'relative isolate')}
     >
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-foreground" title={entry.title}>
-        {entry.title}
-      </span>
+      {open && (
+        <button
+          type="button"
+          data-testid="composer-activity-row-open"
+          title={entry.title}
+          aria-label={`Open ${entry.title}`}
+          onClick={open}
+          className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
+        />
+      )}
+      <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
+      <span className="pointer-events-none min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
       {needsYou ? (
-        <span className="shrink-0 font-medium text-warning">needs you</span>
+        <span className="pointer-events-none shrink-0 font-medium text-warning">needs you</span>
       ) : (
-        <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
+        <span className="pointer-events-none flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
           {!queued && <ActivitySpinner />}
           {queued ? 'queued' : formatElapsed(entry.startedAt, now)}
         </span>
       )}
-      {needsYou ? (
+      {needsYou && open ? (
         <Button
           type="button"
           variant="ghost"
           size="xs"
           data-testid="composer-activity-open"
-          aria-label={`Open ${entry.title}`}
-          onClick={() => open(entry)}
+          tabIndex={-1}
+          aria-hidden
+          onClick={open}
           className={cn(ACTION, 'text-accent-ink hover:text-foreground')}
         >
           Open
@@ -128,7 +122,7 @@ function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
       ) : (
         stop && <StopAction title={entry.title} request={stop} work={stopKeyOf(entry, chatId)} />
       )}
-      {trailing}
+      {trailing && <span className="pointer-events-none contents [&_button]:pointer-events-auto">{trailing}</span>}
     </div>
   );
 }

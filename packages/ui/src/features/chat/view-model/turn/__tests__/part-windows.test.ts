@@ -49,7 +49,7 @@ const TRANSCRIPT: ThreadMessage[] = [
   assistant('got-over', [text('Done')], placed('completed', 't6')),
   user('u7'),
   assistant('stopped', [bash('ls')], placed('cancelled', 't7')),
-  assistant('own-turn', [text('It came back')], placed('completed', 't8')),
+  assistant('follow-up', [text('It came back')], placed('completed', 't8')),
   user('u8'),
   assistant('half', [text('I will now ch')], undefined, { status: { type: 'incomplete', reason: 'cancelled' } }),
   user('u9'),
@@ -64,7 +64,6 @@ const EXPECTED = {
   open: 'neutral',
   'got-over': 'finished',
   stopped: 'stopped',
-  'own-turn': 'finished',
   half: 'stopped',
   failed: 'error',
 } as const;
@@ -95,13 +94,16 @@ function statesOf(state: ChatThreadState, projector = new TranscriptProjector(),
   return Object.fromEntries([...turns.values()].map((part) => [part.lastMessageId, partState(part, false)]));
 }
 const size = TRANSCRIPT.length;
-const within = (from: number, to = size) =>
-  Object.fromEntries(
-    Object.entries(EXPECTED).filter(([id]) => {
-      const at = TRANSCRIPT.findIndex((message) => message.id === id);
-      return at >= from && at < to;
-    }),
-  );
+function within(from: number, to = size) {
+  const ids = new Set(TRANSCRIPT.slice(from, to).map(({ id }) => id));
+  const expected: Record<string, string> = Object.fromEntries(Object.entries(EXPECTED).filter(([id]) => ids.has(id)));
+  // A follow-up shares the cancelled reply's turn when both messages are loaded.
+  if (ids.has('follow-up')) {
+    expected['follow-up'] = ids.has('stopped') ? 'neutral' : 'finished';
+    delete expected.stopped;
+  }
+  return expected;
+}
 
 /** How the client learns of the run it finds when it subscribes. */
 const SUBSCRIBED: [string, ChatStateEvent[]][] = [
@@ -127,16 +129,16 @@ it.each(SUBSCRIBED)('is the same for who subscribes at any time and %s', (_how, 
       for (let end = to + 1; end <= size; end++) {
         state = reduceChatThreadState(state, shows(TRANSCRIPT.slice(from, end)));
         // While it runs a part is going, or says what it will say in the end.
+        const expected = within(from, end);
         for (const [id, shown] of Object.entries(statesOf(state, projector, cache)))
-          if (shown !== 'going' && id in EXPECTED && learns.length)
-            expect([id, shown], at).toEqual([id, EXPECTED[id as keyof typeof EXPECTED]]);
+          if (shown !== 'going' && id in expected && learns.length) expect([id, shown], at).toEqual([id, expected[id]]);
       }
       state = reduceChatThreadState(state, STOPPED);
       expect(statesOf(state, projector, cache), at).toEqual(within(from));
       // Paged back to the beginning, reconnected, then drawn again.
       state = reduceChatThreadState(state, shows(TRANSCRIPT));
       state = [REPLAYED, STOPPED].reduce(reduceChatThreadState, state);
-      expect(statesOf(state, projector, cache), at).toEqual(EXPECTED);
-      expect(statesOf(state), at).toEqual(EXPECTED);
+      expect(statesOf(state, projector, cache), at).toEqual(within(0));
+      expect(statesOf(state), at).toEqual(within(0));
     }
 });
