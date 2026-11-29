@@ -77,7 +77,7 @@ async fn reconcile_under(
             ),
         );
         if let Some(&pid) = writers.first() {
-            tracker.set_pid(&chat.id, &entry.task_id, pid);
+            tracker.track_writer(&chat.id, &entry.task_id, pid).await;
         }
     }
 }

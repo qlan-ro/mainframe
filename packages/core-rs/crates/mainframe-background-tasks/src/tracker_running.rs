@@ -41,7 +41,7 @@ impl BackgroundTaskTracker {
             self.by_chat.entry(chat_id.to_string())
         {
             self.running_bash.remove(chat_id);
-            self.pid_by_chat.remove(chat_id);
+            self.writers.retain(|(chat, _), _| chat != chat_id);
             entry.remove();
         }
     }
