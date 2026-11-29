@@ -119,7 +119,7 @@ pub(crate) fn handle_assistant_event(
     }
     let context = presentation_context(st, event, api_message_id, &metadata, message, sink);
     if context.is_some() {
-        st.presentation.stamp_notification(&mut metadata);
+        st.presentation.stamp_prompt(&mut metadata);
     }
     let blocks = blocks_to_message_content(content);
     drop(guard);

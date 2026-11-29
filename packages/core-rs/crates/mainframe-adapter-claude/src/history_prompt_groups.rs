@@ -2,8 +2,8 @@
 //!
 //! A reply to a hidden prompt (a `<task-notification>`, an `isMeta` resume)
 //! has no visible user message before it, so display grouping would merge it
-//! into the previous reply. Every native user record carries a `promptId`;
-//! an assistant record belongs to the prompt of its nearest user ancestor
+//! into the previous reply. Hidden prompts include the record UUID in their group key when available.
+//! An assistant record belongs to the prompt of its nearest user ancestor
 //! along `parentUuid`. The index is built from every main-transcript record
 //! before visibility filtering, so hidden prompts still name their group.
 //!
@@ -19,7 +19,7 @@ use serde_json::Value;
 
 struct Record {
     parent: Option<String>,
-    /// Session-scoped prompt group, on user records with a `promptId`.
+    /// Session-scoped prompt group, on user records with a prompt identity.
     prompt: Option<Prompt>,
 }
 
@@ -29,8 +29,53 @@ struct Prompt {
     event: Option<String>,
 }
 
-pub(crate) fn prompt_group_key(session: &str, prompt_id: &str) -> String {
-    serde_json::json!([session, prompt_id]).to_string()
+pub(crate) struct PromptIdentity {
+    id: String,
+    record: Option<String>,
+}
+
+impl PromptIdentity {
+    pub(crate) fn from_entry(entry: &Value, notification: bool) -> Option<Self> {
+        let uuid = text_field(entry, "uuid");
+        let id = text_field(entry, "promptId").or_else(|| uuid.filter(|_| notification))?;
+        let record = if notification || is_meta(entry) {
+            uuid.map(str::to_string)
+        } else {
+            None
+        };
+        Some(Self {
+            id: id.to_string(),
+            record,
+        })
+    }
+
+    pub(crate) fn group_key(&self, session: &str) -> String {
+        match &self.record {
+            Some(record) => serde_json::json!([session, self.id, record]),
+            None => serde_json::json!([session, self.id]),
+        }
+        .to_string()
+    }
+}
+
+fn is_meta(entry: &Value) -> bool {
+    ["isMeta", "is_meta"].iter().any(|key| entry[*key] == true)
+}
+
+pub(crate) fn continues_prompt(entry: &Value) -> bool {
+    let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
+        return false;
+    };
+    (!blocks.is_empty()
+        && blocks
+            .iter()
+            .all(|block| text_field(block, "type") == Some("tool_result")))
+        || (is_meta(entry)
+            && blocks
+                .first()
+                .and_then(|block| text_field(block, "text"))
+                .and_then(crate::history_converters::match_base_dir)
+                .is_some())
 }
 
 pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
@@ -70,7 +115,7 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
 #[derive(Default)]
 pub(crate) struct PromptGroups {
     records: HashMap<String, Record>,
-    prompt_events: HashMap<String, Option<String>>,
+    unlinked_prompt: Option<Record>,
     /// Loaded-message index of each assistant message and its native uuid.
     tracked: Vec<(usize, String)>,
 }
@@ -85,28 +130,44 @@ fn text_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
 impl PromptGroups {
     /// Index one main-transcript record, visible or not.
     pub(crate) fn observe(&mut self, entry: &Value, session_id: &str) {
-        let Some(uuid) = text_field(entry, "uuid") else {
-            return;
-        };
-        if self.records.contains_key(uuid) {
+        let uuid = text_field(entry, "uuid");
+        if uuid.is_some_and(|uuid| self.records.contains_key(uuid)) {
             return;
         }
-        let prompt = (text_field(entry, "type") == Some("user"))
-            .then(|| text_field(entry, "promptId"))
-            .flatten()
-            .map(|prompt_id| {
-                let session = text_field(entry, "sessionId").unwrap_or(session_id);
-                let group = prompt_group_key(session, prompt_id);
-                let event = self
-                    .prompt_events
-                    .entry(group.clone())
-                    .or_insert_with(|| notification_summary(entry))
-                    .clone();
-                Prompt { group, event }
+        let kind = text_field(entry, "type");
+        let parent = text_field(entry, "parentUuid");
+        let mut prompt = None;
+        if kind == Some("user") && !continues_prompt(entry) {
+            if entry["isSidechain"] != true {
+                self.unlinked_prompt = None;
+            }
+            let event = notification_summary(entry);
+            let session = text_field(entry, "sessionId").unwrap_or(session_id);
+            prompt = PromptIdentity::from_entry(entry, event.is_some()).map(|identity| Prompt {
+                group: identity.group_key(session),
+                event,
             });
-        let parent = text_field(entry, "parentUuid").map(str::to_string);
-        self.records
-            .insert(uuid.to_string(), Record { parent, prompt });
+        }
+        if kind == Some("result") {
+            self.unlinked_prompt = None;
+        }
+        if kind == Some("assistant") && entry["isSidechain"] != true {
+            // Replies can link directly to the parent of a UUID-less prompt.
+            prompt = self
+                .unlinked_prompt
+                .as_ref()
+                .filter(|record| record.parent.as_deref() == parent)
+                .and_then(|record| record.prompt.clone());
+        }
+        let record = Record {
+            parent: parent.map(str::to_string),
+            prompt,
+        };
+        if let Some(uuid) = uuid {
+            self.records.insert(uuid.to_string(), record);
+        } else if kind == Some("user") && record.prompt.is_some() && entry["isSidechain"] != true {
+            self.unlinked_prompt = Some(record);
+        }
     }
 
     /// Remember that loaded message `index` came from `entry`.
