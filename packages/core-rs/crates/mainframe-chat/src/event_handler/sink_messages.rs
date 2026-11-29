@@ -165,6 +165,12 @@ impl SessionSinkImpl {
         let mut vendor_id = None;
         if let Some(m) = metadata {
             vendor_id = m.vendor_id;
+            if let Some(group) = m.turn_group {
+                meta.insert(
+                    mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                    serde_json::Value::String(group),
+                );
+            }
             if let Some(event) = m.hidden_prompt_event {
                 meta.insert(
                     mainframe_types::transcript_presentation::HIDDEN_PROMPT_EVENT_KEY.into(),

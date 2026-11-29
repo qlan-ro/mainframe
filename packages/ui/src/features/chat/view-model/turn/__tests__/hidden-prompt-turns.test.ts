@@ -181,8 +181,10 @@ it('shows a task notification and its answer boundary once per prompt', () => {
 it('keeps the divider and answers aligned in live and reloaded replies across compaction', () => {
   function transcript(history: boolean) {
     const notification = { hiddenPromptEvent: 'Task finished' };
-    const identity = (id: string, count: number) =>
-      history ? { turnGroup: id } : { partSources: sources(count, presented({ provider: 'claude', turnId: id })) };
+    const identity = (id: string, count: number) => ({
+      turnGroup: id,
+      ...(history ? {} : { partSources: sources(count, presented({ provider: 'claude', turnId: id })) }),
+    });
     return [
       user('prompt'),
       assistant('first', [text('First answer')], identity('first', 1)),
@@ -190,7 +192,7 @@ it('keeps the divider and answers aligned in live and reloaded replies across co
       system('compact', { isCompacted: true }),
       assistant('reply', [bash('verify'), text('Verified')], {
         ...identity('task', 2),
-        ...(history ? notification : {}),
+        ...notification,
       }),
     ];
   }

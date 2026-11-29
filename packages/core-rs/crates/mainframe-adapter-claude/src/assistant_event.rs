@@ -118,8 +118,8 @@ pub(crate) fn handle_assistant_event(
         st.presentation.invalidate(sink);
     }
     let context = presentation_context(st, event, api_message_id, &metadata, message, sink);
-    if context.is_some() && has_representable_content(content) {
-        metadata.hidden_prompt_event = st.presentation.take_prompt_event();
+    if context.is_some() {
+        st.presentation.stamp_notification(&mut metadata);
     }
     let blocks = blocks_to_message_content(content);
     drop(guard);
@@ -155,6 +155,7 @@ fn message_metadata(
     };
     MessageMetadata {
         hidden_prompt_event: None,
+        turn_group: None,
         model: message
             .and_then(|m| m.get("model"))
             .and_then(Value::as_str)

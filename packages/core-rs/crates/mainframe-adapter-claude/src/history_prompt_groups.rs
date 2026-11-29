@@ -29,6 +29,10 @@ struct Prompt {
     event: Option<String>,
 }
 
+pub(crate) fn prompt_group_key(session: &str, prompt_id: &str) -> String {
+    serde_json::json!([session, prompt_id]).to_string()
+}
+
 pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
     let body = entry.pointer("/message/content")?;
     let text = body.as_str().or_else(|| {
@@ -87,7 +91,7 @@ impl PromptGroups {
             .flatten()
             .map(|prompt_id| {
                 let session = text_field(entry, "sessionId").unwrap_or(session_id);
-                let group = serde_json::json!([session, prompt_id]).to_string();
+                let group = prompt_group_key(session, prompt_id);
                 let event = self
                     .prompt_events
                     .entry(group.clone())

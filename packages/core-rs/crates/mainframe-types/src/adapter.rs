@@ -1,6 +1,5 @@
 //! Data types only. The `Adapter` / `AdapterSession` / `SessionSink` *trait*
-//! interfaces live in `mainframe-adapter-api`; this module holds the serde DTOs
-//! they exchange plus the pure effort-clamp logic.
+//! interfaces live in `mainframe-adapter-api`.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,12 +28,13 @@ pub struct MessageUsage {
 pub struct MessageMetadata {
     #[serde(skip)]
     pub hidden_prompt_event: Option<String>,
+    #[serde(skip)]
+    pub turn_group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<MessageUsage>,
-    /// The adapter's stable message ID, used internally as the chat message ID.
-    /// When absent, the sink mints an ID.
+    /// Stable adapter ID. The sink mints an ID when this is absent.
     #[serde(skip)]
     pub vendor_id: Option<String>,
 }
