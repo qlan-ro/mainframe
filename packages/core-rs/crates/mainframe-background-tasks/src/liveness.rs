@@ -112,7 +112,7 @@ async fn probe_task(
         return;
     }
     if let Some(&pid) = pids.first() {
-        tracker.set_pid(chat_id, task_id, pid);
+        tracker.track_writer(chat_id, task_id, pid).await;
         probe.missing = false;
     } else if force_wake || probe.missing {
         tracker.end(
