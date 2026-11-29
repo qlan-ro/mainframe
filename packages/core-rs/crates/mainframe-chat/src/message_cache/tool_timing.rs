@@ -49,6 +49,7 @@ impl MessageCache {
         session: &str,
         parent: &str,
         blocks: Vec<MessageContent>,
+        record: Option<(&str, bool)>,
     ) -> bool {
         let Some(messages) = self.cache.get_mut(chat_id) else {
             return false;
@@ -58,10 +59,16 @@ impl MessageCache {
                 matches!(b, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == parent)
             })
         }) else { return false; };
+        let message = &mut messages[index];
+        if let Some((uuid, is_user)) = record
+            && !record_child_sources(message, parent, uuid, is_user, blocks.len())
+        {
+            return true;
+        }
         let now = (self.now_epoch_ms)().min(MAX_EPOCH_MS);
         let store = self.tool_timings.entry(chat_id.to_owned()).or_default();
         store.observe(session, &blocks, now);
-        messages[index].content.extend(blocks);
+        message.content.extend(blocks);
         let changed = store.apply(messages);
         self.record_change(chat_id, mainframe_display::RawChange::Nested(index));
         for (id, timing) in changed {
@@ -87,4 +94,52 @@ impl MessageCache {
         }
         changed
     }
+}
+
+fn record_child_sources(
+    message: &mut ChatMessage,
+    parent: &str,
+    uuid: &str,
+    is_user: bool,
+    count: usize,
+) -> bool {
+    use mainframe_types::transcript_presentation::*;
+    let value = message
+        .metadata
+        .get_or_insert_default()
+        .entry(PRESENTATION_SOURCES_KEY.into())
+        .or_insert_with(|| serde_json::json!({"version":1,"sources":[]}));
+    let Some(sources) = value["sources"].as_array_mut() else {
+        return true;
+    };
+    if sources
+        .iter()
+        .any(|source| source["sourceMessageId"] == uuid)
+    {
+        return false;
+    }
+    let presentation = TranscriptPresentation {
+        version: 1,
+        provider: "claude".into(),
+        turn_id: uuid.into(),
+        parent_tool_use_id: Some(parent.into()),
+        phase: None,
+        state: PresentationState::Unknown,
+        final_eligible: false,
+        timing: None,
+    };
+    sources.extend((0..count).filter_map(|index| {
+        serde_json::to_value(DisplayPresentationSource {
+            identity: PresentationSourceIdentity {
+                source_message_id: uuid.into(),
+                user_record: Some(is_user),
+                source_block_index: index,
+                presentation: presentation.clone(),
+                streaming: None,
+            },
+            path: vec![message.content.len() + index],
+        })
+        .ok()
+    }));
+    true
 }

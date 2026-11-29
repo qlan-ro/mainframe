@@ -193,3 +193,34 @@ fn parent_level_null_parent_takes_existing_path() {
     );
     assert!(sink.r().subagent.is_empty());
 }
+
+#[test]
+fn resumed_child_records_keep_stdout_uuid() {
+    let s = session();
+    let sink = RecordingSink::default();
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({
+            "type": "system", "subtype": "task_started", "task_id": "agent",
+            "task_type": "local_agent", "tool_use_id": "resume"
+        }),
+    );
+    for kind in ["assistant", "user"] {
+        feed(
+            &s,
+            &sink,
+            serde_json::json!({
+                "type": kind, "uuid": kind, "agent_id": "agent", "parent_tool_use_id": "launch",
+                "message": {"role": kind, "content": [{"type": "text", "text": "Step"}]}
+            }),
+        );
+    }
+    assert_eq!(
+        sink.r().subagent_records,
+        [
+            ("resume".into(), "assistant".into()),
+            ("resume".into(), "user".into()),
+        ]
+    );
+}

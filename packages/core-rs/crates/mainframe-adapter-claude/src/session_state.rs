@@ -17,6 +17,20 @@ pub(crate) fn child_call<'a>(
         .unwrap_or(parent)
 }
 
+pub(crate) fn emit_child(
+    sink: &dyn mainframe_adapter_api::SessionSink,
+    event: &Value,
+    parent: &str,
+    resumed: bool,
+    blocks: Vec<mainframe_types::chat::MessageContent>,
+) {
+    if resumed && let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
+        sink.on_subagent_record(parent, uuid, event["type"] == "user", blocks);
+    } else {
+        sink.on_subagent_child(parent, blocks);
+    }
+}
+
 pub(super) struct SharedSurface {
     pub(super) pid: AtomicU32,
     pub(super) status: AtomicU8,

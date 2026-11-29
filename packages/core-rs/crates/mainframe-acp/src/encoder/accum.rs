@@ -53,7 +53,7 @@ impl Accum {
             AccumKind::Message(_) => "message",
             AccumKind::Thought => "thought",
         };
-        let scope = if container.parent_tool_call_id.is_some() {
+        let scope = if container.parent_tool_call_id == Some(container.id) {
             "task"
         } else {
             "top"

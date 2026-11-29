@@ -131,8 +131,12 @@ export class AcpItemAccumulator {
   }
 
   /** Adds a window that continues past the newest held item. A window repeats its anchor, so items already held are kept as they are. */
-  append(updates: SessionUpdate[]): AccumulatedItem[] {
-    const incoming = this.adopt(this.page(updates));
+  append(updates: SessionUpdate[], refresh = false): AccumulatedItem[] {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
+    if (refresh) {
+      for (const item of page.itemsInOrder) this.items.set(item.id, item);
+    }
     for (const item of incoming) this.order.push(item.id);
     return incoming;
   }

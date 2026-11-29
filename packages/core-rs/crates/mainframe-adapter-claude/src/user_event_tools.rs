@@ -3,7 +3,7 @@ pub(super) fn handle_subagent_user_event(
     event: &Value,
     project_path: &str,
     st: &mut ClaudeSessionState,
-    parent_tool_use_id: &str,
+    (parent_tool_use_id, resumed): (&str, bool),
     message: &Value,
     sink: &dyn SessionSink,
 ) {
@@ -50,7 +50,13 @@ pub(super) fn handle_subagent_user_event(
         }
     }
     if !collected.is_empty() {
-        sink.on_subagent_child(parent_tool_use_id, blocks_to_message_content(&collected));
+        crate::session::emit_child(
+            sink,
+            event,
+            parent_tool_use_id,
+            resumed,
+            blocks_to_message_content(&collected),
+        );
     }
 }
 pub(super) fn plan_file_path(text: &str) -> Option<String> {

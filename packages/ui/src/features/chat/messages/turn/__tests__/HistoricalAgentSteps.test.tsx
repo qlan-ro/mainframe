@@ -194,3 +194,49 @@ it('shows a retry after an error and loads content when retried', async () => {
   expect(await screen.findByText('recovered-step')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it('appends resumed records and merges the settled snapshot with the loaded pages', async () => {
+  useUiPrefs.setState({ plainTranscript: true });
+  request
+    .mockResolvedValueOnce(page('last-saved', true))
+    .mockResolvedValueOnce(page('older'))
+    .mockResolvedValueOnce(page('live-record'));
+  const live = {
+    id: 'live-record',
+    role: 'assistant',
+    createdAt: new Date(0),
+    metadata: { custom: {} },
+    content: [],
+    status: { type: 'complete', reason: 'stop' },
+  } as const;
+  const card = (messages: readonly (typeof live)[], outcome: 'going' | 'done') => (
+    <DaemonPortProvider port={1234}>
+      <HistoricalAgentSteps
+        chatId="chat"
+        toolCallId="agent"
+        messageId="parent"
+        nativeAgentId="worker"
+        refreshOnOutcome
+        liveResume
+        messages={messages}
+        outcome={outcome}
+      />
+    </DaemonPortProvider>
+  );
+  const view = render(card([], 'going'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Earlier messages' }));
+  await screen.findByText('older');
+
+  view.rerender(card([live], 'going'));
+  expect(rows()).toEqual(['older', 'last-saved', 'live-record']);
+  expect(request).toHaveBeenCalledTimes(2);
+
+  const row = screen.getByText('live-record');
+  await act(async () => view.rerender(card([live], 'done')));
+  expect(rows()).toEqual(['older', 'last-saved', 'live-record']);
+  expect(screen.getByText('live-record')).toBe(row);
+  expect(request).toHaveBeenCalledTimes(3);
+  view.unmount();
+  await act(async () => {});
+  expect(request).toHaveBeenCalledTimes(3);
+});

@@ -61,8 +61,10 @@ pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &d
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
-        handle_subagent_user_event(event, &project_path, st, &parent, message, sink);
+        let routed = crate::session::child_call(&st.active_tasks, event, parent);
+        let resumed = routed != parent;
+        let parent = routed.to_owned();
+        handle_subagent_user_event(event, &project_path, st, (&parent, resumed), message, sink);
         return;
     }
     if let Some(text) = content.and_then(Value::as_str) {
