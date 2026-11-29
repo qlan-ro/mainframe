@@ -1,5 +1,10 @@
-//! The synthetic Claude transcript the image wire tests load: prompt images,
-//! tool-result images and a repeated image, with deterministic payloads.
+//! The synthetic Claude transcript the wire tests load: prompt images,
+//! tool-result images and a repeated image, then a file-editing turn
+//! (`Edit`, `MultiEdit`, two `Write`s) with full before/after file text, all
+//! with deterministic payloads.
+
+#[path = "edits.rs"]
+mod edits;
 
 use mainframe_adapter_claude::history::load_history;
 use mainframe_display::{RawChange, RawChanges};
@@ -50,7 +55,7 @@ fn assistant(id: &str, content: Value) -> Value {
 
 /// Synthetic transcript: a prompt with an image, a screenshot tool returning
 /// two images, a `Read` returning one, and a later prompt repeating the first
-/// image's bytes.
+/// image's bytes, then the file-editing turn.
 #[expect(clippy::too_many_lines, reason = "One literal fixture transcript")]
 fn transcript() -> String {
     let first = payload(1, 150_000);
@@ -156,6 +161,9 @@ fn transcript() -> String {
             ),
         ),
     ]
+    .into_iter()
+    .chain(edits::edit_lines("a5", 9))
+    .collect::<Vec<_>>()
     .join("\n")
         + "\n"
 }
