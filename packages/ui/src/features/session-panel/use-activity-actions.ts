@@ -46,6 +46,44 @@ function useReadOutput(row: ActivityEntry, chatId: string) {
   return taskId === undefined ? undefined : read;
 }
 
+export function useActivateActivity(chatId: string) {
+  const { threads } = useAui();
+  return (
+    row: ActivityEntry,
+    {
+      cancel,
+      jump,
+      reveal,
+      focusRequest,
+    }: {
+      cancel: () => void;
+      jump: () => void;
+      reveal?: () => void;
+      focusRequest?: () => boolean;
+    },
+  ) => {
+    // A jump still on its way would move the transcript under what this opens.
+    cancel();
+    const childId = row.delegated?.itemId;
+    if (childId) {
+      reveal?.();
+      openTaskTab(threads, childId, { focus: true });
+      return;
+    }
+    if (row.state === 'needs-you' && focusRequest) {
+      reveal?.();
+      if (focusRequest()) return;
+    }
+    if (row.kind === 'subagent' && row.source?.toolCallId) {
+      reveal?.();
+      const { toolCallId, messageId } = row.source;
+      openSubagentTab({ chatId, toolCallId, messageId, title: row.title }, { focus: true });
+      return;
+    }
+    jump();
+  };
+}
+
 export function useActivityActions(
   row: ActivityEntry,
   {
@@ -55,42 +93,21 @@ export function useActivityActions(
     jumps,
   }: { chatId: string; adapterId?: string; columnId: PanelColumnId; jumps: ActivityJumps },
 ): ActivityActions {
-  const aui = useAui();
+  const activate = useActivateActivity(chatId);
   const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
-  const { source } = row;
-  const childId = row.delegated?.itemId;
   const { onStop, stopping } = useStop(row.title, stopRequest(row, chatId, adapterId), stopKeyOf(row, chatId));
   const readOutput = useReadOutput(row, chatId);
-
-  /** The floating panel covers what the action is about to show, and takes the focused row with it. */
-  const reveal = () => setOverlayOpen(columnId, false);
-
   const jump = () => jumps.jump(row);
 
-  const activate = () => {
-    // A jump still on its way would move the transcript under what this opens.
-    jumps.cancel();
-    if (childId) {
-      reveal();
-      openTaskTab(aui.threads, childId, { focus: true });
-      return;
-    }
-    if (row.state === 'needs-you') {
-      reveal();
-      if (focusPendingRequest(chatId)) return;
-    }
-    if (row.kind === 'subagent' && source?.toolCallId) {
-      reveal();
-      const { toolCallId, messageId } = source;
-      openSubagentTab({ chatId, toolCallId, messageId, title: row.title }, { focus: true });
-      return;
-    }
-    jump();
-  };
-
   return {
-    onActivate: activate,
-    onJump: source ? jump : undefined,
+    onActivate: () =>
+      activate(row, {
+        cancel: jumps.cancel,
+        jump,
+        reveal: () => setOverlayOpen(columnId, false),
+        focusRequest: () => focusPendingRequest(chatId),
+      }),
+    onJump: row.source ? jump : undefined,
     readOutput,
     onStop,
     stopping,
