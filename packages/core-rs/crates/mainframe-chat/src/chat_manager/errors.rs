@@ -15,6 +15,10 @@ pub struct CommandMeta {
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
+    #[error("The session is busy. Try sending again.")]
+    SteerBusy,
+    #[error("This steer ID is already in use.")]
+    SteerIdInUse,
     #[error("Queued message is gone")]
     QueuedMessageGone,
     /// Send now named a row that is no longer the queue head waiting for
@@ -48,7 +52,8 @@ impl SendError {
     /// unknown.
     pub fn never_delivered(&self) -> bool {
         match self {
-            Self::QueuedMessageGone
+            Self::SteerBusy
+            | Self::QueuedMessageGone
             | Self::SendNowStale
             | Self::NotRunning(_)
             | Self::SteerUnsupported(_)
@@ -64,7 +69,7 @@ impl SendError {
                     | AdapterError::ProjectDirMissing(_)
                     | AdapterError::NativeSessionArchived(_)
             ),
-            Self::Recovery(_) | Self::Store(_) => false,
+            Self::SteerIdInUse | Self::Recovery(_) | Self::Store(_) => false,
         }
     }
 

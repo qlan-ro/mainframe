@@ -113,11 +113,19 @@ async function promptUserMessage(
   attachmentIds: string[] | undefined,
   uploadItems: readonly LocalAttachmentPreview[],
 ): Promise<void> {
-  const { queued, queuedMessageId } = await host.sendPrompt(pending.text, {
-    ...pending.sendMeta,
-    ...(pending.sendMeta?.steer && { steerMessageId: pending.clientId }),
-    ...(attachmentIds?.length ? { attachmentIds } : {}),
-  });
+  const { queued, queuedMessageId } = await host
+    .sendPrompt(pending.text, {
+      ...pending.sendMeta,
+      ...(pending.sendMeta?.steer && { steerMessageId: pending.clientId }),
+      ...(attachmentIds?.length ? { attachmentIds } : {}),
+    })
+    .catch((error: unknown) => {
+      const confirmed =
+        pending.sendMeta?.steer &&
+        host.getState().messages.some((row) => row.role === 'user' && row.id === pending.clientId);
+      if (!confirmed) throw error;
+      return { queued: false, queuedMessageId: undefined };
+    });
   // Successful replay steers and uncertain steers have a position without a fallback queue ID.
   if (pending.sendMeta?.steer && attachmentIds?.length && queuedMessageId) {
     mfToast.info('Message queued', {

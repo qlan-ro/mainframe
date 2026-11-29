@@ -53,3 +53,24 @@ async fn steer_waits_for_an_offload_like_any_other_send() {
     steer.await.unwrap();
     assert_eq!(session.steer_calls.lock().unwrap().len(), 1);
 }
+
+#[tokio::test(start_paused = true)]
+async fn steer_refuses_when_offload_holds_the_send_gate_past_the_deadline() {
+    let mgr = ChatManager::new(FakeDeps::arc());
+    let session = RecSession::new("c1", true, true);
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), true),
+        session.clone(),
+    );
+    let _offload = mgr.lifecycle.try_claim_offload("c1").unwrap();
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(6),
+        mgr.steer_message("c1", "x"),
+    )
+    .await;
+    assert!(matches!(result, Ok(Err(SendError::SteerBusy))));
+    assert!(session.steer_calls.lock().unwrap().is_empty());
+}

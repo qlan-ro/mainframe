@@ -32,7 +32,8 @@ impl SessionSinkImpl {
                 refs: self.shared.queued_for_chat(&self.chat_id),
             });
         }
-        self.clear_exit_queue(self.retain_unacknowledged_steers());
+        let retained = self.retain_unacknowledged_steers();
+        self.clear_exit_queue(retained);
 
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
@@ -87,12 +88,9 @@ impl SessionSinkImpl {
         drop(messages);
         let mut retained = HashSet::new();
         for input in inputs {
-            retained.insert(input.message.id.clone());
-            self.shared.best_effort(
-                &self.chat_id,
-                self.shared.deps.idle_queue_put(&self.chat_id, &input),
-                (),
-            );
+            if self.shared.persist_exit_steer(&self.chat_id, &input) {
+                retained.insert(input.message.id.clone());
+            }
             if let Some(row) = self
                 .shared
                 .queued_refs
@@ -107,6 +105,11 @@ impl SessionSinkImpl {
     }
 
     fn clear_exit_queue(&self, mut retained: HashSet<String>) {
+        let volatile = self.shared.volatile_steers.lock_recover();
+        if let Some(inputs) = volatile.get(&self.chat_id) {
+            retained.extend(inputs.iter().map(|input| input.message.id.clone()));
+        }
+        drop(volatile);
         let converted = !retained.is_empty();
         retained.extend(
             self.shared

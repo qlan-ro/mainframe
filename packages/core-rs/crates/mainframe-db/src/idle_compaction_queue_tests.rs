@@ -58,6 +58,27 @@ fn task_result_queue_write_rolls_back_when_delivery_update_fails() {
 }
 
 #[test]
+fn a_queue_uuid_cannot_be_shared_between_chats() {
+    let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+    let conn = db.connection();
+    conn.execute_batch(
+        "
+        INSERT INTO projects(id,name,path,created_at,last_opened_at) VALUES ('p','p','/p','','');
+        INSERT INTO chats(id,project_id,adapter_id,status,created_at,updated_at)
+            VALUES ('c','p','claude','active','',''), ('other','p','claude','active','','');
+    ",
+    )
+    .unwrap();
+    assert!(!contains_uuid(conn, "same").unwrap());
+    put(conn, "c", &input("same")).unwrap();
+
+    assert!(contains_uuid(conn, "same").unwrap());
+    assert!(put(conn, "other", &input("same")).is_err());
+    assert_eq!(list(conn, "c").unwrap().len(), 1);
+    assert!(list(conn, "other").unwrap().is_empty());
+}
+
+#[test]
 fn durable_fifo_keeps_payload_and_updates_without_reordering() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("db");

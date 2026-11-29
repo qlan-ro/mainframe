@@ -13,6 +13,9 @@ pub(crate) struct ChatShared {
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
+    pub(super) steer_ids: DashMap<String, ()>,
+    pub(crate) volatile_steers:
+        Mutex<HashMap<String, Vec<mainframe_db::idle_compaction_queue::QueuedInput>>>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
@@ -50,6 +53,8 @@ impl ChatShared {
             messages,
             permissions: Arc::new(Mutex::new(PermissionManager::new())),
             queued_refs: Arc::new(Mutex::new(Vec::new())),
+            steer_ids: DashMap::new(),
+            volatile_steers: Mutex::new(HashMap::new()),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
             queue_holds: DashMap::new(),
@@ -93,7 +98,7 @@ impl ChatShared {
             let mut guard = self.queued_refs.lock_recover();
             guard
                 .iter()
-                .position(|r| r.uuid == uuid)
+                .position(|r| r.chat_id == chat_id && r.uuid == uuid)
                 .map(|i| guard.remove(i))
         };
         if let Some(r) = removed {

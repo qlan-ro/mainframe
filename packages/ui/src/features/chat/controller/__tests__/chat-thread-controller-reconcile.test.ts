@@ -1,15 +1,3 @@
-/**
- * Behavior tests for the optimistic-send reconcile (judo-A, load-bearing
- * behavior #1): count-aware, server-authoritative, oldest-first, each server
- * copy clears at most one pending; no time window, no empty-text wildcard,
- * no over-clearing of legitimate duplicate sends.
- *
- * The mechanism moved from a `display.message.added`/`display.messages.set`
- * DaemonEvent handler to `AcpChatController.dispatchFromPlane`: every ACP
- * `transcript.updated` re-runs `reconcilePendings` against the user messages
- * the plane has not fed it before (raw text, sentinels intact). Server echoes
- * are simulated here as `user_message` SessionUpdates on the fake ACP client.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../../lib/api/attachments', () => ({
@@ -30,7 +18,8 @@ vi.mock('@/lib/toast', () => ({
   mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
-import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
+import { projectChatThreadMessages } from '../project-messages';
+import { withSteer } from '../steer';
 import { CHAT_ID, flushMicrotasks, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 
 function pendingTexts(ctrl: ReturnType<typeof makeController>['ctrl']): string[] {
@@ -277,31 +266,31 @@ describe('reconcile — a replay of the same history feeds the matcher nothing (
   });
 });
 
-describe('reconcile — a failed send keeps its failure indicator (T25, R3.3)', () => {
-  it('local.message.failed re-creates a failed entry even when the pending was already removed from state', () => {
-    const state = createChatThreadState('chat-1');
-    const pending = {
-      clientId: 'client-gone',
-      chatId: 'chat-1',
-      text: 'flaky send',
-      createdAt: 1_700_000_000_000,
-      status: 'pending' as const,
-    };
-
-    // No 'local.message.queued' was dispatched onto this state — clientId
-    // is not present, simulating a pending that a correct reconcile already
-    // cleared (or one that never made it into this exact state snapshot).
-    const next = reduceChatThreadState(state, {
-      type: 'local.message.failed',
-      clientId: pending.clientId,
-      error: new Error('socket closed'),
-      stage: 'send',
-      pending,
-    });
-
-    expect(next.pendingUserMessages[pending.clientId]).toMatchObject({
-      status: 'failed',
-      text: 'flaky send',
-    });
+it.each([false, true])('reconciles an unanswered steer (confirmation already received %s)', async (early) => {
+  const { ctrl, acpClient } = makeController();
+  await ctrl.load();
+  acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+  const timeout = { code: -32000, message: 'request timed out' };
+  let clientId: string | undefined;
+  vi.spyOn(acpClient, 'prompt').mockImplementationOnce(async (_session, _text, extra) => {
+    const meta = extra?._meta?.['_mainframe.dev'] as { steerMessageId?: string } | undefined;
+    clientId = meta?.steerMessageId;
+    expect(clientId).toBeDefined();
+    if (early) acpClient.emitUpdate(CHAT_ID, userEcho(clientId!, 'continue'));
+    throw timeout;
   });
+  const send = ctrl.sendMessage({ ...makeMsg('continue'), runConfig: withSteer(undefined) });
+  const projected = () => projectChatThreadMessages(ctrl.getState()).filter((row) => row.role === 'user');
+  if (early) {
+    await expect(send).resolves.toBeUndefined();
+  } else {
+    await expect(send).rejects.toBe(timeout);
+    expect(projected()[0]?.metadata?.custom?.mainframe).toMatchObject({ uncertainDelivery: true });
+    acpClient.emitUpdate(CHAT_ID, userEcho('different-id', 'continue'));
+    expect(ctrl.getState().pendingUserMessages[clientId!]).toBeDefined();
+    acpClient.emitUpdate(CHAT_ID, userEcho(clientId!, 'continue'));
+  }
+
+  expect(ctrl.getState().pendingUserMessages).toEqual({});
+  expect(projected().map((row) => row.id)).toEqual(early ? [clientId] : ['different-id', clientId]);
 });

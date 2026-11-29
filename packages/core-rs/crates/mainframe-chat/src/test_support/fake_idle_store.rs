@@ -51,6 +51,11 @@ macro_rules! idle_store_methods {
             input: &mainframe_db::idle_compaction_queue::QueuedInput,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_queue_put");
+            if crate::test_support::FAIL_QUEUE_PUT.get() {
+                return Err(SeamError::new(std::io::Error::other(
+                    "queue store unavailable",
+                )));
+            }
             let Some(db) = self.store.idle_db.get() else {
                 return Ok(());
             };

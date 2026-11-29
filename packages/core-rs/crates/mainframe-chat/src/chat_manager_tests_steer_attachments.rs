@@ -150,3 +150,63 @@ async fn claude_exit_retains_steers_without_a_replay_ack() {
     );
     assert_eq!(rows[0].attachment_ids.as_deref(), Some(ids.as_slice()));
 }
+
+#[tokio::test]
+async fn steer_uuid_cannot_be_reused_or_acknowledged_by_another_chat() {
+    let mgr = ChatManager::new(FakeDeps::arc());
+    for chat in ["c1", "c2"] {
+        seed_active(
+            &mgr,
+            chat,
+            working_chat(chat, Some("t"), true),
+            RecSession::new(chat, true, true),
+        );
+    }
+    let id = "deadbeef-0000-4000-8000-000000000001";
+    mgr.steer_with_message_id("c1", "first", None, Some(id))
+        .await
+        .unwrap();
+    mgr.event_handler
+        .build_sink("c2", None)
+        .on_queued_processed(id);
+    assert_eq!(mgr.get_queued_for_chat("c1").len(), 1);
+    assert!(matches!(
+        mgr.steer_with_message_id("c2", "second", None, Some(id))
+            .await,
+        Err(SendError::SteerIdInUse)
+    ));
+    assert!(mgr.get_queued_for_chat("c2").is_empty());
+}
+
+#[tokio::test]
+async fn claude_exit_retries_an_uncertain_steer_after_a_failed_persist() {
+    let mgr = steer_recovery_manager();
+    let session = RecSession::new("c1", true, true);
+    seed_active(&mgr, "c1", working_chat("c1", Some("t"), true), session);
+    let ids = ["att-1".into()];
+    mgr.steer_with_attachments("c1", "with file", Some(&ids))
+        .await
+        .unwrap();
+
+    crate::test_support::FAIL_QUEUE_PUT.set(true);
+    mgr.event_handler.build_sink("c1", None).on_exit(Some(1));
+    crate::test_support::FAIL_QUEUE_PUT.set(false);
+
+    assert!(mgr.shared.deps.idle_queue_list("c1").unwrap().is_empty());
+    let rows = mgr.get_queued_for_chat("c1");
+    assert_eq!(rows[0].delivery.as_deref(), Some("unconfirmed"));
+    assert_eq!(rows[0].attachment_ids.as_deref(), Some(ids.as_slice()));
+    assert_eq!(mgr.shared.volatile_steers.lock().unwrap()["c1"].len(), 1);
+
+    mgr.enqueue_maintenance_input("c1", "next", None, None)
+        .await
+        .unwrap();
+    let stored = mgr.shared.deps.idle_queue_list("c1").unwrap();
+    assert_eq!(stored.len(), 2);
+    assert_eq!(
+        stored[0].delivery,
+        mainframe_db::idle_compaction_queue::DeliveryState::Unconfirmed
+    );
+    assert_eq!(stored[0].attachment_ids.as_deref(), Some(ids.as_slice()));
+    assert!(mgr.shared.volatile_steers.lock().unwrap().is_empty());
+}

@@ -163,8 +163,8 @@ impl ChatManager {
         delivery: Delivery<'_>,
     ) -> Result<Option<String>, SendError> {
         let outgoing = self
-            .prepare_outgoing(chat_id, content, attachment_ids)
-            .await;
+            .prepare_delivery(chat_id, content, attachment_ids, &delivery)
+            .await?;
         let (transient_metadata, message_uuid, is_queued) =
             self.queued_message_metadata(post, session, &outgoing.attachment_previews, &delivery);
         let handoff = match delivery {

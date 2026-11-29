@@ -10,6 +10,22 @@ pub(super) struct Outgoing {
 }
 
 impl ChatManager {
+    pub(super) async fn prepare_delivery(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        delivery: &Delivery<'_>,
+    ) -> Result<Outgoing, SendError> {
+        let prepare = self.prepare_outgoing(chat_id, content, attachment_ids);
+        match delivery {
+            Delivery::Steer { deadline, .. } => tokio::time::timeout_at(*deadline, prepare)
+                .await
+                .map_err(|_| SendError::SteerBusy),
+            Delivery::Turn { .. } => Ok(prepare.await),
+        }
+    }
+
     pub(super) async fn prepare_outgoing(
         &self,
         chat_id: &str,

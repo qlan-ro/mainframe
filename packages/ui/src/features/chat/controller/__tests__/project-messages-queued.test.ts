@@ -168,3 +168,32 @@ it('reconciles a failed steer only when the matching provider message arrives', 
     reconcilePendings({ [pending.clientId]: pending }, [{ ...messages[0]!, messageId: pending.clientId }]),
   ).toEqual([pending.clientId]);
 });
+
+describe('reconcile — a failed send keeps its failure indicator (T25, R3.3)', () => {
+  it('local.message.failed re-creates a failed entry even when the pending was already removed from state', () => {
+    const state = createChatThreadState('chat-1');
+    const pending = {
+      clientId: 'client-gone',
+      chatId: 'chat-1',
+      text: 'flaky send',
+      createdAt: 1_700_000_000_000,
+      status: 'pending' as const,
+    };
+
+    // No 'local.message.queued' was dispatched onto this state — clientId
+    // is not present, simulating a pending that a correct reconcile already
+    // cleared (or one that never made it into this exact state snapshot).
+    const next = reduceChatThreadState(state, {
+      type: 'local.message.failed',
+      clientId: pending.clientId,
+      error: new Error('socket closed'),
+      stage: 'send',
+      pending,
+    });
+
+    expect(next.pendingUserMessages[pending.clientId]).toMatchObject({
+      status: 'failed',
+      text: 'flaky send',
+    });
+  });
+});

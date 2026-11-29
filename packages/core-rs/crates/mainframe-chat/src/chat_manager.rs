@@ -92,6 +92,7 @@ pub(crate) mod shared;
 mod side_chat;
 mod state;
 mod steer;
+mod steer_recovery;
 mod switch_api;
 mod tool_image;
 mod transcript_refresh;

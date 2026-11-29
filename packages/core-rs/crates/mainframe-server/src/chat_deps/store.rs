@@ -1,7 +1,7 @@
 use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
-use mainframe_db::idle_compaction_queue::QueuedInput;
+use mainframe_db::idle_compaction_queue::{QueuedInput, contains_uuid};
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
@@ -52,6 +52,12 @@ impl ChatStore for DaemonChatDeps {
             .map_err(SeamError::new)
     }
 
+    fn idle_queue_contains_uuid(&self, uuid: &str) -> Result<bool, SeamError> {
+        let uuid = uuid.to_owned();
+        self.db
+            .call_blocking(move |db| contains_uuid(db.connection(), &uuid))
+            .map_err(SeamError::new)
+    }
     fn idle_queue_put(
         &self,
         chat_id: &str,

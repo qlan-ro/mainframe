@@ -53,7 +53,10 @@ async fn failed_steer_mentions_do_not_fail_delivered_steer() {
         "chat-1",
         "hello",
         None,
-        Delivery::Steer { message_id: None },
+        Delivery::Steer {
+            message_id: None,
+            deadline: tokio::time::Instant::now() + std::time::Duration::from_secs(5),
+        },
     )
     .await
     .unwrap();

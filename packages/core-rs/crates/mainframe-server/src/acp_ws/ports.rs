@@ -99,6 +99,9 @@ async fn steer_prompt(
         .steer_with_message_id(chat_id, text, attachment_ids, message_id)
         .await
     {
+        if matches!(error, SendError::SteerBusy) {
+            return Err(prompt_error(error));
+        }
         steer_fallback(&error)?;
         tracing::debug!(chat_id, error = %error, "steer unavailable, queueing instead");
         return Ok(None);

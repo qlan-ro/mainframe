@@ -14,13 +14,13 @@ pub(super) enum MaintenanceEdit {
 }
 
 impl ChatManager {
-    fn update_queued_ref_text(&self, uuid: &str, content: &str) {
+    fn update_queued_ref_text(&self, chat_id: &str, uuid: &str, content: &str) {
         for r in self
             .shared
             .queued_refs
             .lock_recover()
             .iter_mut()
-            .filter(|r| r.uuid == uuid)
+            .filter(|r| r.chat_id == chat_id && r.uuid == uuid)
         {
             r.content = content.to_owned();
             r.delivery = None;
@@ -50,7 +50,7 @@ impl ChatManager {
         let retry = input.delivery == DeliveryState::Rejected;
         if let Some(content) = content {
             edit_input(&mut input, content)?;
-            self.shared.deps.idle_queue_put(chat_id, &input)?;
+            self.shared.persist_queue_input(chat_id, &input)?;
             self.shared
                 .messages
                 .lock_recover()
@@ -61,7 +61,7 @@ impl ChatManager {
                     *message = input.message.clone();
                     true
                 });
-            self.update_queued_ref_text(&input.uuid, content);
+            self.update_queued_ref_text(chat_id, &input.uuid, content);
         } else {
             let outcome = self.dismiss_maintenance_input(chat_id, &input)?;
             if outcome != MaintenanceEdit::Done {
@@ -89,6 +89,24 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
+        if let Some(uuid) = self.resolve_uncertain_input(chat_id, message_id)? {
+            self.remove_queued_ref(chat_id, &uuid);
+            self.confirm_queued_message(chat_id, message_id, true);
+            self.notify_queue_changed(chat_id);
+            self.event_handler.emit_display(chat_id);
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
+        Ok(())
+    }
+
+    fn resolve_uncertain_input(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> Result<Option<String>, SendError> {
+        if let Some(uuid) = self.shared.dismiss_volatile_steer(chat_id, message_id) {
+            return Ok(Some(uuid));
+        }
         let Some(input) = self
             .shared
             .deps
@@ -98,17 +116,14 @@ impl ChatManager {
                 input.message.id == message_id && input.delivery == DeliveryState::Unconfirmed
             })
         else {
-            return Ok(());
+            return Ok(None);
         };
         self.disarm_queue_write(chat_id, &input.uuid);
-        if self.shared.deps.idle_queue_remove(chat_id, &input.uuid)? {
-            self.remove_queued_ref(chat_id, &input.uuid);
-            self.confirm_queued_message(chat_id, message_id, true);
-            self.notify_queue_changed(chat_id);
-            self.event_handler.emit_display(chat_id);
-            self.shared.schedule_maintenance_drain(chat_id);
-        }
-        Ok(())
+        Ok(self
+            .shared
+            .deps
+            .idle_queue_remove(chat_id, &input.uuid)?
+            .then_some(input.uuid))
     }
 
     /// Removes `input`, disarmed under the chat's write gate first, so a

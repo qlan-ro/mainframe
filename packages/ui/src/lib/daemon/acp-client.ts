@@ -167,7 +167,7 @@ export class AcpFacadeClient {
       'session/prompt',
       request,
       undefined,
-      meta?.steer === true ? null : undefined,
+      meta?.steer === true ? 45_000 : undefined,
     );
     return PromptResponseSchema.parse(result);
   }

@@ -49,6 +49,7 @@ impl ChatManager {
         let message_uuid = match delivery {
             Delivery::Steer {
                 message_id: Some(id),
+                ..
             } => (*id).to_owned(),
             _ => nanoid::nanoid!(),
         };
@@ -102,7 +103,7 @@ impl ChatManager {
         self.shared
             .queued_refs
             .lock_recover()
-            .retain(|q| q.uuid != uuid);
+            .retain(|q| q.chat_id != chat_id || q.uuid != uuid);
         self.notify_queue_changed(chat_id);
     }
 }

@@ -20,6 +20,10 @@ pub trait ChatStore: Send + Sync {
         Ok(())
     }
 
+    fn idle_queue_contains_uuid(&self, _uuid: &str) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+
     fn idle_queue_put(
         &self,
         _chat_id: &str,

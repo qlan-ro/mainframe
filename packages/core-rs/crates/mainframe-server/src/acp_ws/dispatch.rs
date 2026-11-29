@@ -13,7 +13,6 @@ use mainframe_acp::rpc::{self, InboundFrame};
 use mainframe_acp::{DaemonInfo, dispatch_with_prompt};
 use mainframe_types::acp::extensions::SessionDetachParams;
 use mainframe_types::acp::jsonrpc::JsonRpcResponse;
-use tracing::error;
 
 use crate::ctx::AppCtx;
 
@@ -23,8 +22,10 @@ use super::ports::ManagerPorts;
 mod gate_answers;
 mod history;
 mod resume;
+mod session_method;
 use gate_answers::handle_gate_answer;
 use resume::start_resume;
+use session_method::spawn_session_method;
 
 /// Handle one inbound text frame. `Some` is a reply the socket loop writes
 /// directly, covering every arm except `session/resume` (pushes its own reply
@@ -196,65 +197,6 @@ fn initialize_params(frame: &InboundFrame) -> Option<&serde_json::Value> {
         InboundFrame::Request(request) if request.method == "initialize" => request.params.as_ref(),
         _ => None,
     }
-}
-
-/// The session methods run off the socket-loop task:
-/// a cold-chat start's adapter spawn can take seconds, and inlining it would
-/// stall every other frame on this connection — heartbeats, a call for a
-/// different chat, another chat's `session/update`.
-///
-/// Both take the SAME per-session lock, so calls for one session run in
-/// arrival order: concurrent prompts serialize because queue position
-/// depends on enqueue order, and a cancel cannot overtake the prompt it
-/// means to stop — inline, it reached `interrupt_chat` while the cold start
-/// was still inside `spawn()`, interrupting a turn that had not begun.
-fn spawn_session_method(
-    frame: InboundFrame,
-    session_id: Option<String>,
-    daemon: DaemonInfo,
-    ports: Arc<dyn PromptPort>,
-    connection: Arc<FacadeConnection>,
-) {
-    let negotiated = connection.is_negotiated();
-    // Queued here, on the socket loop, so arrival order is acquisition order.
-    let wait = session_id
-        .as_deref()
-        .map(|id| connection.enqueue_prompt_lock(id));
-    let request_id = match &frame {
-        InboundFrame::Request(request) => request.id.clone(),
-        _ => None,
-    };
-    tokio::spawn(async move {
-        let _guard = match wait {
-            Some(wait) => Some(wait.guard().await),
-            None => None,
-        };
-        let task_conn = Arc::clone(&connection);
-        // Its own task, so a panic in the dispatch cannot leave a
-        // `session/prompt` unanswered: its promise has no other end, and a
-        // connection-level heartbeat never reveals one missing reply.
-        let work = tokio::spawn(async move {
-            let outcome = dispatch_with_prompt(frame, &daemon, ports.as_ref(), negotiated).await;
-            if let Some(reply) = outcome.reply {
-                task_conn.send_raw(reply);
-            }
-        });
-        if let Err(err) = work.await {
-            error!(error = %err,
-                session_id = session_id.as_deref().unwrap_or("<none>"),
-                answered = request_id.is_some(),
-                "session method failed"
-            );
-            // A notification (`session/cancel`) has no id to answer under;
-            // the log is all it gets.
-            if let Some(id) = request_id {
-                connection.send_json(&rpc::error_response(
-                    Some(id),
-                    rpc::internal_error("session method failed"),
-                ));
-            }
-        }
-    });
 }
 
 /// The `sessionId` every session method carries in its params.

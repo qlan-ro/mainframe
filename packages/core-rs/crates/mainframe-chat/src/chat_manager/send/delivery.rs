@@ -152,7 +152,7 @@ impl ChatManager {
         metadata.insert("queued".into(), serde_json::json!(true));
         metadata.insert("uuid".into(), serde_json::json!(input.uuid));
         input.set_delivery(DeliveryState::Unconfirmed);
-        self.shared.deps.idle_queue_put(chat_id, &input)?;
+        self.shared.persist_queue_input(chat_id, &input)?;
         self.shared
             .queued_refs
             .lock_recover()
