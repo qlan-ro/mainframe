@@ -126,22 +126,31 @@ export async function sendQueued({
   return { ...score(records.slice(from), verbose), before: verbose ? brief(records.slice(from - 3, from)) : undefined };
 }
 
-/** After each time in `shifts`, the next store write's commit is followed by a move up nothing on the page made. */
+/**
+ * After each time in `shifts`, the first DOM change in the transcript that leaves the content taller than it was at
+ * the last frame is followed (in the mutation observer's microtask, before the next frame) by a move up nothing on
+ * the page made.
+ */
 function shiftOnGrowth(viewport: HTMLElement, shifts: number[], by: number, mark: (at: number) => void) {
+  if (!shifts.length) return () => undefined;
   const start = performance.now();
   const due = [...shifts].sort((a, b) => a - b);
-  const unsubscribe = store.subscribe(() => {
-    if (!due.length || performance.now() - start < due[0]!) return;
-    const at = due.shift()!;
-    // Two microtasks: after the store's synchronous render commits, before the frame (as `forceLayout` does).
-    queueMicrotask(() =>
-      queueMicrotask(() => {
-        viewport.scrollTop -= by;
-        mark(at);
-      }),
-    );
+  let framed = viewport.scrollHeight;
+  let frame = requestAnimationFrame(function tick() {
+    framed = viewport.scrollHeight;
+    frame = requestAnimationFrame(tick);
   });
-  return unsubscribe;
+  const changes = new MutationObserver(() => {
+    if (!due.length || performance.now() - start < due[0]! || viewport.scrollHeight <= framed) return;
+    const at = due.shift()!;
+    viewport.scrollTop -= by;
+    mark(at);
+  });
+  changes.observe(viewport, { childList: true, subtree: true, characterData: true });
+  return () => {
+    cancelAnimationFrame(frame);
+    changes.disconnect();
+  };
 }
 
 const brief = (records: FrameRecord[]) =>
