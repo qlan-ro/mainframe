@@ -61,7 +61,7 @@ pub trait WriteGate: Send {
     /// writer calls `admit` again once the pipe has room. Runs on the writer
     /// task: keep it cheap.
     fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite);
-    /// The line's first bytes entered the pipe. Runs after `admit` returned,
+    /// The complete line entered the pipe. Runs after `admit` returned,
     /// outside the check's locks.
     fn committed(&mut self) {}
 }
@@ -134,8 +134,8 @@ async fn write_gated<W: AsyncWrite + Unpin>(
     let Some(count) = first else {
         return Ok(false);
     };
-    gate.committed();
     writer.write_all(&bytes[count..]).await?;
+    gate.committed();
     Ok(true)
 }
 

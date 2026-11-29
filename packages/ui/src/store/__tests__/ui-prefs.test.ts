@@ -189,6 +189,7 @@ describe('useUiPrefs persistence', () => {
         'sessionPanelHiddenSections',
         'sessionPanelOpen',
         'sessionPanelSections',
+        'showRunningSteps',
         'sidebarVisible',
         'sidebarWidth',
         'sidebarView',

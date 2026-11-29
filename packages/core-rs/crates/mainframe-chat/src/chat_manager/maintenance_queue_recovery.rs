@@ -22,6 +22,32 @@ impl ChatShared {
 }
 
 impl ChatManager {
+    pub(super) fn persist_queue_attempt(
+        &self,
+        chat_id: &str,
+        input: &mut QueuedInput,
+    ) -> Result<bool, SendError> {
+        input.attempt = Some(nanoid::nanoid!());
+        input.set_delivery(DeliveryState::Unconfirmed);
+        if !self
+            .shared
+            .deps
+            .idle_queue_replace(chat_id, &input.uuid, input)?
+        {
+            return Ok(false);
+        }
+        if let Some(row) = self
+            .shared
+            .queued_refs
+            .lock_recover()
+            .iter_mut()
+            .find(|row| row.uuid == input.uuid)
+        {
+            row.attempt.clone_from(&input.attempt);
+        }
+        Ok(true)
+    }
+
     pub(super) fn handle_failed_queue_write(
         &self,
         chat_id: &str,
@@ -72,6 +98,7 @@ impl ChatManager {
             .iter_mut()
             .filter(|r| r.uuid == input.uuid)
         {
+            queued.attempt.clone_from(&input.attempt);
             queued.delivery = input.delivery.recovery_label();
         }
         self.notify_queue_changed(chat_id);
@@ -97,7 +124,10 @@ impl ChatShared {
             {
                 continue;
             }
-            if let Some(row) = refs.iter_mut().find(|row| row.uuid == input.uuid) {
+            if let Some(row) = refs
+                .iter_mut()
+                .find(|row| row.uuid == input.uuid && row.attempt == input.attempt)
+            {
                 let label = input.delivery.recovery_label();
                 changed |= row.delivery != label;
                 row.delivery = label;
@@ -128,18 +158,25 @@ impl ChatManager {
         if self.shared.expose_uncertain_delivery(chat_id, Some(uuid)) {
             self.notify_queue_changed(chat_id);
         }
-        let system_result = self
-            .shared
-            .deps
-            .idle_queue_list(chat_id)
-            .is_ok_and(|queue| {
-                queue.iter().any(|input| {
-                    input.uuid == uuid
-                        && input.delivery == DeliveryState::Unconfirmed
-                        && input.attempt == echo.attempt
-                        && echo.task_result
-                })
-            });
+        if !echo.task_result
+            || !self
+                .shared
+                .active_queue_echoes
+                .get(chat_id)
+                .is_some_and(|active| *active == *echo)
+        {
+            return;
+        }
+        let Ok(queue) = self.shared.deps.idle_queue_list(chat_id) else {
+            self.shared
+                .schedule_queue_echo_timeout(chat_id, echo.clone());
+            return;
+        };
+        let system_result = queue.iter().any(|input| {
+            input.uuid == uuid
+                && input.delivery == DeliveryState::Unconfirmed
+                && input.attempt == echo.attempt
+        });
         if system_result
             && self
                 .shared

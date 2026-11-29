@@ -64,6 +64,7 @@ async fn a_queued_message_keeps_the_display() {
         .lock()
         .unwrap()
         .push(QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
             held_by_work: None,

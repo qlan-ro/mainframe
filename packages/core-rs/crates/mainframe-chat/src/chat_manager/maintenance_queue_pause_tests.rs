@@ -165,3 +165,13 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
             .ready_to_dispatch()
     );
 }
+
+#[tokio::test]
+async fn failed_stop_persistence_keeps_the_queue_paused() {
+    let (manager, _, _) = fixture(IdleTestSession::new()).await;
+    crate::test_support::FAIL_QUEUE_PAUSE.set(true);
+    let result = manager.stop_chat("c").await;
+    crate::test_support::FAIL_QUEUE_PAUSE.set(false);
+    assert!(matches!(result, Err(SendError::Store(_))));
+    assert!(manager.shared.queue_input_paused("c", false));
+}
