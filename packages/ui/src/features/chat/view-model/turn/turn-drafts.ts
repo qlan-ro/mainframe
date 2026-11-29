@@ -1,9 +1,3 @@
-/**
- * Messages → drafts of turns, by structure alone, so it holds for every adapter
- * and for history: the assistant messages between two user messages, also split
- * where the provider started another turn on its own (a task result came back).
- * Where a draft ends says nothing about whether the agent's work in it did.
- */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
 import { SkillMatcher } from './skill-matcher';
@@ -15,6 +9,8 @@ export interface Draft {
   readonly key: string;
   readonly messages: TranscriptMessage[];
   readonly units: (readonly TurnUnit[])[];
+  readonly partStarts: number[];
+  readonly notifications: Map<string, string>;
   providerTurn?: string;
   turnGroup?: string;
   /** Where its last message is, and the last one that says anything. */
@@ -43,50 +39,79 @@ function sent(message: TranscriptMessage): boolean {
   return meta?.queued !== true && meta?.pending !== true;
 }
 
+function notificationOf(meta: ReturnType<typeof messageMeta>, seen: Set<string>): string | undefined {
+  const event = meta?.hiddenPromptEvent;
+  if (!event || !meta.turnGroup) return event;
+  if (seen.has(meta.turnGroup)) return undefined;
+  seen.add(meta.turnGroup);
+  return event;
+}
+
+function append(
+  draft: Draft,
+  message: TranscriptMessage,
+  units: readonly TurnUnit[],
+  index: number,
+  providerTurn: string | undefined,
+  group: string | undefined,
+): void {
+  draft.providerTurn = providerTurn ?? draft.providerTurn;
+  draft.turnGroup = group ?? draft.turnGroup;
+  draft.messages.push(message);
+  draft.units.push(units);
+  draft.index = index;
+  if (units.length) {
+    draft.said = index;
+    draft.lastVisible = message;
+  }
+}
+
 export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnScope, cache: TurnCache): Drafts {
   const drafts: Draft[] = [];
   const skills = new SkillMatcher();
+  const notified = new Set<string>();
   let open: Draft | undefined;
+  let compacted = false;
   for (const [index, message] of messages.entries()) {
     if (isPlaceholder(message)) continue;
+    const meta = messageMeta(message);
     if (message.role === 'user') {
-      if (!sent(message) || messageMeta(message)?.steered) continue;
+      if (meta?.steered) {
+        if (open) open.partStarts.push(open.messages.length);
+        continue;
+      }
+      if (!sent(message)) continue;
       open = undefined;
       continue;
     }
     if (message.role === 'system') {
-      const meta = messageMeta(message);
       if (meta?.providerSwitch) open = undefined;
+      else if (meta?.isCompacted || meta?.compaction) compacted = true;
       else if (meta?.skillLoaded) skills.claim(message.id, meta.skillLoaded, open?.units.flat() ?? []);
       continue;
     }
-    if (messageMeta(message)?.errorText !== undefined) {
+    if (meta?.errorText !== undefined) {
       if (open) open.error = index; // drawn on its own, as the error it is
       continue;
     }
     const units = cache.units(message, scope);
     const providerTurn = providerTurnOf(units);
-    const group = messageMeta(message)?.turnGroup;
-    if (
+    const group = meta?.turnGroup;
+    const changedGroup =
       open?.turnGroup && group
         ? open.turnGroup !== group
-        : open?.providerTurn && providerTurn && open.providerTurn !== providerTurn
-    )
-      open = undefined;
+        : open?.providerTurn && providerTurn && open.providerTurn !== providerTurn;
+    if (compacted && changedGroup) open = undefined;
+    compacted = false;
     if (!open) {
       const key = JSON.stringify([scope.rootThreadId, scope.ancestors, message.id]);
-      open = { key, messages: [], units: [], index, said: -1, error: -1 };
+      open = { key, messages: [], units: [], partStarts: [], notifications: new Map(), index, said: -1, error: -1 };
       drafts.push(open);
     }
-    open.providerTurn ??= providerTurn;
-    open.turnGroup ??= group;
-    open.messages.push(message);
-    open.units.push(units);
-    open.index = index;
-    if (units.length) {
-      open.said = index;
-      open.lastVisible = message;
-    }
+    const notification = notificationOf(meta, notified);
+    if (notification) open.notifications.set(message.id, notification);
+    if ((changedGroup || notification) && open.messages.length) open.partStarts.push(open.messages.length);
+    append(open, message, units, index, providerTurn, group);
   }
   return { drafts, last: open, skills };
 }

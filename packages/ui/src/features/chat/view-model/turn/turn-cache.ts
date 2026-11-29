@@ -11,6 +11,8 @@ const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a
 
 function sameSlice(a: MessageSlice, b: MessageSlice): boolean {
   return (
+    a.turnKey === b.turnKey &&
+    a.hiddenPromptEvent === b.hiddenPromptEvent &&
     a.header === b.header &&
     a.footer === b.footer &&
     same(a.work, b.work) &&
