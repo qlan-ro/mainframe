@@ -95,6 +95,15 @@ describe('delegatedTasksOf', () => {
     item('fork', { parentChatId: 'p' }),
   ];
 
+  it('uses the completed canonical child instead of its stale running alias', () => {
+    const alias = item('__LOCALID_child', { remoteId: 'child', parentChatId: 'p', delegation: task('t') });
+    const child = item('child', { parentChatId: 'p', delegation: task('t', 'completed') });
+
+    expect(delegatedTasksOf([alias, child], 'p').map(({ itemId, status }) => [itemId, status])).toEqual([
+      ['child', 'completed'],
+    ]);
+  });
+
   it('lists only delegated children, most recently active first, with live waiting', () => {
     const rows = delegatedTasksOf(items, 'p');
     expect(rows.map((r) => [r.taskId, r.waiting])).toEqual([

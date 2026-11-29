@@ -38,12 +38,12 @@ describe('ActivityStrip — rows', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('lists running items oldest first, with elapsed time', () => {
+  it('lists running items newest first, with elapsed time', () => {
     mockActivity.entries = [entry('late', { startedAt: NOW - 2_000 }), entry('early', { startedAt: NOW - 65_000 })];
 
     renderStrip();
 
-    expect(rowIds()).toEqual(['composer-activity-early', 'composer-activity-late']);
+    expect(rowIds()).toEqual(['composer-activity-late', 'composer-activity-early']);
     expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('Title early');
     expect(screen.getByTestId('composer-activity-early')).toHaveTextContent('1m');
   });
