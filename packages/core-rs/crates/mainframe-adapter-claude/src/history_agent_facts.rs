@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 #[derive(Default)]
 pub(super) struct AgentFacts {
     results: HashMap<String, Value>,
+    resumes: HashMap<String, String>,
     notifications: HashMap<String, Value>,
 }
 
@@ -35,6 +36,13 @@ impl AgentFacts {
             if block["type"] == "tool_result"
                 && let Some(id) = block["tool_use_id"].as_str()
             {
+                if result["success"] == true
+                    && let Some(agent) = result["resumedAgentId"]
+                        .as_str()
+                        .filter(|id| !id.is_empty())
+                {
+                    self.resumes.insert(id.to_owned(), agent.to_owned());
+                }
                 let status = result["status"].as_str().and_then(terminal);
                 if status.is_some() || result["totalDurationMs"].is_u64() {
                     self.results.insert(
@@ -70,6 +78,40 @@ impl AgentFacts {
         self.apply_with(messages, agents, None);
     }
 
+    fn fact_for_call(
+        &self,
+        id: &str,
+        name: &str,
+        native_id: Option<&str>,
+        path: Option<&str>,
+        nested: bool,
+    ) -> Option<Value> {
+        if name == "SendMessage" {
+            let agent = self.resumes.get(id)?;
+            let mut fact = self
+                .notifications
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| json!({"status":"unknown"}));
+            fact["nativeAgentId"] = json!(agent);
+            return Some(fact);
+        }
+        if !matches!(name, "Agent" | "Task") {
+            return None;
+        }
+        let mut fact = self
+            .results
+            .get(id)
+            .or_else(|| self.notifications.get(id))
+            .cloned()
+            .or_else(|| tail(path?))
+            .unwrap_or_else(|| json!({"status":"unknown"}));
+        if native_id.is_some() || nested {
+            fact["nativeAgentId"] = json!(native_id);
+        }
+        Some(fact)
+    }
+
     fn apply_with(
         &self,
         messages: &mut [ChatMessage],
@@ -102,23 +144,14 @@ impl AgentFacts {
                     else {
                         return None;
                     };
-                    if !matches!(name.as_str(), "Agent" | "Task") {
-                        return None;
-                    }
-                    let mut fact = self
-                        .results
-                        .get(id)
-                        .or_else(|| self.notifications.get(id))
-                        .cloned()
-                        .or_else(|| tail(paths.get(id.as_str())?))
-                        .unwrap_or_else(|| json!({"status":"unknown"}));
-                    // A parent row names the agent file only when its mapping is known;
-                    // without it the client falls back to the tool-call id.
-                    let native = native_ids.get(id).map(|agent| json!(agent));
-                    if native.is_some() || files.is_none() {
-                        fact["nativeAgentId"] = native.unwrap_or_default();
-                    }
-                    Some((id, fact))
+                    self.fact_for_call(
+                        id,
+                        name,
+                        native_ids.get(id).map(|agent| agent.as_str()),
+                        paths.get(id.as_str()).map(|file| file.as_str()),
+                        files.is_none(),
+                    )
+                    .map(|fact| (id, fact))
                 })
                 .collect();
             if !facts.is_empty() {
@@ -283,6 +316,37 @@ mod tests {
         assert_eq!(rows["tail"]["nativeAgentId"], "child");
         assert!(rows["final"].get("nativeAgentId").is_none());
         assert_eq!(rows["unknown"]["status"], "unknown");
+    }
+
+    #[test]
+    fn resume_facts_point_to_the_original_sidechain() {
+        let mut facts = AgentFacts::default();
+        facts.observe(&result(
+            "resume",
+            json!({"success":true,"resumedAgentId":"child"}),
+        ));
+        let mut resume = call("resume");
+        if let MessageContent::Node(MessageContentNode::ToolUse { name, .. }) = &mut resume {
+            *name = "SendMessage".into();
+        }
+        let mut message = ChatMessage {
+            id: "message".into(),
+            chat_id: "session".into(),
+            r#type: mainframe_types::chat::ChatMessageType::Assistant,
+            content: vec![call("original"), resume],
+            timestamp: String::new(),
+            metadata: None,
+        };
+        facts.apply_child(
+            std::slice::from_mut(&mut message),
+            &HashMap::from([("child".into(), "original".into())]),
+        );
+        let rows = &message.metadata.unwrap()["subagentFacts"];
+        assert_eq!(
+            rows["resume"]["nativeAgentId"],
+            rows["original"]["nativeAgentId"]
+        );
+        assert_eq!(rows["resume"]["status"], "unknown");
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { resumedAgentId } from '../subagent-facts';
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
 import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
@@ -129,7 +130,9 @@ export const agentLaunched = (result: string): boolean =>
 export function launchedOnly(part: ToolPart): boolean {
   const kind = toolKind(part.toolName);
   if (kind === 'shell') return runsInBackground(part);
-  return kind === 'subagent' && agentLaunched(resolveResultText(part.result).text);
+  return (
+    kind === 'subagent' && (Boolean(resumedAgentId(part.result)) || agentLaunched(resolveResultText(part.result).text))
+  );
 }
 
 /** The exit code a command reported. A call that did not fail exited 0; a failed one states its code or stays unknown. */

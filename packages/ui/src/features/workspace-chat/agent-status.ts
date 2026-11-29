@@ -7,7 +7,7 @@ import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
 import { isErrorResult } from '@/features/chat/tools/shared';
 import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
-import { subagentFact } from '@/features/chat/view-model/subagent-facts';
+import { resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
 import type { AgentStatus } from './ConversationHeader';
 import { toolCallIdsOf, type SubagentCall } from './find-subagent-call';
 
@@ -111,10 +111,11 @@ export function callFacts(call: SubagentCall, pending: ReadonlySet<string>): Age
   const lifecycle = lifecycleOf(call) ?? '';
   const historical = subagentFact(call.part);
   const failed = historical ? historical.status === 'failed' : isFailed(call);
+  const resumed = resumedAgentId(call.part.result);
   const settled = failed || ['completed', 'failed', 'cancelled'].includes(lifecycle);
   return {
     pending: isPending(call, pending),
-    open: historical === undefined && call.part.result === undefined && !settled,
+    open: historical === undefined && (Boolean(resumed) || (call.part.result === undefined && !settled)),
     failed,
     cancelled: historical ? historical.status === 'stopped' : lifecycle === 'cancelled',
     ...(historical && { historical }),
@@ -185,9 +186,16 @@ function finalAnswers({ part }: SubagentCall): AgentReport[] {
 /** `live`: the list is the daemon's latest over a connection that still stands. */
 export function describeAgent(facts: Facts, live: boolean): AgentPresentation {
   const { call, state, tasks, partLive } = facts;
-  const result = subagentFact(call.part)?.summary ?? resultText(call);
-  const background = isBackgroundLaunch(call);
-  const reports = result.trim() === '' || background ? [...taskSummaries(tasks), ...finalAnswers(call)] : [];
+  const resumed = resumedAgentId(call.part.result);
+  const summary = subagentFact(call.part)?.summary;
+  const taskReports = taskSummaries(tasks);
+  const result = resumed
+    ? tasks?.some((task) => task.status === 'running')
+      ? ''
+      : (summary ?? taskReports[taskReports.length - 1]?.text ?? '')
+    : (summary ?? resultText(call));
+  const reports =
+    !resumed && (result.trim() === '' || isBackgroundLaunch(call)) ? [...taskReports, ...finalAnswers(call)] : [];
   return {
     status: agentStanding({
       facts: callFacts(call, pendingCalls(state)),

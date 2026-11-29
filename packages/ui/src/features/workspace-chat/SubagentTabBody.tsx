@@ -8,7 +8,7 @@ import type { ChatThreadState } from '@/features/chat/controller/chat-thread-sta
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '@/features/chat/runtime/use-native-thread-messages';
 import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';
-import { subagentFact } from '@/features/chat/view-model/subagent-facts';
+import { resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
 import { AgentSteps } from '@/features/chat/messages/turn/AgentSteps';
 import {
   AgentWorldProvider,
@@ -89,7 +89,8 @@ function Steps({
 }) {
   const steps = call.part.messages ?? [];
   const fact = subagentFact(call.part);
-  const historical = fact && work.outcome !== 'going';
+  const resumed = Boolean(resumedAgentId(call.part.result));
+  const historical = resumed || (fact && work.outcome !== 'going');
   if (!historical && steps.length === 0) return null;
   const Content = historical ? HistoricalAgentSteps : AgentSteps;
   return (
@@ -109,7 +110,7 @@ function Steps({
         messages={steps}
         messageId={call.messageId}
         toolCallId={call.part.toolCallId}
-        {...(historical ? { nativeAgentId } : {})}
+        {...(historical ? { nativeAgentId, refreshOnOutcome: resumed } : {})}
         outcome={work.outcome}
         prompt={text((call.part.args as Record<string, unknown>)['prompt'])}
         result={result}
@@ -202,7 +203,8 @@ export function SubagentTabBody({
     active,
   });
   const historical = call ? subagentFact(call.part) : undefined;
-  const nativeAgentId = savedNestedCall ? (historical?.nativeAgentId ?? null) : historical?.nativeAgentId;
+  const resumed = resumedAgentId(call?.part.result);
+  const nativeAgentId = resumed ?? (savedNestedCall ? (historical?.nativeAgentId ?? null) : historical?.nativeAgentId);
   const runs = sessionRuns(state);
   const adapterId = state.chatConfig?.adapterId;
   const world = useMemo(() => ({ runs, tasks: listed, live, adapterId }), [runs, listed, live, adapterId]);
