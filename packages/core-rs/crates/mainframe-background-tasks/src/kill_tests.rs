@@ -178,3 +178,11 @@ mod worktree_sweep;
 
 #[path = "kill_tests_identity.rs"]
 mod identity;
+
+fn seed_recovered(tracker: &BackgroundTaskTracker, chat: &str, id: &str, output: &str) {
+    seed(tracker, "seed-chat", id, output);
+    let mut task = tracker.get("seed-chat", id).unwrap();
+    task.recovered = Some(true);
+    tracker.remove_chat("seed-chat");
+    tracker.adopt(chat, task);
+}

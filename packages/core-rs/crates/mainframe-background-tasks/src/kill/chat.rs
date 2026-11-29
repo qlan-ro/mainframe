@@ -59,7 +59,9 @@ pub(super) async fn kill_tasks_for_chat_under(
 ) -> KillTasksForChatResult {
     let mut result = KillTasksForChatResult::default();
     for task in args.tracker.list_live(args.chat_id) {
-        kill_task(&args, &task, &mut result).await;
+        if task.recovered != Some(true) {
+            kill_task(&args, &task, &mut result).await;
+        }
     }
     if let Some(worktree_path) = args.worktree_path {
         sweep_worktree(&args, worktree_path, spool_root, &mut result).await;
@@ -112,6 +114,9 @@ async fn sweep_worktree(
     };
     let cwd_seg = encode_cwd_segment(&real_worktree.to_string_lossy());
     for entry in walk_spool_tasks(spool_root, Some(&cwd_seg)).await {
+        if args.tracker.is_recovered_output(&entry.fp) {
+            continue;
+        }
         let Some(output) = SweepOutput::open(spool_root, &entry) else {
             continue;
         };

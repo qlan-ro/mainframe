@@ -34,7 +34,7 @@ impl ProcessDeps {
         Ok(self
             .inspect(identity.pid)
             .await?
-            .is_some_and(|info| info.identity == *identity))
+            .is_some_and(|info| identity.matches_observed(&info.identity)))
     }
 
     pub(crate) async fn inspect(&self, pid: u32) -> Inspection {

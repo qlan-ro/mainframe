@@ -40,6 +40,14 @@ impl BackgroundTaskTracker {
             .collect()
     }
 
+    pub(crate) fn is_recovered_output(&self, path: &str) -> bool {
+        self.by_chat.iter().any(|chat| {
+            chat.value().values().any(|task| {
+                task.recovered == Some(true) && task.output_path.as_deref() == Some(path)
+            })
+        })
+    }
+
     pub fn remove_chat(&self, chat_id: &str) {
         if let dashmap::mapref::entry::Entry::Occupied(entry) =
             self.by_chat.entry(chat_id.to_string())

@@ -127,3 +127,22 @@ async fn worktree_sweep_probes_the_file_it_opened_even_after_a_rename() {
     kill_chat(&tracker, None, Some(&fx.worktree_path), &fx.spool_root).await;
     assert!(called.load(std::sync::atomic::Ordering::Relaxed));
 }
+
+#[tokio::test]
+async fn worktree_sweep_skips_recovered_output_owned_by_another_chat() {
+    let tracker = BackgroundTaskTracker::new();
+    let fx = build_sweep_fixture(false);
+    let worktree = fs::canonicalize(&fx.worktree_path).unwrap();
+    let encoded = encode_cwd_segment(&worktree.to_string_lossy());
+    let file = Path::new(&fx.spool_root)
+        .join(encoded)
+        .join("sess-a/tasks/leftover.output");
+    seed_recovered(&tracker, "other-chat", "leftover", file.to_str().unwrap());
+    set_lsof_for_tests(
+        &tracker.process,
+        Arc::new(|_| panic!("unexpected writer probe")),
+    );
+
+    let result = kill_chat(&tracker, None, Some(&fx.worktree_path), &fx.spool_root).await;
+    assert_eq!(result, KillTasksForChatResult::default());
+}

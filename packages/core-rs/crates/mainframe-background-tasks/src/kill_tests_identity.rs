@@ -93,12 +93,21 @@ async fn reused_descendant_is_skipped_before_signalling() {
             started: "mock".into(),
         },
     ];
-    let mut signals = Vec::new();
-    super::os::signal_verified(&tracker.process, &tree, |pid| {
-        signals.push(pid);
-        Ok(())
+    let signals = Mutex::new(Vec::new());
+    let process = &tracker.process;
+    let called = &signals;
+    super::os::signal_verified(&tree, |identity| async move {
+        if !process
+            .matches(identity)
+            .await
+            .map_err(std::io::Error::other)?
+        {
+            return Ok(false);
+        }
+        called.lock_recover().push(identity.pid);
+        Ok(true)
     })
     .await
     .unwrap();
-    assert_eq!(signals, [42, 44]);
+    assert_eq!(*signals.lock_recover(), [42, 44]);
 }

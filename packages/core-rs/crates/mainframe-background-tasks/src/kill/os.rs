@@ -3,6 +3,7 @@ use crate::lsof::LsofError;
 
 const SIGKILL_GRACE: Duration = Duration::from_millis(800);
 pub(super) use tree::signal_each;
+mod send;
 mod tree;
 use crate::identity::{InspectionError, ProcessIdentity};
 use crate::lsof::lsof_writers;
@@ -82,37 +83,48 @@ async fn tree_kill(
             return mock(root.pid, kind).await;
         }
     }
-    use mainframe_runtime::process::{Target, signal};
     let path = lock_kill_seam(process).path.clone();
-    let kind = match kind {
-        Signal::Sigterm => mainframe_runtime::process::Signal::Term,
-        Signal::Sigkill => mainframe_runtime::process::Signal::Kill,
-    };
-    let tree = verified_tree(process, root, &path).await;
-    signal_verified(process, &tree, |pid| {
-        signal(Target::Pid(pid), kind).map(|_| ())
-    })
-    .await
+    let (tree, failures) = verified_tree(process, root, &path).await;
+    let outcome = signal_verified(&tree, |identity| send::verified(process, identity, kind)).await;
+    combine_tree_errors(outcome, failures)
 }
 
-pub(super) async fn signal_verified(
-    process: &crate::process::ProcessDeps,
-    tree: &[ProcessIdentity],
-    mut send: impl FnMut(u32) -> std::io::Result<()>,
+fn combine_tree_errors(
+    outcome: Result<(), TreeKillError>,
+    mut failures: Vec<String>,
 ) -> Result<(), TreeKillError> {
+    if failures.is_empty() {
+        return outcome;
+    }
+    let root_failed = outcome.err().is_some_and(|error| {
+        failures.push(error.detail);
+        error.root_failed
+    });
+    Err(TreeKillError {
+        root_failed,
+        detail: failures.join("; "),
+    })
+}
+
+pub(super) async fn signal_verified<'a, F>(
+    tree: &'a [ProcessIdentity],
+    mut send: impl FnMut(&'a ProcessIdentity) -> F,
+) -> Result<(), TreeKillError>
+where
+    F: Future<Output = std::io::Result<bool>> + Send,
+{
     let mut outcomes = Vec::with_capacity(tree.len());
     for (index, identity) in tree.iter().enumerate() {
-        let outcome = match process.matches(identity).await {
-            Ok(true) => send(identity.pid),
+        let outcome = match send(identity).await {
             Ok(false) if index == 0 => return Ok(()),
-            Ok(false) => Ok(()),
+            Ok(_) => Ok(()),
             Err(error) if index == 0 => {
                 return Err(TreeKillError {
                     root_failed: true,
                     detail: format!("pid {}: {error}", identity.pid),
                 });
             }
-            Err(error) => Err(std::io::Error::other(error)),
+            Err(error) => Err(error),
         };
         outcomes.push(outcome);
     }
@@ -125,19 +137,24 @@ async fn verified_tree(
     process: &crate::process::ProcessDeps,
     root: &ProcessIdentity,
     path: &mainframe_runtime::ResolvedPath,
-) -> Vec<ProcessIdentity> {
+) -> (Vec<ProcessIdentity>, Vec<String>) {
     use mainframe_runtime::process::inspect;
     let mut tree = vec![root.clone()];
+    let mut failures = Vec::new();
     let mut index = 0;
     while let Some(parent) = tree.get(index).cloned() {
         if matches!(process.matches(&parent).await, Ok(true)) {
             let mut children = Vec::new();
             for pid in inspect::children(parent.pid, Some(path)).await {
-                if let Ok(Some(child)) = process.inspect(pid).await
-                    && child.parent == parent.pid
-                    && !tree.iter().any(|entry| entry.pid == pid)
-                {
-                    children.push(child.identity);
+                match process.inspect(pid).await {
+                    Ok(Some(child))
+                        if child.parent == parent.pid
+                            && !tree.iter().any(|entry| entry.pid == pid) =>
+                    {
+                        children.push(child.identity);
+                    }
+                    Err(error) => failures.push(format!("pid {pid}: {error}")),
+                    _ => {}
                 }
             }
             if matches!(process.matches(&parent).await, Ok(true)) {
@@ -146,7 +163,7 @@ async fn verified_tree(
         }
         index += 1;
     }
-    tree
+    (tree, failures)
 }
 
 pub(super) async fn sigterm_then_kill(
@@ -157,25 +174,31 @@ pub(super) async fn sigterm_then_kill(
     if let Some(result) = stop_if_unmatched(process, identity).await {
         return result;
     }
-    if let Err(sig_err) = tree_kill(process, identity, Signal::Sigterm).await {
-        tracing::warn!(pid, error = %sig_err, "SIGTERM failed");
+    let term = tree_kill(process, identity, Signal::Sigterm).await.err();
+    if let Some(error) = &term {
+        tracing::warn!(pid, %error, "SIGTERM failed");
     }
     tokio::time::sleep(SIGKILL_GRACE).await;
-    if let Some(result) = stop_if_unmatched(process, identity).await {
-        return result;
-    }
-    // `ok` reports the root; descendants the SIGKILL missed ride along in
-    // `error` so the caller can log them without disowning a killed root.
-    match tree_kill(process, identity, Signal::Sigkill).await {
-        Ok(()) => StopResult {
-            ok: true,
-            error: None,
+    let mut result = match stop_if_unmatched(process, identity).await {
+        Some(result) => result,
+        None => match tree_kill(process, identity, Signal::Sigkill).await {
+            Ok(()) => StopResult {
+                ok: true,
+                error: None,
+            },
+            Err(error) => StopResult {
+                ok: !error.root_failed,
+                error: Some(error.detail),
+            },
         },
-        Err(kill_err) => StopResult {
-            ok: !kill_err.root_failed,
-            error: Some(kill_err.detail),
-        },
+    };
+    if let Some(term) = term {
+        result.error = Some(match result.error {
+            Some(error) => format!("SIGTERM: {}; SIGKILL: {error}", term.detail),
+            None => format!("SIGTERM: {}", term.detail),
+        });
     }
+    result
 }
 
 async fn stop_if_unmatched(
@@ -251,7 +274,7 @@ pub(super) async fn signal_writers(
                 continue;
             }
         };
-        if tracked.is_some_and(|prior| prior.pid == pid && *prior != identity) {
+        if tracked.is_some_and(|prior| prior.pid == pid && !prior.matches_observed(&identity)) {
             continue;
         }
         let result = sigterm_then_kill(process, &identity).await;
@@ -274,3 +297,7 @@ pub(super) async fn signal_writers(
         Err(SignalFailure::Survivors(survivors))
     }
 }
+
+#[cfg(test)]
+#[path = "os_tests.rs"]
+mod tests;

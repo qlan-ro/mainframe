@@ -29,6 +29,8 @@ pub enum Via {
 pub enum KillError {
     #[error("task not found")]
     NotFound,
+    #[error("recovered background tasks cannot be stopped")]
+    Recovered,
     #[error("{0}")]
     SignalFailed(String),
     #[error("writer probe failed: {0}")]
@@ -88,6 +90,9 @@ async fn stop_task(
     task: &BackgroundTask,
     session: Option<&dyn SessionLike>,
 ) -> Result<Via, KillError> {
+    if task.recovered == Some(true) {
+        return Err(KillError::Recovered);
+    }
     let mut stop_error = None;
     if let Some(session) = session {
         let stop = session.stop_background_task(&task.id).await;

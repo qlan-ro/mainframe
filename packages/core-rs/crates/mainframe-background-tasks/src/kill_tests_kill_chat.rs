@@ -82,3 +82,19 @@ async fn os_path_no_writer_no_session_stays_running_reported_failed() {
         BackgroundTaskStatus::Running
     );
 }
+
+#[tokio::test]
+async fn discard_skips_recovered_tasks() {
+    let tracker = BackgroundTaskTracker::new();
+    seed_recovered(&tracker, "c1", "recovered", "/unused");
+    let session = MockSession {
+        result: StopResult {
+            ok: true,
+            error: None,
+        },
+        called: Arc::new(Mutex::new(false)),
+    };
+    let result = kill_chat(&tracker, Some(&session), None, "").await;
+    assert!(!*session.called.lock_recover());
+    assert_eq!(result, KillTasksForChatResult::default());
+}
