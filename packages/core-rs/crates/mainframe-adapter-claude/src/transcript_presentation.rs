@@ -1,4 +1,5 @@
 use mainframe_adapter_api::SessionSink;
+use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::transcript_presentation::{
     PresentationPhase, PresentationState, PresentationTiming, PresentationUpdate,
@@ -7,19 +8,26 @@ use mainframe_types::transcript_presentation::{
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+use crate::history::history_prompt_groups::{notification_summary, prompt_group_key};
+
+struct NotificationPrompt {
+    summary: String,
+    prompt_id: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct ClaudePresentation {
     epoch: Option<Epoch>,
     closed: HashSet<String>,
     blocked: bool,
-    pending_prompt_event: Option<String>,
+    pending_prompt_event: Option<NotificationPrompt>,
 }
 struct Epoch {
     session: String,
     context: TranscriptPresentation,
     sources: HashMap<String, Vec<String>>,
     terminal: Option<String>,
-    prompt_event: Option<String>,
+    prompt_event: Option<NotificationPrompt>,
 }
 
 pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -69,8 +77,16 @@ impl ClaudePresentation {
         Some(epoch.context.clone())
     }
 
-    pub(crate) fn prompt_event(&self) -> Option<String> {
-        self.epoch.as_ref()?.prompt_event.clone()
+    pub(crate) fn stamp_notification(&self, metadata: &mut MessageMetadata) {
+        let Some(epoch) = &self.epoch else { return };
+        let Some(prompt) = &epoch.prompt_event else {
+            return;
+        };
+        metadata.hidden_prompt_event = Some(prompt.summary.clone());
+        metadata.turn_group = Some(match &prompt.prompt_id {
+            Some(id) => prompt_group_key(&epoch.session, id),
+            None => format!("claude-notification:{}", epoch.context.turn_id),
+        });
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {
@@ -178,7 +194,10 @@ pub(crate) fn observe_user(
     let mut state = session.state.lock_recover();
     if !tool_only && !replay {
         state.presentation.pending_prompt_event = if state.presentation.epoch.is_none() {
-            crate::history::history_prompt_groups::notification_summary(event)
+            notification_summary(event).map(|summary| NotificationPrompt {
+                summary,
+                prompt_id: text(event, "promptId").map(str::to_string),
+            })
         } else {
             None
         };
