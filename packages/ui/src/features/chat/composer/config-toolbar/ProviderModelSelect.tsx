@@ -48,10 +48,10 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
             aria-disabled={disabled || undefined}
             aria-label={`Provider and model: ${label}${disabled ? `. ${MODEL_LOCKED_HINT}` : ''}`}
             style={open && !disabled ? { pointerEvents: 'auto' } : undefined}
-            className={toolbarButton(open && !disabled, className)}
+            className={toolbarButton(open && !disabled, cn('overflow-hidden', className))}
           >
             <ProviderDot adapterId={activeId} testId="composer-model-provider-dot" />
-            <span className="min-w-0 truncate">
+            <span className="min-w-0 truncate" title={label}>
               {modelLabel}
               {effortLabel != null && <span className="ml-1 text-muted-foreground">{effortLabel}</span>}
             </span>
@@ -64,7 +64,8 @@ export function ProviderModelSelect({ disabled, className, ...menu }: ProviderMo
         align="start"
         side="top"
         sideOffset={6}
-        className="w-62.5"
+        collisionPadding={8}
+        className="w-62.5 min-w-0 max-w-[calc(100dvw-1rem)]"
       >
         {open && !disabled && <ModelMenu {...menu} />}
       </DropdownMenuContent>
