@@ -111,8 +111,6 @@ export interface GroupLabel {
   readonly target: string;
   /** What the calls all are: reads and searches together, or one kind of call. Left out for a mix. */
   readonly kind?: ToolKind | 'explore';
-  /** The target is a command. */
-  readonly mono?: boolean;
 }
 
 const GOING: Record<string, string> = {
@@ -148,12 +146,11 @@ export function groupLabel(parts: readonly ToolPart[], going = false): GroupLabe
 }
 
 /**
- * What a run says while the work may still add to it: what its latest call does. The call's own description when
- * it gives one ("Print the trace around the two events"), else the words of its row ("Reading", "src/main.ts").
+ * What a run says while the work may still add to it, when its latest call describes itself ("Print the trace
+ * around the two events"). A call's own row words can be long or cryptic (a whole command), so without a
+ * description the run keeps its counted summary.
  */
-export function latestLabel(part: ToolPart, row: { verb: string; target: string; mono?: boolean }): GroupLabel {
-  const kind = toolKind(part.toolName);
+export function latestLabel(part: ToolPart): GroupLabel | undefined {
   const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
-  if (!first) return { verb: row.verb, target: row.target, kind, ...(row.mono && { mono: true }) };
-  return { verb: first, target: rest.join(' '), kind };
+  return first ? { verb: first, target: rest.join(' '), kind: toolKind(part.toolName) } : undefined;
 }

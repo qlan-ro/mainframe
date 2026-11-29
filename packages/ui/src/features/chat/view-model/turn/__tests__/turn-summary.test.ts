@@ -72,17 +72,12 @@ it('labels a folded run by what its calls did', () => {
   });
 });
 
-it('says what the latest call of a run does: its description, else the words of its row', () => {
-  const row = { verb: 'Running', target: 'pnpm test', mono: true };
-  expect(latestLabel(call('Bash', { command: 'pnpm test', description: '  Run the unit tests ' }), row)).toEqual({
+it('says what the latest call of a run does when it describes itself, and nothing when it does not', () => {
+  expect(latestLabel(call('Bash', { command: 'pnpm test', description: '  Run the unit tests ' }))).toEqual({
     verb: 'Run',
     target: 'the unit tests',
     kind: 'shell',
   });
-  expect(latestLabel(bash('pnpm test'), row)).toEqual({ ...row, kind: 'shell' });
-  expect(latestLabel(call('Read', { file_path: '/a.ts' }), { verb: 'Reading', target: 'a.ts' })).toEqual({
-    verb: 'Reading',
-    target: 'a.ts',
-    kind: 'read',
-  });
+  expect(latestLabel(bash('pnpm test'))).toBeUndefined();
+  expect(latestLabel(call('Read', { file_path: '/a.ts' }))).toBeUndefined();
 });

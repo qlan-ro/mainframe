@@ -359,7 +359,8 @@ describe('runs of calls', () => {
     expect(row('b1')).toBeVisible();
     view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', running)]), { isRunning: true });
     const group = screen.getByTestId('chat-step-group-b1');
-    expect(screen.getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
+    // No description: a command can be long or cryptic, so the row counts.
+    expect(screen.getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
     expect(group).toHaveTextContent('2 steps');
     expect(row('b1')).toBeNull();
     expect(row('b2')).toBeNull();
