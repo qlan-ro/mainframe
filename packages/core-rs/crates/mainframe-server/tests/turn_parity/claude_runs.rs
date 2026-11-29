@@ -1,0 +1,101 @@
+//! Live and history halves of the Claude parity tests.
+
+use std::sync::Arc;
+
+use mainframe_adapter_claude::events::handle_stdout;
+use mainframe_adapter_claude::history::load_history;
+use mainframe_adapter_claude::session::ClaudeSession;
+use mainframe_background_tasks::tracker::BackgroundTaskTracker;
+use mainframe_claude_workflows::store::ClaudeWorkflowStore;
+use mainframe_display::display_pipeline::prepare_messages_for_client;
+use mainframe_types::adapter::SessionOptions;
+use mainframe_types::display::DisplayMessage;
+use serde_json::Value;
+
+use super::support::{LiveChat, claude_categories, remap};
+
+const CHAT_ID: &str = "chat-turn-parity";
+const PROJECT_PATH: &str = "/tmp/turn-parity";
+
+pub fn lines(raw: &str) -> Vec<Value> {
+    raw.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+fn session() -> Arc<ClaudeSession> {
+    let session = Arc::new(ClaudeSession::new(
+        SessionOptions {
+            project_path: PROJECT_PATH.to_string(),
+            chat_id: None,
+            mainframe_chat_id: CHAT_ID.to_string(),
+            session_file_path: None,
+            fork_source: None,
+        },
+        None,
+        Arc::new(BackgroundTaskTracker::new()),
+        Arc::new(ClaudeWorkflowStore::new()),
+        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
+    ));
+    session.init_weak();
+    session
+}
+
+/// The prompt a person typed: a top-level user entry that is neither a tool
+/// result nor a CLI-injected notification. These never come back on stdout;
+/// the daemon's send path appends them.
+fn human_prompt(entry: &Value) -> Option<String> {
+    if entry["type"] != "user" || entry.get("parent_tool_use_id").is_some() {
+        return None;
+    }
+    let content = &entry["message"]["content"];
+    let text = content.as_str().map(str::to_string).or_else(|| {
+        let blocks = content.as_array()?;
+        if blocks.iter().any(|b| b["type"] == "tool_result") {
+            return None;
+        }
+        blocks
+            .iter()
+            .find_map(|b| b["text"].as_str().map(str::to_string))
+    })?;
+    (!text.trim_start().starts_with("<task-notification>")).then_some(text)
+}
+
+pub fn run_live(stream: &[Value]) -> Vec<DisplayMessage> {
+    let live = LiveChat::new(claude_categories());
+    let session = session();
+    let sink = live.handler.build_sink(CHAT_ID, Some("session".into()));
+    for entry in stream {
+        if let Some(text) = human_prompt(entry) {
+            live.send_user(CHAT_ID, &text, entry["uuid"].as_str().unwrap());
+            continue;
+        }
+        let line = format!("{}\n", serde_json::to_string(entry).unwrap());
+        handle_stdout(&session, line.as_bytes(), sink.as_ref());
+    }
+    live.display(CHAT_ID, &claude_categories())
+}
+
+pub async fn run_history(
+    session_id: &str,
+    transcript: &str,
+    children: &[(&str, &str)],
+) -> Vec<DisplayMessage> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(format!("{session_id}.jsonl"));
+    tokio::fs::write(&path, transcript).await.unwrap();
+    if !children.is_empty() {
+        let sub = dir.path().join(session_id).join("subagents");
+        tokio::fs::create_dir_all(&sub).await.unwrap();
+        for (agent, body) in children {
+            tokio::fs::write(sub.join(format!("agent-{agent}.jsonl")), body)
+                .await
+                .unwrap();
+        }
+    }
+    let raw = load_history(session_id, PROJECT_PATH, Some(path.to_str().unwrap()))
+        .await
+        .unwrap();
+    prepare_messages_for_client(&remap(raw, CHAT_ID), Some(&claude_categories()))
+}
