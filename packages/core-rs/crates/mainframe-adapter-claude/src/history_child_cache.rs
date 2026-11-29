@@ -24,23 +24,15 @@ static CACHE: LazyLock<Mutex<ChildCache>> =
 static SWEEPER: Once = Once::new();
 
 #[derive(PartialEq, Eq)]
-pub(super) struct Stamp(pub(super) u64, pub(super) SystemTime, Option<SystemTime>);
+pub(super) struct Stamp(pub(super) u64, pub(super) SystemTime);
 
 impl Stamp {
-    pub(super) fn grew_from(&self, previous: &Self) -> bool {
-        self.0 > previous.0 && self.1 >= previous.1 && self.2 == previous.2
-    }
-
     pub(super) fn read(path: &Path) -> std::io::Result<Self> {
         let metadata = std::fs::symlink_metadata(path)?;
         if !metadata.is_file() {
             return Err(std::io::ErrorKind::NotFound.into());
         }
-        Ok(Self(
-            metadata.len(),
-            metadata.modified()?,
-            metadata.created().ok(),
-        ))
+        Ok(Self(metadata.len(), metadata.modified()?))
     }
 }
 
@@ -48,13 +40,11 @@ pub(super) struct ChildEntry {
     pub(super) path: String,
     pub(super) stamp: Stamp,
     pub(super) messages: Messages,
-    pub(super) tail: super::tail::Tail,
 }
 
-pub(super) fn take(path: &str) -> Option<Arc<ChildEntry>> {
-    let mut cache = CACHE.lock_recover();
-    cache.evict_idle(Instant::now());
-    cache.take(path)
+pub(super) fn cached(path: &str, stamp: &Stamp) -> Option<Messages> {
+    let entry = CACHE.lock_recover().get(path, stamp, Instant::now())?;
+    Some(Arc::clone(&entry.messages))
 }
 
 pub(super) fn keep(entry: Arc<ChildEntry>) {
@@ -119,7 +109,6 @@ impl ChildCache {
         Some(cached.entry)
     }
 
-    #[cfg(test)]
     fn get(&mut self, path: &str, stamp: &Stamp, now: Instant) -> Option<Arc<ChildEntry>> {
         self.evict_idle(now);
         let entry = self.take(path).filter(|entry| &entry.stamp == stamp)?;
@@ -159,14 +148,13 @@ mod tests {
     fn entry(path: &str, bytes: u64) -> Arc<ChildEntry> {
         Arc::new(ChildEntry {
             path: path.into(),
-            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH, None),
+            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH),
             messages: Arc::default(),
-            tail: super::super::tail::Tail::default(),
         })
     }
 
     fn stamp(bytes: u64) -> Stamp {
-        Stamp(bytes, SystemTime::UNIX_EPOCH, None)
+        Stamp(bytes, SystemTime::UNIX_EPOCH)
     }
 
     fn paths(cache: &ChildCache) -> Vec<&str> {

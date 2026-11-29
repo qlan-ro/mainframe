@@ -5,7 +5,7 @@ use std::path::Path;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use serde_json::{Value, json};
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub(super) struct AgentFacts {
     results: HashMap<String, Value>,
     resumes: HashMap<String, String>,

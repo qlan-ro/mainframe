@@ -139,15 +139,8 @@ async function step(entry: Entry, side: LoadSide, request: RequestPage): Promise
  * window. At most `SUBAGENT_PAGES_KEPT` pages are held: the page furthest from the one that
  * landed is dropped, and it loads again when the reader scrolls back to it.
  */
-export async function loadSubagentPage(
-  key: string,
-  request: RequestPage,
-  side: LoadSide = 'open',
-  refresh = false,
-  polling = false,
-) {
+export async function loadSubagentPage(key: string, request: RequestPage, side: LoadSide = 'open', refresh = false) {
   const existing = current(key);
-  if (polling && (existing?.loading || existing?.later)) return;
   if (existing?.loading) {
     if (side === 'open' && refresh) existing.refreshRequested = request;
     return;
@@ -155,10 +148,7 @@ export async function loadSubagentPage(
   if (side === 'open' && existing && !existing.error && !refresh) return;
   if (side === 'older' && !existing?.before) return;
   if (side === 'newer' && !existing?.later) return;
-  let loading: Entry =
-    existing && (side !== 'open' || polling)
-      ? { ...existing, loading: true, side: polling ? undefined : side, error: false }
-      : emptyEntry();
+  let loading: Entry = existing && side !== 'open' ? { ...existing, loading: true, side, error: false } : emptyEntry();
   save(key, loading);
   for (;;) {
     const next = await fetchPage(loading, side, request);
