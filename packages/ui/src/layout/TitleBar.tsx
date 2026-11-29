@@ -38,23 +38,24 @@ import { SidebarLeftGlyph } from './surface-icons';
 
 /** The native traffic-light cluster: 3 buttons + gaps + the 20px inset, ≈72–80px. */
 const TRAFFIC_LIGHTS_WIDTH = 80;
-/** Between the usage capsule and the separator that follows it. */
-const CAPSULE_GAP = 12;
+const CAPSULE_INSET = 4;
+
 function SidebarSegment({ separator, lightsWidth }: { separator: boolean; lightsWidth: number }) {
   const edge = useColumnEdges((s) => s.content);
   const aligned = edge != null;
-  const showSeparator = separator && (!aligned || edge - 1 >= lightsWidth + 4);
+  const minWidth = lightsWidth + 2 * CAPSULE_INSET + 1;
+  const showSeparator = separator && (!aligned || edge >= minWidth);
   return (
     <div
       data-testid="title-bar-sidebar-segment"
       data-collapsed={aligned ? undefined : ''}
       className="flex h-full shrink-0 items-center"
-      style={aligned ? { width: Math.max(lightsWidth + 1, edge) } : undefined}
+      style={aligned ? { width: Math.max(minWidth, edge) } : undefined}
     >
       <div aria-hidden className="shrink-0" style={{ width: lightsWidth }} />
       <div
         className={cn('flex min-w-0', aligned && 'flex-1 overflow-clip py-1')}
-        style={{ paddingRight: aligned ? 0 : CAPSULE_GAP }}
+        style={{ paddingInline: CAPSULE_INSET }}
       >
         <UsageCapsule width={aligned ? '100%' : USAGE_CAPSULE_WIDTH} />
       </div>

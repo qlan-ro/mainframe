@@ -53,6 +53,7 @@ describe('TitleBar — sidebar segment', () => {
     expect(segment.style.width).toBe('316px');
     expect(segment.lastElementChild).toBe(screen.getByTestId('title-bar-separator-sidebar'));
     expect(screen.getByTestId('usage-capsule').style.width).toBe('100%');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
   });
 
   it('lets the narrowest sidebar (208px, after the 56px rail) set the edge', () => {
@@ -84,14 +85,14 @@ describe('TitleBar — sidebar segment', () => {
   it('hides the divider near the traffic lights during the sidebar transition', () => {
     renderBar();
     const divider = 'title-bar-separator-sidebar';
-    for (const edge of [84, 80, 56]) {
+    for (const edge of [88, 80, 56]) {
       act(() => useColumnEdges.getState().report('content', edge));
       expect(screen.queryByTestId(divider)).toBeNull();
     }
 
-    expect(screen.getByTestId('title-bar-sidebar-segment')).toHaveStyle({ width: '81px' });
+    expect(screen.getByTestId('title-bar-sidebar-segment')).toHaveStyle({ width: '89px' });
 
-    act(() => useColumnEdges.getState().report('content', 85));
+    act(() => useColumnEdges.getState().report('content', 89));
     expect(screen.getByTestId(divider)).toBeInTheDocument();
   });
 
@@ -101,6 +102,7 @@ describe('TitleBar — sidebar segment', () => {
     const segment = screen.getByTestId('title-bar-sidebar-segment');
     expect(segment.style.width).toBe('');
     expect(screen.getByTestId('usage-capsule').style.width).toBe('224px');
+    expect(screen.getByTestId('usage-capsule').parentElement).toHaveStyle({ paddingInline: '4px' });
     expect(screen.getByTestId('title-bar-separator-sidebar')).toBeInTheDocument();
   });
 
