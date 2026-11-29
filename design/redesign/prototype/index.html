@@ -213,7 +213,6 @@ code,.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.92em}
 .bchips span{display:inline-flex;gap:5px;align-items:center;font-size:12px;color:var(--ink2);background:var(--code);border-radius:6px;padding:0 7px}
 /* Message footer (T1b): time and actions appear together on hover or keyboard focus; the row keeps its
    height so nothing moves. Times are otherwise shown only as markers at the start and after a gap. */
-.steered{display:flex;justify-content:flex-end;align-items:center;gap:5px;font-size:12px;color:var(--meta);margin-top:4px}
 .mfoot{display:flex;align-items:center;gap:2px;height:24px;margin-top:4px;opacity:0;transition:opacity .12s}
 .mfoot.u{justify-content:flex-end}
 .turn:hover>.mfoot,.turn:focus-within>.mfoot,.mwrap:hover>.mfoot,.mwrap:focus-within>.mfoot,.mfoot.show{opacity:1}
@@ -2020,7 +2019,7 @@ function renderThread(){
     }
     if(m.k==='user'){
       const chips=(m.att&&m.att.length)?`<div class="bchips">${m.att.map(a=>`<span>${ic(a.k,'sm')}${esc(a.n)}</span>`).join('')}</div>`:'';
-      h+=`<div class="msg"><div class="mwrap" style="width:100%"><div class="msg u"><div class="bubble">${esc(m.t)}${chips}</div></div>${m.steer?`<div class="steered">${ic('enter','sm')}Steered into the running turn</div>`:''}${msgFoot(key,m.time,true)}</div></div>`;
+      h+=`<div class="msg"><div class="mwrap" style="width:100%"><div class="msg u"><div class="bubble">${esc(m.t)}${chips}</div></div>${msgFoot(key,m.time,true)}</div></div>`;
     }else if(m.k==='turn'||m.k==='tools'){
       const open=S.open&&key in S.open?S.open[key]:(m.k==='tools'||childWork(w.rows.map(r=>r.html?r:normRow(r))).going>0);
       h+=`<div class="turn">${toolTurnHtml(key,w,open)}<div class="ans">${mdNorm(w.ans)}</div>${msgFoot(key,w.time,false)}</div>`;
@@ -2629,7 +2628,7 @@ function submit(mode){
     if(!text) return;
     if(mode==='steer'){
       /* Steer: the message joins the running turn; the agent reads it at its next step and keeps going. */
-      S.msgs.push({k:'user',t:text,att:S.att.length?S.att.slice():null,steer:true,time:new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})});
+      S.msgs.push({k:'user',t:text,att:S.att.length?S.att.slice():null,time:new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})});
       S.att=[];ta.value='';renderAtt();renderThread();sync();toast('Added to the running turn');return;
     }
     S.queue.push({text,att:S.att.slice()});S.att=[];ta.value='';renderQueue();renderAtt();sync();return;
