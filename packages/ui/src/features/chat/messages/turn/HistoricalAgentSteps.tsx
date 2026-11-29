@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { ConversationVisibility } from '../../runtime/conversation-visibility';
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { mergeResumedRecords } from './merge-resumed-records';
 import { Button } from '@/components/ui/button';
@@ -66,12 +67,20 @@ export function HistoricalAgentSteps({
   const loadNewer = useCallback(() => load('newer'), [load]);
 
   const outcome = refreshOnOutcome ? props.outcome : undefined;
+  const visible = useContext(ConversationVisibility);
+  const loaded = useRef<{ load: typeof load; outcome: typeof outcome } | undefined>(undefined);
   useEffect(() => {
+    if (mergeLive && !visible) {
+      if (outcome === 'going') loaded.current = undefined;
+      return;
+    }
+    if (loaded.current?.load === load && loaded.current.outcome === outcome) return;
+    loaded.current = { load, outcome };
     load('open', outcome !== undefined && outcome !== 'going');
-  }, [load, outcome]);
+  }, [load, mergeLive, outcome, visible]);
   const idle = entry !== undefined && !entry.loading && !entry.error;
-  useEdgePaging(top, 'older', idle && Boolean(entry?.before), loadOlder);
-  useEdgePaging(bottom, 'newer', idle && entry?.later === true, loadNewer);
+  useEdgePaging(top, 'older', visible && idle && Boolean(entry?.before), loadOlder);
+  useEdgePaging(bottom, 'newer', visible && idle && entry?.later === true, loadNewer);
   useAnnounceSubagentPages(key);
   const messages = useMemo(
     () => (mergeLive ? mergeResumedRecords(entry?.messages, props.messages) : (entry?.messages ?? props.messages)),

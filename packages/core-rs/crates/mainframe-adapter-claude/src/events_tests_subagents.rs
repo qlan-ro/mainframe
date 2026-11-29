@@ -224,3 +224,43 @@ fn resumed_child_records_keep_stdout_uuid() {
         ]
     );
 }
+
+#[test]
+fn resumed_child_survives_completion_interleavings() {
+    use serde_json::json;
+    let s = session();
+    let sink = RecordingSink::default();
+    let system = |subtype, call| {
+        feed(
+            &s,
+            &sink,
+            json!({
+                "type": "system", "subtype": subtype, "task_id": "agent",
+                "tool_use_id": call, "task_type": "local_agent", "status": "completed"
+            }),
+        )
+    };
+    let child = |id| {
+        feed(
+            &s,
+            &sink,
+            json!({
+                "type": "assistant", "uuid": id, "agent_id": "agent", "parent_tool_use_id": "launch",
+                "message": {"role": "assistant", "content": [{"type": "text", "text": "Step"}]}
+            }),
+        )
+    };
+    system("task_started", "first");
+    system("task_notification", "first");
+    child("late");
+    system("task_started", "second");
+    system("task_notification", "first");
+    child("current");
+    assert_eq!(
+        sink.r().subagent_records,
+        [
+            ("first".into(), "late".into()),
+            ("second".into(), "current".into()),
+        ]
+    );
+}

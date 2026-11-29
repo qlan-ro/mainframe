@@ -29,6 +29,7 @@ interface Entry {
   before?: string;
   /** Pages below the held window were dropped: the steps do not reach the agent's end. */
   later: boolean;
+  gaps?: readonly string[];
   loading: boolean;
   /** Which way the load in flight goes, or the failed one went (Retry repeats it). */
   side?: LoadSide;
@@ -83,7 +84,7 @@ function settled(entry: Entry, window: PageWindow): Entry {
     messages,
     window,
     before: olderCursor(window)?.before,
-    later: hasNewer(window),
+    later: Boolean(entry.gaps?.length) || hasNewer(window),
     loading: false,
     side: undefined,
     error: false,
@@ -109,7 +110,8 @@ async function openWindow(request: RequestPage): Promise<Entry> {
 function apply(entry: Entry, landed: Landed): Entry {
   if (landed.dropFrom) entry.accumulator.trimFrom(landed.dropFrom);
   if (landed.dropBefore) entry.accumulator.trimBefore(landed.dropBefore);
-  return settled(entry, landed.window);
+  const gaps = entry.gaps?.filter((floor) => entry.accumulator.has(floor));
+  return settled({ ...entry, gaps }, landed.window);
 }
 
 async function refreshWindow(entry: Entry, request: RequestPage): Promise<Entry> {
@@ -119,12 +121,23 @@ async function refreshWindow(entry: Entry, request: RequestPage): Promise<Entry>
   const tail = held[held.length - 1];
   if (floor && tail && !entry.accumulator.has(floor)) {
     const bridge = await request(floor, tail.id);
-    if (bridge.stale) return settled(entry, entry.window);
-    entry.accumulator.append(checked(bridge).updates ?? []);
+    if (bridge.stale) {
+      if (page.hasMore) entry = { ...entry, gaps: [...(entry.gaps ?? []), floor] };
+    } else {
+      entry.accumulator.append(checked(bridge).updates ?? []);
+    }
   }
   entry.accumulator.append(page.updates ?? [], true);
   const { window } = entry;
   return settled(entry, { ...window, floors: window.floors.slice(0, window.bottom + 1) });
+}
+
+async function fillGap(entry: Entry, request: RequestPage, before: string): Promise<Entry> {
+  const page = checked(await request(before));
+  const overlaps = entry.accumulator.insertBefore(before, page.updates ?? []);
+  const gaps = entry.gaps?.slice(0, -1) ?? [];
+  if (!overlaps && page.hasMore && page.floorItemId !== before) gaps.push(page.floorItemId!);
+  return settled({ ...entry, gaps }, entry.window);
 }
 
 /** One page further along `side`, applied to the entry; a stale cursor opens the newest page again. */
@@ -133,6 +146,9 @@ async function step(entry: Entry, side: LoadSide, request: RequestPage, preserve
     if (!preserve || !entry.accumulator.itemsInOrder.length) return openWindow(request);
     return refreshWindow(entry, request);
   }
+  const { gaps } = entry;
+  const gap = gaps?.[gaps.length - 1];
+  if (side === 'newer' && gap) return fillGap(entry, request, gap);
   const cursor = side === 'older' ? olderCursor(entry.window) : newerCursor(entry.window);
   if (!cursor) return settled(entry, entry.window);
   const page = await ask(request, cursor);

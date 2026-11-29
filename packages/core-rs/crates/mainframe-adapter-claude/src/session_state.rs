@@ -1,5 +1,6 @@
 use super::*;
 pub struct ActiveTask {
+    pub(crate) completed: bool,
     pub task_type: String,
     pub command: Option<String>,
     pub(crate) tool_use_id: Option<String>,
@@ -85,6 +86,7 @@ mod tests {
         let mut tasks = HashMap::from([(
             "agent".into(),
             ActiveTask {
+                completed: false,
                 task_type: "local_agent".into(),
                 command: None,
                 tool_use_id: Some("resume".into()),

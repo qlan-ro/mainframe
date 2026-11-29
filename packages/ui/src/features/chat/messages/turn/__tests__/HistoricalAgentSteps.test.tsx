@@ -1,3 +1,4 @@
+import { ConversationVisibility } from '../../../runtime/conversation-visibility';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -239,4 +240,56 @@ it('appends resumed records and merges the settled snapshot with the loaded page
   view.unmount();
   await act(async () => {});
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+it('fills a stale settle gap after the sidechain grows', async () => {
+  const key = historyKey('chat', 'agent');
+  request
+    .mockResolvedValueOnce({ ...page('removed'), floorItemId: 'removed' })
+    .mockResolvedValueOnce({ ...page('saved', true), floorItemId: 'saved' })
+    .mockResolvedValueOnce({ stale: true, hasMore: false })
+    .mockResolvedValueOnce({
+      hasMore: true,
+      floorItemId: 'saved',
+      updates: [...page('saved').updates!, ...page('growth').updates!],
+    })
+    .mockResolvedValueOnce({ ...page('gap'), floorItemId: 'gap' });
+  await loadSubagentPage(key, request);
+  await loadSubagentPage(key, request, 'open', true, true);
+  show();
+  expect(rows()).toEqual(['removed', 'saved']);
+  await act(async () => loadSubagentPage(key, request, 'open', true, true));
+  fireEvent.click(screen.getByRole('button', { name: 'Later messages' }));
+  await screen.findByText('gap');
+  expect(request).toHaveBeenLastCalledWith('agent', 'saved');
+  expect(rows()).toEqual(['removed', 'gap', 'saved', 'growth']);
+  expect(screen.queryByRole('button', { name: 'Later messages' })).toBeNull();
+});
+
+it('defers settle refresh until the conversation is visible', async () => {
+  useUiPrefs.setState({ plainTranscript: true });
+  request.mockResolvedValueOnce(page('running')).mockResolvedValueOnce(page('saved'));
+  const card = (visible: boolean, outcome: 'going' | 'done') => (
+    <ConversationVisibility.Provider value={visible}>
+      <DaemonPortProvider port={1234}>
+        <HistoricalAgentSteps
+          chatId="chat"
+          toolCallId="agent"
+          messageId="parent"
+          messages={[]}
+          outcome={outcome}
+          refreshOnOutcome
+          liveResume
+        />
+      </DaemonPortProvider>
+    </ConversationVisibility.Provider>
+  );
+  const view = render(card(true, 'going'));
+  await screen.findByText('running');
+  view.rerender(card(false, 'going'));
+  await act(async () => view.rerender(card(false, 'done')));
+  expect(request).toHaveBeenCalledTimes(1);
+  view.rerender(card(true, 'done'));
+  await screen.findByText('saved');
+  expect(request).toHaveBeenCalledTimes(2);
 });
