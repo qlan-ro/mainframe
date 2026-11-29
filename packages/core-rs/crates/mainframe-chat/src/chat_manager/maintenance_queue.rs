@@ -1,7 +1,9 @@
 use super::maintenance_queue_quiescence::QueueGate;
 use super::maintenance_queue_write::QueueEcho;
 use super::*;
-use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+#[cfg(test)]
+use mainframe_db::idle_compaction_queue::DeliveryState;
+use mainframe_db::idle_compaction_queue::QueuedInput;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -212,13 +214,7 @@ impl ChatManager {
         queue_control: tokio::sync::OwnedMutexGuard<()>,
     ) -> Result<(), SendError> {
         self.mark_turn_accepted(post, chat_id)?;
-        input.attempt = Some(nanoid::nanoid!());
-        input.set_delivery(DeliveryState::Unconfirmed);
-        if !self
-            .shared
-            .deps
-            .idle_queue_replace(chat_id, &input.uuid, &input)?
-        {
+        if !self.persist_queue_attempt(chat_id, &mut input)? {
             return Ok(());
         }
         self.record_message_context(post, chat_id, &input.content);
