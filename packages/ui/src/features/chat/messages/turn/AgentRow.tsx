@@ -3,6 +3,7 @@ import { resumedAgentId, subagentFact } from '../../view-model/subagent-facts';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { agentLaunched, argText } from '../../view-model/turn/tool-values';
+import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { rowName } from '../../view-model/turn/tool-row';
 import { resolveResultText } from '../../tools/shared';
 import type { ToolPart } from '../../view-model/turn/types';
@@ -53,7 +54,26 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
     ? argText(part, 'message') || argText(part, 'content') || argText(part, 'prompt')
     : argText(part, 'prompt');
   const { status, outcome, standing } = useAgentWork(part);
-  const historical = outcome === 'going' ? undefined : subagentFact(part);
+  const replay = subagentFact(part);
+  const historical = outcome === 'going' ? undefined : replay;
+  const nativeAgentId = replay?.nativeAgentId;
+  const hasVisibleResume = useThreadMessagesSelector(
+    (messages) =>
+      !resumed &&
+      !replay?.hasResume &&
+      Boolean(nativeAgentId) &&
+      messages.some((message) =>
+        message.content.some(
+          (entry) =>
+            entry.type === 'tool-call' &&
+            (entry.toolName === 'Task' || entry.toolName === 'SendMessage') &&
+            resumedAgentId(entry.result) === nativeAgentId,
+        ),
+      ),
+  );
+  const hasResume = replay?.hasResume || hasVisibleResume;
+  const resultRound = resumed ? 'resume' : hasResume ? 'initial' : undefined;
+  const summary = resultRound && historical?.source === 'tail' ? undefined : historical?.summary;
   const own = status === facts.status;
   const duration = useStepDuration({
     ...facts,
@@ -160,11 +180,11 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           ? {
               nativeAgentId: resumed ?? historical?.nativeAgentId,
               refreshOnOutcome: Boolean(resumed),
-              resultRound: resumed ? ('resume' as const) : ('initial' as const),
             }
           : {})}
         outcome={outcome}
-        result={(historical?.source === 'tail' ? undefined : historical?.summary) ?? (launched || resumed ? '' : text)}
+        resultRound={resultRound}
+        result={summary ?? (launched || resumed ? '' : text)}
         resultBody={!resumed && truncated && <ResultText part={part} />}
         // Started and never heard of again: all there is to say.
         after={

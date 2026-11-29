@@ -109,6 +109,9 @@ impl AgentFacts {
         if native_id.is_some() || nested {
             fact["nativeAgentId"] = json!(native_id);
         }
+        if native_id.is_some_and(|agent| self.resumes.values().any(|resumed| resumed == agent)) {
+            fact["hasResume"] = json!(true);
+        }
         Some(fact)
     }
 
@@ -347,6 +350,7 @@ mod tests {
             rows["original"]["nativeAgentId"]
         );
         assert_eq!(rows["resume"]["status"], "unknown");
+        assert_eq!(rows["original"]["hasResume"], true);
     }
 
     #[test]

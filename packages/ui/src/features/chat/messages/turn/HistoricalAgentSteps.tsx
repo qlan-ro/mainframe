@@ -24,13 +24,11 @@ export function HistoricalAgentSteps({
   chatId,
   nativeAgentId,
   refreshOnOutcome,
-  resultRound,
   ...props
 }: AgentStepsProps & {
   chatId: string;
   nativeAgentId?: string | null;
   refreshOnOutcome?: boolean;
-  resultRound?: 'initial' | 'resume';
 }) {
   const port = useKnownDaemonPort();
   const { toolCallId } = props;
@@ -102,7 +100,6 @@ export function HistoricalAgentSteps({
         <AgentSteps
           {...props}
           messages={entry?.messages ?? props.messages}
-          resultRound={entry ? resultRound : undefined}
           startsLate={Boolean(entry?.before)}
           endsEarly={entry?.later === true}
           after={
