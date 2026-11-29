@@ -214,7 +214,7 @@ impl ChatManager {
         }
         self.record_message_context(post, chat_id, &input.content);
         let prior = post.lock_recover().chat.process_state.flatten();
-        if !self.guard_queue_write(chat_id, post, session.as_ref(), &input)? {
+        if !self.guard_queue_write(chat_id, post, session.as_ref(), &input) {
             self.set_working(post, &now_iso8601());
         }
         let held_queue = holds_turn_queue(session.adapter_id());

@@ -50,10 +50,13 @@ impl QueueWriteGate {
     }
     /// A fresh dispatch of `input`: any earlier admission is void, and a
     /// final check may admit it. State for rows no longer in flight
-    /// (`in_flight`: the rows the store has Unconfirmed) is pruned.
-    fn arm(&mut self, input: &QueuedInput, in_flight: &HashSet<String>) {
-        self.written.retain(|uuid| in_flight.contains(uuid));
-        self.armed.retain(|uuid, _| in_flight.contains(uuid));
+    /// (`in_flight`: the rows the store has Unconfirmed, when it could be
+    /// read) is pruned.
+    fn arm(&mut self, input: &QueuedInput, in_flight: Option<&HashSet<String>>) {
+        if let Some(in_flight) = in_flight {
+            self.written.retain(|uuid| in_flight.contains(uuid));
+            self.armed.retain(|uuid, _| in_flight.contains(uuid));
+        }
         self.written.remove(&input.uuid);
         self.armed.insert(input.uuid.clone(), input.clone());
     }
@@ -170,18 +173,19 @@ impl ChatManager {
         post: &Arc<Mutex<ActiveChat>>,
         session: &dyn AdapterSession,
         input: &QueuedInput,
-    ) -> Result<bool, SendError> {
-        let in_flight: HashSet<String> = self
-            .shared
-            .deps
-            .idle_queue_list(chat_id)?
-            .into_iter()
-            .filter(|row| row.delivery == DeliveryState::Unconfirmed)
-            .map(|row| row.uuid)
-            .chain(std::iter::once(input.uuid.clone()))
-            .collect();
-        self.shared
-            .with_queue_write_gate(chat_id, |gate| gate.arm(input, &in_flight));
+    ) -> bool {
+        // Read before the gate, which is never held over storage. A failed
+        // read only skips pruning.
+        let in_flight: Option<HashSet<String>> =
+            self.shared.deps.idle_queue_list(chat_id).ok().map(|rows| {
+                rows.into_iter()
+                    .filter(|row| row.delivery == DeliveryState::Unconfirmed)
+                    .map(|row| row.uuid)
+                    .collect()
+            });
+        self.shared.with_queue_write_gate(chat_id, |gate| {
+            gate.arm(input, in_flight.as_ref());
+        });
         let guard = QueueWriteGuard {
             manager: self.shared.manager.get().cloned(),
             chat_id: chat_id.to_owned(),
@@ -194,7 +198,7 @@ impl ChatManager {
             self.shared
                 .with_queue_write_gate(chat_id, |gate| gate.disarm(&input.uuid));
         }
-        Ok(guarded)
+        guarded
     }
 
     /// The dispatch of `uuid` failed: no final check may admit it later.
