@@ -142,11 +142,35 @@ pub(crate) fn render_question_reply(
         return Some(reply.to_owned());
     }
     Some(
-        answers
-            .unwrap_or_default()
+        answers?
             .iter()
             .map(|entry| format!("{}: {}", entry.question, entry.answer.join(", ")))
             .collect::<Vec<_>>()
             .join("\n"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn undecoded_question_result_keeps_original_content() {
+        let block = serde_json::from_value(serde_json::json!({
+            "type": "tool_result",
+            "toolUseId": "toolu_ask",
+            "content": r#"{"answers":{"Which DB?":"SQLite"}}"#,
+            "isError": false,
+        }))
+        .unwrap();
+
+        let result = crate::display_helpers::to_tool_call_result_with_decoders(
+            &block,
+            Some("AskUserQuestion"),
+            None,
+            &crate::decoders::NoopDecoders,
+        )
+        .unwrap();
+
+        assert_eq!(result.content, r#"{"answers":{"Which DB?":"SQLite"}}"#);
+        assert!(result.ask_user_question.is_none());
+    }
 }
