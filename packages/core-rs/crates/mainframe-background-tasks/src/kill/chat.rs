@@ -154,8 +154,14 @@ async fn sweep_file(
     result: &mut KillTasksForChatResult,
 ) {
     let writers = lsof_writers(&args.tracker.process, file).await;
-    for identity in writer_identities(&args.tracker.process, writers).await {
-        let pid = identity.pid;
+    for (pid, identity) in writer_identities(&args.tracker.process, writers).await {
+        let identity = match identity {
+            Ok(identity) => identity,
+            Err(error) => {
+                tracing::warn!(pid, file, %error, "worktree sweep skipped unverified writer");
+                continue;
+            }
+        };
         let command = command_for_pid(&args.tracker.process, pid).await;
         let r = sigterm_then_kill(&args.tracker.process, &identity).await;
         if r.ok {

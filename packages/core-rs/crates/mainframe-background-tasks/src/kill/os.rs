@@ -1,5 +1,7 @@
 use super::{GRACE_MS, StopResult};
-use crate::identity::ProcessIdentity;
+pub(super) use tree::signal_each;
+mod tree;
+use crate::identity::{InspectionError, ProcessIdentity};
 use crate::lsof::lsof_writers;
 use mainframe_types::sync::LockExt;
 use std::{
@@ -83,29 +85,31 @@ async fn tree_kill(
         Signal::Sigterm => mainframe_runtime::process::Signal::Term,
         Signal::Sigkill => mainframe_runtime::process::Signal::Kill,
     };
-    let Some(info) = process
-        .inspect(root.pid)
-        .await
-        .filter(|p| p.identity == *root)
-    else {
-        return Ok(());
-    };
-    if info.group == root.pid {
-        return signal_each(&[root.pid], |pid| {
-            signal(Target::Group(pid), kind).map(|_| ())
-        });
-    }
-
     let tree = verified_tree(process, root, &path).await;
-    if !process.matches(root).await {
-        return Ok(());
-    }
+    signal_verified(process, &tree, |pid| {
+        signal(Target::Pid(pid), kind).map(|_| ())
+    })
+    .await
+}
+
+pub(super) async fn signal_verified(
+    process: &crate::process::ProcessDeps,
+    tree: &[ProcessIdentity],
+    mut send: impl FnMut(u32) -> std::io::Result<()>,
+) -> Result<(), TreeKillError> {
     let mut outcomes = Vec::with_capacity(tree.len());
-    for identity in &tree {
-        let outcome = if process.matches(identity).await {
-            signal(Target::Pid(identity.pid), kind).map(|_| ())
-        } else {
-            Ok(())
+    for (index, identity) in tree.iter().enumerate() {
+        let outcome = match process.matches(identity).await {
+            Ok(true) => send(identity.pid),
+            Ok(false) if index == 0 => return Ok(()),
+            Ok(false) => Ok(()),
+            Err(error) if index == 0 => {
+                return Err(TreeKillError {
+                    root_failed: true,
+                    detail: format!("pid {}: {error}", identity.pid),
+                });
+            }
+            Err(error) => Err(std::io::Error::other(error)),
         };
         outcomes.push(outcome);
     }
@@ -123,17 +127,17 @@ async fn verified_tree(
     let mut tree = vec![root.clone()];
     let mut index = 0;
     while let Some(parent) = tree.get(index).cloned() {
-        if process.matches(&parent).await {
+        if matches!(process.matches(&parent).await, Ok(true)) {
             let mut children = Vec::new();
             for pid in inspect::children(parent.pid, Some(path)).await {
-                if let Some(child) = process.inspect(pid).await
+                if let Ok(Some(child)) = process.inspect(pid).await
                     && child.parent == parent.pid
                     && !tree.iter().any(|entry| entry.pid == pid)
                 {
                     children.push(child.identity);
                 }
             }
-            if process.matches(&parent).await {
+            if matches!(process.matches(&parent).await, Ok(true)) {
                 tree.extend(children);
             }
         }
@@ -142,56 +146,20 @@ async fn verified_tree(
     tree
 }
 
-/// Signal every pid in `pids` (parent first), continuing past failures so one
-/// EPERM never leaves the rest of the tree unsignalled; a pid already gone
-/// (ESRCH) is not a failure. Only after every pid was tried does it report
-/// the ones that failed, and whether the root (`pids[0]`) was among them, so
-/// a caller can tell a surviving root from an unsignalled descendant.
-pub(super) fn signal_each(
-    pids: &[u32],
-    mut send: impl FnMut(u32) -> std::io::Result<()>,
-) -> Result<(), TreeKillError> {
-    let mut root_failed = false;
-    let failures: Vec<String> = pids
-        .iter()
-        .enumerate()
-        .filter_map(|(index, &pid)| match send(pid) {
-            Ok(()) => None,
-            Err(error) => {
-                tracing::warn!(pid, %error, "tree kill signal failed");
-                root_failed |= index == 0;
-                Some(format!("pid {pid}: {error}"))
-            }
-        })
-        .collect();
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        Err(TreeKillError {
-            root_failed,
-            detail: failures.join("; "),
-        })
-    }
-}
-
 pub(super) async fn sigterm_then_kill(
     process: &crate::process::ProcessDeps,
     identity: &ProcessIdentity,
 ) -> StopResult {
     let pid = identity.pid;
-    let exited = StopResult {
-        ok: true,
-        error: None,
-    };
-    if !process.matches(identity).await {
-        return exited;
+    if let Some(result) = stop_if_unmatched(process, identity).await {
+        return result;
     }
     if let Err(sig_err) = tree_kill(process, identity, Signal::Sigterm).await {
-        tracing::warn!(pid, error = %sig_err, "SIGTERM failed; trying SIGKILL");
+        tracing::warn!(pid, error = %sig_err, "SIGTERM failed");
     }
     tokio::time::sleep(Duration::from_millis(GRACE_MS)).await;
-    if !process.matches(identity).await {
-        return exited;
+    if let Some(result) = stop_if_unmatched(process, identity).await {
+        return result;
     }
     // `ok` reports the root; descendants the SIGKILL missed ride along in
     // `error` so the caller can log them without disowning a killed root.
@@ -204,6 +172,23 @@ pub(super) async fn sigterm_then_kill(
             ok: !kill_err.root_failed,
             error: Some(kill_err.detail),
         },
+    }
+}
+
+async fn stop_if_unmatched(
+    process: &crate::process::ProcessDeps,
+    identity: &ProcessIdentity,
+) -> Option<StopResult> {
+    match process.matches(identity).await {
+        Ok(true) => None,
+        Ok(false) => Some(StopResult {
+            ok: true,
+            error: None,
+        }),
+        Err(error) => Some(StopResult {
+            ok: false,
+            error: Some(format!("pid {}: {error}", identity.pid)),
+        }),
     }
 }
 
@@ -224,6 +209,7 @@ pub(super) enum OsKillReason {
     NoOutputPath,
     NoWriter,
     Survivors,
+    SignalFailed,
 }
 
 pub(super) enum OsKillOutcome {
@@ -234,20 +220,21 @@ pub(super) enum OsKillOutcome {
 pub(super) async fn writer_identities(
     process: &crate::process::ProcessDeps,
     writers: Vec<u32>,
-) -> Vec<ProcessIdentity> {
+) -> Vec<(u32, Result<ProcessIdentity, InspectionError>)> {
     let mut identities = Vec::with_capacity(writers.len());
     for pid in writers {
-        if pid != std::process::id()
-            && let Some(info) = process.inspect(pid).await
-        {
-            identities.push(info.identity);
+        if pid == std::process::id() {
+            continue;
+        }
+        match process.inspect(pid).await {
+            Ok(Some(info)) => identities.push((pid, Ok(info.identity))),
+            Ok(None) => {}
+            Err(error) => identities.push((pid, Err(error))),
         }
     }
     identities
 }
 
-/// OS-level kill for a single task: identify writers via lsof, signal them, then
-/// re-check there are no survivors.
 pub(super) async fn kill_one_task_os(
     process: &crate::process::ProcessDeps,
     output_path: Option<&str>,
@@ -266,17 +253,36 @@ pub(super) async fn kill_one_task_os(
             error: "no live writer".to_string(),
         };
     }
-    for identity in writer_identities(process, writers).await {
-        let pid = identity.pid;
+    let mut failed = None;
+    for (pid, identity) in writer_identities(process, writers).await {
+        let identity = match identity {
+            Ok(identity) => identity,
+            Err(error) => {
+                failed = Some(format!("pid {pid}: {error}"));
+                continue;
+            }
+        };
         if tracked.is_some_and(|prior| prior.pid == pid && *prior != identity) {
             continue;
         }
-        let r = sigterm_then_kill(process, &identity).await;
-        if !r.ok {
-            tracing::warn!(pid, error = ?r.error, "signal failed for one pid");
+        let result = sigterm_then_kill(process, &identity).await;
+        if let Some(error) = result.error {
+            tracing::warn!(pid, %error, "signal failed for one pid");
+            if !result.ok {
+                failed = Some(error);
+            }
         }
     }
-    let remaining = lsof_writers(process, output_path).await;
+    if let Some(error) = failed {
+        return OsKillOutcome::Err {
+            reason: OsKillReason::SignalFailed,
+            error,
+        };
+    }
+    survivors_outcome(lsof_writers(process, output_path).await)
+}
+
+fn survivors_outcome(remaining: Vec<u32>) -> OsKillOutcome {
     if !remaining.is_empty() {
         let joined = remaining
             .iter()

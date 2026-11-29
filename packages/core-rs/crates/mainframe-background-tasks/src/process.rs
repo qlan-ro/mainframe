@@ -1,7 +1,7 @@
 use mainframe_runtime::ResolvedPath;
 use std::sync::{Arc, Mutex};
 
-use crate::identity::{InspectProcess, ProcessIdentity, ProcessInfo};
+use crate::identity::{InspectProcess, Inspection, InspectionError, ProcessIdentity};
 use mainframe_types::sync::LockExt;
 
 pub struct ProcessDeps {
@@ -21,13 +21,16 @@ impl ProcessDeps {
             kill: crate::kill::new_seam(path),
         }
     }
-    pub(crate) async fn matches(&self, identity: &ProcessIdentity) -> bool {
+    pub(crate) async fn matches(
+        &self,
+        identity: &ProcessIdentity,
+    ) -> Result<bool, InspectionError> {
         self.inspect(identity.pid)
             .await
-            .is_some_and(|info| info.identity == *identity)
+            .map(|info| info.is_some_and(|info| info.identity == *identity))
     }
 
-    pub(crate) async fn inspect(&self, pid: u32) -> Option<ProcessInfo> {
+    pub(crate) async fn inspect(&self, pid: u32) -> Inspection {
         let inspect = self.inspect.lock_recover().clone();
         inspect(pid).await
     }

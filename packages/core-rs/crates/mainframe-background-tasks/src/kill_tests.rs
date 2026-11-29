@@ -55,14 +55,13 @@ fn mock_stable_identity(tracker: &BackgroundTaskTracker) {
     use crate::identity::{ProcessIdentity, ProcessInfo};
     *tracker.process.inspect.lock_recover() = Arc::new(|pid| {
         Box::pin(async move {
-            Some(ProcessInfo {
+            Ok(Some(ProcessInfo {
                 identity: ProcessIdentity {
                     pid,
                     started: "mock".to_owned(),
                 },
                 parent: 1,
-                group: 1,
-            })
+            }))
         })
     });
 }

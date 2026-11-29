@@ -104,7 +104,10 @@ pub async fn kill_background_task(args: KillArgs<'_>) -> KillResult {
         // already failed) → via:'none'; an OS signal that ran but left survivors →
         // via:'signal'.
         OsKillOutcome::Err { reason, error } => KillResult::Err {
-            error: stop_err.unwrap_or(error),
+            error: match reason {
+                OsKillReason::SignalFailed => error,
+                _ => stop_err.unwrap_or(error),
+            },
             via: if reason == OsKillReason::Survivors {
                 Via::Signal
             } else {
