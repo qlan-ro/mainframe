@@ -2,6 +2,7 @@
 export const controls = {
   viewport: null as HTMLElement | null,
   jump: () => {},
+  rowsPending: null as null | (() => boolean),
   /** `app`: whether the scroll owner follows the tail (the per-frame log reads it). */
   isFollowing: null as null | (() => boolean),
   /** `composer=real`: puts text in the real composer field. */

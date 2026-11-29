@@ -29,8 +29,9 @@ export function AppShell() {
   useEffect(() => {
     controls.viewport = viewport ?? null;
     controls.jump = owner.pinToBottom;
+    controls.rowsPending = owner.controller.tailPending?.get ?? null;
     controls.isFollowing = owner.controller.isFollowing;
-  }, [viewport, owner.pinToBottom, owner.controller.isFollowing]);
+  }, [viewport, owner.pinToBottom, owner.controller.isFollowing, owner.controller.tailPending]);
   return (
     <TranscriptScrollProvider value={owner.controller}>
       <div className="relative flex min-h-0 flex-1 flex-col">

@@ -5,6 +5,7 @@
  * gesture itself must be able to fire it. The page lands after a daemon-like delay (`params.pageDelay`
  * ms, each load varying ±30%), while the reader keeps scrolling.
  */
+import { controls } from '../controls';
 import { frame, type Recorder } from '../probe';
 import { params } from '../params';
 import { store } from '../store';
@@ -42,7 +43,7 @@ export function installOlderPageLoader(
     busy = false;
   };
   const check = () => {
-    if (!armed || busy || !store.hasMore() || el.scrollTop > el.clientHeight) return;
+    if (!armed || busy || controls.rowsPending?.() || !store.hasMore() || el.scrollTop > el.clientHeight) return;
     armed = false;
     busy = true;
     void load();
