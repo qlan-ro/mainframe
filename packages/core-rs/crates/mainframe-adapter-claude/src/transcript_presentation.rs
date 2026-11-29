@@ -69,8 +69,8 @@ impl ClaudePresentation {
         Some(epoch.context.clone())
     }
 
-    pub(crate) fn prompt_event(&self) -> Option<String> {
-        self.epoch.as_ref()?.prompt_event.clone()
+    pub(crate) fn take_prompt_event(&mut self) -> Option<String> {
+        self.epoch.as_mut()?.prompt_event.take()
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {

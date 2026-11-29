@@ -118,9 +118,9 @@ pub(crate) fn handle_assistant_event(
         st.presentation.invalidate(sink);
     }
     let context = presentation_context(st, event, api_message_id, &metadata, message, sink);
-    metadata.hidden_prompt_event = context
-        .as_ref()
-        .and_then(|_| st.presentation.prompt_event());
+    if context.is_some() && has_representable_content(content) {
+        metadata.hidden_prompt_event = st.presentation.take_prompt_event();
+    }
     let blocks = blocks_to_message_content(content);
     drop(guard);
     emit_message(blocks, metadata, context, sink);

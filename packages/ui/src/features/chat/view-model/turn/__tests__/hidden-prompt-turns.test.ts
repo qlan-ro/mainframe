@@ -177,3 +177,31 @@ it('shows a task notification and its answer boundary once per prompt', () => {
   expect(paged.slices.get(before.id)?.hiddenPromptEvent).toBe('Task finished');
   expect(paged.slices.get(after.id)?.hiddenPromptEvent).toBeUndefined();
 });
+
+it('keeps the divider and answers aligned in live and reloaded replies across compaction', () => {
+  function transcript(history: boolean) {
+    const notification = { hiddenPromptEvent: 'Task finished' };
+    const identity = (id: string, count: number) =>
+      history ? { turnGroup: id } : { partSources: sources(count, presented({ provider: 'claude', turnId: id })) };
+    return [
+      user('prompt'),
+      assistant('first', [text('First answer')], identity('first', 1)),
+      assistant('note', [text('Checking the result')], { ...identity('task', 1), ...notification }),
+      system('compact', { isCompacted: true }),
+      assistant('reply', [bash('verify'), text('Verified')], {
+        ...identity('task', 2),
+        ...(history ? notification : {}),
+      }),
+    ];
+  }
+  for (const history of [false, true]) {
+    const model = build(transcript(history));
+    expect(model.turns.size).toBe(1);
+    expect(
+      [...model.slices.values()].filter((slice) => slice.hiddenPromptEvent).map((slice) => slice.messageId),
+    ).toEqual(['note']);
+    expect(roles(model, 'first').answer).toEqual(['First answer']);
+    expect(roles(model, 'note').work).toEqual(['Checking the result']);
+    expect(roles(model, 'reply').answer).toEqual(['Verified']);
+  }
+});

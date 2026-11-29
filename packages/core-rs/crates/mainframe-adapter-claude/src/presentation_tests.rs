@@ -164,7 +164,7 @@ fn assert_final_update(sink: &RecordingSink) {
 }
 
 #[test]
-fn explicit_live_task_prompt_labels_only_the_next_epoch() {
+fn explicit_live_task_prompt_labels_only_the_first_message_across_compaction() {
     let session = session();
     let sink = RecordingSink::default();
     feed(&session, &sink, assistant("first", "a1", json!("end_turn")));
@@ -182,7 +182,17 @@ fn explicit_live_task_prompt_labels_only_the_next_epoch() {
     feed(
         &session,
         &sink,
-        assistant("second", "a2", json!("end_turn")),
+        assistant("second", "a2", json!("tool_use")),
+    );
+    feed(
+        &session,
+        &sink,
+        json!({"type":"system","subtype":"compact_boundary"}),
+    );
+    feed(
+        &session,
+        &sink,
+        assistant("continued", "a4", json!("end_turn")),
     );
     feed(&session, &sink, result());
     feed(&session, &sink, assistant("third", "a3", json!("end_turn")));
@@ -190,6 +200,6 @@ fn explicit_live_task_prompt_labels_only_the_next_epoch() {
     assert_ne!(messages[0].2.turn_id, messages[1].2.turn_id);
     assert_eq!(
         *sink.prompt_events.lock().unwrap(),
-        vec![None, Some("Tests finished".into()), None]
+        vec![None, Some("Tests finished".into()), None, None]
     );
 }
