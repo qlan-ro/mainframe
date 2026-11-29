@@ -1,78 +1,24 @@
-/**
- * ActivityStrip (K4, K5, K10) — the session's ongoing work above the card:
- * every item a row, a chevron folds them to one and the choice is remembered;
- * while a request shows above the composer the strip steps back to one line
- * ("Also ongoing") and leaves out the item being answered.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { taskEntries, type ActivityEntry } from '@/features/session-panel/activity-model';
 import { useUiPrefs } from '@/store/ui-prefs';
-
-const threads = { getState: vi.fn() };
-vi.mock('@assistant-ui/react', () => ({ useAui: () => ({ threads }) }));
-const openTaskTab = vi.fn();
-vi.mock('@/features/workspace-chat/open-session', () => ({ openTaskTab: (...a: unknown[]) => openTaskTab(...a) }));
-const openSubagentTab = vi.fn();
-vi.mock('@/features/workspace-chat/conversation-tabs', () => ({
-  openSubagentTab: (...a: unknown[]) => openSubagentTab(...a),
-}));
-const jumpToActivitySource = vi.fn().mockResolvedValue('shown');
-const cancelActivityJump = vi.fn();
-vi.mock('@/features/session-panel/activity-source', () => ({
-  jumpToActivitySource: (...a: unknown[]) => jumpToActivitySource(...a),
-  cancelActivityJump: () => cancelActivityJump(),
-}));
-vi.mock('@/lib/api/background-tasks', () => ({
-  stopBackgroundTask: vi.fn().mockResolvedValue(undefined),
-  cancelDelegatedTask: vi.fn().mockResolvedValue(undefined),
-}));
-vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-
-let mockActivity: { entries: ActivityEntry[]; chatId: string | null; adapterId: string | undefined; now: number };
-vi.mock('@/features/session-panel/use-activity-entries', () => ({ useActivityEntries: () => mockActivity }));
-
-type Front = { entry: { requestId: string }; from: { matches: (e: ActivityEntry) => boolean } | null };
-let mockGates: { front: Front | undefined; more: number; waitingCalls: ReadonlySet<string> };
-vi.mock('../../../gates/use-gate-queue', () => ({ useGateQueue: () => mockGates }));
-
-import { cancelDelegatedTask, stopBackgroundTask } from '@/lib/api/background-tasks';
-import { mfToast } from '@/lib/toast';
-import { ActivityStrip } from '../ActivityStrip';
-import { resetStops } from '@/features/session-panel/use-stop';
-
-const NOW = 100_000;
-
-function entry(id: string, overrides: Partial<ActivityEntry> = {}): ActivityEntry {
-  return {
-    id,
-    kind: 'subagent',
-    title: `Title ${id}`,
-    detail: '',
-    state: 'running',
-    startedAt: NOW - 5_000,
-    ...overrides,
-  };
-}
-
-const renderStrip = () =>
-  render(
-    <TooltipProvider>
-      <ActivityStrip />
-    </TooltipProvider>,
-  );
-const rowIds = () => screen.getAllByRole('listitem').map((el) => el.dataset.testid);
-
-beforeEach(() => {
-  resetStops();
-  vi.clearAllMocks();
-  localStorage.clear();
-  useUiPrefs.setState({ activityStripCollapsed: false });
-  mockActivity = { entries: [], chatId: 'chat-1', adapterId: 'claude', now: NOW };
-  mockGates = { front: undefined, more: 0, waitingCalls: new Set() };
-});
+import {
+  cancelDelegatedTask,
+  stopBackgroundTask,
+  mfToast,
+  NOW,
+  entry,
+  mockActivity,
+  renderStrip,
+  rowIds,
+  setGates,
+  threads,
+  openTaskTab,
+  openSubagentTab,
+  jumpToActivitySource,
+  cancelActivityJump,
+} from './activity-strip-test-harness';
+import { taskEntries } from '@/features/session-panel/activity-model';
 
 describe('ActivityStrip — rows', () => {
   it('renders nothing with no ongoing work', () => {
@@ -209,7 +155,7 @@ describe('ActivityStrip — rows', () => {
 
   it('Open on a sub-agent opens its tab, and hands it the keyboard', () => {
     mockActivity.entries = [entry('sub', { source: { messageId: 'm1', toolCallId: 'call-1' }, title: 'Sub' })];
-    mockGates = { front: undefined, more: 0, waitingCalls: new Set(['call-1']) };
+    setGates(undefined, new Set(['call-1']));
     renderStrip();
 
     fireEvent.click(screen.getByTestId('composer-activity-open'));
@@ -342,148 +288,5 @@ describe('ActivityStrip — rows', () => {
     renderStrip();
 
     expect(screen.queryByTestId('composer-activity-stop')).toBeNull();
-  });
-});
-
-describe('ActivityStrip — fold (K5)', () => {
-  beforeEach(() => {
-    mockActivity.entries = [
-      entry('a', { startedAt: NOW - 30_000 }),
-      entry('b', { startedAt: NOW - 20_000 }),
-      entry('c', { startedAt: NOW - 10_000 }),
-    ];
-  });
-
-  it('shows every row expanded by default, with a "Collapse to one row" chevron on the first', () => {
-    renderStrip();
-
-    expect(rowIds()).toEqual(['composer-activity-a', 'composer-activity-b', 'composer-activity-c']);
-    expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Collapse to one row');
-    expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('folds to the first row and says how many are hidden', () => {
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-toggle'));
-
-    expect(rowIds()).toEqual(['composer-activity-a']);
-    expect(screen.getByText('+2')).toBeInTheDocument();
-    expect(screen.getByTestId('composer-activity-toggle')).toHaveAttribute('aria-label', 'Show all 3 ongoing items');
-    expect(useUiPrefs.getState().activityStripCollapsed).toBe(true);
-  });
-
-  it('expands again from the folded row', () => {
-    useUiPrefs.setState({ activityStripCollapsed: true });
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-toggle'));
-
-    expect(rowIds()).toHaveLength(3);
-    expect(useUiPrefs.getState().activityStripCollapsed).toBe(false);
-  });
-
-  it('remembers a fold from an earlier session', () => {
-    useUiPrefs.setState({ activityStripCollapsed: true });
-
-    renderStrip();
-
-    expect(rowIds()).toEqual(['composer-activity-a']);
-  });
-
-  it('has no fold control for a single item', () => {
-    mockActivity.entries = [entry('only')];
-    renderStrip();
-
-    expect(screen.queryByTestId('composer-activity-toggle')).toBeNull();
-  });
-
-  it('a lone item stays one row even when the fold preference is on', () => {
-    useUiPrefs.setState({ activityStripCollapsed: true });
-    mockActivity.entries = [entry('only')];
-    renderStrip();
-
-    expect(rowIds()).toEqual(['composer-activity-only']);
-    expect(screen.queryByText(/^\+\d/)).toBeNull();
-  });
-});
-
-describe('ActivityStrip — while a request shows above the composer (K10)', () => {
-  const askedBy = (id: string): Front => ({
-    entry: { requestId: 'req-1' },
-    from: { matches: (e) => e.id === id },
-  });
-
-  beforeEach(() => {
-    mockActivity.entries = [
-      entry('a'),
-      entry('b'),
-      entry('waiting', {
-        state: 'needs-you',
-        delegated: { taskId: 't1', itemId: 'c', title: 'W', status: 'running', waiting: true, updatedAt: 0 },
-      }),
-    ];
-  });
-
-  it('steps back to one "Also ongoing" line with the running count and waiting count', () => {
-    mockGates = { front: askedBy('nothing'), more: 0, waitingCalls: new Set() };
-
-    renderStrip();
-
-    const summary = screen.getByTestId('composer-activity-summary');
-    expect(summary).toHaveTextContent('Also ongoing');
-    expect(summary).toHaveTextContent('2 running');
-    expect(summary).toHaveTextContent('1 more needs you');
-    expect(rowIds()).toEqual(['composer-activity-summary']);
-  });
-
-  it('leaves out the item that is asking', () => {
-    mockGates = { front: askedBy('waiting'), more: 0, waitingCalls: new Set() };
-
-    renderStrip();
-
-    const summary = screen.getByTestId('composer-activity-summary');
-    expect(summary).toHaveTextContent('2 running');
-    expect(summary).not.toHaveTextContent('needs you');
-  });
-
-  it('shows nothing when the only item is the one asking', () => {
-    mockActivity.entries = [entry('asker')];
-    mockGates = { front: askedBy('asker'), more: 0, waitingCalls: new Set() };
-
-    const { container } = renderStrip();
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('says "Show N ongoing items" and unfolds the full list for this request', () => {
-    mockGates = { front: askedBy('nothing'), more: 0, waitingCalls: new Set() };
-    renderStrip();
-
-    const toggle = screen.getByTestId('composer-activity-gate-toggle');
-    expect(toggle).toHaveAttribute('aria-label', 'Show 3 ongoing items');
-    fireEvent.click(toggle);
-
-    expect(rowIds()).toEqual(['composer-activity-waiting', 'composer-activity-a', 'composer-activity-b']);
-    expect(screen.getByTestId('composer-activity-gate-toggle')).toHaveAttribute('aria-label', 'Collapse to one line');
-  });
-
-  it('folds back to one line when collapsed again', () => {
-    mockGates = { front: askedBy('nothing'), more: 0, waitingCalls: new Set() };
-    renderStrip();
-    fireEvent.click(screen.getByTestId('composer-activity-gate-toggle'));
-
-    fireEvent.click(screen.getByTestId('composer-activity-gate-toggle'));
-
-    expect(screen.getByTestId('composer-activity-summary')).toBeInTheDocument();
-  });
-
-  it('does not touch the remembered fold preference', () => {
-    mockGates = { front: askedBy('nothing'), more: 0, waitingCalls: new Set() };
-    renderStrip();
-
-    fireEvent.click(screen.getByTestId('composer-activity-gate-toggle'));
-
-    expect(useUiPrefs.getState().activityStripCollapsed).toBe(false);
   });
 });
