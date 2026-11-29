@@ -90,8 +90,17 @@ impl ClaudeSession {
     }
     pub async fn respond_to_permission(
         &self,
-        response: ControlResponse,
+        mut response: ControlResponse,
     ) -> Result<(), AdapterError> {
+        let Some(tx) = self.available_stdin() else {
+            tracing::error!(
+                session_id = %self.id,
+                request_id = %response.request_id,
+                tool_name = ?response.tool_name,
+                "stdin unavailable, response dropped"
+            );
+            return Ok(());
+        };
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
@@ -108,26 +117,31 @@ impl ClaudeSession {
         });
         let json_str = payload.to_string();
 
-        let Some(tx) = self.available_stdin() else {
-            tracing::error!(
-                session_id = %self.id,
-                request_id = %response.request_id,
-                tool_name = ?response.tool_name,
-                "stdin unavailable, response dropped"
-            );
-            return Ok(());
-        };
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
             tool_name = ?response.tool_name,
             behavior = %behavior_str,
-            payload = %json_str,
             "writing permission response to stdin"
         );
         let mut bytes = json_str.into_bytes();
         bytes.push(b'\n');
-        self.queue_stdin(&tx, bytes)
+        let Some(answers) = crate::question_answers::take(&mut response) else {
+            return self.queue_stdin(&tx, bytes);
+        };
+        // Claude can emit the result while the sidecar is still being written.
+        let _pending = crate::question_answers::PendingAnswer::new(
+            response.tool_use_id.clone(),
+            answers.clone(),
+        );
+        self.queue_stdin(&tx, bytes)?;
+        if crate::question_answers::save(response.tool_use_id, answers)
+            .await
+            .is_err()
+        {
+            tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
     }
     pub async fn cancel_queued_message(&self, uuid: String) -> Result<bool, AdapterError> {
         let Some(tx) = self.available_stdin() else {

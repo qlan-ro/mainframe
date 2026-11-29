@@ -163,6 +163,7 @@ describe('AskUserQuestionGate', () => {
       toolUseId: 'tu1',
       toolName: 'AskUserQuestion',
       behavior: 'allow',
+      questionAnswers: { 'Pick a format': { options: ['MP4'] } },
       updatedInput: expect.objectContaining({
         questions: expect.anything(),
         answers: { 'Pick a format': 'MP4' },
@@ -174,19 +175,21 @@ describe('AskUserQuestionGate', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 3. Multi-select submit → answers contains an array of selected labels
+  // 3. Multi-select with a listed label and Other
   // -------------------------------------------------------------------------
 
-  it('multi-select submit calls reply with an array of all selected labels in answers', () => {
+  it('keeps Other and a listed option separate when Other is selected first', () => {
     wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-
-    fireEvent.click(screen.getByTestId('chat-question-option-0-a'));
+    fireEvent.click(screen.getByTestId('chat-question-option-0-__other__'));
+    fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'a, matte' } });
     fireEvent.click(screen.getByTestId('chat-question-option-0-b'));
     fireEvent.click(screen.getByTestId('chat-question-submit'));
-
-    expect(reply).toHaveBeenCalledTimes(1);
-    const calledWith = reply.mock.calls[0]![0];
-    expect((calledWith.updatedInput as { answers: unknown }).answers).toEqual({ 'Pick tags': ['a', 'b'] });
+    const response = reply.mock.calls[0]![0];
+    expect(response.updatedInput).toEqual({
+      ...multi().request.input,
+      answers: { 'Pick tags': ['a, matte', 'b'] },
+    });
+    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte' } });
   });
 
   // -------------------------------------------------------------------------

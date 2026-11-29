@@ -45,10 +45,32 @@ impl ToolResultDecoders for MainframeDecoders {
             .or_else(|| input?.get("answers")?.as_object());
         if let Some(answers) = answers {
             use crate::parse_ask_user_question::structured_answers;
-            return Some(structured_answers(
-                answers,
-                questions.as_deref().unwrap_or_default(),
-            ));
+            let known = questions.as_deref().unwrap_or_default();
+            let mut decoded = structured_answers(answers, known);
+            if let Some(reply) = result
+                .as_ref()
+                .and_then(|value| value.get("originalReply")?.as_str())
+            {
+                let legacy = input
+                    .and_then(|input| input.get("answers")?.as_object())
+                    .map_or_else(
+                        || {
+                            crate::parse_ask_user_question::parse_ask_user_question_result(
+                                reply,
+                                questions.as_deref(),
+                            )
+                        },
+                        |answers| structured_answers(answers, known),
+                    );
+                for entry in &mut decoded {
+                    if answers[&entry.question].get("legacy").is_none()
+                        && let Some(old) = legacy.iter().find(|old| old.question == entry.question)
+                    {
+                        entry.answer.clone_from(&old.answer);
+                    }
+                }
+            }
+            return Some(decoded);
         }
         Some(
             crate::parse_ask_user_question::parse_ask_user_question_result(

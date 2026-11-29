@@ -120,14 +120,12 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
         .collect()
 }
 
-fn question_result(content: String, sidecar: Option<&Value>) -> String {
-    let Some(answers) = sidecar
-        .and_then(|value| value.get("answers"))
-        .filter(|value| value.is_object())
-    else {
-        return content;
-    };
-    if [
+pub(super) fn question_result(
+    content: String,
+    sidecar: Option<&Value>,
+    saved_answers: impl FnOnce() -> Option<Value>,
+) -> String {
+    if ![
         "The user answered: ",
         "User has answered your questions: ",
         "Your questions have been answered: ",
@@ -135,9 +133,27 @@ fn question_result(content: String, sidecar: Option<&Value>) -> String {
     .iter()
     .any(|prefix| content.starts_with(prefix))
     {
-        return serde_json::json!({ "answers": answers }).to_string();
+        return content;
     }
-    content
+    let provider = sidecar.and_then(|value| value.get("answers"));
+    let mut saved = saved_answers();
+    if let Some(saved) = saved.as_mut().and_then(Value::as_object_mut) {
+        for (question, selection) in saved {
+            if let Some(selection) = selection.as_object_mut() {
+                let legacy = provider.and_then(|answers| answers.get(question));
+                if let Some(legacy) = legacy {
+                    selection.insert("legacy".into(), legacy.clone());
+                }
+            }
+        }
+    }
+    if let Some(answers) = saved.filter(Value::is_object) {
+        return serde_json::json!({ "answers": answers, "originalReply": content }).to_string();
+    }
+    match provider.filter(|value| value.is_object()) {
+        Some(answers) => serde_json::json!({ "answers": answers }).to_string(),
+        None => content,
+    }
 }
 
 pub(crate) fn build_tool_result_blocks(
@@ -168,14 +184,17 @@ pub(crate) fn build_tool_result_blocks(
         if block.get("type").and_then(Value::as_str) != Some("tool_result") {
             continue;
         }
+        let tool_use_id = block
+            .get("tool_use_id")
+            .and_then(Value::as_str)
+            .unwrap_or("");
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
-            tool_use_id: block
-                .get("tool_use_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("")
-                .to_string(),
-            content: question_result(extract_tool_result_content(block.get("content")), tur),
+            tool_use_id: tool_use_id.to_string(),
+            content: question_result(
+                extract_tool_result_content(block.get("content")),
+                tur,
+                || crate::question_answers::load(tool_use_id),
+            ),
             is_error: js_truthy(block.get("is_error")),
             structured_patch: sp.clone(),
             original_file: original_file.clone(),

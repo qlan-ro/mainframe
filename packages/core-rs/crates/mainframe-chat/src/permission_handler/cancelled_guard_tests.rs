@@ -68,6 +68,7 @@ fn allow(request_id: &str) -> ControlResponse {
         tool_name: None,
         behavior: ControlBehavior::Allow,
         updated_input: None,
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,

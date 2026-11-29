@@ -1,6 +1,4 @@
-//! Data types only. The `Adapter` / `AdapterSession` / `SessionSink` *trait*
-//! interfaces live in `mainframe-adapter-api`.
-
+//! Adapter data types. Trait interfaces live in `mainframe-adapter-api`.
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
@@ -208,6 +206,8 @@ pub struct ControlResponse {
     pub behavior: ControlBehavior,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_input: Option<std::collections::HashMap<String, serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question_answers: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_permissions: Option<Vec<ControlUpdate>>,
     #[serde(skip_serializing_if = "Option::is_none")]
