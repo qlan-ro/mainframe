@@ -8,11 +8,11 @@ use mainframe_types::transcript_presentation::{
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
-use crate::history::history_prompt_groups::{notification_summary, prompt_group_key};
+use crate::history::history_prompt_groups::{notification_summary, prompt_group_key, prompt_id};
 
 struct NotificationPrompt {
     summary: String,
-    prompt_id: Option<String>,
+    id: String,
 }
 
 #[derive(Default)]
@@ -20,14 +20,13 @@ pub(crate) struct ClaudePresentation {
     epoch: Option<Epoch>,
     closed: HashSet<String>,
     blocked: bool,
-    pending_prompt_event: Option<NotificationPrompt>,
+    notification: Option<NotificationPrompt>,
 }
 struct Epoch {
     session: String,
     context: TranscriptPresentation,
     sources: HashMap<String, Vec<String>>,
     terminal: Option<String>,
-    prompt_event: Option<NotificationPrompt>,
 }
 
 pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -52,9 +51,7 @@ impl ClaudePresentation {
             return None;
         }
         if self.epoch.is_none() {
-            let mut epoch = Epoch::new(session, id, self.blocked);
-            epoch.prompt_event = self.pending_prompt_event.take();
-            self.epoch = Some(epoch);
+            self.epoch = Some(Epoch::new(session, id, self.blocked));
         }
         if self.epoch.as_ref().is_some_and(|e| e.session != session) {
             self.invalidate(sink);
@@ -79,19 +76,18 @@ impl ClaudePresentation {
 
     pub(crate) fn stamp_notification(&self, metadata: &mut MessageMetadata) {
         let Some(epoch) = &self.epoch else { return };
-        let Some(prompt) = &epoch.prompt_event else {
+        let Some(prompt) = &self.notification else {
             return;
         };
         metadata.hidden_prompt_event = Some(prompt.summary.clone());
-        metadata.turn_group = Some(match &prompt.prompt_id {
-            Some(id) => prompt_group_key(&epoch.session, id),
-            None => format!("claude-notification:{}", epoch.context.turn_id),
-        });
+        metadata.turn_group = Some(prompt_group_key(&epoch.session, &prompt.id));
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {
         self.blocked = true;
-        self.pending_prompt_event = None;
+        if self.epoch.is_none() {
+            self.notification = None;
+        }
         if let Some(epoch) = &mut self.epoch {
             epoch.context.state = PresentationState::Invalid;
             sink.on_presentation_update(PresentationUpdate {
@@ -102,7 +98,7 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn finish(&mut self, event: &Value, sink: &dyn SessionSink) {
-        self.pending_prompt_event = None;
+        self.notification = None;
         let Some(mut epoch) = self.epoch.take() else {
             self.blocked = false;
             return;
@@ -151,7 +147,6 @@ impl Epoch {
             session: session.to_string(),
             sources: HashMap::new(),
             terminal: None,
-            prompt_event: None,
             context: TranscriptPresentation {
                 version: 1,
                 provider: "claude".to_string(),
@@ -192,17 +187,17 @@ pub(crate) fn observe_user(
         .iter()
         .any(|key| event.get(key).and_then(Value::as_bool) == Some(true));
     let mut state = session.state.lock_recover();
-    if !tool_only && !replay {
-        state.presentation.pending_prompt_event = if state.presentation.epoch.is_none() {
-            notification_summary(event).map(|summary| NotificationPrompt {
-                summary,
-                prompt_id: text(event, "promptId").map(str::to_string),
-            })
-        } else {
-            None
-        };
-    }
     if replay || (!tool_only && state.presentation.epoch.is_some()) {
         state.presentation.invalidate(sink);
+    }
+    if replay {
+        state.presentation.notification = None;
+    } else if !tool_only {
+        state.presentation.notification = notification_summary(event).and_then(|summary| {
+            Some(NotificationPrompt {
+                summary,
+                id: prompt_id(event, true)?.to_string(),
+            })
+        });
     }
 }

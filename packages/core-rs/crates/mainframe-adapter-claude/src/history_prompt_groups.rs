@@ -2,8 +2,8 @@
 //!
 //! A reply to a hidden prompt (a `<task-notification>`, an `isMeta` resume)
 //! has no visible user message before it, so display grouping would merge it
-//! into the previous reply. Every native user record carries a `promptId`;
-//! an assistant record belongs to the prompt of its nearest user ancestor
+//! into the previous reply. The native prompt ID or notification UUID names the group.
+//! An assistant record belongs to the prompt of its nearest user ancestor
 //! along `parentUuid`. The index is built from every main-transcript record
 //! before visibility filtering, so hidden prompts still name their group.
 //!
@@ -19,7 +19,7 @@ use serde_json::Value;
 
 struct Record {
     parent: Option<String>,
-    /// Session-scoped prompt group, on user records with a `promptId`.
+    /// Session-scoped prompt group, on user records with a prompt identity.
     prompt: Option<Prompt>,
 }
 
@@ -31,6 +31,11 @@ struct Prompt {
 
 pub(crate) fn prompt_group_key(session: &str, prompt_id: &str) -> String {
     serde_json::json!([session, prompt_id]).to_string()
+}
+
+pub(crate) fn prompt_id(entry: &Value, notification: bool) -> Option<&str> {
+    text_field(entry, "promptId")
+        .or_else(|| notification.then(|| text_field(entry, "uuid")).flatten())
 }
 
 pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
@@ -70,7 +75,6 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
 #[derive(Default)]
 pub(crate) struct PromptGroups {
     records: HashMap<String, Record>,
-    prompt_events: HashMap<String, Option<String>>,
     /// Loaded-message index of each assistant message and its native uuid.
     tracked: Vec<(usize, String)>,
 }
@@ -91,19 +95,18 @@ impl PromptGroups {
         if self.records.contains_key(uuid) {
             return;
         }
-        let prompt = (text_field(entry, "type") == Some("user"))
-            .then(|| text_field(entry, "promptId"))
-            .flatten()
-            .map(|prompt_id| {
+        let prompt = if text_field(entry, "type") == Some("user") {
+            let event = notification_summary(entry);
+            prompt_id(entry, event.is_some()).map(|id| {
                 let session = text_field(entry, "sessionId").unwrap_or(session_id);
-                let group = prompt_group_key(session, prompt_id);
-                let event = self
-                    .prompt_events
-                    .entry(group.clone())
-                    .or_insert_with(|| notification_summary(entry))
-                    .clone();
-                Prompt { group, event }
-            });
+                Prompt {
+                    group: prompt_group_key(session, id),
+                    event,
+                }
+            })
+        } else {
+            None
+        };
         let parent = text_field(entry, "parentUuid").map(str::to_string);
         self.records
             .insert(uuid.to_string(), Record { parent, prompt });
