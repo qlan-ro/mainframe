@@ -86,8 +86,11 @@ impl ChatManager {
             .get_chat(chat_id)
             .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
         {
-            self.shared.persist_queue_pause(chat_id, "Stopped")?;
-            self.notify_queue_changed(chat_id);
+            let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
+            if outcome.changed {
+                self.notify_queue_changed(chat_id);
+            }
+            outcome.save_result?;
         } else {
             self.cancel_maintenance_queue(chat_id)?;
         }
