@@ -8,11 +8,18 @@
  *    parts dropped, statuses and metadata filled), with presentation sources and part keys
  *    re-indexed past any part the normalizer dropped. assistant-ui's normalizer does the work today;
  *    swapping it is a change to this file only.
- *  - `toAuiRepository` / `toAuiMessages` — Mainframe messages handed to the store, an `ExternalThread`
- *    or a `ReadonlyThreadProvider`. A re-tag: the shapes match field for field.
+ *  - `toAuiRepository` / `toAuiMessages` / `toAuiLikes` — Mainframe messages handed to the store,
+ *    an `ExternalThread` or a `ReadonlyThreadProvider`. A re-tag (`as unknown as`), not a copy.
  *  - `fromAuiMessage` / `fromAuiMessages` — what the store holds, read back as Mainframe messages.
  *    Checked by the compiler, no cast: an assistant-ui message IS one of ours.
  *  - `partStatusOf` — how a part stands, read off its message the way assistant-ui reads it.
+ *
+ * The write direction is checked part by part at the bottom of this file, but not whole: a whole
+ * Mainframe message is wider than assistant-ui's in three places, which the re-tags paper over.
+ * A converted tool call may lack `argsText` (the normalizer fills it), `TranscriptOtherPart` names
+ * part kinds the daemon never sends without their fields, and an attachment's content is any part
+ * where assistant-ui allows only user parts. Each is either filled by the normalizer or never
+ * produced, so the re-tag is safe in practice; the compiler does not prove it.
  *
  * Nothing outside this module (and the composer, which assistant-ui owns) imports assistant-ui's
  * message types. Reading message data in a component goes through `message-data.ts`.
@@ -22,10 +29,17 @@ import { toMessagePartStatus } from '@assistant-ui/core/internal';
 import type { MainframeMessageMeta } from './message-meta';
 import type { PartSources } from './transcript-presentation';
 import type {
+  MessageTiming,
+  TranscriptFilePart,
+  TranscriptImagePart,
   TranscriptMessage,
   TranscriptMessageLike,
+  TranscriptMessageStatus,
   TranscriptPart,
   TranscriptPartStatus,
+  TranscriptReasoningPart,
+  TranscriptTextPart,
+  TranscriptToolCallPart,
 } from './transcript-message';
 
 /** The message type assistant-ui's store holds: the generic `useExternalStoreRuntime` is instantiated with. */
@@ -36,7 +50,7 @@ export const fromAuiMessage = (message: ThreadMessage): TranscriptMessage => mes
 
 export const fromAuiMessages = (messages: readonly ThreadMessage[]): readonly TranscriptMessage[] => messages;
 
-/** Ours → assistant-ui's. The shapes match; only nested sub-agent messages differ in name. */
+/** Ours → assistant-ui's: a re-tag. See the header for what the compiler does not check. */
 export const toAuiMessages = (messages: readonly TranscriptMessage[]): readonly ThreadMessage[] =>
   messages as unknown as readonly ThreadMessage[];
 
@@ -122,3 +136,25 @@ export function partStatusOf(message: TranscriptMessage, index: number, part: Tr
   const native = message as unknown as ThreadMessage;
   return toMessagePartStatus(native, index, part as unknown as ThreadMessage['content'][number]);
 }
+
+// ---------------------------------------------------------------------------
+// Write direction, checked part by part: each line fails to compile if a Mainframe part stops
+// fitting the assistant-ui part the re-tags hand it to. Whole messages are not checked (header).
+// ---------------------------------------------------------------------------
+
+type Fits<A, B> = [A] extends [B] ? true : false;
+type Assert<T extends true> = T;
+type LikePart = Exclude<ThreadMessageLike['content'], string>[number];
+type LikeToolCall = Extract<LikePart, { type: 'tool-call' }>;
+type Native<K extends LikePart['type']> = Extract<ThreadMessage['content'][number], { type: K }>;
+
+export type WriteDirectionChecks = [
+  Assert<Fits<TranscriptTextPart, Native<'text'>>>,
+  Assert<Fits<TranscriptReasoningPart, Native<'reasoning'>>>,
+  Assert<Fits<TranscriptImagePart, Native<'image'>>>,
+  Assert<Fits<TranscriptFilePart, Native<'file'>>>,
+  // A converted tool call, nested messages and the approval gate (read, never written) aside.
+  Assert<Fits<Omit<TranscriptToolCallPart, 'messages' | 'approval'>, Omit<LikeToolCall, 'messages' | 'approval'>>>,
+  Assert<Fits<TranscriptMessageStatus, NonNullable<ThreadMessageLike['status']>>>,
+  Assert<Fits<MessageTiming, NonNullable<NonNullable<ThreadMessageLike['metadata']>['timing']>>>,
+];
