@@ -153,7 +153,7 @@ const area: CaptureArea = {
         },
         {
           id: 'agent-open',
-          caption: '**A sub-agent, open.** Prompt, steps and result; the turn names its agents.',
+          caption: '**A sub-agent, open.** Prompt, steps and Result. A resumed agent’s card shows its own round’s report.',
           crop: COLUMN,
           setup: async ({ page }) => {
             await scrollBottom(page);
