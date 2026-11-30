@@ -46,19 +46,19 @@ pub(in crate::chat_manager) async fn wait_until_sent(session: &IdleTestSession, 
     .expect("queued prompt was not delivered");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn claude_holds_queued_prompt_until_background_work_and_follow_up_settle() {
     holds_queued_prompt_until_quiescent(claude()).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn codex_holds_queued_prompt_until_child_work_settles() {
     holds_queued_prompt_until_quiescent(codex()).await;
 }
 
 async fn holds_queued_prompt_until_quiescent(test_session: IdleTestSession) {
+    // Drive the drain directly so the turn-end wake cannot start a competing drain.
     let (manager, deps, session) = fixture(test_session).await;
-    assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
     manager
         .send_message("c", "first", None, None)
         .await
@@ -83,10 +83,8 @@ async fn holds_queued_prompt_until_quiescent(test_session: IdleTestSession) {
         &session,
         InputQuiescence::Settling(Duration::from_millis(20)),
     );
-    let mut drain = {
-        let manager = manager.clone();
-        tokio::spawn(async move { manager.drain_scheduled_queue("c").await })
-    };
+    let drain = manager.drain_scheduled_queue("c");
+    tokio::pin!(drain);
     assert!(
         tokio::time::timeout(Duration::from_millis(100), &mut drain)
             .await
@@ -98,7 +96,6 @@ async fn holds_queued_prompt_until_quiescent(test_session: IdleTestSession) {
     set(&session, InputQuiescence::Quiet);
     tokio::time::timeout(Duration::from_secs(2), drain)
         .await
-        .unwrap()
         .unwrap()
         .unwrap();
     assert_eq!(sent(&session), ["first", "queued"]);

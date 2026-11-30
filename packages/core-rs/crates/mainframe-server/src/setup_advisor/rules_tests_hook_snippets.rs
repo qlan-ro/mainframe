@@ -8,7 +8,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -109,8 +108,7 @@ impl Harness {
 }
 
 fn write_stub(path: &Path, body: &str) {
-    fs::write(path, body).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    mainframe_runtime::test_support::write_shell_script(path, body).unwrap();
 }
 
 /// The shell one-liner buried in a rule's `settings.json` snippet. Every hooks

@@ -11,7 +11,6 @@
 mod common;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 
 use common::Recorder;
 use mainframe_adapter_api::{AdapterSession, ImageInput};
@@ -41,14 +40,12 @@ cat >/dev/null
 fn write_fake_codex(dir: &TempDir) -> (std::path::PathBuf, std::path::PathBuf) {
     let fake = dir.path().join("codex");
     let capture = dir.path().join("turn-start.json");
-    fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &fake,
-        FAKE_APP_SERVER.replace("__CAPTURE__", capture.to_str().unwrap()),
+        &FAKE_APP_SERVER.replace("__CAPTURE__", capture.to_str().unwrap()),
     )
     .unwrap();
-    let mut perms = fs::metadata(&fake).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&fake, perms).unwrap();
+
     (fake, capture)
 }
 

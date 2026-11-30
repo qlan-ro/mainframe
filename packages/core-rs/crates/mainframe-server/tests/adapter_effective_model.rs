@@ -8,7 +8,7 @@ mod support;
 
 use mainframe_adapter_claude::adapter::ClaudeAdapter;
 use serde_json::Value;
-use std::{os::unix::fs::PermissionsExt, sync::Arc};
+use std::sync::Arc;
 use support::spawn_test_server;
 
 #[tokio::test]
@@ -21,14 +21,13 @@ async fn resolves_the_configured_executable_in_the_project_directory() {
         .register(Arc::new(ClaudeAdapter::default()));
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("claude-stub");
-    std::fs::write(&exe, r#"#!/bin/sh
+    mainframe_runtime::test_support::write_shell_script(&exe, r#"#!/bin/sh
 read -r request
 case "$request" in *get_settings*) ;; *) exit 1;; esac
 case " $* " in *" --model "*) exit 1;; esac
 model=$(cat selected-model)
 printf '{"type":"control_response","response":{"request_id":"effective-model","subtype":"success","response":{"applied":{"model":"%s"}}}}\n' "$model"
 "#).unwrap();
-    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::fs::write(dir.path().join("selected-model"), "claude-fable-5-1").unwrap();
     let path = dir.path().to_string_lossy().into_owned();
     let executable = exe.to_string_lossy().into_owned();
@@ -65,11 +64,10 @@ async fn stopped_chat_has_no_observed_model() {
     let h = support::facade::spawn_facade_server(Arc::new(ClaudeAdapter::default())).await;
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("claude-stub");
-    std::fs::write(&exe, r#"#!/bin/sh
+    mainframe_runtime::test_support::write_shell_script(&exe, r#"#!/bin/sh
 read -r request
 printf '%s\n' '{"type":"control_response","response":{"request_id":"effective-model","subtype":"success","response":{"applied":{"model":"configured-fable"}}}}'
 "#).unwrap();
-    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
     let executable = exe.to_string_lossy().into_owned();
     h.server
         .ctx

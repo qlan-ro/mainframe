@@ -13,7 +13,7 @@
   "mainframe-adapter-codex/tests/history.rs": 579,
   "mainframe-adapter-codex/tests/item_types.rs": 343,
   "mainframe-adapter-codex/tests/rollout_reader.rs": 364,
-  "mainframe-adapter-codex/tests/turn_start_model.rs": 318,
+  "mainframe-adapter-codex/tests/turn_start_model.rs": 315,
   "mainframe-automations/src/domain/validate.rs": 357,
   "mainframe-automations/src/domain/validate_tests.rs": 396,
   "mainframe-automations/src/engine/agent_settle_concurrent_tests.rs": 355,
