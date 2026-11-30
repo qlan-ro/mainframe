@@ -69,7 +69,7 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
-import { parseSubagentFact, resumedAgentId, SUBAGENT_PREVIEW_STEPS } from './subagent-facts';
+import { parseSubagentFact, resumedAgentId, SUBAGENT_PREVIEW_STEPS, subagentPromptId } from './subagent-facts';
 
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
@@ -123,7 +123,7 @@ function subagentMessages(
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
   const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
   if (prompt) {
-    likes.push({ role: 'user', id: `${task.id}:prompt`, content: [{ type: 'text', text: prompt }] });
+    likes.push({ role: 'user', id: subagentPromptId(task.id), content: [{ type: 'text', text: prompt }] });
   }
 
   const records = new Map<string, ParsedItem[]>();

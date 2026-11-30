@@ -248,6 +248,7 @@ export class AcpSessionAttachment {
         replay: this.replay,
         syncConnectionGeneration: () => this.syncConnectionGeneration(),
         isResumeOrReplayPending: () => this.resumePendingCount > 0 || this.replay.hasOpenWindow(),
+        recoverReplay: () => void this.resumeFromGap(),
       }),
       client.onGap(() => void this.resumeFromGap()),
     );

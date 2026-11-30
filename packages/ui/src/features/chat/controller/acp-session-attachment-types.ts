@@ -33,6 +33,7 @@ import type {
   RetryStatusListener,
   SessionUpdateListener,
   TranscriptClearedListener,
+  SnapshotRejectedListener,
   TurnRowListener,
 } from '../../../lib/daemon/acp-notification-router';
 import type { TurnRowInfo } from '../../../lib/daemon/acp-turn-rows';
@@ -62,6 +63,8 @@ export interface AcpSessionClientPort {
   onCursor?(listener: CursorListener): () => void;
   /** `_mainframe.dev/turn_update` and each `turn_rows` row (todo #467) — absent on a client that never opts into turn rows. */
   onTurnRow?(listener: TurnRowListener): () => void;
+  /** A `turn_rows` snapshot message could not be read (todo #467) — absent on a client that never opts into turn rows. */
+  onSnapshotRejected?(listener: SnapshotRejectedListener): () => void;
   onGap(listener: GapListener): () => void;
   prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
   cancel(sessionId: string): void;

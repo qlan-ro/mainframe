@@ -11,6 +11,9 @@ export function parseSubagentFact(value: unknown) {
 /** How many of a card's last steps a turn row carries (`subagentEarlierSteps` marks a card that had more), and the transcript draws. */
 export const SUBAGENT_PREVIEW_STEPS = 3;
 
+/** The id of the user turn a sub-agent card's `prompt` arg becomes. */
+export const subagentPromptId = (toolCallId: string) => `${toolCallId}:prompt`;
+
 /** Whether the transcript holds only the card's last steps: the rest come from its own history. */
 export function hasEarlierSteps(part: { providerMetadata?: unknown }): boolean {
   return (

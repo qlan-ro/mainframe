@@ -35,6 +35,7 @@ import type {
   ReplayCompleteListener,
   ResyncListener,
   SessionUpdateListener,
+  SnapshotRejectedListener,
   TranscriptClearedListener,
   TurnRowListener,
 } from '../../../../lib/daemon/acp-notification-router';
@@ -68,6 +69,8 @@ export interface FakeAcpClient extends AcpClientHandle {
   /** `_mainframe.dev/cursor` (todo #377) — advances the durable revision cursor outside a resume round trip. */
   emitCursor(sessionId: string, cursor: RevisionCursor): void;
   emitTurnRow(sessionId: string, info: TurnRowInfo): void;
+  /** A `turn_rows` snapshot message the router could not read (todo #467). */
+  emitSnapshotRejected(sessionId: string | undefined): void;
   /** A live-socket heartbeat/sequence gap — the connection is unchanged. */
   emitGap(): void;
   /**
@@ -103,6 +106,7 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
   const replayCompleteListeners = new Set<ReplayCompleteListener>();
   const cursorListeners = new Set<CursorListener>();
   const turnRowListeners = new Set<TurnRowListener>();
+  const snapshotRejectedListeners = new Set<SnapshotRejectedListener>();
   const gapListeners = new Set<GapListener>();
   let connectionGeneration = 0;
 
@@ -160,6 +164,10 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
       turnRowListeners.add(listener);
       return () => turnRowListeners.delete(listener);
     },
+    onSnapshotRejected(listener) {
+      snapshotRejectedListeners.add(listener);
+      return () => snapshotRejectedListeners.delete(listener);
+    },
     onGap(listener) {
       gapListeners.add(listener);
       return () => gapListeners.delete(listener);
@@ -212,6 +220,9 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
     },
     emitTurnRow(sessionId, info) {
       for (const l of turnRowListeners) l(sessionId, info);
+    },
+    emitSnapshotRejected(sessionId) {
+      for (const l of snapshotRejectedListeners) l(sessionId);
     },
     emitGap() {
       for (const l of gapListeners) l();

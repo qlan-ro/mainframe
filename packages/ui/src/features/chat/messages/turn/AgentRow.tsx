@@ -193,7 +193,8 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           ? {
               nativeAgentId: resumed ?? historical?.nativeAgentId,
               refreshOnOutcome: Boolean(resumed) || earlier,
-              liveResume: Boolean(resumed) || (earlier && outcome === 'going'),
+              liveResume: Boolean(resumed),
+              livePreview: earlier && !resumed,
             }
           : {})}
         outcome={outcome}

@@ -50,6 +50,7 @@ import {
   type ResyncListener,
   type RetryStatusListener,
   type SessionUpdateListener,
+  type SnapshotRejectedListener,
   type TranscriptClearedListener,
   type TurnRowListener,
 } from './acp-notification-router';
@@ -281,6 +282,11 @@ export class AcpFacadeClient {
   /** `_mainframe.dev/turn_update` and each `_mainframe.dev/turn_rows` row (todo #467). */
   onTurnRow(listener: TurnRowListener): () => void {
     return this.router.onTurnRow(listener);
+  }
+
+  /** A `turn_rows` snapshot message could not be read: the session cancels its replay and resumes (todo #467). */
+  onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
+    return this.router.onSnapshotRejected(listener);
   }
 
   onGap(listener: GapListener): () => void {

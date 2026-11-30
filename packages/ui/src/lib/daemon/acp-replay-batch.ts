@@ -10,6 +10,7 @@
  * still validated individually, exactly like a single `session/update`.
  */
 import { strFromU8, unzlibSync } from 'fflate';
+import { issuePaths } from './acp-schema-issues';
 import {
   REPLAY_BATCH_ENCODING,
   SessionUpdateSchema,
@@ -34,7 +35,10 @@ export function inflateReplayBatch(params: ReplayBatchParams): unknown[] | undef
   try {
     raw = JSON.parse(strFromU8(unzlibSync(bytesFromBase64(params.data))));
   } catch (error) {
-    console.warn('[acp-client] dropped an undecodable replay batch', error);
+    // The type only: a JSON parse error quotes the payload it failed on.
+    console.warn(
+      `[acp-client] dropped an undecodable replay batch (${error instanceof Error ? error.name : typeof error})`,
+    );
     return undefined;
   }
   if (!Array.isArray(raw)) {
@@ -57,11 +61,14 @@ export function decodeReplayBatch(params: ReplayBatchParams): SessionUpdate[] | 
  */
 export function validateBatchUpdates(raw: unknown[], count: number): SessionUpdate[] {
   const updates: SessionUpdate[] = [];
-  for (const entry of raw) {
+  raw.forEach((entry, index) => {
     const parsed = SessionUpdateSchema.safeParse(entry);
     if (parsed.success) updates.push(parsed.data);
-    else console.warn('[acp-client] dropped a malformed update inside a replay batch', entry);
-  }
+    else
+      console.warn(
+        `[acp-client] dropped malformed update ${index} inside a replay batch at ${issuePaths(parsed.error.issues)}`,
+      );
+  });
   if (updates.length !== count) {
     console.warn(`[acp-client] replay batch carried ${updates.length} usable updates, expected ${count}`);
   }

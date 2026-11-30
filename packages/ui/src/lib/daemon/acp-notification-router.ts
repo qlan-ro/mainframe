@@ -13,8 +13,7 @@
  * Two exceptions carry many `session/update` payloads at once and fan out to
  * that method's listeners: `_mainframe.dev/replay_batch` (spec Decision 42)
  * has no listener set of its own; `_mainframe.dev/turn_rows` (todo #467) also
- * hands each row's `TurnRowInfo` to the `turn_update` listeners, before the
- * row's items.
+ * hands each row's `TurnRowInfo` to the `turn_update` listeners first.
  */
 import type {
   JsonRpcNotification,
@@ -38,12 +37,12 @@ import {
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   TranscriptClearedParamsSchema,
-  TurnRowsParamsSchema,
   TurnUpdateParamsSchema,
   UpdateSessionNotificationSchema,
 } from '@qlan-ro/mainframe-types';
 import { decodeReplayBatch } from './acp-replay-batch';
-import { decodeRowBatches, rowInfo, type TurnRowInfo } from './acp-turn-rows';
+import { issuePaths, type SchemaIssue } from './acp-schema-issues';
+import { readTurnRows, rowInfo, type TurnRowInfo } from './acp-turn-rows';
 
 const REPLAY_BATCH_METHOD = `${MAINFRAME_META_NAMESPACE}/replay_batch`;
 const TURN_ROWS_METHOD = `${MAINFRAME_META_NAMESPACE}/turn_rows`;
@@ -64,6 +63,8 @@ export type ReplayCompleteListener = (sessionId: string, aborted: boolean) => vo
 export type CursorListener = (sessionId: string, cursor: RevisionCursor) => void;
 /** `_mainframe.dev/turn_update`, and each row of a `_mainframe.dev/turn_rows` snapshot (todo #467): what the daemon says of a turn beside its items. */
 export type TurnRowListener = (sessionId: string, row: TurnRowInfo) => void;
+/** A `turn_rows` snapshot message could not be read (todo #467), so its replay must not publish; `undefined` when it named no session. */
+export type SnapshotRejectedListener = (sessionId: string | undefined) => void;
 /** `_mainframe.dev/heartbeat` — registered by the constructor, not by a public `on*`. */
 export type HeartbeatListener = (sequence: number) => void;
 
@@ -88,7 +89,7 @@ export type NotificationMethod = Exclude<ListenerMethod, 'session/request_permis
 
 /** Structural rather than `z.ZodType` so this module doesn't need zod as a direct dependency — mirrors `acp-rpc-connection.ts`. */
 interface ParseableSchema<T> {
-  safeParse: (value: unknown) => { success: boolean; data?: T };
+  safeParse: (value: unknown) => { success: boolean; data?: T; error?: { issues: readonly SchemaIssue[] } };
 }
 
 /** One listener set holds one method's listeners, so its element type is erased; `register`/`NOTIFICATIONS` pin the real signature per method. */
@@ -143,7 +144,7 @@ const ROUTES: ReadonlyMap<string, NotificationEntry> = new Map(NOTIFICATIONS.map
 /** The routed methods, in table order — exported so a test can assert the table and the public `on*` surface stay in step. */
 export const NOTIFICATION_METHODS: readonly NotificationMethod[] = NOTIFICATIONS.map((entry) => entry.method);
 
-/** `_mainframe.dev/resync` warns as `resync`; `session/update` keeps its full method name. */
+/** `_mainframe.dev/resync` warns as `resync`; `session/update` keeps its full method name. A warning names the failing paths only, never the payload. */
 function warnLabel(method: string): string {
   return method.replace(`${MAINFRAME_META_NAMESPACE}/`, '');
 }
@@ -151,7 +152,7 @@ function warnLabel(method: string): string {
 function parseOrWarn<T>(schema: ParseableSchema<T>, value: unknown, label: string): T | undefined {
   const result = schema.safeParse(value);
   if (!result.success || result.data === undefined) {
-    console.warn(`[acp-client] dropped malformed ${label}`, value);
+    console.warn(`[acp-client] dropped malformed ${label} at ${issuePaths(result.error?.issues)}`);
     return undefined;
   }
   return result.data;
@@ -159,6 +160,7 @@ function parseOrWarn<T>(schema: ParseableSchema<T>, value: unknown, label: strin
 
 export class AcpNotificationRouter {
   private readonly listeners = new Map<ListenerMethod, Set<AnyListener>>();
+  private readonly snapshotRejected = new Set<SnapshotRejectedListener>();
 
   constructor(
     onHeartbeat: HeartbeatListener,
@@ -211,6 +213,11 @@ export class AcpNotificationRouter {
     return this.register('_mainframe.dev/turn_update', listener);
   }
 
+  onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
+    this.snapshotRejected.add(listener);
+    return () => void this.snapshotRejected.delete(listener);
+  }
+
   handleNotification(notification: JsonRpcNotification): void {
     if (notification.method === REPLAY_BATCH_METHOD) {
       this.handleReplayBatch(notification.params);
@@ -246,19 +253,21 @@ export class AcpNotificationRouter {
    * One message of a resume snapshot as rows: each row's info, then its items,
    * as if each item had arrived as its own frame. `replace` needs no handling:
    * the snapshot's replay window stages into a store of its own from its first
-   * message, and every later message appends.
+   * message, and every later message appends. An unreadable message cancels
+   * the session's replay instead, or `replay_complete` would publish without it.
    */
   private handleTurnRows(params: unknown): void {
-    const parsed = parseOrWarn(TurnRowsParamsSchema, params, 'turn_rows');
-    if (parsed === undefined) return;
-    const rows = parsed.batches ? decodeRowBatches(parsed.batches, parsed.sessionId) : (parsed.rows ?? []);
-    if (!rows) return;
+    const { sessionId, rows } = readTurnRows(params);
+    if (!rows) {
+      this.snapshotRejected.forEach((fn) => fn(sessionId));
+      return;
+    }
     const updates = this.listeners.get('session/update');
     const infos = this.listeners.get('_mainframe.dev/turn_update');
     for (const row of rows) {
       const info = rowInfo(row);
-      infos?.forEach((fn) => (fn as TurnRowListener)(parsed.sessionId, info));
-      for (const update of row.items) updates?.forEach((fn) => (fn as SessionUpdateListener)(parsed.sessionId, update));
+      infos?.forEach((fn) => (fn as TurnRowListener)(sessionId, info));
+      for (const update of row.items) updates?.forEach((fn) => (fn as SessionUpdateListener)(sessionId, update));
     }
   }
 

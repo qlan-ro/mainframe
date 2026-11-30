@@ -19,6 +19,8 @@ export interface AcpSessionListenerDeps {
   syncConnectionGeneration: () => void;
   /** True while a resume round trip or any replay window is in flight — `_mainframe.dev/cursor` (todo #377) is ignored while this holds, so it never races a reply's own `commitReplyCursor`. */
   isResumeOrReplayPending: () => boolean;
+  /** `AcpSessionAttachment.resumeFromGap()`: cancels the open replay (its stage is discarded, its cursor never committed) and resumes from the settled cursor. */
+  recoverReplay: () => void;
 }
 
 /**
@@ -111,10 +113,16 @@ function wireTranscriptListeners(client: AcpSessionClientPort, deps: AcpSessionL
   return unsubscribe;
 }
 
-/** Replay bookkeeping; both listeners are optional on the port. */
+/** Replay bookkeeping; every listener here is optional on the port. */
 function wireReplayListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
-  const { getChatId: chatId, host, replay, isResumeOrReplayPending } = deps;
+  const { getChatId: chatId, host, replay, isResumeOrReplayPending, recoverReplay } = deps;
   const unsubscribe: Array<() => void> = [];
+  // A snapshot message that could not be read (todo #467) is handled as a
+  // disconnect mid-snapshot would be: the incomplete stage never publishes.
+  const unsubscribeRejected = client.onSnapshotRejected?.((sessionId) => {
+    if (sessionId === undefined || sessionId === chatId()) recoverReplay();
+  });
+  if (unsubscribeRejected) unsubscribe.push(unsubscribeRejected);
   const unsubscribeReplayComplete = client.onReplayComplete?.((sessionId, aborted) => {
     if (sessionId === chatId()) replay.handleReplayComplete(aborted);
   });

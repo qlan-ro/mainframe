@@ -38,6 +38,7 @@ function setup() {
     replay: {} as never,
     syncConnectionGeneration: vi.fn(),
     isResumeOrReplayPending: () => false,
+    recoverReplay: vi.fn(),
   });
   return {
     log,
