@@ -123,3 +123,18 @@ it('still lets go on a move up when the footer only gained a node', async () => 
   await stripSwap({ remove: false, up: 28 });
   expect(following()).toBe(false);
 });
+
+it('pins once when a removal coincides with the reader’s own scroll up, and lets go at their wheel input', async () => {
+  // The reader's threaded scroll moved the position 40 px up; its wheel event has not arrived, and in the same task
+  // rows left the content. Nothing tells the two apart yet, so the owner takes the move for the layout's.
+  await rowsSwap({ remove: true, height: 2000, up: 40 });
+  expect(following()).toBe(true);
+  expect(bottomGap()).toBe(0);
+  // The wheel input arrives: follow goes, and the next scroll up is the reader's to keep.
+  fireEvent.wheel(viewport, { deltaY: -40 });
+  expect(following()).toBe(false);
+  layout.top -= 40;
+  fireEvent.scroll(viewport);
+  expect(following()).toBe(false);
+  expect(bottomGap()).toBe(40);
+});
