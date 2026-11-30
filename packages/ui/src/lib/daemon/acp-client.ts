@@ -51,6 +51,7 @@ import {
   type RetryStatusListener,
   type SessionUpdateListener,
   type TranscriptClearedListener,
+  type TurnRowListener,
 } from './acp-notification-router';
 import { RpcConnection, type AcpSocketFactory } from './acp-rpc-connection';
 /** `mainframe_acp::resume::ReplayCursor`'s wire shape (todo #377 added the `revision` variant) — single-canonical-type in `@qlan-ro/mainframe-types`, re-exported for existing `from './acp-client'` imports. */
@@ -275,6 +276,11 @@ export class AcpFacadeClient {
 
   onCursor(listener: CursorListener): () => void {
     return this.router.onCursor(listener);
+  }
+
+  /** `_mainframe.dev/turn_update` and each `_mainframe.dev/turn_rows` row (todo #467). */
+  onTurnRow(listener: TurnRowListener): () => void {
+    return this.router.onTurnRow(listener);
   }
 
   onGap(listener: GapListener): () => void {

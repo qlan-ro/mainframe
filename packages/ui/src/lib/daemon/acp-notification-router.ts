@@ -10,9 +10,11 @@
  *
  * Every notification is one `NOTIFICATIONS` row plus its entry in
  * `ListenerSignatures`; `handleNotification` is a table lookup, not a switch.
- * The one exception is `_mainframe.dev/replay_batch` (spec Decision 42): it
- * carries many `session/update` payloads at once and fans out to that
- * method's listeners, so it has no listener set of its own.
+ * Two exceptions carry many `session/update` payloads at once and fan out to
+ * that method's listeners: `_mainframe.dev/replay_batch` (spec Decision 42)
+ * has no listener set of its own; `_mainframe.dev/turn_rows` (todo #467) also
+ * hands each row's `TurnRowInfo` to the `turn_update` listeners, before the
+ * row's items.
  */
 import type {
   JsonRpcNotification,
@@ -36,11 +38,15 @@ import {
   ResyncParamsSchema,
   RetryStatusParamsSchema,
   TranscriptClearedParamsSchema,
+  TurnRowsParamsSchema,
+  TurnUpdateParamsSchema,
   UpdateSessionNotificationSchema,
 } from '@qlan-ro/mainframe-types';
 import { decodeReplayBatch } from './acp-replay-batch';
+import { decodeRowBatches, rowInfo, type TurnRowInfo } from './acp-turn-rows';
 
 const REPLAY_BATCH_METHOD = `${MAINFRAME_META_NAMESPACE}/replay_batch`;
+const TURN_ROWS_METHOD = `${MAINFRAME_META_NAMESPACE}/turn_rows`;
 
 export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) => void;
 export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
@@ -56,6 +62,8 @@ export type ResyncListener = (sessionId: string) => void;
 export type ReplayCompleteListener = (sessionId: string, aborted: boolean) => void;
 /** `_mainframe.dev/cursor` (todo #377): the replay boundary a reconnecting client now holds every change through — advances the durable revision cursor outside a resume round trip. Sent only to connections that opted into revision cursors. */
 export type CursorListener = (sessionId: string, cursor: RevisionCursor) => void;
+/** `_mainframe.dev/turn_update`, and each row of a `_mainframe.dev/turn_rows` snapshot (todo #467): what the daemon says of a turn beside its items. */
+export type TurnRowListener = (sessionId: string, row: TurnRowInfo) => void;
 /** `_mainframe.dev/heartbeat` — registered by the constructor, not by a public `on*`. */
 export type HeartbeatListener = (sequence: number) => void;
 
@@ -72,6 +80,7 @@ interface ListenerSignatures {
   '_mainframe.dev/resync': ResyncListener;
   '_mainframe.dev/replay_complete': ReplayCompleteListener;
   '_mainframe.dev/cursor': CursorListener;
+  '_mainframe.dev/turn_update': TurnRowListener;
 }
 type ListenerMethod = keyof ListenerSignatures;
 /** `session/request_permission` is a request, not a notification — it has an error reply and stays off the table. */
@@ -122,6 +131,10 @@ const NOTIFICATIONS: readonly NotificationEntry[] = [
   defineNotification('_mainframe.dev/cursor', CursorParamsSchema, (p) => [
     p.sessionId,
     { epoch: p.epoch, revision: p.revision },
+  ]),
+  defineNotification('_mainframe.dev/turn_update', TurnUpdateParamsSchema, (p) => [
+    p.sessionId,
+    { turnId: p.turnId, state: p.state },
   ]),
 ];
 
@@ -194,9 +207,17 @@ export class AcpNotificationRouter {
     return this.register('_mainframe.dev/cursor', listener);
   }
 
+  onTurnRow(listener: TurnRowListener): () => void {
+    return this.register('_mainframe.dev/turn_update', listener);
+  }
+
   handleNotification(notification: JsonRpcNotification): void {
     if (notification.method === REPLAY_BATCH_METHOD) {
       this.handleReplayBatch(notification.params);
+      return;
+    }
+    if (notification.method === TURN_ROWS_METHOD) {
+      this.handleTurnRows(notification.params);
       return;
     }
     const entry = ROUTES.get(notification.method);
@@ -218,6 +239,26 @@ export class AcpNotificationRouter {
     if (!updates || !listeners) return;
     for (const update of updates) {
       listeners.forEach((fn) => (fn as SessionUpdateListener)(parsed.sessionId, update));
+    }
+  }
+
+  /**
+   * One message of a resume snapshot as rows: each row's info, then its items,
+   * as if each item had arrived as its own frame. `replace` needs no handling:
+   * the snapshot's replay window stages into a store of its own from its first
+   * message, and every later message appends.
+   */
+  private handleTurnRows(params: unknown): void {
+    const parsed = parseOrWarn(TurnRowsParamsSchema, params, 'turn_rows');
+    if (parsed === undefined) return;
+    const rows = parsed.batches ? decodeRowBatches(parsed.batches, parsed.sessionId) : (parsed.rows ?? []);
+    if (!rows) return;
+    const updates = this.listeners.get('session/update');
+    const infos = this.listeners.get('_mainframe.dev/turn_update');
+    for (const row of rows) {
+      const info = rowInfo(row);
+      infos?.forEach((fn) => (fn as TurnRowListener)(parsed.sessionId, info));
+      for (const update of row.items) updates?.forEach((fn) => (fn as SessionUpdateListener)(parsed.sessionId, update));
     }
   }
 

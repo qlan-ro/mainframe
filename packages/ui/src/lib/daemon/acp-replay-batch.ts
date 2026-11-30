@@ -24,8 +24,8 @@ function bytesFromBase64(data: string): Uint8Array {
   return bytes;
 }
 
-/** The batch's updates in replay order, or `undefined` when the batch as a whole is unusable. */
-export function decodeReplayBatch(params: ReplayBatchParams): SessionUpdate[] | undefined {
+/** A batch's decoded JSON array, or `undefined` when the batch as a whole is unusable. */
+export function inflateReplayBatch(params: ReplayBatchParams): unknown[] | undefined {
   if (params.encoding !== REPLAY_BATCH_ENCODING) {
     console.warn(`[acp-client] dropped a replay batch with an unsupported encoding "${params.encoding}"`);
     return undefined;
@@ -41,7 +41,13 @@ export function decodeReplayBatch(params: ReplayBatchParams): SessionUpdate[] | 
     console.warn('[acp-client] dropped a replay batch that did not decode to an array');
     return undefined;
   }
-  return validateBatchUpdates(raw, params.count);
+  return raw;
+}
+
+/** The batch's updates in replay order, or `undefined` when the batch as a whole is unusable. */
+export function decodeReplayBatch(params: ReplayBatchParams): SessionUpdate[] | undefined {
+  const raw = inflateReplayBatch(params);
+  return raw && validateBatchUpdates(raw, params.count);
 }
 
 /**

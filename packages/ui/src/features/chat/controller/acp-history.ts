@@ -1,6 +1,5 @@
 import { noteScrollTrace } from '../thread/scroll-trace-events';
 import type {
-  HistoryAroundResult,
   HistoryPageParams,
   HistoryPageResult,
   HistorySearchResult,
@@ -10,7 +9,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
-import { AroundWindow, type AroundStep, type DetachedHistory } from './acp-history-around';
+import { AroundWindow, type AroundResult, type AroundStep, type DetachedHistory } from './acp-history-around';
 
 export type { DetachedHistory } from './acp-history-around';
 
@@ -28,8 +27,8 @@ export interface HistoryWindowHost {
   /** Drops everything above `start` from the live window and shows the cut: a live update is invisible while away, but the screen must follow it once the reader is back. */
   trimTo(start: string): void;
   /** Shows a window around a target, or the same window cut again, with what continues it. */
-  showWindow(result: HistoryAroundResult, more?: AroundStep[]): void;
-  extendWindow(result: HistoryAroundResult, side: 'before' | 'after'): void;
+  showWindow(result: AroundResult, more?: AroundStep[]): void;
+  extendWindow(result: AroundResult, side: 'before' | 'after'): void;
   hideWindow(): void;
   windowHasItem(id: string): boolean;
   windowSpan(id: string): { before: number; after: number } | null;

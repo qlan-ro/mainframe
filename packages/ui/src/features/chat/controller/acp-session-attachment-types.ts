@@ -33,7 +33,9 @@ import type {
   RetryStatusListener,
   SessionUpdateListener,
   TranscriptClearedListener,
+  TurnRowListener,
 } from '../../../lib/daemon/acp-notification-router';
+import type { TurnRowInfo } from '../../../lib/daemon/acp-turn-rows';
 import type { CapabilitiesListener } from '../../../lib/daemon/acp-capability-state';
 import type { GapListener, ReplayCursor } from '../../../lib/daemon/acp-client';
 import type { ReplayStage } from './acp-replay-stage';
@@ -58,6 +60,8 @@ export interface AcpSessionClientPort {
   onReplayComplete?(listener: ReplayCompleteListener): () => void;
   /** Advances the durable revision cursor outside a resume round trip (todo #377) — absent on a daemon that predates the capability. */
   onCursor?(listener: CursorListener): () => void;
+  /** `_mainframe.dev/turn_update` and each `turn_rows` row (todo #467) — absent on a client that never opts into turn rows. */
+  onTurnRow?(listener: TurnRowListener): () => void;
   onGap(listener: GapListener): () => void;
   prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
   cancel(sessionId: string): void;
@@ -98,6 +102,8 @@ export interface AcpSessionAttachmentHost {
   resetAccumulator(): void;
   hasAccumulatedItems(): boolean;
   onSessionUpdate(update: SessionUpdate): void;
+  /** What the daemon says of a turn beside its items (todo #467), routed like the items: to the open full stage, else live. */
+  onTurnRow(info: TurnRowInfo): void;
   onPermissionRequest(rpcId: JsonRpcRequestId, request: RequestPermissionRequest): void;
   onGateResolvedForSession(requestId: string): void;
   /** A replay window opened — returns that window's own stage: an off-screen accumulator (full) or a placeholder marking the visible accumulator replaying (cursor). */

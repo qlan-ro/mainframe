@@ -38,7 +38,13 @@ export function wireAcpSessionListeners(client: AcpSessionClientPort, deps: AcpS
 /** The frame stream for this chat: session updates, permission gates and their resolution. */
 function wireLiveListeners(client: AcpSessionClientPort, deps: AcpSessionListenerDeps): Array<() => void> {
   const { getChatId: chatId, host, syncConnectionGeneration } = deps;
+  const unsubscribeTurnRows = client.onTurnRow?.((sessionId, info) => {
+    if (sessionId !== chatId()) return;
+    syncConnectionGeneration();
+    host.onTurnRow(info);
+  });
   return [
+    ...(unsubscribeTurnRows ? [unsubscribeTurnRows] : []),
     client.onSessionUpdate((sessionId, update) => {
       if (sessionId !== chatId()) return;
       // Reconcile a reconnect this attachment's own gap hasn't caught up to

@@ -19,13 +19,13 @@ export function planeWindowHost(
       refresh.live();
     },
     showWindow: (result, more = []) => {
-      store.openAround(result.updates ?? []);
-      for (const step of more) store.extendAround(step.result.updates ?? [], step.side);
+      store.openAround(result.updates ?? [], result.turnRows);
+      for (const step of more) store.extendAround(step.result.updates ?? [], step.side, step.result.turnRows);
       refresh.window();
     },
     extendWindow: (result, side) => {
       if (side === 'before') window.dispatchEvent(new CustomEvent('mainframe:history-prepend', { detail: chatId() }));
-      if (store.extendAround(result.updates ?? [], side).length) refresh.window();
+      if (store.extendAround(result.updates ?? [], side, result.turnRows).length) refresh.window();
     },
     hideWindow: () => {
       store.closeAround();
