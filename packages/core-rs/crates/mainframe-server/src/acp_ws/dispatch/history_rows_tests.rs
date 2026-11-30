@@ -63,7 +63,7 @@ async fn history_around_answers_with_stamped_rows_holding_the_item_answers_frame
         .iter()
         .flat_map(|raw| {
             inflate(
-                &mainframe_acp::binary_frame::decode_frame(raw)
+                mainframe_acp::binary_frame::decode_frame(raw)
                     .unwrap()
                     .payload,
             )

@@ -47,6 +47,6 @@ pub(super) fn prepare(hub: &FacadeHub, session_id: &str, replay: &mut ResumeRepl
             incremental: replay.incremental,
             items_before: replay.items_before,
         },
-        containers: (containers != replay.containers).then_some(containers),
+        containers: (!trimmed.is_empty()).then_some(containers),
     }
 }

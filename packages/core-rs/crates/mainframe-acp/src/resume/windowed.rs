@@ -108,11 +108,7 @@ fn prepare(
     let floor_position = selection.start;
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
-    // Only a full replay sends rows; an incremental one sends changed items.
-    if !replay.incremental {
-        replay.items_before =
-            crate::turn_rows::items_before_container(snapshot.messages, floor_position);
-    }
+    replay.items_before = items_before(&replay, snapshot.messages, floor_position);
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
@@ -133,6 +129,18 @@ fn prepare(
         "prepared transcript window"
     );
     (response, replay)
+}
+
+/// Only a full replay sends rows; an incremental one sends changed items.
+fn items_before(
+    replay: &ResumeReplay,
+    messages: &[mainframe_types::display::DisplayMessage],
+    start: usize,
+) -> usize {
+    if replay.incremental {
+        return 0;
+    }
+    crate::turn_rows::items_before_container(messages, start)
 }
 
 /// Only a resume that never reads the log can leave it unseeded: a revision

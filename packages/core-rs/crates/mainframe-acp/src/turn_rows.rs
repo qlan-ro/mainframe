@@ -169,6 +169,13 @@ pub struct Trimmed {
     earlier: HashSet<String>,
 }
 
+impl Trimmed {
+    /// Nothing was cut: the containers are as they came.
+    pub fn is_empty(&self) -> bool {
+        self.dropped.is_empty()
+    }
+}
+
 /// Cut every sub-agent card in `containers` to its last steps, in place.
 pub fn trim(containers: &mut [Vec<EncodedItem>]) -> Trimmed {
     let mut trimmed = Trimmed::default();

@@ -200,16 +200,17 @@ fn prepare_content(
 
 /// The container index and id of a rendered page's first (or last) item.
 pub(crate) fn page_edge(page: &PreparedPage, last: bool) -> (usize, &str) {
-    let mut found = page
-        .containers
-        .iter()
-        .enumerate()
-        .filter_map(|(offset, items)| {
-            let item = if last { items.last() } else { items.first() };
-            item.map(|item| (page.start + offset, item.id()))
-        });
-    let edge = if last { found.last() } else { found.next() };
-    edge.unwrap_or((usize::MAX, ""))
+    let containers = page.containers.iter().enumerate();
+    let found = if last {
+        containers
+            .rev()
+            .find_map(|(offset, items)| Some((page.start + offset, items.last()?.id())))
+    } else {
+        containers
+            .clone()
+            .find_map(|(offset, items)| Some((page.start + offset, items.first()?.id())))
+    };
+    found.unwrap_or((usize::MAX, ""))
 }
 
 /// Turn `page.containers` into `page.result`'s updates or batches. `total` is

@@ -25,15 +25,8 @@ pub fn search_with(
     if query.is_empty() {
         return HistorySearchResult::default();
     }
-    let turns: Vec<String> = if turn_rows {
-        let mut ids = vec![String::new(); messages.len()];
-        for span in encoder::turns::turn_spans(messages) {
-            let id = format!("turn:{}", messages[span.start].id);
-            for slot in &mut ids[span] {
-                slot.clone_from(&id);
-            }
-        }
-        ids
+    let turns = if turn_rows {
+        turn_ids(messages)
     } else {
         Vec::new()
     };
@@ -76,6 +69,18 @@ pub fn search_with(
         matches: matches.into(),
         truncated: (total > MAX_MATCHES).then_some(true),
     }
+}
+
+/// Each container's turn row id.
+fn turn_ids(messages: &[DisplayMessage]) -> Vec<String> {
+    let mut ids = vec![String::new(); messages.len()];
+    for span in encoder::turns::turn_spans(messages) {
+        let id = format!("turn:{}", messages[span.start].id);
+        for slot in &mut ids[span] {
+            slot.clone_from(&id);
+        }
+    }
+    ids
 }
 
 fn searchable_text(item: &EncodedItem) -> Option<String> {

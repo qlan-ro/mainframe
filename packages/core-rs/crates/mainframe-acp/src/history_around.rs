@@ -186,10 +186,16 @@ fn window_span(
 }
 
 /// Mark the window's edge rows with the items it left out of their turns.
-fn mark_edges(
-    rows: &mut [mainframe_types::acp::extensions::TurnRow],
-    edges: crate::turn_rows::Edges,
-) {
+fn mark_edges(messages: &[DisplayMessage], page: &mut PreparedPage) {
+    if page.result.rows.is_none() {
+        return;
+    }
+    let first = crate::history_page::page_edge(page, false);
+    let last = crate::history_page::page_edge(page, true);
+    let edges = crate::turn_rows::edges(messages, first, Some(last));
+    let Some(rows) = page.result.rows.as_mut() else {
+        return;
+    };
     if let Some(oldest) = rows.first_mut() {
         oldest.items_before = (edges.before > 0).then_some(edges.before);
     }
@@ -201,7 +207,7 @@ fn mark_edges(
 pub fn prepare(
     messages: &[DisplayMessage],
     params: &HistoryAroundParams,
-    options: PageOptions,
+    mut options: PageOptions,
 ) -> HistoryAroundResult {
     let Some(index) = history_window::find_item(messages, &params.item_id) else {
         return stale();
@@ -235,19 +241,9 @@ pub fn prepare(
         len: messages.len(),
         previews: Default::default(),
     };
-    let options = PageOptions {
-        full_steps: params.include_descendants == Some(true),
-        ..options
-    };
+    options.full_steps = params.include_descendants == Some(true);
     render(messages.len(), &params.session_id, options, None, &mut page);
-    if page.result.rows.is_some() {
-        let first = crate::history_page::page_edge(&page, false);
-        let last = crate::history_page::page_edge(&page, true);
-        let edges = crate::turn_rows::edges(messages, first, Some(last));
-        if let Some(rows) = page.result.rows.as_mut() {
-            mark_edges(rows, edges);
-        }
-    }
+    mark_edges(messages, &mut page);
     HistoryAroundResult {
         rows: page.result.rows,
         row_batches: None,
