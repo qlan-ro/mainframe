@@ -22,7 +22,8 @@ export type TurnItemMeta = z.infer<typeof TurnItemMetaSchema>;
 /**
  * The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
  * `true` to receive turn rows. Absent or `false` keeps the item stream exactly
- * as it was, even when `MainframeCapabilities.turnRows` advertises support.
+ * as it was. The daemon answers such an `initialize` with
+ * `MainframeCapabilities.turnRows: true`; it never advertises it otherwise.
  */
 export const TURN_ROWS_OPT_IN_KEY = 'turnRows';
 
@@ -48,9 +49,9 @@ export const TurnRowSchema = z
     turnId: z.string(),
     origin: z.enum(['prompt', 'leading']),
     items: z.array(SessionUpdateSchema),
-    /** Only on a window's oldest row: how many of the turn's items come before the first one sent. */
+    /** Only on a window's oldest row: how many of the turn's items come before the first one sent. `origin` stays the turn's own. */
     itemsBefore: z.number().int().nonnegative().optional(),
-    /** Only on a `history_around` window's newest row: how many of the turn's items follow the last one sent. */
+    /** Only on a history window's newest row: how many of the turn's items follow the last one sent. */
     itemsAfter: z.number().int().nonnegative().optional(),
     state: TurnRowStateSchema,
   })
@@ -58,10 +59,12 @@ export const TurnRowSchema = z
 export type TurnRow = z.infer<typeof TurnRowSchema>;
 
 /**
- * `_mainframe.dev/turn_rows`: a resume snapshot as rows. `replace: true`
- * swaps the client's rows in one step. The rows travel as `rows`, or (for a
- * connection that opted into compressed replay) as `batches`, each a
- * zlib-deflated JSON array of rows in base64, `count` rows each, in order.
+ * `_mainframe.dev/turn_rows`: a resume snapshot as rows, in bounded messages
+ * of whole rows. The first has `replace: true` and swaps the client's rows;
+ * each later one has `replace: false` and appends its rows in order. The rows
+ * travel as `rows`, or (for a connection that opted into compressed replay)
+ * as `batches`, each a zlib-deflated JSON array of rows in base64, `count`
+ * rows each, in order.
  */
 export const TurnRowsParamsSchema = z
   .object({

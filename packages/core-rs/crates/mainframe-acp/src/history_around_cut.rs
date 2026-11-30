@@ -63,6 +63,28 @@ pub(super) fn rendered_ids(
         .map(EncodedItem::id)
         .filter(|id| !context.iter().any(|known| known == id));
     let first = own(&cut.first).or_else(|| ids.next().map(str::to_owned));
-    let last = own(&cut.last).or_else(|| ids.last().map(str::to_owned));
+    let last = own(&cut.last)
+        .or_else(|| ids.next_back().map(str::to_owned))
+        .or_else(|| first.clone());
     (first, last, context)
+}
+
+/// The target's container as the window holds it, and the target's offset
+/// in it: cut when `cut_cards` (the target is kept, `cuts_cards` checked).
+pub(super) fn home_as_held(
+    messages: &[DisplayMessage],
+    index: usize,
+    (home, offset): (Vec<EncodedItem>, usize),
+    target: &str,
+    cut_cards: bool,
+) -> (Vec<EncodedItem>, usize) {
+    if !cut_cards {
+        return (home, offset);
+    }
+    let home = encode_one(messages, index, true);
+    let offset = home
+        .iter()
+        .position(|item| item.id() == target)
+        .unwrap_or(0);
+    (home, offset)
 }

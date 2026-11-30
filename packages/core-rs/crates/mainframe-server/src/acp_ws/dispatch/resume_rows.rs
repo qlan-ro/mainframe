@@ -8,8 +8,9 @@ use mainframe_acp::{ItemCount, ResumeReplay, set_item_count, turn_rows};
 use mainframe_types::acp::jsonrpc::JsonRpcResponse;
 use mainframe_types::acp::update::SessionUpdate;
 
-use super::super::super::facade_conn::RowReplay;
+use super::super::super::facade_conn::{FacadeConnection, RowReplay};
 use super::super::super::hub::{FacadeHub, SnapshotRows};
+use crate::ctx::AppCtx;
 
 pub(super) struct RowSeed {
     pub plan: RowReplay,
@@ -28,15 +29,41 @@ fn item_frames(updates: &[SessionUpdate]) -> usize {
         .count()
 }
 
-/// Cut `replay` for a turn-rows connection and stamp it. `generation` is the
-/// chat's row generation read before the snapshot was.
+/// What a turn-rows resume reads besides its replay.
+pub(super) struct RowSource<'a> {
+    /// The chat's row generation, read before the snapshot was.
+    pub generation: u64,
+    /// The chat's own run state is read from here as the stamp is made.
+    pub ports: &'a dyn ResumePort,
+}
+
+impl<'a> RowSource<'a> {
+    /// The source for a turn-rows connection (`generation` is `Some`).
+    pub(super) fn new(generation: Option<u64>, ports: &'a dyn ResumePort) -> Option<Self> {
+        generation.map(|generation| Self { generation, ports })
+    }
+}
+
+/// For a turn-rows connection, the chat's row generation: read before the
+/// snapshot, so the snapshot names the chat's last turn only if no revision
+/// came after it (`RowStates::snapshot_stamp`).
+pub(super) fn generation(
+    ctx: &AppCtx,
+    connection: &FacadeConnection,
+    session_id: Option<&str>,
+) -> Option<u64> {
+    session_id
+        .filter(|_| connection.is_turn_rows_opted_in())
+        .map(|id| ctx.chat.facade_hub.row_generation(id))
+}
+
+/// Cut `replay` for a turn-rows connection and stamp it.
 pub(super) fn prepare(
     hub: &FacadeHub,
     session_id: &str,
-    generation: u64,
+    source: RowSource<'_>,
     replay: &mut ResumeReplay,
     response: &JsonRpcResponse,
-    ports: &dyn ResumePort,
 ) -> RowSeed {
     let mut containers = replay.containers.clone();
     let trimmed = turn_rows::trim(&mut containers);
@@ -62,13 +89,13 @@ pub(super) fn prepare(
     let stamp = hub.snapshot_row_stamp(
         session_id,
         SnapshotRows {
-            generation,
+            generation: source.generation,
             last_turn: turn_rows::last_turn_id(&replay.containers),
             open_gate: replay
                 .pending_gate
                 .as_ref()
                 .map(|gate| gate.request_id.as_str()),
-            running: ports.is_running(session_id),
+            running: source.ports.is_running(session_id),
         },
     );
     let restamp = if replay.incremental {

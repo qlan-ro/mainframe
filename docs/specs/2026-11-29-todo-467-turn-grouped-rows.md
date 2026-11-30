@@ -161,6 +161,22 @@ task results, and the daemon must send `facts` before PR 3 deletes that code. `h
 returns `itemsAfter` on a newest row cut inside its turn, beside `itemsBefore`. Paging inside a
 turn keeps using an item id as `before`. Sub-agent pages keep the item form.
 
+Review round (PR 2). The hub keeps per chat the last turn, the run state, the open gates and
+recent ends, and computes and sends every `turn_update` under that chat's one lock, so changes
+reach all connections in order. Updates come from comparing the state before and after a change,
+not from what was sent before. A gate is recorded before its request goes out. The last turn is
+tracked whenever the hub encodes revisions (a listener or a revision log), so a turn that ends
+with nobody attached keeps its end. A resume snapshot names the last turn only when no revision
+came after the generation it read, so a delayed resume never rewinds it. Its stamp takes the
+chat's own run state. A reconnect re-stamps every turn from the one before the oldest changed
+turn through the last, which covers a turn that ended unseen. The 3-step card cut applies on
+every row path: the live stream (`SessionStream::set_subagent_preview`), full and incremental
+resume, and history. `history_around` cuts whole containers before the window. When the target is
+a step its card does not show, it keeps every step. Edges are counted on the rendered ids. An older
+history page sets `itemsAfter`. A cut row keeps its turn's `origin`. Snapshots go as bounded
+`turn_rows` messages (the first replaces, the rest append). The reply's `itemCount` counts what a
+rows client is sent. `turnRows` is advertised only to a client that asked.
+
 ## One sub-agent encoding
 
 A sub-agent is a tool call in its parent's turn plus its own transcript scope; its rows are never

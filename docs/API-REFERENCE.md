@@ -927,8 +927,9 @@ Request ids that do not fit the header (over 65535 bytes) get an error reply.
 Mobile keeps working unchanged: it never sets the key.
 
 **Turn rows (todo #467).** A client opts in with its `initialize` request
-`_meta["_mainframe.dev"]`: `{turnRows: true}` (the daemon advertises
-`turnRows: true`). A turn is the span from one visible user prompt to the next
+`_meta["_mainframe.dev"]`: `{turnRows: true}`. The daemon answers that
+`initialize` with `turnRows: true` and never advertises it to a client that did
+not ask, so every other client's reply is unchanged. A turn is the span from one visible user prompt to the next
 (the windowed-history rule below); content before the first prompt is a leading
 turn. A row groups the item stream's own create frames by the turn their
 `_meta["_mainframe.dev"].turn = {id, part, role}` names; it is not a second item
@@ -939,26 +940,39 @@ the same live, replayed and from history. Rows differ from the item stream in tw
 ways only: a sub-agent card carries its last 3 steps (the card is marked
 `subagentEarlierSteps: true` when it held more; the full steps come from
 `history_around` with `includeDescendants` or the sub-agent pages), and the daemon
-stamps each row's `state`. Only the transcript's last turn can be running or need
-the user; `needsYou` means a permission request, question or plan approval of that
-turn (or of a sub-agent it started) is open. `end` is present when the daemon saw
-the turn end; older rows are `ended` with no `end`.
+stamps each row's `state`. The cut applies on every row path: the snapshot, a
+reconnect's changed items, live revisions and history, so a later revision never
+re-creates a step the client was not sent (a step that leaves the last 3 live stays
+with the client; the card's flag says it holds earlier steps). Only the
+transcript's last turn can be running or need the user; `needsYou` means a
+permission request, question or plan approval of that turn (or of a sub-agent it
+started) is open. `end` is present when the daemon saw the turn end, on the last
+turn and on recent earlier ones; older rows are `ended` with no `end`. The hub
+computes and sends each state change under one per-chat lock, so changes reach
+every connection in order.
 
 For an opted-in connection:
 
 - **Resume snapshot.** A full replay (a start resume, an unknown cursor, or a
-  revision fallback) sends one `_mainframe.dev/turn_rows {sessionId, replace: true,
-  rows}` in place of the per-item frames (or `replay_batch`), stamped. With
-  `compressedReplay` the rows travel as `batches` (each a zlib-deflated JSON array
-  of whole rows, base64, `count` rows; a batch closes at 256 items and never splits
-  a row). Previews and lazy image references apply to the items as before. The
-  closing `state_update`, the redelivered gate, `queue_state` and `replay_complete`
-  follow as before. A windowed first window whose oldest turn starts above it marks
-  that row with `itemsBefore`.
+  revision fallback) sends `_mainframe.dev/turn_rows {sessionId, replace, rows}` in
+  place of the per-item frames (or `replay_batch`), stamped, in bounded messages of
+  whole rows (a message closes at 256 items): the first has `replace: true`, each
+  later one `replace: false` and appends its rows. With `compressedReplay` each
+  message carries one batch in `batches` (a zlib-deflated JSON array of whole rows,
+  base64, `count` rows). Previews and lazy image references apply to the items as
+  before. The reply's `itemCount` counts the items this client is sent, cards cut.
+  The closing `state_update`, the redelivered gate, `queue_state` and
+  `replay_complete` follow as before. A windowed first window whose oldest turn
+  starts above it marks that row with `itemsBefore`; the row keeps its turn's
+  `origin` (`leading` for the span before the first prompt).
 - **Reconnect.** An incremental replay (a revision cursor in range, or an item
-  cursor the daemon still holds) sends only the changed items, exactly as an item
-  client receives them, then one `_mainframe.dev/turn_update` for each turn those
-  items touch and for the last turn. Whole turns are not resent.
+  cursor the daemon still holds) sends only the changed items, as an item client
+  receives them but with cards cut (a card holding more steps than it shows comes
+  whole and flagged when anything under it changed), then one
+  `_mainframe.dev/turn_update` for every turn from the one before the oldest
+  changed turn through the last turn. That covers a turn the client last saw
+  running or waiting that ended without changing an item. Whole turns are not
+  resent.
 - **Live.** Items keep streaming as `session/update` chunks and patches, each
   create frame carrying its `turn` stamp, so the client appends it to its row.
   `_mainframe.dev/turn_update {sessionId, turnId, state}` goes through the same
@@ -968,15 +982,18 @@ For an opted-in connection:
 - **History.** `history_page` and `history_around` answer with `rows` in place of
   `updates`, `rowBatches` in place of `batches`, or `batchFrames` with
   `rowFrames: true` (each binary frame then holds a JSON array of rows). A page's
-  oldest row has `itemsBefore` when the page starts inside a turn; a
-  `history_around` window's newest row has `itemsAfter` when it ends inside one.
-  `history_around` without `includeDescendants` trims cards like the snapshot.
+  oldest row has `itemsBefore` when the page starts inside a turn, and its newest
+  row `itemsAfter` when it ends inside one (an older page usually ends inside the
+  turn the client's window begins with); both count the ids the page rendered.
+  `history_around` without `includeDescendants` cuts cards like the snapshot, unless
+  its target is a step its card does not show: the window then keeps every step, so
+  the target and the first and last ids it reports are present.
   `history_search` matches carry `turnId`. `subagent_history_page` keeps the item
   form.
 
 A connection that does not opt in (mobile today) gets exactly the item stream it
-got before: no `turn_rows`, no `turn_update`, no row fields, no `turnId` on
-matches, and every sub-agent step.
+got before: no `turnRows` capability, no `turn_rows`, no `turn_update`, no row
+fields, no `turnId` on matches, and every sub-agent step.
 
 **Methods and notifications (shipped grammar):**
 
@@ -1005,8 +1022,8 @@ matches, and every sub-agent step.
 | `_mainframe.dev/resync` | daemon → client (notification) | `{sessionId}` — the daemon's view of the chat diverged from what an attached client may hold: `do_load_chat` rebuilt the chat's cache from the transcript and the result changed (a #178 idle-offload reload), or a resume delivery failed after its reply. Cache retention alone never raises it — there is no per-chat cap (spec Decision 36). The client treats it as a staged full replay with no reducer wipe (spec Decision 38), rather than trusting the next delta. |
 | `_mainframe.dev/replay_complete` | daemon → client (notification) | `{sessionId, aborted?: true}` — closes exactly one `session/resume` replay (spec Decision 38), sent after `queue_state` and before any buffered live catch-up, in every arm that sent a successful reply (seeded, session-gone, and a delivery failure after the reply). `aborted` is present only on the failure arm; a normal close omits the key. Replies and markers for a session pair up in FIFO order, so a client can build a full replay off-screen and publish it on a marker with no `aborted`, discarding it otherwise. Advertised as `replayComplete`. |
 | `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that reply's gate, `queue_state` and `replay_complete`. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
-| `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot (`replace: true`) in place of its per-item frames. See **Turn rows** above. |
-| `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for each turn it touched. |
+| `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot in place of its per-item frames: bounded messages of whole rows, the first `replace: true`, the rest `replace: false` (append). See **Turn rows** above. |
+| `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for every turn from the one before the oldest changed turn through the last. |
 
 If history fails to load, `session/resume` returns JSON-RPC error `-32603` with the load message.
 That request sends no `_mainframe.dev/replay_complete` marker. A user retry sends a new

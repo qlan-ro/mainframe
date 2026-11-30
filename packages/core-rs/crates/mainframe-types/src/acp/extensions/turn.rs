@@ -31,8 +31,9 @@ pub enum TurnRole {
 /// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
 /// `true` to receive turn-grouped rows ([`TurnRowsParams`],
 /// [`TurnUpdateParams`]). Absent or `false` keeps the item stream exactly as
-/// it was, even when [`super::MainframeCapabilities::turn_rows`] advertises
-/// server support.
+/// it was. The daemon answers such an `initialize` with
+/// [`super::MainframeCapabilities::turn_rows`] set; it never advertises it
+/// otherwise.
 pub const TURN_ROWS_OPT_IN_KEY: &str = "turnRows";
 
 /// The notification carrying whole rows: a resume snapshot.
@@ -57,10 +58,12 @@ pub struct TurnRow {
     pub items: Vec<crate::acp::update::SessionUpdate>,
     /// Only on a window's oldest row, when the window starts inside the
     /// turn: how many of the turn's items come before the first one sent.
+    /// [`Self::origin`] stays the turn's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items_before: Option<usize>,
-    /// Only on a `history_around` window's newest row, when the window ends
-    /// inside the turn: how many of the turn's items follow the last one sent.
+    /// Only on a history window's newest row (`history_page`,
+    /// `history_around`), when the window ends inside the turn: how many of
+    /// the turn's items follow the last one sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items_after: Option<usize>,
     pub state: TurnRowState,
@@ -113,11 +116,12 @@ pub enum TurnEnd {
     Error,
 }
 
-/// `_mainframe.dev/turn_rows`'s params. `replace: true` (a resume snapshot)
-/// swaps the client's rows for these in one step. The rows travel as `rows`,
-/// or, for a connection that opted into compressed replay, as `batches`:
-/// each a zlib-deflated JSON array of rows in base64, `count` rows each, in
-/// order. A row is never split across batches.
+/// `_mainframe.dev/turn_rows`'s params. A resume snapshot goes as bounded
+/// messages of whole rows: the first `replace: true` swaps the client's rows
+/// for its own, each later one (`replace: false`) appends its rows in order.
+/// The rows travel as `rows`, or, for a connection that opted into
+/// compressed replay, as `batches`: each a zlib-deflated JSON array of rows
+/// in base64, `count` rows each, in order. A row is never split.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRowsParams {

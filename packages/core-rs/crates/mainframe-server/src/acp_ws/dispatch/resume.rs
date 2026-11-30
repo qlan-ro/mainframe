@@ -202,12 +202,7 @@ async fn deliver_resume(
     progress: DeliveryProgress,
 ) {
     let options = resume_options(connection);
-    // Read before the snapshot, so the snapshot names the chat's last turn
-    // only if no revision came after it (`RowStates::snapshot_stamp`).
-    let row_generation = session_id
-        .as_deref()
-        .filter(|_| connection.is_turn_rows_opted_in())
-        .map(|id| ctx.chat.facade_hub.row_generation(id));
+    let row_generation = rows::generation(ctx, connection, session_id.as_deref());
     let mut prepared = mainframe_adapter_api::transcript_lookup::scope(prepare_resume(
         request,
         session_id.as_deref(),
@@ -233,8 +228,7 @@ async fn deliver_resume(
         &prepared.response,
         &mut prepared.replay,
         progress,
-        row_generation,
-        ports.as_ref(),
+        rows::RowSource::new(row_generation, ports.as_ref()),
     );
     connection.clear_resume_failures(session_id);
     prepared.complete_history(ctx, session_id, options.windowed_history);

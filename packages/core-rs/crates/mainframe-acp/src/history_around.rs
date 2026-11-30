@@ -13,7 +13,7 @@ use crate::{EncodedItem, ResumePort, history_window, item_window, resume::with_m
 
 #[path = "history_around_cut.rs"]
 mod cut_cards;
-use cut_cards::{cuts_cards, encode_one, rendered_ids};
+use cut_cards::{cuts_cards, encode_one, home_as_held, rendered_ids};
 
 pub const DEFAULT_ITEMS: usize = 20;
 pub const MAX_ITEMS: usize = 200;
@@ -215,16 +215,7 @@ pub fn prepare(
     // Cut whole containers before the window is cut from them, so the window,
     // its edges and its ids all describe the turn as the client holds it.
     let cut_cards = cuts_cards(options, params, &home, &target_id);
-    let (home, offset) = if cut_cards {
-        let home = encode_one(messages, index, true);
-        let offset = home
-            .iter()
-            .position(|item| item.id() == target_id)
-            .unwrap_or(0);
-        (home, offset)
-    } else {
-        (home, offset)
-    };
+    let (home, offset) = home_as_held(messages, index, (home, offset), &target_id, cut_cards);
     let block = grow(messages, index, home, offset, wanted, cut_cards);
 
     let total: usize = block.containers.iter().map(Vec::len).sum();

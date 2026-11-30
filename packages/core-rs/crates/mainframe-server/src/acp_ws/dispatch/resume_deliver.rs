@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use mainframe_acp::ResumeReplay;
-use mainframe_acp::resume::ResumePort;
 use mainframe_types::acp::jsonrpc::JsonRpcResponse;
 
 use crate::ctx::AppCtx;
@@ -22,18 +21,16 @@ pub(super) fn deliver_seed(
     response: &JsonRpcResponse,
     replay: &mut ResumeReplay,
     progress: DeliveryProgress,
-    row_generation: Option<u64>,
-    ports: &dyn ResumePort,
+    row_source: Option<rows::RowSource<'_>>,
 ) {
     let queued = queued_for(ctx, session_id);
     let redelivered_gate = redelivered_gate_id(replay);
     let hub = &ctx.chat.facade_hub;
-    let (plan, reply, trimmed) = match row_generation
-        .map(|generation| rows::prepare(hub, session_id, generation, replay, response, ports))
-    {
-        Some(rows) => (Some(rows.plan), Some(rows.reply), rows.containers),
-        None => (None, None, None),
-    };
+    let (plan, reply, trimmed) =
+        match row_source.map(|source| rows::prepare(hub, session_id, source, replay, response)) {
+            Some(rows) => (Some(rows.plan), Some(rows.reply), rows.containers),
+            None => (None, None, None),
+        };
     let seed = ResumeSeed {
         containers: trimmed.as_deref().unwrap_or(&replay.containers),
         reply: reply.as_ref().unwrap_or(response),

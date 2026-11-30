@@ -61,21 +61,13 @@ fn parent_of(item: &EncodedItem) -> Option<&str> {
         .as_str()
 }
 
-/// Cut a reconnect's changed items as [`super::trim`] cut `cut` from
-/// `whole`: a dropped step's frame goes, and a card that holds more steps
-/// than it shows is sent whole from `cut` (marked `subagentEarlierSteps`)
-/// whenever anything under it changed, so the client's card says so.
-/// `previews` are the ids sent as result previews.
-pub fn trim_changed(
-    updates: &mut Vec<SessionUpdate>,
+/// Each card holding more steps than it shows with anything under it in
+/// `updates`, and the position of the first frame of its own or under it.
+fn cards_to_send(
+    updates: &[SessionUpdate],
     whole: &[Vec<EncodedItem>],
-    cut: &[Vec<EncodedItem>],
     trimmed: &Trimmed,
-    previews: &HashSet<String>,
-) {
-    if trimmed.is_empty() {
-        return;
-    }
+) -> Vec<(usize, String)> {
     let parents: HashMap<&str, &str> = whole
         .iter()
         .flatten()
@@ -107,6 +99,25 @@ pub fn trim_changed(
             cards.push((index, card));
         }
     }
+    cards
+}
+
+/// Cut a reconnect's changed items as [`super::trim`] cut `cut` from
+/// `whole`: a dropped step's frame goes, and a card that holds more steps
+/// than it shows is sent whole from `cut` (marked `subagentEarlierSteps`)
+/// whenever anything under it changed, so the client's card says so.
+/// `previews` are the ids sent as result previews.
+pub fn trim_changed(
+    updates: &mut Vec<SessionUpdate>,
+    whole: &[Vec<EncodedItem>],
+    cut: &[Vec<EncodedItem>],
+    trimmed: &Trimmed,
+    previews: &HashSet<String>,
+) {
+    if trimmed.is_empty() {
+        return;
+    }
+    let cards = cards_to_send(updates, whole, trimmed);
     let whole_cards: HashMap<&str, &EncodedItem> = cut
         .iter()
         .flatten()
