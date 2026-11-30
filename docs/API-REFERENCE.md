@@ -970,8 +970,9 @@ them from the cut. **A sub-agent's own items** (those naming a card by
 the same rules, as if its steps were a transcript of their own (they match what
 `subagent_history_page` stamps on that transcript): each round the sub-agent was
 given input begins one of its turns (`part` from 0 again), at a prompt record
-(Claude's resumed round) or where its own provider turn changes (a Codex card
-reopened by `sendInput` or `resumeAgent`); `facts` rides the first item of each,
+(Claude's resumed round) or at a provider turn of its own (a Codex card reopened
+by `sendInput` or `resumeAgent`; items group by the provider turn they name, in
+the order the turns first appear); `facts` rides the first item of each,
 its task results link to the cards its own items show, and a nested card is a
 scope of its own. A window's 1 MB limit is measured without these fields, and
 with each `role` by the rule before them, so it picks the turns it did before. `turnId` is `turn:` plus the id of the turn's first container,

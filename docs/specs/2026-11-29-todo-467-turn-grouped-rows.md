@@ -248,11 +248,17 @@ inlined into the parent's message or row.
 - **Stamps in its scope (PR 3c).** A sub-agent's own items keep the parent turn's `id`; their `part`,
   `role`, `liveRole`, `outcome`, `child`, `absorbedBy` and `facts` come from the same role
   and fact pass run over the card's own items (`encoder/turns_scopes.rs`): records by
-  `containerId` (split where an item's kind or provider turn changes), a turn per round (a prompt
-  record, or a change of the child's own provider turn: Codex renders no child prompt, so a card
-  reopened by `sendInput`/`resumeAgent` shows its round only as a new turn of the child's thread,
-  live and in history), a task-result record opening a part and linking to the cards the scope's
-  own items show (kept across its rounds), each nested card a scope of its own. The child's
+  `containerId` (split where an item's kind changes or it names a provider turn other than the
+  last one its record named), a turn per round (a prompt record, or a provider turn of the
+  child's own: Codex renders no child prompt, so a card reopened by `sendInput`/`resumeAgent`
+  shows its round only as a new turn of the child's thread, live and in history). Between
+  prompts, records group by the provider turn they name in first-seen order, so a turn's late
+  item joins its own round and the turn is stamped once; an item that names none stays with the
+  one before it (live, Codex's tracker knows only a thread's current turn, so a late callback for
+  an earlier turn arrives untagged). A task-result record opens a part and links to the cards the
+  scope's own items show (kept across its rounds); each nested card is a scope of its own. Claude
+  keeps every child record's uuid and role, the launch round's included, live and in history, so a
+  task result handed to the agent is a user record its scope can absorb. The child's
   records carry no cost or stream time on any path (no adapter records one per record), so a
   round's duration comes from its provider turn's timing, as on the agent's own transcript. Live, full encoding and history
   windows share the pass, and the card's steps match the stamps `subagent_history_page` gives
