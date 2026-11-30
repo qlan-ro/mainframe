@@ -103,7 +103,23 @@ fn on_exit_while_working_notifies_turn_finished_error_adapter_death_mid_turn() {
 }
 
 #[test]
-fn interrupted_process_exit_cancels_the_turn_and_consumes_the_stop_marker() {
+fn force_stopped_process_exit_cancels_the_turn() {
+    let (h, surface) = harness_with_surface(ProcessState::Working);
+    let sink = h.sink("chat-surface");
+    sink.on_force_stopping();
+    sink.on_exit(None);
+
+    assert!(surface.events().iter().any(|event| matches!(
+        event,
+        ChatSurfaceEvent::TurnFinished {
+            stop_reason: TurnStopReason::Cancelled,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn claude_exit_while_working_after_interrupt_reports_error() {
     let (h, surface) = harness_with_surface(ProcessState::Working);
     h.permissions()
         .lock_recover()
@@ -113,15 +129,10 @@ fn interrupted_process_exit_cancels_the_turn_and_consumes_the_stop_marker() {
     assert!(surface.events().iter().any(|event| matches!(
         event,
         ChatSurfaceEvent::TurnFinished {
-            stop_reason: TurnStopReason::Cancelled,
+            stop_reason: TurnStopReason::Error,
             ..
         }
     )));
-    assert!(
-        !h.permissions()
-            .lock_recover()
-            .clear_interrupted("chat-surface")
-    );
 }
 
 #[test]

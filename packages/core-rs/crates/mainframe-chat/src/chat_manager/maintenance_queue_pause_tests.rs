@@ -254,3 +254,15 @@ async fn force_stopping_codex_immediately_records_temporary_context_loss() {
             .clear_interrupted("c")
     );
 }
+
+#[tokio::test]
+async fn codex_stop_without_a_session_reports_nothing_to_stop() {
+    let mut fake = IdleTestSession::new();
+    fake.inner.adapter = Some("codex".into());
+    let (manager, _, _) = fixture(fake).await;
+    manager.shared.active("c").unwrap().lock_recover().session = None;
+    assert_eq!(
+        manager.stop_chat("c").await.unwrap(),
+        mainframe_types::adapter::InterruptOutcome::NothingToStop
+    );
+}

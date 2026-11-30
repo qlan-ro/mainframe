@@ -152,10 +152,7 @@ impl SessionSink for SessionSinkImpl {
         self.shared.wake_quiescent_queue(&self.chat_id);
     }
     fn on_force_stopping(&self) {
-        self.shared
-            .permissions
-            .lock_recover()
-            .mark_interrupted(&self.chat_id);
+        self.force_stopping.store(true, Ordering::Relaxed);
     }
 
     fn on_exit(&self, _code: Option<i32>) {

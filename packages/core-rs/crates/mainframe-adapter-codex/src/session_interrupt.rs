@@ -59,7 +59,12 @@ impl CodexSession {
                 () = &mut ended => {}
                 inactive = self.request_turn_interrupt(client, &is_active) => {
                     provider_inactive = inactive;
-                    if !inactive {
+                    if inactive {
+                        tokio::select! {
+                            () = ended => {}
+                            () = tokio::time::sleep(Duration::from_millis(500)) => {}
+                        }
+                    } else {
                         ended.await;
                     }
                 }
@@ -117,7 +122,16 @@ async fn interrupt_turn(client: &JsonRpcClient, thread_id: String, turn_id: Stri
 fn settle_inactive_turn(state: &mut CodexSessionState, sink: &Arc<dyn SessionSink>) {
     let turn = state.current_turn_id.clone();
     let thread = state.thread_id.clone();
-    state.presentation.invalidate_unfinished(sink.as_ref());
+    if let Some((id, text)) = state.agent_message_partial.take_unfinished_message() {
+        handle_notification(
+            "item/completed",
+            &json!({"threadId": thread, "turnId": turn, "item": {
+                "id": id, "type": "agentMessage", "text": text
+            }}),
+            sink,
+            state,
+        );
+    }
     handle_notification(
         "turn/completed",
         &json!({"threadId": thread, "turn": {"id": turn, "status": "unknown", "items": []}}),

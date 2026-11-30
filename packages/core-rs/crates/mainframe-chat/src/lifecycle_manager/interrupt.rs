@@ -7,8 +7,10 @@ impl ChatLifecycleManager {
         let Some(cell) = self.get_active(chat_id) else {
             return Ok(InterruptOutcome::NothingToStop);
         };
-        let session = cell.lock_recover().session.clone();
-        if let Some(session) = session.filter(|session| session.adapter_id() == "codex") {
+        let Some(session) = cell.lock_recover().session.clone() else {
+            return Ok(InterruptOutcome::NothingToStop);
+        };
+        if session.adapter_id() == "codex" {
             let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
                 return Err(AdapterError::Message("Stop is already in progress".into()));
             };

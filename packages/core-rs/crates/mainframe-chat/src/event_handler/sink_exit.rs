@@ -37,11 +37,7 @@ impl SessionSinkImpl {
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
-        let interrupted = self
-            .shared
-            .permissions
-            .lock_recover()
-            .clear_interrupted(&self.chat_id);
+        let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
         self.clear_exit_state(cell, interrupted);
         self.shared.emit(DaemonEvent::ProcessStopped {
             process_id: session_id,
