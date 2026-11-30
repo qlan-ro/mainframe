@@ -8,6 +8,7 @@ import {
   editQueuedMessage,
   getChat,
   interruptChat,
+  interruptCodex,
   resumeQueuedMessages,
   sendHeldQueueNow,
 } from '../../../lib/api/chats';
@@ -37,6 +38,7 @@ import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
 import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import { ChatActivation } from './chat-activation';
+import { mfToast } from '../../../lib/toast';
 import { ChatLiveSubscription } from './chat-live-subscription';
 
 /** What the controller needs from a facade client: the plane's port plus the connect handshake. */
@@ -48,6 +50,7 @@ export class AcpChatController {
   private readonly plane: AcpSessionPlane;
   private readonly loader: ChatPlaneLoader;
   private disposed = false;
+  private stopRequest: Promise<void> | null = null;
   private readonly targetId = getActiveDaemon().id;
   /** Bumped by each config broadcast, each applied response and the start of each re-read: the latest wins. */
   private configVersion = 0;
@@ -313,13 +316,23 @@ export class AcpChatController {
     // Before the guard: "Send now" can be under way before its turn shows.
     useHeldQueue.getState().releaseUnsent(this.daemonId);
     const adapter = this.state.chatConfig?.adapterId;
-    const daemonQueue = adapter === 'claude' || adapter === 'codex';
+    if (adapter === 'codex') {
+      this.stopRequest ??= interruptCodex(this.port, this.daemonId)
+        .then(({ outcome }) => {
+          if (outcome === 'nothingToStop') mfToast.info('Nothing to stop');
+          if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
+        })
+        .finally(() => {
+          this.stopRequest = null;
+        });
+      return this.stopRequest;
+    }
     if (this.state.runState.type !== 'running') {
-      if (daemonQueue) await interruptChat(this.port, this.daemonId);
+      if (adapter === 'claude') await interruptChat(this.port, this.daemonId);
       return;
     }
     this.dispatch({ type: 'run.cancelling' });
-    if (!daemonQueue) await holdQueuedMessages(this.actionHost);
+    if (adapter !== 'claude') await holdQueuedMessages(this.actionHost);
     try {
       this.plane.cancel();
     } catch (error) {

@@ -17,10 +17,17 @@ import {
   openSubagentTab,
   jumpToActivitySource,
   cancelActivityJump,
+  turnStalled,
 } from './activity-strip-test-harness';
 import { taskEntries } from '@/features/session-panel/activity-model';
 
 describe('ActivityStrip — rows', () => {
+  it('shows a stalled turn without background activity', () => {
+    turnStalled.mockReturnValue(true);
+    renderStrip();
+    expect(screen.getByTestId('composer-activity-stalled')).toHaveTextContent('No activity from Codex for 10 min');
+  });
+
   it('renders nothing with no ongoing work', () => {
     const { container } = renderStrip();
 
