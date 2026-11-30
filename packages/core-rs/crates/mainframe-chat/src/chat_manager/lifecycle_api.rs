@@ -77,6 +77,19 @@ impl ChatManager {
         }
     }
 
+    pub fn turn_is_stalled(&self, chat_id: &str) -> bool {
+        if self.shared.permissions.lock_recover().has_pending(chat_id) {
+            return false;
+        }
+        let session = self.shared.active(chat_id).and_then(|cell| {
+            let guard = cell.lock_recover();
+            (guard.chat.process_state == Some(Some(ProcessState::Working)))
+                .then(|| guard.session.clone())
+                .flatten()
+        });
+        session.is_some_and(|session| session.turn_is_stalled(mainframe_types::time::now_ms()))
+    }
+
     pub async fn stop_chat(&self, chat_id: &str) -> Result<(), SendError> {
         let _queue_control = self
             .handoff_locks
@@ -95,7 +108,12 @@ impl ChatManager {
             self.cancel_maintenance_queue(chat_id)?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
-        self.lifecycle.interrupt_chat(chat_id).await;
+        self.lifecycle.interrupt_chat(chat_id).await?;
+        if self.get_chat(chat_id).is_some_and(|chat| {
+            chat.adapter_id == "codex" && chat.process_state == Some(Some(ProcessState::Working))
+        }) {
+            return Err(AdapterError::Message("Codex turn did not stop".into()).into());
+        }
         Ok(())
     }
 

@@ -37,7 +37,12 @@ impl SessionSinkImpl {
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
-        self.clear_exit_state(cell);
+        let interrupted = self
+            .shared
+            .permissions
+            .lock_recover()
+            .clear_interrupted(&self.chat_id);
+        self.clear_exit_state(cell, interrupted);
         self.shared.emit(DaemonEvent::ProcessStopped {
             process_id: session_id,
         });
@@ -79,7 +84,7 @@ impl SessionSinkImpl {
             });
         }
     }
-    fn clear_exit_state(&self, cell: Option<Arc<Mutex<ActiveChat>>>) {
+    fn clear_exit_state(&self, cell: Option<Arc<Mutex<ActiveChat>>>, interrupted: bool) {
         if let Some(cell) = &cell {
             let (chat, was_working) = {
                 let mut guard = cell.lock_recover();
@@ -100,7 +105,11 @@ impl SessionSinkImpl {
             if was_working {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {
                     chat_id: self.chat_id.clone(),
-                    stop_reason: TurnStopReason::Error,
+                    stop_reason: if interrupted {
+                        TurnStopReason::Cancelled
+                    } else {
+                        TurnStopReason::Error
+                    },
                 });
             }
         }

@@ -105,10 +105,33 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
 
     await ctrl.cancel();
 
-    expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
+    expect(acpClient.cancelCalls).toEqual(adapterId === 'codex' ? [] : [CHAT_ID]);
+    expect(interruptChat).toHaveBeenCalledTimes(adapterId === 'codex' ? 1 : 0);
     expect(cancelQueuedMessage).not.toHaveBeenCalled();
     expect(useHeldQueue.getState().byChat).toEqual({});
     expect(Object.values(ctrl.getState().interactions.queued)).toEqual([queuedRef('m1', 1)]);
+  });
+
+  it('keeps the Codex turn running and surfaces an unconfirmed Stop', async () => {
+    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
+    vi.mocked(interruptChat).mockRejectedValueOnce(new Error('Could not stop the chat.'));
+    const { ctrl, acpClient } = makeController();
+    await ctrl.load();
+    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+
+    await expect(ctrl.cancel()).rejects.toThrow('Could not stop the chat.');
+    expect(ctrl.getState().runState.type).toBe('running');
+    expect(acpClient.cancelCalls).toHaveLength(0);
+  });
+
+  it('shares one Codex Stop request across repeated clicks', async () => {
+    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
+    const { ctrl } = makeController();
+    await ctrl.load();
+
+    await Promise.all([ctrl.cancel(), ctrl.cancel()]);
+
+    expect(interruptChat).toHaveBeenCalledOnce();
   });
 
   it('sends Stop to the daemon when a managed queue is idle', async () => {

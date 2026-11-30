@@ -23,6 +23,7 @@ pub struct FakeState {
     pub sent: Vec<(String, String)>,
     pub steered: Vec<(String, String)>,
     pub interrupted: Vec<String>,
+    pub ignore_interrupt: bool,
     pub launched: Vec<LaunchRequest>,
     pub send_marks_working: bool,
     /// `send` fails for these chats (their CLI does not start).
@@ -260,7 +261,9 @@ impl OrchestrationPort for FakePort {
             }
             let mut state = self.lock();
             state.interrupted.push(chat_id.into());
-            if let Some(chat) = state.chats.get_mut(chat_id) {
+            if !state.ignore_interrupt
+                && let Some(chat) = state.chats.get_mut(chat_id)
+            {
                 chat.working = false;
             }
         })

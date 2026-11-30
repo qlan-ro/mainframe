@@ -17,6 +17,7 @@ import { cancelActivityJump, jumpToActivitySource } from '@/features/session-pan
 import { formatElapsed } from '@/features/session-panel/background-activity-view';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { stopKeyOf, stopRequest, useActivateActivity } from '@/features/session-panel/use-activity-actions';
+import { useTurnStalled } from '../../runtime/use-turn-stalled';
 import { useActivityEntries } from '@/features/session-panel/use-activity-entries';
 import { useStop } from '@/features/session-panel/use-stop';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -197,6 +198,7 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
 
 export function ActivityStrip() {
   const { entries, chatId, adapterId, now } = useActivityEntries();
+  const stalled = useTurnStalled();
   const gates = useGateQueue();
   const collapsed = useUiPrefs((s) => s.activityStripCollapsed);
   const setCollapsed = useUiPrefs((s) => s.setActivityStripCollapsed);
@@ -207,12 +209,18 @@ export function ActivityStrip() {
   const all = stripItems(entries, gates.waitingCalls).filter(
     ({ entry }) => front?.from == null || !front.from.matches(entry),
   );
-  if (chatId == null || all.length === 0) return null;
+  if (chatId == null || (!stalled && all.length === 0)) return null;
+  const stalledLabel = stalled && (
+    <span className="shrink-0 text-warning" data-testid="composer-activity-stalled">
+      Codex turn stalled
+    </span>
+  );
 
   const rowProps = { chatId, adapterId, now };
   if (front != null && expandedFor !== front.entry.requestId) {
     return (
       <div className={TOP_STRIP} data-testid="composer-activity-strip">
+        {stalledLabel}
         <div role="list" aria-label="Ongoing work" className="min-w-0 flex-1">
           <SummaryRow items={all} onExpand={() => setExpandedFor(front.entry.requestId)} />
         </div>
@@ -242,6 +250,7 @@ export function ActivityStrip() {
 
   return (
     <div className={TOP_STRIP} data-testid="composer-activity-strip">
+      {stalledLabel}
       {/* Six rows of height, then it scrolls (K4). */}
       <div
         role="list"

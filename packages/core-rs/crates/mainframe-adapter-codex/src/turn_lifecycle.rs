@@ -51,6 +51,8 @@ pub(crate) fn handle_turn_started(params: TurnStartedParams, state: &mut CodexSe
     }
     state.current_turn_plan = None;
     state.current_turn_id = Some(params.turn.id);
+    state.turn_start_pending = false;
+    state.running_tools.clear();
     state.compaction_emitted = false;
     // A new parent turn starting must not inherit the previous turn's
     // in-flight agent-message text — a child's own turn/started
@@ -118,6 +120,8 @@ fn finish_parent(
     state.command_state.end_parent_turn(thread, &params.turn.id);
     state.current_turn_plan = None;
     state.current_turn_id = None;
+    state.turn_start_pending = false;
+    state.running_tools.clear();
     // Any status (completed/failed/interrupted) ends the turn's
     // in-flight agent-message accumulation — a stale delta for this turn
     // must find no current_turn_id to match against afterward.

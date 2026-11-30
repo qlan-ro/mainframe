@@ -58,6 +58,9 @@ impl AdapterSession for CodexSession {
     fn last_activity_at(&self) -> Option<i64> {
         Some(self.last_activity_ms.load(Ordering::SeqCst))
     }
+    fn turn_is_stalled(&self, now_ms: i64) -> bool {
+        self.stalled_at(now_ms)
+    }
     fn try_reserve_idle_close(&self, idle_before: i64) -> bool {
         let intake = self.idle_intake.lock_recover().clone();
         intake.reserve(|| {
@@ -148,19 +151,7 @@ impl AdapterSession for CodexSession {
         &self,
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (async move {
-                let intake = self.idle_intake.lock_recover().clone();
-                let Some(_intake) = intake.enter() else {
-                    return Ok(());
-                };
-                if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-                    approval.resolve(&response).map_err(AdapterError::from)?;
-                }
-                Ok(())
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin((async move { self.respond_inner(&response) }).instrument(self.span.clone()))
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {

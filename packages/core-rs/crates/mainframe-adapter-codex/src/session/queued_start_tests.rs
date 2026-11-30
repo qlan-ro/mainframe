@@ -72,16 +72,17 @@ async fn stop_after_write_interrupts_when_turn_id_arrives() {
             assert_eq!(rpc["method"], "turn/start");
         }
     }
-    session.interrupt_inner().await.unwrap();
+    let stop = session.interrupt_inner();
+    tokio::pin!(stop);
     assert!(writes.try_recv().is_err());
     (handlers.on_notification)(
         "turn/started".into(),
         json!({"threadId":"thread","turn":{"id":"new-turn"}}),
     );
-    let bytes = tokio::time::timeout(Duration::from_secs(1), writes.recv())
-        .await
-        .unwrap()
-        .unwrap();
+    let bytes = tokio::select! {
+        result = &mut stop => panic!("premature stop: {result:?}"),
+        bytes = writes.recv() => bytes.unwrap(),
+    };
     let rpc: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(rpc["method"], "turn/interrupt");
     assert_eq!(
@@ -89,6 +90,11 @@ async fn stop_after_write_interrupts_when_turn_id_arrives() {
         json!({"threadId":"thread","turnId":"new-turn"})
     );
     client.test_acknowledge(rpc["id"].as_i64().unwrap());
+    (handlers.on_notification)(
+        "turn/completed".into(),
+        json!({"threadId":"thread","turn":{"id":"new-turn","status":"interrupted","items":[]}}),
+    );
+    stop.await.unwrap();
 }
 
 #[tokio::test]

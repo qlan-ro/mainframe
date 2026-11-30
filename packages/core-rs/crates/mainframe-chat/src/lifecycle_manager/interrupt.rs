@@ -1,14 +1,18 @@
 use super::*;
 
 impl ChatLifecycleManager {
-    pub async fn interrupt_chat(&self, chat_id: &str) {
+    pub async fn interrupt_chat(&self, chat_id: &str) -> Result<(), AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
-            return;
+            return Ok(());
         };
         let session = {
             let guard = cell.lock_recover();
-            if !guard.session.as_ref().is_some_and(|s| s.is_spawned()) {
-                return;
+            if !guard
+                .session
+                .as_ref()
+                .is_some_and(|s| s.is_spawned() || s.is_closing())
+            {
+                return Ok(());
             }
             guard.session.clone()
         };
@@ -46,11 +50,10 @@ impl ChatLifecycleManager {
             });
         }
 
-        if let Some(session) = session
-            && let Err(err) = session.interrupt().await
-        {
-            warn!(error = ?err, chat_id, "interrupt failed");
+        if let Some(session) = session {
+            session.interrupt().await?;
         }
+        Ok(())
     }
     fn pause_interrupted_queue(
         &self,

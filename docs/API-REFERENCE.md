@@ -332,7 +332,8 @@ before the facade is touched.
 |---|---|---|---|
 | `POST /api/chats` | Create a chat | `{ projectId?, adapterId?, model?, permissionMode?, worktreePath?, branchName? }` | `Chat` |
 | `PATCH /api/chats/{id}/config` | Update adapter/model/permission-mode/plan-mode | `{ adapterId?, model?, permissionMode?, planMode? }` | `ok_empty` |
-| `POST /api/chats/{id}/interrupt` | Interrupt the running turn | — | `ok_empty` |
+| `POST /api/chats/{id}/interrupt` | Interrupt the running turn. For Codex, waits for completion or confirmed process shutdown. | — | `ok_empty`, or 500 if stopping fails |
+| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, or permission prompt | — | `{ stalled: boolean }` |
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message | `{ content }` | `ok_empty` |
@@ -643,6 +644,12 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `task_status`, `task_cancel`. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
+
+The orchestration `chat_interrupt` returns `interrupted: false` if the chat still
+reports active work after the stop attempt. Codex waits up to five seconds for
+the interrupt and turn completion before closing its app-server. The next send
+resumes the saved Codex thread. Set `MAINFRAME_CODEX_STALL_MS` on the daemon to
+override the default ten minutes of provider inactivity.
 
 Every `Chat` (REST reads and `chat.updated` / `chat.created`) carries the
 orchestration state, each field absent when it does not apply:

@@ -151,3 +151,79 @@ async fn disposing_an_already_completed_turn_does_not_revoke_success() {
         assert_eq!(sink.messages.lock().unwrap().len(), 1);
     }
 }
+
+#[cfg(unix)]
+async fn fake_app_server(script: &str) -> (CodexSession, Arc<RecordingSink>, Arc<JsonRpcClient>) {
+    use std::process::Stdio;
+
+    let (session, sink, handlers) = setup();
+    start(&handlers, "pending");
+    let child = tokio::process::Command::new("/bin/sh")
+        .process_group(0)
+        .kill_on_drop(true)
+        .stdin(Stdio::piped())
+        .args(["-c", script])
+        .spawn()
+        .unwrap();
+    let client = Arc::new(JsonRpcClient::new(child, handlers));
+    *session.client.lock().unwrap() = Some(client.clone());
+    (session, sink, client)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unacknowledged_interrupt_closes_the_process_and_clears_the_turn() {
+    let (session, sink, client) = fake_app_server("read request; sleep 60").await;
+    session.interrupt_inner().await.unwrap();
+    tokio::time::timeout(Duration::from_millis(100), client.closed())
+        .await
+        .unwrap();
+    assert!(!session.is_spawned());
+    assert!(session.state.lock().unwrap().current_turn_id.is_none());
+    assert!(
+        sink.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| event == "exit")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spontaneous_process_exit_clears_the_active_turn() {
+    let (session, sink, client) = fake_app_server("exit 23").await;
+    tokio::time::timeout(Duration::from_secs(3), client.closed())
+        .await
+        .unwrap();
+    assert!(session.state.lock().unwrap().current_turn_id.is_none());
+    assert!(
+        sink.events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| event == "exit")
+    );
+}
+
+#[test]
+fn stall_health_exempts_a_silent_command_until_completion() {
+    let (session, _sink, handlers) = setup();
+    start(&handlers, "pending");
+    let now = mainframe_types::time::now_ms();
+    assert!(!session.turn_is_stalled(now));
+    assert!(session.turn_is_stalled(now + 600_001));
+    for (method, status, expected) in [
+        ("item/started", "inProgress", false),
+        ("item/completed", "completed", true),
+    ] {
+        (handlers.on_notification)(
+            method.into(),
+            json!({"threadId":"parent","turnId":"pending","item":{
+                "id":"command","type":"commandExecution","command":"sleep 1200",
+                "cwd":"/tmp","status":status,"commandActions":[]
+            }}),
+        );
+        assert_eq!(session.turn_is_stalled(now + 610_000), expected);
+    }
+}

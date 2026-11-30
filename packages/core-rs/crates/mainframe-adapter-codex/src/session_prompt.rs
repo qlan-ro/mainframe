@@ -63,7 +63,6 @@ impl CodexSession {
             crate::jsonrpc::RpcFailure::Rejected(error) => {
                 let mut state = self.state.lock_recover();
                 state.turn_start_pending = false;
-                state.interrupt_on_start = false;
                 AdapterError::DeliveryRejected(error.0)
             }
             crate::jsonrpc::RpcFailure::NotWritten(error) => {

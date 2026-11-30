@@ -67,10 +67,11 @@ pub(super) async fn run(
     let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
     svc.port.interrupt(&target.id).await;
     let after = svc.reread(target).await;
+    let state = svc.state_of(&after);
     Ok(json!({
         "chatId": after.id,
-        "interrupted": true,
-        "state": svc.state_of(&after),
+        "interrupted": !matches!(state, ChatState::Working | ChatState::WaitingForPermission),
+        "state": state,
         "cancelledTaskIds": cancelled,
     }))
 }

@@ -92,6 +92,9 @@ pub trait AdapterSession: Send + Sync {
         true
     }
 
+    fn turn_is_stalled(&self, _now_ms: i64) -> bool {
+        false
+    }
     fn blocks_idle_offload(&self) -> bool {
         false
     }

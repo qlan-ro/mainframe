@@ -76,3 +76,19 @@ async fn a_chat_the_caller_launched_into_another_project_is_still_interruptible(
         .unwrap();
     assert_eq!(out["interrupted"], true);
 }
+
+#[tokio::test]
+async fn reports_an_unconfirmed_interrupt_as_unsuccessful() {
+    let port = FakePort::new();
+    for id in ["caller", "target"] {
+        let mut chat = port.add_chat(id);
+        chat.working = true;
+        port.put(chat);
+    }
+    port.lock().ignore_interrupt = true;
+    let (svc, ctx) = service_with(port, "caller");
+    let out = run(&svc, &ctx, json!({ "chatId": "target" }))
+        .await
+        .unwrap();
+    assert_eq!(out["interrupted"], false);
+}

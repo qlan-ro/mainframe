@@ -1,17 +1,23 @@
+use super::turn_health::observe_running_tools;
 use super::*;
 impl CodexSession {
+    pub(super) fn respond_inner(&self, response: &ControlResponse) -> Result<(), AdapterError> {
+        let intake = self.idle_intake.lock_recover().clone();
+        let Some(_intake) = intake.enter() else {
+            return Ok(());
+        };
+        if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
+            approval.resolve(response).map_err(AdapterError::from)?;
+        }
+        Ok(())
+    }
     pub(super) async fn kill_inner(&self) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
         if let Some(client) = client {
             if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
                 approval.reject_all();
             }
-            client.close();
-            tokio::time::timeout(Duration::from_secs(3), client.closed())
-                .await
-                .map_err(|_| {
-                    AdapterError::Message("Codex app-server termination was not confirmed".into())
-                })?;
+            close_client(&client).await?;
         } else {
             let sink = self.sink.lock_recover().clone();
             clear_after_exit(&self.state, &*sink);
@@ -24,20 +30,51 @@ impl CodexSession {
             maintenance.timeout();
             return Ok(());
         }
+        self.state.lock_recover().command_state.clear();
         let client = self.client.lock_recover().clone();
-        let (thread_id, turn_id) = {
-            let mut st = self.state.lock_recover();
-            st.command_state.clear();
-            if st.current_turn_id.is_none() && st.turn_start_pending {
-                st.interrupt_on_start = true;
-            }
-            (st.thread_id.clone(), st.current_turn_id.clone())
-        };
-        let (Some(client), Some(thread_id), Some(turn_id)) = (client, thread_id, turn_id) else {
+        let Some(client) = client else {
             return Ok(());
         };
-        interrupt_turn(&client, thread_id, turn_id).await
+        if !client.is_closing()
+            && matches!(
+                tokio::time::timeout(Duration::from_secs(5), self.interrupt_active_turn(&client))
+                    .await,
+                Ok(Ok(()))
+            )
+        {
+            return Ok(());
+        }
+        if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
+            approval.reject_all();
+        }
+        close_client(&client).await
     }
+
+    async fn interrupt_active_turn(&self, client: &JsonRpcClient) -> Result<(), AdapterError> {
+        let mut requested = false;
+        loop {
+            let (thread, turn, starting) = {
+                let state = self.state.lock_recover();
+                (
+                    state.thread_id.clone(),
+                    state.current_turn_id.clone(),
+                    state.turn_start_pending,
+                )
+            };
+            if client.is_closing() {
+                return Err(AdapterError::Message("Codex app-server is closing".into()));
+            }
+            if turn.is_none() && !starting {
+                return Ok(());
+            }
+            if !requested && let (Some(thread), Some(turn)) = (thread, turn) {
+                interrupt_turn(client, thread, turn).await?;
+                requested = true;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
     pub(super) fn build_handlers(&self, approval: Arc<ApprovalHandler>) -> JsonRpcHandlers {
         let state_x = self.state.clone();
         let sink_e = self.sink.clone();
@@ -53,7 +90,7 @@ impl CodexSession {
         let exit_span = self.span.clone();
         JsonRpcHandlers {
             on_notification: self.notification_handler(approval.clone(), intake.clone()),
-            on_request: self.request_handler(approval, intake),
+            on_request: self.request_handler(approval.clone(), intake),
             on_error: Box::new(move |error| {
                 let _span = error_span.enter();
                 if state_e.lock_recover().maintenance.suppressing() {
@@ -65,6 +102,7 @@ impl CodexSession {
             on_exit: Box::new(move |code| {
                 let _span = exit_span.enter();
                 let s = sink_x.lock_recover().clone();
+                approval.cancel_on_exit();
                 clear_after_exit(&state_x, &*s);
                 *status_x.lock_recover() = AdapterProcessStatus::Stopped;
                 s.on_exit(code);
@@ -98,29 +136,17 @@ impl CodexSession {
                 return;
             }
             let sink = sink.lock_recover().clone();
-            let (interrupt, reconcile) = {
+            let reconcile = {
                 let mut state = state.lock_recover();
+                observe_running_tools(&method, &params, &mut state);
                 handle_notification(&method, &params, &sink, &mut state);
-                let reconcile = std::mem::take(&mut state.children_to_reconcile);
-                (
-                    take_start_interrupt(&mut state, &method, &params),
-                    reconcile,
-                )
+                std::mem::take(&mut state.children_to_reconcile)
             };
             if !reconcile.is_empty()
                 && let Some(client) = client.lock_recover().clone()
             {
                 let (state, sink) = (state.clone(), sink.clone());
                 crate::child_work::reconcile_status(reconcile, client, state, sink);
-            }
-            if let Some((thread_id, turn_id)) = interrupt
-                && let Some(client) = client.lock_recover().clone()
-            {
-                tokio::spawn(async move {
-                    if let Err(error) = interrupt_turn(&client, thread_id, turn_id).await {
-                        sink.on_error(error);
-                    }
-                });
             }
         })
     }
@@ -166,23 +192,11 @@ impl CodexSession {
     }
 }
 
-fn take_start_interrupt(
-    state: &mut CodexSessionState,
-    method: &str,
-    params: &Value,
-) -> Option<(String, String)> {
-    if method != "turn/started" || !state.turn_start_pending {
-        return None;
-    }
-    let turn_id = state.current_turn_id.as_ref()?;
-    if params.pointer("/turn/id").and_then(Value::as_str) != Some(turn_id) {
-        return None;
-    }
-    state.turn_start_pending = false;
-    if !std::mem::take(&mut state.interrupt_on_start) {
-        return None;
-    }
-    Some((state.thread_id.clone()?, turn_id.clone()))
+async fn close_client(client: &JsonRpcClient) -> Result<(), AdapterError> {
+    client.close();
+    tokio::time::timeout(Duration::from_secs(3), client.closed())
+        .await
+        .map_err(|_| AdapterError::Message("Codex app-server termination was not confirmed".into()))
 }
 
 async fn interrupt_turn(
@@ -212,6 +226,7 @@ fn is_activity_notification(method: &str) -> bool {
 pub(super) fn clear_after_exit(state: &Mutex<CodexSessionState>, sink: &dyn SessionSink) {
     let mut state = state.lock_recover();
     state.presentation.invalidate_unfinished(sink);
+    state.current_turn_id = None;
     state.clear_transient();
 }
 

@@ -48,6 +48,7 @@ export class AcpChatController {
   private readonly plane: AcpSessionPlane;
   private readonly loader: ChatPlaneLoader;
   private disposed = false;
+  private codexStop: Promise<void> | null = null;
   private readonly targetId = getActiveDaemon().id;
   /** Bumped by each config broadcast, each applied response and the start of each re-read: the latest wins. */
   private configVersion = 0;
@@ -313,7 +314,16 @@ export class AcpChatController {
     // Before the guard: "Send now" can be under way before its turn shows.
     useHeldQueue.getState().releaseUnsent(this.daemonId);
     const adapter = this.state.chatConfig?.adapterId;
-    const daemonQueue = adapter === 'claude' || adapter === 'codex';
+    if (adapter === 'codex') {
+      if (this.state.run?.confirmed === false) {
+        throw new Error('The daemon has not accepted this turn yet.');
+      }
+      this.codexStop ??= interruptChat(this.port, this.daemonId).finally(() => {
+        this.codexStop = null;
+      });
+      return this.codexStop;
+    }
+    const daemonQueue = adapter === 'claude';
     if (this.state.runState.type !== 'running') {
       if (daemonQueue) await interruptChat(this.port, this.daemonId);
       return;

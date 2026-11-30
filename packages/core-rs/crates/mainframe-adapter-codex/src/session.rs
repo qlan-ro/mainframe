@@ -168,6 +168,9 @@ pub(crate) fn de<T: DeserializeOwned>(v: Value) -> Result<T, AdapterError> {
     serde_json::from_value(v).map_err(AdapterError::from)
 }
 
+#[path = "session_turn_health.rs"]
+mod turn_health;
+
 #[cfg(test)]
 mod tests {
     use super::*;
