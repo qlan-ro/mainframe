@@ -57,6 +57,10 @@ pub(crate) enum StreamOp {
         payload: String,
         gate_rpc_id: Option<String>,
     },
+    /// A serialized `_mainframe.dev/turn_update`: delivered only to a
+    /// connection that opted into turn rows, through the same FIFO as the
+    /// items, so a turn's end never overtakes its last chunk.
+    TurnRow(String),
     /// `started_at_ms` is the start the chat recorded when it announced the
     /// turn, so a buffered op replays the exact value the live frame carried.
     TurnStarted {

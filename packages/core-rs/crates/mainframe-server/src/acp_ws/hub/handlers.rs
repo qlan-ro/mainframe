@@ -47,10 +47,12 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 impl FacadeHub {
     pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
         self.apply_stream_op(chat_id, StreamOp::TurnStarted { started_at_ms });
+        self.rows_turn_started(chat_id);
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
+        self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
     }
 
@@ -78,9 +80,13 @@ impl FacadeHub {
         delta: &DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     ) {
+        // Kept even when nothing is encoded: a run that ends reads its turn
+        // from it.
+        self.row_states.watch_display(chat_id, &delta.snapshot);
         let connections = self.attached_connections(chat_id);
         if connections.is_empty() && !self.has_revision_log(chat_id) {
             self.live_turns.forget(chat_id);
+            self.rows_untracked(chat_id);
             return;
         }
         let full = lazy_full_encoding(delta, streaming);
@@ -99,6 +105,10 @@ impl FacadeHub {
         if !connections.is_empty() {
             self.on_display_revision(chat_id, Arc::new(encoded), full, cursor);
         }
+        // Behind the revision's own frames, and with no listener too while
+        // the log records: a turn that ends then binds its end to the right
+        // turn.
+        self.rows_revised(chat_id, delta);
     }
 
     pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
@@ -111,11 +121,14 @@ impl FacadeHub {
             warn!(chat_id, "failed to serialize a gate request");
             return;
         };
-        self.raise_gate(chat_id, &request, payload);
+        self.rows_gate_raised(chat_id, &request.request_id, || {
+            self.raise_gate(chat_id, &request, payload);
+        });
     }
 
     pub(super) fn handle_gate_resolved(&self, chat_id: &str, request_id: &str) {
         self.locked_registry().mark_resolved(chat_id, request_id);
+        self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
         // A connection still holding the delivered gate did not answer it
         // (the answer path removes its own entry first) — push the
@@ -154,6 +167,7 @@ impl FacadeHub {
     /// to prevent.
     pub(super) fn handle_transcript_cleared(&self, chat_id: &str) {
         self.reset_revision_epoch(chat_id);
+        self.rows_cleared(chat_id);
         let note = mainframe_acp::transcript_cleared_notification(chat_id);
         self.push_notification(chat_id, &note, RawFrameKind::TranscriptCleared);
     }
@@ -199,6 +213,7 @@ impl FacadeHub {
         self.drop_revision_log(chat_id);
         self.forget_history_refresh(chat_id);
         self.live_turns.forget(chat_id);
+        self.rows_forget(chat_id);
     }
 }
 
@@ -250,6 +265,7 @@ impl ChatSurface for FacadeHub {
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
             ChatSurfaceEvent::DisplayReleased { chat_id } => {
                 self.live_turns.forget(&chat_id);
+                self.row_states.unwatch_display(&chat_id);
                 self.handle_display_released(&chat_id);
             }
         }

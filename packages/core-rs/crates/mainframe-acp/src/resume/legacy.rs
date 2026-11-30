@@ -11,7 +11,7 @@ pub(super) async fn dispatch(
 ) -> (JsonRpcResponse, ResumeReplay) {
     let snapshot = match port.try_resume_snapshot(&resume.session_id).await {
         Ok(snapshot) => snapshot,
-        Err(error) => return (rpc::error_response(id, error), empty_replay()),
+        Err(error) => return (rpc::error_response(id, error), ResumeReplay::empty()),
     };
     prepare_replay(id, &resume, port, revision_log, options, snapshot)
 }
@@ -64,6 +64,9 @@ fn prepare_replay(
             containers,
             preview_ids,
             seed_copy: None,
+            incremental: resolved.incremental,
+            oldest_cut: Default::default(),
+            item_count: super::replay_types::ItemCount::Snapshot,
         },
     )
 }

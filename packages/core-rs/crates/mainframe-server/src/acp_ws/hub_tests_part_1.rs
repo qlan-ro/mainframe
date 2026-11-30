@@ -109,6 +109,7 @@ fn seed_with_flag<'a>(
         completed: Arc::new(AtomicBool::new(false)),
         redelivered_gate: None,
         preview_ids: &NO_PREVIEWS,
+        subagent_preview: false,
     }
 }
 

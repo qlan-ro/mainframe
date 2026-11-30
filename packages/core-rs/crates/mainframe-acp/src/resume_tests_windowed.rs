@@ -289,3 +289,6 @@ mod item_window;
 
 #[path = "resume_tests_turns.rs"]
 mod turns;
+
+#[path = "resume_tests_turn_edges.rs"]
+mod turn_edges;

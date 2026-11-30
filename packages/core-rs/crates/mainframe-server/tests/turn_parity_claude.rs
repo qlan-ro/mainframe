@@ -194,3 +194,22 @@ async fn a_background_task_reply_matches_field_for_field_live_and_from_history()
         ),
     );
 }
+
+/// The rows a turn-rows client receives (turn id, origin, items) are the
+/// same watched live and reopened (#467 PR 2).
+#[tokio::test]
+async fn turn_rows_are_the_same_live_and_from_history() {
+    for (what, (live, history)) in [
+        ("tool-call turn", golden().await),
+        ("sub-agent turn", subagent().await),
+        ("background reply", prompt_groups().await),
+    ] {
+        let live = support::row_values(&live, Level::Structure);
+        let history = support::row_values(&history, Level::Structure);
+        assert!(!live.is_empty(), "{what}: no rows");
+        assert_eq!(
+            live, history,
+            "claude {what}: rows differ (live vs history)"
+        );
+    }
+}

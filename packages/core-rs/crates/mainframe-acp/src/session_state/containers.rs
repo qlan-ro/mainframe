@@ -43,13 +43,14 @@ impl SessionState {
         previews: HashSet<String>,
     ) {
         self.previews.extend(previews);
+        let containers = self.shape_containers(containers);
         for item in containers.iter().flatten() {
             if !self.items.contains_key(item.id()) {
                 self.items
                     .insert(item.id().to_string(), self.previewed(item).into_owned());
             }
         }
-        self.containers.prepend(start, containers);
+        self.containers.prepend(start, &containers);
     }
 
     /// Mark `containers` as the known baseline with no updates emitted —
@@ -60,13 +61,14 @@ impl SessionState {
             return;
         }
         self.seeded = true;
-        for items in containers {
+        let containers = self.shape_containers(containers);
+        for items in containers.iter() {
             for item in items {
                 self.items
                     .insert(item.id().to_string(), self.previewed(item).into_owned());
             }
         }
-        self.containers.seed(containers);
+        self.containers.seed(&containers);
     }
 
     /// Apply one container delta, returning the same `session/update`
@@ -82,13 +84,18 @@ impl SessionState {
         delta: &EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Vec<SessionUpdate> {
+        let delta = self.shape_delta(delta);
         if delta.full {
-            return self.apply_full(&delta_containers(delta));
+            return self.apply_full(&delta_containers(&delta));
         }
         if !self.seeded {
-            return self.apply_full(&full());
+            let containers = full();
+            return match self.shape_containers(&containers) {
+                std::borrow::Cow::Owned(cut) => self.apply_full(&cut),
+                std::borrow::Cow::Borrowed(_) => self.apply_full(&containers),
+            };
         }
-        self.apply_incremental(delta)
+        self.apply_incremental(&delta)
     }
 
     /// A full delta/snapshot behaves exactly like `diff` on the flattened

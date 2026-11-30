@@ -63,6 +63,11 @@ pub struct MainframeCapabilities {
     /// [`BINARY_HISTORY_FRAMES_OPT_IN_KEY`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binary_history_frames: Option<bool>,
+    /// Present (`true`) only in the reply to an `initialize` that opted in
+    /// with [`super::TURN_ROWS_OPT_IN_KEY`]: the facade then sends turn rows
+    /// (`_mainframe.dev/turn_rows`, `_mainframe.dev/turn_update`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_rows: Option<bool>,
 }
 
 /// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
@@ -145,6 +150,7 @@ mod tests {
             history_trim: None,
             lazy_tool_images: None,
             binary_history_frames: None,
+            turn_rows: None,
         };
         assert_eq!(serde_json::to_value(caps).unwrap(), json!({}));
     }

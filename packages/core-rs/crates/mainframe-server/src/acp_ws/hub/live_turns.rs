@@ -53,6 +53,13 @@ impl LiveTurnsRegistry {
         touched
     }
 
+    /// The transcript's last turn once `delta` is applied (`encode`/`seed`
+    /// ran for it).
+    pub(super) fn last_turn(&self, chat_id: &str, delta: &DisplayDelta) -> Option<String> {
+        let live = self.0.get(chat_id)?;
+        delta.snapshot.read(|messages| live.last_turn_id(messages))
+    }
+
     /// The chat's revisions stop reaching the hub (no listener), or its
     /// display is gone: the next revision seeds afresh.
     pub(super) fn forget(&self, chat_id: &str) {

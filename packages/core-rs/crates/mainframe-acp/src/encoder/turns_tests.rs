@@ -144,3 +144,27 @@ fn a_range_carries_the_same_stamps_as_the_whole_encoding() {
     let range = crate::history_window::encode_range(&messages, None, 1, 2);
     assert_eq!(range, whole[1..2].to_vec());
 }
+
+#[test]
+fn the_last_turn_id_matches_the_spans_cut() {
+    let user = |id: &str, meta: Value| message(id, "user", json!([text(id)]), meta);
+    let reply = |id: &str| message(id, "assistant", json!([text(id)]), json!(null));
+    let marker = |id: &str| message(id, "system", json!([{"type": "compaction"}]), json!(null));
+    assert_eq!(last_turn_id(&[]), None);
+    assert_eq!(last_turn_id(&[reply("lead")]).as_deref(), Some("turn:lead"));
+    // The last prompt's turn, led by its marker; a queued prompt after it
+    // and a steered one inside it start nothing.
+    let messages = vec![
+        user("u1", json!(null)),
+        reply("a1"),
+        marker("m"),
+        user("u2", json!(null)),
+        user("s", json!({"steered": true})),
+        reply("a2"),
+        user("q", json!({"queued": true})),
+    ];
+    let spans = turn_spans(&messages);
+    let last = spans.last().unwrap();
+    assert_eq!(messages[last.start].id, "m");
+    assert_eq!(last_turn_id(&messages).as_deref(), Some("turn:m"));
+}

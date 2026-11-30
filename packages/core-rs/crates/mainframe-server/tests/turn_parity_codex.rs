@@ -268,3 +268,23 @@ async fn every_codex_scenario_streams_the_same_items_live_and_from_history() {
     let (live, history) = both_from_rollout().await;
     assert_stream_parity(&live, &history, "codex rollout sub-agent, item stream");
 }
+
+/// The rows a turn-rows client receives (turn id, origin, items) are the
+/// same watched live and reopened (#467 PR 2).
+#[tokio::test]
+async fn turn_rows_are_the_same_live_and_from_history() {
+    for (what, (live, history)) in [
+        ("plain turn", both(PLAIN, &[]).await),
+        (
+            "named sub-agent turn",
+            both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await,
+        ),
+    ] {
+        // Structure: the prompt's `messageMeta` is live-only (see
+        // `assert_parity`, which leaves prompts out at the full level).
+        let live = support::row_values(&live, Level::Structure);
+        let history = support::row_values(&history, Level::Structure);
+        assert!(!live.is_empty(), "{what}: no rows");
+        assert_eq!(live, history, "codex {what}: rows differ (live vs history)");
+    }
+}
