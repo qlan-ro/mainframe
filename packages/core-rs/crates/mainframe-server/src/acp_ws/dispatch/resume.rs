@@ -6,7 +6,7 @@ use mainframe_acp::resume::ResumePort;
 use mainframe_acp::revision_log::RevisionLog;
 use mainframe_acp::{ResumeOptions, ResumeReplay, rpc};
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse, RequestId};
+use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, RequestId};
 
 use crate::ctx::AppCtx;
 
@@ -20,7 +20,7 @@ mod prepare;
 #[path = "resume_seed.rs"]
 mod seed;
 use helpers::{ResumeFailure, fail_resume, queued_for, redelivered_gate_id};
-use prepare::{PreparedResume, prepare_resume};
+use prepare::prepare_resume;
 
 pub(super) fn start_resume(
     request: JsonRpcRequest,
@@ -198,29 +198,20 @@ async fn deliver_resume(
     progress: DeliveryProgress,
 ) {
     let options = resume_options(connection);
-    let planned = log.log.as_deref().zip(log.boundary);
-    let PreparedResume {
-        cache_request,
-        cache_validation,
-        from_cache,
-        tail_request,
-        response,
-        mut replay,
-    } = prepare_resume(
+    let mut prepared = prepare_resume(
         request,
         session_id.as_deref(),
         ctx,
         ports.as_ref(),
-        planned,
+        log.log.as_deref().zip(log.boundary),
         options,
     )
     .await;
 
-    let Some(session_id) = session_id else {
-        // Malformed params: dispatch_resume already produced the structured
-        // error; there is no session to seed, so no `replay_complete` either
-        // — nothing was ever replied `true` for a session.
-        connection.send_json(&response);
+    let (Some(session_id), JsonRpcOutcome::Result { .. }) =
+        (&session_id, &prepared.response.outcome)
+    else {
+        reject_resume(connection, session_id.as_deref(), &prepared.response);
         progress.replied.store(true, Ordering::Relaxed);
         return;
     };
@@ -228,28 +219,45 @@ async fn deliver_resume(
     deliver_seed(
         ctx,
         connection,
-        &session_id,
-        &response,
-        &mut replay,
+        session_id,
+        &prepared.response,
+        &mut prepared.replay,
         progress,
     );
-    connection.clear_resume_failures(&session_id);
-    let windowed = options.windowed_history;
-    prepare::complete_history(Arc::clone(ctx), session_id.clone(), tail_request, windowed);
+    connection.clear_resume_failures(session_id);
+    prepare::complete_history(
+        Arc::clone(ctx),
+        session_id.clone(),
+        prepared.tail_request,
+        options.windowed_history,
+    );
     // A cache hit leaves the log unseeded on purpose; only a resume that read
     // the transcript has the work to do.
-    if !from_cache && let (Some(log), Some(copy)) = (log.log, replay.seed_copy.take()) {
+    if !prepared.from_cache
+        && let (Some(log), Some(copy)) = (log.log, prepared.replay.seed_copy.take())
+    {
         seed::seed_after_reply(log, copy, session_id.clone());
     }
-    if !from_cache {
+    if !prepared.from_cache {
         ctx.chat.facade_hub.persist_resume(
             Arc::clone(&ctx.chat.chat_manager),
-            cache_request,
-            response,
-            replay,
+            prepared.cache_request,
+            prepared.response,
+            prepared.replay,
             options,
-            cache_validation,
+            prepared.cache_validation,
         );
+    }
+}
+
+fn reject_resume(
+    connection: &FacadeConnection,
+    session_id: Option<&str>,
+    response: &JsonRpcResponse,
+) {
+    connection.send_json(response);
+    if let Some(session_id) = session_id {
+        connection.forget_chat(session_id);
     }
 }
 

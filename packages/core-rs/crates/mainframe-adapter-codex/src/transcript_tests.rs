@@ -60,7 +60,8 @@ async fn locate_returns_present_when_the_rollout_exists_inside_root() {
 
 #[tokio::test]
 async fn locate_returns_missing_when_the_rollout_was_deleted() {
-    let (root, _rollout) = make_root();
+    let (root, rollout) = make_root();
+    fs::remove_file(rollout).unwrap();
     let gone = root
         .path()
         .join("2026")

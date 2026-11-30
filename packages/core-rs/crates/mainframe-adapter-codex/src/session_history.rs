@@ -59,9 +59,32 @@ impl CodexSession {
             }
             Err(err) => {
                 tracing::warn!(error = %err, thread_id = %read_thread_id, "failed to load history");
-                Ok(Vec::new())
+                self.history_failure(&read_thread_id, err).await
             }
         }
+    }
+    async fn history_failure(
+        &self,
+        thread_id: &str,
+        error: AdapterError,
+    ) -> Result<Vec<ChatMessage>, AdapterError> {
+        let scan = self.scan_deps.lock_recover().clone();
+        let lookup = |ids: &[String]| {
+            lookup_agent_metadata_with(ids, scan.as_ref().map(|deps| &deps.registry))
+        };
+        let deps = crate::transcript::CodexTranscriptDeps {
+            lookup: Some(&lookup),
+            sessions_root: scan
+                .as_ref()
+                .and_then(|deps| deps.rollout.sessions_root.clone()),
+        };
+        if matches!(
+            locate_codex_transcript(thread_id, Some(&deps)).await,
+            Some(TranscriptLocation::Missing)
+        ) {
+            return Ok(Vec::new());
+        }
+        Err(error)
     }
     /// [`load_history_window_inner`](Self::load_history_window_inner) in the
     /// session's span, as the adapter trait returns it.

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mainframe_adapter_api::AdapterSession;
+use mainframe_adapter_api::{AdapterError, AdapterSession};
 
 use mainframe_types::adapter::SessionOptions;
 use mainframe_types::chat::{Chat, ChatMessage};
@@ -24,10 +24,14 @@ pub struct Composed {
     pub active_from: usize,
 }
 
-pub async fn compose(deps: &dyn ChatManagerDeps, chat: &Chat, layout: &SegmentLayout) -> Composed {
-    let loaded = load_natives(deps, chat, layout).await;
+pub async fn compose(
+    deps: &dyn ChatManagerDeps,
+    chat: &Chat,
+    layout: &SegmentLayout,
+) -> Result<Composed, AdapterError> {
+    let loaded = load_natives(deps, chat, layout).await?;
     let name_of = |adapter_id: &str| deps.adapter_fork_info(adapter_id).name;
-    assemble(&chat.id, layout, loaded, &name_of)
+    Ok(assemble(&chat.id, layout, loaded, &name_of))
 }
 
 /// Native rows in first-use order, each once.
@@ -47,10 +51,10 @@ async fn load_natives(
     deps: &dyn ChatManagerDeps,
     chat: &Chat,
     layout: &SegmentLayout,
-) -> HashMap<String, Vec<ChatMessage>> {
+) -> Result<HashMap<String, Vec<ChatMessage>>, AdapterError> {
     let mut loaded = HashMap::new();
     let Some(cwd) = native_cwd(deps, chat) else {
-        return loaded;
+        return Ok(loaded);
     };
     let active_native = layout.active().map(|s| s.native_session_ref.clone());
     for native in natives_in_use(layout) {
@@ -64,7 +68,7 @@ async fn load_natives(
                         chat_id: Some(chat.id.clone()),
                         error: error.to_string(),
                     });
-                    return loaded;
+                    return Ok(loaded);
                 }
             }
         } else {
@@ -78,12 +82,13 @@ async fn load_natives(
                 let remapped = crate::chat_manager::remap_history_for(history, &chat.id);
                 loaded.insert(native.id.clone(), remapped);
             }
+            Err(error) if session.adapter_id() == "codex" => return Err(error),
             Err(err) => {
                 tracing::warn!(error = ?err, chat_id = %chat.id, native = %native.id, "segment history load failed")
             }
         }
     }
-    loaded
+    Ok(loaded)
 }
 
 /// Pure assembly over already-loaded transcripts (keyed by native row id).

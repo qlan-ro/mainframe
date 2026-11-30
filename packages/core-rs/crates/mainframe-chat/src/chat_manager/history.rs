@@ -6,10 +6,14 @@ use mainframe_types::sync::LockExt as _;
 pub use mainframe_types::resume::ResumeSnapshot;
 
 impl ChatManager {
-    /// Cached messages, falling back to a one-shot on-disk history load (Claude
-    /// `--resume` JSONL). The load remaps the embedded Claude sessionId back to the
-    /// Mainframe chatId and restores any pending permission from history.
     pub async fn get_messages(&self, chat_id: &str) -> Vec<ChatMessage> {
+        self.try_get_messages(chat_id).await.unwrap_or_default()
+    }
+
+    pub(super) async fn try_get_messages(
+        &self,
+        chat_id: &str,
+    ) -> Result<Vec<ChatMessage>, AdapterError> {
         self.lifecycle.await_restoring(chat_id).await;
         // Wait out an in-flight offload before reading the cache/registry: an
         // offload that just cleared the cache must not race a reader that would
@@ -18,17 +22,14 @@ impl ChatManager {
         // clear.
         self.lifecycle.await_offload(chat_id).await;
 
-        if let Some(cached) = self.cached_messages(chat_id) {
-            // Reading a chat's history is a use of it.
-            self.lifecycle.touch(chat_id);
-            return cached;
-        }
-
-        // Single-flight the on-disk read (Established facts: two concurrent
-        // misses used to both hit disk). The follower re-reads the cache the
-        // leader just populated instead of loading a second time.
-        let Some(claim) = self.lifecycle.claim_history(chat_id).await else {
-            return self.cached_messages(chat_id).unwrap_or_default();
+        let claim = loop {
+            if let Some(cached) = self.cached_messages(chat_id) {
+                self.lifecycle.touch(chat_id);
+                return Ok(cached);
+            }
+            if let Some(claim) = self.lifecycle.claim_history(chat_id).await {
+                break claim;
+            }
         };
         let started = std::time::Instant::now();
         let result = self.load_history_into_cache(chat_id).await;
@@ -52,23 +53,23 @@ impl ChatManager {
     /// parse entirely), else load + remap as before and write a snapshot for
     /// next time; either way, cache in memory + restore any pending
     /// permission found in the transcript (when non-empty).
-    async fn load_history_into_cache(&self, chat_id: &str) -> Vec<ChatMessage> {
+    async fn load_history_into_cache(
+        &self,
+        chat_id: &str,
+    ) -> Result<Vec<ChatMessage>, AdapterError> {
         // Multi-segment chats compose from several transcripts; the snapshot
         // cache keys on one session's sources, so they bypass it.
         if let Some(composed) = compose_if_multi(self.shared.deps.as_ref(), chat_id).await {
-            return self.finish_composed_load(chat_id, composed);
+            return Ok(self.finish_composed_load(chat_id, composed?));
         }
         let Some(session) = self.history_session(chat_id) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        match self
+        let history = self
             .shared
             .load_cached_history(chat_id, session.as_ref())
-            .await
-        {
-            Ok(history) => self.finish_history_load(chat_id, history),
-            Err(_) => Vec::new(),
-        }
+            .await?;
+        Ok(self.finish_history_load(chat_id, history))
     }
 
     /// Shared tail of a cache hit and a cache miss: settle `remapped` into
@@ -117,7 +118,7 @@ impl ChatManager {
     /// needs subagent file changes absent from the cache during an active session).
     pub async fn get_messages_from_disk(&self, chat_id: &str) -> Vec<ChatMessage> {
         if let Some(composed) = compose_if_multi(self.shared.deps.as_ref(), chat_id).await {
-            return composed.messages;
+            return composed.map(|history| history.messages).unwrap_or_default();
         }
         let Some(session) = self.history_session(chat_id) else {
             return Vec::new();
@@ -206,82 +207,6 @@ impl ChatManager {
     pub(super) fn history_session(&self, chat_id: &str) -> Option<Arc<dyn AdapterSession>> {
         let chat = self.get_chat(chat_id)?;
         build_history_session(&self.shared.deps, &chat, chat_id)
-    }
-
-    /// Resume-replay snapshot: display history plus any still-open gate for
-    /// `chat_id`, gathered in one call so the ACP facade's `session/resume`
-    /// doesn't have to sequence `get_messages`/`get_pending_permission` itself.
-    ///
-    /// Keeps its `get_messages` load (so a cold chat's transcript is read
-    /// exactly once), then reads `EventHandler::display_snapshot` instead of
-    /// re-running `prepare`: that call brings the chat's projection current
-    /// under the cache lock, the same step a live emission uses, without
-    /// notifying — so a snapshot taken mid-stream matches a live
-    /// `DisplayRevision` taken at the same moment, and any delta it produces
-    /// carries forward to the next live emission rather than being lost.
-    /// `on_message` removes the overlay before it appends the final message, so
-    /// this order cannot yield both the final message and the overlay — the
-    /// append's own display revision is buffered from `begin_resume` and the
-    /// catch-up restores it. The overlay never enters the settled cache: this
-    /// read neither writes the cache nor persists the overlay anywhere.
-    pub async fn get_resume_snapshot(&self, chat_id: &str) -> ResumeSnapshot {
-        self.read_resume_snapshot(chat_id, |messages, streaming, pending| ResumeSnapshot {
-            messages: messages.to_vec(),
-            streaming,
-            pending,
-        })
-        .await
-    }
-
-    pub async fn read_resume_snapshot<R>(
-        &self,
-        chat_id: &str,
-        read: impl FnOnce(
-            &[mainframe_types::display::DisplayMessage],
-            Option<mainframe_types::display::StreamingLeafKind>,
-            Option<mainframe_types::adapter::ControlRequest>,
-        ) -> R,
-    ) -> R {
-        let read = match self.try_read_cached_resume(chat_id, read).await {
-            Ok(result) => return result,
-            Err(read) => read,
-        };
-        let raw = self.get_messages(chat_id).await;
-        if let Some(mut chat) = self.get_chat(chat_id) {
-            self.reconcile_transcript(&mut chat).await;
-        }
-        let pending = self.permission_handler.pending_permission_as_known(chat_id);
-        self.event_handler
-            .read_display_snapshot(chat_id, &raw, |messages, streaming| {
-                read(messages, streaming, pending)
-            })
-    }
-
-    async fn try_read_cached_resume<R, F>(&self, chat_id: &str, read: F) -> Result<R, F>
-    where
-        F: FnOnce(
-            &[mainframe_types::display::DisplayMessage],
-            Option<mainframe_types::display::StreamingLeafKind>,
-            Option<mainframe_types::adapter::ControlRequest>,
-        ) -> R,
-    {
-        self.lifecycle.await_restoring(chat_id).await;
-        self.lifecycle.await_offload(chat_id).await;
-        let present = self
-            .shared
-            .messages
-            .lock_recover()
-            .get(chat_id)
-            .is_some_and(|messages| !messages.is_empty());
-        if !present {
-            return Err(read);
-        }
-        // Reading a chat's history is a use of it.
-        self.lifecycle.touch(chat_id);
-        if let Some(mut chat) = self.get_chat(chat_id) {
-            self.reconcile_transcript(&mut chat).await;
-        }
-        self.event_handler.try_read_cached_resume(chat_id, read)
     }
 
     pub async fn get_session_context(

@@ -97,22 +97,24 @@ export class AcpSessionAttachment {
     await this.resume({ type: 'start' });
   }
 
-  /**
-   * Re-establish the live stream after a `detach()` (D2 switch-back): a
-   * first-ever activation (never `attach()`ed before) still needs the full
-   * replay `attach()` gives; a genuine switch-back resumes from the last
-   * settled item instead, so the daemon pushes only what changed while
-   * dormant — no full replay.
-   */
+  /** Resume the live stream after a view switches back to this chat. */
   async reactivate(client: AcpSessionClientPort): Promise<void> {
     this.bindClient(client);
     if (this.subscribed) return;
-    if (!this.replay.hasAttached) {
-      await this.attach(client);
-      return;
-    }
     this.subscribeIfNeeded();
-    await this.resume(this.host.nextReplayFrom(client.mainframeCapabilities ?? null));
+    const generation = this.generation;
+    const cursor = this.replay.hasAttached
+      ? this.host.nextReplayFrom(client.mainframeCapabilities ?? null)
+      : ({ type: 'start' } as const);
+    try {
+      await this.resume(cursor);
+    } catch (error) {
+      if (!(error instanceof ReplayCancelledError) && this.generation === generation) {
+        this.detach();
+        this.host.dispatch({ type: 'history.failed', error });
+      }
+      throw error;
+    }
   }
 
   /** Drop this session's live stream (D2 dormancy) — tells the daemon, stops listening, keeps `client` bound for prompt/cancel/reply. */

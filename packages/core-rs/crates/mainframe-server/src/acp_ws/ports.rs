@@ -7,11 +7,12 @@
 use std::sync::Arc;
 
 use mainframe_acp::prompt::{BoxFuture, PromptAcceptance, PromptError, PromptPort};
-use mainframe_acp::resume::{ResumePort, ResumeSnapshot};
+use mainframe_acp::resume::{ResumePort, ResumeSnapshot, SnapshotReader, SnapshotReply};
 use mainframe_adapter_api::AdapterError;
 use mainframe_chat::chat_manager::{ChatManager, CommandMeta, SendError};
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::extensions::{PromptRemedy, PromptSendMeta};
+use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
 use mainframe_types::adapter::ControlResponse;
 
 #[derive(Clone)]
@@ -121,21 +122,39 @@ fn steer_fallback(error: &SendError) -> Result<(), PromptError> {
 }
 
 impl ResumePort for ManagerPorts {
+    fn try_resume_snapshot<'a>(
+        &'a self,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Result<ResumeSnapshot, JsonRpcErrorObject>> {
+        Box::pin(async move {
+            let Some(manager) = &self.manager else {
+                return Ok(self.resume_snapshot(session_id).await);
+            };
+            manager
+                .try_read_resume_snapshot(session_id, |messages, streaming, pending| {
+                    ResumeSnapshot {
+                        messages: messages.to_vec(),
+                        streaming,
+                        pending,
+                    }
+                })
+                .await
+                .map_err(|(error, _)| mainframe_acp::rpc::internal_error(&error.to_string()))
+        })
+    }
+
     fn read_snapshot<'a>(
         &'a self,
         session_id: &'a str,
-        read: mainframe_acp::resume::SnapshotReader<'a>,
-    ) -> mainframe_acp::resume::BoxFuture<
-        'a,
-        (
-            mainframe_types::acp::jsonrpc::JsonRpcResponse,
-            mainframe_acp::ResumeReplay,
-        ),
-    > {
+        read: SnapshotReader<'a>,
+    ) -> BoxFuture<'a, SnapshotReply> {
         Box::pin(async move {
             match &self.manager {
-                Some(manager) => manager.read_resume_snapshot(session_id, read).await,
-                None => read(&[], None, None),
+                Some(manager) => manager
+                    .try_read_resume_snapshot(session_id, read)
+                    .await
+                    .map_err(|(error, _)| mainframe_acp::rpc::internal_error(&error.to_string())),
+                None => Ok(read(&[], None, None)),
             }
         })
     }

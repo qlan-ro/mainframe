@@ -134,7 +134,12 @@ fn codex_then_claude() -> (SegmentLayout, Vec<Transcript>) {
 /// split by its marker), `b` and `d` one each.
 fn several_switches() -> (SegmentLayout, Vec<Transcript>) {
     let layout = layout(
-        &[("s0", "ns_a"), ("s1", "ns_b"), ("s2", "ns_a"), ("s3", "ns_d")],
+        &[
+            ("s0", "ns_a"),
+            ("s1", "ns_b"),
+            ("s2", "ns_a"),
+            ("s3", "ns_d"),
+        ],
         &[
             ("ns_a", "claude", "a-1"),
             ("ns_b", "codex", "b-1"),
@@ -182,7 +187,11 @@ fn composed_manager(
     for t in transcripts {
         let session = Arc::new(FakeSession {
             pager: FakePages {
-                pages: if t.pages { paged(&t.messages) } else { Vec::new() },
+                pages: if t.pages {
+                    paged(&t.messages)
+                } else {
+                    Vec::new()
+                },
                 ..Default::default()
             },
             history: t.messages,
@@ -223,7 +232,10 @@ async fn every_window_of_a_composed_chat_is_the_tail_of_its_full_compose() {
         deps.adapters.real_display.store(true, Ordering::SeqCst);
         let chat = deps.chats_get("c1").unwrap().unwrap();
         let layout = deps.segment_store().unwrap().layout("c1").unwrap();
-        let full = compose(deps.as_ref(), &chat, &layout).await.messages;
+        let full = compose(deps.as_ref(), &chat, &layout)
+            .await
+            .unwrap()
+            .messages;
         let full = deps.prepare_messages_for_client("c1", &full, None);
         let index = TurnIndex::new(&full);
 
@@ -254,7 +266,11 @@ async fn a_window_the_newest_segment_fills_leaves_older_transcripts_unread() {
     let window = manager.adapter_first_window("c1", 4).await.unwrap();
 
     assert!(window.has_older);
-    assert_eq!(reads(&sessions["c-1"]), 0, "the Claude segment is never read");
+    assert_eq!(
+        reads(&sessions["c-1"]),
+        0,
+        "the Claude segment is never read"
+    );
     assert_eq!(
         sessions["x-1"]
             .history_loads
@@ -264,37 +280,4 @@ async fn a_window_the_newest_segment_fills_leaves_older_transcripts_unread() {
         0
     );
     assert!(manager.shared.messages.lock().unwrap().get("c1").is_none());
-}
-
-#[tokio::test]
-async fn the_full_compose_after_a_composed_window_holds_it_without_a_resync() {
-    for fixture in [
-        claude_then_codex as fn() -> _,
-        codex_then_claude,
-        several_switches,
-    ] {
-        let (deps, _, _) = composed_manager(fixture());
-        deps.adapters.real_display.store(true, Ordering::SeqCst);
-        let surface = Arc::new(Resyncs::default());
-        let manager = ChatManager::new(deps.clone()).with_chat_surface(surface.clone());
-
-        let window = manager.adapter_first_window("c1", 7).await.unwrap();
-        manager.load_chat("c1").await;
-
-        let full = manager.get_messages("c1").await;
-        let display = deps.prepare_messages_for_client("c1", &full, None);
-        let tail = &display[display.len() - window.messages.len()..];
-        assert_eq!(window.messages, tail);
-        assert_eq!(surface.0.load(Ordering::SeqCst), 0);
-    }
-}
-
-#[tokio::test]
-async fn a_composed_chat_on_one_native_session_keeps_the_full_restore() {
-    let mut fixture = several_switches();
-    fixture.0.segments.retain(|s| s.native_session_ref == "ns_a");
-    fixture.0.segments.last_mut().unwrap().closed_at = None;
-    let (_, manager, _) = composed_manager(fixture);
-
-    assert!(!manager.adapter_window_candidate("c1").await);
 }

@@ -119,3 +119,16 @@ describe('AcpChatController.load — seeds once per controller', () => {
     expect(ctrl.getState().loadState.type).toBe('ready');
   });
 });
+
+it('requests history again after session/resume rejects', async () => {
+  const { ctrl, acpClient } = makeController();
+  vi.spyOn(acpClient, 'resume').mockRejectedValueOnce({ code: -32603, message: 'invalid paginated history lineage' });
+
+  await ctrl.load();
+  expect(ctrl.getState().loadState.type).toBe('error');
+
+  await ctrl.refresh();
+
+  expect(acpClient.resume).toHaveBeenCalledTimes(2);
+  expect(ctrl.getState().loadState.type).toBe('ready');
+});

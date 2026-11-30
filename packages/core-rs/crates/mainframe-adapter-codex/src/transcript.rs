@@ -1,5 +1,7 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
 
 use mainframe_types::transcript::TranscriptLocation;
 
@@ -23,11 +25,6 @@ fn default_sessions_root() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join(".codex").join("sessions"))
 }
 
-/// Codex's transcript location for `thread_id`. Returns `None` (cannot
-/// determine — don't flag) when the state DB has no row, the row carries no
-/// rollout path, or the path escapes `~/.codex/sessions` (untrusted input,
-/// mirrors rollout-reader.rs containment). `Some(Missing)` when the rollout
-/// file was deleted, `Some(Present(path))` when it is present and contained.
 pub(crate) async fn locate_codex_transcript(
     thread_id: &str,
     deps: Option<&CodexTranscriptDeps<'_>>,
@@ -37,31 +34,66 @@ pub(crate) async fn locate_codex_transcript(
         Some(lookup) => lookup(&ids),
         None => lookup_agent_metadata(&ids),
     };
-    let rollout_path = metadata.get(thread_id).and_then(|m| m.rollout_path.clone());
-    let rollout_path = match rollout_path {
-        Some(p) if !p.is_empty() => p,
-        _ => return None,
-    };
-
-    let resolved = match tokio::fs::canonicalize(&rollout_path).await {
-        Ok(p) => p,
-        // Expected: rollout file deleted.
-        Err(_) => return Some(TranscriptLocation::Missing),
-    };
-
-    let root_base = deps
+    let indexed = metadata
+        .get(thread_id)?
+        .rollout_path
+        .as_deref()
+        .filter(|p| !p.is_empty())?;
+    let root = deps
         .and_then(|d| d.sessions_root.clone())
         .or_else(default_sessions_root)?;
-    // Expected: root may not exist yet — compare against the literal path.
-    let root_resolved = tokio::fs::canonicalize(&root_base)
-        .await
-        .unwrap_or(root_base);
-    if !resolved.starts_with(&root_resolved) {
-        return None;
+    if !matches!(tokio::fs::metadata(indexed).await, Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    {
+        let deps = RolloutReaderDeps {
+            sessions_root: Some(root),
+        };
+        let path = resolve_rollout_path(indexed, None, Some(&deps)).await?;
+        return tokio::fs::metadata(&path)
+            .await
+            .ok()?
+            .is_file()
+            .then(|| present(&path));
     }
-    Some(TranscriptLocation::Present(
-        resolved.to_string_lossy().into_owned(),
-    ))
+    match find_rollout(root, thread_id.to_owned()).await {
+        Ok(Some(path)) => Some(present(&path)),
+        Ok(None) => Some(TranscriptLocation::Missing),
+        Err(_) => None,
+    }
+}
+
+fn present(path: &Path) -> TranscriptLocation {
+    TranscriptLocation::Present(path.to_string_lossy().into_owned())
+}
+
+async fn find_rollout(root: PathBuf, thread_id: String) -> std::io::Result<Option<PathBuf>> {
+    tokio::task::spawn_blocking(move || {
+        let archived = root.with_file_name("archived_sessions");
+        let mut dirs = vec![archived, root];
+        let suffix = format!("-{thread_id}.jsonl");
+        while let Some(dir) = dirs.pop() {
+            let entries = match std::fs::read_dir(dir) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            for entry in entries {
+                let entry = entry?;
+                let kind = entry.file_type()?;
+                if kind.is_dir() {
+                    dirs.push(entry.path());
+                } else if kind.is_file() {
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    let plain = name.strip_suffix(".zst").unwrap_or(&name);
+                    if plain.starts_with("rollout-") && plain.ends_with(&suffix) {
+                        return entry.path().canonicalize().map(Some);
+                    }
+                }
+            }
+        }
+        Ok(None)
+    })
+    .await?
 }
 
 #[cfg(test)]

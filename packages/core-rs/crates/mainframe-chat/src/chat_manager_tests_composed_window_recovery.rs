@@ -36,3 +36,39 @@ async fn a_window_marker_missing_its_leading_switch_triggers_a_resync() {
     manager.load_chat("c1").await;
     assert_eq!(surface.0.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn the_full_compose_after_a_composed_window_holds_it_without_a_resync() {
+    for fixture in [
+        claude_then_codex as fn() -> _,
+        codex_then_claude,
+        several_switches,
+    ] {
+        let (deps, _, _) = composed_manager(fixture());
+        deps.adapters.real_display.store(true, Ordering::SeqCst);
+        let surface = Arc::new(Resyncs::default());
+        let manager = ChatManager::new(deps.clone()).with_chat_surface(surface.clone());
+
+        let window = manager.adapter_first_window("c1", 7).await.unwrap();
+        manager.load_chat("c1").await;
+
+        let full = manager.get_messages("c1").await;
+        let display = deps.prepare_messages_for_client("c1", &full, None);
+        let tail = &display[display.len() - window.messages.len()..];
+        assert_eq!(window.messages, tail);
+        assert_eq!(surface.0.load(Ordering::SeqCst), 0);
+    }
+}
+
+#[tokio::test]
+async fn a_composed_chat_on_one_native_session_keeps_the_full_restore() {
+    let mut fixture = several_switches();
+    fixture
+        .0
+        .segments
+        .retain(|s| s.native_session_ref == "ns_a");
+    fixture.0.segments.last_mut().unwrap().closed_at = None;
+    let (_, manager, _) = composed_manager(fixture);
+
+    assert!(!manager.adapter_window_candidate("c1").await);
+}
