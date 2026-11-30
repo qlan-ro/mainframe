@@ -24,7 +24,11 @@ export interface Draft {
   turnId?: string;
   /** The part its last message is stamped with. */
   part?: number;
-  /** The whole turn's facts, from the turn's first item: the prompt before it, a marker leading it, or its own. */
+  /**
+   * The whole turn's facts, from the turn's first item: the prompt before it, a marker leading it, or its own. In a
+   * sub-agent's steps each round the agent was given input carries its own (a Codex card reopened with no prompt
+   * message between): the latest round's say how it stands.
+   */
   facts?: TurnFacts;
   /** Where its last message is. */
   index: number;
@@ -103,7 +107,7 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
       lead = undefined;
     }
     open.turnId ??= placed?.id;
-    open.facts ??= factsIn(message, units);
+    open.facts = factsIn(message, units) ?? open.facts;
     const starts =
       open.messages.length > 0 && placed !== undefined && open.part !== undefined && placed.part !== open.part;
     if (starts) open.partStarts.push(open.messages.length);
