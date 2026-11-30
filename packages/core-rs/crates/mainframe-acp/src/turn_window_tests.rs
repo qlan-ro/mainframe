@@ -12,7 +12,7 @@ fn system_msg(id: &str, content: Value) -> DisplayMessage {
     .unwrap()
 }
 
-fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
+pub(super) fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
     serde_json::from_value(json!({
         "id": id, "chatId": "chat", "type": kind, "timestamp": "now",
         "content": text(id), "metadata": meta,
@@ -20,11 +20,11 @@ fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
     .unwrap()
 }
 
-fn user(id: &str) -> DisplayMessage {
+pub(super) fn user(id: &str) -> DisplayMessage {
     msg(id, "user", json!({}))
 }
 
-fn reply(id: &str) -> DisplayMessage {
+pub(super) fn reply(id: &str) -> DisplayMessage {
     msg(id, "assistant", json!({}))
 }
 

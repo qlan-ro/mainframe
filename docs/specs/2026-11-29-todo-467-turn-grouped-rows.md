@@ -81,11 +81,11 @@ changing that kind's parser.
 
 ## The turn row
 
-A turn is what `turn_window.rs` already calls one: the span from a visible user prompt to the
-next. Queued and steered prompts are not boundaries; compaction and provider-switch markers lead
-the turn after them; anything before the first prompt is a leading turn. Within a turn, a
-**part** starts at each point the provider resumed by itself (a background-task notification, a
-Codex turn with no user message) and at each steered prompt (#526, decision 3). Parts do not
+A turn spans one visible user prompt to the next. Queued prompts, steered prompts and
+delivered task results stay within a turn. Compaction and provider-switch markers lead the
+turn after them. Anything before the first prompt is a leading turn. Within a turn, a
+**part** starts when the provider resumes by itself, at a steered prompt (#526, decision 3),
+or at a delivered task result. Parts do not
 start rows: a turn is one row and one "Worked" fold, and each part's last prose is an answer that
 stays visible.
 

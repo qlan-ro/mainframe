@@ -60,6 +60,7 @@ pub mod time;
 pub mod validation;
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 pub mod task_progress;
+pub mod task_result;
 pub mod transcript;
 pub mod worktree_offer;
 
