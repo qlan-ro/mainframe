@@ -108,6 +108,13 @@ impl ApprovalHandler {
         }
     }
 
+    pub(crate) fn cancel_on_exit(&self) {
+        let pending = std::mem::take(&mut *self.pending.lock_recover());
+        for request_id in pending.keys() {
+            self.sink.on_permission_cancelled(request_id);
+        }
+    }
+
     pub(crate) fn reject_all(&self) {
         let mut pending = self.pending.lock_recover();
         for (_, entry) in pending.drain() {

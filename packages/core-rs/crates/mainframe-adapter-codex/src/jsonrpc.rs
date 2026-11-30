@@ -49,8 +49,8 @@ type WriteGate = Box<dyn mainframe_runtime::process::WriteGate>;
 type WriteGuards = Arc<Mutex<HashMap<i64, write_guard::GuardedWrite>>>;
 type PendingTx = oneshot::Sender<Result<Value, RpcFailure>>;
 
-/// The four callbacks the client fans events out to (mirrors `JsonRpcHandlers`).
 pub struct JsonRpcHandlers {
+    pub on_activity: Box<dyn Fn() + Send + Sync>,
     pub on_notification: Box<dyn Fn(String, Value) + Send + Sync>,
     pub on_request: Box<dyn Fn(String, Value, RequestId) + Send + Sync>,
     pub on_error: Box<dyn Fn(String) + Send + Sync>,
@@ -103,13 +103,13 @@ impl JsonRpcClient {
         let msg = serde_json::json!({ "id": id, "method": method, "params": params.unwrap_or(Value::Object(Map::new())) });
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(req_id.clone(), tx);
-        let first_byte = match self.enqueue_request(method, id, &msg, guard) {
-            Ok(first_byte) => first_byte,
-            Err(error) => {
-                self.pending.lock_recover().remove(&req_id);
-                return Err(RpcFailure::NotWritten(error));
-            }
+        let _pending = dispatch::PendingRequest {
+            pending: &self.pending,
+            id: req_id,
         };
+        let first_byte = self
+            .enqueue_request(method, id, &msg, guard)
+            .map_err(RpcFailure::NotWritten)?;
 
         match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), rx).await {
             Ok(Ok(result)) => result,
@@ -120,7 +120,6 @@ impl JsonRpcClient {
                 // A guarded request that has not gone out yet never will:
                 // the timeout and its first byte are decided under one lock.
                 let may_have_gone_out = first_byte.is_none_or(|first_byte| first_byte.expire());
-                self.pending.lock_recover().remove(&req_id);
                 let error = JsonRpcError(format!(
                     "Request {method} (id={id}) timed out after {}ms",
                     self.request_timeout_ms

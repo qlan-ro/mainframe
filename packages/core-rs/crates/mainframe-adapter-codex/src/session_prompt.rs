@@ -7,7 +7,7 @@ impl CodexSession {
         uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
+        let Some(client) = client.filter(|client| !client.is_closing()) else {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
 
@@ -37,7 +37,10 @@ impl CodexSession {
 
         self.touch_activity();
         self.report_undeliverable(&undeliverable);
-        *self.status.lock_recover() = AdapterProcessStatus::Running;
+        let mut status = self.status.lock_recover();
+        if !client.is_closing() {
+            *status = AdapterProcessStatus::Running;
+        }
         Ok(())
     }
 
@@ -63,7 +66,6 @@ impl CodexSession {
             crate::jsonrpc::RpcFailure::Rejected(error) => {
                 let mut state = self.state.lock_recover();
                 state.turn_start_pending = false;
-                state.interrupt_on_start = false;
                 AdapterError::DeliveryRejected(error.0)
             }
             crate::jsonrpc::RpcFailure::NotWritten(error) => {
@@ -182,6 +184,8 @@ impl mainframe_runtime::process::WriteGate for TurnStartGate {
                 None => outcome = Some(write()),
             }
             if outcome == Some(FirstWrite::Accepted) {
+                state.send_generation += 1;
+                state.last_provider_activity_ms = mainframe_types::time::now_ms();
                 state.turn_start_pending = true;
             }
         }

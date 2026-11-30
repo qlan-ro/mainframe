@@ -79,6 +79,7 @@ impl PromptPort for ManagerPorts {
             self.require()?
                 .stop_chat(session_id)
                 .await
+                .map(|_| ())
                 .map_err(prompt_error)
         })
     }
