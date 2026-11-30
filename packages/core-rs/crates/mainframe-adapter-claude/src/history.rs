@@ -6,8 +6,7 @@ use mainframe_types::context::SkillFileEntry;
 use serde_json::Value;
 
 use crate::history_converters::{
-    convert_history_entry, synthesize_skill_loaded_from_user_entry,
-    synthesize_unknown_command_from_user_entry,
+    convert_history_entry, synthesize_command_error, synthesize_skill_loaded_from_user_entry,
 };
 use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
@@ -173,7 +172,9 @@ impl HistoryLoad {
         if self.filtered(entry, session_id, is_subagent_file) {
             return;
         }
-        if entry.get("type").and_then(Value::as_str) == Some("user") {
+        if entry.get("type").and_then(Value::as_str) == Some("user")
+            && !is_strict_true(entry.get("isVisibleInTranscriptOnly"))
+        {
             capture_agent_id_mapping(entry, &mut self.agent_id_to_parent_tool_use_id);
         }
 
@@ -181,9 +182,7 @@ impl HistoryLoad {
             return;
         }
 
-        if entry.get("type").and_then(Value::as_str) == Some("user")
-            && let Some(synthesized) = synthesize_unknown_command_from_user_entry(entry, session_id)
-        {
+        if let Some(synthesized) = synthesize_command_error(entry, session_id) {
             for m in synthesized {
                 if self.seen_uuids.contains(&m.id) {
                     continue;
@@ -191,6 +190,9 @@ impl HistoryLoad {
                 self.seen_uuids.insert(m.id.clone());
                 self.messages.push(m);
             }
+            return;
+        }
+        if is_strict_true(entry.get("isVisibleInTranscriptOnly")) {
             return;
         }
 
@@ -278,11 +280,9 @@ impl HistoryLoad {
             return true;
         }
 
-        if is_strict_true(entry.get("isMeta")) {
-            return true;
-        }
-        if is_strict_true(entry.get("isCompactSummary"))
-            || is_strict_true(entry.get("isVisibleInTranscriptOnly"))
+        if is_strict_true(entry.get("isMeta"))
+            || is_strict_true(entry.get("isCompactSummary"))
+            || (is_subagent_file && is_strict_true(entry.get("isVisibleInTranscriptOnly")))
         {
             return true;
         }
