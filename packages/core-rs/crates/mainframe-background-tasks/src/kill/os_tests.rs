@@ -1,6 +1,5 @@
 use super::*;
 use crate::identity::ProcessInfo;
-use std::os::unix::fs::PermissionsExt;
 
 #[tokio::test]
 async fn pgrep_no_children_is_success() {
@@ -30,8 +29,7 @@ async fn discovery_failure_is_reported_after_root_signal_succeeds() {
 async fn discovery_diagnostic(script: &str) -> Option<TreeKillError> {
     let dir = tempfile::tempdir().unwrap();
     let pgrep = dir.path().join("pgrep");
-    std::fs::write(&pgrep, script).unwrap();
-    std::fs::set_permissions(&pgrep, std::fs::Permissions::from_mode(0o700)).unwrap();
+    mainframe_runtime::test_support::write_shell_script(&pgrep, script).unwrap();
     let path = mainframe_runtime::ResolvedPath::from_value(dir.path().display().to_string());
     let process = crate::process::ProcessDeps::new(path.clone());
     let root = ProcessIdentity {

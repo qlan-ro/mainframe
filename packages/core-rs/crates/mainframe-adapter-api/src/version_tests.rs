@@ -36,19 +36,17 @@ async fn a_missing_binary_has_no_version() {
 
 #[tokio::test]
 async fn a_hanging_binary_is_killed_at_the_probe_timeout() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
     let cli = dir.path().join("hanging-cli");
-    std::fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &cli,
-        format!(
+        &format!(
             "#!/bin/sh\necho $$ > '{}'\nexec sleep 60\n",
             pid_file.display()
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
 
     let started = std::time::Instant::now();
     let version = super::version_stdout(cli.to_str().unwrap(), &daemon_path()).await;
