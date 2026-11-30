@@ -51,33 +51,8 @@ pub use mainframe_types::resume::ResumeSnapshot;
 mod port;
 pub use port::{MessageReader, ResumePort, SnapshotReader, with_messages};
 
-/// Everything besides the JSON-RPC response a `session/resume` call
-/// produces: the replay `session/update` notifications, and — when a gate
-/// was open — the `session/request_permission` request redelivering it.
-pub struct ResumeReplay {
-    pub updates: Vec<SessionUpdate>,
-    pub pending_permission_request: Option<JsonRpcRequest>,
-    /// The raw `ControlRequest` behind `pending_permission_request` — the
-    /// caller registers it against the redelivered request's id so the
-    /// client's answer can be parsed (`gates::parse_answer`) later.
-    pub pending_gate: Option<ControlRequest>,
-    /// The full encoded item sequence the snapshot produced (not just the
-    /// post-cursor `updates`) — the caller seeds its live diff state with
-    /// this so streaming after a resume deltas against what the client now
-    /// holds.
-    pub items: Vec<EncodedItem>,
-    /// `items`, grouped back into its per-container shape — the same list
-    /// `encoder::encode_containers` produced. `items` stays the flat form
-    /// `plan`/`itemCount` use; a container-aware caller (a seeded
-    /// `SessionStream`/`RevisionLog`) seeds from this instead of re-flattening.
-    pub containers: Vec<Vec<EncodedItem>>,
-    /// The tool-call ids this replay sent as result previews — empty unless the
-    /// connection opted in. The caller seeds its live diff state with the same
-    /// set so later revisions of those items stay trimmed on this connection.
-    pub preview_ids: HashSet<String>,
-    /// The reply's own transcript, when the log was left unseeded (`seed_copy.rs`).
-    pub seed_copy: Option<SeedCopy>,
-}
+mod replay_types;
+pub use replay_types::ResumeReplay;
 
 /// Per-connection choices a `session/resume` honors.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -110,7 +85,7 @@ pub async fn dispatch_resume_with(
     let id = request.id.clone();
     let resume = match parse_resume_params(request) {
         Ok(resume) => resume,
-        Err(response) => return (response, empty_replay()),
+        Err(response) => return (response, ResumeReplay::empty()),
     };
 
     if options.windowed_history && !uses_item_cursor(&resume) {
@@ -158,6 +133,8 @@ pub async fn dispatch_resume_with(
             containers,
             preview_ids,
             seed_copy: None,
+            incremental: resolved.incremental,
+            items_before: 0,
         },
     )
 }
@@ -169,18 +146,6 @@ fn uses_item_cursor(resume: &ResumeSessionRequest) -> bool {
         .and_then(|value| value.get("type"))
         .and_then(Value::as_str)
         == Some("item")
-}
-
-fn empty_replay() -> ResumeReplay {
-    ResumeReplay {
-        updates: Vec::new(),
-        pending_permission_request: None,
-        pending_gate: None,
-        items: Vec::new(),
-        containers: Vec::new(),
-        preview_ids: HashSet::new(),
-        seed_copy: None,
-    }
 }
 
 /// `Err` carries the ready error response — the caller only needs to pair

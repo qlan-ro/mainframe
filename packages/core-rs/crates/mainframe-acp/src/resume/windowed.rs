@@ -30,7 +30,7 @@ pub(super) async fn dispatch(
         Err(err) => {
             return (
                 crate::rpc::error_response(id, crate::rpc::invalid_params(&err.to_string())),
-                super::empty_replay(),
+                super::ResumeReplay::empty(),
             );
         }
     };
@@ -96,8 +96,12 @@ fn prepare(
     let history = selection.history.clone();
     let fallback = selection.fallback;
     let floor_position = selection.start;
+    let first = replay_edge(&selection);
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
+    replay.items_before = first.map_or(0, |first| {
+        crate::turn_rows::edges(snapshot.messages, (first.0, &first.1), None).before
+    });
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
@@ -174,6 +178,7 @@ fn prepare_replay(
     };
     let mut state = SessionState::new();
     state.set_previews(preview_ids.clone());
+    let incremental = matches!(plan, crate::ReplayPlan::Incremental(_));
     let updates = match plan {
         crate::ReplayPlan::Incremental(updates) => preview_updates(updates, &items, &preview_ids),
         crate::ReplayPlan::Full => state.diff(&items),
@@ -188,7 +193,22 @@ fn prepare_replay(
         pending_permission_request: None,
         pending_gate: pending,
         seed_copy: None,
+        incremental,
+        items_before: 0,
     }
+}
+
+/// The container position and id of the window's first item.
+fn replay_edge(selection: &Selection) -> Option<(usize, String)> {
+    selection
+        .containers
+        .iter()
+        .enumerate()
+        .find_map(|(offset, items)| {
+            items
+                .first()
+                .map(|item| (selection.start + offset, item.id().to_string()))
+        })
 }
 
 fn preview_updates(

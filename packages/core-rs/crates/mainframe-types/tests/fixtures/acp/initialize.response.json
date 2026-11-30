@@ -23,7 +23,8 @@
       "historyAroundDescendants": true,
       "historyTrim": true,
       "lazyToolImages": true,
-      "binaryHistoryFrames": true
+      "binaryHistoryFrames": true,
+      "turnRows": true
     }
   }
 }

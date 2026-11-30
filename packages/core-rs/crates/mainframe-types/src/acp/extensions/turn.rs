@@ -27,3 +27,115 @@ pub enum TurnRole {
     /// Prose that stays visible outside the turn's fold.
     Answer,
 }
+
+/// The `initialize` request `_meta["_mainframe.dev"]` key a client sets to
+/// `true` to receive turn-grouped rows ([`TurnRowsParams`],
+/// [`TurnUpdateParams`]). Absent or `false` keeps the item stream exactly as
+/// it was, even when [`super::MainframeCapabilities::turn_rows`] advertises
+/// server support.
+pub const TURN_ROWS_OPT_IN_KEY: &str = "turnRows";
+
+/// The notification carrying whole rows: a resume snapshot.
+pub const TURN_ROWS_METHOD: &str = "_mainframe.dev/turn_rows";
+
+/// The notification carrying one row's new state.
+pub const TURN_UPDATE_METHOD: &str = "_mainframe.dev/turn_update";
+
+/// One turn as the screen draws it: the span from a visible prompt to the
+/// next, or the leading span before the first prompt. A row groups the same
+/// items the item stream sends; it is not a second item grammar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRow {
+    /// `turn:` + the id of the turn's first container: the id every item's
+    /// [`TurnItemMeta::id`] carries, stable live, replayed and from history.
+    pub turn_id: String,
+    pub origin: TurnOrigin,
+    /// The row's items in order, each exactly its complete create frame on
+    /// the item stream. A sub-agent card carries its last 3 steps; a card
+    /// that held more is marked `subagentEarlierSteps`.
+    pub items: Vec<crate::acp::update::SessionUpdate>,
+    /// Only on a window's oldest row, when the window starts inside the
+    /// turn: how many of the turn's items come before the first one sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_before: Option<usize>,
+    /// Only on a `history_around` window's newest row, when the window ends
+    /// inside the turn: how many of the turn's items follow the last one sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_after: Option<usize>,
+    pub state: TurnRowState,
+}
+
+/// Whether a row starts at a prompt or is the leading span before the first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnOrigin {
+    Prompt,
+    Leading,
+}
+
+/// A row's state, stamped by the facade hub as it sends the row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRowState {
+    pub phase: TurnPhase,
+    /// How the turn ended, when the daemon saw it end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<TurnEnd>,
+    /// A permission request, question or plan approval of this turn (or of a
+    /// sub-agent it started) waits for the user.
+    pub needs_you: bool,
+}
+
+impl TurnRowState {
+    /// A turn that is over, with no end the daemon saw.
+    pub fn ended() -> Self {
+        Self {
+            phase: TurnPhase::Ended,
+            end: None,
+            needs_you: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnPhase {
+    Running,
+    Ended,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnEnd {
+    Finished,
+    Stopped,
+    Error,
+}
+
+/// `_mainframe.dev/turn_rows`'s params. `replace: true` (a resume snapshot)
+/// swaps the client's rows for these in one step. The rows travel as `rows`,
+/// or, for a connection that opted into compressed replay, as `batches`:
+/// each a zlib-deflated JSON array of rows in base64, `count` rows each, in
+/// order. A row is never split across batches.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnRowsParams {
+    pub session_id: String,
+    pub replace: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<TurnRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batches: Option<Vec<super::ReplayBatchParams>>,
+}
+
+/// `_mainframe.dev/turn_update`'s params: a row's new state. Rides the same
+/// per-session FIFO as the items, so a turn's end never overtakes its last
+/// chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnUpdateParams {
+    pub session_id: String,
+    pub turn_id: String,
+    pub state: TurnRowState,
+}

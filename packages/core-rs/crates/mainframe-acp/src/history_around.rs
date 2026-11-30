@@ -185,6 +185,16 @@ fn window_span(
     (first.map_or(start, |first| home_start + first), end, more)
 }
 
+/// Mark the window's edge rows with the items it left out of their turns.
+fn mark_edges(rows: &mut [mainframe_types::acp::extensions::TurnRow], edges: crate::turn_rows::Edges) {
+    if let Some(oldest) = rows.first_mut() {
+        oldest.items_before = (edges.before > 0).then_some(edges.before);
+    }
+    if let Some(newest) = rows.last_mut() {
+        newest.items_after = (edges.after > 0).then_some(edges.after);
+    }
+}
+
 pub fn prepare(
     messages: &[DisplayMessage],
     params: &HistoryAroundParams,
@@ -222,8 +232,23 @@ pub fn prepare(
         len: messages.len(),
         previews: Default::default(),
     };
+    let options = PageOptions {
+        full_steps: params.include_descendants == Some(true),
+        ..options
+    };
     render(messages.len(), &params.session_id, options, None, &mut page);
+    if page.result.rows.is_some() {
+        let first = crate::history_page::page_edge(&page, false);
+        let last = crate::history_page::page_edge(&page, true);
+        let edges = crate::turn_rows::edges(messages, first, Some(last));
+        if let Some(rows) = page.result.rows.as_mut() {
+            mark_edges(rows, edges);
+        }
+    }
     HistoryAroundResult {
+        rows: page.result.rows,
+        row_batches: None,
+        row_frames: None,
         updates: page.result.updates,
         batches: page.result.batches,
         batch_frames: page.result.batch_frames,

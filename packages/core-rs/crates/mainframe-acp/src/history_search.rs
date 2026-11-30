@@ -12,13 +12,31 @@ use crate::{EncodedItem, encoder};
 pub const MAX_MATCHES: usize = 2000;
 
 pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
+    search_with(messages, query, false)
+}
+
+/// [`search`], naming each match's turn row when `turn_rows` (a connection
+/// that opted into `turnRows`).
+pub fn search_with(messages: &[DisplayMessage], query: &str, turn_rows: bool) -> HistorySearchResult {
     if query.is_empty() {
         return HistorySearchResult::default();
     }
+    let turns: Vec<String> = if turn_rows {
+        let mut ids = vec![String::new(); messages.len()];
+        for span in encoder::turns::turn_spans(messages) {
+            let id = format!("turn:{}", messages[span.start].id);
+            for slot in &mut ids[span] {
+                slot.clone_from(&id);
+            }
+        }
+        ids
+    } else {
+        Vec::new()
+    };
     let needle = query.to_lowercase();
     let mut total = 0;
     let mut matches = VecDeque::new();
-    for message in messages {
+    for (index, message) in messages.iter().enumerate() {
         if !matches!(
             message.r#type,
             DisplayMessageType::User | DisplayMessageType::Assistant
@@ -40,6 +58,7 @@ pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
                     container_id: message.id.clone(),
                     item_id: item.id().to_string(),
                     occurrence,
+                    turn_id: turns.get(index).cloned(),
                 });
                 occurrence += 1;
                 if matches.len() > MAX_MATCHES {

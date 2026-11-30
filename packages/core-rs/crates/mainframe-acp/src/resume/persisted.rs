@@ -8,6 +8,9 @@ pub struct PreparedHistoryTail {
     containers: Vec<Vec<EncodedItem>>,
     preview_ids: HashSet<String>,
     history: HistoryState,
+    /// [`ResumeReplay::items_before`] of the replay this tail was taken from.
+    #[serde(default)]
+    items_before: usize,
 }
 
 impl PreparedHistoryTail {
@@ -46,6 +49,7 @@ impl PreparedHistoryTail {
             containers,
             preview_ids: replay.preview_ids.clone(),
             history,
+            items_before: replay.items_before,
         })
     }
 
@@ -82,6 +86,8 @@ impl PreparedHistoryTail {
                 pending_gate: None,
                 pending_permission_request: None,
                 seed_copy: None,
+                incremental: false,
+                items_before: self.items_before,
             },
         )
     }

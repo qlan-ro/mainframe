@@ -30,6 +30,13 @@ pub struct PageOptions {
     /// Send the compressed batches as binary frames (`batch_frames`) rather
     /// than base64 `batches`; takes precedence over `compressed`.
     pub binary: bool,
+    /// Group the page into turn rows (`rows`) instead of `updates`, for a
+    /// connection that opted into `turnRows`. The caller stamps and packs
+    /// them (`turn_rows::pack`).
+    pub turn_rows: bool,
+    /// Keep every sub-agent step in rows (`history_around` with
+    /// `includeDescendants`); otherwise a card carries its last steps.
+    pub full_steps: bool,
 }
 
 /// Serve a page from the chat's list in place. `inspect` sees the same
@@ -173,10 +180,36 @@ fn prepare_content(
     agent: Option<&str>,
     page: &mut PreparedPage,
 ) {
+    let options = PageOptions {
+        turn_rows: options.turn_rows && agent.is_none(),
+        ..options
+    };
     render(messages.len(), &params.session_id, options, agent, page);
     if params.items.is_none() || params.turns.is_some() {
         page.result.history = history_window::state(page.start, &page.containers);
     }
+    if page.result.rows.is_some() {
+        let edges = crate::turn_rows::edges(messages, page_edge(page, false), None);
+        if let Some(oldest) = page.result.rows.as_mut().and_then(|rows| rows.first_mut())
+            && edges.before > 0
+        {
+            oldest.items_before = Some(edges.before);
+        }
+    }
+}
+
+/// The container index and id of a rendered page's first (or last) item.
+pub(crate) fn page_edge(page: &PreparedPage, last: bool) -> (usize, &str) {
+    let mut found = page
+        .containers
+        .iter()
+        .enumerate()
+        .filter_map(|(offset, items)| {
+            let item = if last { items.last() } else { items.first() };
+            item.map(|item| (page.start + offset, item.id()))
+        });
+    let edge = if last { found.last() } else { found.next() };
+    edge.unwrap_or((usize::MAX, ""))
 }
 
 /// Turn `page.containers` into `page.result`'s updates or batches. `total` is
@@ -189,6 +222,9 @@ pub(crate) fn render(
     agent: Option<&str>,
     page: &mut PreparedPage,
 ) {
+    if options.turn_rows && !options.full_steps {
+        crate::turn_rows::trim(&mut page.containers);
+    }
     if options.previews {
         let old = total.saturating_sub(replay_previews::FULL_RESULT_CONTAINERS);
         let count = old.saturating_sub(page.start).min(page.containers.len());
@@ -210,7 +246,10 @@ pub(crate) fn render(
             }
         }
     }
-    if options.binary {
+    if options.turn_rows {
+        let (rows, _) = crate::turn_rows::group(updates);
+        page.result.rows = Some(rows);
+    } else if options.binary {
         page.result.frames = crate::replay_batch::replay_batch_frames(session_id, &updates);
         page.result.batch_frames = Some(page.result.frames.len());
     } else if options.compressed {
