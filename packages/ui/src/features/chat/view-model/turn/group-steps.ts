@@ -84,12 +84,19 @@ const sliceUnits = (slice: MessageSlice): TurnUnit[] =>
  * A turn's steps across its messages. A run of calls goes on from one message into the next when nothing is drawn
  * between them (`MessageSlice.follows`), and each step belongs to the message its first unit is in: that message's
  * row draws it, and a later message draws nothing for the calls a run before it took.
+ *
+ * `across` false keeps every run inside its message: the virtualized list mounts a call's own message for a jump,
+ * and would not find a row that an earlier message, not mounted, draws.
  */
-export function groupTurnSteps(slices: readonly MessageSlice[], grouping: Grouping): Map<string, Step[]> {
+export function groupTurnSteps(
+  slices: readonly MessageSlice[],
+  grouping: Grouping,
+  across = true,
+): Map<string, Step[]> {
   const byMessage = new Map<string, Step[]>(slices.map((slice) => [slice.messageId, []]));
   const stretches: MessageSlice[][] = [];
   for (const slice of slices) {
-    if (slice.follows && stretches.length) stretches[stretches.length - 1]!.push(slice);
+    if (across && slice.follows && stretches.length) stretches[stretches.length - 1]!.push(slice);
     else stretches.push([slice]);
   }
   stretches.forEach((stretch, index) => {

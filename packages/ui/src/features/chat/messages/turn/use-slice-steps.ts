@@ -1,16 +1,19 @@
 /**
  * The steps one message draws, out of its turn's steps grouped across messages (`groupTurnSteps`): a run of calls
- * that began in an earlier message is that message's to draw.
+ * that began in an earlier message is that message's to draw. On the plain list only; the virtualized list keeps
+ * each run inside its message.
  *
  * The turn is grouped once per model, whichever of its slices asks first. A slice re-renders only when its own
  * steps changed: the array it got before is handed back while every step and unit in it is the same object.
  */
 import { groupTurnSteps, type Step } from '../../view-model/turn/group-steps';
 import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector, type TurnContextValue } from './turn-context';
 
 interface Grouped {
+  readonly across: boolean;
   readonly pending: ReadonlySet<string>;
   readonly background: ReadonlyMap<string, number>;
   readonly open: boolean;
@@ -38,7 +41,12 @@ function slicesOf(model: TurnModel, turnKey: string): readonly MessageSlice[] {
   return index.get(turnKey) ?? [];
 }
 
-function turnSteps(value: TurnContextValue, turnKey: string, pending: ReadonlySet<string>): Grouped['steps'] {
+function turnSteps(
+  value: TurnContextValue,
+  turnKey: string,
+  pending: ReadonlySet<string>,
+  across: boolean,
+): Grouped['steps'] {
   const { model, children } = value;
   const open = model.turns.get(turnKey)?.running === true;
   const keepExpanded = value.expandSteps(turnKey);
@@ -48,14 +56,15 @@ function turnSteps(value: TurnContextValue, turnKey: string, pending: ReadonlySe
   const { background } = children;
   if (
     known &&
+    known.across === across &&
     known.pending === pending &&
     known.background === background &&
     known.open === open &&
     known.keepExpanded === keepExpanded
   )
     return known.steps;
-  const steps = groupTurnSteps(slicesOf(model, turnKey), { pending, background, open, keepExpanded });
-  turns.set(turnKey, { pending, background, open, keepExpanded, steps });
+  const steps = groupTurnSteps(slicesOf(model, turnKey), { pending, background, open, keepExpanded }, across);
+  turns.set(turnKey, { across, pending, background, open, keepExpanded, steps });
   return steps;
 }
 
@@ -68,8 +77,10 @@ function sameStep(a: Step, b: Step): boolean {
 
 export function useSliceSteps(slice: MessageSlice): readonly Step[] {
   const { pendingToolIds } = useTranscriptScope();
+  // Only the plain list carries a run across messages (see `groupTurnSteps`).
+  const across = useTranscriptScroll()?.owned === true;
   return useTurnSelector((value) => {
-    const next = turnSteps(value, slice.turnKey, pendingToolIds).get(slice.messageId) ?? NO_STEPS;
+    const next = turnSteps(value, slice.turnKey, pendingToolIds, across).get(slice.messageId) ?? NO_STEPS;
     const before = lastSteps.get(slice);
     if (before && before.length === next.length && before.every((step, index) => sameStep(step, next[index]!)))
       return before;

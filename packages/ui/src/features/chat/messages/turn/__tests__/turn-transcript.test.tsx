@@ -392,14 +392,26 @@ describe('runs of calls', () => {
     expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();
   });
 
+  /** The plain list, folding a running turn's calls as they come. */
+  const plain = {
+    owned: true,
+    viewportElement: { current: null },
+    isFollowing: () => true,
+    beginInteraction: () => () => undefined,
+  };
+  const twoMessages = [
+    user('Hi'),
+    assistant([read(1)], 'a1'),
+    assistant([bash('b', 'pnpm test', running)], 'a2', { running: true }),
+  ];
+
   it('carries a run across the messages of a turn: a call in the next message joins the row', () => {
-    const view = show([user('Hi'), assistant([read(1)], 'a1', { running: true })], { isRunning: true });
+    useUiPrefs.setState({ showRunningSteps: false });
+    const props = { isRunning: true, scroll: plain };
+    const view = show([user('Hi'), assistant([read(1)], 'a1', { running: true })], props);
     expect(row('r1')).toBeVisible();
     // The next call arrives as a message of its own, with nothing between the two.
-    view.update(
-      [user('Hi'), assistant([read(1)], 'a1'), assistant([bash('b', 'pnpm test', running)], 'a2', { running: true })],
-      { isRunning: true },
-    );
+    view.update(twoMessages, props);
     const group = screen.getByTestId('chat-step-group-r1');
     expect(group).toHaveTextContent('2 steps');
     expect(group).toHaveAttribute('data-activity-group', 'r1 b');
@@ -411,23 +423,36 @@ describe('runs of calls', () => {
     expect(within(second!).getByTestId('chat-message-menu-trigger')).toBeEmptyDOMElement();
   });
 
+  it('keeps a run inside its message on the virtualized list, which mounts a call’s own message for a jump', () => {
+    show(twoMessages, { isRunning: true });
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    expect(screen.queryByTestId('chat-step-group-r1')).toBeNull();
+  });
+
   it('ends a run at what is drawn between two messages: prose, or a message steered into the turn', () => {
-    show([
-      user('Hi'),
-      assistant([read(1), text('Now the tests.')], 'a1'),
-      assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
-    ]);
+    show(
+      [
+        user('Hi'),
+        assistant([read(1), text('Now the tests.')], 'a1'),
+        assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
+      ],
+      { scroll: plain },
+    );
     fireEvent.click(header());
     expect(row('r1')).toBeVisible();
     expect(row('b')).toBeVisible();
     cleanup();
 
-    show([
-      user('Hi'),
-      assistant([read(1)], 'a1'),
-      user('Also lint', 'steer', { steered: true }),
-      assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
-    ]);
+    show(
+      [
+        user('Hi'),
+        assistant([read(1)], 'a1'),
+        user('Also lint', 'steer', { steered: true }),
+        assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
+      ],
+      { scroll: plain },
+    );
     fireEvent.click(header());
     expect(row('r1')).toBeVisible();
     expect(row('b')).toBeVisible();
