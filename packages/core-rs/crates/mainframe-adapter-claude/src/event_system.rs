@@ -28,7 +28,9 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
     }
 }
 
-fn reported_permission_mode(value: &Value) -> Option<mainframe_types::settings::PermissionMode> {
+pub(crate) fn reported_permission_mode(
+    value: &Value,
+) -> Option<mainframe_types::settings::PermissionMode> {
     use mainframe_types::settings::PermissionMode;
 
     match value.as_str()? {

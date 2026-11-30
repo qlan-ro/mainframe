@@ -32,26 +32,33 @@ impl ClaudeSession {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let cli_mode = execution_mode_cli(mode).to_string();
-        *self.base_permission_mode.lock_recover() = cli_mode.clone();
+        let previous = std::mem::replace(
+            &mut *self.base_permission_mode.lock_recover(),
+            cli_mode.clone(),
+        );
         if mode == ExecutionMode::Auto {
-            self.request_live_auto().await;
+            let fallback = crate::events::reported_permission_mode(&json!(previous))
+                .filter(|mode| *mode != PermissionMode::Auto)
+                .unwrap_or(PermissionMode::Default);
+            self.request_live_auto(fallback).await;
         } else {
             self.write_cli_permission_mode(&cli_mode);
         }
         Ok(())
     }
-    async fn request_live_auto(&self) {
+    async fn request_live_auto(&self, fallback: PermissionMode) {
         let weak = self.weak_self.get().cloned();
         let sink = self.permission_report.lock_recover().sink.clone();
         let stdin = self.stdin_clone();
-        self.control
+        let response = self
+            .control
             .send_observed(
                 stdin.as_ref(),
                 &json!({ "subtype": "set_permission_mode", "mode": "auto" }),
                 SendAwaitingOpts {
                     label: "set_permission_mode".into(),
                     timeout_ms: None,
-                    is_terminal: Some(Box::new(is_terminal_ctrl)),
+                    is_terminal: None,
                 },
                 Some(Box::new(move |response| {
                     let Some(session) = weak.and_then(|weak| weak.upgrade()) else {
@@ -72,11 +79,17 @@ impl ClaudeSession {
                                 sink.on_effective_permission_mode(true);
                             }
                         }
-                        _ => {}
+                        _ => tracing::warn!("Unrecognised Claude Auto control response"),
                     }
                 })),
             )
             .await;
+        if !is_terminal_ctrl(&response) {
+            self.permission_report
+                .lock_recover()
+                .effective
+                .get_or_insert(fallback);
+        }
     }
 
     pub async fn set_plan_mode(&self, on: bool) -> Result<(), AdapterError> {
@@ -88,7 +101,11 @@ impl ClaudeSession {
         } else {
             self.base_permission_mode.lock_recover().clone()
         };
-        self.write_cli_permission_mode(&mode);
+        if mode == "auto" {
+            self.request_live_auto(PermissionMode::Plan).await;
+        } else {
+            self.write_cli_permission_mode(&mode);
+        }
         Ok(())
     }
     pub(super) fn write_cli_permission_mode(&self, cli_mode: &str) {

@@ -165,3 +165,62 @@ async fn live_auto_uses_its_control_response() {
     );
     assert_eq!(sink.auto_refusals(), 2);
 }
+
+#[tokio::test]
+async fn unrecognised_live_auto_response_keeps_previous_mode() {
+    use crate::events::tests::RecordingSink;
+
+    let s = session();
+    let mut rx = spawned_with_stdin(&s);
+    let sink = Arc::new(RecordingSink::default());
+    let active_sink: Arc<dyn SessionSink> = sink.clone();
+    s.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
+
+    let session = s.clone();
+    let pending =
+        tokio::spawn(async move { session.set_permission_mode(ExecutionMode::Auto).await });
+    let bytes = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    crate::events::handle_control_response_event(
+        &s,
+        &json!({"response": {"request_id": payload["request_id"], "subtype": "unknown"}}),
+        &*sink,
+    );
+    pending.await.unwrap().unwrap();
+    assert_eq!(s.effective_permission_mode(), Some(PermissionMode::Default));
+    assert_eq!(sink.auto_refusals(), 0);
+    assert_eq!(s.base_permission_mode.lock_recover().as_str(), "auto");
+}
+
+#[tokio::test]
+async fn leaving_planning_tracks_the_auto_response() {
+    use crate::events::tests::RecordingSink;
+
+    let s = session();
+    let mut rx = spawned_with_stdin(&s);
+    let sink = Arc::new(RecordingSink::default());
+    let active_sink: Arc<dyn SessionSink> = sink.clone();
+    s.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
+    *s.base_permission_mode.lock_recover() = "auto".into();
+    s.record_permission_mode(Some(PermissionMode::Plan), false, &*sink);
+
+    let session = s.clone();
+    let pending = tokio::spawn(async move { session.set_plan_mode(false).await });
+    let bytes = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload["request"]["mode"], "auto");
+    crate::events::handle_control_response_event(
+        &s,
+        &json!({"response": {"request_id": payload["request_id"], "subtype": "error"}}),
+        &*sink,
+    );
+    pending.await.unwrap().unwrap();
+    assert_eq!(s.effective_permission_mode(), Some(PermissionMode::Plan));
+    assert_eq!(sink.auto_refusals(), 1);
+}

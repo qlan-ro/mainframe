@@ -167,8 +167,8 @@ pub(crate) mod tests;
 
 #[path = "event_system.rs"]
 mod event_system;
-pub(crate) use event_system::handle_synthetic_task_notification;
 use event_system::*;
+pub(crate) use event_system::{handle_synthetic_task_notification, reported_permission_mode};
 #[path = "event_control.rs"]
 mod event_control;
 pub(crate) use event_control::handle_control_response_event;
