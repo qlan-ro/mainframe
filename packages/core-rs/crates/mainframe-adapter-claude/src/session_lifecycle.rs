@@ -1,6 +1,7 @@
 use super::*;
 impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
+        *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();

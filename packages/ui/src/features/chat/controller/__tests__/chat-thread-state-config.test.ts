@@ -173,3 +173,13 @@ describe('reduceChatThreadState — chat.config.updated', () => {
     expect(afterChurn.chatConfig).toBe(chat);
   });
 });
+
+it('applies an effective-mode report and clears it when the session ends', () => {
+  const requested: Chat = { ...chat, permissionMode: 'auto' };
+  const reported: Chat = { ...requested, effectivePermissionMode: 'acceptEdits' };
+  const initial = reduceChatThreadState(createChatThreadState('c1'), { type: 'chat.config.updated', chat: requested });
+  const updated = reduceChatThreadState(initial, { type: 'chat.config.updated', chat: reported });
+  expect(updated.chatConfig).toBe(reported);
+  const ended = reduceChatThreadState(updated, { type: 'chat.config.updated', chat: requested });
+  expect(ended.chatConfig).toBe(requested);
+});
