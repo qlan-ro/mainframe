@@ -136,6 +136,46 @@ fn a_child_read_with_its_turns_stamps_each_step_with_its_own_turn_under_the_card
     assert_eq!(p.parent_tool_use_id.as_deref(), Some("activity"));
     assert!(json!(step.content[0])["parentToolUseId"] == "activity");
 }
+/// Two children whose steps share an id each keep their own turn and card:
+/// presentation is looked up within the child alone (#467).
+#[test]
+fn children_sharing_a_step_id_each_keep_their_own_turn_and_card() {
+    let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([{"id":"turn","status":"completed","items":[
+        {"type":"subAgentActivity","id":"card-a","kind":"started","agentThreadId":"child-a","agentPath":"/root/a"},
+        {"type":"subAgentActivity","id":"card-b","kind":"started","agentThreadId":"child-b","agentPath":"/root/b"}
+    ]}])).unwrap();
+    let mut children = crate::history_load::Children::default();
+    for (child, text) in [("child-a", "a done"), ("child-b", "b done")] {
+        let child_turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([{
+            "id": format!("{child}-turn"), "status": "completed",
+            "items": [{"id":"same","type":"agentMessage","text":text,"phase":"final_answer"}]
+        }]))
+        .unwrap();
+        children
+            .items
+            .insert(child.into(), child_turns[0].items.clone());
+        children.turns.insert(child.into(), child_turns);
+    }
+    let messages = convert_turns(&turns, "thread", &children, &HashMap::new());
+    for (child, card, text) in [
+        ("child-a", "card-a", "a done"),
+        ("child-b", "card-b", "b done"),
+    ] {
+        let step = messages
+            .iter()
+            .find(|m| m.content.iter().any(|b| json!(b)["text"] == text))
+            .expect("the child's step");
+        let p: TranscriptPresentation = serde_json::from_value(
+            step.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY].clone(),
+        )
+        .unwrap();
+        assert_eq!(
+            p.turn_id,
+            json!([child, format!("{child}-turn")]).to_string()
+        );
+        assert_eq!(p.parent_tool_use_id.as_deref(), Some(card));
+    }
+}
 #[test]
 fn reloaded_turns_without_visible_user_items_stay_in_separate_containers() {
     let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([

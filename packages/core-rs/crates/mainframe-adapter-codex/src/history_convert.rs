@@ -10,6 +10,7 @@ use crate::history::{
     file_change_input, is_exec_error, make_message, mcp_result_content, reasoning_text, text_block,
     thinking_block, tool_result_block, tool_use_block,
 };
+use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
     CardMap, CollabCtx, handle_collab_tool_call, handle_sub_agent_activity, resolve_open_cards,
 };
@@ -22,12 +23,16 @@ use mainframe_display::parse_unified_diff::parse_unified_diff;
     clippy::too_many_lines,
     reason = "exhaustive thread item conversion dispatch table"
 )]
-pub fn convert_thread_items(
+pub fn convert_thread_items<'a>(
     items: &[ThreadItem],
     chat_id: &str,
-    child_items_by_thread: &HashMap<String, Vec<ThreadItem>>,
+    children: impl Into<ChildSources<'a>>,
     agent_meta_by_thread: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
+    let ChildSources {
+        items: child_items_by_thread,
+        turns: child_turns,
+    } = children.into();
     let mut messages: Vec<ChatMessage> = Vec::new();
     // Stash spawnAgent prompts (keyed by child thread id) so the matching `wait`
     // item can use them as the TaskGroup card's description.
@@ -36,6 +41,7 @@ pub fn convert_thread_items(
     let ctx = CollabCtx {
         chat_id,
         child_items_by_thread,
+        child_turns,
         agent_meta_by_thread,
     };
 

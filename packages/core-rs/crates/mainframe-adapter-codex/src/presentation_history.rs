@@ -13,9 +13,8 @@ pub(crate) fn convert_turns(
 ) -> Vec<ChatMessage> {
     let items: Vec<_> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
     let mut messages =
-        crate::history_convert::convert_thread_items(&items, thread, &children.items, agents);
-    let mut membership = membership(turns, thread);
-    membership.extend(child_membership(children, &messages));
+        crate::history_convert::convert_thread_items(&items, thread, children, agents);
+    let membership = membership(turns, thread);
     let steered: HashSet<_> = turns
         .iter()
         .flat_map(|turn| {
@@ -35,7 +34,9 @@ pub(crate) fn convert_turns(
                 .get_or_insert_default()
                 .insert("steered".into(), serde_json::Value::Bool(true));
         }
-        if message.r#type != ChatMessageType::Assistant {
+        // A child's step was stamped from its own thread's turns as its card
+        // emitted it; the parent's turns never reach it.
+        if message.r#type != ChatMessageType::Assistant || card_of(message).is_some() {
             continue;
         }
         if let Some(Some(context)) = membership.get(&message.id)
@@ -49,28 +50,27 @@ pub(crate) fn convert_turns(
     }
     messages
 }
-/// Each child step's presentation: its own thread's turn, under the card that
-/// shows it, as live stamps it (#467).
-fn child_membership(
-    children: &crate::history_load::Children,
-    messages: &[ChatMessage],
-) -> Vec<(String, Option<TranscriptPresentation>)> {
-    let steps: HashMap<_, _> = children
-        .turns
-        .iter()
-        .flat_map(|(child, turns)| membership(turns, child))
-        .collect();
-    messages
-        .iter()
-        .filter_map(|message| {
-            let context = steps.get(&message.id)?.clone();
-            let context = context.zip(card_of(message)).map(|(mut context, card)| {
-                context.parent_tool_use_id = Some(card);
-                context
-            });
-            Some((message.id.clone(), context))
-        })
-        .collect()
+/// Stamp a child's step with its own thread's turn, under the card that shows
+/// it, as live stamps it (#467). `steps` is that one child's membership.
+pub(crate) fn stamp_child_step(
+    message: &mut ChatMessage,
+    steps: &HashMap<String, Option<TranscriptPresentation>>,
+    card: &str,
+) {
+    if message.r#type != ChatMessageType::Assistant {
+        return;
+    }
+    let Some(Some(context)) = steps.get(&message.id) else {
+        return;
+    };
+    let mut context = context.clone();
+    context.parent_tool_use_id = Some(card.to_string());
+    if let Ok(value) = serde_json::to_value(context) {
+        message
+            .metadata
+            .get_or_insert_default()
+            .insert(PRESENTATION_CONTEXT_KEY.into(), value);
+    }
 }
 /// The card a child's step sits under: its blocks' `parentToolUseId`.
 fn card_of(message: &ChatMessage) -> Option<String> {
@@ -79,7 +79,7 @@ fn card_of(message: &ChatMessage) -> Option<String> {
         Some(value.get("parentToolUseId")?.as_str()?.to_string())
     })
 }
-fn membership(
+pub(crate) fn membership(
     turns: &[ThreadReadTurn],
     thread: &str,
 ) -> HashMap<String, Option<TranscriptPresentation>> {
