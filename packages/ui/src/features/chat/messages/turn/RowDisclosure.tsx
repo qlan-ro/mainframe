@@ -14,6 +14,8 @@ import { useRowOpen } from './use-row-open';
 export interface RowDisclosureProps {
   /** Disclosure identity: kept across virtualization and reloads of the window. */
   rowKey: string;
+  /** Identities the row may have had before: a choice made under one of them still holds (`useRowOpen`). */
+  earlierKeys?: readonly string[];
   testId: string;
   /** Accessible name, "Ran cargo test". */
   name: string;
@@ -113,7 +115,7 @@ function RowLine(props: RowDisclosureProps & { open: boolean; toggle: () => void
 }
 
 export function RowDisclosure(props: RowDisclosureProps) {
-  const { open, setOpen } = useRowOpen(props.rowKey, props.defaultOpen);
+  const { open, setOpen } = useRowOpen(props.rowKey, props.defaultOpen, props.earlierKeys);
   const { rowRef, beforeToggle } = useRowAnchor(open);
   const bodyId = useId();
   const toggle = () => {

@@ -52,6 +52,28 @@ it('opens only the last of two consecutive failures, and the run that holds them
   expect(row('last')).toHaveAttribute('aria-expanded', 'true');
 });
 
+it('keeps a failed run the viewer closed closed when an older page puts a call in front of it', () => {
+  const plain = {
+    owned: true,
+    viewportElement: { current: null },
+    isFollowing: () => true,
+    beginInteraction: () => () => undefined,
+  };
+  const props = { rootId: 'run-prepend', scroll: plain };
+  const tail = assistant([bash('ok', 'ls'), bash('bad', 'pwd', failed)], 'tail');
+  const view = render(<TurnFixture {...props} messages={[tail]} />);
+  // The turn ended on the failure, so its run opened by itself; the viewer closes it.
+  expect(screen.getByTestId('chat-step-group-ok')).toHaveAttribute('data-state', 'open');
+  fireEvent.click(screen.getByTestId('chat-step-group-ok-toggle'));
+  expect(screen.getByTestId('chat-step-group-ok')).toHaveAttribute('data-state', 'closed');
+
+  // An older page brings the message before it: its call is now the run's first.
+  view.rerender(<TurnFixture {...props} messages={[user('Hi'), assistant([bash('older', 'pwd')], 'older'), tail]} />);
+  const run = screen.getByTestId('chat-step-group-older');
+  expect(within(run).getByTestId('chat-step-group-older-receipt')).toHaveTextContent('3 steps · 1 failed');
+  expect(run).toHaveAttribute('data-state', 'closed');
+});
+
 it('preserves manual open and close choices when the live turn ends', () => {
   const steps = [bash('manual', 'ls', failed), bash('closed', 'pwd', failed), bash('last', 'git status', failed)];
   const messages = [user('Hi'), assistant(steps)];

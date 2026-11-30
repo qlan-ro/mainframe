@@ -37,6 +37,8 @@ function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   return (
     <RowDisclosure
       rowKey={`group:${step.key}`}
+      // A page of older messages can put an earlier call in front of the run: it was keyed by a later one then.
+      earlierKeys={step.units.slice(1).map((unit) => `group:${unit.key}`)}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
       name={`${label.verb} ${label.target}`.trim()}
       statusWord={going ? 'Running' : 'Done'}
