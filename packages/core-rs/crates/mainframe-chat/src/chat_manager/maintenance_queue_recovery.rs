@@ -41,7 +41,7 @@ impl ChatManager {
             .queued_refs
             .lock_recover()
             .iter_mut()
-            .find(|row| row.chat_id == chat_id && row.uuid == input.uuid)
+            .find(|row| row.uuid == input.uuid)
         {
             row.attempt.clone_from(&input.attempt);
         }
@@ -84,7 +84,7 @@ impl ChatManager {
                 | AdapterError::StdinFull(_)
         ) {
             input.set_delivery(DeliveryState::Rejected);
-            self.shared.persist_queue_input(chat_id, input)?;
+            self.shared.deps.idle_queue_put(chat_id, input)?;
         }
         self.roll_back_refused_turn(post, chat_id, &input.message, prior, error);
         self.shared
@@ -96,7 +96,7 @@ impl ChatManager {
             .queued_refs
             .lock_recover()
             .iter_mut()
-            .filter(|r| r.chat_id == chat_id && r.uuid == input.uuid)
+            .filter(|r| r.uuid == input.uuid)
         {
             queued.attempt.clone_from(&input.attempt);
             queued.delivery = input.delivery.recovery_label();
@@ -124,9 +124,10 @@ impl ChatShared {
             {
                 continue;
             }
-            if let Some(row) = refs.iter_mut().find(|row| {
-                row.chat_id == chat_id && row.uuid == input.uuid && row.attempt == input.attempt
-            }) {
+            if let Some(row) = refs
+                .iter_mut()
+                .find(|row| row.uuid == input.uuid && row.attempt == input.attempt)
+            {
                 let label = input.delivery.recovery_label();
                 changed |= row.delivery != label;
                 row.delivery = label;

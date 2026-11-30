@@ -8,7 +8,6 @@ import type { TranscriptMessageLike } from '@/features/chat/view-model/transcrip
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
-import { reconcilePendings } from '../chat-reconcile';
 
 function textMessage(id: string, role: TranscriptMessageLike['role'], text: string): TranscriptMessageLike {
   return { id, role, content: [{ type: 'text', text }] } as TranscriptMessageLike;
@@ -140,60 +139,15 @@ it('projects one steer when the queue snapshot arrives before the prompt respons
   const state = reduceChatThreadState(stateWithQueued([queuedRef({ steered: true, attachmentIds: ['att-1'] })]), {
     type: 'local.message.queued',
     pending: {
-      clientId: 'm1',
+      clientId: 'local-send',
       chatId: 'chat-1',
       text: 'queued text',
       createdAt: 1,
       status: 'pending',
       sendMeta: { steer: true },
+      steerAttachmentIds: ['att-1'],
     },
   });
 
   expect(projectChatThreadMessages(state).map((message) => message.id)).toEqual(['m1']);
-});
-
-it('reconciles a failed steer only when the matching provider message arrives', () => {
-  const pending = {
-    clientId: 'steer-id',
-    chatId: 'chat-1',
-    text: 'same',
-    createdAt: 1,
-    status: 'failed',
-    stage: 'send',
-    sendMeta: { steer: true },
-  } as const;
-  const messages = [{ messageId: 'other', content: [{ type: 'text', text: 'same' }] }];
-  expect(reconcilePendings({ [pending.clientId]: pending }, messages)).toEqual([]);
-  expect(
-    reconcilePendings({ [pending.clientId]: pending }, [{ ...messages[0]!, messageId: pending.clientId }]),
-  ).toEqual([pending.clientId]);
-});
-
-describe('reconcile — a failed send keeps its failure indicator (T25, R3.3)', () => {
-  it('local.message.failed re-creates a failed entry even when the pending was already removed from state', () => {
-    const state = createChatThreadState('chat-1');
-    const pending = {
-      clientId: 'client-gone',
-      chatId: 'chat-1',
-      text: 'flaky send',
-      createdAt: 1_700_000_000_000,
-      status: 'pending' as const,
-    };
-
-    // No 'local.message.queued' was dispatched onto this state — clientId
-    // is not present, simulating a pending that a correct reconcile already
-    // cleared (or one that never made it into this exact state snapshot).
-    const next = reduceChatThreadState(state, {
-      type: 'local.message.failed',
-      clientId: pending.clientId,
-      error: new Error('socket closed'),
-      stage: 'send',
-      pending,
-    });
-
-    expect(next.pendingUserMessages[pending.clientId]).toMatchObject({
-      status: 'failed',
-      text: 'flaky send',
-    });
-  });
 });

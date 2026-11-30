@@ -66,5 +66,4 @@ pub(crate) fn storage_call(operation: &str) {
 thread_local! {
     pub(crate) static FAIL_QUEUE_READ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(crate) static FAIL_QUEUE_PAUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    pub(crate) static FAIL_QUEUE_PUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

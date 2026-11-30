@@ -549,9 +549,9 @@ const area: CaptureArea = {
         ),
       ],
     },
-    ...[false, true].map((success): CaptureArea['groups'][number] => ({
+    {
       board: 'Chat-ComposerSteer',
-      launch: { recordingKey: success ? 'composer-steer' : 'composer-running', mockMaxDelayMs: 3_600_000 },
+      launch: { recordingKey: 'composer-running', mockMaxDelayMs: 3_600_000 },
       before,
       seed: async (ctx) => {
         await seed(ctx);
@@ -575,23 +575,10 @@ const area: CaptureArea = {
         await page.getByTestId('composer-attachment-tile').waitFor();
       },
       states: [
-        ...(success ? [{
-          id: 'attachment-steer-success',
-          caption: '**Attachment steered.** The image stays in the transcript after replay acknowledges it.',
-          setup: async ({ page }: CaptureContext) => {
-            await page.getByTestId('chat-composer-send-options').click();
-            await page.getByTestId('chat-composer-send-steer').click();
-            const row = page.getByTestId('chat-user-message')
-              .and(page.locator('[data-message-id]:not([data-message-id^="local:"])'))
-              .filter({ hasText: 'Also cover the DST case' });
-            await row.getByTestId('chat-image-zoom-trigger').waitFor();
-            await row.getByTestId('chat-message-footer').waitFor();
-            await parkPointer(page);
-          },
-        }] : [{
+        {
           id: 'attachment-steer',
           caption: '**Steer with an image.** Send it into the running turn.',
-          setup: async ({ page }: CaptureContext) => {
+          setup: async ({ page }) => {
             await page.getByTestId('chat-composer-send-options').click();
             await page
               .getByTestId('chat-composer-send-steer')
@@ -602,16 +589,15 @@ const area: CaptureArea = {
         {
           id: 'attachment-steer-fallback',
           caption: '**Steer fell back to the queue.** The queue row and the toast appear together.',
-          setup: async ({ page }: CaptureContext) => {
+          setup: async ({ page }) => {
             await page.getByTestId('chat-composer-send-steer').click();
             await page.getByText('Message queued', { exact: true }).waitFor();
             await page.getByTestId('chat-queued-message').first().waitFor();
             await parkPointer(page);
           },
         },
-        ]),
       ],
-    })),
+    },
     // ── One turn ─────────────────────────────────────────────────────────────
     {
       board: 'Chat-ComposerFlow',

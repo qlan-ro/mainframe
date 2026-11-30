@@ -32,8 +32,7 @@ impl SessionSinkImpl {
                 refs: self.shared.queued_for_chat(&self.chat_id),
             });
         }
-        let retained = self.retain_unacknowledged_steers();
-        self.clear_exit_queue(retained);
+        self.clear_exit_queue();
 
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
@@ -55,79 +54,24 @@ impl SessionSinkImpl {
             error: error.to_string(),
         });
     }
-    fn retain_unacknowledged_steers(&self) -> HashSet<String> {
-        use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
-
-        let refs = self.shared.queued_for_chat(&self.chat_id);
-        let messages = self.messages.lock_recover();
-        let inputs: Vec<_> = refs
+    fn clear_exit_queue(&self) {
+        let persisted = self
+            .shared
+            .best_effort(
+                &self.chat_id,
+                self.shared.deps.idle_queue_list(&self.chat_id),
+                Vec::new(),
+            )
             .into_iter()
-            .filter(|row| row.steered == Some(true))
-            .filter_map(|row| {
-                let message = messages
-                    .get(&self.chat_id)?
-                    .iter()
-                    .find(|msg| msg.id == row.message_id)?
-                    .clone();
-                let mut input = QueuedInput {
-                    delivery: DeliveryState::Unconfirmed,
-                    uuid: row.uuid,
-                    content: row.content,
-                    attachment_ids: row.attachment_ids,
-                    message,
-                    prepared_text: String::new(),
-                    text_prefix: String::new(),
-                    images: Vec::new(),
-                    command: None,
-                    attempt: None,
-                };
-                input.set_delivery(DeliveryState::Unconfirmed);
-                Some(input)
-            })
-            .collect();
-        drop(messages);
-        let mut retained = HashSet::new();
-        for input in inputs {
-            if self.shared.persist_exit_steer(&self.chat_id, &input) {
-                retained.insert(input.message.id.clone());
-            }
-            if let Some(row) = self
-                .shared
-                .queued_refs
-                .lock_recover()
-                .iter_mut()
-                .find(|row| row.chat_id == self.chat_id && row.uuid == input.uuid)
-            {
-                *row = input.queued_ref(&self.chat_id);
-            }
-        }
-        retained
-    }
-
-    fn clear_exit_queue(&self, mut retained: HashSet<String>) {
-        let volatile = self.shared.volatile_steers.lock_recover();
-        if let Some(inputs) = volatile.get(&self.chat_id) {
-            retained.extend(inputs.iter().map(|input| input.message.id.clone()));
-        }
-        drop(volatile);
-        let converted = !retained.is_empty();
-        retained.extend(
-            self.shared
-                .best_effort(
-                    &self.chat_id,
-                    self.shared.deps.idle_queue_list(&self.chat_id),
-                    Vec::new(),
-                )
-                .into_iter()
-                .map(|input| input.message.id),
-        );
+            .map(|input| input.message.id)
+            .collect::<HashSet<_>>();
         let had_queued = self
             .messages
             .lock_recover()
-            .strip_queued_except(&self.chat_id, &retained);
+            .strip_queued_except(&self.chat_id, &persisted);
         self.shared
-            .clear_exited_queue_refs(&self.chat_id, &retained);
-        if had_queued || converted {
+            .clear_exited_queue_refs(&self.chat_id, &persisted);
+        if had_queued {
             self.emit_display();
             self.notify_surface(ChatSurfaceEvent::QueueChanged {
                 chat_id: self.chat_id.clone(),

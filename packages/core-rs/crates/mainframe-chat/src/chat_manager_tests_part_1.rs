@@ -81,7 +81,7 @@ struct RecSession {
     steer_calls: Mutex<Vec<String>>,
     /// When set, `steer` fails with this message instead of recording the
     /// call (a Codex `turn/steer` rejected because the turn already ended).
-    steer_err: Mutex<Option<AdapterError>>,
+    steer_err: Mutex<Option<String>>,
     /// When set, `send_message` fails with this message instead of recording
     /// the call (Codex refusing `thread/resume` for an archived thread).
     send_err: Mutex<Option<String>>,
@@ -193,8 +193,8 @@ impl AdapterSession for RecSession {
         images: Vec<ImageInput>,
         _uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        if let Some(error) = self.steer_err.lock().unwrap().take() {
-            return Box::pin(async move { Err(error) });
+        if let Some(msg) = self.steer_err.lock().unwrap().clone() {
+            return Box::pin(async move { Err(AdapterError::Message(msg)) });
         }
         self.images_calls.lock().unwrap().push(images.len());
         self.steer_calls.lock().unwrap().push(message);

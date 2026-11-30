@@ -12,7 +12,6 @@
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { normalizeRepository } from '../view-model/aui-bridge';
 import type { TranscriptMessageLike, TranscriptMessageStatus } from '../view-model/transcript-message';
-import { uncertainSteer } from './chat-reconcile';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
 import type { ChatThreadState, PendingUserMessage } from './chat-thread-state';
 import { projectLocalAttachments, type LocalAttachmentPreview } from './local-attachments';
@@ -56,7 +55,6 @@ function projectPendingMessage(pending: PendingUserMessage): ProjectedUserMessag
             ? {
                 error: describeSendError(pending.error, { attachmentsRestored: pending.attachmentsRestored === true }),
                 remedy: sendRemedyOf(pending.error),
-                uncertainDelivery: uncertainSteer(pending),
                 attachmentsRestored: pending.attachmentsRestored === true,
               }
             : {}),
@@ -144,10 +142,14 @@ export function projectTrailingMessages(
   serverMessageIds: ReadonlySet<string>,
 ): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
-  const steeredIds = new Set(Object.values(state.interactions.queued).map((ref) => ref.messageId));
+  const steeredAttachments = new Set(
+    Object.values(state.interactions.queued)
+      .filter((ref) => ref.steered)
+      .flatMap((ref) => ref.attachmentIds ?? []),
+  );
   const pending = Object.values(state.pendingUserMessages)
-    .filter((p) => !steeredIds.has(p.clientId))
     .filter((p): p is PendingUserMessage => p != null && !(p.queueing === true && p.status === 'pending'))
+    .filter((p) => !(p.status === 'pending' && p.steerAttachmentIds?.some((id) => steeredAttachments.has(id))))
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];

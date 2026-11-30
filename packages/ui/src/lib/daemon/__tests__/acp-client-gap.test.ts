@@ -130,17 +130,3 @@ describe('AcpFacadeClient — session/prompt, session/cancel, session/resume', (
     await expect(resumePromise).resolves.toEqual({});
   });
 });
-
-it('times out an unanswered steer while heartbeats continue', async () => {
-  const { client, socket } = await connectedClient();
-  const prompt = client.prompt('chat-1', 'steer', { _meta: { '_mainframe.dev': { steer: true } } });
-  const result = expect(prompt).rejects.toMatchObject({ message: 'request timed out' });
-
-  for (const sequence of [1, 2, 3]) {
-    await vi.advanceTimersByTimeAsync(14_000);
-    socket.receive({ jsonrpc: '2.0', method: '_mainframe.dev/heartbeat', params: { sequence } });
-  }
-  await vi.advanceTimersByTimeAsync(3_000);
-  await result;
-  client.disconnect();
-});

@@ -42,10 +42,11 @@ export interface PendingUserMessage {
   error?: unknown;
   stage?: 'upload' | 'send';
   attachmentsRestored?: boolean;
-  /** Prompt metadata and any uploaded steer attachments to reuse on retry. */
+  /** The send meta (e.g. a `/command` invocation) a retry must re-carry — text-only, attachmentIds are never re-added here. */
   sendMeta?: PromptSendMeta;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
+  steerAttachmentIds?: readonly string[];
   /** The composer's attachment bytes, previewed while the send is in flight. */
   attachments?: LocalAttachmentPreview[];
   /** A draft's first message: its copy in `unsent-store.ts`. */

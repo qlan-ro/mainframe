@@ -50,7 +50,6 @@ export interface MainframeMessageMeta {
   readonly pending?: boolean;
   readonly clientId?: string;
   readonly error?: string;
-  readonly uncertainDelivery?: boolean;
   /** The action the failed send offers before retrying (Unarchive). */
   readonly remedy?: PromptRemedy;
   /** The failed send's attachments went back into the composer — Retry is

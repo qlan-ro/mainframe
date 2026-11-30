@@ -93,7 +93,6 @@ impl JsonRpcClient {
         params: Option<Value>,
         guard: Option<WriteGate>,
     ) -> Result<Value, RpcFailure> {
-        let timeout_ms = self.request_timeout_ms;
         if self.closed.load(Ordering::SeqCst) {
             return Err(RpcFailure::NotWritten(JsonRpcError(
                 "Client closed".to_string(),
@@ -112,7 +111,7 @@ impl JsonRpcClient {
             }
         };
 
-        match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
+        match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_recv)) => Err(RpcFailure::Unconfirmed(JsonRpcError(
                 "Client closed".to_string(),
@@ -123,7 +122,8 @@ impl JsonRpcClient {
                 let may_have_gone_out = first_byte.is_none_or(|first_byte| first_byte.expire());
                 self.pending.lock_recover().remove(&req_id);
                 let error = JsonRpcError(format!(
-                    "Request {method} (id={id}) timed out after {timeout_ms}ms"
+                    "Request {method} (id={id}) timed out after {}ms",
+                    self.request_timeout_ms
                 ));
                 Err(if may_have_gone_out {
                     RpcFailure::Unconfirmed(error)

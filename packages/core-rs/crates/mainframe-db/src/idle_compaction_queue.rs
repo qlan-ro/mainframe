@@ -128,26 +128,13 @@ pub fn set_pause(db: &Connection, chat_id: &str, reason: Option<&str>) -> Result
     Ok(())
 }
 
-pub fn contains_uuid(db: &Connection, uuid: &str) -> Result<bool, DbError> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM idle_compaction_queue WHERE uuid = ?1)",
-        [uuid],
-        |row| row.get(0),
-    )?)
-}
-
 pub fn put(db: &Connection, chat_id: &str, input: &QueuedInput) -> Result<(), DbError> {
     let json = serde_json::to_string(input)?;
-    let changed = db.execute(
+    db.execute(
         "INSERT INTO idle_compaction_queue(uuid,chat_id,payload) VALUES (?1,?2,?3)
         ON CONFLICT(uuid) DO UPDATE SET payload=excluded.payload WHERE chat_id=excluded.chat_id",
         params![input.uuid, chat_id, json],
     )?;
-    if changed == 0 {
-        return Err(DbError::Invariant(
-            "Queued input UUID belongs to another chat".into(),
-        ));
-    }
     Ok(())
 }
 

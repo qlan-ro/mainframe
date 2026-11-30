@@ -46,7 +46,6 @@ impl PromptPort for ManagerPorts {
                     session_id,
                     text,
                     send_meta.attachment_ids.as_deref(),
-                    send_meta.steer_message_id.as_deref(),
                 )
                 .await?
             {
@@ -93,15 +92,11 @@ async fn steer_prompt(
     chat_id: &str,
     text: &str,
     attachment_ids: Option<&[String]>,
-    message_id: Option<&str>,
 ) -> Result<Option<PromptAcceptance>, PromptError> {
     if let Err(error) = manager
-        .steer_with_message_id(chat_id, text, attachment_ids, message_id)
+        .steer_with_attachments(chat_id, text, attachment_ids)
         .await
     {
-        if matches!(error, SendError::SteerBusy) {
-            return Err(prompt_error(error));
-        }
         steer_fallback(&error)?;
         tracing::debug!(chat_id, error = %error, "steer unavailable, queueing instead");
         return Ok(None);

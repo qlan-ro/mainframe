@@ -945,10 +945,7 @@ Mobile keeps working unchanged: it never sets the key.
 
 A steer that falls back to the ordinary queue returns a queued `messageId`.
 A successful Claude steer awaiting its replay acknowledgement may return a
-queue position without a `messageId`. An unanswered Codex steer may also
-return a position without a `messageId`. Its queue snapshot entry carries
-`delivery: "unconfirmed"`. Clients may supply a UUID as `steerMessageId`
-in the prompt metadata to correlate the steer with its queue or transcript row.
+queue position without a `messageId`.
 
 Historical Claude Agent/Task rows can read `messageMeta.subagentFacts[toolUseId]` from the parent ACP item. The fact carries `status` and, when available, `source`, `summary`, `durationMs`, `tokens`, and `toolUseCount`. An unresolved historical row has `status: "unknown"`. Running agents continue to use live background-task state.
 

@@ -20,18 +20,8 @@ import { publishCommands } from '../../commands/command-registry';
 import { NotSentError } from '../../../../lib/daemon/not-sent-error';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
 import { forgetSent } from '../../composer/queue/sent-order';
-import {
-  holdQueuedMessages,
-  retryChatMessage,
-  sendChatMessage,
-  sendHeldMessages,
-  type ChatActionHost,
-} from '../chat-actions';
+import { holdQueuedMessages, sendChatMessage, sendHeldMessages, type ChatActionHost } from '../chat-actions';
 import { createChatThreadState, reduceChatThreadState, type ChatStateEvent } from '../chat-thread-state';
-import { uploadAttachments } from '../../../../lib/api/attachments';
-import { projectChatThreadMessages } from '../project-messages';
-import { AcpSessionPlane } from '../acp-session-plane';
-import { makeFakeAcpClient } from './acp-test-kit';
 import { withSteer } from '../steer';
 
 const CHAT = 'chat-1';
@@ -81,17 +71,6 @@ function userMessage(text: string, extras: Partial<AppendMessage> = {}): AppendM
   } as unknown as AppendMessage;
 }
 
-const attachments = [
-  {
-    id: 'a',
-    type: 'image',
-    name: 'shot.png',
-    contentType: 'image/png',
-    content: [{ type: 'image', image: 'data:image/png;base64,aGVsbG8=' }],
-    status: { type: 'complete' },
-  },
-];
-
 beforeEach(() => {
   vi.clearAllMocks();
   publishCommands([{ name: 'compact', description: 'Compact', source: 'claude' }]);
@@ -108,10 +87,7 @@ describe('sendChatMessage — Steer (C9)', () => {
 
     await sendChatMessage(host, userMessage('use the other file'));
 
-    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('use the other file', {
-      steer: true,
-      steerMessageId: expect.any(String),
-    });
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('use the other file', { steer: true });
   });
 
   it('re-pins the transcript for a message that queues behind the running turn (#519)', async () => {
@@ -151,33 +127,21 @@ describe('sendChatMessage — Steer (C9)', () => {
 
   it.each([false, true])('steers uploaded attachments and reports fallback when queued (%s)', async (fallback) => {
     const { host, sendPrompt } = makeHost({ running: true });
-    const client = makeFakeAcpClient();
-    const plane = new AcpSessionPlane({ getChatId: () => CHAT, dispatch: host.dispatch, isDisposed: () => false });
-    await plane.attach(client);
-    vi.spyOn(client, 'prompt').mockImplementation(async () => {
-      const row = ref('q-1', 1, {
-        content: 'see this',
-        attachmentIds: ['att-1'],
-        ...(fallback ? {} : { steered: true }),
-      });
-      host.dispatch({ type: 'queued.snapshot', refs: [row] });
-      return {
-        stopReason: 'end_turn',
-        _meta: { '_mainframe.dev': { position: 1, ...(row.steered ? {} : { messageId: row.messageId }) } },
-      };
-    });
-    sendPrompt.mockImplementation((text, meta) => plane.sendPrompt(text, meta));
+    sendPrompt.mockResolvedValue({ queued: true, ...(fallback && { queuedMessageId: 'q-1' }) });
+    const attachments = [
+      {
+        id: 'a',
+        type: 'image',
+        name: 'shot.png',
+        contentType: 'image/png',
+        content: [{ type: 'image', image: 'data:image/png;base64,aGVsbG8=' }],
+        status: { type: 'complete' },
+      },
+    ];
 
     await sendChatMessage(host, userMessage('see this', { attachments } as Partial<AppendMessage>));
 
-    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', {
-      attachmentIds: ['att-1'],
-      steer: true,
-      steerMessageId: expect.any(String),
-    });
-    expect(host.getState().pendingUserMessages).toEqual({});
-    expect(host.getState().interactions.queued['u-q-1']).toMatchObject({ attachmentIds: ['att-1'] });
-    expect(host.getState().queuedAttachmentPreviews['att-1']).toMatchObject({ name: 'shot.png' });
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', { attachmentIds: ['att-1'], steer: true });
     if (fallback) {
       expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('Message queued', {
         description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
@@ -185,29 +149,6 @@ describe('sendChatMessage — Steer (C9)', () => {
     } else {
       expect(mfToast.info).not.toHaveBeenCalled();
     }
-  });
-
-  it.each([false, true])('reuses uploads only when failed steer delivery was refused (%s)', async (refused) => {
-    const { host, sendPrompt } = makeHost({ running: true });
-    const error = refused ? new NotSentError('connection closed before writing') : new Error('connection closed');
-    sendPrompt.mockRejectedValueOnce(error);
-
-    await expect(
-      sendChatMessage(host, userMessage('see this', { attachments } as Partial<AppendMessage>)),
-    ).rejects.toBe(error);
-    const [pending] = Object.values(host.getState().pendingUserMessages);
-    const [row] = projectChatThreadMessages(host.getState());
-    expect(row?.metadata?.custom?.mainframe).toMatchObject({ uncertainDelivery: !refused });
-
-    await retryChatMessage(host, pending!.clientId);
-
-    expect(sendPrompt).toHaveBeenCalledTimes(refused ? 2 : 1);
-    expect(sendPrompt).toHaveBeenLastCalledWith('see this', {
-      steer: true,
-      attachmentIds: ['att-1'],
-      steerMessageId: expect.any(String),
-    });
-    expect(uploadAttachments).toHaveBeenCalledOnce();
   });
 
   it('keeps a steered send as a visible pending, flagged steered, not a hidden queue row', async () => {

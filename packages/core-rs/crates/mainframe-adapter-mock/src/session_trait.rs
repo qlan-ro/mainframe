@@ -106,31 +106,6 @@ impl AdapterSession for ReplaySession {
         })
     }
 
-    fn supports_steer(&self) -> bool {
-        self.state
-            .lock_recover()
-            .replay
-            .peek_input(&RecordedMethod::Steer)
-    }
-
-    fn steer(
-        &self,
-        _message: String,
-        _images: Vec<ImageInput>,
-        uuid: Option<String>,
-    ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(async move {
-            if !self.supports_steer() {
-                return Err(AdapterError::Unsupported("steer".into()));
-            }
-            self.advance(RecordedMethod::Steer).await;
-            if let (Some(sink), Some(uuid)) = (self.sink(), uuid) {
-                sink.on_queued_processed(&uuid);
-            }
-            Ok(())
-        })
-    }
-
     fn respond_to_permission(
         &self,
         _response: ControlResponse,

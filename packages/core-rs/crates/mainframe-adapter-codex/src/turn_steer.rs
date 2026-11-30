@@ -47,7 +47,6 @@ impl CodexSession {
         &self,
         message: String,
         images: Vec<ImageInput>,
-        uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
         let (thread_id, turn_id) = {
@@ -57,10 +56,7 @@ impl CodexSession {
         let (Some(client), Some(thread_id), Some(turn_id)) = (client, thread_id, turn_id) else {
             return Err(AdapterError::NoActiveTurn(self.id.clone()));
         };
-        let mut params = steer_params(&thread_id, &turn_id, &message, &images)?;
-        if let Some(uuid) = uuid {
-            params["clientUserMessageId"] = Value::String(uuid);
-        }
+        let params = steer_params(&thread_id, &turn_id, &message, &images)?;
         client
             .request_with_disposition("turn/steer", Some(params))
             .await

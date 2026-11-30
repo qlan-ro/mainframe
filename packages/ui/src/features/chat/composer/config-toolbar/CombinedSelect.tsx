@@ -14,7 +14,13 @@ import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
-import { PermissionItems, currentPermission, permissionStatus, permissionTone } from './PermissionSelect';
+import {
+  PermissionItems,
+  currentPermission,
+  permissionInk,
+  permissionStatus,
+  permissionTone,
+} from './PermissionSelect';
 import { MODEL_LOCKED_HINT } from './ProviderModelSelect';
 import { toolbarButton } from './toolbar-button';
 
@@ -48,7 +54,7 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
               open,
               cn(
                 permissionTone(mode, planning),
-                'px-1.5 text-ink-secondary @max-[240px]/composer:h-auto @max-[240px]/composer:min-h-7',
+                'px-[calc(--spacing(1.5)-1px)] text-ink-secondary @max-[240px]/composer:h-auto @max-[240px]/composer:min-h-7',
                 className,
               ),
             )}
@@ -59,8 +65,7 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
               <span
                 className={cn(
                   'shrink-0 @max-[240px]/composer:shrink @max-[240px]/composer:whitespace-normal',
-                  permissionTone(mode, planning),
-                  'bg-transparent ring-0',
+                  permissionInk(mode, planning),
                 )}
               >
                 {status}

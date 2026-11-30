@@ -231,31 +231,3 @@ async fn a_session_detach_restarts_the_idle_clock() {
     assert!(!connection.is_attached(&chat_id));
     assert!(ctx.chat.chat_manager.last_used_at(&chat_id).unwrap() > 1);
 }
-
-#[tokio::test]
-async fn steer_times_out_without_dispatching_behind_a_stalled_prompt() {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let connection = Arc::new(FacadeConnection::new("mock-cli".into(), tx));
-    connection.mark_negotiated();
-    let _holder = connection.enqueue_prompt_lock("chat-1").guard().await;
-    let mut request = prompt_request(9, "chat-1");
-    request.params.as_mut().unwrap()["_meta"] = json!({ "_mainframe.dev": { "steer": true } });
-    spawn_session_method(
-        InboundFrame::Request(request),
-        Some("chat-1".into()),
-        daemon(),
-        Arc::new(PanickingPromptPort),
-        connection,
-    );
-
-    let reply = tokio::time::timeout(std::time::Duration::from_secs(6), rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    let reply: Value = serde_json::from_str(&reply).unwrap();
-    assert_eq!(reply["id"], 9);
-    assert_eq!(
-        reply["error"]["data"]["_mainframe.dev"]["neverDelivered"],
-        true
-    );
-}

@@ -49,8 +49,6 @@ pub struct PromptSendMeta {
     /// daemon queues it anyway when the turn cannot be steered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steer: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub steer_message_id: Option<String>,
 }
 
 impl PromptSendMeta {

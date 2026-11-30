@@ -214,7 +214,6 @@ function UserMessageImpl() {
               clientId={meta.clientId}
               remedy={meta.remedy}
               attachmentsRestored={meta.attachmentsRestored}
-              uncertainDelivery={meta.uncertainDelivery}
             />
           )}
         </MessageContent>

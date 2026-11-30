@@ -86,7 +86,7 @@ impl ChatManager {
             self.build_maintenance_input(chat_id, content, attachment_ids, command, outgoing);
         let message = input.message.clone();
         let uuid = input.uuid.clone();
-        self.shared.persist_queue_input(chat_id, &input)?;
+        self.shared.deps.idle_queue_put(chat_id, &input)?;
         self.shared
             .messages
             .lock_recover()

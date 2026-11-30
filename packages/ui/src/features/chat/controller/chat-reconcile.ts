@@ -14,8 +14,6 @@ import { toUploadItems } from '../composer/attachment-adapter';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 import type { LocalAttachmentPreview } from './local-attachments';
 
-import { sendRefusal } from './describe-send-error';
-
 let localIdCounter = 0;
 
 export function createLocalId(prefix: string): string {
@@ -79,7 +77,7 @@ export function buildPendingMessage(
   attachments: readonly LocalAttachmentPreview[] = [],
 ): PendingUserMessage {
   return {
-    clientId: sendMeta.steer ? crypto.randomUUID() : createLocalId('local'),
+    clientId: createLocalId('local'),
     chatId,
     text,
     createdAt: Date.now(),
@@ -89,32 +87,18 @@ export function buildPendingMessage(
   };
 }
 
-export function uncertainSteer(pending: PendingUserMessage): boolean {
-  return (
-    pending.status === 'failed' &&
-    pending.stage === 'send' &&
-    pending.sendMeta?.steer === true &&
-    sendRefusal(pending.error) === undefined
-  );
-}
-
 export function reconcilePendings(
   pendings: Readonly<Record<string, PendingUserMessage>>,
-  serverMessages: readonly { messageId?: string; content: readonly ReconcilableContent[] }[],
+  serverMessages: readonly { content: readonly ReconcilableContent[] }[],
 ): string[] {
   const remaining = new Map<string, number>();
-  const matched: string[] = [];
   for (const m of serverMessages) {
-    const pending = m.messageId ? pendings[m.messageId] : undefined;
-    if (pending?.sendMeta?.steer) {
-      matched.push(pending.clientId);
-      continue;
-    }
     const k = contentKey(m.content);
     remaining.set(k, (remaining.get(k) ?? 0) + 1);
   }
+  const matched: string[] = [];
   const oldestFirst = Object.values(pendings)
-    .filter((p): p is PendingUserMessage => p.status === 'pending' && !p.sendMeta?.steer)
+    .filter((p): p is PendingUserMessage => p.status === 'pending')
     .sort((a, b) => a.createdAt - b.createdAt);
   for (const p of oldestFirst) {
     const k = reconcileKey(p.text);
@@ -133,13 +117,13 @@ export function reconcilePendings(
 
 export type LocalMessageEvent =
   | { type: 'local.message.queued'; pending: PendingUserMessage }
+  | { type: 'local.steer.uploaded'; clientId: string; attachmentIds: readonly string[] }
   | { type: 'local.message.reconciled'; clientId: string }
   | {
       type: 'local.message.failed';
       clientId: string;
       error: unknown;
       stage?: 'upload' | 'send';
-      attachmentIds?: string[];
       /** Fallback source when the pending was already removed from state (e.g. a race with a correct reconcile) — the failure indicator must still render (R3.3). */
       pending?: PendingUserMessage;
     }
@@ -166,30 +150,31 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
         },
       };
 
-    case 'local.message.reconciled':
-      return removePending(state, event.clientId);
-
-    case 'local.message.failed': {
-      const existing = state.pendingUserMessages[event.clientId];
-      if (!existing && event.pending?.sendMeta?.steer) return state;
-      const current = existing ?? event.pending;
-      if (!current) return state;
-      const { attachments, ...rest } = current;
-      const steer = current.sendMeta?.steer === true;
-      const sendMeta =
-        steer && event.attachmentIds ? { ...current.sendMeta, attachmentIds: event.attachmentIds } : current.sendMeta;
+    case 'local.steer.uploaded': {
+      const pending = state.pendingUserMessages[event.clientId];
+      if (!pending) return state;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: {
-            ...rest,
-            sendMeta,
-            ...(steer && attachments && { attachments }),
-            status: 'failed',
-            error: event.error,
-            stage: event.stage,
-          },
+          [event.clientId]: { ...pending, steerAttachmentIds: event.attachmentIds },
+        },
+      };
+    }
+
+    case 'local.message.reconciled':
+      return removePending(state, event.clientId);
+
+    case 'local.message.failed': {
+      const current = state.pendingUserMessages[event.clientId] ?? event.pending;
+      if (!current) return state;
+      // A retry is text-only, so the failed turn stops previewing attachments it won't resend.
+      const { attachments: _unsent, ...rest } = current;
+      return {
+        ...state,
+        pendingUserMessages: {
+          ...state.pendingUserMessages,
+          [event.clientId]: { ...rest, status: 'failed', error: event.error, stage: event.stage },
         },
         // A send that failed ends no run: it reached nobody.
         ...(!state.run?.confirmed && { runState: { type: 'error', error: event.error }, run: null }),
@@ -216,15 +201,12 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
     case 'local.message.retrying': {
       const current = state.pendingUserMessages[event.clientId];
       if (!current) return state;
-      const retrying: PendingUserMessage = { ...current, status: 'pending' };
-      delete retrying.error;
-      delete retrying.stage;
-      delete retrying.attachmentsRestored;
+      const { error: _dropped, stage: _dropped2, attachmentsRestored: _dropped3, ...rest } = current;
       return {
         ...state,
         pendingUserMessages: {
           ...state.pendingUserMessages,
-          [event.clientId]: retrying,
+          [event.clientId]: { ...rest, status: 'pending' },
         },
       };
     }
