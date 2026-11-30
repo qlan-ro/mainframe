@@ -26,7 +26,6 @@ impl CodexSession {
             } => (source_id, last_turn_id),
             ThreadTarget::Start => return Ok(Vec::new()),
         };
-
         let executable = self.history_executable.lock_recover().clone();
         let temp = match spawn_temp_app_server(
             &executable,
@@ -59,13 +58,19 @@ impl CodexSession {
                 *self.history_state.lock_recover() = loaded.state;
                 Ok(loaded.messages)
             }
-            Err(error) => {
-                tracing::warn!("Codex history read failed");
-                match self.locate_history_transcript(&read_thread_id).await {
-                    Some(TranscriptLocation::Missing) => Ok(Vec::new()),
-                    _ => Err(error),
-                }
-            }
+            Err(error) => self.history_read_failed(&read_thread_id, error).await,
+        }
+    }
+    /// A failed read is "deleted" only when the rollout is confirmed missing.
+    async fn history_read_failed(
+        &self,
+        thread_id: &str,
+        error: AdapterError,
+    ) -> Result<Vec<ChatMessage>, AdapterError> {
+        tracing::warn!("Codex history read failed");
+        match self.locate_history_transcript(thread_id).await {
+            Some(TranscriptLocation::Missing) => Ok(Vec::new()),
+            _ => Err(error),
         }
     }
     async fn locate_history_transcript(&self, thread_id: &str) -> Option<TranscriptLocation> {
