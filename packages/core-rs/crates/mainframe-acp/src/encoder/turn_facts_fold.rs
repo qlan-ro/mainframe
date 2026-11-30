@@ -47,7 +47,8 @@ pub(crate) struct Read {
 pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms: u64) -> Read {
     let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();
     let mut absorbed: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-    let mut skills: Vec<(String, String, bool)> = Vec::new();
+    // Each skill's calls no loaded text has claimed yet, newest last.
+    let mut skills: HashMap<&str, Vec<&str>> = HashMap::new();
     for (offset, contribution) in contributions.iter().enumerate() {
         match &contribution.kind {
             Kind::Assistant => {
@@ -57,18 +58,14 @@ pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms
                         items.entry((offset, unit.item)).or_default().child = tool.child;
                     }
                     if let Some(skill) = &tool.skill {
-                        skills.push((tool.call_id.clone(), skill.clone(), false));
+                        skills.entry(skill).or_default().push(&tool.call_id);
                     }
                 }
             }
             Kind::System { skill: Some(skill) } => {
-                let claim = skills
-                    .iter_mut()
-                    .rev()
-                    .find(|(_, name, claimed)| !claimed && name == skill);
-                if let Some((call, _, claimed)) = claim {
-                    *claimed = true;
-                    absorbed.insert(offset, vec![call.clone()]);
+                // The newest call for the skill that no text has claimed.
+                if let Some(call) = skills.get_mut(skill.as_str()).and_then(Vec::pop) {
+                    absorbed.insert(offset, vec![call.to_string()]);
                 }
             }
             Kind::Prompt { task_results } if !task_results.is_empty() => {
