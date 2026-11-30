@@ -1,3 +1,10 @@
+//! Cold reload keeps user image prompts, with or without text.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test assertions and scenarios"
+)]
+
 #[test]
 fn reload_keeps_user_images_with_or_without_text() {
     let dir = tempfile::tempdir().unwrap();
