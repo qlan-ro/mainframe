@@ -45,9 +45,19 @@ it('keeps the calls with a row of their own kind out of a run', () => {
   ).toEqual(['a', 'agent', 'b', 'page', 'c', 'skill', 'd']);
 });
 
-it('keeps a call whose background command still runs as a row', () => {
-  expect(shape([run('a'), run('b'), run('c')], { background: new Set(['b']) })).toEqual(['a', 'b', 'c']);
-  expect(shape([run('a'), run('b'), run('c')], { background: new Set(['c']) })).toEqual([['a', 'b'], 'c']);
+it('keeps a command that returned while its work goes on as a row', () => {
+  const detached = (id: string) =>
+    unit(bash('pnpm dev', { toolCallId: id, args: { command: 'pnpm dev', run_in_background: true } }));
+  expect(shape([run('a'), detached('b'), run('c')], { background: new Set(['b']) })).toEqual(['a', 'b', 'c']);
+  // Its work is over: it is a step like the others.
+  expect(shape([run('a'), detached('b'), run('c')])).toEqual([['a', 'b', 'c']]);
+});
+
+it('takes a command in progress into its run though the list of running work names it', () => {
+  const waiting = unit(bash('sleep 60', { toolCallId: 'wait', result: undefined, status: { type: 'running' } }));
+  expect(shape([run('a'), waiting], { open: true, background: new Set(['wait']) })).toEqual([['a', 'wait']]);
+  // Listed a moment longer than it ran: still a step like the others.
+  expect(shape([run('a'), run('b')], { open: true, background: new Set(['b']) })).toEqual([['a', 'b']]);
 });
 
 it('folds the last run of work that still goes, with the call in progress in it', () => {

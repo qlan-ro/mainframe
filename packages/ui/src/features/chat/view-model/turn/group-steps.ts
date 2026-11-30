@@ -1,6 +1,7 @@
 /** Folds a run of consecutive tool calls into one step. Pure. */
 import { isChildWork, isMarkerTool, toolKind } from './tool-kind';
 import { resolveToolStatus } from './tool-status';
+import { runsInBackground } from './tool-values';
 import type { TurnUnit } from './types';
 
 /** A call by itself reads faster as its own row. */
@@ -24,7 +25,7 @@ export type Step = SingleStep | GroupStep;
 export interface Grouping {
   /** Calls a request of the thread's still waits on. */
   readonly pending: ReadonlySet<string>;
-  /** Calls whose background command still runs: each stays a row, where its clock shows. */
+  /** Calls the list of running work names: a command among them that has returned stays a row, where its clock shows. */
   readonly background?: ReadonlySet<string>;
   /** The work is still going: a call in progress joins its run, so the row that stands for it counts up in place. */
   readonly open?: boolean;
@@ -38,10 +39,14 @@ const NONE: ReadonlySet<string> = new Set();
  * A call that is over and went well, or one in progress while the work is. Anything else ends a run: text, a
  * thought, a picture, an event pill, a call that failed or waits on the viewer, one with no outcome in work that is
  * over, and the calls with a row of their own kind (child work and artifacts).
+ *
+ * A command that returned while its work goes on (`runsInBackground`) keeps its row. The list of running work alone
+ * does not say that: it names every command in progress, and the one the agent waits on is an ordinary step.
  */
 function joins({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
   if (part.type !== 'tool-call' || isMarkerTool(part.toolName) || isChildWork(part.toolName)) return false;
-  if (toolKind(part.toolName) === 'artifact' || background.has(part.toolCallId)) return false;
+  if (toolKind(part.toolName) === 'artifact') return false;
+  if (background.has(part.toolCallId) && runsInBackground(part)) return false;
   const status = resolveToolStatus(part, pending);
   return status === 'success' || (open && status === 'running');
 }

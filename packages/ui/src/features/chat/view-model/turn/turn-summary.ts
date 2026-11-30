@@ -1,7 +1,7 @@
 /** "read 2 files, searched 1 pattern": what a turn's steps did, in the order of weight. Pure. */
 import { normalizedPath } from './file-summary';
 import { EXPLORE_KINDS, toolKind, type ToolKind } from './tool-kind';
-import { argText, commandSummary, mcpName } from './tool-values';
+import { commandSummary, describedWords, mcpName } from './tool-values';
 import type { ToolPart } from './types';
 import { displayText, record } from './values';
 
@@ -155,7 +155,7 @@ const FILE_KINDS: ReadonlySet<ToolKind> = new Set(['read', 'edit', 'write']);
  */
 export function latestLabel(part: ToolPart, row: { verb: string; target: string }): GroupLabel | undefined {
   const kind = toolKind(part.toolName);
-  const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
-  if (first) return { verb: first, target: rest.join(' '), kind };
+  const described = describedWords(part);
+  if (described) return { ...described, kind };
   return FILE_KINDS.has(kind) && row.target ? { verb: row.verb, target: row.target, kind } : undefined;
 }
