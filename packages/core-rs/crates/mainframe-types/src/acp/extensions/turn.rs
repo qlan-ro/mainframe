@@ -2,8 +2,11 @@
 //! facade sends a client that opts into `turnRows`.
 use serde::{Deserialize, Serialize};
 
-/// [`super::ItemMeta::turn`]: where an item sits in its turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// [`super::ItemMeta::turn`]: where an item sits in its turn, and the facts
+/// the daemon reads of it there. Facts are computed over the whole turn, so
+/// they are the same live, replayed and from history, whatever window a
+/// client holds; a client only formats them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnItemMeta {
     /// The turn's id, `turn:` + the id of its first container.
@@ -12,6 +15,86 @@ pub struct TurnItemMeta {
     /// starts by itself (a background task's reply) opens the next one (#526).
     pub part: u32,
     pub role: TurnRole,
+    /// On a step of the turn's own that failed: whether a later step making
+    /// the same call succeeded (`retried`) or not (`failed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<StepOutcome>,
+    /// On a call that starts work which can outlive it: a sub-agent, a
+    /// delegated task or a workflow run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child: Option<TurnChildKind>,
+    /// On the items of a container another element shows: a skill's loaded
+    /// text (its `Skill` call) or a delegated task's result (the task's card,
+    /// in this turn or an earlier one). The calls that show it, in order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absorbed_by: Option<Vec<String>>,
+    /// On the turn's first item only: what the whole turn says of itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<TurnFacts>,
+}
+
+impl TurnItemMeta {
+    /// A stamp with no facts.
+    pub fn new(id: String, part: u32, role: TurnRole) -> Self {
+        Self {
+            id,
+            part,
+            role,
+            outcome: None,
+            child: None,
+            absorbed_by: None,
+            facts: None,
+        }
+    }
+}
+
+/// How a failed step of a turn stands at the turn's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepOutcome {
+    /// No later step of the same tool and arguments succeeded.
+    Failed,
+    /// A later step of the same tool and arguments succeeded.
+    Retried,
+}
+
+/// What kind of work a child call starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnChildKind {
+    /// A sub-agent (Claude's `Task`/`Agent`, a Codex collab agent).
+    Agent,
+    /// A task delegated to another chat.
+    Task,
+    /// A workflow run.
+    Workflow,
+}
+
+/// What a whole turn says of itself, from its own items: the same however
+/// much of it a client holds. Rides the turn's first item
+/// ([`TurnItemMeta::facts`]) and the row ([`TurnRow::facts`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnFacts {
+    /// How long the provider worked on it: the sum of its provider turns'
+    /// timings when each has one, else of the stream times its messages
+    /// report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// What the provider charged for it, summed over its messages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+    /// How its own items say its last provider turn ended. Absent while a
+    /// step has no outcome or nothing says. Distinct from
+    /// [`TurnRowState::end`], which is the end the daemon saw a run reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<TurnEnd>,
+}
+
+impl TurnFacts {
+    pub fn is_empty(&self) -> bool {
+        self.duration_ms.is_none() && self.cost_usd.is_none() && self.end.is_none()
+    }
 }
 
 /// What an item is to its turn.
@@ -74,6 +157,12 @@ pub struct TurnRow {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub continued: bool,
     pub state: TurnRowState,
+    /// The whole turn's facts, as its first item carries them
+    /// ([`TurnItemMeta::facts`]); also on a row whose first item was not
+    /// sent (`itemsBefore`). Absent on a `continued` piece and when the
+    /// turn says nothing of itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<TurnFacts>,
 }
 
 /// Whether a row starts at a prompt or is the leading span before the first.

@@ -8,12 +8,17 @@
 //! prompt (#526). Roles are structural, so live, replay and history agree:
 //!
 //! - `prompt`: the visible prompt and any steered one;
-//! - `marker`: system containers and marker items (skill loads, compaction,
-//!   provider switch, errors);
+//! - `marker`: system containers, marker items (skill loads, compaction,
+//!   provider switch, errors) and event calls (`Skill`, schedules, worktree
+//!   moves, a question, a plan exit);
 //! - `answer`: in a part that has ended (a later part follows, or a later turn
 //!   does) its last run of prose; in the transcript's last part, the prose
-//!   after its last step. Thinking and tool calls end a run;
+//!   after its last step; and before each call that asks the user, the prose
+//!   after the last step before it. Thinking and tool calls end a run, marker
+//!   calls do not;
 //! - `work`: everything else, a sub-agent's own steps included.
+//!
+//! The stamp also carries the turn's facts (`turn_facts*.rs`).
 
 use std::ops::Range;
 
@@ -106,8 +111,9 @@ fn group(message: &DisplayMessage) -> Option<String> {
         })
 }
 
-/// Positions `(container, item)` of a part's own steps and prose, in order.
-type Steps = Vec<(usize, usize)>;
+/// Positions `(container, item)` of a part's own steps and prose, in order;
+/// `None` where a call asks the user, which ends an answer before it.
+pub(crate) type Steps = Vec<Option<(usize, usize)>>;
 
 /// Stamp every item of the turn `messages[span]` (encoded as `containers`,
 /// one per message of the span). The transcript's last turn keeps its last
@@ -121,7 +127,9 @@ pub fn annotate(
         .iter()
         .map(|items| items.iter().map(fact).collect())
         .collect();
-    let stamps = stamps(messages, span, &facts);
+    let contributions: Vec<Contribution> =
+        containers.iter().map(|items| contribution(items)).collect();
+    let stamps = stamps(messages, span, &facts, &contributions);
     for (items, container_stamps) in containers.iter_mut().zip(stamps) {
         for (item, turn) in items.iter_mut().zip(container_stamps) {
             stamp(item, turn);
@@ -130,11 +138,13 @@ pub fn annotate(
 }
 
 /// The stamp each item of the turn `messages[span]` gets, from its items'
-/// facts (one list per container of the span): what `annotate` writes.
+/// role facts and its containers' contributions (one per container of the
+/// span): what `annotate` writes. The turn's own facts ride its first item.
 pub(crate) fn stamps(
     messages: &[DisplayMessage],
     span: Range<usize>,
     facts: &[Vec<Fact>],
+    contributions: &[Contribution],
 ) -> Vec<Vec<TurnItemMeta>> {
     let Some(first) = messages.get(span.start) else {
         return Vec::new();
@@ -143,19 +153,32 @@ pub(crate) fn stamps(
     let last = span.end >= messages.len();
     let (mut roles, parts) = classify(messages, span.start, facts);
     mark_answers(&parts, facts, &mut roles, last);
+    let counts: Vec<usize> = facts.iter().map(Vec::len).collect();
+    let read = fold::read(messages, span, contributions, &counts, now_ms());
+    let mut turn_facts = read.facts;
     roles
         .into_iter()
-        .map(|container_roles| {
+        .zip(read.items)
+        .map(|(container_roles, extras)| {
             container_roles
                 .into_iter()
-                .map(|(part, role)| TurnItemMeta {
-                    id: id.clone(),
-                    part,
-                    role,
+                .zip(extras)
+                .map(|((part, role), extras)| TurnItemMeta {
+                    outcome: extras.outcome,
+                    child: extras.child,
+                    absorbed_by: extras.absorbed_by,
+                    facts: turn_facts.take(),
+                    ..TurnItemMeta::new(id.clone(), part, role)
                 })
                 .collect()
         })
         .collect()
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
 
 /// Whether `message` (at `offset` in its turn) begins a new part: a steered
@@ -201,9 +224,13 @@ fn classify(
                 let role = match item {
                     Fact::Prompt => TurnRole::Prompt,
                     _ if system || item == Fact::Marker => TurnRole::Marker,
+                    Fact::Ask => {
+                        parts[part as usize].push(None);
+                        TurnRole::Marker
+                    }
                     _ => {
                         if item != Fact::Child {
-                            parts[part as usize].push((offset, index));
+                            parts[part as usize].push(Some((offset, index)));
                         }
                         TurnRole::Work
                     }
@@ -214,33 +241,6 @@ fn classify(
         roles.push(container_roles);
     }
     (roles, parts)
-}
-
-/// Each part's answer: its last run of prose once it has ended, the prose
-/// after its last step while it is the transcript's open part.
-fn mark_answers(
-    parts: &[Steps],
-    facts: &[Vec<Fact>],
-    roles: &mut [Vec<(u32, TurnRole)>],
-    last: bool,
-) {
-    let last_part = parts.len() - 1;
-    for (number, steps) in parts.iter().enumerate() {
-        let prose = |&(c, i): &(usize, usize)| facts[c][i] == Fact::Prose;
-        let mut end = steps.len();
-        if !(last && number == last_part) {
-            while end > 0 && !prose(&steps[end - 1]) {
-                end -= 1;
-            }
-        }
-        let mut begin = end;
-        while begin > 0 && prose(&steps[begin - 1]) {
-            begin -= 1;
-        }
-        for &(c, i) in &steps[begin..end] {
-            roles[c][i].1 = TurnRole::Answer;
-        }
-    }
 }
 
 /// Annotate a full per-container encoding of `messages`.
@@ -256,6 +256,16 @@ mod facts;
 #[cfg(test)]
 use facts::ns;
 pub(crate) use facts::{Fact, fact, stamp, stamp_of};
+
+#[path = "turns_answers.rs"]
+mod answers;
+use answers::mark_answers;
+
+#[path = "turn_facts.rs"]
+mod turn_facts;
+pub(crate) use turn_facts::{Contribution, contribution};
+#[path = "turn_facts_fold.rs"]
+mod fold;
 
 #[path = "turns_touched.rs"]
 mod touched;

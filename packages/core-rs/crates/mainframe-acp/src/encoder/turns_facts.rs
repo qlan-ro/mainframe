@@ -47,6 +47,31 @@ pub(crate) enum Fact {
     Prose,
     /// The agent's own thinking or tool call.
     Step,
+    /// A call that asks the user (a question, a plan to approve): drawn on
+    /// the spine, and the prose before it is an answer.
+    Ask,
+}
+
+/// A call that asks the user: a question, or a plan to approve.
+pub(crate) fn is_ask_tool(title: &str) -> bool {
+    matches!(title, "AskUserQuestion" | "ExitPlanMode")
+}
+
+/// Event tools: drawn on the turn's spine, outside its folded work.
+pub(crate) fn is_marker_tool(title: &str) -> bool {
+    is_ask_tool(title)
+        || matches!(
+            title,
+            "Skill"
+                | "ScheduleWakeup"
+                | "CronCreate"
+                | "CronDelete"
+                | "CronList"
+                | "Monitor"
+                | "EnterWorktree"
+                | "ExitWorktree"
+                | "PushNotification"
+        )
 }
 
 pub(crate) fn fact(item: &EncodedItem) -> Fact {
@@ -58,6 +83,8 @@ pub(crate) fn fact(item: &EncodedItem) -> Fact {
         _ if is_marker(item) => Fact::Marker,
         _ if is_child(item) => Fact::Child,
         EncodedItem::Message { .. } => Fact::Prose,
+        EncodedItem::ToolCall { title, .. } if is_ask_tool(title) => Fact::Ask,
+        EncodedItem::ToolCall { title, .. } if is_marker_tool(title) => Fact::Marker,
         _ => Fact::Step,
     }
 }

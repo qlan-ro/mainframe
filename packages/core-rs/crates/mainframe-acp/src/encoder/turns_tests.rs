@@ -168,3 +168,52 @@ fn the_last_turn_id_matches_the_spans_cut() {
     assert_eq!(messages[last.start].id, "m");
     assert_eq!(last_turn_id(&messages).as_deref(), Some("turn:m"));
 }
+
+#[test]
+fn prose_before_a_question_is_an_answer_and_marker_tools_never_break_one() {
+    let call = |id: &str, name: &str| {
+        json!({"type": "tool_call", "id": id, "name": name, "input": {}, "category": "default",
+            "result": {"content": "ok", "isError": false}})
+    };
+    let messages = vec![
+        message("u1", "user", json!([text("go")]), json!(null)),
+        message(
+            "a1",
+            "assistant",
+            json!([
+                tool("t1"),
+                text("Which one?"),
+                call("q1", "AskUserQuestion"),
+                tool("t2"),
+                text("Loading the skill."),
+                call("s1", "Skill"),
+                text("Done."),
+            ]),
+            json!(null),
+        ),
+        message("u2", "user", json!([text("next")]), json!(null)),
+    ];
+    let roles: Vec<(String, String)> = turns(&messages)
+        .into_iter()
+        .map(|(id, _, _, role)| (id, role))
+        .collect();
+    let role = |id: &str| {
+        roles
+            .iter()
+            .find(|(item, _)| item.contains(id))
+            .unwrap()
+            .1
+            .clone()
+    };
+    assert_eq!(role("tool:q1"), "marker");
+    assert_eq!(role("tool:s1"), "marker");
+    assert_eq!(role("tool:t2"), "work");
+    let answers: Vec<&str> = roles
+        .iter()
+        .filter(|(_, role)| role == "answer")
+        .map(|(id, _)| id.as_str())
+        .collect();
+    // The question's prose, and the ended part's last run of prose, which
+    // the skill marker between its two texts does not break.
+    assert_eq!(answers.len(), 3, "{roles:?}");
+}

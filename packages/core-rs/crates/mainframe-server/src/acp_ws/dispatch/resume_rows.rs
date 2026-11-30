@@ -108,7 +108,7 @@ pub(super) fn prepare(
             stamp,
             incremental: replay.incremental,
             restamp,
-            oldest_cut: replay.oldest_cut,
+            oldest_cut: replay.oldest_cut.clone(),
         },
         containers: (!trimmed.is_empty()).then_some(containers),
         reply,

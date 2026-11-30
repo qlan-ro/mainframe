@@ -108,6 +108,7 @@ pub fn group(updates: Vec<SessionUpdate>) -> (Vec<TurnRow>, Vec<SessionUpdate>) 
                 items_after: None,
                 continued: false,
                 state: TurnRowState::ended(),
+                facts: turn.as_ref().and_then(|turn| turn.facts.clone()),
             });
             prompted.push(false);
         }

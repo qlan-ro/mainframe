@@ -16,7 +16,7 @@ use std::ops::Range;
 use mainframe_types::acp::extensions::TurnItemMeta;
 use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
 
-use super::{EncodedItem, Fact, fact, stamp, stamp_of, stamps};
+use super::{Contribution, EncodedItem, Fact, contribution, fact, stamp, stamp_of, stamps};
 use crate::encoder::{encode_container, is_queued};
 use crate::turn_window::{is_lead_marker, is_turn_start};
 
@@ -24,6 +24,7 @@ use crate::turn_window::{is_lead_marker, is_turn_start};
 #[derive(Debug, Default)]
 pub struct LiveTurns {
     facts: Vec<Vec<Fact>>,
+    contributions: Vec<Contribution>,
     sent: Vec<Vec<TurnItemMeta>>,
     prompts: BTreeSet<usize>,
     leads: Vec<bool>,
@@ -38,6 +39,7 @@ impl LiveTurns {
                 .iter()
                 .map(|items| items.iter().map(fact).collect())
                 .collect(),
+            contributions: containers.iter().map(|items| contribution(items)).collect(),
             sent: containers
                 .iter()
                 .map(|items| items.iter().filter_map(stamp_of).collect())
@@ -92,6 +94,7 @@ impl LiveTurns {
         };
         let mut moved = len < self.len();
         self.facts.resize_with(len, Vec::new);
+        self.contributions.resize_with(len, Contribution::default);
         self.sent.resize_with(len, Vec::new);
         self.leads.resize(len, false);
         drop(self.prompts.split_off(&len));
@@ -108,11 +111,17 @@ impl LiveTurns {
             self.leads[ordinal] = lead;
             let items = encode(ordinal);
             self.facts[ordinal] = items.iter().map(fact).collect();
+            self.contributions[ordinal] = contribution(&items);
             fresh.insert(ordinal, items);
         }
         let mut out = Vec::new();
         for span in self.spans_to_read(fresh.keys().copied(), moved) {
-            let span_stamps = stamps(messages, span.clone(), &self.facts[span.clone()]);
+            let span_stamps = stamps(
+                messages,
+                span.clone(),
+                &self.facts[span.clone()],
+                &self.contributions[span.clone()],
+            );
             for (ordinal, container_stamps) in span.zip(span_stamps) {
                 let items = match fresh.remove(&ordinal) {
                     Some(items) => items,

@@ -194,6 +194,23 @@ connection whose sessions mutex is busy (a resume buffering, say) delays the cha
 That lock is what keeps updates in order across connections, and releasing it before fanout would
 need a per-chat sequence on every connection. That is not a contained change.
 
+**As built in PR 3a (#467 phase B).** Facts ride the `turn` stamp instead of a
+row-only `facts` object, so they reach every row path and the live stream with no
+new message: `outcome` (failed or retried) on a failed step, `child` on a call that
+starts lasting work, `absorbedBy` on a skill's loaded text and a delegated task's
+result, and `facts {durationMs, costUsd, end}` on the turn's first item. The
+encoder computes them in the turn pass (`encoder/turn_facts*.rs`) from what it
+already reads of each container; `LiveTurns` keeps one contribution per container,
+so a revision recomputes the touched turn's facts without re-encoding it, and a
+changed fact re-sends the containers whose stamp moved, as a role flip already
+does. `TurnRow.facts` copies the first item's; a window that cuts a turn's first
+item carries them on its `EdgeCut` (persisted with the tail, format 5). The rules
+are the desktop turn builder's (`turn-end.ts`, `turn-timing.ts`,
+`task-results.ts`, the skill matcher and the failed-step pass), which PR 3b
+deletes. `end` here is what the items say; `state.end` stays the end the hub saw a
+run reach. Task results are absorbed by a card anywhere earlier in the transcript;
+a client still shows the result line when that card is outside its window.
+
 ## One sub-agent encoding
 
 A sub-agent is a tool call in its parent's turn plus its own transcript scope; its rows are never
