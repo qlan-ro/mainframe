@@ -60,7 +60,6 @@ use crate::process::{
     sweep_stray_children,
 };
 use mainframe_types::BoxFuture;
-use std::os::unix::fs::PermissionsExt;
 
 struct RecordingRegistry {
     added: StdMutex<Vec<ManagedChildEntry>>,
@@ -103,8 +102,7 @@ fn reader(output: Option<&'static str>) -> ReadCommandFn {
 }
 
 fn write_executable(path: &std::path::Path, body: &str) {
-    std::fs::write(path, body).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    mainframe_runtime::test_support::write_shell_script(path, body).unwrap();
 }
 
 fn launch_cfg(name: &str, exe: &str, args: &[&str]) -> LaunchConfiguration {

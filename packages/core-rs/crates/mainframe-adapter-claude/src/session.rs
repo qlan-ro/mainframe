@@ -21,7 +21,7 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 
 use crate::cliproxy::{self, CliProxyEnv};
 use crate::constants::MAINFRAME_SYSTEM_PROMPT_APPEND;
@@ -47,7 +47,8 @@ pub struct ClaudeSession {
     fork_source: Option<mainframe_types::adapter::ForkSource>,
     on_exit: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     pub control: Arc<ControlRequestChannel>,
-    base_permission_mode: Mutex<String>,
+    pub(crate) base_permission_mode: Mutex<String>,
+    pub(crate) permission_report: Mutex<PermissionReport>,
     executable: Mutex<String>,
     shared: Arc<SharedSurface>,
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,
@@ -92,6 +93,7 @@ impl ClaudeSession {
             on_exit: Mutex::new(on_exit),
             control,
             base_permission_mode: Mutex::new("default".to_string()),
+            permission_report: Mutex::new(PermissionReport::default()),
             executable: Mutex::new("claude".to_string()),
             shared: Arc::new(SharedSurface {
                 pid: AtomicU32::new(0),
@@ -234,3 +236,10 @@ use spawn::{build_args, build_spawn_command};
 pub use state::{ActiveTask, ClaudeSessionState};
 use state::{SharedSurface, now_ms, status_to_u8, u8_to_status};
 pub(crate) use state::{child_call, emit_child};
+
+#[derive(Default)]
+pub(crate) struct PermissionReport {
+    pub(crate) effective: Option<PermissionMode>,
+    pub(crate) spawn_auto_pending: bool,
+    sink: Option<Weak<dyn SessionSink>>,
+}

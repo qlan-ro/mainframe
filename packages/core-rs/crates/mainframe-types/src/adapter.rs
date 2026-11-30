@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
-
 mod control_update;
+mod interrupt_outcome;
 mod message_metadata;
-
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
+pub use interrupt_outcome::InterruptOutcome;
 pub use message_metadata::{MessageMetadata, MessageUsage};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

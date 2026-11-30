@@ -59,15 +59,15 @@ pub(super) fn tunnels(
     } else {
         ""
     };
-    std::fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &script,
-        format!(
+        &format!(
             "#!/bin/sh\ntrap '' TERM\necho $$ > '{}'\n{readiness}\nexec sleep 30\n",
             pid_file.display()
         ),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
     let tunnels = Arc::new(TunnelManager::with_config(
         None,
         TunnelConfig {

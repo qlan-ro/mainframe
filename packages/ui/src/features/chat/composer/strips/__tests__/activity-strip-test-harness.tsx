@@ -38,6 +38,9 @@ export let mockActivity: {
 };
 vi.mock('@/features/session-panel/use-activity-entries', () => ({ useActivityEntries: () => mockActivity }));
 
+export const turnStalled = vi.fn(() => false);
+vi.mock('../../../runtime/use-turn-stalled', () => ({ useTurnStalled: () => turnStalled() }));
+
 export type Front = { entry: { requestId: string }; from: { matches: (e: ActivityEntry) => boolean } | null };
 let mockGates: { front: Front | undefined; more: number; waitingCalls: ReadonlySet<string> };
 vi.mock('../../../gates/use-gate-queue', () => ({ useGateQueue: () => mockGates }));
@@ -70,6 +73,7 @@ export const rowIds = () => screen.getAllByRole('listitem').map((el) => el.datas
 beforeEach(() => {
   resetStops();
   vi.clearAllMocks();
+  turnStalled.mockReturnValue(false);
   localStorage.clear();
   useUiPrefs.setState({ activityStripCollapsed: false });
   mockActivity = { entries: [], chatId: 'chat-1', adapterId: 'claude', now: NOW };

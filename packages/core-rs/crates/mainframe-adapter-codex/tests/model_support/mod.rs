@@ -5,7 +5,7 @@ use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_runtime::ResolvedPath;
 use mainframe_types::adapter::{ForkSource, SessionOptions, SessionSpawnOptions};
 use serde_json::Value;
-use std::{fs, os::unix::fs::PermissionsExt, sync::Arc};
+use std::{fs, sync::Arc};
 
 pub struct Fixture {
     dir: tempfile::TempDir,
@@ -41,8 +41,7 @@ for line in sys.stdin:
 "#
         );
         let exe = dir.path().join("codex");
-        fs::write(&exe, script).unwrap();
-        fs::set_permissions(exe, fs::Permissions::from_mode(0o755)).unwrap();
+        mainframe_runtime::test_support::write_python_script(&exe, &script).unwrap();
         Self { dir }
     }
     pub fn project(&self) -> String {

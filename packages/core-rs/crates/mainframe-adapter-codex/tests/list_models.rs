@@ -9,9 +9,6 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-
 use mainframe_adapter_api::Adapter;
 use mainframe_adapter_codex::CodexAdapter;
 use tempfile::tempdir;
@@ -31,10 +28,7 @@ cat >/dev/null
 async fn probes_models_with_the_configured_executable_path() {
     let dir = tempdir().unwrap();
     let fake = dir.path().join("codex");
-    fs::write(&fake, FAKE_APP_SERVER).unwrap();
-    let mut perms = fs::metadata(&fake).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&fake, perms).unwrap();
+    mainframe_runtime::test_support::write_shell_script(&fake, FAKE_APP_SERVER).unwrap();
 
     let adapter = CodexAdapter::default();
     let models = adapter

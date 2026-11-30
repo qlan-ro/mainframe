@@ -11,6 +11,7 @@ import { ChatTabBody } from './ChatTabBody';
 import { SideChatTabBody } from './SideChatTabBody';
 import { SubagentTabBody } from './SubagentTabBody';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
+import { ComposerAutofocus } from '@/features/chat/composer/composer-autofocus';
 import { useTabBodyFocus } from './tab-focus';
 
 function Body({ tab, active }: { tab: RunTab; active: boolean }) {
@@ -54,7 +55,9 @@ export function ConversationTabBody({ tab, active }: { tab: RunTab; active: bool
       )}
     >
       <ConversationVisibility.Provider value={active}>
-        <Body tab={tab} active={active} />
+        <ComposerAutofocus.Provider value={!tab.suppressComposerAutofocus}>
+          <Body tab={tab} active={active} />
+        </ComposerAutofocus.Provider>
       </ConversationVisibility.Provider>
     </div>
   );

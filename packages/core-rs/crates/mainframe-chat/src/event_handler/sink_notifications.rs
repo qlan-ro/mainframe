@@ -1,6 +1,31 @@
 use super::*;
 
 impl SessionSinkImpl {
+    pub(super) fn handle_effective_permission_mode(&self, auto_refused: bool) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        let chat = {
+            let guard = cell.lock_recover();
+            if self.built_for_session_id.as_deref().is_some_and(|built| {
+                guard
+                    .session
+                    .as_ref()
+                    .is_none_or(|session| session.id() != built)
+            }) {
+                return;
+            }
+            guard.chat.clone()
+        };
+        self.shared
+            .emit(DaemonEvent::ChatUpdated { chat, reason: None });
+        if auto_refused {
+            self.handle_cli_message(
+                "Claude could not enable Auto. See the composer for the active mode.",
+            );
+        }
+    }
+
     pub(super) fn handle_cli_message(&self, text: &str) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;

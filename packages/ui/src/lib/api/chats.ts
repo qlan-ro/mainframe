@@ -34,6 +34,9 @@ export interface ChatConfigPatch {
 export const setChatConfig = (port: number, chatId: string, body: ChatConfigPatch): Promise<Chat> =>
   request<Chat>('PATCH', `${apiBase(port)}/api/chats/${chatId}/config`, body);
 
+export const getChatTurnHealth = (port: number, chatId: string): Promise<{ stalled: boolean }> =>
+  request('GET', `${apiBase(port)}/api/chats/${chatId}/turn-health`);
+
 /** Workflow-run seed for the facade path — the transcript itself arrives over `/acp/{profile}`. */
 export const getChatWorkflowRuns = (port: number, chatId: string): Promise<ClaudeWorkflowRun[]> =>
   request<ClaudeWorkflowRun[]>('GET', `${apiBase(port)}/api/chats/${chatId}/workflow-runs`);
@@ -102,8 +105,13 @@ export const sendHeldQueueNow = (port: number, chatId: string, messageId: string
 export const confirmQueuedMessage = (port: number, chatId: string, messageId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/queue/${encodeURIComponent(messageId)}/confirm`);
 
+export type InterruptOutcome = 'stopped' | 'forceStopped' | 'nothingToStop';
+
 export const interruptChat = (port: number, chatId: string): Promise<void> =>
   requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/interrupt`);
+
+export const interruptCodex = (port: number, chatId: string): Promise<{ outcome: InterruptOutcome }> =>
+  request('POST', `${apiBase(port)}/api/chats/${chatId}/interrupt`);
 
 export const editQueuedMessage = (port: number, chatId: string, messageId: string, content: string): Promise<void> =>
   requestEmpty('PATCH', `${apiBase(port)}/api/chats/${chatId}/queue/${messageId}`, { content });

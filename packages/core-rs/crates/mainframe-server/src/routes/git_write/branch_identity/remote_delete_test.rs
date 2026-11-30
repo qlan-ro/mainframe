@@ -2,6 +2,12 @@ use super::*;
 
 #[tokio::test]
 async fn remote_deletion_keeps_the_base_for_the_same_local_name() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "remote_deletion_keeps_the_base_for_the_same_local_name",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     let remote = tempfile::tempdir().unwrap();
     git(remote.path(), &["init", "--bare"]);

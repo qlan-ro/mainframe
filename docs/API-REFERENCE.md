@@ -332,7 +332,8 @@ before the facade is touched.
 |---|---|---|---|
 | `POST /api/chats` | Create a chat | `{ projectId?, adapterId?, model?, permissionMode?, worktreePath?, branchName? }` | `Chat` |
 | `PATCH /api/chats/{id}/config` | Update adapter/model/permission-mode/plan-mode | `{ adapterId?, model?, permissionMode?, planMode? }` | `ok_empty` |
-| `POST /api/chats/{id}/interrupt` | Interrupt the running turn | — | `ok_empty` |
+| `POST /api/chats/{id}/interrupt` | Interrupt the running turn. Codex confirms the outcome before returning. | — | `{ outcome: "stopped" \| "forceStopped" \| "nothingToStop" }`, or 500 if termination cannot be confirmed (Codex). Other adapters return `ok_empty`. |
+| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, background task, or permission prompt | — | `{ stalled: boolean }` |
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message | `{ content }` | `ok_empty` |
@@ -644,6 +645,11 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
+Codex Stop gives the target turn up to five seconds to finish before closing its
+app-server. For Codex, orchestration `chat_interrupt` also returns an `outcome`
+of `stopped`, `forceStopped`, or `nothingToStop`. The next send on a saved
+Codex thread resumes that thread.
+
 Every `Chat` (REST reads and `chat.updated` / `chat.created`) carries the
 orchestration state, each field absent when it does not apply:
 
@@ -774,6 +780,11 @@ adapter/provider/automation-level events) also reaches everyone.
 | `automation.interaction.resolved` (no `chatId`) | `interactionId`, `runId` |
 | `automation.completed` (no `chatId`) | `automationId`, `automationName`, `runId`, `status`, `result` — serves both the `automation.finished` and `automation.failed` chaining triggers, filtered by `status`; they are not separate wire events |
 | `automation.notification` (no `chatId`, connection-global) | `runId`, `automationId`, `title`, `body`, `links` |
+
+On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
+runtime mode, including `plan` when the CLI reports Planning. The saved request
+remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
+`effectivePermissionMode`, clear the previous runtime report.
 
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI

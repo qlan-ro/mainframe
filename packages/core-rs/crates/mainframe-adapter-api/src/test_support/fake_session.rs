@@ -11,8 +11,7 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
-
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -73,8 +72,7 @@ pub struct FakeSession {
     /// post-spawn `send_message` instead of failing at `require_live_session`.
     pub spawn_ok: bool,
     pub spawned_after_spawn: AtomicBool,
-    /// The options of the last `spawn` call, recorded before `spawn_ok` is
-    /// consulted so a test can inspect what a spawn would have carried.
+    pub effective_permission_mode: Mutex<Option<PermissionMode>>,
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
 }
 
@@ -106,6 +104,9 @@ impl AdapterSession for FakeSession {
     }
     fn is_spawned(&self) -> bool {
         self.spawned || self.spawned_after_spawn.load(Ordering::SeqCst)
+    }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        *self.effective_permission_mode.lock_recover()
     }
     fn model_requires_restart(&self, _model: &str) -> bool {
         self.model_requires_restart
