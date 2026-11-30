@@ -20,6 +20,14 @@ fn pages() -> Vec<Vec<ChatMessage>> {
 }
 
 async fn context(pages: Option<Vec<Vec<ChatMessage>>>) -> (Arc<AppCtx>, String) {
+    let adapter = match pages {
+        Some(pages) => StubAdapter::paged("codex", pages),
+        None => StubAdapter::new("codex", false),
+    };
+    context_with(adapter).await
+}
+
+async fn context_with(adapter: Arc<StubAdapter>) -> (Arc<AppCtx>, String) {
     let directory = tempfile::tempdir().unwrap().keep();
     let db = Db::spawn(|| mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:")))
         .unwrap();
@@ -28,10 +36,7 @@ async fn context(pages: Option<Vec<Vec<ChatMessage>>>) -> (Arc<AppCtx>, String) 
             .build()
             .unwrap(),
     );
-    ctx.core.adapter_registry.register(match pages {
-        Some(pages) => StubAdapter::paged("codex", pages),
-        None => StubAdapter::new("codex", false),
-    });
+    ctx.core.adapter_registry.register(adapter);
     let path = directory.to_string_lossy().into_owned();
     let chat_id = ctx
         .core
@@ -163,5 +168,60 @@ async fn a_first_window_by_turns_reads_pages_until_that_many_turns_exist() {
             .collect();
         assert_eq!(ids.len(), wanted, "turns = {turns}");
         assert!(ids.last().unwrap().contains("m99"), "{ids:?}");
+    }
+}
+
+/// A result whose task's card exists nowhere (its launch was cleared, forked
+/// away or compacted) changes nothing about how far a first window reads:
+/// the same pages as without it, no whole read before the reply, and the
+/// result unlinked, so it shows as its own row.
+#[tokio::test]
+async fn an_orphaned_task_result_keeps_the_first_window_bounded() {
+    let orphan: ChatMessage = serde_json::from_value(json!({"id": "m99", "chatId": "c",
+        "type": "user", "timestamp": "2026-11-27T00:00:00Z", "content": [{"type": "text",
+        "text": "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>"}]}))
+    .unwrap();
+    for (window, pages_read) in [
+        (json!({"containers": 40}), vec![0, 1, 2]),
+        (json!({"turns": 3}), vec![0]),
+    ] {
+        let mut pages = pages();
+        pages[0][19] = orphan.clone();
+        let history = Arc::new(crate::chat_test_support::StubHistory::new(pages));
+        let (ctx, chat_id) =
+            context_with(StubAdapter::with_history("codex", Arc::clone(&history))).await;
+
+        let (_, replay) = ctx
+            .chat
+            .facade_hub
+            .adapter_window_resume(
+                &ctx.chat.chat_manager,
+                &request_for(&chat_id, window.clone()),
+                options(),
+                None,
+            )
+            .await
+            .expect("the adapter pages");
+
+        assert_eq!(
+            *history.pages.requests.lock().unwrap(),
+            pages_read,
+            "{window}"
+        );
+        assert_eq!(
+            history.loads(),
+            0,
+            "no whole read before the reply: {window}"
+        );
+        let result = replay
+            .items
+            .iter()
+            .find(|item| item.id().contains("m99"))
+            .unwrap();
+        let (mainframe_acp::EncodedItem::Message { meta, .. }
+        | mainframe_acp::EncodedItem::Thought { meta, .. }
+        | mainframe_acp::EncodedItem::ToolCall { meta, .. }) = result;
+        let turn = &meta.as_ref().unwrap()["_mainframe.dev"]["turn"];
+        assert!(turn.get("absorbedBy").is_none(), "{window}: {turn}");
     }
 }

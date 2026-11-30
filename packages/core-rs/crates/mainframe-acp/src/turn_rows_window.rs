@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use mainframe_types::acp::extensions::{TurnOrigin, TurnRow};
+use mainframe_types::acp::extensions::{TurnFacts, TurnOrigin, TurnRow};
 use mainframe_types::display::DisplayMessage;
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +13,7 @@ use crate::encoder::{self, EncodedItem};
 use crate::{history_window, turn_window};
 
 /// Where a window's oldest row starts inside its turn.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EdgeCut {
     /// The turn's items before the first one sent; 0 when the window opens
@@ -21,10 +21,14 @@ pub struct EdgeCut {
     pub items: usize,
     /// The cut turn is the leading span before the first prompt.
     pub leading: bool,
+    /// The cut turn's facts: its first item, which carries them, was not
+    /// sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub facts: Option<TurnFacts>,
 }
 
 /// The items a window left out of its edge turns.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Edges {
     pub before: EdgeCut,
     pub after: usize,
@@ -46,14 +50,25 @@ fn encode(messages: &[DisplayMessage], span: Range<usize>, trimmed: bool) -> Vec
     containers
 }
 
-/// The turn holding container `at`, as ids in order, trimmed like the window.
-fn turn_ids(messages: &[DisplayMessage], at: usize, trimmed: bool) -> Vec<String> {
+/// The turn holding container `at`, as ids in order, trimmed like the
+/// window, and the facts its first item carries.
+fn turn_ids(
+    messages: &[DisplayMessage],
+    at: usize,
+    trimmed: bool,
+) -> (Vec<String>, Option<TurnFacts>) {
     let span = encoder::turns::covering(messages, at..at + 1);
-    encode(messages, span, trimmed)
-        .iter()
-        .flatten()
-        .map(|item| item.id().to_string())
-        .collect()
+    let containers = encode(messages, span, trimmed);
+    let mut items = containers.iter().flatten();
+    let facts = items
+        .clone()
+        .next()
+        .and_then(encoder::turns::stamp_of)
+        .and_then(|turn| turn.facts);
+    (
+        items.by_ref().map(|item| item.id().to_string()).collect(),
+        facts,
+    )
 }
 
 fn first_item(message: &DisplayMessage, trimmed: bool) -> Option<String> {
@@ -79,15 +94,16 @@ pub fn edges(
         let opens = span.start == first.0
             && first_item(&messages[first.0], trimmed).as_deref() == Some(first.1);
         if !opens {
-            let ids = turn_ids(messages, first.0, trimmed);
+            let (ids, facts) = turn_ids(messages, first.0, trimmed);
             edges.before = EdgeCut {
                 items: ids.iter().position(|id| id == first.1).unwrap_or(0),
                 leading: leading(messages, &span),
+                facts,
             };
         }
     }
     if let Some((at, id)) = last.filter(|(at, _)| *at < messages.len()) {
-        let ids = turn_ids(messages, at, trimmed);
+        let (ids, _) = turn_ids(messages, at, trimmed);
         edges.after = ids
             .iter()
             .position(|known| known == id)
@@ -104,6 +120,9 @@ pub fn mark_edges(rows: &mut [TurnRow], edges: Edges) {
         && edges.before.items > 0
     {
         oldest.items_before = Some(edges.before.items);
+        if oldest.facts.is_none() {
+            oldest.facts = edges.before.facts;
+        }
         oldest.origin = if edges.before.leading {
             TurnOrigin::Leading
         } else {

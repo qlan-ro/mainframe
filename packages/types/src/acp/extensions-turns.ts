@@ -7,14 +7,53 @@ import { z } from 'zod';
 import { SessionUpdateSchema } from './update.js';
 import { ReplayBatchParamsSchema } from './extensions-notifications.js';
 
-/** `ItemMeta.turn`: where an item sits in its turn. */
+/** How a turn's run ended, as the daemon saw it (`TurnRowState.end`) or as its items say (`TurnFacts.end`). */
+export const TurnEndSchema = z.enum(['finished', 'stopped', 'error']);
+export type TurnEnd = z.infer<typeof TurnEndSchema>;
+
+/**
+ * What a whole turn says of itself, from its own items: the same however much of
+ * it a client holds. Rides the turn's first item (`TurnItemMeta.facts`) and the row.
+ */
+export const TurnFactsSchema = z
+  .object({
+    /** Its provider turns' timings summed when each has one, else its messages' stream times. */
+    durationMs: z.number().int().nonnegative().optional(),
+    /** What the provider charged for it, summed over its messages. */
+    costUsd: z.number().optional(),
+    /** How its own items say its last provider turn ended; absent while a step has no outcome or nothing says. */
+    end: TurnEndSchema.optional(),
+  })
+  .loose();
+export type TurnFacts = z.infer<typeof TurnFactsSchema>;
+
+/**
+ * `ItemMeta.turn`: where an item sits in its turn, and the facts the daemon reads
+ * of it there, computed over the whole turn (the same live, replayed and from
+ * history, whatever window a client holds).
+ */
 export const TurnItemMetaSchema = z
   .object({
     /** `turn:` + the id of the turn's first container. */
     id: z.string(),
     /** The part of the turn, from 0 at its prompt; a background reply or steered prompt opens the next. */
     part: z.number().int().nonnegative(),
+    /** The role once the turn has ended: a part's last run of prose is its answer. */
     role: z.enum(['prompt', 'work', 'marker', 'answer']),
+    /**
+     * Only where the role differs while the turn runs (its row's `state.phase` is
+     * running, or `needsYou`): a running part's answer is the prose after its last
+     * step, so prose a later step left behind is `work` then.
+     */
+    liveRole: z.enum(['prompt', 'work', 'marker', 'answer']).optional(),
+    /** On a failed step of the turn's own: whether a later step making the same call succeeded. */
+    outcome: z.enum(['failed', 'retried']).optional(),
+    /** On a call that starts work which can outlive it. */
+    child: z.enum(['agent', 'task', 'workflow']).optional(),
+    /** On the items of a container another element shows (a skill's text, a task's result): the calls that show it. */
+    absorbedBy: z.array(z.string()).optional(),
+    /** On the turn's first item only. */
+    facts: TurnFactsSchema.optional(),
   })
   .loose();
 export type TurnItemMeta = z.infer<typeof TurnItemMetaSchema>;
@@ -32,7 +71,7 @@ export const TurnRowStateSchema = z
   .object({
     phase: z.enum(['running', 'ended']),
     /** How the turn ended, when the daemon saw it end. */
-    end: z.enum(['finished', 'stopped', 'error']).optional(),
+    end: TurnEndSchema.optional(),
     /** A permission request, question or plan approval of this turn (or a sub-agent it started) waits for the user. */
     needsYou: z.boolean(),
   })
@@ -56,6 +95,8 @@ export const TurnRowSchema = z
     /** This row continues the row before it (the previous chunk's last): a row too large for one chunk is split between items. Append `items` to that row; `itemsBefore` rides only the first piece, `itemsAfter` only the last. */
     continued: z.boolean().optional(),
     state: TurnRowStateSchema,
+    /** The whole turn's facts, as its first item carries them; also on a row whose first item was not sent. Absent on a `continued` piece. */
+    facts: TurnFactsSchema.optional(),
   })
   .loose();
 export type TurnRow = z.infer<typeof TurnRowSchema>;

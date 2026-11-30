@@ -71,6 +71,27 @@ impl SessionState {
         self.containers.seed(&containers);
     }
 
+    /// Re-stamps the items this state holds whose turn stamp differs in
+    /// `containers` (a later encoding of the same transcript), leaving the
+    /// rest of each item as held: a first window built from a partial list
+    /// links only what it could see, and the full encoding links the rest.
+    /// Items it does not hold (outside the window, or steps a card cut) are
+    /// skipped, and nothing else is compared.
+    pub fn restamp_held(&mut self, containers: &[Vec<EncodedItem>]) -> Vec<SessionUpdate> {
+        let mut updates = Vec::new();
+        for item in containers.iter().flatten() {
+            let Some(held) = self.items.get(item.id()) else {
+                continue;
+            };
+            let Some(new) = crate::encoder::turns::restamped(held, item) else {
+                continue;
+            };
+            updates.extend(revise_update(held, &new));
+            self.items.insert(item.id().to_string(), new);
+        }
+        updates
+    }
+
     /// Apply one container delta, returning the same `session/update`
     /// payloads `diff` would have produced on the flattened result.
     ///

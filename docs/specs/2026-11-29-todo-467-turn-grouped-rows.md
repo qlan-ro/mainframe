@@ -113,9 +113,9 @@ interface TurnRow {
 Each item also carries `_meta["_mainframe.dev"].turn = { id, part, role }`: `part` counts from 0
 at the prompt, and `role` is one of `prompt | work | marker | answer`. Answers follow #526: the
 last prose of each part ended by a background reply or a steered prompt, the prose right before
-a user-facing request (AskUserQuestion, a gate, ExitPlanMode), and the turn's last prose (while
-running, the text after the last step). Nothing shown as an answer is later hidden; the daemon
-re-sends roles only when a part or the turn ends. A steered prompt stays inline at its position
+a user-facing request (AskUserQuestion, a gate, ExitPlanMode), and the turn's last prose. While
+a turn runs, its last part's answer is the text after the last step instead: items whose role
+differs then carry `liveRole` (see "As built in PR 3a"). A steered prompt stays inline at its position
 with role `prompt`. The part boundary comes from the same record on both paths: Claude's hidden
 or steered user record, Codex's turn id. Presentational strings
 ("read 2 files") stay in the UI and are computed from `facts` and the items.
@@ -193,6 +193,52 @@ the hub enqueues a `turn_update` on each connection while holding the chat's row
 connection whose sessions mutex is busy (a resume buffering, say) delays the chat's next row change.
 That lock is what keeps updates in order across connections, and releasing it before fanout would
 need a per-chat sequence on every connection. That is not a contained change.
+
+**As built in PR 3a (#467 phase B).** Facts ride the `turn` stamp instead of a
+row-only `facts` object, so they reach every row path and the live stream with no
+new message: `outcome` (failed or retried) on a failed step, `child` on a call that
+starts lasting work, `absorbedBy` on a skill's loaded text and a delegated task's
+result, and `facts {durationMs, costUsd, end}` on the turn's first item. The
+encoder computes them in the turn pass (`encoder/turn_facts*.rs`) from what it
+already reads of each container; `LiveTurns` keeps one contribution per container,
+so a revision recomputes the touched turn's facts without re-encoding it, and a
+changed fact re-sends the containers whose stamp moved, as a role flip already
+does. `TurnRow.facts` copies the first item's; a window that cuts a turn's first
+item carries them on its `EdgeCut` (persisted with the tail, format 5). The rules
+are the desktop turn builder's (`turn-end.ts`, `turn-timing.ts`,
+`task-results.ts`, the skill matcher and the failed-step pass), which PR 3b
+deletes. `end` here is what the items say; `state.end` stays the end the hub saw a
+run reach.
+
+Review fixes (PR 3a, round 1), each matching the desktop exactly:
+
+- **Answer roles and run state.** The desktop picks the last part's answer by run
+  state: ended, the last run of prose; running, the prose after the last step. The
+  encoder does not know run state, so `role` is always the ended rule (the final
+  stamp for an ended turn), and an item whose role differs while the turn runs also
+  carries `liveRole` (in practice `work` on prose a later step left behind, in each
+  turn's last part). A client draws `liveRole` while the row's `state` says running
+  or `needsYou`, and `role` once it has ended. We chose this over having the hub
+  re-stamp roles at turn end: roles no longer depend on which turn is last, so
+  closing a turn re-sends nothing, and the hub keeps no role state.
+- **Task cards.** A result links to its task's card wherever it sits in the list
+  encoded (last card wins, as the desktop's map does), through one card index;
+  `LiveTurns` keeps it and re-reads a task's results when its card changes. A first
+  window from adapter pages stops where it did before: a result whose card sits
+  before it goes out unlinked (as on the desktop), and once the full history loads
+  the hub re-sends the items whose stamp changed (`FacadeHub::restamp_window`). The
+  result names its task, never the card's call, so no id on it can replace the index.
+- **Presentation.** A part takes its presentation only when its sources map onto
+  the item and cover its text completely, in order and without overlap, in UTF-16
+  units (`transcript-presentation.ts`), as ported in `turn_facts_presented.rs`.
+- **Retries** compare arguments by the desktop's `JSON.stringify(canonical(...))`
+  equality: objects as their key-sorted `[key, value]` pairs (so `{}` equals `[]`),
+  numbers by JavaScript value (`1` equals `1.0`), and `false`, `null` and `0` stay
+  apart. Background launches read the whole result text; skill names are
+  normalised with the desktop's `displayText` before `bare`.
+- **Window budget.** The 1 MB window limit measures each item without the fact
+  fields (everything in `turn` but `id`, `part` and `role`), and each `role` by the
+  earlier rule (`turns_budget.rs`), so a window at its limit picks the same turns.
 
 ## One sub-agent encoding
 

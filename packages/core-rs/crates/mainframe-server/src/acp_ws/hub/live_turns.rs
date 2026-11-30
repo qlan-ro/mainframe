@@ -3,6 +3,8 @@
 //! and re-sends only the others whose stamp moved, instead of every container
 //! of each touched turn.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use dashmap::DashMap;
 use mainframe_acp::encoder::EncodedItem;
 use mainframe_acp::encoder::turns::LiveTurns;
@@ -10,7 +12,14 @@ use mainframe_display::DisplayDelta;
 use mainframe_types::display::StreamingLeafKind;
 
 #[derive(Debug, Default)]
-pub(super) struct LiveTurnsRegistry(DashMap<String, LiveTurns>);
+pub(super) struct LiveTurnsRegistry {
+    turns: DashMap<String, LiveTurns>,
+    /// Per chat, the hub-wide sequence number of its last display revision:
+    /// never reused, so a value read twice is unchanged exactly when no
+    /// revision reached the hub in between (`FacadeHub::restamp_window`).
+    revised: DashMap<String, u64>,
+    sequence: AtomicU64,
+}
 
 impl LiveTurnsRegistry {
     /// A full revision: what every client now holds is `containers`.
@@ -23,7 +32,7 @@ impl LiveTurnsRegistry {
         let live = delta
             .snapshot
             .read(|messages| LiveTurns::seeded(messages, containers));
-        self.0.insert(chat_id.to_string(), live);
+        self.turns.insert(chat_id.to_string(), live);
     }
 
     /// The containers an incremental `delta` sends. Unseeded (the first
@@ -38,7 +47,7 @@ impl LiveTurnsRegistry {
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Vec<(usize, Vec<EncodedItem>)> {
         let ordinals = delta.changes.iter().map(|(ordinal, _)| *ordinal);
-        if let Some(mut live) = self.0.get_mut(chat_id) {
+        if let Some(mut live) = self.turns.get_mut(chat_id) {
             return delta
                 .snapshot
                 .read(|messages| live.apply(messages, ordinals, streaming));
@@ -49,20 +58,38 @@ impl LiveTurnsRegistry {
             .snapshot
             .read(|messages| LiveTurns::seeded(messages, &containers));
         let touched = live.touched(&containers, ordinals);
-        self.0.insert(chat_id.to_string(), live);
+        self.turns.insert(chat_id.to_string(), live);
         touched
     }
 
     /// The transcript's last turn once `delta` is applied (`encode`/`seed`
     /// ran for it).
     pub(super) fn last_turn(&self, chat_id: &str, delta: &DisplayDelta) -> Option<String> {
-        let live = self.0.get(chat_id)?;
+        let live = self.turns.get(chat_id)?;
         delta.snapshot.read(|messages| live.last_turn_id(messages))
+    }
+
+    /// A display revision of `chat_id` reached the hub. Called before it is
+    /// encoded or delivered.
+    pub(super) fn note_revision(&self, chat_id: &str) {
+        let at = self.sequence.fetch_add(1, Ordering::Relaxed) + 1;
+        self.revised.insert(chat_id.to_string(), at);
+    }
+
+    /// The sequence number of the chat's last display revision, if any.
+    pub(super) fn last_revision(&self, chat_id: &str) -> Option<u64> {
+        self.revised.get(chat_id).map(|at| *at)
+    }
+
+    /// The chat ended: nothing of it is kept.
+    pub(super) fn end(&self, chat_id: &str) {
+        self.turns.remove(chat_id);
+        self.revised.remove(chat_id);
     }
 
     /// The chat's revisions stop reaching the hub (no listener), or its
     /// display is gone: the next revision seeds afresh.
     pub(super) fn forget(&self, chat_id: &str) {
-        self.0.remove(chat_id);
+        self.turns.remove(chat_id);
     }
 }

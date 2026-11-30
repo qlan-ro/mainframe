@@ -91,7 +91,8 @@ fn a_cut_leading_row_stays_leading() {
         edges(&messages, (1, "tool:t3"), None, true).before,
         EdgeCut {
             items: 2,
-            leading: true
+            leading: true,
+            facts: None
         }
     );
     let params = HistoryPageParams {
@@ -200,4 +201,28 @@ fn a_large_snapshot_goes_as_bounded_messages() {
     let empty = turn_rows_notifications("c", Vec::new(), false);
     assert_eq!(empty.len(), 1);
     assert_eq!(empty[0].params.as_ref().unwrap()["rows"], json!([]));
+}
+
+#[test]
+fn a_row_carries_its_turns_facts_even_when_its_first_item_was_cut() {
+    let mut messages = with_steps(1);
+    messages[2]
+        .metadata
+        .get_or_insert_with(Default::default)
+        .insert("cost_usd".into(), serde_json::json!(0.5));
+    let mut containers = crate::encoder::encode_containers(&messages, None);
+    let items: Vec<_> = containers.iter().flatten().cloned().collect();
+    let (rows, _) = super::group(crate::SessionState::new().diff(&items));
+    assert_eq!(rows[1].facts.as_ref().and_then(|f| f.cost_usd), Some(0.5));
+    assert!(rows[0].facts.is_none());
+
+    // A window that opens inside the turn: the row gets the facts from the cut.
+    let cut_at = (2, containers[2][0].id().to_string());
+    let edges = edges(&messages, (cut_at.0, &cut_at.1), None, true);
+    containers.drain(..2);
+    let items: Vec<_> = containers.iter().flatten().cloned().collect();
+    let (mut rows, _) = super::group(crate::SessionState::new().diff(&items));
+    assert!(rows[0].facts.is_none());
+    mark_edges(&mut rows, edges);
+    assert_eq!(rows[0].facts.as_ref().and_then(|f| f.cost_usd), Some(0.5));
 }

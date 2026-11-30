@@ -6,6 +6,14 @@
 //! follow-up (`complete_history`) loads the chat in full, so the first page
 //! request or live event seeds the log from the real list, as after a tail.
 //! The window is never persisted as a tail: it was built from a partial list.
+//!
+//! Its turn stamps link only what its pages held: a task result whose card
+//! sits before the window is stamped unlinked and shows as its own row, as
+//! the desktop shows a result whose card it has not loaded. Once the full
+//! history loads, [`FacadeHub::restamp_window`] re-sends every attached client
+//! the items whose stamp the whole history changes. Pages are never read back
+//! to find a card: an orphaned result (its launch cleared, forked away or
+//! compacted) would read every page before the first reply.
 
 use mainframe_acp::resume::persisted::PreparedHistoryTail;
 use mainframe_acp::resume::{BoxFuture, ResumePort, ResumeSnapshot};
@@ -18,8 +26,14 @@ use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::session::ResumeSessionRequest;
 use mainframe_types::display::DisplayMessage;
 
-use super::FacadeHub;
+use super::super::facade_conn::StreamOp;
+use super::fanout::deliver_op;
 use super::history_tail::first_window;
+use super::{FacadeHub, now_ms};
+
+/// Fresh snapshots a re-stamp takes when a live revision keeps landing
+/// between its read and its delivery, before it asks the clients to resync.
+const RESTAMP_ATTEMPTS: usize = 3;
 
 /// Containers a window can pull in beyond its size: the start snaps back over
 /// up to 8 to land on a user message.
@@ -81,6 +95,71 @@ impl FacadeHub {
             PreparedHistoryTail::capture(&response, &replay)?.with_older_history(found.has_older);
         tracing::info!(chat_id, "answered the first window from adapter pages");
         Some(tail.replay(request.id.clone(), cursor))
+    }
+}
+
+impl FacadeHub {
+    /// Behind a first window read from adapter pages, once the chat's history
+    /// has loaded in full: re-sends each attached client the items whose turn
+    /// stamp the whole history changes (a task result whose card sat before
+    /// the window gains its link). Only stamps move; the window's content
+    /// already matched the full history, or the load asked for a resync.
+    ///
+    /// The encoding is delivered only if no live revision reached the hub
+    /// since its snapshot, checked under each connection's session lock, so a
+    /// revision's frames always land after it and carry the newer stamps.
+    /// Otherwise it reads again; a chat that keeps changing gets a resync.
+    pub(crate) async fn restamp_window(&self, manager: &ChatManager, chat_id: &str) {
+        for _ in 0..RESTAMP_ATTEMPTS {
+            if self.attached_connections(chat_id).is_empty() {
+                return;
+            }
+            let seen = self.live_turns.last_revision(chat_id);
+            let snapshot = manager.get_resume_snapshot(chat_id).await;
+            if snapshot.messages.is_empty() {
+                return;
+            }
+            let encoded = tokio::task::spawn_blocking(move || {
+                mainframe_acp::encoder::encode_containers(&snapshot.messages, snapshot.streaming)
+            })
+            .await;
+            let Ok(containers) = encoded else {
+                return;
+            };
+            if self.deliver_restamp(chat_id, seen, containers) {
+                return;
+            }
+        }
+        tracing::info!(chat_id, "chat kept changing during its re-stamp; resyncing");
+        self.handle_resync(chat_id);
+    }
+
+    /// Delivers `containers` as a re-stamp to every attached connection while
+    /// the chat's last revision is still `seen`. False once one has landed.
+    fn deliver_restamp(
+        &self,
+        chat_id: &str,
+        seen: Option<u64>,
+        containers: Vec<Vec<mainframe_acp::EncodedItem>>,
+    ) -> bool {
+        let op = StreamOp::Restamp(std::sync::Arc::new(containers));
+        let now = now_ms();
+        for connection in self.attached_connections(chat_id) {
+            let opted_in = connection.is_revision_cursors_opted_in();
+            let mut sessions = connection.locked_sessions();
+            if self.live_turns.last_revision(chat_id) != seen {
+                return false;
+            }
+            deliver_op(
+                &connection,
+                chat_id,
+                &mut sessions,
+                op.clone(),
+                now,
+                opted_in,
+            );
+        }
+        true
     }
 }
 

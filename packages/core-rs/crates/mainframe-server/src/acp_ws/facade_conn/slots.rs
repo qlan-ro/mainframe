@@ -69,6 +69,11 @@ pub(crate) enum StreamOp {
     TurnFinished(mainframe_types::acp::update::StopReason),
     Usage(mainframe_types::acp::update::UsageUpdate),
     Retry(mainframe_types::acp::extensions::RetryMarker),
+    /// The full history's encoding, once it loads behind a first window read
+    /// from adapter pages: held items whose turn stamp differs are re-sent
+    /// (`SessionStream::restamp_held`). Queued, never merged, while a resume's
+    /// snapshot is in flight.
+    Restamp(Arc<Vec<Vec<EncodedItem>>>),
 }
 
 /// A claim on a session's lock, taken on the socket loop and awaited from

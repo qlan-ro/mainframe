@@ -9,6 +9,10 @@
 //! follows it, say. When the boundaries move (a prompt arrives, a container
 //! goes), the turns either side are re-read too: closing a turn changes which
 //! of its prose is the answer, and a turn's id is its first container's.
+//!
+//! It also keeps the transcript's task-card index. When a card's task
+//! appears or changes (its call settles after the result arrived, say), the
+//! turns holding that task's results are re-read, wherever they sit.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
@@ -16,7 +20,9 @@ use std::ops::Range;
 use mainframe_types::acp::extensions::TurnItemMeta;
 use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
 
-use super::{EncodedItem, Fact, fact, stamp, stamp_of, stamps};
+use super::cards::{CardIndex, Cards, TaskCards, cards_in, index};
+use super::turn_facts::Kind;
+use super::{Contribution, EncodedItem, Fact, contribution, fact, stamp, stamp_of, stamps};
 use crate::encoder::{encode_container, is_queued};
 use crate::turn_window::{is_lead_marker, is_turn_start};
 
@@ -24,9 +30,13 @@ use crate::turn_window::{is_lead_marker, is_turn_start};
 #[derive(Debug, Default)]
 pub struct LiveTurns {
     facts: Vec<Vec<Fact>>,
+    contributions: Vec<Contribution>,
     sent: Vec<Vec<TurnItemMeta>>,
     prompts: BTreeSet<usize>,
     leads: Vec<bool>,
+    /// Each container's task cards, and their index.
+    cards: Vec<Cards>,
+    index: CardIndex,
 }
 
 impl LiveTurns {
@@ -38,6 +48,7 @@ impl LiveTurns {
                 .iter()
                 .map(|items| items.iter().map(fact).collect())
                 .collect(),
+            contributions: containers.iter().map(|items| contribution(items)).collect(),
             sent: containers
                 .iter()
                 .map(|items| items.iter().filter_map(stamp_of).collect())
@@ -46,7 +57,40 @@ impl LiveTurns {
                 .filter(|&i| is_turn_start(&messages[i]))
                 .collect(),
             leads: messages.iter().map(is_lead_marker).collect(),
+            cards: Vec::new(),
+            index: CardIndex::new(),
         }
+        .with_cards(messages)
+    }
+
+    fn with_cards(mut self, messages: &[DisplayMessage]) -> Self {
+        self.cards = messages.iter().map(cards_in).collect();
+        self.index = index(&self.cards);
+        self
+    }
+
+    /// Re-index the cards, and return the containers holding results of
+    /// the tasks whose card changed.
+    fn reindex(&mut self) -> Vec<usize> {
+        let fresh = index(&self.cards);
+        let moved: BTreeSet<&String> = fresh
+            .iter()
+            .filter(|(task, call)| self.index.get(*task) != Some(*call))
+            .map(|(task, _)| task)
+            .chain(self.index.keys().filter(|task| !fresh.contains_key(*task)))
+            .collect();
+        let holders = self
+            .contributions
+            .iter()
+            .enumerate()
+            .filter(|(_, contribution)| match &contribution.kind {
+                Kind::Prompt { task_results } => task_results.iter().any(|t| moved.contains(t)),
+                _ => false,
+            })
+            .map(|(ordinal, _)| ordinal)
+            .collect();
+        self.index = fresh;
+        holders
     }
 
     /// Every container of the turns holding `ordinals`, and of the turn
@@ -92,27 +136,31 @@ impl LiveTurns {
         };
         let mut moved = len < self.len();
         self.facts.resize_with(len, Vec::new);
+        self.contributions.resize_with(len, Contribution::default);
         self.sent.resize_with(len, Vec::new);
         self.leads.resize(len, false);
+        let mut recard = len < self.cards.len();
+        self.cards.resize_with(len, Vec::new);
         drop(self.prompts.split_off(&len));
         let mut fresh: BTreeMap<usize, Vec<EncodedItem>> = BTreeMap::new();
         for ordinal in changed.into_iter().filter(|&o| o < len) {
-            let message = &messages[ordinal];
-            let (prompt, lead) = (is_turn_start(message), is_lead_marker(message));
-            moved |= prompt != self.prompts.contains(&ordinal) || lead != self.leads[ordinal];
-            if prompt {
-                self.prompts.insert(ordinal);
-            } else {
-                self.prompts.remove(&ordinal);
-            }
-            self.leads[ordinal] = lead;
             let items = encode(ordinal);
-            self.facts[ordinal] = items.iter().map(fact).collect();
+            let (bounds, cards) = self.learn(&messages[ordinal], ordinal, &items);
+            moved |= bounds;
+            recard |= cards;
             fresh.insert(ordinal, items);
         }
+        let holders = if recard { self.reindex() } else { Vec::new() };
+        let anchors: Vec<usize> = fresh.keys().copied().chain(holders).collect();
         let mut out = Vec::new();
-        for span in self.spans_to_read(fresh.keys().copied(), moved) {
-            let span_stamps = stamps(messages, span.clone(), &self.facts[span.clone()]);
+        for span in self.spans_to_read(anchors, moved) {
+            let span_stamps = stamps(
+                messages,
+                span.clone(),
+                &self.facts[span.clone()],
+                &self.contributions[span.clone()],
+                &TaskCards::Kept(&self.index),
+            );
             for (ordinal, container_stamps) in span.zip(span_stamps) {
                 let items = match fresh.remove(&ordinal) {
                     Some(items) => items,
@@ -126,6 +174,31 @@ impl LiveTurns {
             }
         }
         out
+    }
+
+    /// Keep what the stamps read of container `ordinal`, now `message`
+    /// encoded as `items`; say whether its turn boundaries or its task cards
+    /// changed.
+    fn learn(
+        &mut self,
+        message: &DisplayMessage,
+        ordinal: usize,
+        items: &[EncodedItem],
+    ) -> (bool, bool) {
+        let (prompt, lead) = (is_turn_start(message), is_lead_marker(message));
+        let moved = prompt != self.prompts.contains(&ordinal) || lead != self.leads[ordinal];
+        if prompt {
+            self.prompts.insert(ordinal);
+        } else {
+            self.prompts.remove(&ordinal);
+        }
+        self.leads[ordinal] = lead;
+        self.facts[ordinal] = items.iter().map(fact).collect();
+        self.contributions[ordinal] = contribution(items);
+        let cards = cards_in(message);
+        let recard = cards != self.cards[ordinal];
+        self.cards[ordinal] = cards;
+        (moved, recard)
     }
 
     /// The id of the transcript's last turn, `messages` being what this

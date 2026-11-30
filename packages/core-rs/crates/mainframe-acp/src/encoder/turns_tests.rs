@@ -95,9 +95,25 @@ fn a_background_reply_opens_a_new_part_and_each_ended_part_keeps_its_answer() {
     );
 }
 
+/// `(item id, role, liveRole)` of every item, in order.
+fn live_roles(messages: &[DisplayMessage]) -> Vec<(String, String, Option<String>)> {
+    encode_containers(messages, None)
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            let turn = ns(&item).unwrap()["turn"].clone();
+            (
+                item.id().to_string(),
+                turn["role"].as_str().unwrap().to_string(),
+                turn["liveRole"].as_str().map(str::to_string),
+            )
+        })
+        .collect()
+}
+
 #[test]
-fn the_open_part_answers_only_with_prose_after_its_last_step() {
-    let running = vec![
+fn the_last_part_answers_with_its_last_prose_and_says_what_differs_while_it_runs() {
+    let stepped = vec![
         message("u1", "user", json!([text("go")]), json!(null)),
         message(
             "a1",
@@ -106,10 +122,16 @@ fn the_open_part_answers_only_with_prose_after_its_last_step() {
             json!(null),
         ),
     ];
-    assert!(
-        turns(&running)
-            .iter()
-            .all(|(_, _, _, role)| role != "answer")
+    // Ended, the desktop shows the prose as the answer; running, the prose
+    // after the last step (none) is.
+    let some = |role: &str| Some(role.to_string());
+    assert_eq!(
+        live_roles(&stepped),
+        [
+            ("message:0:top:u1".into(), "prompt".into(), None),
+            ("message:0:top:a1".into(), "answer".into(), some("work")),
+            ("tool:t1".into(), "work".into(), None),
+        ]
     );
     let done = vec![
         message("u1", "user", json!([text("go")]), json!(null)),
@@ -120,12 +142,14 @@ fn the_open_part_answers_only_with_prose_after_its_last_step() {
             json!(null),
         ),
     ];
-    let answers: Vec<_> = turns(&done)
-        .into_iter()
-        .filter(|(_, _, _, role)| role == "answer")
-        .map(|(id, ..)| id)
+    let got = live_roles(&done);
+    let answers: Vec<_> = got
+        .iter()
+        .filter(|(_, role, _)| role == "answer")
+        .map(|(id, ..)| id.as_str())
         .collect();
     assert_eq!(answers, ["message:1:top:a1"]);
+    assert!(got.iter().all(|(_, _, live)| live.is_none()));
 }
 
 #[test]
@@ -167,4 +191,53 @@ fn the_last_turn_id_matches_the_spans_cut() {
     let last = spans.last().unwrap();
     assert_eq!(messages[last.start].id, "m");
     assert_eq!(last_turn_id(&messages).as_deref(), Some("turn:m"));
+}
+
+#[test]
+fn prose_before_a_question_is_an_answer_and_marker_tools_never_break_one() {
+    let call = |id: &str, name: &str| {
+        json!({"type": "tool_call", "id": id, "name": name, "input": {}, "category": "default",
+            "result": {"content": "ok", "isError": false}})
+    };
+    let messages = vec![
+        message("u1", "user", json!([text("go")]), json!(null)),
+        message(
+            "a1",
+            "assistant",
+            json!([
+                tool("t1"),
+                text("Which one?"),
+                call("q1", "AskUserQuestion"),
+                tool("t2"),
+                text("Loading the skill."),
+                call("s1", "Skill"),
+                text("Done."),
+            ]),
+            json!(null),
+        ),
+        message("u2", "user", json!([text("next")]), json!(null)),
+    ];
+    let roles: Vec<(String, String)> = turns(&messages)
+        .into_iter()
+        .map(|(id, _, _, role)| (id, role))
+        .collect();
+    let role = |id: &str| {
+        roles
+            .iter()
+            .find(|(item, _)| item.contains(id))
+            .unwrap()
+            .1
+            .clone()
+    };
+    assert_eq!(role("tool:q1"), "marker");
+    assert_eq!(role("tool:s1"), "marker");
+    assert_eq!(role("tool:t2"), "work");
+    let answers: Vec<&str> = roles
+        .iter()
+        .filter(|(_, role)| role == "answer")
+        .map(|(id, _)| id.as_str())
+        .collect();
+    // The question's prose, and the ended part's last run of prose, which
+    // the skill marker between its two texts does not break.
+    assert_eq!(answers.len(), 3, "{roles:?}");
 }

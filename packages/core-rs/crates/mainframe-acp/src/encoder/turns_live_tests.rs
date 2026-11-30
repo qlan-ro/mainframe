@@ -82,7 +82,7 @@ fn a_revision_replay_converges_on_the_full_encoding() {
 }
 
 #[test]
-fn a_new_prompt_alone_restamps_the_turn_it_closes() {
+fn a_new_prompt_leaves_the_turn_it_closes_as_it_was_sent() {
     let open = vec![
         user("u1"),
         reply("a1", json!([text("Checking."), tool("t1")])),
@@ -91,8 +91,9 @@ fn a_new_prompt_alone_restamps_the_turn_it_closes() {
     closed.push(user("u2"));
     let sent = replay(&[open, closed]);
     let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
-    // `a1`'s prose becomes the closed turn's answer.
-    assert_eq!(ordinals, [1, 2]);
+    // `a1`'s prose was already stamped with its ended role (and its live
+    // one); closing the turn changes neither.
+    assert_eq!(ordinals, [2]);
 }
 
 #[test]
@@ -127,4 +128,82 @@ fn an_unseeded_state_sends_the_touched_turns_whole() {
     let live = LiveTurns::seeded(&messages, &full);
     let sent: Vec<usize> = live.touched(&full, [3]).iter().map(|(o, _)| *o).collect();
     assert_eq!(sent, [0, 1, 2, 3]);
+}
+
+#[test]
+fn live_facts_converge_and_a_turns_end_resends_only_its_first_container() {
+    let failing = json!({"type": "tool_call", "id": "t1", "name": "Bash",
+        "input": {"command": "make"}, "category": "default"});
+    let mut failed = failing.clone();
+    failed["result"] = json!({"content": "boom", "isError": true});
+    let mut fixed = failed.clone();
+    fixed["id"] = json!("t2");
+    fixed["result"] = json!({"content": "ok", "isError": false});
+    let presented = |state: &str| {
+        json!({"presentationSources": {"version": 1, "sources": [{
+            "path": [0], "sourceMessageId": "s", "sourceBlockIndex": 0,
+            "presentation": {"version": 1, "provider": "claude", "turnId": "p1",
+                "state": state, "finalEligible": true,
+                "timing": {"startedAtMs": 1_000, "completedAtMs": 2_000}},
+        }]}})
+    };
+    let u1 = user("u1");
+    let running = vec![u1.clone(), reply("a1", json!([failing]))];
+    let broke = vec![u1.clone(), reply("a1", json!([failed.clone()]))];
+    let retried = vec![
+        u1.clone(),
+        reply("a1", json!([failed.clone()])),
+        reply("a2", json!([fixed.clone()])),
+    ];
+    let mut working = retried.clone();
+    working.push(message(
+        "a3",
+        "assistant",
+        json!([text("Done.")]),
+        presented("running"),
+    ));
+    let mut finished = retried.clone();
+    finished.push(message(
+        "a3",
+        "assistant",
+        json!([text("Done.")]),
+        presented("completed"),
+    ));
+    let sent = replay(&[running, broke, retried, working, finished]);
+    // The end changes the facts the prompt's item carries: the prompt and
+    // the container that changed go, nothing else.
+    let last: Vec<usize> = sent[3].iter().map(|(o, _)| *o).collect();
+    assert_eq!(last, [0, 3]);
+}
+
+#[test]
+fn a_card_that_learns_its_task_late_restamps_the_results_in_later_turns() {
+    let card = |result: Option<&str>| {
+        let mut call = json!({"type": "tool_call", "id": "d1",
+            "name": "mcp__mainframe__delegate_task", "input": {"task": "x"},
+            "category": "default"});
+        if let Some(content) = result {
+            call["result"] = json!({"content": content, "isError": false});
+        }
+        call
+    };
+    let delivered = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
+    let launching = vec![
+        user("u1"),
+        reply("a1", json!([card(None)])),
+        message("r1", "user", json!([text(delivered)]), json!(null)),
+        reply("a2", json!([text("Noted.")])),
+    ];
+    let mut settled = launching.clone();
+    settled[1] = reply(
+        "a1",
+        json!([card(Some(
+            r#"{"taskId": "task_1", "childChatId": "chat_2"}"#
+        ))]),
+    );
+    // `replay` checks the client then holds the full encoding: the result,
+    // a turn later, links to the card.
+    let sent = replay(&[launching, settled]);
+    let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
+    assert!(ordinals.contains(&2), "{ordinals:?}");
 }

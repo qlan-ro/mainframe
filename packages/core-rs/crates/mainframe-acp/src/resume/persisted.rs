@@ -49,7 +49,7 @@ impl PreparedHistoryTail {
             containers,
             preview_ids: replay.preview_ids.clone(),
             history,
-            oldest_cut: replay.oldest_cut,
+            oldest_cut: replay.oldest_cut.clone(),
         })
     }
 

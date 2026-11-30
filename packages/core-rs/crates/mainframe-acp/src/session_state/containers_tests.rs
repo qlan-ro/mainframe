@@ -180,3 +180,41 @@ fn items_compared_counts_only_the_affected_containers_items() {
         "only the one affected container's one item was compared"
     );
 }
+
+fn stamped(item: EncodedItem, turn: serde_json::Value) -> EncodedItem {
+    let mut item = item;
+    let (EncodedItem::Message { meta, .. }
+    | EncodedItem::Thought { meta, .. }
+    | EncodedItem::ToolCall { meta, .. }) = &mut item;
+    *meta = Some(serde_json::json!({ "_mainframe.dev": { "turn": turn } }));
+    item
+}
+
+/// A re-stamp moves only the turn stamp of an item the state holds: content
+/// the later encoding changed and items the state never held are left alone.
+#[test]
+fn a_restamp_patches_only_held_stamps() {
+    let mut state = SessionState::new();
+    let unlinked = serde_json::json!({ "id": "t1", "part": 0 });
+    state.seed_containers(&[vec![stamped(msg("result", "done"), unlinked.clone())]]);
+    let linked = serde_json::json!({ "id": "t1", "part": 0, "absorbedBy": ["d1"] });
+
+    let updates = state.restamp_held(&[
+        vec![tool("d1", ToolCallStatus::Completed)],
+        vec![stamped(msg("result", "done, reworded"), linked.clone())],
+    ]);
+
+    let frames: Vec<_> = updates
+        .iter()
+        .map(|u| serde_json::to_value(u).unwrap())
+        .collect();
+    assert_eq!(frames.len(), 1, "{frames:?}");
+    assert_eq!(frames[0]["messageId"], "result");
+    assert!(frames[0].get("content").is_none(), "{frames:?}");
+    assert_eq!(frames[0]["_meta"]["_mainframe.dev"]["turn"], linked);
+    assert!(
+        state
+            .restamp_held(&[vec![stamped(msg("result", "x"), linked)]])
+            .is_empty()
+    );
+}
