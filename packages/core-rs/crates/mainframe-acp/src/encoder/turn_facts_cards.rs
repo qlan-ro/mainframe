@@ -1,8 +1,9 @@
 //! Delegated task cards: which call shows each task, over the list being
 //! encoded. A task's result links to its card wherever the card sits in that
 //! list, so the index is never bounded by the turn, as the desktop's rule it
-//! replaced read its loaded history (the last card for a task wins). A first window built from the adapter's newest pages
-//! holds only part of the transcript: a result whose card lies before it goes
+//! replaced read its loaded history (the last card for a task wins). A first
+//! window built from the adapter's newest pages holds only part of the
+//! transcript: a result whose card lies before it goes
 //! unlinked (its own row) until the full history loads and the hub re-stamps
 //! it (`FacadeHub::restamp_window`). The result names only its task, never the
 //! card's call, so no id on the result can stand in for the index.
