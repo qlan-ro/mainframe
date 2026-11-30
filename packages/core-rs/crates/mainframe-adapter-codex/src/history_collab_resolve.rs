@@ -13,7 +13,9 @@ use crate::collab_protocol::{
     CollabCallStatus, CollabTool, SubAgentKind, classify_collab_status, classify_collab_tool,
     classify_sub_agent_kind,
 };
-use crate::history_collab::{child_last_message, emit_sub_agent_card, emit_sub_agent_result};
+use crate::history_collab::{
+    ChildSources, child_last_message, emit_sub_agent_card, emit_sub_agent_result,
+};
 use crate::item_types::{CollabAgentToolCallItem, SubAgentActivityItem, ThreadItem};
 use crate::thread_registry::AgentMetadata;
 
@@ -23,6 +25,7 @@ use crate::thread_registry::AgentMetadata;
 pub(crate) struct CollabCtx<'a> {
     pub(crate) chat_id: &'a str,
     pub(crate) child_items_by_thread: &'a HashMap<String, Vec<ThreadItem>>,
+    pub(crate) child_turns: Option<&'a HashMap<String, Vec<crate::types::ThreadReadTurn>>>,
     pub(crate) agent_meta_by_thread: &'a HashMap<String, AgentMetadata>,
 }
 
@@ -177,7 +180,10 @@ fn open_card(
             child_thread_id,
             agent_path,
             prompt,
-            child_items_by_thread: ctx.child_items_by_thread,
+            children: ChildSources {
+                items: ctx.child_items_by_thread,
+                turns: ctx.child_turns,
+            },
             agent_meta_by_thread: ctx.agent_meta_by_thread,
         },
     );

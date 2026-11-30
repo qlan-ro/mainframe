@@ -8,6 +8,9 @@ pub struct PreparedHistoryTail {
     containers: Vec<Vec<EncodedItem>>,
     preview_ids: HashSet<String>,
     history: HistoryState,
+    /// [`ResumeReplay::oldest_cut`] of the replay this tail was taken from.
+    #[serde(default)]
+    oldest_cut: crate::turn_rows::EdgeCut,
 }
 
 impl PreparedHistoryTail {
@@ -46,6 +49,7 @@ impl PreparedHistoryTail {
             containers,
             preview_ids: replay.preview_ids.clone(),
             history,
+            oldest_cut: replay.oldest_cut,
         })
     }
 
@@ -82,6 +86,9 @@ impl PreparedHistoryTail {
                 pending_gate: None,
                 pending_permission_request: None,
                 seed_copy: None,
+                incremental: false,
+                oldest_cut: self.oldest_cut,
+                item_count: super::ItemCount::Sent,
             },
         )
     }

@@ -30,12 +30,13 @@ pub(super) async fn dispatch(
         Err(err) => {
             return (
                 crate::rpc::error_response(id, crate::rpc::invalid_params(&err.to_string())),
-                super::empty_replay(),
+                super::ResumeReplay::empty(),
             );
         }
     };
     let session_id = resume.session_id.clone();
-    let (response, mut replay) = port
+    let failure_id = id.clone();
+    let result = port
         .read_snapshot(
             &session_id,
             Box::new(move |messages, streaming, pending| {
@@ -54,6 +55,15 @@ pub(super) async fn dispatch(
             }),
         )
         .await;
+    let (response, mut replay) = match result {
+        Ok(reply) => reply,
+        Err(error) => {
+            return (
+                crate::rpc::error_response(failure_id, error),
+                super::ResumeReplay::empty(),
+            );
+        }
+    };
     replay.updates.push(super::running_state(port, &session_id));
     (response, replay)
 }
@@ -98,6 +108,7 @@ fn prepare(
     let floor_position = selection.start;
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
+    replay.oldest_cut = oldest_cut(&replay, snapshot.messages, &resume, &window, options);
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
@@ -118,6 +129,54 @@ fn prepare(
         "prepared transcript window"
     );
     (response, replay)
+}
+
+/// Whether anyone reads this replay's row edges: a turn-rows connection, or
+/// any connection a first window (the one a stored tail is made from) is
+/// later restored for.
+fn reads_row_edges(
+    resume: &ResumeSessionRequest,
+    window: &mainframe_types::acp::extensions::HistoryWindow,
+    options: ResumeOptions,
+) -> bool {
+    let from_start = resume.replay_from.as_ref().is_none_or(|cursor| {
+        matches!(
+            serde_json::from_value::<super::ReplayCursor>(cursor.clone()),
+            Ok(super::ReplayCursor::Start)
+        )
+    });
+    options.turn_rows || (from_start && window.floor_item_id.is_none())
+}
+
+/// Where the oldest row starts in its turn, counted against the first id a
+/// rows client is sent (cards cut), as a history page counts it: an item
+/// budget can cut inside a container. Only a full replay sends rows; an
+/// incremental one sends changed items. Nothing is encoded unless someone
+/// reads the edges ([`reads_row_edges`]).
+fn oldest_cut(
+    replay: &ResumeReplay,
+    messages: &[mainframe_types::display::DisplayMessage],
+    resume: &ResumeSessionRequest,
+    window: &mainframe_types::acp::extensions::HistoryWindow,
+    options: ResumeOptions,
+) -> crate::turn_rows::EdgeCut {
+    if replay.incremental || !reads_row_edges(resume, window, options) {
+        return Default::default();
+    }
+    let first = replay
+        .containers
+        .iter()
+        .enumerate()
+        .filter(|(_, items)| !items.is_empty())
+        .find_map(|(at, items)| {
+            let mut items = items.clone();
+            encoder::trim_subagent_steps(&mut items);
+            items.first().map(|item| (at, item.id().to_string()))
+        });
+    let Some((at, id)) = first else {
+        return Default::default();
+    };
+    crate::turn_rows::edges(messages, (at, &id), None, true).before
 }
 
 /// Only a resume that never reads the log can leave it unseeded: a revision
@@ -174,6 +233,7 @@ fn prepare_replay(
     };
     let mut state = SessionState::new();
     state.set_previews(preview_ids.clone());
+    let incremental = matches!(plan, crate::ReplayPlan::Incremental(_));
     let updates = match plan {
         crate::ReplayPlan::Incremental(updates) => preview_updates(updates, &items, &preview_ids),
         crate::ReplayPlan::Full => state.diff(&items),
@@ -188,6 +248,9 @@ fn prepare_replay(
         pending_permission_request: None,
         pending_gate: pending,
         seed_copy: None,
+        incremental,
+        oldest_cut: Default::default(),
+        item_count: super::ItemCount::Sent,
     }
 }
 

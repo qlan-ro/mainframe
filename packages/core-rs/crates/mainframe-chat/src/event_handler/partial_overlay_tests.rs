@@ -219,11 +219,8 @@ fn partials_stream_growing_revisions_and_completion_converges_under_the_same_id(
     sink.on_message(
         vec![text("Rivers flow downhill.")],
         Some(MessageMetadata {
-            hidden_prompt_event: None,
-            turn_group: None,
-            model: None,
-            usage: None,
             vendor_id: Some("msg_1".to_string()),
+            ..Default::default()
         }),
     );
 
@@ -279,11 +276,8 @@ fn the_streaming_flag_rides_the_overlay_and_drops_on_commit() {
     sink.on_message(
         vec![text("Rivers flow downhill.")],
         Some(MessageMetadata {
-            hidden_prompt_event: None,
-            turn_group: None,
-            model: None,
-            usage: None,
             vendor_id: Some("msg_1".to_string()),
+            ..Default::default()
         }),
     );
 

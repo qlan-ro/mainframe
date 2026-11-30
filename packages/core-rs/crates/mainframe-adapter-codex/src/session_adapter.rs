@@ -58,6 +58,9 @@ impl AdapterSession for CodexSession {
     fn last_activity_at(&self) -> Option<i64> {
         Some(self.last_activity_ms.load(Ordering::SeqCst))
     }
+    fn turn_is_stalled(&self, now_ms: i64) -> bool {
+        self.stalled_at(now_ms)
+    }
     fn try_reserve_idle_close(&self, idle_before: i64) -> bool {
         let intake = self.idle_intake.lock_recover().clone();
         intake.reserve(|| {
@@ -127,10 +130,9 @@ impl AdapterSession for CodexSession {
         &self,
         message: String,
         images: Vec<ImageInput>,
-        _uuid: Option<String>,
+        uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let steer = self.steer_inner(message, images);
-        Box::pin(steer.instrument(self.span.clone()))
+        self.steer_future(message, images, uuid)
     }
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))
@@ -141,26 +143,20 @@ impl AdapterSession for CodexSession {
     }
 
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((self.interrupt_inner()).instrument(self.span.clone()))
+        Box::pin(async { self.interrupt_with_outcome().await.map(|_| ()) })
+    }
+
+    fn interrupt_with_outcome(
+        &self,
+    ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
+        Box::pin(self.interrupt_inner().instrument(self.span.clone()))
     }
 
     fn respond_to_permission(
         &self,
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (async move {
-                let intake = self.idle_intake.lock_recover().clone();
-                let Some(_intake) = intake.enter() else {
-                    return Ok(());
-                };
-                if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-                    approval.resolve(&response).map_err(AdapterError::from)?;
-                }
-                Ok(())
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin((async move { self.respond_inner(&response) }).instrument(self.span.clone()))
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {

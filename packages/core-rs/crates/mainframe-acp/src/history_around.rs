@@ -11,6 +11,10 @@ use mainframe_types::display::DisplayMessage;
 use crate::history_page::{PageOptions, PreparedPage, render};
 use crate::{EncodedItem, ResumePort, history_window, item_window, resume::with_messages};
 
+#[path = "history_around_cut.rs"]
+mod cut_cards;
+use cut_cards::{cuts_cards, encode_one, home_as_held, rendered_ids};
+
 pub const DEFAULT_ITEMS: usize = 20;
 pub const MAX_ITEMS: usize = 200;
 /// The most descendants `includeDescendants` returns; more set `hasMoreDescendants`.
@@ -88,8 +92,9 @@ fn grow(
     home: Vec<EncodedItem>,
     offset: usize,
     (want_before, want_after): (usize, usize),
+    cut_cards: bool,
 ) -> Block {
-    let encode = |at: usize| history_window::encode_range(messages, None, at, at + 1).remove(0);
+    let encode = |at: usize| encode_one(messages, at, cut_cards);
     let mut after = home.len() - offset - 1;
     let mut containers = VecDeque::from([home]);
     let (mut lo, mut hi) = (index, index);
@@ -188,7 +193,7 @@ fn window_span(
 pub fn prepare(
     messages: &[DisplayMessage],
     params: &HistoryAroundParams,
-    options: PageOptions,
+    mut options: PageOptions,
 ) -> HistoryAroundResult {
     let Some(index) = history_window::find_item(messages, &params.item_id) else {
         return stale();
@@ -207,23 +212,31 @@ pub fn prepare(
     };
     let wanted = (count(params.before), count(params.after));
     let target_id = home[offset].id().to_owned();
-    let block = grow(messages, index, home, offset, wanted);
+    // Cut whole containers before the window is cut from them, so the window,
+    // its edges and its ids all describe the turn as the client holds it.
+    let cut_cards = cuts_cards(options, params, &home, &target_id);
+    let (home, offset) = home_as_held(messages, index, (home, offset), &target_id, cut_cards);
+    let block = grow(messages, index, home, offset, wanted, cut_cards);
 
     let total: usize = block.containers.iter().map(Vec::len).sum();
     let (start, end, more_descendants) = window_span(&block, index, offset, wanted, params, total);
-    let cut = cut(block.containers, start, end);
-    let leading = cut.leading;
-    let (containers, context_ids, first_id, last_id) =
-        (cut.containers, cut.context, cut.first, cut.last);
+    let mut cut = cut(block.containers, start, end);
+    // Already cut (or keeping every step): rendering cuts nothing more.
+    options.full_steps = true;
     let mut page = PreparedPage {
         result: Default::default(),
-        containers,
-        start: block.lo + leading,
+        containers: std::mem::take(&mut cut.containers),
+        start: block.lo + cut.leading,
         len: messages.len(),
         previews: Default::default(),
     };
     render(messages.len(), &params.session_id, options, None, &mut page);
+    let (first_id, last_id, context_ids) = rendered_ids(&page.containers, &cut);
+    crate::history_page::mark_row_edges(messages, cut_cards, &mut page);
     HistoryAroundResult {
+        rows: page.result.rows,
+        row_batches: None,
+        row_frames: None,
         updates: page.result.updates,
         batches: page.result.batches,
         batch_frames: page.result.batch_frames,

@@ -44,9 +44,12 @@ pub mod delta;
 mod idle_marker;
 mod presentation;
 mod result_content;
+mod subagent_preview;
 mod tool_call;
+pub mod turns;
 use content::encode_content;
 use result_content::result_content;
+pub use subagent_preview::{SUBAGENT_PREVIEW_STEPS, has_subagent_card, trim_subagent_steps};
 use tool_call::{encode_tool_group, task_group_item, tool_call_item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -125,7 +128,7 @@ fn wrap_meta(meta: ItemMeta) -> Option<Value> {
 /// Queued turns render from the `queue_state` snapshot, not the transcript —
 /// the encoder drops them so a dequeue is a plain create at the tail instead of
 /// a reorder the wire cannot express.
-fn is_queued(message: &DisplayMessage) -> bool {
+pub(crate) fn is_queued(message: &DisplayMessage) -> bool {
     message
         .metadata
         .as_ref()
@@ -219,14 +222,47 @@ pub fn encode_containers(
     streaming: Option<StreamingLeafKind>,
 ) -> Vec<Vec<EncodedItem>> {
     let last = messages.iter().rposition(|m| !is_queued(m));
-    messages
+    let mut containers: Vec<Vec<EncodedItem>> = messages
         .iter()
         .enumerate()
         .map(|(index, message)| {
             let leaf_kind = if Some(index) == last { streaming } else { None };
             encode_container(message, leaf_kind)
         })
-        .collect()
+        .collect();
+    turns::annotate_all(messages, &mut containers);
+    containers
+}
+
+/// The encoder's entry points without turn stamps: what the encoder tests pin
+/// (`encoder/turns_tests.rs` covers the stamps).
+#[cfg(test)]
+pub(crate) mod unstamped {
+    use super::*;
+
+    pub(crate) fn encode_containers(
+        messages: &[DisplayMessage],
+        streaming: Option<StreamingLeafKind>,
+    ) -> Vec<Vec<EncodedItem>> {
+        let last = messages.iter().rposition(|m| !is_queued(m));
+        messages
+            .iter()
+            .enumerate()
+            .map(|(i, message)| encode_container(message, streaming.filter(|_| Some(i) == last)))
+            .collect()
+    }
+    pub(crate) fn encode_revision(
+        messages: &[DisplayMessage],
+        streaming: Option<StreamingLeafKind>,
+    ) -> Vec<EncodedItem> {
+        encode_containers(messages, streaming)
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+    pub(crate) fn encode(messages: &[DisplayMessage]) -> Vec<EncodedItem> {
+        encode_revision(messages, None)
+    }
 }
 
 fn role_for(t: DisplayMessageType) -> ItemRole {

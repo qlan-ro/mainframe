@@ -41,6 +41,7 @@ async fn resume(
             result_previews: true,
             windowed_history: true,
             defer_log_seed: defer,
+            turn_rows: false,
         },
     )
     .await

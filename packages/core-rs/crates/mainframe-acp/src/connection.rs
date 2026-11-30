@@ -6,7 +6,7 @@
 //! (`session/resume`, gate-answer responses), and routes every remaining frame
 //! through [`dispatch_with_prompt`].
 
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
+use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, MainframeCapabilities};
 use mainframe_types::acp::jsonrpc::{
     JsonRpcErrorObject, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, RequestId, error_codes,
 };
@@ -167,6 +167,7 @@ fn handle_initialize(
     let Some(params) = params else {
         return rpc::error_response(id, rpc::invalid_params("initialize requires params"));
     };
+    let turn_rows = crate::capabilities::client_opts_into_turn_rows(Some(&params));
     let request: InitializeRequest = match serde_json::from_value(params) {
         Ok(request) => request,
         Err(err) => return rpc::error_response(id, rpc::invalid_params(&err.to_string())),
@@ -185,7 +186,10 @@ fn handle_initialize(
         capabilities: Some(json!({ "session": {} })),
         auth_methods: None,
         meta: Some(json!({
-            MAINFRAME_META_NAMESPACE: mainframe_capabilities(daemon.heartbeat_interval_ms),
+            MAINFRAME_META_NAMESPACE: MainframeCapabilities {
+                turn_rows: turn_rows.then_some(true),
+                ..mainframe_capabilities(daemon.heartbeat_interval_ms)
+            },
         })),
     };
     let result = serde_json::to_value(response).unwrap_or(Value::Null);

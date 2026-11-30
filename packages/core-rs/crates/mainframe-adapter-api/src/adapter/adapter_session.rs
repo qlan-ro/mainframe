@@ -72,6 +72,10 @@ pub trait AdapterSession: Send + Sync {
     fn adapter_id(&self) -> &str;
     fn project_path(&self) -> &str;
     fn is_spawned(&self) -> bool;
+
+    fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
+        None
+    }
     /// A shutdown was requested, and the adapter still owns the departing session.
     fn is_closing(&self) -> bool {
         false
@@ -92,6 +96,9 @@ pub trait AdapterSession: Send + Sync {
         true
     }
 
+    fn turn_is_stalled(&self, _now_ms: i64) -> bool {
+        false
+    }
     fn blocks_idle_offload(&self) -> bool {
         false
     }
@@ -132,6 +139,16 @@ pub trait AdapterSession: Send + Sync {
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>>;
+
+    fn interrupt_with_outcome(
+        &self,
+    ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
+        Box::pin(async {
+            self.interrupt()
+                .await
+                .map(|()| mainframe_types::adapter::InterruptOutcome::Stopped)
+        })
+    }
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }

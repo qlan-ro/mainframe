@@ -152,3 +152,21 @@ async fn a_non_initialize_reply_never_negotiates() {
     let text = r#"{"jsonrpc":"2.0","id":1,"method":"definitely/not-a-method","params":{}}"#;
     assert!(!dispatch(text, true).await.negotiated);
 }
+
+/// `turnRows` is advertised only to a client that asked for it, so every
+/// other client's `initialize` reply is byte for byte what it was.
+#[tokio::test]
+async fn turn_rows_is_advertised_only_when_the_client_asks() {
+    let plain = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"}}}"#;
+    let reply: serde_json::Value =
+        serde_json::from_str(&handle(plain, false).await.unwrap()).unwrap();
+    assert!(
+        reply["result"]["_meta"]["_mainframe.dev"]
+            .get("turnRows")
+            .is_none()
+    );
+    let asking = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":2,"info":{"name":"x","version":"1"},"_meta":{"_mainframe.dev":{"turnRows":true}}}}"#;
+    let reply: serde_json::Value =
+        serde_json::from_str(&handle(asking, false).await.unwrap()).unwrap();
+    assert_eq!(reply["result"]["_meta"]["_mainframe.dev"]["turnRows"], true);
+}

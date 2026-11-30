@@ -36,6 +36,10 @@ impl AdapterSession for ClaudeSession {
     fn project_path(&self) -> &str {
         &self.project_path
     }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        self.permission_report.lock_recover().effective
+    }
+
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }

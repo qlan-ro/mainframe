@@ -9,9 +9,6 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-
 use mainframe_adapter_claude::title_generator::generate_claude_title;
 use tempfile::tempdir;
 use tokio::sync::Mutex;
@@ -26,10 +23,7 @@ static STUB_EXEC: Mutex<()> = Mutex::const_new(());
 
 fn write_stub(dir: &std::path::Path, name: &str, script: &str) -> String {
     let path = dir.join(name);
-    fs::write(&path, script).unwrap();
-    let mut perms = fs::metadata(&path).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&path, perms).unwrap();
+    mainframe_runtime::test_support::write_shell_script(&path, script).unwrap();
     path.to_str().unwrap().to_string()
 }
 

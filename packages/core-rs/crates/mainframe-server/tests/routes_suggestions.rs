@@ -7,6 +7,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use reqwest::StatusCode;
@@ -31,6 +33,12 @@ use support::helpers::get_json;
 
 #[tokio::test]
 async fn returns_a_churn_suggestion_for_a_repo_with_uncommitted_changes() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "returns_a_churn_suggestion_for_a_repo_with_uncommitted_changes",
+    ) {
+        return;
+    }
     let dir = init_repo();
     std::fs::write(dir.path().join("file.txt"), "hello\nmodified\n").unwrap();
 
@@ -81,6 +89,12 @@ async fn returns_404_when_the_project_is_not_found() {
 
 #[tokio::test]
 async fn returns_a_todo_suggestion_for_a_clean_repo_with_todo_comments() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "returns_a_todo_suggestion_for_a_clean_repo_with_todo_comments",
+    ) {
+        return;
+    }
     let dir = init_repo();
     std::fs::write(dir.path().join("todo.txt"), "// TODO: fix this\n").unwrap();
     run_git(dir.path(), &["add", "-A"]);

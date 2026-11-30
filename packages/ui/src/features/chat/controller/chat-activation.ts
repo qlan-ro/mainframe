@@ -13,6 +13,7 @@
 import type { AcpClientHandle } from './acp-chat-controller';
 
 export interface ChatActivationHost {
+  chatId(): string;
   isLocalOnly(): boolean;
   isReady(): boolean;
   getClient(): AcpClientHandle | null;
@@ -84,10 +85,10 @@ export class ChatActivation {
       if (client) {
         void this.host
           .reactivatePlane(client)
-          .catch((err: unknown) => console.warn('[acp-chat] reactivate failed', err));
+          .catch(() => console.warn('[acp-chat] reactivate failed', this.host.chatId()));
       }
       return;
     }
-    void this.host.load().catch((err: unknown) => console.warn('[acp-chat] activation load failed', err));
+    void this.host.load().catch(() => console.warn('[acp-chat] activation load failed', this.host.chatId()));
   }
 }

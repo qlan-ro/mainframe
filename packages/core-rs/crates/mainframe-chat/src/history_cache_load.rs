@@ -25,6 +25,18 @@ impl HistorySnapshotCache {
         session: &dyn AdapterSession,
         context: Option<&str>,
     ) -> Result<Vec<ChatMessage>, AdapterError> {
+        mainframe_adapter_api::transcript_lookup::scope_if_needed(
+            self.load_inner(chat_id, session, context),
+        )
+        .await
+    }
+
+    async fn load_inner(
+        self: &Arc<Self>,
+        chat_id: &str,
+        session: &dyn AdapterSession,
+        context: Option<&str>,
+    ) -> Result<Vec<ChatMessage>, AdapterError> {
         self.validated.lock_recover().remove(chat_id);
         let before = Self::fingerprint(session, context).await;
         if let Some(fingerprint) = &before
@@ -78,8 +90,8 @@ impl HistorySnapshotCache {
         };
         let messages = match read {
             Ok(messages) => messages,
-            Err(err) => {
-                tracing::warn!(error = %err, chat_id, "history refresh read failed");
+            Err(_) => {
+                tracing::warn!(chat_id, "history refresh read failed");
                 return None;
             }
         };

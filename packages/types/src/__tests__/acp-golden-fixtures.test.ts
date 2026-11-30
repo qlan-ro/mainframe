@@ -58,6 +58,7 @@ import {
 } from '../acp/session.js';
 import { RequestPermissionRequestSchema, RequestPermissionResponseSchema } from '../acp/permission.js';
 import { UpdateSessionNotificationSchema } from '../acp/update.js';
+import { TurnRowsParamsSchema, TurnUpdateParamsSchema } from '../acp/extensions-turns.js';
 
 function fixturesDir(): string {
   return fileURLToPath(
@@ -105,6 +106,8 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'gate-resolved.params.json') return GateResolvedParamsSchema;
   if (name === 'cursor.notification.json') return JsonRpcNotificationSchema;
   if (name === 'cursor.params.json') return CursorParamsSchema;
+  if (name === 'turn-rows.params.json') return TurnRowsParamsSchema;
+  if (name === 'turn-update.params.json') return TurnUpdateParamsSchema;
   if (name.startsWith('extensions.capabilities')) return MainframeCapabilitiesSchema;
   if (name.startsWith('extensions.usage-meta')) return UsageMetaSchema;
   if (name.startsWith('extensions.retry-marker')) return RetryMarkerSchema;

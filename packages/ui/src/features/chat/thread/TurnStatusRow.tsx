@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
 import { runningCount } from '@/features/session-panel/activity-view';
+import { useTurnStalled } from '../runtime/use-turn-stalled';
 import { useChatExtras } from '../runtime/chat-extras';
 import { formatElapsedSeconds } from '../format-duration';
 import { Spinner } from '../messages/turn/RowGlyph';
@@ -81,8 +82,10 @@ function Elapsed({ seconds }: { seconds: number }) {
 }
 
 function RunningStatus() {
-  const phase = usePhase();
-  const attention = phase === 'Needs your input';
+  const runningPhase = usePhase();
+  const stalled = useTurnStalled();
+  const phase = stalled ? 'No activity from Codex for 10 min' : runningPhase;
+  const attention = stalled || phase === 'Needs your input';
   // The shown text decides: the label (and its test id) outlives the retry by at most the phase dwell.
   const reconnecting = isReconnectText(phase);
   const chatId = useChatExtras()?.state.chatId ?? '';

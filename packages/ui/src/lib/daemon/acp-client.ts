@@ -186,15 +186,21 @@ export class AcpFacadeClient {
     cwd: string,
     replayFrom?: ReplayCursor,
     window?: HistoryWindow,
+    historyRetry?: true | string,
   ): Promise<ResumeSessionResponse> {
     const request: ResumeSessionRequest = { sessionId, cwd, ...(replayFrom !== undefined ? { replayFrom } : {}) };
-    if (
+    const windowed =
       this.mainframeCapabilities?.windowedHistory &&
       this.mainframeCapabilities.revisionCursors &&
       this.mainframeCapabilities.replayComplete &&
-      this.mainframeCapabilities.itemCreationMarkers
-    ) {
-      request._meta = { [MAINFRAME_META_NAMESPACE]: { window: window ?? { containers: 40 } } };
+      this.mainframeCapabilities.itemCreationMarkers;
+    if (windowed || historyRetry !== undefined) {
+      request._meta = {
+        [MAINFRAME_META_NAMESPACE]: {
+          ...(windowed ? { window: window ?? { containers: 40 } } : {}),
+          ...(historyRetry !== undefined ? { historyRetry } : {}),
+        },
+      };
     }
     const result = await this.requireConnection().sendRequest('session/resume', request);
     return ResumeSessionResponseSchema.parse(result);

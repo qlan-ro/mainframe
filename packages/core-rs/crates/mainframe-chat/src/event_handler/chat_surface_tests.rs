@@ -31,12 +31,17 @@ impl ChatSurface for RecordingSurface {
 }
 
 fn sink_with_surface(process_state: ProcessState) -> (Arc<dyn SessionSink>, Arc<RecordingSurface>) {
+    let (h, surface) = harness_with_surface(process_state);
+    (h.sink("chat-surface"), surface)
+}
+
+fn harness_with_surface(process_state: ProcessState) -> (Harness, Arc<RecordingSurface>) {
     let mut chat = test_chat("chat-surface");
     chat.process_state = Some(Some(process_state));
     let h = Harness::new(Arc::new(Mutex::new(ActiveChat::new(chat, None))));
     let surface = RecordingSurface::arc();
     h.handler.set_chat_surface(surface.clone());
-    (h.sink("chat-surface"), surface)
+    (h, surface)
 }
 
 fn result(is_error: Option<bool>, subtype: Option<&str>) -> SessionResult {
@@ -90,6 +95,39 @@ fn on_exit_while_working_notifies_turn_finished_error_adapter_death_mid_turn() {
 
     assert!(surface.events().iter().any(|e| matches!(
         e,
+        ChatSurfaceEvent::TurnFinished {
+            stop_reason: TurnStopReason::Error,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn force_stopped_process_exit_cancels_the_turn() {
+    let (h, surface) = harness_with_surface(ProcessState::Working);
+    let sink = h.sink("chat-surface");
+    sink.on_force_stopping();
+    sink.on_exit(None);
+
+    assert!(surface.events().iter().any(|event| matches!(
+        event,
+        ChatSurfaceEvent::TurnFinished {
+            stop_reason: TurnStopReason::Cancelled,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn claude_exit_while_working_after_interrupt_reports_error() {
+    let (h, surface) = harness_with_surface(ProcessState::Working);
+    h.permissions()
+        .lock_recover()
+        .mark_interrupted("chat-surface");
+    h.sink("chat-surface").on_exit(None);
+
+    assert!(surface.events().iter().any(|event| matches!(
+        event,
         ChatSurfaceEvent::TurnFinished {
             stop_reason: TurnStopReason::Error,
             ..

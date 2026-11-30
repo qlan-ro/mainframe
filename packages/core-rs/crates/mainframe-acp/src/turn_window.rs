@@ -46,7 +46,7 @@ fn has_node(message: &DisplayMessage, wanted: fn(&DisplayNode) -> bool) -> bool 
             .all(|block| matches!(block, DisplayContent::Node(node) if wanted(node)))
 }
 
-fn is_lead_marker(message: &DisplayMessage) -> bool {
+pub(crate) fn is_lead_marker(message: &DisplayMessage) -> bool {
     has_node(message, |node| {
         matches!(
             node,
@@ -55,16 +55,17 @@ fn is_lead_marker(message: &DisplayMessage) -> bool {
     })
 }
 
+/// Whether `message` is a turn boundary: a visible prompt that is neither
+/// queued nor steered.
+pub(crate) fn is_turn_start(message: &DisplayMessage) -> bool {
+    message.r#type == DisplayMessageType::User
+        && !flag(message, "queued")
+        && !flag(message, "steered")
+}
+
 /// Which containers of `messages` are turn boundaries.
 pub fn turn_starts(messages: &[DisplayMessage]) -> Vec<bool> {
-    messages
-        .iter()
-        .map(|message| {
-            message.r#type == DisplayMessageType::User
-                && !flag(message, "queued")
-                && !flag(message, "steered")
-        })
-        .collect()
+    messages.iter().map(is_turn_start).collect()
 }
 
 /// Turn starts and the window rules built on them, for one transcript.

@@ -5,10 +5,15 @@ use std::path::Path;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use serde_json::{Value, json};
 
+#[path = "history_agent_preview.rs"]
+pub(super) mod preview;
+
 #[derive(Default)]
-pub(super) struct AgentFacts {
+pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
     resumes: HashMap<String, String>,
+    /// When each `SendMessage` call was made, by call id.
+    sent_at: HashMap<String, String>,
     notifications: HashMap<String, Value>,
 }
 
@@ -22,11 +27,25 @@ fn terminal(status: &str) -> Option<&'static str> {
 }
 
 impl AgentFacts {
-    pub(super) fn observe(&mut self, entry: &Value) {
+    pub(crate) fn observe(&mut self, entry: &Value) {
         if let Some((id, fact)) = notification(entry) {
             self.notifications.insert(id.to_owned(), fact);
         }
-        let Some(result) = entry.get("toolUseResult") else {
+        if entry["type"] == "assistant"
+            && let Some(at) = entry["timestamp"].as_str()
+            && let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array)
+        {
+            for block in blocks.iter().filter(|b| b["name"] == "SendMessage") {
+                if let Some(id) = block["id"].as_str() {
+                    self.sent_at.insert(id.to_owned(), at.to_owned());
+                }
+            }
+        }
+        // The live stream spells it `tool_use_result`; transcripts, `toolUseResult`.
+        let Some(result) = entry
+            .get("toolUseResult")
+            .or_else(|| entry.get("tool_use_result"))
+        else {
             return;
         };
         let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
@@ -61,6 +80,33 @@ impl AgentFacts {
         }
     }
 
+    /// A `SendMessage` call that resumed an agent: that agent, and what a
+    /// notification said of the round, else an unknown status.
+    pub(crate) fn send_fact(&self, call: &str) -> Option<Value> {
+        let agent = self.resumes.get(call)?;
+        let mut fact = self
+            .notifications
+            .get(call)
+            .cloned()
+            .unwrap_or_else(|| json!({"status":"unknown"}));
+        fact["nativeAgentId"] = json!(agent);
+        Some(fact)
+    }
+
+    /// Whether a `SendMessage` call resumed `agent`.
+    pub(crate) fn resumed(&self, agent: &str) -> bool {
+        self.resumes.values().any(|resumed| resumed == agent)
+    }
+
+    /// What a result or notification said of `call`, the result first: the
+    /// precedence `apply` uses, for the live stream (`live_agent_facts.rs`).
+    pub(crate) fn fact(&self, call: &str) -> Option<Value> {
+        self.results
+            .get(call)
+            .or_else(|| self.notifications.get(call))
+            .cloned()
+    }
+
     pub(super) fn apply(
         &self,
         messages: &mut [ChatMessage],
@@ -87,14 +133,7 @@ impl AgentFacts {
         nested: bool,
     ) -> Option<Value> {
         if name == "SendMessage" {
-            let agent = self.resumes.get(id)?;
-            let mut fact = self
-                .notifications
-                .get(id)
-                .cloned()
-                .unwrap_or_else(|| json!({"status":"unknown"}));
-            fact["nativeAgentId"] = json!(agent);
-            return Some(fact);
+            return self.send_fact(id);
         }
         if !matches!(name, "Agent" | "Task") {
             return None;
@@ -109,7 +148,7 @@ impl AgentFacts {
         if native_id.is_some() || nested {
             fact["nativeAgentId"] = json!(native_id);
         }
-        if native_id.is_some_and(|agent| self.resumes.values().any(|resumed| resumed == agent)) {
+        if native_id.is_some_and(|agent| self.resumed(agent)) {
             fact["hasResume"] = json!(true);
         }
         Some(fact)
@@ -351,6 +390,20 @@ mod tests {
         );
         assert_eq!(rows["resume"]["status"], "unknown");
         assert_eq!(rows["original"]["hasResume"], true);
+    }
+
+    #[test]
+    fn reads_a_result_under_either_spelling() {
+        let mut facts = AgentFacts::default();
+        for (id, key) in [("camel", "toolUseResult"), ("snake", "tool_use_result")] {
+            facts.observe(&json!({"type":"user",
+                "message":{"content":[{"type":"tool_result","tool_use_id":id}]},
+                key: {"status":"completed","totalDurationMs":7}}));
+        }
+        for id in ["camel", "snake"] {
+            let fact = facts.fact(id).expect("a fact under either spelling");
+            assert_eq!(fact["durationMs"], 7);
+        }
     }
 
     #[test]

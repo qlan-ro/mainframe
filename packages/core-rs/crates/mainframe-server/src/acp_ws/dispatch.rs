@@ -161,6 +161,8 @@ async fn dispatch_fallback(
         .is_some_and(|params| mainframe_acp::client_opts_into_windowed_history(Some(params)));
     let binary_history = initialize_params(&frame)
         .is_some_and(|params| mainframe_acp::client_opts_into_binary_history_frames(Some(params)));
+    let turn_rows = initialize_params(&frame)
+        .is_some_and(|params| mainframe_acp::client_opts_into_turn_rows(Some(params)));
     let lazy_images = initialize_params(&frame)
         .is_some_and(|params| params["_meta"]["_mainframe.dev"]["lazyToolImages"] == true);
     let outcome = dispatch_with_prompt(frame, daemon, ports, connection.is_negotiated()).await;
@@ -171,6 +173,9 @@ async fn dispatch_fallback(
         }
         if binary_history {
             connection.mark_binary_history_frames_opted_in();
+        }
+        if turn_rows {
+            connection.mark_turn_rows_opted_in();
         }
         if windowed {
             connection.mark_windowed_history_opted_in();

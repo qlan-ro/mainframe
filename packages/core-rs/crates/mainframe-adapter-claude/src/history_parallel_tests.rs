@@ -21,7 +21,7 @@ async fn load(bytes: Vec<u8>, mode: ParseMode) -> (String, String) {
     .await
     .unwrap();
     (
-        serde_json::to_string(&rows).unwrap(),
+        serde_json::to_value(&rows).unwrap().to_string(),
         format!("{:?}", (carried.plans, carried.skill_names)),
     )
 }
@@ -126,7 +126,7 @@ async fn load_stream(
     .await
     .unwrap();
     (
-        serde_json::to_string(&rows).unwrap(),
+        serde_json::to_value(&rows).unwrap().to_string(),
         format!("{:?}", (carried.plans, carried.skill_names)),
     )
 }

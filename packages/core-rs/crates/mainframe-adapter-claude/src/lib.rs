@@ -38,6 +38,7 @@ pub mod history_converters;
 mod history_source_index;
 pub mod history_subagents;
 pub mod history_tool_result;
+mod live_agent_facts;
 pub mod messages;
 pub mod models;
 mod orchestration_args;

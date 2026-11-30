@@ -12,6 +12,12 @@ impl ChatShared {
     /// directory signals, the side chat's and delegated children's waiting
     /// state, and the agent outbox.
     pub(crate) fn enrich(&self, chat: &mut Chat) {
+        chat.effective_permission_mode = self.active(&chat.id).and_then(|cell| {
+            cell.lock_recover()
+                .session
+                .as_ref()
+                .and_then(|session| session.effective_permission_mode())
+        });
         let has_pending = self.has_pending(&chat.id);
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(|id| self.has_pending(id));

@@ -2,7 +2,6 @@ use super::*;
 use mainframe_launch::{
     LaunchRegistry, TunnelConfig, TunnelManager, shutdown_launches_and_tunnels,
 };
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use tokio::time::timeout;
 

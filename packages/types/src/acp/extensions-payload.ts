@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { ToolCallTimingSchema } from '../tool-call-timing.js';
 import { CommandExecutionMetadataSchema } from '../command-execution.js';
 import { ProviderSwitchMarkerSchema } from '../segment.js';
+import { TurnItemMetaSchema } from './extensions-turns.js';
 
 /**
  * The CLI's own context-occupancy percentage riding a `usage_update`'s
@@ -164,6 +165,10 @@ export const ItemMetaSchema = z
      */
     streaming: z.boolean().optional(),
     presentationSources: PresentationSourcesSchema.optional().catch(undefined),
+    /** Set on a sub-agent card whose earlier steps a turn row left out (#467). */
+    subagentEarlierSteps: z.boolean().optional(),
+    /** Where the item sits in its turn (#467). */
+    turn: TurnItemMetaSchema.optional().catch(undefined),
   })
   .loose();
 export type ItemMeta = z.infer<typeof ItemMetaSchema>;

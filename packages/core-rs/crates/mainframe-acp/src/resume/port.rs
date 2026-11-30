@@ -1,7 +1,9 @@
 use super::{BoxFuture, ResumeReplay, ResumeSnapshot};
-use mainframe_types::acp::jsonrpc::JsonRpcResponse;
+use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcResponse};
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
+
+pub type SnapshotReply = Result<(JsonRpcResponse, ResumeReplay), JsonRpcErrorObject>;
 
 pub type SnapshotReader<'a> = Box<
     dyn FnOnce(
@@ -18,6 +20,13 @@ pub type MessageReader<'a> = Box<dyn FnOnce(&[DisplayMessage]) + Send + 'a>;
 
 pub trait ResumePort: Send + Sync {
     fn resume_snapshot<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, ResumeSnapshot>;
+    fn try_resume_snapshot<'a>(
+        &'a self,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Result<ResumeSnapshot, JsonRpcErrorObject>> {
+        Box::pin(async move { Ok(self.resume_snapshot(session_id).await) })
+    }
+
     fn is_running(&self, session_id: &str) -> bool;
 
     /// Wall-clock epoch ms at which the session's current turn started, as the
@@ -45,10 +54,14 @@ pub trait ResumePort: Send + Sync {
         &'a self,
         session_id: &'a str,
         read: SnapshotReader<'a>,
-    ) -> BoxFuture<'a, (JsonRpcResponse, ResumeReplay)> {
+    ) -> BoxFuture<'a, SnapshotReply> {
         Box::pin(async move {
             let snapshot = self.resume_snapshot(session_id).await;
-            read(&snapshot.messages, snapshot.streaming, snapshot.pending)
+            Ok(read(
+                &snapshot.messages,
+                snapshot.streaming,
+                snapshot.pending,
+            ))
         })
     }
 }

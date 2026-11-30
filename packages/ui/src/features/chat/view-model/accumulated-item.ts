@@ -13,6 +13,7 @@ import {
   type ToolCallStatus,
   type ToolKind,
 } from '@qlan-ro/mainframe-types';
+import { heldSubagentFacts } from './held-subagent-facts';
 
 export type AccumulatedItemRole = 'user' | 'agent';
 
@@ -48,6 +49,8 @@ export interface AccumulatedToolCallItem {
   rawOutput?: unknown;
   meta?: Record<string, unknown>;
   origin?: AccumulatorItemOrigin;
+  /** Set once a patch changed its sub-agent facts: the facts its card keeps showing (`held-subagent-facts.ts`). */
+  heldSubagentFacts?: { value: unknown };
 }
 
 export type AccumulatedItem = AccumulatedMessageItem | AccumulatedThoughtItem | AccumulatedToolCallItem;
@@ -133,6 +136,7 @@ export function patchedToolCall(
     rawOutput: patchField(prior?.rawOutput, update.rawOutput),
     meta: patchField(prior?.meta, update._meta),
     origin,
+    heldSubagentFacts: heldSubagentFacts(prior, patchField(prior?.meta, update._meta)),
   };
 }
 
@@ -150,5 +154,6 @@ export function emptyToolCall(id: string, prior: AccumulatedToolCallItem | undef
     rawOutput: prior?.rawOutput,
     meta: prior?.meta,
     origin: prior?.origin,
+    heldSubagentFacts: prior?.heldSubagentFacts,
   };
 }

@@ -2,6 +2,7 @@ use crate::ctx::AppCtx;
 use mainframe_acp::resume::ResumePort;
 use mainframe_acp::revision_log::RevisionLog;
 use mainframe_acp::{ResumeOptions, ResumeReplay, dispatch_resume_with};
+use mainframe_chat::chat_manager::HistoryRetry;
 use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
 use std::sync::Mutex;
@@ -10,6 +11,7 @@ pub(super) struct PreparedResume {
     pub cache_request: JsonRpcRequest,
     pub cache_validation: Option<mainframe_chat::HistoryValidation>,
     pub from_cache: bool,
+    segment_retry: bool,
     /// Set when this reply leaves no tail behind: it came from the adapter's
     /// pages, or it read the history itself before any validation existed
     /// (`persist_resume` then stores nothing). The first-window request and
@@ -28,34 +30,26 @@ pub(super) async fn prepare_resume(
     options: ResumeOptions,
 ) -> PreparedResume {
     let cache_validation = session_id.and_then(|id| ctx.chat.chat_manager.history_validation(id));
-    let cache_request = request.clone();
-    let cached = ctx
-        .chat
-        .facade_hub
-        .persisted_resume(
-            &ctx.chat.chat_manager,
-            &request,
+    if let Some(retry) = history_retry(&request) {
+        return prepare_retry(
+            request,
+            retry,
+            cache_validation.is_none(),
+            ports,
+            revision_log,
             options,
-            revision_log.as_ref().map(|(_, cursor)| cursor),
         )
         .await;
-    let from_tail = cached.is_some();
-    let cached = match cached {
-        Some(cached) => Some(cached),
-        None => {
-            ctx.chat
-                .facade_hub
-                .adapter_window_resume(
-                    &ctx.chat.chat_manager,
-                    &request,
-                    options,
-                    revision_log.as_ref().map(|(_, cursor)| cursor),
-                )
-                .await
-        }
-    };
+    }
+    let cache_request = request.clone();
+    let (cached, from_pages) = cached_resume(
+        ctx,
+        &request,
+        options,
+        revision_log.as_ref().map(|(_, cursor)| cursor),
+    )
+    .await;
     let from_cache = cached.is_some();
-    let from_pages = from_cache && !from_tail;
     // A tail is a windowed first reply; nothing else is ever stored as one.
     let untailed =
         options.windowed_history && (from_pages || (!from_cache && cache_validation.is_none()));
@@ -69,9 +63,84 @@ pub(super) async fn prepare_resume(
         cache_request,
         cache_validation,
         from_cache,
+        segment_retry: false,
         tail_request,
         response,
         replay,
+    }
+}
+
+async fn cached_resume(
+    ctx: &AppCtx,
+    request: &JsonRpcRequest,
+    options: ResumeOptions,
+    cursor: Option<&RevisionCursor>,
+) -> (Option<(JsonRpcResponse, ResumeReplay)>, bool) {
+    let manager = &ctx.chat.chat_manager;
+    let hub = &ctx.chat.facade_hub;
+    if let Some(tail) = hub
+        .persisted_resume(manager, request, options, cursor)
+        .await
+    {
+        return (Some(tail), false);
+    }
+    let pages = hub
+        .adapter_window_resume(manager, request, options, cursor)
+        .await;
+    let from_pages = pages.is_some();
+    (pages, from_pages)
+}
+
+fn history_retry(request: &JsonRpcRequest) -> Option<HistoryRetry> {
+    request
+        .params
+        .as_ref()
+        .and_then(|params| params.pointer("/_meta/_mainframe.dev/historyRetry"))
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+}
+
+async fn prepare_retry(
+    request: JsonRpcRequest,
+    retry: HistoryRetry,
+    needs_validation: bool,
+    ports: &dyn ResumePort,
+    revision_log: Option<(&Mutex<RevisionLog>, RevisionCursor)>,
+    options: ResumeOptions,
+) -> PreparedResume {
+    let cache_request = request.clone();
+    let segment_retry = matches!(retry, HistoryRetry::Segment(_));
+    let tail_request = (!segment_retry && options.windowed_history && needs_validation)
+        .then(|| (cache_request.clone(), options));
+    let (response, replay) = retry
+        .scope(dispatch_resume_with(request, ports, revision_log, options))
+        .await;
+    PreparedResume {
+        cache_request,
+        cache_validation: None,
+        from_cache: false,
+        segment_retry,
+        tail_request,
+        response,
+        replay,
+    }
+}
+
+impl PreparedResume {
+    pub(super) fn complete_history(
+        &mut self,
+        ctx: &std::sync::Arc<AppCtx>,
+        chat_id: &str,
+        windowed: bool,
+    ) {
+        if self.segment_retry {
+            return;
+        }
+        complete_history(
+            ctx.clone(),
+            chat_id.to_owned(),
+            self.tail_request.take(),
+            windowed,
+        );
     }
 }
 
@@ -80,7 +149,7 @@ pub(super) async fn prepare_resume(
 /// returned early leaves the lifecycle load to the resume). `tail` (the
 /// first-window request and its options) is set when the reply left no tail:
 /// the loaded history then becomes the chat's persisted tail.
-pub(super) fn complete_history(
+fn complete_history(
     ctx: std::sync::Arc<AppCtx>,
     chat_id: String,
     tail: Option<(JsonRpcRequest, ResumeOptions)>,

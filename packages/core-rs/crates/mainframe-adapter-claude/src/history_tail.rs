@@ -245,6 +245,7 @@ fn settle(
     let agent_ids = std::mem::take(&mut load.agent_id_to_parent_tool_use_id);
     let mut rows = load.finish();
     facts.apply(&mut rows, &agent_ids, children);
+    history_agent_facts::preview::inject(&mut rows, &agent_ids, children, &facts.resume_rounds());
     let rows = rows.split_off(kept);
     if has_orphan_result(&rows) || has_unresolved_task_update(&rows) {
         return None;

@@ -45,7 +45,9 @@ impl ChatLifecycleManager {
         ready.track(self.get_active(chat_id));
         let (chat, effective_path) = prepared?;
         // Compose earlier segments even when the active session has no transcript.
-        let composed = self.compose_history(chat_id).await;
+        let composed = crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id)
+            .await
+            .map(|result| result.map(|history| (history.messages, history.active_from)));
         let canonical = composed.is_none();
         let own_id = chat.vendor_session_id.clone();
         // A pending fork snapshot can resume before the new session writes its own transcript.
@@ -56,13 +58,13 @@ impl ChatLifecycleManager {
         )
         .map(|pending| pending.fork_source);
         if own_id.is_none() && fork_source.is_none() {
-            return composed.map(|history| self.restore_snapshot(chat_id, Some(history), false));
+            return composed.map(|history| self.restore_snapshot(chat_id, history.ok(), false));
         }
 
         let session = self.create_restore_session(&chat, effective_path, fork_source)?;
 
         let history = match composed {
-            Some(history) => Some(history),
+            Some(history) => history.ok(),
             None => history::load_session_history(chat_id, session.as_ref(), &self.shared).await,
         };
         let mut restored = self.restore_snapshot(chat_id, history, canonical);

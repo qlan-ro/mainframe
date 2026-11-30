@@ -63,6 +63,18 @@ pub struct HistoryPageResult {
     /// The frames behind `batch_frames`, in order; never part of the JSON.
     #[serde(skip)]
     pub frames: Vec<super::BatchFrame>,
+    /// The page as turn rows, for a connection that opted into `turnRows`:
+    /// present instead of `updates`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<super::TurnRow>>,
+    /// The page's rows compressed as on [`super::TurnRowsParams::batches`]:
+    /// present instead of `batches`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_batches: Option<Vec<ReplayBatchParams>>,
+    /// Set when `batch_frames` carry rows (JSON arrays of turn rows) rather
+    /// than updates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_frames: Option<bool>,
     #[serde(flatten)]
     pub history: HistoryState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -112,6 +124,15 @@ pub struct HistoryAroundResult {
     /// The frames behind `batch_frames`; never part of the JSON.
     #[serde(skip)]
     pub frames: Vec<super::BatchFrame>,
+    /// Rows, as on [`HistoryPageResult::rows`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<super::TurnRow>>,
+    /// Compressed rows, as on [`HistoryPageResult::row_batches`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_batches: Option<Vec<ReplayBatchParams>>,
+    /// As on [`HistoryPageResult::row_frames`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_frames: Option<bool>,
     /// Whether the transcript holds items before `firstItemId`.
     pub has_before: bool,
     /// Whether the transcript holds items after `lastItemId`.
@@ -148,6 +169,10 @@ pub struct HistoryMatch {
     pub container_id: String,
     pub item_id: String,
     pub occurrence: usize,
+    /// The turn row holding the item, for a connection that opted into
+    /// `turnRows`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

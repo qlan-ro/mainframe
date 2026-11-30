@@ -91,13 +91,14 @@ pub(crate) async fn load_window(
     executable: &str,
     thread_id: &str,
     req: WindowRequest<'_>,
+    deps: Option<&crate::session::CodexScanDeps>,
 ) -> Result<Option<HistoryPage>, AdapterError> {
     let mut turns: Vec<ThreadReadTurn> = Vec::new();
     let mut cursor: Option<String> = None;
     let mut older = true;
     let mut converted = None;
     let mut chased = 0;
-    let mut children = std::collections::HashMap::new();
+    let mut children = crate::history_load::Children::default();
     for page_index in 0..MAX_PAGES {
         let value = match fetch(temp, thread_id, req.turns, cursor.as_deref()).await {
             Ok(value) => value,
@@ -130,7 +131,7 @@ pub(crate) async fn load_window(
             converted = None;
             continue;
         }
-        let loaded = build_history(temp, thread_id, &turns, Some(&mut children)).await?;
+        let loaded = build_history(temp, thread_id, &turns, Some(&mut children), deps).await?;
         let done = !older || (req.enough)(&loaded.messages);
         converted = Some(loaded.messages);
         if done {

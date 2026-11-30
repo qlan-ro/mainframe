@@ -4,7 +4,7 @@
 use super::*;
 
 /// Stop is ending the CLI's process: a steer waits for that, then has no turn to join.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
     let mgr = ChatManager::new(FakeDeps::arc());
     let session = RecSession::new("c1", true, true);
@@ -31,7 +31,7 @@ async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
 }
 
 /// An offload in flight is about to kill the session a steer would write to.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn steer_waits_for_an_offload_like_any_other_send() {
     let mgr = ChatManager::new(FakeDeps::arc());
     let session = RecSession::new("c1", true, true);
