@@ -2,11 +2,8 @@
 //!
 //! A request that sets `turns` asks for the last N turns instead of a count of
 //! containers or items. A turn is the span from one visible user message to the
-//! next: a queued prompt (not in the transcript yet) and a steered one (it joins
-//! the turn it interrupts) are not boundaries. Everything up to the next boundary,
-//! background-task replies included, counts as one turn, so a window always starts
-//! at a real user message and never mid-turn. A compaction or provider-switch
-//! marker leads the turn after it.
+//! next. Queued prompts, steered prompts and delivered task results stay within
+//! their turn. A compaction or provider-switch marker leads the turn after it.
 //!
 //! One safety rule bounds the wire: when the selected turns would send more than
 //! [`MAX_WINDOW_BYTES`], whole turns drop from the top, always keeping the newest;
@@ -28,15 +25,6 @@ pub fn turn_count(turns: i64) -> usize {
     turns.clamp(1, 200) as usize
 }
 
-fn flag(message: &DisplayMessage, key: &str) -> bool {
-    message
-        .metadata
-        .as_ref()
-        .and_then(|meta| meta.get(key))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
-}
-
 fn has_node(message: &DisplayMessage, wanted: fn(&DisplayNode) -> bool) -> bool {
     message.r#type == DisplayMessageType::System
         && !message.content.is_empty()
@@ -55,12 +43,12 @@ pub(crate) fn is_lead_marker(message: &DisplayMessage) -> bool {
     })
 }
 
-/// Whether `message` is a turn boundary: a visible prompt that is neither
-/// queued nor steered.
+#[path = "turn_user_container.rs"]
+mod user;
+pub(crate) use user::{UserContainer, user_container};
+
 pub(crate) fn is_turn_start(message: &DisplayMessage) -> bool {
-    message.r#type == DisplayMessageType::User
-        && !flag(message, "queued")
-        && !flag(message, "steered")
+    user_container(message) == Some(UserContainer::Prompt)
 }
 
 /// Which containers of `messages` are turn boundaries.
@@ -298,3 +286,7 @@ pub fn encoded_bytes<T: serde::Serialize + ?Sized>(item: &T) -> usize {
 #[cfg(test)]
 #[path = "turn_window_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "turn_window_task_result_tests.rs"]
+mod task_result_tests;

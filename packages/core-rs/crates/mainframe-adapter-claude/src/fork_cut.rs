@@ -75,7 +75,24 @@ fn classify(entry: &Value, vendor_message_id: &str) -> LineMatch {
 /// tool result is a `user` entry the CLI writes mid-turn.
 fn is_turn_start(entry: &Value) -> bool {
     let flag = |key: &str| entry.get(key).and_then(Value::as_bool) == Some(true);
-    !flag("isSidechain") && !flag("isMeta") && !is_only_tool_results(entry)
+    !flag("isSidechain")
+        && !flag("isMeta")
+        && !is_only_tool_results(entry)
+        && !is_task_result(entry)
+}
+
+fn is_task_result(entry: &Value) -> bool {
+    use mainframe_types::task_result::is_task_result;
+
+    match entry.pointer("/message/content") {
+        Some(Value::String(text)) => is_task_result([Some(text.as_str())]),
+        Some(Value::Array(blocks)) => is_task_result(blocks.iter().map(|block| {
+            (block.get("type")?.as_str()? == "text")
+                .then(|| block.get("text")?.as_str())
+                .flatten()
+        })),
+        _ => false,
+    }
 }
 
 fn is_only_tool_results(entry: &Value) -> bool {

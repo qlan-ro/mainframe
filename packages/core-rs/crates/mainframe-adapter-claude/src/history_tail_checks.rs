@@ -2,7 +2,9 @@
 use std::collections::{HashMap, HashSet};
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+use mainframe_types::content::LeafContent;
 use mainframe_types::task_progress::extract_task_id;
+use mainframe_types::task_result::is_task_result;
 use serde_json::Value;
 
 use crate::history::{convert_history_entry, is_strict_true, synthesize_command_error};
@@ -21,12 +23,16 @@ pub(super) fn is_anchor(entry: &Value, session_id: &str) -> bool {
         .all(|key| !is_strict_true(entry.get(*key)))
         && synthesize_command_error(entry, session_id).is_none()
         && convert_history_entry(entry, session_id, &mut HashSet::new())
-            .is_some_and(|message| message.r#type == ChatMessageType::User)
+            .is_some_and(|message| is_turn_start(&message))
 }
 
 /// A message the display opens a turn with.
 pub(super) fn is_turn_start(message: &ChatMessage) -> bool {
     message.r#type == ChatMessageType::User
+        && !is_task_result(message.content.iter().map(|block| match block {
+            MessageContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
+            _ => None,
+        }))
         && !message
             .metadata
             .as_ref()

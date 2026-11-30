@@ -201,9 +201,44 @@ fn a_card_that_learns_its_task_late_restamps_the_results_in_later_turns() {
             r#"{"taskId": "task_1", "childChatId": "chat_2"}"#
         ))]),
     );
-    // `replay` checks the client then holds the full encoding: the result,
-    // a turn later, links to the card.
+    // `replay` checks the client then holds the full encoding: the delivered result
+    // links to the card.
     let sent = replay(&[launching, settled]);
     let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
     assert!(ordinals.contains(&2), "{ordinals:?}");
+}
+
+#[test]
+fn delivered_task_result_stamps_match_full_encoding_in_one_turn() {
+    let delivered = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
+    let messages = [
+        user("u1"),
+        reply("a1", json!([tool("t1")])),
+        message("r1", "user", json!([text(delivered)]), json!(null)),
+        reply("a2", json!([tool("t2")])),
+    ];
+    let steps: Vec<_> = (0..=messages.len())
+        .map(|end| messages[..end].to_vec())
+        .collect();
+    replay(&steps);
+    let encoded = encode_containers(&messages, None);
+    let stamps: Vec<_> = encoded
+        .iter()
+        .flatten()
+        .map(|item| stamp_of(item).unwrap())
+        .collect();
+    assert!(stamps.iter().all(|stamp| stamp.id == "turn:u1"));
+    assert_eq!(
+        stamps[2].role,
+        mainframe_types::acp::extensions::TurnRole::Prompt
+    );
+    assert_eq!(stamps[2].part, 1);
+    assert_eq!(stamps[3].part, 1);
+    let leading = super::super::turn_spans(&messages[2..]);
+    assert_eq!(leading.len(), 1);
+    assert_eq!(leading[0], 0..2);
+    let leading = encode_containers(&messages[2..], None);
+    let result = stamp_of(&leading[0][0]).unwrap();
+    assert_eq!(result.id, "turn:r1");
+    assert_eq!(result.part, 1);
 }

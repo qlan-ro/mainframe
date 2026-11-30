@@ -113,3 +113,34 @@ async fn each_round_of_a_resumed_sub_agent_hangs_under_the_call_that_ran_it() {
         );
     }
 }
+
+#[tokio::test]
+async fn delivered_task_result_stays_in_one_turn_live_and_from_history() {
+    use serde_json::json;
+
+    const SESSION: &str = "task-result-parity";
+    const DELIVERED: &str = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
+    let entry = |id: &str, parent: Option<&str>, kind: &str, text: &str| {
+        json!({
+            "type": kind, "uuid": id, "parentUuid": parent, "sessionId": SESSION,
+            "timestamp": "2026-01-01T00:00:00.000Z",
+            "message": {
+                "id": id, "role": kind, "content": [{"type": "text", "text": text}],
+                "stop_reason": if kind == "assistant" { Some("end_turn") } else { None },
+            },
+        })
+    };
+    let entries = [
+        entry("u1", None, "user", "Start."),
+        entry("a1", Some("u1"), "assistant", "Waiting."),
+        entry("u2", Some("a1"), "user", DELIVERED),
+        entry("a2", Some("u2"), "assistant", "Finished."),
+    ];
+    let transcript: String = entries.iter().map(|entry| format!("{entry}\n")).collect();
+    let live = claude_runs::run_live(&entries);
+    let history = claude_runs::run_history(SESSION, &transcript, &[]).await;
+    assert_stream_eq(&live, &history, "delivered task result");
+    let turns = stream_turns(&history, Level::Full);
+    assert_eq!(turns.len(), 1);
+    assert_eq!(turns[0].len(), 4);
+}

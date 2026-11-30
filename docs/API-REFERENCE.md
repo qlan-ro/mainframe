@@ -931,7 +931,7 @@ Mobile keeps working unchanged: it never sets the key.
 `initialize` with `turnRows: true` and never advertises it to a client that did
 not ask, so every other client's reply is unchanged. A turn is the span from one visible user prompt to the next
 (the windowed-history rule below); content before the first prompt is a leading
-turn. A row groups the item stream's own create frames by the turn their
+turn. A delivered task result starts a new part within its current turn. A row groups the item stream's own create frames by the turn their
 `_meta["_mainframe.dev"].turn = {id, part, role}` names; it is not a second item
 grammar. `TurnRow` is `{turnId, origin: "prompt" | "leading", items, itemsBefore?,
 itemsAfter?, continued?, state: {phase: "running" | "ended", end?: "finished" | "stopped" |
