@@ -1,0 +1,130 @@
+use super::*;
+use crate::encoder::{ENCODED_CONTAINERS, encode_containers};
+use serde_json::{Value, json};
+
+fn message(id: &str, kind: &str, content: Value, meta: Value) -> DisplayMessage {
+    serde_json::from_value(json!({
+        "id": id, "chatId": "c", "type": kind, "timestamp": "t",
+        "content": content, "metadata": meta,
+    }))
+    .unwrap()
+}
+
+fn user(id: &str) -> DisplayMessage {
+    message(id, "user", json!([text(id)]), json!(null))
+}
+
+fn steered(id: &str) -> DisplayMessage {
+    message(id, "user", json!([text(id)]), json!({"steered": true}))
+}
+
+fn reply(id: &str, content: Value) -> DisplayMessage {
+    message(id, "assistant", content, json!(null))
+}
+
+fn compaction(id: &str) -> DisplayMessage {
+    message(id, "system", json!([{"type": "compaction"}]), json!(null))
+}
+
+fn text(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+fn tool(id: &str) -> Value {
+    json!({"type": "tool_call", "id": id, "name": "Bash", "input": {}, "category": "default",
+        "result": {"content": "ok", "isError": false}})
+}
+
+/// Replays `steps` as live revisions (each one's changed ordinals are the
+/// containers that differ from the step before) onto a client seeded with
+/// the first, and checks after every step that the client holds exactly the
+/// full encoding. Returns what each revision sent.
+fn replay(steps: &[Vec<DisplayMessage>]) -> Vec<Vec<(usize, Vec<EncodedItem>)>> {
+    let mut client = encode_containers(&steps[0], None);
+    let mut live = LiveTurns::seeded(&steps[0], &client);
+    let mut sent = Vec::new();
+    for pair in steps.windows(2) {
+        let (before, after) = (&pair[0], &pair[1]);
+        let changed = (0..after.len()).filter(|&i| before.get(i) != Some(&after[i]));
+        let changes = live.apply(after, changed, None);
+        client.resize_with(after.len(), Vec::new);
+        for (ordinal, items) in &changes {
+            client[*ordinal] = items.clone();
+        }
+        assert_eq!(client, encode_containers(after, None), "after {after:#?}");
+        sent.push(changes);
+    }
+    sent
+}
+
+#[test]
+fn a_revision_replay_converges_on_the_full_encoding() {
+    let u1 = user("u1");
+    let start = vec![u1.clone(), reply("a1", json!([text("Let")]))];
+    let streamed = vec![u1.clone(), reply("a1", json!([text("Let me check.")]))];
+    let stepped = vec![
+        u1.clone(),
+        reply("a1", json!([text("Let me check."), tool("t1")])),
+    ];
+    let mut answered = stepped.clone();
+    answered.push(reply("a2", json!([text("Done.")])));
+    let mut steering = answered.clone();
+    steering.extend([steered("s1"), reply("a3", json!([text("Also done.")]))]);
+    let mut compacted = steering.clone();
+    compacted.push(compaction("c1"));
+    let mut next = compacted.clone();
+    next.extend([user("u2"), reply("a4", json!([text("Hi.")]))]);
+    let mut shrunk = next.clone();
+    shrunk.truncate(next.len() - 2);
+    replay(&[
+        start, streamed, stepped, answered, steering, compacted, next, shrunk,
+    ]);
+}
+
+#[test]
+fn a_new_prompt_alone_restamps_the_turn_it_closes() {
+    let open = vec![
+        user("u1"),
+        reply("a1", json!([text("Checking."), tool("t1")])),
+    ];
+    let mut closed = open.clone();
+    closed.push(user("u2"));
+    let sent = replay(&[open, closed]);
+    let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
+    // `a1`'s prose becomes the closed turn's answer.
+    assert_eq!(ordinals, [1, 2]);
+}
+
+#[test]
+fn a_streamed_update_encodes_and_sends_only_its_container() {
+    for tools in [10, 400] {
+        let mut messages = vec![user("u1")];
+        messages
+            .extend((0..tools).map(|n| reply(&format!("a{n}"), json!([tool(&format!("t{n}"))]))));
+        messages.push(reply("last", json!([text("Nearly")])));
+        let mut live = LiveTurns::seeded(&messages, &encode_containers(&messages, None));
+        let tail = messages.len() - 1;
+        messages[tail] = reply("last", json!([text("Nearly done.")]));
+        let before = ENCODED_CONTAINERS.with(std::cell::Cell::get);
+        let sent = live.apply(&messages, [tail], Some(StreamingLeafKind::Text));
+        let encoded = ENCODED_CONTAINERS.with(std::cell::Cell::get) - before;
+        assert_eq!(encoded, 1, "{tools} tools");
+        assert_eq!(sent.len(), 1, "{tools} tools");
+        assert_eq!(sent[0].0, tail);
+    }
+}
+
+#[test]
+fn an_unseeded_state_sends_the_touched_turns_whole() {
+    let messages = vec![
+        user("u1"),
+        reply("a1", json!([text("one")])),
+        user("u2"),
+        reply("a2", json!([text("two")])),
+        user("u3"),
+    ];
+    let full = encode_containers(&messages, None);
+    let live = LiveTurns::seeded(&messages, &full);
+    let sent: Vec<usize> = live.touched(&full, [3]).iter().map(|(o, _)| *o).collect();
+    assert_eq!(sent, [0, 1, 2, 3]);
+}

@@ -59,7 +59,8 @@ impl FacadeHub {
     /// chat with neither pays nothing new.
     ///
     /// Encodes only `delta.changes` (`encode_container`, not
-    /// `encode_revision`'s whole-snapshot `encode_messages`), with the
+    /// `encode_revision`'s whole-snapshot `encode_messages`), plus any other
+    /// container whose turn stamp moved (`live_turns.rs`), with the
     /// `streaming` flag landing on ordinal `len - 1` — the chat side's own
     /// "last non-queued container" rule, which already guarantees that ordinal
     /// is always in `changes` whenever `streaming` is `Some`. `full` is a
@@ -79,13 +80,20 @@ impl FacadeHub {
     ) {
         let connections = self.attached_connections(chat_id);
         if connections.is_empty() && !self.has_revision_log(chat_id) {
+            self.live_turns.forget(chat_id);
             return;
         }
         let full = lazy_full_encoding(delta, streaming);
         let encoded = if delta.full {
-            EncodedDelta::full(full())
+            let containers = full();
+            self.live_turns.seed(chat_id, delta, &containers);
+            EncodedDelta::full(containers)
         } else {
-            encode_changes(delta, streaming)
+            EncodedDelta {
+                full: false,
+                changes: self.live_turns.encode(chat_id, delta, streaming, || full()),
+                len: delta.len,
+            }
         };
         let cursor = self.record_display_delta(chat_id, &encoded, || full());
         if !connections.is_empty() {
@@ -190,6 +198,7 @@ impl FacadeHub {
         }
         self.drop_revision_log(chat_id);
         self.forget_history_refresh(chat_id);
+        self.live_turns.forget(chat_id);
     }
 }
 
@@ -239,29 +248,11 @@ impl ChatSurface for FacadeHub {
             }
             ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
-            ChatSurfaceEvent::DisplayReleased { chat_id } => self.handle_display_released(&chat_id),
+            ChatSurfaceEvent::DisplayReleased { chat_id } => {
+                self.live_turns.forget(&chat_id);
+                self.handle_display_released(&chat_id);
+            }
         }
-    }
-}
-
-/// `delta.changes` re-encoded one container at a time, with `streaming`
-/// landing on ordinal `len - 1` — the hub-side half of the "last non-queued
-/// container" rule the chat-side projector already enforces when it decides
-/// which ordinal belongs in `changes` for a streaming update.
-fn encode_changes(delta: &DisplayDelta, streaming: Option<StreamingLeafKind>) -> EncodedDelta {
-    let streaming_ordinal = delta.len.checked_sub(1);
-    let changes = delta
-        .changes
-        .iter()
-        .map(|(ordinal, message)| {
-            let leaf = streaming.filter(|_| Some(*ordinal) == streaming_ordinal);
-            (*ordinal, encoder::encode_container(message, leaf))
-        })
-        .collect();
-    EncodedDelta {
-        full: false,
-        changes,
-        len: delta.len,
     }
 }
 

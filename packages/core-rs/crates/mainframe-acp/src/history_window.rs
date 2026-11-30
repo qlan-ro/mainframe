@@ -50,20 +50,30 @@ pub fn encode_range(
     start: usize,
     end: usize,
 ) -> Vec<Vec<EncodedItem>> {
+    if start >= end {
+        return Vec::new();
+    }
     let tail = messages.iter().rposition(|message| !is_queued(message));
-    messages[start..end]
+    // Roles depend on the whole turn: encode the turns the range touches,
+    // stamp them, and hand back the range (#467).
+    let span = encoder::turns::covering(messages, start..end);
+    let mut containers: Vec<Vec<EncodedItem>> = messages[span.clone()]
         .iter()
         .enumerate()
         .map(|(offset, message)| {
-            encoder::encode_container(
-                message,
-                if tail == Some(start + offset) {
-                    streaming
-                } else {
-                    None
-                },
-            )
+            let leaf = streaming.filter(|_| tail == Some(span.start + offset));
+            encoder::encode_container(message, leaf)
         })
+        .collect();
+    for turn in encoder::turns::turn_spans(messages)
+        .into_iter()
+        .filter(|turn| turn.start >= span.start && turn.end <= span.end)
+    {
+        let slice = &mut containers[turn.start - span.start..turn.end - span.start];
+        encoder::turns::annotate(messages, turn, slice);
+    }
+    containers
+        .drain(start - span.start..end - span.start)
         .collect()
 }
 

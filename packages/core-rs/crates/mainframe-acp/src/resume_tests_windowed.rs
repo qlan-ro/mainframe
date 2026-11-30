@@ -242,7 +242,9 @@ async fn tool_floor_lookup_encodes_only_the_held_window() {
     )
     .await;
     assert_eq!(meta(reply)["history"]["floorItemId"], "thought:0:top:m80");
-    encoder::ENCODED_CONTAINERS.with(|count| assert_eq!(count.get(), 40));
+    // The held window, plus the containers of the turns at its edges: a
+    // turn's roles need all of it (#467).
+    encoder::ENCODED_CONTAINERS.with(|count| assert_eq!(count.get(), 50));
 }
 
 #[tokio::test]

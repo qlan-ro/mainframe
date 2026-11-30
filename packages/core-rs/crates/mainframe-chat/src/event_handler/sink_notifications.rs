@@ -63,6 +63,37 @@ impl SessionSinkImpl {
         self.append_timed_children(parent_tool_use_id, blocks, None);
     }
 
+    /// Stamp a launched sub-agent's facts on the message holding its call,
+    /// under `subagentFacts`, as history does.
+    pub(super) fn handle_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        let changed = self
+            .messages
+            .lock_recover()
+            .update_in_place(&self.chat_id, |message| {
+                let holds_call = message.content.iter().any(|block| {
+                    matches!(block, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == tool_use_id)
+                });
+                if !holds_call {
+                    return false;
+                }
+                let meta = message.metadata.get_or_insert_default();
+                let all = meta
+                    .entry("subagentFacts".to_string())
+                    .or_insert_with(|| serde_json::json!({}));
+                let Some(all) = all.as_object_mut() else {
+                    return false;
+                };
+                if all.get(tool_use_id) == Some(&facts) {
+                    return false;
+                }
+                all.insert(tool_use_id.to_string(), facts.clone());
+                true
+            });
+        if changed {
+            self.emit_display();
+        }
+    }
+
     pub(super) fn handle_trust_required(&self, project_path: &str) {
         self.shared.emit(DaemonEvent::ChatTrustRequired {
             chat_id: self.chat_id.clone(),

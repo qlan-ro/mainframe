@@ -7,6 +7,7 @@ mod history;
 mod prompt;
 mod replay;
 mod retry;
+mod turn;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
@@ -18,6 +19,7 @@ pub use history::*;
 pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
+pub use turn::*;
 
 /// The `_meta` key every extension value below is namespaced under.
 pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";
@@ -90,6 +92,12 @@ pub struct ItemMeta {
     /// its `title` is the task description, not a tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<bool>,
+    /// On a sub-agent card: it has more steps than the preview it carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_earlier_steps: Option<bool>,
+    /// The turn the item belongs to (#467).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnItemMeta>,
     /// True only on the item the partial-message overlay currently backs.
     /// Drops through the same diff as the committing
     /// text, or the item is cleared on abort; clients drive per-part

@@ -50,6 +50,20 @@ fn tag_block(block: &Value, parent_tool_use_id: &str) -> Value {
     }
     b
 }
+/// A sub-agent's assistant record as the blocks the parent's transcript
+/// holds, tagged with the launching call: one conversion for the live stream
+/// and for history's preview of a child (`history_agent_preview.rs`).
+pub(crate) fn subagent_assistant_blocks(
+    content: &[Value],
+    parent_tool_use_id: &str,
+) -> Vec<MessageContent> {
+    let tagged: Vec<Value> = content
+        .iter()
+        .map(|b| tag_block(b, parent_tool_use_id))
+        .collect();
+    blocks_to_message_content(&tagged)
+}
+
 fn scan_attention_requests(content: &[Value], sink: &dyn SessionSink) {
     for block in content {
         if block.get("type").and_then(Value::as_str) != Some("tool_use") {
@@ -103,8 +117,7 @@ pub(crate) fn handle_assistant_event(
         let routed = crate::session::child_call(&st.active_tasks, event, parent);
         let resumed = routed != parent;
         let parent = routed.to_owned();
-        let tagged: Vec<Value> = content.iter().map(|b| tag_block(b, &parent)).collect();
-        let blocks = blocks_to_message_content(&tagged);
+        let blocks = subagent_assistant_blocks(content, &parent);
         drop(guard);
         crate::session::emit_child(sink, event, &parent, resumed, blocks);
         return;

@@ -195,6 +195,9 @@ impl SessionSink for SessionSinkImpl {
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>) {
         self.handle_subagent_child(parent_tool_use_id, blocks);
     }
+    fn on_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        self.handle_subagent_facts(tool_use_id, facts);
+    }
     fn on_subagent_record(
         &self,
         parent: &str,

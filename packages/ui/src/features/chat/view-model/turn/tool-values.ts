@@ -32,7 +32,7 @@ export function commandSummary(part: ToolPart) {
 }
 
 export function agentName(part: ToolPart): string {
-  if (part.toolName === 'CollabAgent') return 'Codex agent';
+  if (part.toolName === 'CollabAgent') return displayText(record(part.args)?.agentName) || 'Codex agent';
   return displayText(record(part.args)?.subagent_type) || 'Agent';
 }
 

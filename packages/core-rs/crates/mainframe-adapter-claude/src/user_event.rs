@@ -64,7 +64,7 @@ pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &d
         let routed = crate::session::child_call(&st.active_tasks, event, parent);
         let resumed = routed != parent;
         let parent = routed.to_owned();
-        handle_subagent_user_event(event, &project_path, st, (&parent, resumed), message, sink);
+        handle_subagent_user_event(event, &project_path, st, (&parent, resumed), sink);
         return;
     }
     if let Some(text) = content.and_then(Value::as_str) {
@@ -79,6 +79,7 @@ mod content;
 #[path = "user_event_tools.rs"]
 mod tools;
 use content::*;
+pub(crate) use tools::subagent_user_blocks;
 use tools::*;
 
 fn report_replay(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink, is_replay: bool) {

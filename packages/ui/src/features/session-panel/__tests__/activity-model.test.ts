@@ -70,6 +70,11 @@ describe('Activity source and metadata', () => {
     });
   });
 
+  it('names a Codex agent by its nickname when the call carries one', () => {
+    const tools = transcriptTools([tool('call-1', 'CollabAgent', { agentName: 'Maxwell' }, undefined)]);
+    expect(taskEntries([task({ description: 'ui_parity' })], tools)[0]).toMatchObject({ detail: 'Maxwell' });
+  });
+
   it('shows a tracked live Bash command even without a background flag, then omits its history', () => {
     const foreground = transcriptTools([tool('call-1', 'Bash', { command: 'ls' }, undefined)]);
     const background = transcriptTools([

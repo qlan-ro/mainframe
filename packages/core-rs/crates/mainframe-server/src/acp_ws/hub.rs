@@ -27,6 +27,7 @@ use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
 mod fanout;
 mod handlers;
+mod live_turns;
 mod raw_frame_kind;
 mod revisions;
 pub use fanout::ResumeSeed;
@@ -50,6 +51,7 @@ pub struct FacadeHub {
     revisions: RevisionRegistry,
     history_tails: Option<Arc<history_tail::TailStore>>,
     history_refresh: Arc<history_refresh::HistoryRefresher>,
+    live_turns: live_turns::LiveTurnsRegistry,
 }
 
 impl Default for FacadeHub {
@@ -67,6 +69,7 @@ impl FacadeHub {
             revisions: RevisionRegistry::default(),
             history_tails: None,
             history_refresh: Arc::default(),
+            live_turns: live_turns::LiveTurnsRegistry::default(),
         }
     }
 

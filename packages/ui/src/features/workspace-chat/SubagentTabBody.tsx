@@ -146,7 +146,7 @@ function ParentScope({ chatId, state, world, pending, children }: ParentScopePro
 function kindLine(call: SubagentCall | null): string {
   if (call == null) return 'Sub-agent';
   const args = call.part.args as Record<string, unknown>;
-  const name = isCodexAgent(call) ? 'Codex agent' : text(args['subagent_type']);
+  const name = isCodexAgent(call) ? text(args['agentName']) || 'Codex agent' : text(args['subagent_type']);
   return ['Sub-agent', name, text(args['model'])].filter(Boolean).join(' · ');
 }
 

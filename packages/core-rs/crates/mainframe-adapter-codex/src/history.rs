@@ -171,11 +171,15 @@ pub(crate) fn collab_agent_tool_use(
     prompt: &str,
     description: &str,
     subagent_type: &str,
+    agent_name: Option<&str>,
 ) -> MessageContent {
     let mut input = HashMap::new();
     input.insert("prompt".to_string(), json!(prompt));
     input.insert("description".to_string(), json!(description));
     input.insert("subagent_type".to_string(), json!(subagent_type));
+    if let Some(name) = agent_name {
+        input.insert("agentName".to_string(), json!(name));
+    }
     tool_use_block(id, "CollabAgent", input)
 }
 
@@ -271,4 +275,14 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
         // A segment divider is chat-level; it never belongs to a subagent.
         divider @ MessageContent::Node(N::ProviderSwitch { .. }) => divider,
     }
+}
+
+/// The id a prompt keeps on reload: the daemon sends its own message id as
+/// `clientUserMessageId` and the app-server echoes it as `clientId` (verified
+/// on Codex 0.170.0), so the prompt keeps its live id (#467).
+pub(crate) fn prompt_id(user: &crate::item_types::UserMessageItem) -> &str {
+    user.client_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(&user.id)
 }

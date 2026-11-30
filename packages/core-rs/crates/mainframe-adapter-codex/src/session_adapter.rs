@@ -130,10 +130,9 @@ impl AdapterSession for CodexSession {
         &self,
         message: String,
         images: Vec<ImageInput>,
-        _uuid: Option<String>,
+        uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let steer = self.steer_inner(message, images);
-        Box::pin(steer.instrument(self.span.clone()))
+        self.steer_future(message, images, uuid)
     }
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))

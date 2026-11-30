@@ -116,6 +116,7 @@ impl ClaudeSession {
                 partial: crate::partial_stream::PartialMessageState::default(),
                 seen_api_message_ids: std::collections::HashSet::new(),
                 presentation: Default::default(),
+                agent_facts: Default::default(),
             })),
             stdin_tx: Mutex::new(None),
             queued_write_guards: Default::default(),

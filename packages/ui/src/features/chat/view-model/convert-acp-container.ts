@@ -70,6 +70,7 @@ function textOf(content: readonly ContentBlock[]): string {
 }
 
 import { parseSubagentFact, resumedAgentId } from './subagent-facts';
+import { shownSubagentFacts } from './held-subagent-facts';
 
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
@@ -82,7 +83,10 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
   const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
-  const historical = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
+  const historical = shownSubagentFacts(
+    item,
+    parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined,
+  );
   const subagentFact = parseSubagentFact(historical?.[toolCallId]);
   return {
     type: 'tool-call',

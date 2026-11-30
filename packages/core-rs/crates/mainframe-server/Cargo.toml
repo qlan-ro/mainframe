@@ -70,3 +70,4 @@ brotli = { workspace = true }
 tracing-subscriber = { workspace = true }
 mainframe-runtime = { workspace = true, features = ["test-support"] }
 wiremock = { workspace = true }
+rusqlite = { workspace = true }
