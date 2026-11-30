@@ -198,14 +198,14 @@ async fn deliver_resume(
     progress: DeliveryProgress,
 ) {
     let options = resume_options(connection);
-    let mut prepared = prepare_resume(
+    let mut prepared = mainframe_adapter_api::transcript_lookup::scope(prepare_resume(
         request,
         session_id.as_deref(),
         ctx,
         ports.as_ref(),
         log.log.as_deref().zip(log.boundary),
         options,
-    )
+    ))
     .await;
 
     let (Some(session_id), JsonRpcOutcome::Result { .. }) =

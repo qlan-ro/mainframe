@@ -165,8 +165,8 @@ export class AcpSessionAttachment {
     const cursor = this.host.nextReplayFrom(this.requireClient().mainframeCapabilities ?? null);
     try {
       await this.resume(cursor);
-    } catch (error) {
-      console.warn('[acp-session] resume-on-gap failed — a later gap/close will retry', error);
+    } catch {
+      console.warn('[acp-session] resume-on-gap failed', this.host.getChatId());
     }
   }
 

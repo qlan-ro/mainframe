@@ -72,3 +72,65 @@ async fn a_composed_chat_on_one_native_session_keeps_the_full_restore() {
 
     assert!(!manager.adapter_window_candidate("c1").await);
 }
+
+#[tokio::test]
+async fn an_older_codex_failure_keeps_the_active_claude_history() {
+    let (_, manager, sessions) = composed_manager(codex_then_claude());
+    sessions["x-1"]
+        .history_fails
+        .as_ref()
+        .unwrap()
+        .store(true, Ordering::SeqCst);
+    let history = manager.get_messages("c1").await;
+    assert_eq!(history.len(), 10);
+    assert_eq!(history[0].id, "segment-load-error-s0");
+    assert_eq!(history[1].id, "segdiv-s1");
+    assert_eq!(reads(&sessions["c-1"]), 1);
+
+    sessions["x-1"]
+        .history_fails
+        .as_ref()
+        .unwrap()
+        .store(false, Ordering::SeqCst);
+    let replay = manager.get_resume_snapshot("c1").await;
+    assert_eq!(replay.messages.len(), 19);
+    assert_eq!(reads(&sessions["c-1"]), 1);
+    assert_eq!(reads(&sessions["x-1"]), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn concurrent_cold_reads_share_a_failed_history_load() {
+    let gate = Arc::new((tokio::sync::Notify::new(), tokio::sync::Notify::new()));
+    let (_, manager, sessions) =
+        composed_manager_with_gate(claude_then_codex(), Some(gate.clone()));
+    sessions["x-1"]
+        .history_fails
+        .as_ref()
+        .unwrap()
+        .store(true, Ordering::SeqCst);
+
+    let open = || manager.try_read_resume_snapshot("c1", |_, _, _| ());
+    let mut first = std::pin::pin!(open());
+    let mut second = std::pin::pin!(open());
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    use std::future::Future as _;
+    assert!(first.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(reads(&sessions["x-1"]), 1);
+    assert!(second.as_mut().poll(&mut cx).is_pending());
+
+    gate.1.notify_one();
+    let first = first.await;
+    tokio::time::advance(std::time::Duration::from_millis(260)).await;
+    let second = tokio::time::timeout(std::time::Duration::from_secs(1), second)
+        .await
+        .unwrap();
+    assert_eq!(
+        first.err().unwrap().0.to_string(),
+        "fixture history failure"
+    );
+    assert_eq!(
+        second.err().unwrap().0.to_string(),
+        "fixture history failure"
+    );
+    assert_eq!(reads(&sessions["x-1"]), 1);
+}

@@ -183,8 +183,8 @@ impl Reader<'_> {
             let messages = match self.session(native) {
                 Some(session) => match session.load_history().await {
                     Ok(history) => remap_history_for(history, &self.chat.id),
-                    Err(error) => {
-                        tracing::debug!(error = ?error, chat_id = %self.chat.id, native = %native.id, "segment history read failed");
+                    Err(_) => {
+                        tracing::debug!(chat_id = %self.chat.id, "segment history read failed");
                         return None;
                     }
                 },

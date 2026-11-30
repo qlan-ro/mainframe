@@ -60,10 +60,14 @@ impl ChatManager {
             Ok(result) => return Ok(result),
             Err(read) => read,
         };
-        let raw = self.try_get_messages(chat_id).await;
-        if let Some(mut chat) = self.get_chat(chat_id) {
-            self.reconcile_transcript(&mut chat).await;
-        }
+        let raw = mainframe_adapter_api::transcript_lookup::scope_if_needed(async {
+            let raw = self.try_get_messages(chat_id).await;
+            if let Some(mut chat) = self.get_chat(chat_id) {
+                self.reconcile_transcript(&mut chat).await;
+            }
+            raw
+        })
+        .await;
         let raw = match raw {
             Ok(raw) => raw,
             Err(error) => return Err((error, read)),
@@ -98,8 +102,47 @@ impl ChatManager {
         // Reading a chat's history is a use of it.
         self.lifecycle.touch(chat_id);
         if let Some(mut chat) = self.get_chat(chat_id) {
+            self.retry_failed_segments(&chat).await;
             self.reconcile_transcript(&mut chat).await;
         }
         self.event_handler.try_read_cached_resume(chat_id, read)
+    }
+    async fn retry_failed_segments(&self, chat: &Chat) {
+        use crate::segments::compose::{SEGMENT_LOAD_ERROR_PREFIX, retry_failed_segments};
+
+        let markers = || {
+            self.shared
+                .messages
+                .lock_recover()
+                .get(&chat.id)
+                .into_iter()
+                .flatten()
+                .filter(|message| message.id.starts_with(SEGMENT_LOAD_ERROR_PREFIX))
+                .map(|message| message.id.clone())
+                .collect::<Vec<_>>()
+        };
+        if markers().is_empty() {
+            return;
+        }
+        let Some(_claim) = self.lifecycle.claim_history(&chat.id).await else {
+            return;
+        };
+        let mut replacements =
+            retry_failed_segments(self.shared.deps.as_ref(), chat, &markers()).await;
+        if replacements.is_empty() {
+            return;
+        }
+        let mut cache = self.shared.messages.lock_recover();
+        if let Some(messages) = cache.get(&chat.id) {
+            let updated = messages
+                .iter()
+                .flat_map(|message| {
+                    replacements
+                        .remove(&message.id)
+                        .unwrap_or_else(|| vec![message.clone()])
+                })
+                .collect();
+            cache.set(&chat.id, updated);
+        }
     }
 }

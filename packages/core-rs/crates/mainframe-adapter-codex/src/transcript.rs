@@ -29,20 +29,28 @@ pub(crate) async fn locate_codex_transcript(
     thread_id: &str,
     deps: Option<&CodexTranscriptDeps<'_>>,
 ) -> Option<TranscriptLocation> {
+    mainframe_adapter_api::transcript_lookup::locate(thread_id, lookup_transcript(thread_id, deps))
+        .await
+}
+
+async fn lookup_transcript(
+    thread_id: &str,
+    deps: Option<&CodexTranscriptDeps<'_>>,
+) -> Option<TranscriptLocation> {
     let ids = [thread_id.to_string()];
     let metadata = match deps.and_then(|d| d.lookup) {
         Some(lookup) => lookup(&ids),
         None => lookup_agent_metadata(&ids),
     };
     let indexed = metadata
-        .get(thread_id)?
-        .rollout_path
-        .as_deref()
-        .filter(|p| !p.is_empty())?;
+        .get(thread_id)
+        .and_then(|row| row.rollout_path.as_deref())
+        .filter(|p| !p.is_empty());
     let root = deps
         .and_then(|d| d.sessions_root.clone())
         .or_else(default_sessions_root)?;
-    if !matches!(tokio::fs::metadata(indexed).await, Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    if let Some(indexed) = indexed
+        && !matches!(tokio::fs::metadata(indexed).await, Err(error) if error.kind() == std::io::ErrorKind::NotFound)
     {
         let deps = RolloutReaderDeps {
             sessions_root: Some(root),
@@ -54,7 +62,7 @@ pub(crate) async fn locate_codex_transcript(
             .is_file()
             .then(|| present(&path));
     }
-    match find_rollout(root, thread_id.to_owned()).await {
+    match find_rollout(root, thread_id.to_owned(), indexed.map(PathBuf::from)).await {
         Ok(Some(path)) => Some(present(&path)),
         Ok(None) => Some(TranscriptLocation::Missing),
         Err(_) => None,
@@ -65,28 +73,74 @@ fn present(path: &Path) -> TranscriptLocation {
     TranscriptLocation::Present(path.to_string_lossy().into_owned())
 }
 
-async fn find_rollout(root: PathBuf, thread_id: String) -> std::io::Result<Option<PathBuf>> {
+fn preferred_days(root: &Path, thread_id: &str, indexed: Option<&Path>) -> Vec<PathBuf> {
+    let mut days = Vec::new();
+    let indexed_day = indexed
+        .and_then(Path::parent)
+        .and_then(|path| path.strip_prefix(root).ok())
+        .and_then(Path::to_str)
+        .and_then(|path| chrono::NaiveDate::parse_from_str(path, "%Y/%m/%d").ok());
+    let uuid_day =
+        (thread_id.is_ascii() && thread_id.len() == 36 && thread_id.as_bytes()[14] == b'7')
+            .then(|| format!("{}{}", &thread_id[..8], &thread_id[9..13]))
+            .and_then(|hex| i64::from_str_radix(&hex, 16).ok())
+            .and_then(chrono::DateTime::from_timestamp_millis)
+            .map(|date| date.date_naive());
+    for day in [indexed_day, uuid_day].into_iter().flatten() {
+        for offset in [0, -1, 1] {
+            let path = root.join(
+                (day + chrono::Duration::days(offset))
+                    .format("%Y/%m/%d")
+                    .to_string(),
+            );
+            if !days.contains(&path) {
+                days.push(path);
+            }
+        }
+    }
+    days
+}
+
+async fn find_rollout(
+    root: PathBuf,
+    thread_id: String,
+    indexed: Option<PathBuf>,
+) -> std::io::Result<Option<PathBuf>> {
     tokio::task::spawn_blocking(move || {
+        let preferred = preferred_days(&root, &thread_id, indexed.as_deref());
         let archived = root.with_file_name("archived_sessions");
-        let mut dirs = vec![archived, root];
+        let allowed: Vec<_> = [&root, &archived]
+            .into_iter()
+            .filter_map(|path| path.canonicalize().ok())
+            .collect();
+        let mut dirs = vec![(root, 3), (archived, 0)];
+        dirs.extend(preferred.iter().rev().cloned().map(|day| (day, 0)));
         let suffix = format!("-{thread_id}.jsonl");
-        while let Some(dir) = dirs.pop() {
+        let mut remaining = 20_000;
+        while let Some((dir, depth)) = dirs.pop() {
             let entries = match std::fs::read_dir(dir) {
                 Ok(entries) => entries,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(error) => return Err(error),
             };
             for entry in entries {
+                if remaining == 0 {
+                    return Err(std::io::Error::other("rollout lookup limit reached"));
+                }
+                remaining -= 1;
                 let entry = entry?;
                 let kind = entry.file_type()?;
-                if kind.is_dir() {
-                    dirs.push(entry.path());
+                if kind.is_dir() && depth > 0 && !preferred.contains(&entry.path()) {
+                    dirs.push((entry.path(), depth - 1));
                 } else if kind.is_file() {
                     let name = entry.file_name();
                     let name = name.to_string_lossy();
                     let plain = name.strip_suffix(".zst").unwrap_or(&name);
                     if plain.starts_with("rollout-") && plain.ends_with(&suffix) {
-                        return entry.path().canonicalize().map(Some);
+                        let resolved = entry.path().canonicalize()?;
+                        if allowed.iter().any(|root| resolved.starts_with(root)) {
+                            return Ok(Some(resolved));
+                        }
                     }
                 }
             }

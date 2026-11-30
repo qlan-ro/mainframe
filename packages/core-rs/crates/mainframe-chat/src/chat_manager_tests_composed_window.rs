@@ -170,7 +170,20 @@ fn several_switches() -> (SegmentLayout, Vec<Transcript>) {
 
 /// A manager over a composed chat `c1`, and each native session by provider id.
 fn composed_manager(
+    layout_and_transcripts: (SegmentLayout, Vec<Transcript>),
+) -> (
+    Arc<FakeDeps>,
+    ChatManager,
+    HashMap<&'static str, Arc<FakeSession>>,
+) {
+    composed_manager_with_gate(layout_and_transcripts, None)
+}
+
+type HistoryGate = Arc<(tokio::sync::Notify, tokio::sync::Notify)>;
+
+fn composed_manager_with_gate(
     (layout, transcripts): (SegmentLayout, Vec<Transcript>),
+    codex_gate: Option<HistoryGate>,
 ) -> (
     Arc<FakeDeps>,
     ChatManager,
@@ -195,6 +208,8 @@ fn composed_manager(
                 ..Default::default()
             },
             history: t.messages,
+            history_gate: codex_gate.clone().filter(|_| t.provider_id == "x-1"),
+            history_fails: Some(Arc::new(Default::default())),
             history_loads: Some(Arc::new(AtomicUsize::new(0))),
             ..Default::default()
         });

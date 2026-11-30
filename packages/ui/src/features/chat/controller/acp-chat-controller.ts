@@ -103,6 +103,7 @@ export class AcpChatController {
       reactivatePlane: (client) => this.reactivatePlane(client),
     });
     this.activation = new ChatActivation({
+      chatId: () => this.daemonId,
       isLocalOnly: () => this.isLocalOnly(),
       isReady: () => this.state.loadState.type === 'ready',
       getClient: () => this.loader.getClient(),
@@ -282,6 +283,10 @@ export class AcpChatController {
 
   public refresh(): Promise<void> {
     return this.load(true);
+  }
+
+  public retrySegmentHistory(): Promise<void> {
+    return this.plane.reattach().catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
 
   /** The user's own send (composer, Compact, review comments via `onNew`), announced once its bubble is in state. */

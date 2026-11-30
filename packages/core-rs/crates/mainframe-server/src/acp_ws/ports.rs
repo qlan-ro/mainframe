@@ -121,6 +121,14 @@ fn steer_fallback(error: &SendError) -> Result<(), PromptError> {
     )))
 }
 
+fn history_load_error(
+    chat_id: &str,
+    error: mainframe_adapter_api::AdapterError,
+) -> JsonRpcErrorObject {
+    tracing::debug!(chat_id, code = -32603, "resume history load failed");
+    mainframe_acp::rpc::internal_error(&error.to_string())
+}
+
 impl ResumePort for ManagerPorts {
     fn try_resume_snapshot<'a>(
         &'a self,
@@ -139,7 +147,7 @@ impl ResumePort for ManagerPorts {
                     }
                 })
                 .await
-                .map_err(|(error, _)| mainframe_acp::rpc::internal_error(&error.to_string()))
+                .map_err(|(error, _)| history_load_error(session_id, error))
         })
     }
 
@@ -153,7 +161,7 @@ impl ResumePort for ManagerPorts {
                 Some(manager) => manager
                     .try_read_resume_snapshot(session_id, read)
                     .await
-                    .map_err(|(error, _)| mainframe_acp::rpc::internal_error(&error.to_string())),
+                    .map_err(|(error, _)| history_load_error(session_id, error)),
                 None => Ok(read(&[], None, None)),
             }
         })

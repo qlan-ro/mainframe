@@ -10,7 +10,7 @@ impl CodexSession {
             ThreadTarget::Fork { source_id, .. } => source_id,
             ThreadTarget::Start => return Vec::new(),
         };
-        match locate_codex_transcript(&thread_id, None).await {
+        match self.locate_history_transcript(&thread_id).await {
             Some(TranscriptLocation::Present(path)) => vec![PathBuf::from(path)],
             _ => Vec::new(),
         }
@@ -57,17 +57,16 @@ impl CodexSession {
                 *self.history_state.lock_recover() = loaded.state;
                 Ok(loaded.messages)
             }
-            Err(err) => {
-                tracing::warn!(error = %err, thread_id = %read_thread_id, "failed to load history");
-                self.history_failure(&read_thread_id, err).await
+            Err(error) => {
+                tracing::warn!("Codex history read failed");
+                match self.locate_history_transcript(&read_thread_id).await {
+                    Some(TranscriptLocation::Missing) => Ok(Vec::new()),
+                    _ => Err(error),
+                }
             }
         }
     }
-    async fn history_failure(
-        &self,
-        thread_id: &str,
-        error: AdapterError,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    async fn locate_history_transcript(&self, thread_id: &str) -> Option<TranscriptLocation> {
         let scan = self.scan_deps.lock_recover().clone();
         let lookup = |ids: &[String]| {
             lookup_agent_metadata_with(ids, scan.as_ref().map(|deps| &deps.registry))
@@ -78,13 +77,7 @@ impl CodexSession {
                 .as_ref()
                 .and_then(|deps| deps.rollout.sessions_root.clone()),
         };
-        if matches!(
-            locate_codex_transcript(thread_id, Some(&deps)).await,
-            Some(TranscriptLocation::Missing)
-        ) {
-            return Ok(Vec::new());
-        }
-        Err(error)
+        locate_codex_transcript(thread_id, Some(&deps)).await
     }
     /// [`load_history_window_inner`](Self::load_history_window_inner) in the
     /// session's span, as the adapter trait returns it.

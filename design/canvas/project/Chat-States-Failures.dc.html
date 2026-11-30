@@ -185,6 +185,18 @@ body{margin:0}
 </div>
 </div>
 </div>
+<div class="dcb-caption" style="left:920px;top:1020px;width:824px"><b>Earlier segment load failed.</b> The marker appears in place of the unreadable segment. The rest of the chat stays visible.</div>
+<div class="dcb-crop" data-state="segment-history-load-error" style="left:920px;top:1048px;width:824px;height:196px">
+<div class="dcb-frame {{mode}}" style="width:824px;height:196px">
+<div class="h-full bg-background text-foreground font-sans p-4">
+<div class="my-1.5 flex items-center gap-2 text-sm text-fail">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.1 18a2 2 0 0 0 1.7 3h16.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
+<span>Couldn’t load segment history. invalid paginated history lineage</span>
+<button type="button" class="h-8 rounded-md border bg-background px-3 text-sm font-medium text-foreground">Retry</button>
+</div>
+</div>
+</div>
+</div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1792,"height":1040}}'>

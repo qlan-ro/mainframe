@@ -22,25 +22,45 @@ impl ChatManager {
         // clear.
         self.lifecycle.await_offload(chat_id).await;
 
-        let claim = loop {
+        let (claim, shared_result) = loop {
             if let Some(cached) = self.cached_messages(chat_id) {
                 self.lifecycle.touch(chat_id);
                 return Ok(cached);
             }
-            if let Some(claim) = self.lifecycle.claim_history(chat_id).await {
-                break claim;
+            match self.lifecycle.claim_history_result(chat_id).await {
+                Ok(claim) => break claim,
+                Err(Some(result)) => return result.map_err(AdapterError::Message),
+                Err(None) => continue,
             }
         };
+        if let Some(error) = self.recent_history_failure(chat_id) {
+            shared_result.get_or_init(|| Err(error.clone()));
+            return Err(AdapterError::Message(error));
+        }
         let started = std::time::Instant::now();
         let result = self.load_history_into_cache(chat_id).await;
+        if let Err(error) = &result {
+            self.shared.history_failures.lock_recover().insert(
+                chat_id.to_owned(),
+                (tokio::time::Instant::now(), error.to_string()),
+            );
+        }
+        shared_result.get_or_init(|| result.as_ref().cloned().map_err(ToString::to_string));
         tracing::info!(
             chat_id,
             history_load_ms = started.elapsed().as_secs_f64() * 1000.0,
-            "chat history loaded"
+            success = result.is_ok(),
+            "chat history load finished"
         );
         self.lifecycle.touch(chat_id);
         drop(claim);
         result
+    }
+
+    fn recent_history_failure(&self, chat_id: &str) -> Option<String> {
+        let mut failures = self.shared.history_failures.lock_recover();
+        failures.retain(|_, (time, _)| time.elapsed() < std::time::Duration::from_millis(250));
+        failures.get(chat_id).map(|(_, error)| error.clone())
     }
 
     fn cached_messages(&self, chat_id: &str) -> Option<Vec<ChatMessage>> {
@@ -134,8 +154,8 @@ impl ChatManager {
                     Vec::new()
                 }
             },
-            Err(err) => {
-                tracing::warn!(error = ?err, chat_id, "getMessagesFromDisk failed");
+            Err(_) => {
+                tracing::warn!(chat_id, "getMessagesFromDisk failed");
                 Vec::new()
             }
         }
@@ -145,16 +165,20 @@ impl ChatManager {
     /// route (and the UI) can tell an empty thread from a deleted transcript.
     /// Reconciling here persists flag flips and broadcasts `chat.updated`.
     pub async fn get_display_messages(&self, chat_id: &str) -> ChatHistoryPayload {
-        let raw = self.get_messages(chat_id).await;
+        let (raw, transcript_missing) = mainframe_adapter_api::transcript_lookup::scope(async {
+            let raw = self.get_messages(chat_id).await;
+            let missing = match self.get_chat(chat_id) {
+                Some(mut chat) => self.reconcile_transcript(&mut chat).await,
+                None => false,
+            };
+            (raw, missing)
+        })
+        .await;
         let categories = self.shared.deps.get_tool_categories(chat_id);
         let messages =
             self.shared
                 .deps
                 .prepare_messages_for_client(chat_id, &raw, categories.as_ref());
-        let transcript_missing = match self.get_chat(chat_id) {
-            Some(mut chat) => self.reconcile_transcript(&mut chat).await,
-            None => false,
-        };
         ChatHistoryPayload {
             messages,
             transcript_missing,

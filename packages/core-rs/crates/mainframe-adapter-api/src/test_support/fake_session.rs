@@ -1,6 +1,7 @@
 use mainframe_types::sync::LockExt as _;
-use std::sync::Mutex;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::{
     AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
@@ -12,12 +13,7 @@ use mainframe_types::adapter::{
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::settings::ExecutionMode;
-
-use std::path::PathBuf;
-use std::sync::Arc;
-
-/// A configurable `AdapterSession` double that records the calls the chat leaf
-/// managers make (`kill`, `setModel`, `setPermissionMode`, `setPlanMode`).
+/// A configurable adapter session that records calls from chat managers.
 #[derive(Default)]
 pub struct FakeSession {
     pub session_id: Option<String>,
@@ -48,6 +44,7 @@ pub struct FakeSession {
     pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
     /// What `load_history_page` serves; empty pages mean "cannot page".
     pub pager: super::fake_pages::FakePages,
+    pub history_fails: Option<Arc<AtomicBool>>,
     /// When set, every `load_history` call bumps it — how a test proves a
     /// path loads the transcript once rather than twice.
     pub history_loads: Option<Arc<AtomicUsize>>,
@@ -228,10 +225,14 @@ impl AdapterSession for FakeSession {
         }
         let history = self.history.clone();
         let gate = self.history_gate.clone();
+        let fails = self.history_fails.clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 gate.0.notify_one();
                 gate.1.notified().await;
+            }
+            if fails.is_some_and(|fails| fails.load(Ordering::SeqCst)) {
+                return Err(AdapterError::Message("fixture history failure".into()));
             }
             Ok(history)
         })

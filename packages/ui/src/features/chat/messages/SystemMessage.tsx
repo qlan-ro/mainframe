@@ -2,6 +2,8 @@
 
 import { AlertTriangleIcon, Minimize2Icon, ZapIcon } from 'lucide-react';
 import { MessagePrimitive } from '@assistant-ui/react';
+import { Button } from '@/components/ui/button';
+import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
 import { useMainframeMeta, useMessageId } from '../view-model/message-data';
@@ -58,6 +60,23 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
   );
 }
 
+function SegmentLoadError({ text }: { text: string }) {
+  const extras = useChatExtras();
+  return (
+    <Marker variant="separator" className="my-1.5 text-fail">
+      <MarkerIcon>
+        <AlertTriangleIcon />
+      </MarkerIcon>
+      <MarkerContent className="break-words">Couldn’t load segment history. {text}</MarkerContent>
+      {extras && (
+        <Button variant="outline" size="sm" onClick={() => void extras.retrySegmentHistory()}>
+          Retry
+        </Button>
+      )}
+    </Marker>
+  );
+}
+
 export function SystemMessage() {
   const messageId = useMessageId();
   const { isCompacted, compaction, skillLoaded, providerSwitch } = useMainframeMeta();
@@ -65,7 +84,9 @@ export function SystemMessage() {
   let body = (
     <MessagePrimitive.Parts components={{ Text: ({ text }) => (text ? <SystemTextMarker text={text} /> : null) }} />
   );
-  if (providerSwitch) body = <ProviderSwitchMarker marker={providerSwitch} />;
+  if (messageId.startsWith('segment-load-error-')) {
+    body = <MessagePrimitive.Parts components={{ Text: ({ text }) => <SegmentLoadError text={text} /> }} />;
+  } else if (providerSwitch) body = <ProviderSwitchMarker marker={providerSwitch} />;
   else if (compaction?.origin === 'idle') body = <IdleCompactionMarker messageId={messageId} compaction={compaction} />;
   else if (isCompacted) body = <CompactionPill />;
   else if (skillLoaded) {
