@@ -15,7 +15,7 @@ use crate::encoder::encode_containers;
 /// A Codex child's part: block `index` of the card, from the child thread's
 /// provider turn `turn`. Codex renders no child prompt, so a round shows only
 /// as a new turn of the child's thread.
-fn codex(index: usize, turn: &str) -> Value {
+pub(super) fn codex(index: usize, turn: &str) -> Value {
     json!({"path": [0, index], "sourceMessageId": format!("m{index}"), "sourceBlockIndex": 0,
         "presentation": {"version": 1, "provider": "codex", "turnId": turn,
             "state": "completed", "finalEligible": true, "parentToolUseId": "p"}})

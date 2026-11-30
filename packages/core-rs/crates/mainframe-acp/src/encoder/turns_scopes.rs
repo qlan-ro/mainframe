@@ -10,9 +10,12 @@
 //! round. Its items are grouped into records by `containerId`.
 //!
 //! A round begins where the sub-agent was given input again: at a prompt
-//! record (Claude records a resumed round's prompt) or where its own provider
-//! turn changes (Codex renders no child prompt; each `sendInput` or
-//! `resumeAgent` round is a turn of the child's thread, live and in history).
+//! record (Claude records a resumed round's prompt) or at a provider turn of
+//! its own (Codex renders no child prompt; each `sendInput` or `resumeAgent`
+//! round is a turn of the child's thread, live and in history). Items group
+//! into rounds by the provider turn they name, in the order the turns first
+//! appear, so a turn's late item still joins its own round; an item that
+//! names none stays with the one before it.
 //! A delivered task result opens the next part. Task results link to cards
 //! the scope's own items show, as the agent's own transcript reads them. Each
 //! nested card is a scope of its own.
@@ -128,7 +131,8 @@ pub(super) fn stamp_scopes(
         let cards = TaskCards::Kept(&index);
         let records = records(members);
         for turn in turns(&records) {
-            stamp_turn(&records[turn], &cards, now_ms, stamps);
+            let turn: Vec<&Members<'_>> = turn.into_iter().map(|at| &records[at]).collect();
+            stamp_turn(&turn, &cards, now_ms, stamps);
         }
     }
 }
@@ -147,7 +151,7 @@ fn cards(members: &Members<'_>) -> CardIndex {
 
 /// Stamp one turn of a scope: `records` as its containers.
 fn stamp_turn(
-    records: &[Members<'_>],
+    records: &[&Members<'_>],
     cards: &TaskCards<'_>,
     now_ms: u64,
     stamps: &mut [Vec<TurnItemMeta>],
@@ -156,7 +160,7 @@ fn stamp_turn(
         .iter()
         .map(|record| record.iter().map(|(_, child)| child.fact).collect())
         .collect();
-    let contributions: Vec<Contribution> = records.iter().map(contribution).collect();
+    let contributions: Vec<Contribution> = records.iter().map(|r| contribution(r)).collect();
     let (mut roles, parts) = classify(records, &facts);
     let live = mark_answers(&parts, &facts, &mut roles);
     let mut read = fold::read(&contributions, cards, now_ms);
@@ -198,7 +202,7 @@ fn contribution(record: &Members<'_>) -> Contribution {
 /// Each item's provisional role and each part's own steps, as the top-level
 /// pass reads a turn (`turns::classify`).
 fn classify(
-    records: &[Members<'_>],
+    records: &[&Members<'_>],
     facts: &[Vec<Fact>],
 ) -> (Vec<Vec<(u32, TurnRole)>>, Vec<Steps>) {
     let mut parts: Vec<Steps> = vec![Vec::new()];
@@ -243,6 +247,9 @@ mod tests;
 #[cfg(test)]
 #[path = "turns_scopes_tests_around.rs"]
 mod tests_around;
+#[cfg(test)]
+#[path = "turns_scopes_tests_order.rs"]
+mod tests_order;
 #[cfg(test)]
 #[path = "turns_scopes_tests_records.rs"]
 mod tests_records;

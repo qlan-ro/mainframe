@@ -194,3 +194,62 @@ async fn a_reopened_sub_agent_card_reads_each_round_as_a_turn_live_and_from_hist
     );
     assert_eq!(steps, child_steps(&history));
 }
+
+/// Round 2, findings 1 and 2: a step of the child's first turn completes
+/// after its second turn started. Live, the adapter's presentation tracker
+/// knows only a thread's current turn, so the late step carries no provider
+/// turn (`transcript_presentation::item`); history files it under its own
+/// turn. Both read it in the first round, and the second turn still opens a
+/// round of its own.
+#[tokio::test]
+async fn a_late_step_of_an_earlier_child_turn_stays_in_its_round_live_and_from_history() {
+    let mut recording = reopened();
+    let started = recording
+        .lines
+        .iter()
+        .position(|l| l["method"] == "turn/started" && l["params"]["turn"]["id"] == "turn-2")
+        .unwrap();
+    let mut late = command("cmd-late", 0);
+    late["command"] = json!("ls");
+    recording
+        .lines
+        .insert(started + 1, completed(CHILD, CHILD_TURN, late));
+    let dir = tempfile::tempdir().unwrap();
+    let deps = registry(dir.path(), &[(CHILD, "Kant")]);
+    let live = run_live(&recording, deps.clone());
+    let history = run_history(&recording, deps).await;
+
+    let late_sources = |display: &[DisplayMessage]| {
+        serde_json::to_string(display)
+            .unwrap()
+            .matches("\"sourceMessageId\":\"cmd-late\"")
+            .count()
+    };
+    // Live, the late step has no provider turn to name.
+    assert_eq!(late_sources(&live), 0);
+    let steps = child_steps(&live);
+    let message = |n: usize| format!("message:{n}:task:{CARD}");
+    // The round's first answer stays its answer (Codex marks it final), and
+    // the late step after it reads as the round's work.
+    let read: Vec<(&str, TurnRole, Option<StepOutcome>, bool)> = steps
+        .iter()
+        .map(|(id, turn)| (id.as_str(), turn.role, turn.outcome, turn.facts.is_some()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (
+                "tool:cmd-1",
+                TurnRole::Work,
+                Some(StepOutcome::Failed),
+                true
+            ),
+            (&message(0), TurnRole::Answer, None, false),
+            ("tool:cmd-late", TurnRole::Work, None, false),
+            ("tool:cmd-2", TurnRole::Work, None, true),
+            (&message(1), TurnRole::Answer, None, false),
+        ],
+        "{steps:#?}"
+    );
+    assert_eq!(steps, child_steps(&history));
+}
