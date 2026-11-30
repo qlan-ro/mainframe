@@ -4,7 +4,7 @@ import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { buildTurns, partState } from '../build-turns';
 import { TurnCache } from '../turn-cache';
 import type { PartState, TurnScope } from '../types';
-import { assistant, bash, call as callOf, presented, scope, sources, system, text, thought, user } from './fixtures';
+import { assistant, bash, call as callOf, presented, prompt, scope, sources, system, text, user } from './fixtures';
 
 /** Every combination. A column is what the part's own messages say of its end: nothing, finished, stopped, error. */
 const TABLE: readonly (readonly [string, readonly PartState[]])[] = [
@@ -36,6 +36,9 @@ const one = [user('u1'), assistant('a1', [bash('ls')])];
 const steered = [...one, user('u2'), assistant('a2', [bash('pwd')])];
 const runs = { isRunning: true };
 const boom = assistant('e1', [text('Boom')], { errorText: 'Boom' });
+/** The first prompt, with the end the daemon read of its turn. */
+const ended = (end?: 'finished' | 'stopped' | 'error') => (end ? prompt('u1', 'u1', { facts: { end } }) : user('u1'));
+const END = { completed: 'finished', cancelled: 'stopped', failed: 'error' } as const;
 
 describe('a part is going while the session runs', () => {
   it('when it is the last one, whatever its provider says of it', () => {
@@ -68,12 +71,13 @@ describe('a part is going while the session runs', () => {
     ['came back', bash('ls'), 'completed', 'finished'],
   ] as const)('and an earlier one by a step that %s: %j placed as %s', (_name, step, state, expected) => {
     const first = assistant('a1', [step, text('Hm')], state && { partSources: sources(2, presented({ state })) });
-    expect(states([user('u1'), first, user('u2'), assistant('a2', [text('Hi')])], runs)).toEqual([expected, 'going']);
+    const lead = ended(state === 'completed' ? 'finished' : undefined);
+    expect(states([lead, first, user('u2'), assistant('a2', [text('Hi')])], runs)).toEqual([expected, 'going']);
   });
 
   it('does not attribute an earlier open step to a later run', () => {
-    const cut = (over?: object) => [
-      user('u1'),
+    const cut = (over?: { partSources: object }, state?: keyof typeof END) => [
+      ended(state && END[state]),
       assistant('a1', [bash('ls', open)], over),
       user('u2'),
       assistant('a2', [text('Hi')]),
@@ -82,9 +86,9 @@ describe('a part is going while the session runs', () => {
     expect(states(cut(), { ...runs, runAfter: 'u2' })).toEqual(['neutral', 'going']);
     expect(states(cut(said('running')), { ...runs, runAfter: 'u2' })).toEqual(['going', 'going']);
     expect(states(cut(said('invalid')), runs)).toEqual(['neutral', 'going']);
-    expect(states(cut(said('completed')), runs)).toEqual(['finished', 'going']);
-    expect(states(cut(said('cancelled')), runs)).toEqual(['stopped', 'going']);
-    expect(states(cut(said('failed')), runs)).toEqual(['error', 'going']);
+    expect(states(cut(said('completed'), 'completed'), runs)).toEqual(['finished', 'going']);
+    expect(states(cut(said('cancelled'), 'cancelled'), runs)).toEqual(['stopped', 'going']);
+    expect(states(cut(said('failed'), 'failed'), runs)).toEqual(['error', 'going']);
   });
 
   it.each([
@@ -96,7 +100,11 @@ describe('a part is going while the session runs', () => {
   });
 
   it('and not when the run began after it, with a prompt on its way: an ended turn does not wake', () => {
-    const done = [user('u1'), assistant('a1', [bash('ls')], said('completed')), user('p', 'x', { pending: true })];
+    const done = [
+      ended('finished'),
+      assistant('a1', [bash('ls')], said('completed')),
+      user('p', 'x', { pending: true }),
+    ];
     expect(states(done, { ...runs, runAfter: 'a1' })).toEqual(['finished']);
     // The run in progress is this one's: what is sent into it ends nothing.
     expect(states(done, { ...runs, runAfter: 'u1' })).toEqual(['going']);
@@ -113,94 +121,14 @@ describe('a part is going while the session runs', () => {
   });
 });
 
-describe('how a part ended is what its own messages say', () => {
-  it.each(['completed', 'cancelled', 'failed'] as const)(
-    'keeps a part neutral with an unplaced open step before a %s provider turn',
-    (state) => {
-      expect(
-        states([user('u1'), assistant('a1', [bash('ls', open)]), assistant('a2', [text('Done')], said(state))]),
-      ).toEqual(['neutral']);
-    },
-  );
-
-  it.each([
-    ['completed', 'finished'],
-    ['cancelled', 'stopped'],
-    ['failed', 'error'],
-    ['invalid', 'neutral'],
-    ['running', 'neutral'],
-    ['unknown', 'neutral'],
-  ] as const)('a turn its provider calls %s is %s', (state, expected) => {
-    expect(states([user('u1'), assistant('a1', [bash('ls')], said(state))])).toEqual([expected]);
+describe('how a part ended is what the daemon read of its turn', () => {
+  it.each(['finished', 'stopped', 'error'] as const)('a turn whose facts end %s is %s', (end) => {
+    expect(states([ended(end), assistant('a1', [bash('ls')])])).toEqual([end]);
   });
 
-  it('is nothing without a provider’s word: no step, no answer and no later part says it', () => {
+  it('is nothing when the daemon read no end', () => {
     expect(states(one)).toEqual(['neutral']);
-    expect(states([user('u1'), assistant('a1', [bash('ls'), text('Done.')])])).toEqual(['neutral']);
-    const last = assistant('a2', [bash('pwd')], said('completed'));
-    expect(states([...one, user('u2'), last])).toEqual(['neutral', 'finished']);
-  });
-
-  it('is nothing when the provider has not placed the last words', () => {
-    const done = assistant('a1', [bash('ls')], said('completed'));
-    expect(states([user('u1'), done, assistant('a2', [text('It came back')])])).toEqual(['neutral']);
-    expect(states([user('u1'), done, assistant('a2', [text(' ')])])).toEqual(['finished']);
-    // Parts of the last message itself need not all be placed.
-    expect(states([user('u1'), assistant('a1', [bash('ls'), thought()], said('completed'))])).toEqual(['finished']);
-  });
-
-  it.each([
-    ['cancelled', 'stopped'],
-    ['error', 'error'],
-    ['other', 'neutral'],
-  ] as const)('a last message that is incomplete for %s is %s', (reason, expected) => {
-    const status = { status: { type: 'incomplete', reason } };
-    const half = assistant('a1', [text('Half')], undefined, status);
-    expect(states([user('u1'), half])).toEqual([expected]);
-    expect(states([user('u1'), half, assistant('a2', [text('More')])])).toEqual(['neutral']);
-  });
-
-  it('is an error when nothing in the part follows the error message', () => {
-    expect(states([...one, boom])).toEqual(['error']);
-    expect(states([...one, boom, assistant('a2', [text(' ')])])).toEqual(['error']);
-    expect(states([...one, boom, assistant('a2', [text('Done')])])).toEqual(['neutral']);
-    expect(states([user('u1'), assistant('a1', [bash('ls')], said('completed')), boom])).toEqual(['error']);
-    expect(states([user('u1'), assistant('a1', [bash('ls')], said('cancelled')), boom])).toEqual(['stopped']);
-    // Not one of another part.
-    expect(states([...one, user('u2'), boom])).toEqual(['neutral']);
-    expect(states([...one, boom, ...steered.slice(2)])).toEqual(['error', 'neutral']);
-  });
-
-  const turn = (state: Said, turnId: string) => presented({ state, turnId });
-  const two = (first: TranscriptPresentation, second: TranscriptPresentation, over = {}) => [
-    user('u1'),
-    assistant('a1', [bash('ls', over), text('Done')], {
-      partSources: { 0: sources(1, first)[0], 1: sources(1, second)[0] },
-    }),
-  ];
-  it.each([
-    ['completed', 'finished'],
-    ['running', 'finished'],
-    ['unknown', 'finished'],
-    ['cancelled', 'neutral'],
-    ['invalid', 'neutral'],
-    ['failed', 'neutral'],
-  ] as const)('a completed turn after one that is %s in the same part is %s', (state, expected) => {
-    expect(states(two(turn(state, 't1'), turn('completed', 't2')))).toEqual([expected]);
-  });
-  it('is the last turn’s, where several lie in one part', () => {
-    expect(states(two(turn('completed', 't1'), turn('cancelled', 't2')))).toEqual(['stopped']);
-    expect(states(two(turn('invalid', 't1'), turn('failed', 't2')))).toEqual(['error']);
-    expect(states(two(turn('completed', 't1'), turn('invalid', 't2')))).toEqual(['neutral']);
-    // A turn cut in a step, with another after it.
-    expect(states(two(turn('running', 't1'), turn('completed', 't2'), open))).toEqual(['neutral']);
-    expect(states(two(turn('completed', 't1'), turn('completed', 't2'), open))).toEqual(['finished']);
-    const three = [bash('ls', open), bash('pwd'), text('Done')];
-    const of = [turn('running', 't1'), turn('running', 't1'), turn('completed', 't2')];
-    const partSources = Object.fromEntries(of.map((each, index) => [index, sources(1, each)[0]]));
-    expect(states([user('u1'), assistant('a1', three, { partSources })])).toEqual(['neutral']);
-    // One turn whose last part has the newest word is one turn.
-    expect(states(two(turn('invalid', 't1'), turn('completed', 't1')))).toEqual(['finished']);
+    expect(states([user('u1'), assistant('a1', [bash('ls')], said('completed'))])).toEqual(['neutral']);
   });
 });
 
@@ -217,17 +145,11 @@ it('is the only part that waits when an earlier one’s background agent asks no
 
 describe('a step that awaits approval and the end of its part', () => {
   const asked = (over: object = {}) => bash('ls', { ...open, approval: { id: 'x' }, ...over } as never);
-  const part = (step: ReturnType<typeof bash>, over?: object) => [user('u1'), assistant('a1', [step], over)];
+  const part = (step: ReturnType<typeof bash>, over?: object, end?: 'finished') => [
+    ended(end),
+    assistant('a1', [step], over),
+  ];
   const pending = { pendingToolIds: new Set(['ask']) };
-
-  it('lets no part end that the provider has not placed it in', () => {
-    const boomed = [...part(asked()), boom];
-    expect(states(boomed)).toEqual(['neutral']);
-    const settled = asked({ result: 'ok', providerMetadata: { mainframe: { acpStatus: 'completed' } } });
-    expect(states([...part(settled), boom])).toEqual(['neutral']);
-    const answered = asked({ result: 'no', approval: { id: 'x', approved: false } });
-    expect(states([...part(answered), boom])).toEqual(['error']);
-  });
 
   it('cuts an earlier provider turn short in a part a later one completed', () => {
     const two = [asked(), text('Done')];
@@ -239,11 +161,12 @@ describe('a step that awaits approval and the end of its part', () => {
   it('waits on the viewer when the request is there, also once its turn completed', () => {
     const step = asked({ toolCallId: 'ask', result: 'ok' });
     for (const state of ['running', 'completed'] as const)
-      expect(states(part(step, said(state)), pending)).toEqual(['needs-you']);
+      expect(states(part(step, said(state), state === 'completed' ? 'finished' : undefined), pending)).toEqual([
+        'needs-you',
+      ]);
     // Answered, the same part says what its provider says.
-    expect(states(part(asked({ toolCallId: 'ask', result: 'ok', approval: undefined }), said('completed')))).toEqual([
-      'finished',
-    ]);
+    const answered = asked({ toolCallId: 'ask', result: 'ok', approval: undefined });
+    expect(states(part(answered, said('completed'), 'finished'))).toEqual(['finished']);
   });
 });
 
@@ -275,7 +198,10 @@ describe('whether a neutral part may fold by itself', () => {
 
 describe('a turn’s object is another one when only its evidence moved', () => {
   const call = (over: object) => [user('u1'), assistant('a1', [bash('ls', { toolCallId: 'b', ...over })])];
-  const at = (state: Said) => [user('u1'), assistant('a1', [bash('ls', { toolCallId: 'b' })], said(state))];
+  const at = (state: Said) => [
+    ended(state === 'completed' ? 'finished' : undefined),
+    assistant('a1', [bash('ls', { toolCallId: 'b' })], said(state)),
+  ];
   type Build = readonly [ThreadMessage[], Partial<TurnScope>];
   it.each<[string, Build, Build]>([
     ['how it ended', [at('running'), {}], [at('completed'), {}]],

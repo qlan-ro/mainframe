@@ -13,7 +13,7 @@ import {
   type ChatThreadState,
 } from '../../../controller/chat-thread-state';
 import { ChatGateMount } from '../../../gates/ChatGateMount';
-import { assistant, bash, running, tool, user } from './fixtures';
+import { assistant, bash, prompt, running, tool, user } from './fixtures';
 import { RunThread, START, transcript, states } from './run-fixture';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -48,10 +48,13 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
   });
   const base = createChatThreadState('chat');
   const state = [
-    transcript([user('First', 'u1'), assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } })]),
+    transcript([
+      prompt('First', 'u1', { facts: { end: 'finished' } }),
+      assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } }),
+    ]),
     START,
     transcript([
-      user('First', 'u1'),
+      prompt('First', 'u1', { facts: { end: 'finished' } }),
       assistant([bash('done', 'pwd')], 'a1', { presentation: { state: 'completed' } }),
       user('Second', 'u2'),
       assistant(

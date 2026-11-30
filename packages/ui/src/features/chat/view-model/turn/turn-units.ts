@@ -32,6 +32,7 @@ export function messageUnits(message: TranscriptMessage, scope: TurnScope): read
         part,
         presentation: meta?.partSources?.[index]?.[0]?.presentation,
         itemId: searchItemId(part as Parameters<typeof searchItemId>[0]),
+        stamp: meta?.partTurns?.[index],
       },
     ];
   });

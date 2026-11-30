@@ -29,20 +29,17 @@ function mainframeMeta(container: TranscriptMessageLike): MainframeMessageMeta |
   return (container.metadata?.custom as { mainframe?: MainframeMessageMeta } | undefined)?.mainframe;
 }
 
-it('carries a durable prompt group and notification through ACP reaggregation', () => {
+it("carries a background reply's notification through ACP reaggregation", () => {
   const items: AccumulatedItem[] = [
     {
       kind: 'message',
       id: 'reply',
       role: 'agent',
       content: [textBlock('Follow-up')],
-      meta: itemMeta({ containerId: 'reply', messageMeta: { turnGroup: 'p2', hiddenPromptEvent: 'Checks finished' } }),
+      meta: itemMeta({ containerId: 'reply', messageMeta: { hiddenPromptEvent: 'Checks finished' } }),
     },
   ];
-  expect(mainframeMeta(convertAcpItems(items, stampFor)[0]!)).toMatchObject({
-    turnGroup: 'p2',
-    hiddenPromptEvent: 'Checks finished',
-  });
+  expect(mainframeMeta(convertAcpItems(items, stampFor)[0]!)).toMatchObject({ hiddenPromptEvent: 'Checks finished' });
 });
 
 describe('convertAcpItems — user container: sandbox captures', () => {

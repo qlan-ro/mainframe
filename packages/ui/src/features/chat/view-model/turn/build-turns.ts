@@ -1,20 +1,20 @@
 /**
  * Messages → turns, and the one rule for how a part of a turn stands. Going is
- * read from the session; how a part ended only from its own messages (`endOf`),
- * so no part can be given another's end.
+ * read from the session; how a turn ended, its time and cost, its answer and its
+ * failed steps from the daemon's turn stamps (todo #467), which say the same
+ * whatever window of the turn is loaded.
  */
+import type { TurnFacts } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
-import { verifiedTurnTiming, turnDuration } from './turn-timing';
 import { failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
 import { turnSummary } from './turn-summary';
 import { TurnCache } from './turn-cache';
 import { draftTurns, type Draft, type Drafts } from './turn-drafts';
-import { answersOf } from './turn-answers';
-import { endOf, isOpenStep } from './turn-end';
+import { isOpenStep } from './tool-status';
 import type { MainframeMessageMeta } from '../message-meta';
 import { isMarkerUnit, messageMeta } from './turn-units';
-import { absorbedTaskResults, taskResultStatuses } from './task-results';
-import type { MessageSlice, PartEvidence, PartState, Turn, TurnModel, TurnScope, TurnUnit } from './types';
+import { taskResultStatuses } from '../../markers/task-results';
+import type { LoadedSkill, MessageSlice, PartEvidence, PartState, Turn, TurnModel, TurnScope, TurnUnit } from './types';
 
 /**
  * How a part stands, from the first of these its evidence holds for. `liveChild`:
@@ -78,31 +78,19 @@ function standings(
   );
 }
 
-function durationOf(draft: Draft, units: readonly TurnUnit[], now: number): number | undefined {
-  const groups = new Map<string, TurnUnit[]>();
-  for (const unit of units) {
-    const presentation = unit.presentation;
-    if (!presentation) continue;
-    const key = JSON.stringify([presentation.provider, presentation.turnId]);
-    const group = groups.get(key);
-    if (group) group.push(unit);
-    else groups.set(key, [unit]);
-  }
-  const durations = [...groups.values()].map((part) => turnDuration(verifiedTurnTiming(part, now), false, now));
-  if (durations.length && durations.every((duration) => duration !== undefined)) {
-    return durations.reduce((sum, duration) => sum + duration, 0);
-  }
-  const streamed = draft.messages.flatMap((message) => message.metadata?.timing?.totalStreamTime ?? []);
-  return streamed.length ? streamed.reduce((sum, ms) => sum + ms, 0) : undefined;
+/** The turn's prose that is its answer: by the stamp's role, or its role while the turn runs. */
+function answersOf(draft: Draft, running: boolean): ReadonlySet<TurnUnit> {
+  const role = ({ stamp }: TurnUnit) => (running ? (stamp?.liveRole ?? stamp?.role) : stamp?.role);
+  return new Set(draft.units.flat().filter((unit) => role(unit) === 'answer'));
 }
 
-/** What the provider charged, wherever in the turn it said so. */
-function costOf(draft: Draft): number | undefined {
-  const costs = draft.messages.flatMap((message) => messageMeta(message)?.cost ?? []);
-  return costs.length ? costs.reduce((sum, usd) => sum + usd, 0) : undefined;
-}
-
-function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number, answer: ReadonlySet<TurnUnit>): Turn {
+function turnOf(
+  draft: Draft,
+  standing: Standing,
+  scope: TurnScope,
+  answer: ReadonlySet<TurnUnit>,
+  facts?: TurnFacts,
+): Turn {
   const { running, needsYou, inRun, session } = standing;
   const units = draft.units.flat();
   const work = units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit));
@@ -110,7 +98,7 @@ function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number,
   const liveStep =
     session && work.some((unit) => unit.presentation?.state === 'running' && isOpenStep(unit, scope.pendingToolIds));
   const live = needsYou || inRun || liveStep;
-  const ended = endOf(draft, scope);
+  const ended = facts?.end;
   return {
     key: draft.key,
     running,
@@ -118,12 +106,12 @@ function turnOf(draft: Draft, standing: Standing, scope: TurnScope, now: number,
     live,
     ...(ended && { ended }),
     unclear: hasUnknownStep(work, scope.pendingToolIds, live),
-    durationMs: running ? undefined : durationOf(draft, units, now),
-    costUsd: costOf(draft),
+    durationMs: running ? undefined : facts?.durationMs,
+    costUsd: facts?.costUsd,
     lastMessageId: draft.messages[draft.messages.length - 1]!.id,
     summary: turnSummary(tools, work.filter((unit) => unit.part.type === 'image').length),
     hasWork: work.length > 0,
-    ...failedSteps(tools, scope.pendingToolIds, live),
+    ...failedSteps(work, scope.pendingToolIds, live),
     children: turnChildren(tools, scope.pendingToolIds, live),
     workKeys: work.map((unit) => unit.key),
   };
@@ -152,43 +140,68 @@ function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
   }));
 }
 
+const callsOf = new WeakMap<TranscriptMessage, ReadonlySet<string>>();
+function callsIn(message: TranscriptMessage): ReadonlySet<string> {
+  let calls = callsOf.get(message);
+  if (!calls) {
+    calls = new Set(message.content.flatMap((part) => (part.type === 'tool-call' ? [part.toolCallId] : [])));
+    callsOf.set(message, calls);
+  }
+  return calls;
+}
+
+/**
+ * Messages another element shows, by the stamps' `absorbedBy`, while every call that
+ * shows it is loaded; and each skill's loaded text by the call that shows it.
+ */
+function absorption(messages: readonly TranscriptMessage[]) {
+  const absorbedBy = new Map<string, readonly string[]>();
+  const skills = new Map<string, LoadedSkill>();
+  let loaded: Set<string> | undefined;
+  for (const message of messages) {
+    const meta = messageMeta(message);
+    const calls = meta?.turn?.absorbedBy;
+    if (!calls?.length) continue;
+    loaded ??= new Set(messages.flatMap((each) => (each.role === 'assistant' ? [...callsIn(each)] : [])));
+    if (!calls.every((call) => loaded!.has(call))) continue;
+    absorbedBy.set(message.id, calls);
+    if (meta?.skillLoaded) skills.set(calls[0]!, meta.skillLoaded);
+  }
+  return { absorbedBy, skills };
+}
+
 export function buildTurns(
   messages: readonly TranscriptMessage[],
   scope: TurnScope,
   cache = new TurnCache(),
-  now = Date.now(),
 ): TurnModel {
   cache.begin(scope);
   const drafted = draftTurns(messages, scope, cache);
-  const { drafts, last, skills } = drafted;
+  const { drafts, last } = drafted;
   const turns = new Map<string, Turn>();
   const slices = new Map<string, MessageSlice>();
   const standing = standings(drafted, messages, scope);
   for (const draft of drafts) {
     const stand = standing.get(draft)!;
-    const state = JSON.stringify([
-      stand,
-      draft.error > draft.said,
-      draft.partStarts,
-      draft.follows,
-      [...draft.notifications],
-    ]);
+    // A window can cut the turn's first item: its row then carries the facts.
+    const facts = draft.facts ?? (draft.turnId === undefined ? undefined : scope.rows?.get(draft.turnId)?.facts);
+    const state = JSON.stringify([stand, facts, draft.partStarts, draft.follows, [...draft.notifications]]);
     const built = cache.turn(draft.key, draft.messages, draft.units, state, () => {
       const answer = answersOf(draft, stand.running);
-      return { turn: turnOf(draft, stand, scope, now, answer), slices: slicesOf(draft, answer) };
+      return { turn: turnOf(draft, stand, scope, answer, facts), slices: slicesOf(draft, answer) };
     });
     turns.set(draft.key, built.turn);
     for (const slice of built.slices) slices.set(slice.messageId, slice);
   }
   cache.finish();
-  const absorbedBy = new Map([...skills.absorbedBy, ...absorbedTaskResults(messages)]);
+  const { absorbedBy, skills } = absorption(messages);
   return {
     turns,
     slices,
     absorbed: new Set(absorbedBy.keys()),
     absorbedBy,
     taskResults: taskResultStatuses(messages),
-    skills: skills.byCall,
+    skills,
     runningKey: last && standing.get(last)!.running ? last.key : undefined,
   };
 }

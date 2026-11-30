@@ -99,10 +99,12 @@ export function TurnTranscript() {
   const messages = useThreadMessages();
   const isRunning = useTurnRunning();
   const runAfter = useChatExtrasSelector((extras) => extras?.state.run?.after);
+  // The rows of the window shown: a jump window's, else the live transcript's.
+  const rows = useChatExtrasSelector((extras) => extras?.state.windowTurnRows ?? extras?.state.turnRows);
   const scope = useTranscriptScope();
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatId);
   const root = useRef<HTMLDivElement>(null);
-  const turnScope = useMemo(() => ({ ...scope, isRunning, runAfter }), [scope, isRunning, runAfter]);
+  const turnScope = useMemo(() => ({ ...scope, isRunning, runAfter, rows }), [scope, isRunning, runAfter, rows]);
   // Kept per chat across switches (`use-transcript-turns.ts`): coming back reuses the turns.
   const model = useTranscriptTurns(messages, turnScope, () =>
     chatId ? chatControllerRegistry.get(chatId) : undefined,

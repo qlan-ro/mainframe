@@ -125,7 +125,7 @@ describe('running steps on the plain list', () => {
       expect(Boolean(screen.queryByTestId('chat-row-read-0'))).toBe(enabled);
 
       const reply = assistant([bash('b2', 'pwd'), text('Verified.')], 'a2', {
-        custom: { hiddenPromptEvent: 'Task finished', turnGroup: 'background' },
+        custom: { hiddenPromptEvent: 'Task finished' },
         running: true,
       });
       view.rerender(<TurnFixture rootId={rootId} messages={[prompt, prose, reply]} scroll={scroll} />);

@@ -317,6 +317,21 @@ About 1,900–2,300 source lines and 4,000–5,000 test lines, within the todo's
 the live item accumulator (chunks and patches), tool rows and values, summaries, markers, gates,
 queue, find.
 
+**As built (PR 3c-2).** PR 3b kept the replay staging and the conversion (rows flatten into the
+item path), so what went is the turn builder's rules. The converter carries each item's stamp onto
+its message (`turn`) and part (`partTurns`). One drafting rule serves a chat's own transcript and a
+sub-agent's: a prompt at part 0 ends the open turn, a reply stamped with another turn opens one,
+and a new part starts where the stamp's part changes. Answers come from `role` (`liveRole` while the
+turn runs); time, cost and end from the turn's first item's `facts`, or the row's for a window that
+cut it; failed and retried steps from `outcome`; absorbed messages from `absorbedBy` while the call
+that shows them is loaded. Deleted: `turn-end.ts`, `turn-timing.ts`, `skill-matcher.ts`,
+`turn-answers.ts`, the provider-turn, `turnGroup`, compaction and provider-switch rules of
+`turn-drafts.ts`, `durationOf`, `costOf`, `answerUnits`, `retryKey`, the task-card matching of
+`task-results.ts` (its parsing moved to `markers/task-results.ts`), and the message-level cost and
+stream time the footer fell back on. `build-turns.ts`, `turn-drafts.ts` and `turn-cache.ts` stay,
+smaller: sub-agent transcripts and side chats build turns the same way. An auto-compact in the middle
+of a run stays one turn on screen, since the daemon keeps it in the turn.
+
 ## Migration and rollout
 
 1. Parsers first, no wire change: unify Claude, then Codex, each behind its recordings and the

@@ -45,6 +45,8 @@ export interface ViewModelInputs {
 interface Built {
   readonly messages: readonly TranscriptMessage[];
   readonly scopeKey: string;
+  /** The turn rows it read: the book is a new map whenever a row changes. */
+  readonly rows: TurnScope['rows'];
   readonly presentation: string;
   readonly model: TurnModel;
 }
@@ -114,12 +116,13 @@ export class TranscriptViewModels {
     if (
       built &&
       built.scopeKey === scoped &&
+      built.rows === scope.rows &&
       built.presentation === presentation &&
       sameMessages(built.messages, messages)
     )
       return built.model;
     const model = buildTurns(messages, scope, entry.cache);
-    entry.built = { messages, scopeKey: scoped, presentation, model };
+    entry.built = { messages, scopeKey: scoped, rows: scope.rows, presentation, model };
     this.total += estimate(messages) - entry.bytes;
     entry.bytes = estimate(messages);
     this.evict(key);

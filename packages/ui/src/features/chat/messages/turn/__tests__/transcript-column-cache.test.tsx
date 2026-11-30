@@ -8,7 +8,7 @@ import { buildChatExtras } from '../../../runtime/chat-extras';
 import { createChatThreadState, type ChatThreadState } from '../../../controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { releaseTranscriptViewModels, transcriptViewModels } from '../use-transcript-turns';
-import { TurnFixture, assistant, text, user } from './fixtures';
+import { TurnFixture, assistant, prompt, stamps, text } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -40,7 +40,10 @@ function fakeController() {
 }
 
 const extras = buildChatExtras({} as AcpChatController, 31415, createChatThreadState(CHAT));
-const recent = [user('Second question', 'u2'), assistant([text('Second answer')], 'a2')];
+const recent = [
+  prompt('Second question', 'u2'),
+  assistant([text('Second answer')], 'a2', { stamps: stamps('u2', ['answer']) }),
+];
 let roots = 0;
 
 function Column({ messages, column = true }: { messages: typeof recent; column?: boolean }) {
@@ -78,7 +81,11 @@ it('draws the window the chat has now after an older page landed while it was aw
   render(<Column messages={recent} />).unmount();
   act(() => fake.set({ historyWindow: { hasMore: false, loading: false, floorItemId: 'u1' } }));
   expect(transcriptViewModels.size).toBe(0);
-  const older = [user('First question', 'u1'), assistant([text('First answer')], 'a1'), ...recent];
+  const older = [
+    prompt('First question', 'u1'),
+    assistant([text('First answer')], 'a1', { stamps: stamps('u1', ['answer']) }),
+    ...recent,
+  ];
   render(<Column messages={older} />);
   expect(screen.getByText('First answer')).toBeVisible();
   expect(screen.getByText('Second answer')).toBeVisible();

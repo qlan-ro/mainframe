@@ -81,34 +81,6 @@ export function toolTarget(part: ToolPart): ToolTarget {
 }
 
 /**
- * Arguments that don't change what a command or an agent does. Any other call is
- * compared whole: what `timeout` or `description` mean to a tool we don't know,
- * nobody says.
- */
-const INCIDENTAL: ReadonlySet<string> = new Set(['description', 'timeout', 'run_in_background']);
-const labelled = (part: ToolPart) => ['shell', 'subagent'].includes(toolKind(part.toolName));
-
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  const fields = record(value);
-  if (!fields) return value;
-  return Object.keys(fields)
-    .sort()
-    .map((key) => [key, canonical(fields[key])]);
-}
-
-/**
- * The call itself: what "retried" compares (T1b). Two calls are the same only
- * when they ask for the same thing, so another edit of the same file, or another
- * workflow, never passes for a retry. A call that names nothing matches no other.
- */
-export function retryKey(part: ToolPart): string {
-  const args = Object.entries(record(part.args) ?? {}).filter(([key]) => !labelled(part) || !INCIDENTAL.has(key));
-  if (!args.length) return JSON.stringify([part.toolName, part.toolCallId]);
-  return JSON.stringify([part.toolName, canonical(Object.fromEntries(args))]);
-}
-
-/**
  * The CLI's own words for a command it moved to the background by itself: the
  * call carries no `run_in_background` then.
  */

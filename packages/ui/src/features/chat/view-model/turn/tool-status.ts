@@ -54,3 +54,7 @@ export function settledStatus(
   if (!unfinished) return status;
   return cancelled ? 'stopped' : 'unknown';
 }
+
+/** A call that still runs or waits on the viewer. */
+export const isOpenStep = ({ part }: TurnUnit, pending: ReadonlySet<string>): boolean =>
+  part.type === 'tool-call' && ['running', 'awaiting-approval'].includes(resolveToolStatus(part, pending));

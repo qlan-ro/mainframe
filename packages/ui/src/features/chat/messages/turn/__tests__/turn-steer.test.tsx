@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, running, text, tool, user } from './fixtures';
+import { assistant, bash, failed, prompt, running, text, tool, user } from './fixtures';
 import {
   PROVIDERS,
   IDLE,
@@ -138,7 +138,8 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
   it('never wakes a turn that had ended', async () => {
     const ended = { ...presentation, state: 'completed' as const };
     const cut = bash('cut', 'sleep 60', running);
-    const done = [asked, assistant([bash('b', 'ls'), cut, text('Done')], 'a1', { presentation: ended })];
+    const finished = prompt('Go', 'u1', { facts: { end: 'finished' } });
+    const done = [finished, assistant([bash('b', 'ls'), cut, text('Done')], 'a1', { presentation: ended })];
     const session = Session.open(done);
     const steps = [send(), [transcript([...done, user('x', 'u2')]), echoed()], [START]];
     for (const step of [...steps, [transcript([...done, user('x', 'u2'), assistant([bash('n', 'ls')], 'a2')])]]) {
@@ -159,7 +160,7 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
 
 it('tells a queued prompt’s run from the one before, though the thread never showed idle', async () => {
   const at = (state: 'running' | 'completed') => [
-    user('Go', 'u1'),
+    prompt('Go', 'u1', state === 'completed' ? { facts: { end: 'finished' } } : {}),
     assistant([bash('b', 'ls')], 'a1', { presentation: { provider: 'codex', turnId: 't1', state } }),
   ];
   const session = Session.open([]);

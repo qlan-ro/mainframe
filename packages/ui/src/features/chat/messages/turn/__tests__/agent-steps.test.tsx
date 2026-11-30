@@ -3,7 +3,20 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { TurnFixture, assistant, bash, failed, running, system, text, tool, user } from './fixtures';
+import {
+  TurnFixture,
+  assistant,
+  bash,
+  failed,
+  prompt,
+  running,
+  stamp,
+  stamps,
+  system,
+  text,
+  tool,
+  user,
+} from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -38,9 +51,13 @@ function show(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps
 }
 const agent = () => within(screen.getByTestId('agent'));
 const PROMPT = 'Review the diff';
+/** Stamps of the agent's own steps, as the daemon reads them over its transcript (todo #467). */
+const own = (...roles: Parameters<typeof stamps>[1]) => ({ stamps: stamps('p', roles) });
 
 it('shows the prompt once, its steps and its answer', () => {
-  show([user(PROMPT, 'p'), assistant([bash('b', 'git diff'), text('Looks right.')], 'a')], { prompt: PROMPT });
+  show([user(PROMPT, 'p'), assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer'))], {
+    prompt: PROMPT,
+  });
   expect(agent().getAllByText(PROMPT)).toHaveLength(1);
   expect(agent().getByTestId('chat-agent-prompt')).toHaveTextContent(PROMPT);
   expect(agent().getByTestId('chat-row-b')).toBeVisible();
@@ -144,9 +161,8 @@ it('shows a result in the row of the task it belongs to, and nowhere else', asyn
     args: { task: 'Race review' },
     result: JSON.stringify({ taskId: 't1', childChatId: 'kid-chat', status: 'running' }),
   });
-  show([user(PROMPT, 'p'), assistant([task], 'a'), user(result('t1'), 'r'), assistant([text('Ok.')], 'a2')], {
-    prompt: PROMPT,
-  });
+  const delivered = prompt(result('t1'), 'r', { turn: 'p', part: 1, absorbedBy: ['kid'] });
+  show([user(PROMPT, 'p'), assistant([task], 'a'), delivered, assistant([text('Ok.')], 'a2')], { prompt: PROMPT });
   expect(agent().queryByTestId('chat-task-result-t1')).toBeNull();
   expect(agent().queryByText('No races.')).toBeNull();
   fireEvent.click(agent().getByTestId('chat-tool-delegate-task-card-toggle'));
@@ -156,7 +172,8 @@ it('shows a result in the row of the task it belongs to, and nowhere else', asyn
 it('shows a skill’s text in its marker, once', () => {
   const skill = { skillName: 'design', path: '/s/SKILL.md', content: '# Design' };
   const call = tool({ toolCallId: 'sk', toolName: 'Skill', args: { skill: 'design' }, result: 'ok' });
-  show([user(PROMPT, 'p'), assistant([call], 'a'), system('s', { skillLoaded: skill })], { prompt: PROMPT });
+  const loaded = system('s', { skillLoaded: skill, turn: stamp('p', 'marker', { absorbedBy: ['sk'] }) });
+  show([user(PROMPT, 'p'), assistant([call], 'a'), loaded], { prompt: PROMPT });
   expect(agent().queryByTestId('chat-skill-loaded-pill')).toBeNull();
   fireEvent.click(agent().getByTestId('chat-marker-skill'));
   expect(agent().getByTestId('chat-skill-content')).toHaveTextContent('# Design');
@@ -232,13 +249,13 @@ it.each([
 });
 
 it('repeats its last words once when they begin, or are, what came back', () => {
-  const view = show([user(PROMPT, 'p'), assistant([text('All good.')], 'a')], {
+  const view = show([user(PROMPT, 'p'), assistant([text('All good.')], 'a', own('answer'))], {
     prompt: PROMPT,
     result: 'All good.\n\nagentId: 1',
   });
   expect(screen.getByTestId('agent').textContent!.match(/All good\./g)).toHaveLength(1);
   view.unmount();
-  show([user(PROMPT, 'p'), assistant([text('First.'), text('All good.')], 'a')], {
+  show([user(PROMPT, 'p'), assistant([text('First.'), text('All good.')], 'a', own('answer', 'answer'))], {
     prompt: PROMPT,
     result: 'All good.',
   });
@@ -308,7 +325,10 @@ it('opens no path menu of its own: its row’s message has one', () => {
 });
 
 it('shows its steps alone where what was asked and what came back are shown around them', () => {
-  const messages = [user(PROMPT, 'p'), assistant([bash('b', 'git diff'), text('Looks right.')], 'a')];
+  const messages = [
+    user(PROMPT, 'p'),
+    assistant([bash('b', 'git diff'), text('Looks right.')], 'a', own('work', 'answer')),
+  ];
   const bare = { bare: true, prompt: PROMPT } as const;
   const view = show(messages, { ...bare, result: 'Looks right.' });
   expect(agent().queryByText(PROMPT)).toBeNull();

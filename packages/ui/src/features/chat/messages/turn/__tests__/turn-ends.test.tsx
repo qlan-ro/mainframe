@@ -1,11 +1,14 @@
-/** How a run's parts stand once it is over, or once a reload has forgotten where it began: each by its own messages. */
+/**
+ * How a run's parts stand once it is over, or once a reload has forgotten where it began: each by the end the daemon
+ * read of its turn (`facts.end` on its prompt, todo #467), which these fixtures give as the provider's state says.
+ */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, running, text, tool, user } from './fixtures';
+import { assistant, bash, failed, prompt, running, text, tool, user } from './fixtures';
 import {
   IDLE,
   PROVIDERS,
@@ -33,8 +36,14 @@ beforeEach(() => {
 
 type Content = Extract<ThreadMessage, { role: 'assistant' }>['content'];
 type Said = Partial<TranscriptPresentation> | undefined;
+const END = { completed: 'finished', cancelled: 'stopped', failed: 'error' } as const;
+/** The end the daemon reads of a turn whose provider says `state`. */
+const ended = (id: string, state?: string, value = 'Go') => {
+  const end = END[state as keyof typeof END];
+  return prompt(value, id, end ? { facts: { end } } : {});
+};
 const turn = (presentation: Said, ...content: ThreadMessage['content']): ThreadMessage[] => [
-  user('Go', 'u1'),
+  ended('u1', presentation?.state),
   assistant(content as never, 'a1', { presentation }),
 ];
 const claude = (state: 'running' | 'invalid' | 'completed') => ({ provider: 'claude', turnId: 't1', state }) as const;
@@ -89,7 +98,7 @@ it('reads the parts of a run each from its own messages', async () => {
   const done = assistant([bash('c', 'ls'), text('Done')], 'a2', { presentation: claude('completed') });
   await session.apply(START, transcript([...turn(claude('running'), settled), user('More', 'u2')]));
   expect(names()).toEqual(['Still going']);
-  await session.apply(transcript([...turn(claude('invalid'), settled), user('More', 'u2'), done]), IDLE);
+  await session.apply(transcript([...turn(claude('invalid'), settled), ended('u2', 'completed', 'More'), done]), IDLE);
   expect(names()).toEqual(['Worked', 'Finished']);
 });
 
@@ -179,7 +188,8 @@ describe('an error', () => {
 
   it('the turn did not get over is how it ended', async () => {
     const session = Session.open([]);
-    await session.apply(START, transcript([...turn(claude('invalid'), settled), boom]), IDLE);
+    const erred = [prompt('Go', 'u1', { facts: { end: 'error' } }), ...turn(claude('invalid'), settled).slice(1), boom];
+    await session.apply(START, transcript(erred), IDLE);
     expect(names()).toEqual(['Ended on an error']);
   });
 

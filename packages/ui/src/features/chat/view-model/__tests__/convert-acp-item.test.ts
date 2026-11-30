@@ -224,7 +224,7 @@ describe('convertAcpItems — reaggregation', () => {
 });
 
 describe('convertAcpItems — assistant cost/timing', () => {
-  it('reads cost_usd and turnDurationMs off messageMeta into metadata.custom.mainframe.cost and metadata.timing', () => {
+  it('leaves a message’s own cost and duration to the turn’s facts', () => {
     const items: AccumulatedItem[] = [
       {
         kind: 'message',
@@ -235,10 +235,7 @@ describe('convertAcpItems — assistant cost/timing', () => {
       },
     ];
 
-    const container = convertAcpItems(items, stampFor)[0]!;
-    expect(container.metadata).toEqual({
-      timing: { streamStartTime: 0, totalStreamTime: 5120, totalChunks: 0, toolCallCount: 0 },
-      custom: { mainframe: { cost: 0.42 } },
-    });
+    // The daemon sums them over the whole turn (`turn.facts`, todo #467).
+    expect(convertAcpItems(items, stampFor)[0]!.metadata).toBeUndefined();
   });
 });
