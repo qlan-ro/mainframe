@@ -92,6 +92,10 @@ async fn status_lists_new_files_inside_an_untracked_directory() {
 
 #[tokio::test]
 async fn status_soft_errors_for_a_non_git_directory() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "status_soft_errors_for_a_non_git_directory")
+    {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let plain = tempfile::tempdir().unwrap();
     let id = server.create_project(plain.path().to_str().unwrap()).await;
@@ -123,6 +127,12 @@ async fn branch_returns_current_branch() {
 
 #[tokio::test]
 async fn branch_soft_errors_to_null_for_a_non_git_directory() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "branch_soft_errors_to_null_for_a_non_git_directory",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let plain = tempfile::tempdir().unwrap();
     let id = server.create_project(plain.path().to_str().unwrap()).await;
