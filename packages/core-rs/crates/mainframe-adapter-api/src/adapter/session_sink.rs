@@ -38,6 +38,8 @@ pub trait SessionSink: Send + Sync {
     ) {
     }
 
+    fn on_auto_permission_fallback(&self) {}
+
     fn on_init(&self, session_id: &str);
     fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>);
     /// `vendor_id` mirrors `on_message`'s `MessageMetadata::vendor_id` — the

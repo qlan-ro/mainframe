@@ -1,6 +1,12 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     let subtype = event.get("subtype").and_then(Value::as_str);
+    if matches!(subtype, Some("init" | "status"))
+        && event["permissionMode"].as_str() == Some("default")
+        && session.reconcile_auto_permission_fallback()
+    {
+        sink.on_auto_permission_fallback();
+    }
     match subtype {
         Some("init") => handle_init(session, event, sink),
         Some("compact_boundary") => {

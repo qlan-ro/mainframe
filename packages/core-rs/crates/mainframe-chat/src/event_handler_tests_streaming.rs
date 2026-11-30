@@ -130,3 +130,38 @@ fn on_message_does_not_reflip_when_already_working() {
             .any(|(_, u)| { u.process_state == Some(Some(ProcessState::Working)) })
     );
 }
+
+#[test]
+fn claude_auto_fallback_broadcasts_interactive_once() {
+    use mainframe_types::settings::ExecutionMode;
+
+    let cell = cell_named("chat-auto", ProcessState::Working, None);
+    cell.lock().unwrap().chat.permission_mode = Some(ExecutionMode::Auto);
+    let h = Harness::with_deps(FakeDeps::arc(), cell.clone());
+    let sink = h.sink("chat-auto");
+
+    sink.on_auto_permission_fallback();
+    sink.on_auto_permission_fallback();
+
+    assert_eq!(
+        cell.lock().unwrap().chat.permission_mode,
+        Some(ExecutionMode::Default)
+    );
+    assert_eq!(
+        h.deps.events().iter().filter(|event| matches!(
+            event,
+            DaemonEvent::ChatUpdated { chat, .. }
+                if chat.permission_mode == Some(ExecutionMode::Default)
+        )).count(),
+        1,
+    );
+    let messages = h.messages();
+    let cache = messages.lock().unwrap();
+    assert_eq!(
+        cache.get("chat-auto").unwrap().iter().filter(|message| {
+            matches!(message.content.as_slice(), [MessageContent::Leaf(LeafContent::Text { text, .. })]
+                if text == "Claude Auto mode is unavailable for this session. Switched to Interactive.")
+        }).count(),
+        1,
+    );
+}

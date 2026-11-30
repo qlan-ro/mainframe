@@ -1,5 +1,14 @@
 use super::*;
 impl ClaudeSession {
+    pub(crate) fn reconcile_auto_permission_fallback(&self) -> bool {
+        let mut mode = self.base_permission_mode.lock_recover();
+        if mode.as_str() != "auto" {
+            return false;
+        }
+        *mode = "default".into();
+        true
+    }
+
     pub async fn set_permission_mode(&self, mode: ExecutionMode) -> Result<(), AdapterError> {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));

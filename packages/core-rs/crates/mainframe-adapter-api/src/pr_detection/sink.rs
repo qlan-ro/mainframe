@@ -93,6 +93,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_presentation_update(presentation);
     }
 
+    fn on_auto_permission_fallback(&self) {
+        self.inner.on_auto_permission_fallback();
+    }
+
     fn on_init(&self, session_id: &str) {
         self.inner.on_init(session_id);
     }

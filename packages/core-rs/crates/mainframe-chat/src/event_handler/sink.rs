@@ -127,6 +127,10 @@ impl SessionSink for SessionSinkImpl {
     ) {
         self.update_presentation(presentation);
     }
+    fn on_auto_permission_fallback(&self) {
+        self.handle_auto_permission_fallback();
+    }
+
     fn on_init(&self, session_id: &str) {
         self.handle_init(session_id);
     }

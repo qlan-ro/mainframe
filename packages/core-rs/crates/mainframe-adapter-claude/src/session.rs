@@ -47,7 +47,7 @@ pub struct ClaudeSession {
     fork_source: Option<mainframe_types::adapter::ForkSource>,
     on_exit: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     pub control: Arc<ControlRequestChannel>,
-    base_permission_mode: Mutex<String>,
+    pub(crate) base_permission_mode: Mutex<String>,
     executable: Mutex<String>,
     shared: Arc<SharedSurface>,
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,

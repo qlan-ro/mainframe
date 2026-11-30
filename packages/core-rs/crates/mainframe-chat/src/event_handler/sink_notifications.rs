@@ -1,6 +1,41 @@
 use super::*;
 
+use mainframe_types::settings::ExecutionMode;
+
 impl SessionSinkImpl {
+    pub(super) fn handle_auto_permission_fallback(&self) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        let chat = {
+            let mut guard = cell.lock_recover();
+            if guard.chat.permission_mode != Some(ExecutionMode::Auto)
+                || self.built_for_session_id.as_deref().is_some_and(|built| {
+                    guard
+                        .session
+                        .as_ref()
+                        .is_none_or(|session| session.id() != built)
+                })
+            {
+                return;
+            }
+            guard.chat.permission_mode = Some(ExecutionMode::Default);
+            guard.chat.clone()
+        };
+        self.shared
+            .prepare_live_update(
+                &self.chat_id,
+                &ChatPatch {
+                    permission_mode: Some(ExecutionMode::Default),
+                    ..Default::default()
+                },
+            )
+            .emit(chat, None);
+        self.handle_cli_message(
+            "Claude Auto mode is unavailable for this session. Switched to Interactive.",
+        );
+    }
+
     pub(super) fn handle_cli_message(&self, text: &str) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;
