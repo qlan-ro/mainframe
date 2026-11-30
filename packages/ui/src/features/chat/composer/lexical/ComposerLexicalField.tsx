@@ -10,7 +10,9 @@
  * per thread, attachments, the send path and the wire text are unchanged. The
  * trigger engine reaches it through the same composer-input plugin registry.
  */
+import { useContext } from 'react';
 import { LexicalComposerInput } from '@assistant-ui/react-lexical';
+import { ComposerAutofocus } from '../composer-autofocus';
 import { useTriggerFieldAria } from '../triggers/trigger-field-aria-context';
 import { ComposerChip } from './ComposerChip';
 import { ChipCaretPlugin, ChipPastePlugin, TypedChipsPlugin } from './chip-plugins';
@@ -32,6 +34,7 @@ export function ComposerLexicalField({
   onEnter(altKey: boolean): void;
   onShiftTab(): void;
 }) {
+  const autoFocus = useContext(ComposerAutofocus);
   const formatter = useChipFormatter();
   const aria = useTriggerFieldAria();
   return (
@@ -39,7 +42,7 @@ export function ComposerLexicalField({
       data-testid="chat-composer-lexical"
       submitMode="none"
       cancelOnEscape={false}
-      autoFocus
+      autoFocus={autoFocus}
       placeholder={placeholder}
       aria-label="Message"
       formatter={formatter}
