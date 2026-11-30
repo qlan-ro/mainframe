@@ -1,16 +1,19 @@
-//! Delegated task cards: which call shows each task, over the whole
-//! transcript. A task's result links to its card wherever the card sits, so
-//! the index is never bounded by the turn or the window being encoded; the
-//! desktop's `absorbedTaskResults` reads it the same way (the last card for
-//! a task wins).
+//! Delegated task cards: which call shows each task, over the list being
+//! encoded. A task's result links to its card wherever the card sits in that
+//! list, so the index is never bounded by the turn; the desktop's
+//! `absorbedTaskResults` reads its loaded history the same way (the last card
+//! for a task wins). A first window built from the adapter's newest pages
+//! holds only part of the transcript: a result whose card lies before it goes
+//! unlinked (its own row) until the full history loads and the hub re-stamps
+//! it (`FacadeHub::restamp_window`). The result names only its task, never the
+//! card's call, so no id on the result can stand in for the index.
 
 use std::cell::OnceCell;
 use std::collections::HashMap;
 
-use mainframe_types::content::LeafContent;
 use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayMessageType, DisplayNode};
 
-use super::turn_facts::{DELEGATE_TOOL, delegate_task_id, task_results};
+use super::turn_facts::{DELEGATE_TOOL, delegate_task_id};
 
 /// One container's cards: `(task, call)`, in order.
 pub(crate) type Cards = Vec<(String, String)>;
@@ -55,7 +58,7 @@ pub(crate) fn index<'a>(cards: impl IntoIterator<Item = &'a Cards>) -> CardIndex
     out
 }
 
-/// The card index a stamp pass reads: built from the whole transcript the
+/// The card index a stamp pass reads: built from the whole encoded list the
 /// first time a task result asks, or one a caller keeps (`LiveTurns`).
 pub(crate) enum TaskCards<'a> {
     Lazy(&'a [DisplayMessage], OnceCell<CardIndex>),
@@ -63,7 +66,7 @@ pub(crate) enum TaskCards<'a> {
 }
 
 impl<'a> TaskCards<'a> {
-    /// Built from `messages`, the whole transcript, when first needed.
+    /// Built from `messages`, the whole encoded list, when first needed.
     pub(crate) fn of(messages: &'a [DisplayMessage]) -> Self {
         Self::Lazy(messages, OnceCell::new())
     }
@@ -76,31 +79,4 @@ impl<'a> TaskCards<'a> {
             Self::Kept(index) => index.get(task),
         }
     }
-}
-
-/// The tasks whose results a user message delivers.
-fn delivered(message: &DisplayMessage) -> Vec<String> {
-    if message.r#type != DisplayMessageType::User {
-        return Vec::new();
-    }
-    let text: String = message
-        .content
-        .iter()
-        .filter_map(|entry| match entry {
-            DisplayContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
-            _ => None,
-        })
-        .collect();
-    task_results(&text)
-}
-
-/// Whether every task result in `messages` finds its card in `messages`:
-/// what a partial list must hold so its stamps match the whole transcript's.
-pub fn task_results_resolved(messages: &[DisplayMessage]) -> bool {
-    let wanted: Vec<String> = messages.iter().flat_map(delivered).collect();
-    if wanted.is_empty() {
-        return true;
-    }
-    let cards = TaskCards::of(messages);
-    wanted.iter().all(|task| cards.get(task).is_some())
 }

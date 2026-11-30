@@ -143,12 +143,21 @@ impl<'a> TurnIndex<'a> {
         wire: &Wire,
         limit: usize,
     ) -> usize {
-        let sizes: Vec<usize> = containers
+        let mut sizes: Vec<usize> = containers
             .iter()
             .enumerate()
             .map(|(offset, items)| wire.bytes(start + offset, items))
             .collect();
         let mut total: usize = sizes.iter().sum();
+        // Roles measure by `turns_budget.rs`, at most 2 bytes off: read when it matters.
+        let items: usize = containers.iter().map(Vec::len).sum();
+        if total + 2 * items > limit {
+            let roles = crate::encoder::turns::budget_role_bytes(self.messages, start, containers);
+            for (size, delta) in sizes.iter_mut().zip(roles) {
+                *size = size.saturating_add_signed(delta);
+            }
+            total = sizes.iter().sum();
+        }
         let bytes_before = total;
         let end_all = start + containers.len();
         let turns_before = (start..end_all).filter(|&i| self.is_start(i)).count();

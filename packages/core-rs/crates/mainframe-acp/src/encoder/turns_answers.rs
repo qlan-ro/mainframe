@@ -56,7 +56,7 @@ pub(super) fn mark_answers(
 
 /// A segment's answer, as positions in it: the prose after its last step
 /// when `open`, its last run of prose otherwise.
-fn answer(steps: &[(usize, usize)], facts: &[Vec<Fact>], open: bool) -> Range<usize> {
+pub(super) fn answer(steps: &[(usize, usize)], facts: &[Vec<Fact>], open: bool) -> Range<usize> {
     let prose = |&(c, i): &(usize, usize)| facts[c][i] == Fact::Prose;
     let mut end = steps.len();
     if !open {

@@ -65,6 +65,18 @@ impl SessionStream {
         true
     }
 
+    /// Re-stamps the items this stream holds whose turn stamp differs in
+    /// `containers`, the full history's encoding (`SessionState::restamp_held`).
+    /// Ordinal-free: a window built from adapter pages has its own ordinals.
+    pub fn restamp_held(
+        &mut self,
+        containers: &[Vec<EncodedItem>],
+        now_ms: i64,
+    ) -> Vec<crate::ThrottledFrame> {
+        let updates = self.state.restamp_held(containers);
+        self.push_all(updates, now_ms)
+    }
+
     pub fn history_floor(&self) -> Option<&str> {
         self.window
             .as_ref()

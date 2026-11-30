@@ -127,29 +127,15 @@ pub(super) fn launched_only(name: &str, args: &Value, result: &ResultText<'_>) -
 /// Arguments that change nothing a command or an agent does.
 const INCIDENTAL: [&str; 3] = ["description", "timeout", "run_in_background"];
 
-/// One field's hash, so an object hashes the same whatever its key order.
-fn field_hash(key: &str, value: &Value) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    key.hash(&mut hasher);
-    hash_canonical(value, &mut hasher);
-    hasher.finish()
-}
-
 /// Hash `value` so that two values hash alike exactly when the desktop's
-/// `JSON.stringify(canonical(…))` writes them alike: objects whatever their
-/// key order, numbers by their JavaScript value (`1` and `1.0` alike, `-0`
-/// as `0`), and `false`, `null` and `0` all apart.
+/// `JSON.stringify(canonical(…))` writes them alike. `canonical` turns an
+/// object into its `[key, value]` pairs in key order, so `{"a": {}}` and
+/// `{"a": []}` match, as do an object and the pair list it becomes. Numbers
+/// compare by their JavaScript value (`1` and `1.0` alike, `-0` as `0`), and
+/// `false`, `null` and `0` stay apart.
 fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
     match value {
-        Value::Object(fields) => {
-            7u8.hash(hasher);
-            fields
-                .iter()
-                .fold(0u64, |sum, (key, value)| {
-                    sum.wrapping_add(field_hash(key, value))
-                })
-                .hash(hasher);
-        }
+        Value::Object(fields) => hash_pairs(fields.iter(), hasher),
         Value::Array(values) => {
             8u8.hash(hasher);
             values.len().hash(hasher);
@@ -157,10 +143,7 @@ fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
                 hash_canonical(value, hasher);
             }
         }
-        Value::String(text) => {
-            1u8.hash(hasher);
-            text.hash(hasher);
-        }
+        Value::String(text) => hash_str(text, hasher),
         Value::Bool(flag) => {
             2u8.hash(hasher);
             flag.hash(hasher);
@@ -175,6 +158,46 @@ fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
     }
 }
 
+fn hash_str(text: &str, hasher: &mut DefaultHasher) {
+    1u8.hash(hasher);
+    text.hash(hasher);
+}
+
+/// JavaScript's default sort order: UTF-16 code units.
+fn js_order(a: &str, b: &str) -> std::cmp::Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
+/// An object's fields as `canonical` writes them: an array of `[key, value]`
+/// pairs, keys in JavaScript sort order. The map already iterates in code
+/// point order, which differs from UTF-16 order only past U+E000, so the sort
+/// runs only when a key there puts them out of order.
+fn hash_pairs<'a, I>(fields: I, hasher: &mut DefaultHasher)
+where
+    I: Iterator<Item = (&'a String, &'a Value)> + Clone,
+{
+    let pair = |(key, value): (&String, &Value), hasher: &mut DefaultHasher| {
+        8u8.hash(hasher);
+        2usize.hash(hasher);
+        hash_str(key, hasher);
+        hash_canonical(value, hasher);
+    };
+    8u8.hash(hasher);
+    fields.clone().count().hash(hasher);
+    let keys = fields.clone().map(|(key, _)| key.as_str());
+    let sorted = keys
+        .clone()
+        .zip(keys.skip(1))
+        .all(|(a, b)| js_order(a, b).is_le());
+    if sorted {
+        fields.for_each(|field| pair(field, hasher));
+    } else {
+        let mut ordered: Vec<_> = fields.collect();
+        ordered.sort_by(|a, b| js_order(a.0, b.0));
+        ordered.into_iter().for_each(|field| pair(field, hasher));
+    }
+}
+
 /// What "retried" compares: the tool and its arguments, with the incidental
 /// ones left out for a command or an agent. A call that names nothing
 /// matches no other.
@@ -182,20 +205,15 @@ pub(super) fn retry_key(name: &str, call_id: &str, args: &Value) -> u64 {
     let labelled = matches!(name, "Bash" | "Task" | "CollabAgent");
     let mut hasher = DefaultHasher::new();
     name.hash(&mut hasher);
-    let mut any = false;
     let fields = args
         .as_object()
         .into_iter()
         .flatten()
-        .filter(|(key, _)| !labelled || !INCIDENTAL.contains(&key.as_str()))
-        .fold(0u64, |sum, (key, value)| {
-            any = true;
-            sum.wrapping_add(field_hash(key, value))
-        });
-    if any {
-        fields.hash(&mut hasher);
+        .filter(|(key, _)| !labelled || !INCIDENTAL.contains(&key.as_str()));
+    if fields.clone().next().is_some() {
+        hash_pairs(fields, &mut hasher);
     } else {
-        call_id.hash(&mut hasher);
+        hash_str(call_id, &mut hasher);
     }
     hasher.finish()
 }

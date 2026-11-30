@@ -235,10 +235,8 @@ pub(super) fn deliver_op(
 /// The one interpreter for a [`StreamOp`], used live and on the resume drain. A
 /// retry marker emits nothing of its own — it rides the next upsert the stream
 /// produces. `opted_in` gates whether a revision's cursor is threaded into the
-/// stream at all — a non-opted connection's `Throttle` FIFO never even enqueues
-/// a `Cursor` frame, not just drops it at send time
-/// (`facade_conn.rs::send_throttled`'s own check is the second, defensive
-/// gate). `full` is forced at most once per `StreamOp::Revision`, shared across
+/// stream at all — a non-opted connection's `Throttle` FIFO never enqueues a
+/// `Cursor` frame (`facade_conn.rs::send_throttled` checks again). `full` is forced at most once per `StreamOp::Revision`, shared across
 /// however many attached streams call it, by the `Arc`-backed closure
 /// `handle_display_revision` built.
 pub(super) fn run_op(
@@ -261,5 +259,6 @@ pub(super) fn run_op(
             stream.on_retry(marker);
             Vec::new()
         }
+        StreamOp::Restamp(containers) => stream.restamp_held(&containers, now),
     }
 }

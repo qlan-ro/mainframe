@@ -221,24 +221,24 @@ Review fixes (PR 3a, round 1), each matching the desktop exactly:
   or `needsYou`, and `role` once it has ended. We chose this over having the hub
   re-stamp roles at turn end: roles no longer depend on which turn is last, so
   closing a turn re-sends nothing, and the hub keeps no role state.
-- **Task cards.** A result links to its task's card wherever the card sits in the
-  transcript (the last card for a task wins, as the desktop's map does). Encoders
-  read one card index of the whole transcript, built once, instead of scanning a
-  prefix per result. `LiveTurns` keeps each container's cards and their index; when
-  a card's task appears or changes (the call settles after the result arrived), the
-  turns holding that task's results are re-read. A first window built from adapter
-  pages reads back until every task result in it finds its card, so partial and
-  full encodes agree (a result whose card exists nowhere reads back to the start).
+- **Task cards.** A result links to its task's card wherever it sits in the list
+  encoded (last card wins, as the desktop's map does), through one card index;
+  `LiveTurns` keeps it and re-reads a task's results when its card changes. A first
+  window from adapter pages stops where it did before: a result whose card sits
+  before it goes out unlinked (as on the desktop), and once the full history loads
+  the hub re-sends the items whose stamp changed (`FacadeHub::restamp_window`). The
+  result names its task, never the card's call, so no id on it can replace the index.
 - **Presentation.** A part takes its presentation only when its sources map onto
   the item and cover its text completely, in order and without overlap, in UTF-16
   units (`transcript-presentation.ts`), as ported in `turn_facts_presented.rs`.
 - **Retries** compare arguments by the desktop's `JSON.stringify(canonical(...))`
-  equality: numbers by JavaScript value (`1` equals `1.0`), and `false`, `null` and
-  `0` stay apart. Background launches read the whole result text; skill names are
+  equality: objects as their key-sorted `[key, value]` pairs (so `{}` equals `[]`),
+  numbers by JavaScript value (`1` equals `1.0`), and `false`, `null` and `0` stay
+  apart. Background launches read the whole result text; skill names are
   normalised with the desktop's `displayText` before `bare`.
 - **Window budget.** The 1 MB window limit measures each item without the fact
-  fields (everything in `turn` but `id`, `part` and `role`), so the facts never
-  change which turns today's first window holds.
+  fields (everything in `turn` but `id`, `part` and `role`), and each `role` by the
+  earlier rule (`turns_budget.rs`), so a window at its limit picks the same turns.
 
 ## One sub-agent encoding
 

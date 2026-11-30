@@ -12,3 +12,6 @@ mod loaded_tail;
 
 #[path = "resume_tests_turn_rows.rs"]
 mod turn_rows;
+
+#[path = "resume_tests_window_restamp.rs"]
+mod window_restamp;

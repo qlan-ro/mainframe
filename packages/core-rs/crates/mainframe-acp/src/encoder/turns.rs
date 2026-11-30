@@ -116,7 +116,7 @@ fn group(message: &DisplayMessage) -> Option<String> {
 pub(crate) type Steps = Vec<Option<(usize, usize)>>;
 
 /// Stamp every item of the turn `messages[span]` (encoded as `containers`,
-/// one per message of the span). `cards` indexes the whole transcript's task
+/// one per message of the span). `cards` indexes the whole encoded list's task
 /// cards.
 pub(crate) fn annotate(
     messages: &[DisplayMessage],
@@ -261,7 +261,8 @@ pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<En
 mod facts;
 #[cfg(test)]
 use facts::ns;
-pub(crate) use facts::{Fact, fact, stamp, stamp_of};
+pub use facts::restamped;
+pub(crate) use facts::{Fact, budget_fact, fact, stamp, stamp_of};
 
 #[path = "turns_answers.rs"]
 mod answers;
@@ -275,7 +276,10 @@ mod cards;
 #[path = "turn_facts_fold.rs"]
 mod fold;
 pub(crate) use cards::TaskCards;
-pub use cards::task_results_resolved;
+
+#[path = "turns_budget.rs"]
+mod budget;
+pub use budget::budget_role_bytes;
 
 #[path = "turns_touched.rs"]
 mod touched;

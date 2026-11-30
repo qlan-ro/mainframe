@@ -42,7 +42,7 @@ pub(crate) struct Read {
 }
 
 /// Read a turn from its containers' `contributions`, linking task results
-/// to their cards through `cards` (the whole transcript's). `now_ms` bounds
+/// to their cards through `cards` (the whole encoded list's). `now_ms` bounds
 /// the timestamps a timing may carry.
 pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms: u64) -> Read {
     let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();

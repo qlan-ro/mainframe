@@ -11,6 +11,9 @@ pub(super) struct PreparedResume {
     pub cache_request: JsonRpcRequest,
     pub cache_validation: Option<mainframe_chat::HistoryValidation>,
     pub from_cache: bool,
+    /// Answered from the adapter's newest pages: once the history loads in
+    /// full, the window's turn stamps are re-sent where they changed.
+    from_pages: bool,
     segment_retry: bool,
     /// Set when this reply leaves no tail behind: it came from the adapter's
     /// pages, or it read the history itself before any validation existed
@@ -63,6 +66,7 @@ pub(super) async fn prepare_resume(
         cache_request,
         cache_validation,
         from_cache,
+        from_pages,
         segment_retry: false,
         tail_request,
         response,
@@ -118,6 +122,7 @@ async fn prepare_retry(
         cache_request,
         cache_validation: None,
         from_cache: false,
+        from_pages: false,
         segment_retry,
         tail_request,
         response,
@@ -140,6 +145,7 @@ impl PreparedResume {
             chat_id.to_owned(),
             self.tail_request.take(),
             windowed,
+            self.from_pages,
         );
     }
 }
@@ -148,12 +154,15 @@ impl PreparedResume {
 /// and after any other reply on a chat nothing has loaded (a warm-up that
 /// returned early leaves the lifecycle load to the resume). `tail` (the
 /// first-window request and its options) is set when the reply left no tail:
-/// the loaded history then becomes the chat's persisted tail.
+/// the loaded history then becomes the chat's persisted tail. `from_pages`:
+/// the reply's turn stamps saw only the adapter's newest pages, so the loaded
+/// history re-stamps what the client holds.
 fn complete_history(
     ctx: std::sync::Arc<AppCtx>,
     chat_id: String,
     tail: Option<(JsonRpcRequest, ResumeOptions)>,
     windowed: bool,
+    from_pages: bool,
 ) {
     let manager = std::sync::Arc::clone(&ctx.chat.chat_manager);
     if !windowed && manager.is_chat_loaded(&chat_id) {
@@ -162,6 +171,9 @@ fn complete_history(
     tokio::spawn(async move {
         manager.load_chat(&chat_id).await;
         manager.publish_initial_history_state(&chat_id);
+        if from_pages {
+            ctx.chat.facade_hub.restamp_window(&manager, &chat_id).await;
+        }
         if let Some((request, options)) = tail {
             ctx.chat
                 .facade_hub

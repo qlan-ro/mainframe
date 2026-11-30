@@ -20,6 +20,14 @@ fn pages() -> Vec<Vec<ChatMessage>> {
 }
 
 async fn context(pages: Option<Vec<Vec<ChatMessage>>>) -> (Arc<AppCtx>, String) {
+    let adapter = match pages {
+        Some(pages) => StubAdapter::paged("codex", pages),
+        None => StubAdapter::new("codex", false),
+    };
+    context_with(adapter).await
+}
+
+async fn context_with(adapter: Arc<StubAdapter>) -> (Arc<AppCtx>, String) {
     let directory = tempfile::tempdir().unwrap().keep();
     let db = Db::spawn(|| mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:")))
         .unwrap();
@@ -28,10 +36,7 @@ async fn context(pages: Option<Vec<Vec<ChatMessage>>>) -> (Arc<AppCtx>, String) 
             .build()
             .unwrap(),
     );
-    ctx.core.adapter_registry.register(match pages {
-        Some(pages) => StubAdapter::paged("codex", pages),
-        None => StubAdapter::new("codex", false),
-    });
+    ctx.core.adapter_registry.register(adapter);
     let path = directory.to_string_lossy().into_owned();
     let chat_id = ctx
         .core
@@ -166,40 +171,26 @@ async fn a_first_window_by_turns_reads_pages_until_that_many_turns_exist() {
     }
 }
 
-/// `pages()`, with a delegated task's card early in the oldest page and its
-/// result as the newest message.
-fn pages_with_a_task() -> Vec<Vec<ChatMessage>> {
-    let card = r#"{"taskId": "task_1", "childChatId": "chat_2"}"#;
-    let raw = |id: &str, kind: &str, content: serde_json::Value| -> ChatMessage {
-        serde_json::from_value(json!({"id": id, "chatId": "c", "type": kind,
-            "timestamp": "2026-11-27T00:00:00Z", "content": content}))
-        .unwrap()
-    };
-    let mut pages = pages();
-    let oldest = pages.last_mut().unwrap();
-    oldest[5] = raw(
-        "m5",
-        "assistant",
-        json!([{"type": "tool_use", "id": "d1", "name": "mcp__mainframe__delegate_task",
-            "input": {"task": "x"}}]),
-    );
-    oldest[6] = raw(
-        "m6",
-        "tool_result",
-        json!([{"type": "tool_result", "toolUseId": "d1", "content": card, "isError": false}]),
-    );
-    pages[0][19] = raw(
-        "m99",
-        "user",
-        json!([{"type": "text", "text": "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>"}]),
-    );
-    pages
-}
-
+/// A result whose task's card exists nowhere (its launch was cleared, forked
+/// away or compacted) changes nothing about how far a first window reads:
+/// the same pages as without it, no whole read before the reply, and the
+/// result unlinked, so it shows as its own row.
 #[tokio::test]
-async fn a_first_window_reads_back_to_the_card_of_every_task_result_it_holds() {
-    for window in [json!({"containers": 40}), json!({"turns": 3})] {
-        let (ctx, chat_id) = context(Some(pages_with_a_task())).await;
+async fn an_orphaned_task_result_keeps_the_first_window_bounded() {
+    let orphan: ChatMessage = serde_json::from_value(json!({"id": "m99", "chatId": "c",
+        "type": "user", "timestamp": "2026-11-27T00:00:00Z", "content": [{"type": "text",
+        "text": "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>"}]}))
+    .unwrap();
+    for (window, pages_read) in [
+        (json!({"containers": 40}), vec![0, 1, 2]),
+        (json!({"turns": 3}), vec![0]),
+    ] {
+        let mut pages = pages();
+        pages[0][19] = orphan.clone();
+        let history = Arc::new(crate::chat_test_support::StubHistory::new(pages));
+        let (ctx, chat_id) =
+            context_with(StubAdapter::with_history("codex", Arc::clone(&history))).await;
+
         let (_, replay) = ctx
             .chat
             .facade_hub
@@ -211,17 +202,26 @@ async fn a_first_window_reads_back_to_the_card_of_every_task_result_it_holds() {
             )
             .await
             .expect("the adapter pages");
+
+        assert_eq!(
+            *history.pages.requests.lock().unwrap(),
+            pages_read,
+            "{window}"
+        );
+        assert_eq!(
+            history.loads(),
+            0,
+            "no whole read before the reply: {window}"
+        );
         let result = replay
-            .containers
+            .items
             .iter()
-            .flatten()
             .find(|item| item.id().contains("m99"))
-            .expect("the result is in the window");
+            .unwrap();
         let (mainframe_acp::EncodedItem::Message { meta, .. }
         | mainframe_acp::EncodedItem::Thought { meta, .. }
         | mainframe_acp::EncodedItem::ToolCall { meta, .. }) = result;
         let turn = &meta.as_ref().unwrap()["_mainframe.dev"]["turn"];
-        // As a full encoding stamps it: the card sits far before the window.
-        assert_eq!(turn["absorbedBy"], json!(["d1"]), "{window}");
+        assert!(turn.get("absorbedBy").is_none(), "{window}: {turn}");
     }
 }

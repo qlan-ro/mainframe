@@ -80,6 +80,36 @@ fn arguments_compare_as_the_desktop_compares_them() {
         retried_by(json!({"n": 0}), json!({"n": false})),
         Some(StepOutcome::Failed)
     );
+    // `canonical` writes an object as its [key, value] pairs, so an empty
+    // object is an empty array, and an object is the pair list it becomes.
+    assert_eq!(
+        retried_by(json!({"filter": {}}), json!({"filter": []})),
+        Some(StepOutcome::Retried)
+    );
+    assert_eq!(
+        retried_by(
+            json!({"a": {"y": 1, "x": 2}}),
+            json!({"a": [["x", 2], ["y", 1]]})
+        ),
+        Some(StepOutcome::Retried)
+    );
+    // Pairs are ordered: the same pairs listed out of key order differ.
+    assert_eq!(
+        retried_by(
+            json!({"a": {"y": 1, "x": 2}}),
+            json!({"a": [["y", 1], ["x", 2]]})
+        ),
+        Some(StepOutcome::Failed)
+    );
+    // Keys sort by UTF-16 code unit, as JavaScript sorts them: U+FF5E comes
+    // after U+1F600's surrogates, though its code point is lower.
+    assert_eq!(
+        retried_by(
+            json!({"a": {"\u{ff5e}": 1, "\u{1f600}": 2}}),
+            json!({"a": [["\u{1f600}", 2], ["\u{ff5e}", 1]]})
+        ),
+        Some(StepOutcome::Retried)
+    );
 }
 
 #[test]
@@ -197,4 +227,49 @@ fn a_window_measures_items_without_their_facts() {
     for (index, (with, without)) in stamped.iter().zip(&bare).enumerate() {
         assert_eq!(wire.bytes(index, with), wire.bytes(index, without));
     }
+}
+
+/// A window at its byte limit picks the turns it picked before the turn
+/// facts changed roles: an event call is measured as `work` again, and so is
+/// the prose it no longer splits from the answer.
+#[test]
+fn a_window_at_its_limit_measures_roles_as_before() {
+    use crate::turn_window::{TurnIndex, Wire};
+    let messages = vec![
+        user("u1"),
+        message(
+            "a1",
+            "assistant",
+            json!([{"type": "text", "text": "Intro."},
+                call("s1", "Skill", json!({"skill": "review"}), ("ok", false)),
+                {"type": "text", "text": "Done."}]),
+            json!(null),
+        ),
+        user("u2"),
+        message(
+            "a2",
+            "assistant",
+            json!([{"type": "text", "text": "Bye."}]),
+            json!(null),
+        ),
+    ];
+    let containers = encode_containers(&messages, None);
+    let roles: Vec<_> = containers[1]
+        .iter()
+        .map(|item| stamp_of(item).unwrap().role)
+        .collect();
+    use mainframe_types::acp::extensions::TurnRole::{Answer, Marker};
+    assert_eq!(
+        roles,
+        vec![Answer, Marker, Answer],
+        "written by the new rule"
+    );
+    let wire = Wire::new(false, true, messages.len());
+    let written: usize = (0..4).map(|i| wire.bytes(i, &containers[i])).sum();
+    // The earlier rule writes `work` (4 bytes) for the intro and the call,
+    // where these stamps write `answer` and `marker` (6 each).
+    let measured = written - 4;
+    let fit = |limit| TurnIndex::new(&messages).fit(0, &mut containers.clone(), &wire, limit);
+    assert_eq!(fit(measured), 0, "both turns fit, as they did");
+    assert_eq!(fit(measured - 1), 2, "one byte less drops the older turn");
 }

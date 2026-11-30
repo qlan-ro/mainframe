@@ -947,7 +947,9 @@ started in the background proves nothing, and `description`, `timeout` and
 every item of a container another element shows (a skill's loaded text, claimed by
 the latest earlier unclaimed `Skill` call of the same bare name in the turn; a
 message made only of `<mainframe-task-result>` blocks, when every task has a
-`delegate_task` card anywhere in the transcript, the last card for a task winning);
+`delegate_task` card in the history encoded, the last card for a task winning; a
+first window from adapter pages sends a result whose card is older unlinked, and
+an item update links it once the full history loads);
 `liveRole` where an item's role differs while its turn runs (`role` is the role once
 the turn has ended: a part's last run of prose is its answer; while a row's `state`
 is running or `needsYou`, its last part's answer is the prose after its last step,
@@ -962,7 +964,8 @@ they are the same live, replayed and from history, and a revision that changes
 them re-sends the containers whose stamp moved (a turn's end re-sends its first
 container). Every client receives them on the item stream; a row carries the
 first item's `facts` as `facts`, and a row whose first item a window cut gets
-them from the cut. A window's 1 MB limit is measured without these fields. `turnId` is `turn:` plus the id of the turn's first container,
+them from the cut. A window's 1 MB limit is measured without these fields, and
+with each `role` by the rule before them, so it picks the turns it did before. `turnId` is `turn:` plus the id of the turn's first container,
 the same live, replayed and from history. Rows differ from the item stream in two
 ways only: a sub-agent card carries its last 3 steps (the card is marked
 `subagentEarlierSteps: true` when it held more; the full steps come from
