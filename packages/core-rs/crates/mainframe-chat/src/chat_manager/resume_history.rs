@@ -3,6 +3,23 @@ use mainframe_adapter_api::AdapterError;
 use mainframe_types::resume::ResumeSnapshot;
 use mainframe_types::sync::LockExt as _;
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum HistoryRetry {
+    Segment(String),
+    Transcript(bool),
+}
+
+tokio::task_local! {
+    static HISTORY_RETRY: HistoryRetry;
+}
+
+impl HistoryRetry {
+    pub async fn scope<T>(self, read: impl std::future::Future<Output = T>) -> T {
+        HISTORY_RETRY.scope(self, read).await
+    }
+}
+
 impl ChatManager {
     /// Resume-replay snapshot: display history plus any still-open gate for
     /// `chat_id`, gathered in one call so the ACP facade's `session/resume`
@@ -61,7 +78,10 @@ impl ChatManager {
             Err(read) => read,
         };
         let raw = mainframe_adapter_api::transcript_lookup::scope_if_needed(async {
-            let raw = self.try_get_messages(chat_id).await;
+            let explicit_retry = HISTORY_RETRY
+                .try_with(|retry| matches!(retry, HistoryRetry::Transcript(true)))
+                .unwrap_or(false);
+            let raw = self.try_get_messages(chat_id, explicit_retry).await;
             if let Some(mut chat) = self.get_chat(chat_id) {
                 self.reconcile_transcript(&mut chat).await;
             }
@@ -102,33 +122,40 @@ impl ChatManager {
         // Reading a chat's history is a use of it.
         self.lifecycle.touch(chat_id);
         if let Some(mut chat) = self.get_chat(chat_id) {
-            self.retry_failed_segments(&chat).await;
+            if let Ok(Some(segment_id)) = HISTORY_RETRY.try_with(|retry| match retry {
+                HistoryRetry::Segment(id) => Some(id.clone()),
+                HistoryRetry::Transcript(_) => None,
+            }) {
+                self.retry_failed_segment(&chat, &segment_id).await;
+            }
             self.reconcile_transcript(&mut chat).await;
         }
         self.event_handler.try_read_cached_resume(chat_id, read)
     }
-    async fn retry_failed_segments(&self, chat: &Chat) {
+    async fn retry_failed_segment(&self, chat: &Chat, segment_id: &str) {
         use crate::segments::compose::{SEGMENT_LOAD_ERROR_PREFIX, retry_failed_segments};
 
-        let markers = || {
+        let marker = format!("{SEGMENT_LOAD_ERROR_PREFIX}{segment_id}");
+        let has_marker = || {
             self.shared
                 .messages
                 .lock_recover()
                 .get(&chat.id)
                 .into_iter()
                 .flatten()
-                .filter(|message| message.id.starts_with(SEGMENT_LOAD_ERROR_PREFIX))
-                .map(|message| message.id.clone())
-                .collect::<Vec<_>>()
+                .any(|message| message.id == marker)
         };
-        if markers().is_empty() {
+        if !has_marker() {
             return;
         }
         let Some(_claim) = self.lifecycle.claim_history(&chat.id).await else {
             return;
         };
+        if !has_marker() {
+            return;
+        }
         let mut replacements =
-            retry_failed_segments(self.shared.deps.as_ref(), chat, &markers()).await;
+            retry_failed_segments(self.shared.deps.as_ref(), chat, &[marker]).await;
         if replacements.is_empty() {
             return;
         }

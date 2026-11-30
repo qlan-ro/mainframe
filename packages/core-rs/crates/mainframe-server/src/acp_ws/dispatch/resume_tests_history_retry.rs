@@ -1,6 +1,6 @@
 use super::*;
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn failed_resume_then_retry_replays_and_caches_history() {
     use std::sync::atomic::Ordering;
     let fixture = fixture(Paging::Declines).await;
@@ -12,6 +12,10 @@ async fn failed_resume_then_retry_replays_and_caches_history() {
         let mut request = resume_request(id, &fixture.chat_id);
         request.params.as_mut().unwrap()["_meta"] =
             json!({ "_mainframe.dev": { "window": { "turns": 10 } } });
+        if id == 2 {
+            request.params.as_mut().unwrap()["_meta"]["_mainframe.dev"]["historyRetry"] =
+                json!(true);
+        }
         let ports = Arc::new(ManagerPorts::new(Some(Arc::clone(
             &fixture.ctx.chat.chat_manager,
         ))));
@@ -25,7 +29,9 @@ async fn failed_resume_then_retry_replays_and_caches_history() {
         failure["error"]["message"],
         "internal error: fixture history failure"
     );
-    let failed = drain(&mut rx).await;
+    let failed: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter_map(|frame| serde_json::from_str::<serde_json::Value>(&frame).ok())
+        .collect();
     assert!(
         !failed
             .iter()

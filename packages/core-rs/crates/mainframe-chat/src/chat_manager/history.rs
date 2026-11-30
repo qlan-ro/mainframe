@@ -7,12 +7,15 @@ pub use mainframe_types::resume::ResumeSnapshot;
 
 impl ChatManager {
     pub async fn get_messages(&self, chat_id: &str) -> Vec<ChatMessage> {
-        self.try_get_messages(chat_id).await.unwrap_or_default()
+        self.try_get_messages(chat_id, false)
+            .await
+            .unwrap_or_default()
     }
 
     pub(super) async fn try_get_messages(
         &self,
         chat_id: &str,
+        explicit_retry: bool,
     ) -> Result<Vec<ChatMessage>, AdapterError> {
         self.lifecycle.await_restoring(chat_id).await;
         // Wait out an in-flight offload before reading the cache/registry: an
@@ -29,11 +32,13 @@ impl ChatManager {
             }
             match self.lifecycle.claim_history_result(chat_id).await {
                 Ok(claim) => break claim,
-                Err(Some(result)) => return result.map_err(AdapterError::Message),
-                Err(None) => continue,
+                Err(Some(result)) if !explicit_retry => {
+                    return result.map_err(AdapterError::Message);
+                }
+                Err(_) => continue,
             }
         };
-        if let Some(error) = self.recent_history_failure(chat_id) {
+        if !explicit_retry && let Some(error) = self.recent_history_failure(chat_id) {
             shared_result.get_or_init(|| Err(error.clone()));
             return Err(AdapterError::Message(error));
         }

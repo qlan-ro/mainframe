@@ -60,7 +60,7 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
   );
 }
 
-function SegmentLoadError({ text }: { text: string }) {
+function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
   const extras = useChatExtras();
   return (
     <Marker variant="separator" className="my-1.5 text-fail">
@@ -69,7 +69,7 @@ function SegmentLoadError({ text }: { text: string }) {
       </MarkerIcon>
       <MarkerContent className="break-words">Couldn’t load segment history. {text}</MarkerContent>
       {extras && (
-        <Button variant="outline" size="sm" onClick={() => void extras.retrySegmentHistory()}>
+        <Button variant="outline" size="sm" onClick={() => void extras.retrySegmentHistory(segmentId)}>
           Retry
         </Button>
       )}
@@ -84,8 +84,14 @@ export function SystemMessage() {
   let body = (
     <MessagePrimitive.Parts components={{ Text: ({ text }) => (text ? <SystemTextMarker text={text} /> : null) }} />
   );
-  if (messageId.startsWith('segment-load-error-')) {
-    body = <MessagePrimitive.Parts components={{ Text: ({ text }) => <SegmentLoadError text={text} /> }} />;
+  const segmentLoadErrorPrefix = 'segment-load-error-';
+  if (messageId.startsWith(segmentLoadErrorPrefix)) {
+    const segmentId = messageId.slice(segmentLoadErrorPrefix.length);
+    body = (
+      <MessagePrimitive.Parts
+        components={{ Text: ({ text }) => <SegmentLoadError text={text} segmentId={segmentId} /> }}
+      />
+    );
   } else if (providerSwitch) body = <ProviderSwitchMarker marker={providerSwitch} />;
   else if (compaction?.origin === 'idle') body = <IdleCompactionMarker messageId={messageId} compaction={compaction} />;
   else if (isCompacted) body = <CompactionPill />;

@@ -98,16 +98,16 @@ export class AcpSessionAttachment {
   }
 
   /** Resume the live stream after a view switches back to this chat. */
-  async reactivate(client: AcpSessionClientPort): Promise<void> {
+  async reactivate(client: AcpSessionClientPort, retryHistory = false): Promise<void> {
     this.bindClient(client);
-    if (this.subscribed) return;
+    if (this.subscribed && !retryHistory) return;
     this.subscribeIfNeeded();
     const generation = this.generation;
     const cursor = this.replay.hasAttached
       ? this.host.nextReplayFrom(client.mainframeCapabilities ?? null)
       : ({ type: 'start' } as const);
     try {
-      await this.resume(cursor);
+      await this.resume(retryHistory ? { type: 'start' } : cursor, { historyRetry: retryHistory ? true : undefined });
     } catch (error) {
       if (!(error instanceof ReplayCancelledError) && this.generation === generation) {
         this.detach();
@@ -138,14 +138,21 @@ export class AcpSessionAttachment {
    * before the round trip. `trigger` carries through to `resume()`'s
    * backoff-reset decision (findings 3, 6, `acp-full-replay.ts`).
    */
-  async reattach(opts: { wipe?: boolean; trigger?: FullReplayTrigger } = {}): Promise<void> {
+  async reattach(opts: { wipe?: boolean; trigger?: FullReplayTrigger; segmentId?: string } = {}): Promise<void> {
     if (!this.subscribed) return;
     const wipe = opts.wipe ?? true;
     if (!this.stagedReplaySupported()) {
       this.host.resetSettledCursor();
       this.host.resetAccumulator();
     }
-    await this.resume({ type: 'start' }, { bypassGuard: wipe, suppressBackoffReset: opts.trigger === 'needs-replay' });
+    await this.resume(
+      { type: 'start' },
+      {
+        bypassGuard: wipe,
+        suppressBackoffReset: opts.trigger === 'needs-replay',
+        historyRetry: opts.segmentId,
+      },
+    );
   }
 
   /**
@@ -253,7 +260,7 @@ export class AcpSessionAttachment {
 
   private async resume(
     cursor: ReplayCursor,
-    opts: { bypassGuard?: boolean; suppressBackoffReset?: boolean } = {},
+    opts: { bypassGuard?: boolean; suppressBackoffReset?: boolean; historyRetry?: true | string } = {},
   ): Promise<void> {
     const client = this.requireClient();
     this.host.invalidateHistory?.();
@@ -262,9 +269,12 @@ export class AcpSessionAttachment {
     this.resumePendingCount += 1;
     try {
       const window = client.mainframeCapabilities?.windowedHistory ? this.host.historyWindow?.(cursor) : undefined;
-      const response = window
-        ? await client.resume(this.host.getChatId(), '', cursor, window)
-        : await client.resume(this.host.getChatId(), '', cursor);
+      const response =
+        opts.historyRetry !== undefined
+          ? await client.resume(this.host.getChatId(), '', cursor, window, opts.historyRetry)
+          : window
+            ? await client.resume(this.host.getChatId(), '', cursor, window)
+            : await client.resume(this.host.getChatId(), '', cursor);
       if (requestGeneration !== this.generation) {
         throw new ReplayCancelledError(
           `[acp-session] ${this.host.getChatId()} moved on before the resume reply arrived`,

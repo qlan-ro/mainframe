@@ -1,4 +1,5 @@
 use super::*;
+use crate::chat_manager::HistoryRetry;
 
 #[tokio::test]
 async fn a_failed_segment_page_declines_and_full_history_loads_both_segments() {
@@ -92,7 +93,9 @@ async fn an_older_codex_failure_keeps_the_active_claude_history() {
         .as_ref()
         .unwrap()
         .store(false, Ordering::SeqCst);
-    let replay = manager.get_resume_snapshot("c1").await;
+    let replay = HistoryRetry::Segment("s0".into())
+        .scope(manager.get_resume_snapshot("c1"))
+        .await;
     assert_eq!(replay.messages.len(), 19);
     assert_eq!(reads(&sessions["c-1"]), 1);
     assert_eq!(reads(&sessions["x-1"]), 2);
@@ -133,4 +136,27 @@ async fn concurrent_cold_reads_share_a_failed_history_load() {
         "fixture history failure"
     );
     assert_eq!(reads(&sessions["x-1"]), 1);
+}
+
+#[tokio::test]
+async fn retrying_one_failed_segment_leaves_the_other_untouched() {
+    let mut fixture = several_switches();
+    fixture.0.natives[0].adapter_id = "codex".into();
+    let (_, manager, sessions) = composed_manager(fixture);
+    let fails = |id| sessions[id].history_fails.as_ref().unwrap();
+    fails("a-1").store(true, Ordering::SeqCst);
+    fails("b-1").store(true, Ordering::SeqCst);
+    let history = manager.get_messages("c1").await;
+    assert!(history.iter().any(|m| m.id == "segment-load-error-s1"));
+    assert!(history.iter().any(|m| m.id == "segment-load-error-s0"));
+
+    fails("b-1").store(false, Ordering::SeqCst);
+    HistoryRetry::Segment("s1".into())
+        .scope(manager.get_resume_snapshot("c1"))
+        .await;
+    let history = manager.get_messages("c1").await;
+    assert!(!history.iter().any(|m| m.id == "segment-load-error-s1"));
+    assert!(history.iter().any(|m| m.id == "segment-load-error-s0"));
+    assert_eq!(reads(&sessions["a-1"]), 1);
+    assert_eq!(reads(&sessions["b-1"]), 2);
 }

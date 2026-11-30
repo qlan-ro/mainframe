@@ -85,6 +85,7 @@ mod plan_host;
 mod queued_message_actions;
 mod reads;
 mod resume_history;
+pub use resume_history::HistoryRetry;
 mod send;
 mod send_entry;
 mod send_outgoing;

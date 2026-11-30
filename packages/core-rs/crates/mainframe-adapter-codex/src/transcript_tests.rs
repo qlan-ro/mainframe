@@ -145,3 +145,23 @@ async fn stale_index_is_resolved_once_per_open() {
         Some(TranscriptLocation::Missing)
     );
 }
+
+#[tokio::test]
+async fn locate_finds_deep_rollouts_in_both_trees() {
+    for tree in ["sessions", "archived_sessions"] {
+        let root = tempdir().unwrap();
+        let nested = root.path().join(tree).join("2026/07/08/restored");
+        fs::create_dir_all(&nested).unwrap();
+        let rollout = nested.join(format!("rollout-restored-{THREAD_ID}.jsonl"));
+        fs::write(&rollout, "").unwrap();
+        let lookup = lookup_with(None);
+        let deps = CodexTranscriptDeps {
+            lookup: Some(&lookup),
+            sessions_root: Some(root.path().join("sessions")),
+        };
+        assert_eq!(
+            locate_codex_transcript(THREAD_ID, Some(&deps)).await,
+            Some(present(&rollout.canonicalize().unwrap()))
+        );
+    }
+}

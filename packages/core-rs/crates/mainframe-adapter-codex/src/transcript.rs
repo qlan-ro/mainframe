@@ -113,41 +113,48 @@ async fn find_rollout(
             .into_iter()
             .filter_map(|path| path.canonicalize().ok())
             .collect();
-        let mut dirs = vec![(root, 3), (archived, 0)];
-        dirs.extend(preferred.iter().rev().cloned().map(|day| (day, 0)));
-        let suffix = format!("-{thread_id}.jsonl");
-        let mut remaining = 20_000;
-        while let Some((dir, depth)) = dirs.pop() {
-            let entries = match std::fs::read_dir(dir) {
-                Ok(entries) => entries,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(error),
-            };
-            for entry in entries {
-                if remaining == 0 {
-                    return Err(std::io::Error::other("rollout lookup limit reached"));
-                }
-                remaining -= 1;
-                let entry = entry?;
-                let kind = entry.file_type()?;
-                if kind.is_dir() && depth > 0 && !preferred.contains(&entry.path()) {
-                    dirs.push((entry.path(), depth - 1));
-                } else if kind.is_file() {
-                    let name = entry.file_name();
-                    let name = name.to_string_lossy();
-                    let plain = name.strip_suffix(".zst").unwrap_or(&name);
-                    if plain.starts_with("rollout-") && plain.ends_with(&suffix) {
-                        let resolved = entry.path().canonicalize()?;
-                        if allowed.iter().any(|root| resolved.starts_with(root)) {
-                            return Ok(Some(resolved));
-                        }
+        let mut dirs = vec![(root, true), (archived, true)];
+        dirs.extend(preferred.into_iter().rev().map(|day| (day, false)));
+        scan_rollouts(dirs, &allowed, &format!("-{thread_id}.jsonl"))
+    })
+    .await?
+}
+
+fn scan_rollouts(
+    mut dirs: Vec<(PathBuf, bool)>,
+    allowed: &[PathBuf],
+    suffix: &str,
+) -> std::io::Result<Option<PathBuf>> {
+    let mut remaining = 20_000;
+    while let Some((dir, recursive)) = dirs.pop() {
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            if remaining == 0 {
+                return Err(std::io::Error::other("rollout lookup limit reached"));
+            }
+            remaining -= 1;
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() && recursive {
+                dirs.push((entry.path(), true));
+            } else if kind.is_file() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                let plain = name.strip_suffix(".zst").unwrap_or(&name);
+                if plain.starts_with("rollout-") && plain.ends_with(suffix) {
+                    let resolved = entry.path().canonicalize()?;
+                    if allowed.iter().any(|root| resolved.starts_with(root)) {
+                        return Ok(Some(resolved));
                     }
                 }
             }
         }
-        Ok(None)
-    })
-    .await?
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

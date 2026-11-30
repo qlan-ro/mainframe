@@ -225,12 +225,7 @@ async fn deliver_resume(
         progress,
     );
     connection.clear_resume_failures(session_id);
-    prepare::complete_history(
-        Arc::clone(ctx),
-        session_id.clone(),
-        prepared.tail_request,
-        options.windowed_history,
-    );
+    prepared.complete_history(ctx, session_id, options.windowed_history);
     // A cache hit leaves the log unseeded on purpose; only a resume that read
     // the transcript has the work to do.
     if !prepared.from_cache
