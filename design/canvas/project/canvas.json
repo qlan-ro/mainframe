@@ -132,7 +132,7 @@
       "y": 0
     },
     "Chat-States.dc.html": {
-      "h": 3404,
+      "h": 3164,
       "page": "transcript",
       "title": "Chat — transcript states",
       "w": 1792,
@@ -140,7 +140,7 @@
       "y": 4415
     },
     "Chat-Thread.dc.html": {
-      "h": 3164,
+      "h": 4706,
       "page": "transcript",
       "title": "Chat — transcript",
       "w": 1792,
@@ -424,7 +424,7 @@
       "y": 7220
     },
     "Chat-States-Failures.dc.html": {
-      "h": 1292,
+      "h": 1040,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -526,6 +526,14 @@
       "w": 1536,
       "x": 0,
       "y": 9540
+    },
+    "Chat-States-Live.dc.html": {
+      "h": 1964,
+      "page": "transcript",
+      "title": "Chat — a turn at work",
+      "w": 1792,
+      "x": 0,
+      "y": 11105
     }
   },
   "createdOnFiles": {
@@ -595,6 +603,7 @@
     "Chat-Thread.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
+    "Chat-States-Live.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
     "Chat-ComposerSteer.dc.html",
