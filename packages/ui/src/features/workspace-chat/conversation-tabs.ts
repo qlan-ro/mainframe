@@ -47,6 +47,7 @@ function subagentTab({ chatId, toolCallId, messageId, title, savedNestedCall }: 
 export interface OpenOptions {
   /** Moves the keyboard to the tab, for an opener that is about to go away. */
   focus?: boolean;
+  suppressComposerAutofocus?: true;
 }
 
 function addTab(tab: RunTab, sessionId: string | null): void {
@@ -64,10 +65,11 @@ function addTab(tab: RunTab, sessionId: string | null): void {
 export function openChatTab(
   target: ChatTarget,
   sessionId = useLayoutStore.getState().activeSessionId,
-  { focus }: OpenOptions = {},
+  { focus, suppressComposerAutofocus }: OpenOptions = {},
 ): boolean {
   if (target.chatId === sessionId) return false;
   const tab = chatTab(target);
+  if (suppressComposerAutofocus) tab.suppressComposerAutofocus = true;
   const opener = focus ? document.activeElement : null;
   addTab(tab, sessionId);
   if (focus) focusTabBody(tab.id, opener);

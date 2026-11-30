@@ -41,7 +41,11 @@ impl AgentFacts {
                 }
             }
         }
-        let Some(result) = entry.get("toolUseResult") else {
+        // The live stream spells it `tool_use_result`; transcripts, `toolUseResult`.
+        let Some(result) = entry
+            .get("toolUseResult")
+            .or_else(|| entry.get("tool_use_result"))
+        else {
             return;
         };
         let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
@@ -386,6 +390,20 @@ mod tests {
         );
         assert_eq!(rows["resume"]["status"], "unknown");
         assert_eq!(rows["original"]["hasResume"], true);
+    }
+
+    #[test]
+    fn reads_a_result_under_either_spelling() {
+        let mut facts = AgentFacts::default();
+        for (id, key) in [("camel", "toolUseResult"), ("snake", "tool_use_result")] {
+            facts.observe(&json!({"type":"user",
+                "message":{"content":[{"type":"tool_result","tool_use_id":id}]},
+                key: {"status":"completed","totalDurationMs":7}}));
+        }
+        for id in ["camel", "snake"] {
+            let fact = facts.fact(id).expect("a fact under either spelling");
+            assert_eq!(fact["durationMs"], 7);
+        }
     }
 
     #[test]

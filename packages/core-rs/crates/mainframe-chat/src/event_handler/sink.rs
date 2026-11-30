@@ -127,6 +127,10 @@ impl SessionSink for SessionSinkImpl {
     ) {
         self.update_presentation(presentation);
     }
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.handle_effective_permission_mode(auto_refused);
+    }
+
     fn on_init(&self, session_id: &str) {
         self.handle_init(session_id);
     }
@@ -151,6 +155,10 @@ impl SessionSink for SessionSinkImpl {
     fn on_quiescent(&self) {
         self.shared.wake_quiescent_queue(&self.chat_id);
     }
+    fn on_force_stopping(&self) {
+        self.force_stopping.store(true, Ordering::Relaxed);
+    }
+
     fn on_exit(&self, _code: Option<i32>) {
         self.handle_exit(_code);
     }

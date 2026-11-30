@@ -8,6 +8,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use std::process::Command;
@@ -121,6 +123,12 @@ async fn symlink_repo() -> (TestServer, String, TempDir, TempDir) {
 
 #[tokio::test]
 async fn does_not_read_a_file_via_an_in_repo_symlink_that_escapes_the_project() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "does_not_read_a_file_via_an_in_repo_symlink_that_escapes_the_project",
+    ) {
+        return;
+    }
     let (server, id, _project, _outside) = symlink_repo().await;
     let (status, body) = get(
         &server,
@@ -133,6 +141,10 @@ async fn does_not_read_a_file_via_an_in_repo_symlink_that_escapes_the_project() 
 
 #[tokio::test]
 async fn still_searches_legitimate_in_project_files() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "still_searches_legitimate_in_project_files")
+    {
+        return;
+    }
     let (server, id, _project, _outside) = symlink_repo().await;
     let (status, body) = get(
         &server,

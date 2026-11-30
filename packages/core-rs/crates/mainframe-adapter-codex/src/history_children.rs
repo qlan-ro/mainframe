@@ -70,7 +70,7 @@ async fn read_child(
         if let Some(resolved) = resolve_rollout_path(path, Some(id), deps).await
             && let Ok(raw) = tokio::fs::read_to_string(&resolved).await
         {
-            let (items, turns) = rollout::child_turns(&raw);
+            let (items, turns) = rollout::child_turns(&raw, id);
             if !items.is_empty() {
                 return Ok(Some(ChildHistory {
                     items,

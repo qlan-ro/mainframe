@@ -93,6 +93,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_presentation_update(presentation);
     }
 
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.inner.on_effective_permission_mode(auto_refused);
+    }
+
     fn on_init(&self, session_id: &str) {
         self.inner.on_init(session_id);
     }
@@ -120,6 +124,10 @@ impl SessionSink for PrDetectionSink {
 
     fn on_result(&self, data: SessionResult) {
         self.inner.on_result(data);
+    }
+
+    fn on_force_stopping(&self) {
+        self.inner.on_force_stopping();
     }
 
     fn on_exit(&self, code: Option<i32>) {

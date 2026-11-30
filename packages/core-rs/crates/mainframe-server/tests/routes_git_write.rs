@@ -8,6 +8,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use reqwest::StatusCode;
@@ -44,6 +46,9 @@ async fn commit_returns_404_when_project_not_found() {
 
 #[tokio::test]
 async fn commit_returns_400_when_message_empty() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_400_when_message_empty") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -59,6 +64,9 @@ async fn commit_returns_400_when_message_empty() {
 
 #[tokio::test]
 async fn commit_returns_400_when_message_missing() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_400_when_message_missing") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -74,6 +82,9 @@ async fn commit_returns_400_when_message_missing() {
 
 #[tokio::test]
 async fn commit_returns_success_with_commit_hash() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_success_with_commit_hash") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::write(repo.path().join("new.txt"), "content\n").unwrap();
@@ -93,6 +104,12 @@ async fn commit_returns_success_with_commit_hash() {
 
 #[tokio::test]
 async fn commit_returns_500_with_leaked_message_when_nothing_to_commit() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "commit_returns_500_with_leaked_message_when_nothing_to_commit",
+    ) {
+        return;
+    }
     // With a real repo the clean-tree commit fails at git itself (exit 1), so the
     // leaked message is git's exec error — the contract under test is 500 +
     // `success:false` + a leaked, non-opaque git message (NOT the "Internal
@@ -119,6 +136,9 @@ async fn commit_returns_500_with_leaked_message_when_nothing_to_commit() {
 
 #[tokio::test]
 async fn branches_lists_the_current_branch() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "branches_lists_the_current_branch") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -145,6 +165,9 @@ async fn branches_returns_404_when_project_not_found() {
 
 #[tokio::test]
 async fn create_branch_succeeds_and_switches() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "create_branch_succeeds_and_switches") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -171,6 +194,9 @@ async fn create_branch_succeeds_and_switches() {
 
 #[tokio::test]
 async fn create_branch_rejects_invalid_name() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "create_branch_rejects_invalid_name") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;

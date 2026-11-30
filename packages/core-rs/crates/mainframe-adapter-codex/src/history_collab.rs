@@ -13,6 +13,30 @@ use crate::history::{collab_agent_tool_use, make_message, tool_result_block, wit
 use crate::history_convert::convert_thread_items;
 use crate::item_types::ThreadItem;
 use crate::thread_registry::AgentMetadata;
+use crate::types::ThreadReadTurn;
+
+/// The child threads a conversion nests: each one's items, and its turns when
+/// they are known, so each step carries its own child's turn (#467).
+#[derive(Clone, Copy)]
+pub struct ChildSources<'a> {
+    pub(crate) items: &'a HashMap<String, Vec<ThreadItem>>,
+    pub(crate) turns: Option<&'a HashMap<String, Vec<ThreadReadTurn>>>,
+}
+
+impl<'a> From<&'a HashMap<String, Vec<ThreadItem>>> for ChildSources<'a> {
+    fn from(items: &'a HashMap<String, Vec<ThreadItem>>) -> Self {
+        Self { items, turns: None }
+    }
+}
+
+impl<'a> From<&'a crate::history_load::Children> for ChildSources<'a> {
+    fn from(children: &'a crate::history_load::Children) -> Self {
+        Self {
+            items: &children.items,
+            turns: Some(&children.turns),
+        }
+    }
+}
 
 /// Opens a card: emits its `CollabAgent` tool_use, then the child's own
 /// converted messages tagged with the card (skipping the child's user-prompt
@@ -23,7 +47,7 @@ pub(crate) struct SubAgentCard<'a> {
     pub(crate) child_thread_id: &'a str,
     pub(crate) agent_path: Option<&'a str>,
     pub(crate) prompt: Option<&'a str>,
-    pub(crate) child_items_by_thread: &'a HashMap<String, Vec<ThreadItem>>,
+    pub(crate) children: ChildSources<'a>,
     pub(crate) agent_meta_by_thread: &'a HashMap<String, AgentMetadata>,
 }
 
@@ -35,7 +59,7 @@ pub(crate) fn emit_sub_agent_card(
         child_thread_id,
         agent_path,
         prompt,
-        child_items_by_thread,
+        children,
         agent_meta_by_thread,
     }: SubAgentCard<'_>,
 ) {
@@ -56,13 +80,20 @@ pub(crate) fn emit_sub_agent_card(
             name.as_deref(),
         )],
     ));
-    let Some(child_items) = child_items_by_thread.get(child_thread_id) else {
+    let Some(child_items) = children.items.get(child_thread_id) else {
         return;
     };
     // The child's own steps follow under the card, each the message live
-    // emits for it, with the same id, so live and reopened agree (#467).
+    // emits for it, with the same id and its own thread's turn, so live and
+    // reopened agree (#467). The turns are looked up in this child alone, so
+    // another child's step at the same id never lends it its turn.
+    let steps = children
+        .turns
+        .and_then(|turns| turns.get(child_thread_id))
+        .map(|turns| crate::presentation_history::membership(turns, child_thread_id))
+        .unwrap_or_default();
     let empty = HashMap::new();
-    for mut message in convert_thread_items(child_items, chat_id, child_items_by_thread, &empty) {
+    for mut message in convert_thread_items(child_items, chat_id, children, &empty) {
         if message.r#type == ChatMessageType::User {
             continue;
         }
@@ -71,6 +102,7 @@ pub(crate) fn emit_sub_agent_card(
             .into_iter()
             .map(|block| with_parent(block, card_id))
             .collect();
+        crate::presentation_history::stamp_child_step(&mut message, &steps, card_id);
         messages.push(message);
     }
 }

@@ -44,15 +44,19 @@ transcript draws; "full" compares every field except the display timestamp and t
 daemon-observed tool timing, which are live-only by design.
 
 Phase A found four divergences. Phase B's first PR closes each one, and every parity test
-now passes at both levels (Claude 7, Codex 8, none ignored):
+now passes at both levels (Claude 13 with the item-stream checks, Codex 11, none ignored):
 
 1. **Claude sub-agent rows.** Live drew the child's rows inside the parent turn; history drew
    none and stamped `subagentFacts` live never set. Now both convert a child record with one
    function (`subagent_assistant_blocks`, `subagent_user_blocks`), history appends the child's
    last steps from its transcript tail, live stamps `subagentFacts` by history's rules
    (`live_agent_facts.rs`). Turn rows carry each card with its last 3 steps
-   (`trim_subagent_steps`, decision 2); the item path keeps every step, which today's clients draw
-   a running agent and its Agent tab from.
+   (`trim_subagent_steps`, decision 2). On the item path the encoder trims nothing: live sends
+   every step, which today's clients draw a running agent and its Agent tab from, while Claude
+   history carries only what it read, a bounded set of last steps per round (up to 12 step blocks
+   from the child's tail, `history_agent_preview.rs`; a resumed child's rounds each get their
+   own). Today's desktop client holds back facts that reach a call already on screen
+   (`held-subagent-facts.ts`), so a card watched live keeps its streamed steps until a reload.
 2. **Claude background-task reply.** Main's #1049 settled the grouping while this work was in
    flight: both paths key a reply's provider turn by its prompt's identity (`promptId`, plus the
    record uuid for a hidden prompt), live from the CLI's `--replay-user-messages` echo, history
@@ -60,16 +64,20 @@ now passes at both levels (Claude 7, Codex 8, none ignored):
    a part boundary, so the reply is part 1 of the same turn (decision 3).
 3. **Codex sub-agent card.** Both paths title the card by its task with the nickname as
    `agentName` (decision 4). History now emits each child step as its own message under the
-   card, with the id live gives it, and stamps it with its child thread's turn when it read the
-   child through `thread/read`. A child read from its rollout has no turn ids, so its steps carry
-   no presentation; rollout items have synthetic ids, so that path never matched live exactly.
+   card, with the id live gives it, and stamps it with its child thread's turn, looked up in that
+   child alone. A child read through `thread/read` brings its turns. A child read from its rollout
+   is grouped by the rollout's `task_started`/`task_complete` events, and each rebuilt item takes
+   the id (and message phase) its `item_completed` event recorded, so it matches live. A rollout
+   from before those events keeps the reader's fallback ids, prefixed with the child's thread id
+   so two children never share one.
 4. **Codex prompt id.** `turn/start` and `turn/steer` send the daemon's message id as
    `clientUserMessageId`; the app-server echoes it as `clientId` (verified on Codex 0.170.0) and
    history uses it as the prompt's id.
 
-Not covered yet, for want of recordings: Claude compaction and `/clear` boundaries, skill
-loads, interrupts, plan mode, api retries; Codex compaction, fork caps and rollout-only history
-(`rollout_reader.rs`). Phase B adds a recording per kind before changing that kind's parser.
+A Codex child read only from its rollout is covered (`both_from_rollout`). Not covered yet, for
+want of recordings: Claude compaction and `/clear` boundaries, skill loads, interrupts, plan
+mode, api retries; Codex compaction and fork caps. Phase B adds a recording per kind before
+changing that kind's parser.
 
 ## The turn row
 

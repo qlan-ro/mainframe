@@ -118,7 +118,7 @@ impl OrchestrationService {
         }
         if sent.is_ok() {
             self.begin_stop(&task.child_chat_id).await;
-            self.port.interrupt(&task.child_chat_id).await;
+            let _ = /* expected */ self.port.interrupt(&task.child_chat_id).await;
         }
         Ok(task)
     }

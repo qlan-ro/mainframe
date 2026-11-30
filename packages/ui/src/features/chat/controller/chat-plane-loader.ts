@@ -36,7 +36,7 @@ export interface ChatLoaderHost {
   /** Bind the plane to the client — no subscription, no wire traffic. */
   bindPlane(client: AcpClientHandle): void;
   /** Subscribe the plane (session/resume + listeners) — only while active. */
-  reactivatePlane(client: AcpClientHandle): Promise<void>;
+  reactivatePlane(client: AcpClientHandle, retryHistory?: boolean): Promise<void>;
 }
 
 export class ChatPlaneLoader {
@@ -56,9 +56,10 @@ export class ChatPlaneLoader {
     if (this.loadPromise && !force) return this.loadPromise;
     if (!force && this.host.isReady()) return Promise.resolve();
 
+    const retryHistory = force && !this.host.isReady();
     this.host.dispatch({ type: 'history.loading' });
 
-    const request = this.seedAndBind()
+    const request = this.seedAndBind(retryHistory)
       .then(() => {
         if (this.loadPromise !== request) return;
         this.host.dispatch({ type: 'history.ready' });
@@ -75,7 +76,7 @@ export class ChatPlaneLoader {
     return request;
   }
 
-  private async seedAndBind(): Promise<void> {
+  private async seedAndBind(retryHistory: boolean): Promise<void> {
     const host = this.host;
     const chat = await getChat(host.getPort(), host.getDaemonId());
     if (host.isDisposed()) return;
@@ -97,7 +98,7 @@ export class ChatPlaneLoader {
     if (host.isDisposed()) return;
     this.client = client;
     host.bindPlane(client);
-    if (host.isActive()) await this.subscribeWhileActive(client);
+    if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
   }
 
   /**
@@ -109,10 +110,10 @@ export class ChatPlaneLoader {
    * `reactivatePlane` is a no-op when a gap or resync left the plane
    * subscribed (their own resume carries on).
    */
-  private async subscribeWhileActive(client: AcpClientHandle): Promise<void> {
+  private async subscribeWhileActive(client: AcpClientHandle, retryHistory: boolean): Promise<void> {
     for (;;) {
       try {
-        await this.host.reactivatePlane(client);
+        await this.host.reactivatePlane(client, retryHistory);
         return;
       } catch (error) {
         if (!(error instanceof ReplayCancelledError)) throw error;

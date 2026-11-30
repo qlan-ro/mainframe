@@ -63,6 +63,7 @@ export interface ChatRuntimeExtras {
   readonly dropFailedMessage: (unsentId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
+  readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
   readonly acceptWorktreeOffer: (worktreePath: string) => Promise<void>;
   readonly dismissWorktreeOffer: (worktreePath: string) => Promise<void>;
   readonly clearWorktreeSwitch: () => void;
@@ -105,6 +106,7 @@ export function buildChatExtras(
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
     dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
+    retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
     acceptWorktreeOffer: (worktreePath) => controller.acceptWorktreeOffer(worktreePath),
     dismissWorktreeOffer: (worktreePath) => controller.dismissWorktreeOffer(worktreePath),
     clearWorktreeSwitch: () => controller.clearWorktreeSwitch(),

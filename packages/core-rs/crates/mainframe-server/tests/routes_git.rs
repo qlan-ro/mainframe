@@ -8,6 +8,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use reqwest::StatusCode;
@@ -31,6 +33,9 @@ async fn working_stat_returns_404_when_project_not_found() {
 
 #[tokio::test]
 async fn working_stat_returns_stat_data() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "working_stat_returns_stat_data") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::write(repo.path().join("README.md"), "hello\nworld\nmore\n").unwrap();
@@ -46,6 +51,9 @@ async fn working_stat_returns_stat_data() {
 
 #[tokio::test]
 async fn status_returns_changed_files() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "status_returns_changed_files") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::write(repo.path().join("README.md"), "changed\n").unwrap();
@@ -59,6 +67,12 @@ async fn status_returns_changed_files() {
 
 #[tokio::test]
 async fn status_lists_new_files_inside_an_untracked_directory() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "status_lists_new_files_inside_an_untracked_directory",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::create_dir_all(repo.path().join("src/new")).unwrap();
@@ -78,6 +92,10 @@ async fn status_lists_new_files_inside_an_untracked_directory() {
 
 #[tokio::test]
 async fn status_soft_errors_for_a_non_git_directory() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "status_soft_errors_for_a_non_git_directory")
+    {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let plain = tempfile::tempdir().unwrap();
     let id = server.create_project(plain.path().to_str().unwrap()).await;
@@ -93,6 +111,9 @@ async fn status_soft_errors_for_a_non_git_directory() {
 
 #[tokio::test]
 async fn branch_returns_current_branch() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "branch_returns_current_branch") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -106,6 +127,12 @@ async fn branch_returns_current_branch() {
 
 #[tokio::test]
 async fn branch_soft_errors_to_null_for_a_non_git_directory() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "branch_soft_errors_to_null_for_a_non_git_directory",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let plain = tempfile::tempdir().unwrap();
     let id = server.create_project(plain.path().to_str().unwrap()).await;
@@ -121,6 +148,12 @@ async fn branch_soft_errors_to_null_for_a_non_git_directory() {
 
 #[tokio::test]
 async fn branch_diffs_lists_committed_changes_vs_base() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "branch_diffs_lists_committed_changes_vs_base",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     run_git(repo.path(), &["checkout", "-b", "feature"]);
@@ -141,6 +174,12 @@ async fn branch_diffs_lists_committed_changes_vs_base() {
 
 #[tokio::test]
 async fn diff_returns_original_and_modified_for_a_changed_file() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "diff_returns_original_and_modified_for_a_changed_file",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::write(repo.path().join("README.md"), "hello\nchanged\n").unwrap();
@@ -160,6 +199,12 @@ async fn diff_returns_original_and_modified_for_a_changed_file() {
 
 #[tokio::test]
 async fn diff_returns_403_for_a_path_outside_the_project() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "diff_returns_403_for_a_path_outside_the_project",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo(); // ghost.txt does not exist → resolve_and_validate_path → None → 403
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -177,6 +222,9 @@ async fn diff_returns_403_for_a_path_outside_the_project() {
 
 #[tokio::test]
 async fn diff_rejects_a_non_git_source() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "diff_rejects_a_non_git_source") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;

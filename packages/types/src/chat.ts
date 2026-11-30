@@ -4,7 +4,7 @@ import type { SessionMention } from './context.js';
 import type { BackgroundActivity } from './background-task.js';
 import type { DetectedPr, ControlRequest, EffortLevel } from './adapter.js';
 import type { ProviderSwitchMarker } from './segment.js';
-import type { ExecutionMode } from './settings.js';
+import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 
@@ -48,6 +48,7 @@ export interface Chat {
   sessionFilePath?: string;
   model?: string;
   permissionMode?: ExecutionMode;
+  effectivePermissionMode?: PermissionMode;
   planMode?: boolean;
   status: 'active' | 'paused' | 'ended' | 'archived';
   createdAt: string;

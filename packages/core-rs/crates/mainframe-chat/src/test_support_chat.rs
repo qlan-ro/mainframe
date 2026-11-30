@@ -48,6 +48,7 @@ fn fixture_chat(id: &str) -> Chat {
         temporary: false,
         no_project: false,
         context_lost_at: None,
+        effective_permission_mode: None,
         vendor_session_ephemeral: false,
         scratch_path: None,
         parent_chat_id: None,

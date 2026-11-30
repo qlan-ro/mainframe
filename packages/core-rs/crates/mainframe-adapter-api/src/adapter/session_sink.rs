@@ -43,6 +43,7 @@ pub trait SessionSink: Send + Sync {
     /// facts history stamps on a reopened card (`subagentFacts`), so a card
     /// reads the same live and reopened (#467).
     fn on_subagent_facts(&self, _tool_use_id: &str, _facts: serde_json::Value) {}
+    fn on_effective_permission_mode(&self, _auto_refused: bool) {}
 
     fn on_init(&self, session_id: &str);
     fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>);
@@ -58,6 +59,7 @@ pub trait SessionSink: Send + Sync {
     fn on_permission_cancelled(&self, _request_id: &str) {}
     fn on_result(&self, data: SessionResult);
     fn on_exit(&self, code: Option<i32>);
+    fn on_force_stopping(&self) {}
     fn on_error(&self, error: AdapterError);
     /// `vendor_id` is the adapter's stable id for the compaction transcript
     /// entry (Claude's JSONL `uuid`, Codex's `contextCompaction` item id) —

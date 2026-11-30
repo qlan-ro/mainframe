@@ -16,7 +16,7 @@ import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
 import {
   PermissionItems,
-  currentPermission,
+  permissionDisplay,
   permissionInk,
   permissionStatus,
   permissionTone,
@@ -34,10 +34,12 @@ interface CombinedSelectProps extends ModelMenuProps {
 export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
   const { activeId, modelLabel, effortLabel } = activeModel(menu);
-  const mode = currentPermission(menu.chat, menu.providerDefaults);
-  const planning = menu.chat.planMode === true;
+  const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
+    menu.chat,
+    menu.providerDefaults,
+  );
   const status = permissionStatus(mode, planning);
-  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}`;
+  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -71,6 +73,13 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
                 {status}
               </span>
             </span>
+            {requestHint && (
+              <span
+                aria-hidden="true"
+                data-testid="permission-mode-mismatch"
+                className="size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
             <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[385px]/composer:hidden" />
           </button>
         </DropdownMenuTrigger>
@@ -90,8 +99,8 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Permissions</DropdownMenuLabel>
         <PermissionItems
-          mode={mode}
-          planning={planning}
+          mode={requested}
+          planning={requestedPlanning}
           autoAllowed={menu.adapter?.capabilities.autoMode === true}
           onSelect={setPermissionMode}
         />

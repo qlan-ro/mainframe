@@ -16,7 +16,8 @@ pub(super) async fn load_session_history(
     tracing::info!(
         chat_id,
         history_load_ms = started.elapsed().as_secs_f64() * 1000.0,
-        "chat history loaded"
+        success = history.is_some(),
+        "chat history load finished"
     );
     history.map(|history| (history, 0))
 }

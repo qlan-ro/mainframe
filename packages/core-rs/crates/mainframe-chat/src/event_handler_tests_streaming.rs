@@ -130,3 +130,66 @@ fn on_message_does_not_reflip_when_already_working() {
             .any(|(_, u)| { u.process_state == Some(Some(ProcessState::Working)) })
     );
 }
+
+#[tokio::test]
+async fn claude_auto_refusal_keeps_the_stored_and_next_spawn_mode() {
+    use crate::test_support::FakeSession;
+    use mainframe_types::settings::{ExecutionMode, PermissionMode};
+
+    let session = FakeSession::with_activity(true, None);
+    *session.effective_permission_mode.lock().unwrap() = Some(PermissionMode::Default);
+    let cell = cell_named("chat-auto", ProcessState::Working, None);
+    cell.lock().unwrap().session = Some(session);
+    cell.lock().unwrap().chat.permission_mode = Some(ExecutionMode::Auto);
+    let h = Harness::new(cell.clone());
+    h.deps.store.insert(cell.lock().unwrap().chat.clone());
+    h.sink("chat-auto").on_effective_permission_mode(true);
+
+    let stored = h.deps.store.chats.lock().unwrap()["chat-auto"].clone();
+    assert_eq!(stored.permission_mode, Some(ExecutionMode::Auto));
+    assert!(stored.effective_permission_mode.is_none());
+    assert!(h.deps.store.updates.lock().unwrap().is_empty());
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated { chat, .. }
+            if chat.permission_mode == Some(ExecutionMode::Auto)
+                && chat.effective_permission_mode == Some(PermissionMode::Default)
+    )));
+
+    let next = FakeSession::with_activity(false, None);
+    h.deps.set_session_to_return(next.clone());
+    let mgr = crate::chat_manager::ChatManager::new(h.deps.clone());
+    mgr.start_chat("chat-auto").await;
+    let options = next.spawn_options.lock().unwrap();
+    assert_eq!(
+        options.as_ref().unwrap().permission_mode,
+        Some(ExecutionMode::Auto)
+    );
+}
+
+#[test]
+fn live_refusal_can_arrive_before_the_requested_auto_is_stored() {
+    use crate::test_support::FakeSession;
+    use mainframe_types::settings::{ExecutionMode, PermissionMode};
+
+    let session = FakeSession::with_activity(true, None);
+    *session.effective_permission_mode.lock().unwrap() = Some(PermissionMode::AcceptEdits);
+    let cell = cell_named("chat-auto", ProcessState::Working, None);
+    cell.lock().unwrap().session = Some(session);
+    cell.lock().unwrap().chat.permission_mode = Some(ExecutionMode::Default);
+    let h = Harness::new(cell);
+    h.sink("chat-auto").on_effective_permission_mode(true);
+
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated { chat, .. }
+            if chat.permission_mode == Some(ExecutionMode::Default)
+                && chat.effective_permission_mode == Some(PermissionMode::AcceptEdits)
+    )));
+    let messages = h.messages();
+    let cache = messages.lock().unwrap();
+    assert!(cache.get("chat-auto").unwrap().iter().any(|message| {
+        matches!(message.content.as_slice(), [MessageContent::Leaf(LeafContent::Text { text, .. })]
+            if text == "Claude could not enable Auto. See the composer for the active mode.")
+    }));
+}

@@ -127,3 +127,50 @@ async fn a_restart_during_the_drain_keeps_its_status_and_preview_tunnel() {
     assert_eq!(tunnels.get_url("preview:dev"), Some(url));
     tunnels.stop("preview:dev").await;
 }
+
+#[tokio::test]
+async fn flushes_incomplete_character_before_status_when_pipes_stay_open() {
+    let (events, log) = recorder();
+    let manager = manager(events);
+    manager
+        .start(&cfg(
+            "dev",
+            "printf 'before \\360\\237'; sleep 60 & exit 0",
+            None,
+        ))
+        .await
+        .unwrap();
+    let (pid, mut exit_rx) = registered(&manager, "dev");
+    let _group = KillGroupOnDrop(pid);
+    wait_exited(&mut exit_rx).await;
+
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(5),
+        Duration::from_millis(10),
+        async || {
+            log.lock().unwrap().iter().any(|e| {
+                matches!(e,
+                    DaemonEvent::LaunchStatus { name, status: LaunchProcessStatus::Stopped, .. }
+                        if name == "dev"
+                )
+            })
+        },
+    )
+    .await
+    .expect("terminal status emitted after the drain");
+
+    let events = log.lock().unwrap();
+    let output: String = events
+        .iter()
+        .take_while(|e| {
+            !matches!(e, DaemonEvent::LaunchStatus {
+            name, status: LaunchProcessStatus::Stopped, ..
+        } if name == "dev")
+        })
+        .filter_map(|e| match e {
+            DaemonEvent::LaunchOutput { name, data, .. } if name == "dev" => Some(data.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(output, "before �");
+}

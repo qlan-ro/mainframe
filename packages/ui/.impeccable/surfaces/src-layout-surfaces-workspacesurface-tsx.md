@@ -16,7 +16,7 @@ Look at what the agent changed or runs, without losing the conversation.
 ## Constraints
 Tabs follow the active session's scope; chat and agent tabs follow the session itself. The chat column always holds one conversation (W9). Closing a chat tab never loses its unsent message, and never deletes the chat: discarding a side chat is a separate, confirmed action. Previews are native webviews above the DOM, so they hide while the panel slides.
 
-A Codex agent’s tab is headed by the agent’s nickname, or “Codex agent” when Codex gave it none. A Claude resume opens the original agent’s transcript in its tab. The report appears once the resume settles, and an open tab fetches the saved steps again at settlement.
+A Codex agent’s tab keeps its task as the title; the line below it names the agent by its nickname, or “Codex agent” when Codex gave it none. A Claude resume opens the original agent’s transcript in its tab. The report appears once the resume settles, and an open tab fetches the saved steps again at settlement.
 What the user picks here for the agent joins the message being written: a preview capture or selected code lines become a tile in the composer (C14), and nothing is sent until the user sends it.
 
 ## Direction contract

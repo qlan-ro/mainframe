@@ -35,7 +35,8 @@ pub(super) async fn dispatch(
         }
     };
     let session_id = resume.session_id.clone();
-    let (response, mut replay) = port
+    let failure_id = id.clone();
+    let result = port
         .read_snapshot(
             &session_id,
             Box::new(move |messages, streaming, pending| {
@@ -54,6 +55,15 @@ pub(super) async fn dispatch(
             }),
         )
         .await;
+    let (response, mut replay) = match result {
+        Ok(reply) => reply,
+        Err(error) => {
+            return (
+                crate::rpc::error_response(failure_id, error),
+                super::ResumeReplay::empty(),
+            );
+        }
+    };
     replay.updates.push(super::running_state(port, &session_id));
     (response, replay)
 }

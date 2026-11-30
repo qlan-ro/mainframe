@@ -332,7 +332,8 @@ before the facade is touched.
 |---|---|---|---|
 | `POST /api/chats` | Create a chat | `{ projectId?, adapterId?, model?, permissionMode?, worktreePath?, branchName? }` | `Chat` |
 | `PATCH /api/chats/{id}/config` | Update adapter/model/permission-mode/plan-mode | `{ adapterId?, model?, permissionMode?, planMode? }` | `ok_empty` |
-| `POST /api/chats/{id}/interrupt` | Interrupt the running turn | — | `ok_empty` |
+| `POST /api/chats/{id}/interrupt` | Interrupt the running turn. Codex confirms the outcome before returning. | — | `{ outcome: "stopped" \| "forceStopped" \| "nothingToStop" }`, or 500 if termination cannot be confirmed (Codex). Other adapters return `ok_empty`. |
+| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, background task, or permission prompt | — | `{ stalled: boolean }` |
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message | `{ content }` | `ok_empty` |
@@ -644,6 +645,11 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
+Codex Stop gives the target turn up to five seconds to finish before closing its
+app-server. For Codex, orchestration `chat_interrupt` also returns an `outcome`
+of `stopped`, `forceStopped`, or `nothingToStop`. The next send on a saved
+Codex thread resumes that thread.
+
 Every `Chat` (REST reads and `chat.updated` / `chat.created`) carries the
 orchestration state, each field absent when it does not apply:
 
@@ -774,6 +780,11 @@ adapter/provider/automation-level events) also reaches everyone.
 | `automation.interaction.resolved` (no `chatId`) | `interactionId`, `runId` |
 | `automation.completed` (no `chatId`) | `automationId`, `automationName`, `runId`, `status`, `result` — serves both the `automation.finished` and `automation.failed` chaining triggers, filtered by `status`; they are not separate wire events |
 | `automation.notification` (no `chatId`, connection-global) | `runId`, `automationId`, `title`, `body`, `links` |
+
+On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
+runtime mode, including `plan` when the CLI reports Planning. The saved request
+remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
+`effectivePermissionMode`, clear the previous runtime report.
 
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI
@@ -996,6 +1007,11 @@ matches, and every sub-agent step.
 | `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that reply's gate, `queue_state` and `replay_complete`. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
 | `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot (`replace: true`) in place of its per-item frames. See **Turn rows** above. |
 | `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for each turn it touched. |
+
+If history fails to load, `session/resume` returns JSON-RPC error `-32603` with the load message.
+That request sends no `_mainframe.dev/replay_complete` marker. A user retry sends a new
+`session/resume` with `_meta["_mainframe.dev"].historyRetry` set to `true` to bypass the
+transcript read backoff, or to the ID of a failed segment to reload just that segment.
 
 A steer that falls back to the ordinary queue returns a queued `messageId`.
 A successful Claude steer awaiting its replay acknowledgement may return a

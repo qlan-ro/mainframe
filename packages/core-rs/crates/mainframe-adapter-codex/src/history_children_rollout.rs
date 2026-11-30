@@ -8,7 +8,8 @@
 //! phase). Each turn's rebuilt items take those in order, kind by kind, and
 //! the turn keeps its id, status and timing, so a step encodes with the id and child-turn
 //! presentation it has live. A rollout from before `item_completed` events
-//! keeps the reader's synthetic ids.
+//! keeps the reader's fallback ids, prefixed with the child's thread id so two
+//! children's steps at the same position never share one.
 
 use serde_json::Value;
 
@@ -18,10 +19,13 @@ use crate::rollout_reader::parse_response_items;
 use crate::types::{ThreadItem, ThreadReadTurn};
 
 /// The child's items in order, and its turns.
-pub(super) fn child_turns(raw: &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>) {
+pub(super) fn child_turns(raw: &str, child: &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>) {
     let lines: Vec<&str> = raw.lines().collect();
     let start = forked_child_start_line(&lines).unwrap_or(0);
-    let mut turns = Turns::default();
+    let mut turns = Turns {
+        child,
+        ..Turns::default()
+    };
     for line in &lines[start..] {
         turns.line(line);
     }
@@ -31,6 +35,7 @@ pub(super) fn child_turns(raw: &str) -> (Vec<ThreadItem>, Vec<ThreadReadTurn>) {
 
 #[derive(Default)]
 struct Turns<'a> {
+    child: &'a str,
     items: Vec<ThreadItem>,
     turns: Vec<ThreadReadTurn>,
     counter: usize,
@@ -85,11 +90,11 @@ impl<'a> Turns<'a> {
         let mut completed = std::mem::take(&mut self.completed);
         for item in &mut items {
             let kind = kind(item);
-            if let Some(at) = completed
+            let at = completed
                 .iter()
-                .position(|c| kind.is_some_and(|k| c["type"] == k))
-            {
-                adopt(item, &completed.remove(at));
+                .position(|c| kind.is_some_and(|k| c["type"] == k));
+            if !at.is_some_and(|at| adopt(item, &completed.remove(at))) {
+                scope_fallback(item, self.child);
             }
         }
         if let Some(id) = self.turn.take() {
@@ -124,24 +129,38 @@ fn kind(item: &ThreadItem) -> Option<&'static str> {
     })
 }
 
-/// Take the live id `completed` recorded, and a message's phase.
-fn adopt(item: &mut ThreadItem, completed: &Value) {
+/// Take the live id `completed` recorded, and a message's phase; false when
+/// it recorded none.
+fn adopt(item: &mut ThreadItem, completed: &Value) -> bool {
     let Some(live) = completed["id"].as_str() else {
-        return;
+        return false;
     };
-    let id = match item {
-        ThreadItem::AgentMessage(item) => {
-            if let Some(phase) = completed["phase"].as_str() {
-                item.phase = Some(phase.to_owned());
-            }
-            &mut item.id
-        }
+    if let (ThreadItem::AgentMessage(item), Some(phase)) = (&mut *item, completed["phase"].as_str())
+    {
+        item.phase = Some(phase.to_owned());
+    }
+    if let Some(id) = id_mut(item) {
+        live.clone_into(id);
+    }
+    true
+}
+
+/// Prefix a reader fallback id (`rollout-N`, counted per child from zero)
+/// with the child's thread id; ids the rollout recorded stay as they are.
+fn scope_fallback(item: &mut ThreadItem, child: &str) {
+    if let Some(id) = id_mut(item).filter(|id| id.starts_with("rollout-")) {
+        *id = format!("{child}:{id}");
+    }
+}
+
+fn id_mut(item: &mut ThreadItem) -> Option<&mut String> {
+    Some(match item {
+        ThreadItem::AgentMessage(item) => &mut item.id,
         ThreadItem::Reasoning(item) => &mut item.id,
         ThreadItem::CommandExecution(item) => &mut item.id,
         ThreadItem::FileChange(item) => &mut item.id,
         ThreadItem::McpToolCall(item) => &mut item.id,
         ThreadItem::UserMessage(item) => &mut item.id,
-        _ => return,
-    };
-    live.clone_into(id);
+        _ => return None,
+    })
 }
