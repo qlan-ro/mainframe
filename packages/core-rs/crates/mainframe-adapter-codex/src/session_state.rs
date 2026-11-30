@@ -51,8 +51,11 @@ pub struct CodexSessionState {
     /// configured model.
     pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
+    pub reconciled_inactive_turn: Option<String>,
+    pub send_generation: u64,
+    pub last_provider_activity_ms: i64,
     pub turn_start_pending: bool,
-    pub interrupt_on_start: bool,
+    pub running_tools: std::collections::HashSet<(String, String)>,
     pub current_turn_plan: Option<CurrentTurnPlan>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
@@ -100,7 +103,8 @@ pub struct CodexSessionState {
 
 impl CodexSessionState {
     pub(crate) fn blocks_idle_offload(&self) -> bool {
-        self.current_turn_id.is_some()
+        self.turn_start_pending
+            || self.current_turn_id.is_some()
             || !self.maintenance.ready()
             || !self.agent_task_ids.is_empty()
             || self
@@ -125,7 +129,7 @@ impl CodexSessionState {
     /// mid-message.
     pub fn clear_transient(&mut self) {
         self.turn_start_pending = false;
-        self.interrupt_on_start = false;
+        self.running_tools.clear();
         self.maintenance.finish(false);
         self.presentation.clear();
         self.command_state.clear();
