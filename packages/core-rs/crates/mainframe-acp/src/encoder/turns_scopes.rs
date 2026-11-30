@@ -3,22 +3,29 @@
 //! A sub-agent's steps ride under its card, in the parent's containers, and
 //! keep the parent turn's `id` (rows group by it). Everything else their
 //! stamps carry is read over the card's own items, by the rules a top-level
-//! turn is read by: `part` (from 0 at each of its prompts), `role` and
-//! `liveRole` (its answer is its last run of prose), `outcome` on a failed step, `child` on a nested card,
-//! `absorbedBy` on a skill load or task result its own items show, and
-//! `facts` on the first item of each of its turns. Its items are grouped
-//! into records by `containerId`; a turn begins at each prompt record (a
-//! resumed round), and a delivered task result opens the next part. Each
+//! turn is read by: `part` (from 0 at each of its rounds), `role` and
+//! `liveRole` (each round's answer is its last run of prose), `outcome` on a
+//! failed step, `child` on a nested card, `absorbedBy` on a skill load or
+//! task result its own items show, and `facts` on the first item of each
+//! round. Its items are grouped into records by `containerId`.
+//!
+//! A round begins where the sub-agent was given input again: at a prompt
+//! record (Claude records a resumed round's prompt) or where its own provider
+//! turn changes (Codex renders no child prompt; each `sendInput` or
+//! `resumeAgent` round is a turn of the child's thread, live and in history).
+//! A delivered task result opens the next part. Task results link to cards
+//! the scope's own items show, as the agent's own transcript reads them. Each
 //! nested card is a scope of its own.
 
 use std::collections::HashMap;
 
 use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
 
-use super::answers::mark_answers;
-use super::cards::TaskCards;
-use super::fold;
 use serde_json::{Map, Value};
+
+use super::answers::mark_answers;
+use super::cards::{CardIndex, TaskCards};
+use super::fold;
 
 use super::super::{EncodedItem, ItemRole};
 use super::turn_facts::{
@@ -40,6 +47,8 @@ pub(crate) struct ChildItem {
     /// What its record is; `Assistant` for a step or prose.
     pub kind: Kind,
     pub units: Vec<Unit>,
+    /// The sub-agent's own provider turn its parts are presented under.
+    pub round: Option<String>,
 }
 
 pub(super) fn child_item(
@@ -72,6 +81,10 @@ pub(super) fn child_item(
     if kind == Kind::Assistant {
         push_units(&mut units, index, item, ns);
     }
+    let round = units
+        .iter()
+        .find_map(|unit| unit.presentation.as_ref())
+        .map(|p| format!("{}:{}", p.provider, p.turn_id));
     ChildItem {
         item: index,
         parent: parent.to_string(),
@@ -82,6 +95,7 @@ pub(super) fn child_item(
         fact: scope_fact(item),
         kind,
         units,
+        round,
     }
 }
 
@@ -92,7 +106,6 @@ type Members<'a> = Vec<(usize, &'a ChildItem)>;
 /// item) from its own scope, reading `contributions` (one per container).
 pub(super) fn stamp_scopes(
     contributions: &[Contribution],
-    cards: &TaskCards<'_>,
     now_ms: u64,
     stamps: &mut [Vec<TurnItemMeta>],
 ) {
@@ -110,59 +123,25 @@ pub(super) fn stamp_scopes(
         }
     }
     for parent in order {
-        let records = records(&scopes[parent]);
+        let members = &scopes[parent];
+        let index = cards(members);
+        let cards = TaskCards::Kept(&index);
+        let records = records(members);
         for turn in turns(&records) {
-            stamp_turn(&records[turn], cards, now_ms, stamps);
+            stamp_turn(&records[turn], &cards, now_ms, stamps);
         }
     }
 }
 
-/// A scope's items split into records: consecutive items of one record and
-/// one kind (a skill's loaded text can share its record with prose).
-fn records<'a>(members: &Members<'a>) -> Vec<Members<'a>> {
-    let mut out: Vec<Members<'a>> = Vec::new();
-    for &(container, child) in members {
-        let same =
-            out.last()
-                .and_then(|record| record.last())
-                .is_some_and(|&(last_container, last)| {
-                    last_container == container
-                        && last.record == child.record
-                        && last.kind == child.kind
-                });
-        match out.last_mut() {
-            Some(record) if same => record.push((container, child)),
-            _ => out.push(vec![(container, child)]),
-        }
-    }
-    out
-}
-
-fn kind_of<'a>(record: &Members<'a>) -> &'a Kind {
-    &record[0].1.kind
-}
-
-fn is_task_result(kind: &Kind) -> bool {
-    matches!(kind, Kind::Prompt { task_results } if !task_results.is_empty())
-}
-
-/// The scope's turns as ranges of `records`: one begins at each prompt that
-/// is no delivered task result, and records before the first lead.
-fn turns(records: &[Members<'_>]) -> Vec<std::ops::Range<usize>> {
-    let mut starts: Vec<usize> = (0..records.len())
-        .filter(|&at| {
-            let kind = kind_of(&records[at]);
-            matches!(kind, Kind::Prompt { .. }) && !is_task_result(kind)
-        })
-        .collect();
-    if starts.first() != Some(&0) {
-        starts.insert(0, 0);
-    }
-    starts
+/// The task cards a scope's own items show, in order (the last card for a
+/// task wins): kept across its rounds, as its own transcript's index is.
+fn cards(members: &Members<'_>) -> CardIndex {
+    let tools = members
         .iter()
-        .enumerate()
-        .map(|(index, &start)| start..starts.get(index + 1).copied().unwrap_or(records.len()))
-        .filter(|turn| !turn.is_empty())
+        .flat_map(|(_, child)| &child.units)
+        .filter_map(|unit| unit.tool.as_ref());
+    tools
+        .filter_map(|tool| Some((tool.task.clone()?, tool.call_id.clone())))
         .collect()
 }
 
@@ -255,9 +234,18 @@ fn classify(
     (roles, parts)
 }
 
+#[path = "turns_scopes_rounds.rs"]
+mod rounds;
+use rounds::{is_task_result, kind_of, records, turns};
 #[cfg(test)]
 #[path = "turns_scopes_tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "turns_scopes_tests_around.rs"]
+mod tests_around;
+#[cfg(test)]
 #[path = "turns_scopes_tests_records.rs"]
 mod tests_records;
+#[cfg(test)]
+#[path = "turns_scopes_tests_rounds.rs"]
+mod tests_rounds;

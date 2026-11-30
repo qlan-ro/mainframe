@@ -173,7 +173,7 @@ pub(crate) fn stamps(
                 .collect()
         })
         .collect();
-    scopes::stamp_scopes(contributions, cards, now, &mut out);
+    scopes::stamp_scopes(contributions, now, &mut out);
     out
 }
 

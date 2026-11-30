@@ -1,7 +1,7 @@
 //! A turn's facts, folded from its containers' contributions
 //! (`turn_facts.rs`): what each item's stamp carries besides its place.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnEnd, TurnFacts};
 use mainframe_types::transcript_presentation::PresentationState;
@@ -172,23 +172,25 @@ fn end(
         .skip(last_offset + 1)
         .any(|(_, c)| c.kind == Kind::Error);
     let placed = last.units.iter().any(|u| u.presentation.is_some());
-    let mut turns: Vec<(&str, PresentationState, bool)> = Vec::new();
+    // Each provider turn's last state and whether a step of it is open, in
+    // the order the turns first appear (the last one says how it ended).
+    let mut turns: Vec<(PresentationState, bool)> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
     if placed {
         for unit in units {
             let Some(p) = &unit.presentation else {
                 continue;
             };
             let open = is_open(unit);
-            match turns.iter_mut().find(|(id, _, _)| *id == p.turn_id) {
-                Some(entry) => {
-                    entry.1 = p.state;
-                    entry.2 |= open;
-                }
-                None => turns.push((p.turn_id.as_str(), p.state, open)),
-            }
+            let index = *at.entry(p.turn_id.as_str()).or_insert_with(|| {
+                turns.push((p.state, false));
+                turns.len() - 1
+            });
+            turns[index].0 = p.state;
+            turns[index].1 |= open;
         }
     }
-    let state = turns.last().map(|(_, state, _)| *state);
+    let state = turns.last().map(|(state, _)| *state);
     match state {
         Some(PresentationState::Failed) => return Some(TurnEnd::Error),
         Some(PresentationState::Cancelled) => return Some(TurnEnd::Stopped),
@@ -203,6 +205,6 @@ fn end(
     };
     let whole = turns
         .iter()
-        .all(|(_, s, open)| *s == PresentationState::Completed || (!cut(*s) && !open));
+        .all(|(s, open)| *s == PresentationState::Completed || (!cut(*s) && !open));
     (state == Some(PresentationState::Completed) && whole).then_some(TurnEnd::Finished)
 }

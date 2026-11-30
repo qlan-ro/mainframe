@@ -248,8 +248,13 @@ inlined into the parent's message or row.
 - **Stamps in its scope (PR 3c).** A sub-agent's own items keep the parent turn's `id`; their `part`,
   `role`, `liveRole`, `outcome`, `child`, `absorbedBy` and `facts` come from the same role
   and fact pass run over the card's own items (`encoder/turns_scopes.rs`): records by
-  `containerId` (split where an item's kind changes), a turn per prompt record, a task-result
-  record opening a part, each nested card a scope of its own. Live, full encoding and history
+  `containerId` (split where an item's kind or provider turn changes), a turn per round (a prompt
+  record, or a change of the child's own provider turn: Codex renders no child prompt, so a card
+  reopened by `sendInput`/`resumeAgent` shows its round only as a new turn of the child's thread,
+  live and in history), a task-result record opening a part and linking to the cards the scope's
+  own items show (kept across its rounds), each nested card a scope of its own. The child's
+  records carry no cost or stream time on any path (no adapter records one per record), so a
+  round's duration comes from its provider turn's timing, as on the agent's own transcript. Live, full encoding and history
   windows share the pass, and the card's steps match the stamps `subagent_history_page` gives
   the same transcript.
 
