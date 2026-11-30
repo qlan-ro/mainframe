@@ -63,6 +63,8 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
         compressed: connection.is_compressed_replay_opted_in(),
         lazy_tool_images: connection.is_lazy_tool_images_opted_in(),
         binary: connection.is_binary_history_frames_opted_in(),
+        // A sub-agent's own transcript keeps the item form.
+        ..Default::default()
     };
     let result = tokio::task::spawn_blocking(move || render(&messages, op, options)).await;
     let reply = match result {

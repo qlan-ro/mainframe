@@ -128,6 +128,14 @@ impl LiveTurns {
         out
     }
 
+    /// The id of the transcript's last turn, `messages` being what this
+    /// state last applied.
+    pub fn last_turn_id(&self, messages: &[DisplayMessage]) -> Option<String> {
+        let last = self.len().checked_sub(1)?;
+        let first = messages.get(self.span_of(last).start)?;
+        Some(format!("turn:{}", first.id))
+    }
+
     fn len(&self) -> usize {
         self.facts.len()
     }

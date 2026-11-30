@@ -30,6 +30,8 @@ mod handlers;
 mod live_turns;
 mod raw_frame_kind;
 mod revisions;
+mod row_states;
+mod rows;
 pub use fanout::ResumeSeed;
 mod adapter_window;
 mod history;
@@ -52,6 +54,7 @@ pub struct FacadeHub {
     history_tails: Option<Arc<history_tail::TailStore>>,
     history_refresh: Arc<history_refresh::HistoryRefresher>,
     live_turns: live_turns::LiveTurnsRegistry,
+    row_states: row_states::RowStates,
 }
 
 impl Default for FacadeHub {
@@ -70,6 +73,7 @@ impl FacadeHub {
             history_tails: None,
             history_refresh: Arc::default(),
             live_turns: live_turns::LiveTurnsRegistry::default(),
+            row_states: row_states::RowStates::default(),
         }
     }
 
@@ -253,6 +257,10 @@ impl FacadeHub {
             return;
         }
         connection.deliver_gate(chat_id, request, frame);
+    }
+
+    pub(crate) fn is_gate_resolved(&self, chat_id: &str, request_id: &str) -> bool {
+        self.locked_registry().is_resolved(chat_id, request_id)
     }
 
     pub fn claim_gate(&self, chat_id: &str, request_id: &str) -> AnswerOutcome {

@@ -17,6 +17,9 @@ use super::super::facade_conn::{FacadeConnection, LazyFullEncoding, SessionSlot,
 use super::raw_frame_kind::RawFrameKind;
 use super::{FacadeHub, now_ms};
 
+#[path = "fanout_buffer.rs"]
+mod buffer;
+
 /// What a completing `session/resume` hands [`FacadeHub::reset_session`].
 pub struct ResumeSeed<'a> {
     /// The snapshot the connection's stream is re-seeded to, per container —
@@ -212,58 +215,21 @@ pub(super) fn deliver_op(
     now: i64,
     opted_in: bool,
 ) {
+    if matches!(op, StreamOp::TurnRow(_)) && !connection.is_turn_rows_opted_in() {
+        return;
+    }
     match sessions.get_mut(chat_id) {
         Some(SessionSlot::Live(stream)) => {
             for frame in run_op(stream, op, now, opted_in) {
                 connection.send_throttled(chat_id, frame);
             }
         }
-        Some(SessionSlot::AwaitingSeed { pending }) => buffer_op(pending, op),
+        Some(SessionSlot::AwaitingSeed { pending }) => buffer::buffer_op(pending, op),
         // The connection dropped this chat between the snapshot
         // `attached_connections` took and this lock; the op has nowhere to
         // go. /* expected */
         None => {}
     }
-}
-
-/// Buffer `op` in arrival order — except a revision, which MERGES into any
-/// revision already waiting (`EncodedDelta::merge`) rather than
-/// replacing or queueing behind it, so a container an earlier buffered delta
-/// touched but a later one did not stays in the merged result. The later
-/// op's `full` fallback and cursor win outright: `full` is never
-/// forced from a buffered op regardless (the drain always hits an already-
-/// seeded stream), and the cursor is the later, higher one —
-/// `RevisionLog`'s monotonic revision counter guarantees that ordering.
-fn buffer_op(pending: &mut Vec<StreamOp>, op: StreamOp) {
-    let StreamOp::Revision {
-        delta,
-        full,
-        cursor,
-    } = op
-    else {
-        pending.push(op);
-        return;
-    };
-    let Some(index) = pending
-        .iter()
-        .position(|held| matches!(held, StreamOp::Revision { .. }))
-    else {
-        pending.push(StreamOp::Revision {
-            delta,
-            full,
-            cursor,
-        });
-        return;
-    };
-    let StreamOp::Revision { delta: base, .. } = &pending[index] else {
-        unreachable!("just matched above")
-    };
-    let merged = Arc::new((**base).clone().merge((*delta).clone()));
-    pending[index] = StreamOp::Revision {
-        delta: merged,
-        full,
-        cursor,
-    };
 }
 
 /// The one interpreter for a [`StreamOp`], used live and on the resume drain. A
@@ -287,7 +253,7 @@ pub(super) fn run_op(
             full,
             cursor,
         } => stream.on_revision_delta(&delta, || full(), now, cursor.filter(|_| opted_in)),
-        StreamOp::Raw { payload, .. } => stream.push_raw(payload, now),
+        StreamOp::Raw { payload, .. } | StreamOp::TurnRow(payload) => stream.push_raw(payload, now),
         StreamOp::TurnStarted { started_at_ms } => stream.on_turn_started(now, started_at_ms),
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),

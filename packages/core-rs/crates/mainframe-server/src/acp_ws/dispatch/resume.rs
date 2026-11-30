@@ -17,6 +17,8 @@ use super::params_session_id;
 mod helpers;
 #[path = "resume_prepare.rs"]
 mod prepare;
+#[path = "resume_rows.rs"]
+mod rows;
 #[path = "resume_seed.rs"]
 mod seed;
 use helpers::{ResumeFailure, fail_resume, queued_for, redelivered_gate_id};
@@ -263,17 +265,25 @@ fn deliver_seed(
 ) {
     let queued = queued_for(ctx, session_id);
     let redelivered_gate = redelivered_gate_id(replay);
+    let hub = &ctx.chat.facade_hub;
+    let mut rows = connection
+        .is_turn_rows_opted_in()
+        .then(|| rows::prepare(hub, session_id, replay));
+    let trimmed = rows.as_mut().and_then(|rows| rows.containers.take());
     let seed = ResumeSeed {
-        containers: &replay.containers,
+        containers: trimmed.as_deref().unwrap_or(&replay.containers),
         reply: response,
         replied: progress.replied,
         completed: progress.completed,
         redelivered_gate: redelivered_gate.as_deref(),
         preview_ids: &replay.preview_ids,
     };
-    let hub = &ctx.chat.facade_hub;
     hub.reset_session(connection, session_id, seed, |conn| {
-        conn.send_replay(session_id, std::mem::take(&mut replay.updates));
+        let updates = std::mem::take(&mut replay.updates);
+        match rows {
+            Some(rows) => conn.send_row_replay(session_id, updates, rows.plan),
+            None => conn.send_replay(session_id, updates),
+        }
         if let (Some(frame), Some(control)) =
             (&replay.pending_permission_request, &replay.pending_gate)
         {

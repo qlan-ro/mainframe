@@ -11,6 +11,8 @@ use tracing::error;
 use super::super::facade_conn::FacadeConnection;
 use crate::ctx::AppCtx;
 
+#[path = "history_rows.rs"]
+mod rows;
 #[path = "subagent_history.rs"]
 mod subagent_history;
 
@@ -57,7 +59,7 @@ pub(super) fn start(
         } else if request.method == "_mainframe.dev/history_trim" {
             trim(request, &ctx, &connection);
         } else if request.method == "_mainframe.dev/history_around" {
-            around(request, &connection, port.as_ref()).await;
+            around(request, &ctx, &connection, port.as_ref()).await;
         } else {
             page(request, &ctx, &connection, port).await;
         }
@@ -82,8 +84,9 @@ async fn search(request: JsonRpcRequest, connection: &FacadeConnection, port: &d
     // lock; the lock is shared by every chat's live emissions.
     let chat_id = params.session_id.clone();
     let snapshot = port.resume_snapshot(&chat_id).await;
+    let turn_rows = connection.is_turn_rows_opted_in();
     let result = tokio::task::spawn_blocking(move || {
-        mainframe_acp::history_search::search(&snapshot.messages, &params.query)
+        mainframe_acp::history_search::search_with(&snapshot.messages, &params.query, turn_rows)
     })
     .await;
     let (result, detail) = match result {
@@ -103,7 +106,12 @@ async fn search(request: JsonRpcRequest, connection: &FacadeConnection, port: &d
     );
 }
 
-async fn around(request: JsonRpcRequest, connection: &FacadeConnection, port: &dyn ResumePort) {
+async fn around(
+    request: JsonRpcRequest,
+    ctx: &AppCtx,
+    connection: &FacadeConnection,
+    port: &dyn ResumePort,
+) {
     let params: HistoryAroundParams = match parse(&request) {
         Ok(params) => params,
         Err(error) => {
@@ -111,13 +119,11 @@ async fn around(request: JsonRpcRequest, connection: &FacadeConnection, port: &d
             return;
         }
     };
-    let options = mainframe_acp::history_page::PageOptions {
-        previews: connection.is_replay_result_previews_opted_in(),
-        compressed: connection.is_compressed_replay_opted_in(),
-        lazy_tool_images: connection.is_lazy_tool_images_opted_in(),
-        binary: connection.is_binary_history_frames_opted_in(),
-    };
+    let options = rows::page_options(connection);
     let mut result = mainframe_acp::history_around::around_chat(port, &params, options).await;
+    if let Some(result) = result.as_mut() {
+        rows::pack_around(&ctx.chat.facade_hub, &params.session_id, result, options);
+    }
     let frames = result
         .as_mut()
         .map(|result| std::mem::take(&mut result.frames))
@@ -243,17 +249,14 @@ async fn page(
         return;
     };
     let chat_id = params.session_id.clone();
-    let previews = connection.is_replay_result_previews_opted_in();
-    let options = mainframe_acp::history_page::PageOptions {
-        previews,
-        compressed: connection.is_compressed_replay_opted_in(),
-        lazy_tool_images: connection.is_lazy_tool_images_opted_in(),
-        binary: connection.is_binary_history_frames_opted_in(),
-    };
+    let options = rows::page_options(connection);
     let hub_for_work = Arc::clone(&ctx.chat.facade_hub);
     let result = tokio::spawn(compute_page(port, hub_for_work, params, options)).await;
     match result {
-        Ok(Some(page)) => hub.finish_history_page(connection, &chat_id, request.id, stream, page),
+        Ok(Some(mut page)) => {
+            rows::pack_page(hub, &chat_id, &mut page.result, options);
+            hub.finish_history_page(connection, &chat_id, request.id, stream, page);
+        }
         other => {
             error!(chat_id, error = ?other.err(), "history page failed");
             connection.forget_chat(&chat_id);
@@ -272,3 +275,6 @@ mod binary_tests;
 #[cfg(test)]
 #[path = "history_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "history_rows_tests.rs"]
+mod rows_tests;

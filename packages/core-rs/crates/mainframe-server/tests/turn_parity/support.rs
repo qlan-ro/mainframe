@@ -17,7 +17,7 @@
 //!   dropped.
 #![allow(dead_code, reason = "Each parity test binary uses a subset")]
 
-use mainframe_acp::encoder::{EncodedItem, encode_containers, trim_subagent_steps};
+use mainframe_acp::encoder::{EncodedItem, encode_containers};
 use mainframe_acp::turn_window::turn_starts;
 use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::display::{DisplayMessage, ToolCategories};
@@ -82,9 +82,16 @@ const STRUCTURE_ONLY_DROPPED: &[&str] = &["messageMeta", "presentationSources", 
 const ALWAYS_DROPPED: &[&str] = &["timestamp", "toolCallTiming"];
 
 fn normalize(mut item: EncodedItem, level: Level) -> EncodedItem {
-    let ns = meta_mut(&mut item)
-        .as_mut()
-        .and_then(|meta| meta.get_mut(MAINFRAME_META_NAMESPACE))
+    if let Some(meta) = meta_mut(&mut item).as_mut() {
+        normalize_ns(meta, level);
+    }
+    item
+}
+
+/// Drop what `level` leaves out of an item's `_meta`.
+fn normalize_ns(meta: &mut Value, level: Level) {
+    let ns = meta
+        .get_mut(MAINFRAME_META_NAMESPACE)
         .and_then(Value::as_object_mut);
     if let Some(ns) = ns {
         for key in ALWAYS_DROPPED {
@@ -96,30 +103,35 @@ fn normalize(mut item: EncodedItem, level: Level) -> EncodedItem {
             }
         }
     }
-    item
 }
 
-/// The display list split into turns, each turn's containers encoded the way
-/// the facade encodes them for a turn-row client (each sub-agent card with its
-/// preview, decision 2), normalized to `level`.
+/// The turn rows the facade sends a turn-rows client for the display list
+/// (`mainframe_acp::turn_rows`: each sub-agent card with its preview,
+/// decision 2), each row as the encoded items its frames were created from,
+/// normalized to `level`.
 pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
-    split(display, level, true)
+    rows::turns(display)
+        .into_iter()
+        .map(|turn| turn.into_iter().map(|item| normalize(item, level)).collect())
+        .collect()
 }
+
+/// The turn rows themselves, as JSON with each item's meta normalized to
+/// `level`: what a turn-rows client receives, state aside.
+pub fn row_values(display: &[DisplayMessage], level: Level) -> Vec<Value> {
+    rows::values(display, |meta| normalize_ns(meta, level))
+}
+
+#[path = "rows.rs"]
+mod rows;
 
 /// `turns` without the sub-agent preview trim: the whole item stream today's
 /// clients consume, every sub-agent step included.
 pub fn stream_turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
-    split(display, level, false)
-}
-
-fn split(display: &[DisplayMessage], level: Level, trim: bool) -> Vec<Vec<EncodedItem>> {
     let starts = turn_starts(display);
     let containers = encode_containers(display, None);
     let mut out: Vec<Vec<EncodedItem>> = Vec::new();
-    for (index, mut items) in containers.into_iter().enumerate() {
-        if trim {
-            trim_subagent_steps(&mut items);
-        }
+    for (index, items) in containers.into_iter().enumerate() {
         if starts[index] || out.is_empty() {
             out.push(Vec::new());
         }

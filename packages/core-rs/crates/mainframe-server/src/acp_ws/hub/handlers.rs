@@ -47,10 +47,12 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 impl FacadeHub {
     pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
         self.apply_stream_op(chat_id, StreamOp::TurnStarted { started_at_ms });
+        self.rows_turn_started(chat_id);
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
+        self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
     }
 
@@ -98,6 +100,7 @@ impl FacadeHub {
         let cursor = self.record_display_delta(chat_id, &encoded, || full());
         if !connections.is_empty() {
             self.on_display_revision(chat_id, Arc::new(encoded), full, cursor);
+            self.rows_revised(chat_id, delta);
         }
     }
 
@@ -112,10 +115,12 @@ impl FacadeHub {
             return;
         };
         self.raise_gate(chat_id, &request, payload);
+        self.rows_gate_raised(chat_id, &request.request_id);
     }
 
     pub(super) fn handle_gate_resolved(&self, chat_id: &str, request_id: &str) {
         self.locked_registry().mark_resolved(chat_id, request_id);
+        self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
         // A connection still holding the delivered gate did not answer it
         // (the answer path removes its own entry first) — push the
@@ -154,6 +159,7 @@ impl FacadeHub {
     /// to prevent.
     pub(super) fn handle_transcript_cleared(&self, chat_id: &str) {
         self.reset_revision_epoch(chat_id);
+        self.rows_cleared(chat_id);
         let note = mainframe_acp::transcript_cleared_notification(chat_id);
         self.push_notification(chat_id, &note, RawFrameKind::TranscriptCleared);
     }
@@ -199,6 +205,7 @@ impl FacadeHub {
         self.drop_revision_log(chat_id);
         self.forget_history_refresh(chat_id);
         self.live_turns.forget(chat_id);
+        self.rows_forget(chat_id);
     }
 }
 
