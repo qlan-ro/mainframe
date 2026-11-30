@@ -21,7 +21,20 @@ pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
     })
 }
 
-fn spawn_output_pump<R, F>(mut reader: R, mut emit: F) -> tokio::task::JoinHandle<()>
+struct OutputDecoder<F: FnMut(String)> {
+    emit: F,
+    pending: usize,
+}
+
+impl<F: FnMut(String)> Drop for OutputDecoder<F> {
+    fn drop(&mut self) {
+        if self.pending > 0 {
+            (self.emit)("�".to_owned());
+        }
+    }
+}
+
+fn spawn_output_pump<R, F>(mut reader: R, emit: F) -> tokio::task::JoinHandle<()>
 where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
     F: FnMut(String) + Send + 'static,
@@ -29,10 +42,13 @@ where
     tokio::spawn(async move {
         const READ_SIZE: usize = 8192;
         let mut buffer = [0; READ_SIZE + 3];
-        let mut pending = 0;
+        let mut decoder = OutputDecoder { emit, pending: 0 };
 
         loop {
-            let count = match reader.read(&mut buffer[pending..][..READ_SIZE]).await {
+            let count = match reader
+                .read(&mut buffer[decoder.pending..][..READ_SIZE])
+                .await
+            {
                 Ok(0) => break,
                 Ok(count) => count,
                 Err(error) => {
@@ -40,19 +56,27 @@ where
                     break;
                 }
             };
-            let end = pending + count;
+            let end = std::mem::take(&mut decoder.pending) + count;
             let complete = complete_utf8_prefix(&buffer[..end]);
             if complete > 0 {
-                emit(String::from_utf8_lossy(&buffer[..complete]).into_owned());
+                (decoder.emit)(String::from_utf8_lossy(&buffer[..complete]).into_owned());
             }
             buffer.copy_within(complete..end, 0);
-            pending = end - complete;
-        }
-
-        if pending > 0 {
-            emit(String::from_utf8_lossy(&buffer[..pending]).into_owned());
+            decoder.pending = end - complete;
         }
     })
+}
+
+async fn finish_output_pumps(pumps: Vec<tokio::task::JoinHandle<()>>) {
+    for mut pump in pumps {
+        if tokio::time::timeout(mainframe_runtime::process::PUMP_DRAIN_GRACE, &mut pump)
+            .await
+            .is_err()
+        {
+            pump.abort();
+            let _ = pump.await; /* expected: cancellation drops the decoder and flushes its tail */
+        }
+    }
 }
 
 fn complete_utf8_prefix(bytes: &[u8]) -> usize {
@@ -122,7 +146,7 @@ pub(super) async fn wait_for_exit_task(
         registry.forget_spawn(pid).await;
     });
 
-    mainframe_runtime::process::finish_pumps(pumps).await;
+    finish_output_pumps(pumps).await;
 
     log_exit(&name, pid, code, &stderr_tail);
 
