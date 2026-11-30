@@ -31,7 +31,7 @@ vi.mock('@/lib/toast', () => ({
 }));
 
 import { getChat } from '../../../../lib/api/chats';
-import { makeChat, makeController } from './acp-test-kit';
+import { CHAT_ID, makeChat, makeController } from './acp-test-kit';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -118,4 +118,28 @@ describe('AcpChatController.load — seeds once per controller', () => {
     expect(getChat).toHaveBeenCalledTimes(2);
     expect(ctrl.getState().loadState.type).toBe('ready');
   });
+});
+
+it('requests history again after session/resume rejects', async () => {
+  const { ctrl, acpClient } = makeController();
+  vi.spyOn(acpClient, 'resume').mockRejectedValueOnce({ code: -32603, message: 'invalid paginated history lineage' });
+
+  await ctrl.load();
+  expect(ctrl.getState().loadState.type).toBe('error');
+
+  await ctrl.refresh();
+
+  expect(acpClient.resume).toHaveBeenCalledTimes(2);
+  expect(acpClient.resume).toHaveBeenLastCalledWith(CHAT_ID, '', { type: 'start' }, undefined, true);
+  expect(ctrl.getState().loadState.type).toBe('ready');
+});
+
+it('passes the selected segment to the replay request', async () => {
+  const { ctrl, acpClient } = makeController();
+  await ctrl.load();
+
+  vi.spyOn(acpClient, 'resume');
+  await ctrl.retrySegmentHistory('segment-2');
+
+  expect(acpClient.resume).toHaveBeenLastCalledWith(CHAT_ID, '', { type: 'start' }, undefined, 'segment-2');
 });
