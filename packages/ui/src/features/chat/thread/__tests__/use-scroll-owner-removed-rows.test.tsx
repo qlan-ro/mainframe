@@ -36,6 +36,9 @@ function Harness() {
       <div ref={owner.setContent} data-testid="content">
         <p data-testid="row">Read</p>
       </div>
+      <div ref={owner.setFooter} data-testid="footer">
+        <p data-testid="strip-row">Task</p>
+      </div>
     </div>
   );
 }
@@ -95,5 +98,28 @@ it('still lets go on a move up when rows only landed and the content is as high 
 it('reads a move up with a pointer held as the reader dragging, though rows left', async () => {
   fireEvent.pointerDown(viewport);
   await rowsSwap({ remove: true, height: 2000, up: 52 });
+  expect(following()).toBe(false);
+});
+
+/** One commit in the footer: a strip row leaves and another lands, both heights end as they were, the position `up`. */
+async function stripSwap({ remove, up }: { remove: boolean; up: number }) {
+  await act(async () => {
+    const footer = viewport.querySelector('[data-testid="footer"]')!;
+    if (remove) footer.querySelector('[data-testid="strip-row"]')!.remove();
+    footer.append(document.createElement('span'));
+    layout.top -= up;
+    await Promise.resolve();
+  });
+  fireEvent.scroll(viewport);
+}
+
+it('keeps following when the strip under the transcript swaps a row and every height ends as it was', async () => {
+  await stripSwap({ remove: true, up: 28 });
+  expect(following()).toBe(true);
+  expect(bottomGap()).toBe(0);
+});
+
+it('still lets go on a move up when the footer only gained a node', async () => {
+  await stripSwap({ remove: false, up: 28 });
   expect(following()).toBe(false);
 });

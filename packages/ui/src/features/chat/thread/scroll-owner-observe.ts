@@ -126,21 +126,24 @@ export function observeScrollOwner(
 ) {
   seen(current, viewport);
   const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
-    ? registerTraceOwner(viewport, content, current)
+    ? registerTraceOwner(viewport, content, current, footer)
     : undefined;
   const onScroll = scrollHandler(viewport, current, actions);
   const stale = staleHandler(current);
-  const sample = (removed = false) => {
+  const left = (records: MutationRecord[]) => records.some((record) => record.removedNodes.length > 0);
+  const sample = (where: 'sample' | 'footer', removed: boolean) => {
     sampleLayout(current, viewport, removed);
-    current.trace?.note('sample');
+    current.trace?.note(removed ? `${where}:left` : where);
   };
   const mutations = new MutationObserver((records) => {
-    sample(records.some((record) => record.removedNodes.length > 0));
+    sample('sample', left(records));
     stale();
   });
   mutations.observe(content, { childList: true, subtree: true });
-  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519).
-  const footerMutations = new MutationObserver(() => sample());
+  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519). Nodes leaving
+  // it count as rows leaving the content do: while a strip's rows are out and their replacements not in yet, the
+  // footer is shorter, the viewport taller, and the position is clamped by what left.
+  const footerMutations = new MutationObserver((records) => sample('footer', left(records)));
   if (footer) footerMutations.observe(footer, FOOTER_CHANGES);
   const observer = new ResizeObserver(resizeHandler(viewport, content, current, actions));
   observer.observe(content);
