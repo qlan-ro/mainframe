@@ -286,8 +286,8 @@ describe('conversation tabs', () => {
     addRunTab(agent);
     await restart();
     expect(panes()).toEqual([{ tabs: ['chat-f', 'c1', 'agent-c'], active: 'agent-c' }]);
-    expect(useLayoutStore.getState().run!.panes[0]!.tabs[0]).toEqual(fork);
-    expect(useLayoutStore.getState().run!.panes[0]!.tabs[2]).toEqual(agent);
+    expect(useLayoutStore.getState().run!.panes[0]!.tabs[0]).toEqual({ ...fork, suppressComposerAutofocus: true });
+    expect(useLayoutStore.getState().run!.panes[0]!.tabs[2]).toEqual({ ...agent, suppressComposerAutofocus: true });
   });
 
   it('come back behind the file that was in front', async () => {
