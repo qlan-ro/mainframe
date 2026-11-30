@@ -64,10 +64,10 @@ fn hidden_boundary_and_provenance_share_the_transformed_utf16_text() {
     assert_eq!(sources[1]["sourceMessageId"], "final");
     assert_eq!(sources[1]["target"]["startUtf16"], 6);
     assert_eq!(sources[1]["target"]["endUtf16"], 15);
-    meta["_mainframe.dev"]
-        .as_object_mut()
-        .unwrap()
-        .remove("presentationSources");
+    let ns = meta["_mainframe.dev"].as_object_mut().unwrap();
+    ns.remove("presentationSources");
+    // The turn's facts read the presentation states the legacy side lacks.
+    ns["turn"].as_object_mut().unwrap().remove("facts");
     let mut legacy = messages;
     for message in &mut legacy {
         message.metadata = None;

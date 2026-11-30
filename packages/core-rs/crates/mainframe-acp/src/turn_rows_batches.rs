@@ -102,6 +102,7 @@ fn continuation(piece: &TurnRow) -> TurnRow {
         items_after: None,
         continued: true,
         state: piece.state.clone(),
+        facts: None,
     }
 }
 

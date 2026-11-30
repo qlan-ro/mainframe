@@ -47,6 +47,7 @@ fn one_turn(items: usize, text_bytes: usize) -> Vec<TurnRow> {
             before: EdgeCut {
                 items: 7,
                 leading: false,
+                facts: None,
             },
             after: 2,
         },

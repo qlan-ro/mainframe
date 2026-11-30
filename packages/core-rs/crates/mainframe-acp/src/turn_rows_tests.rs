@@ -270,7 +270,8 @@ fn a_window_counts_the_turn_before_its_first_item() {
         before(2, "tool:t3"),
         EdgeCut {
             items: 3,
-            leading: false
+            leading: false,
+            facts: None
         }
     );
     // u2 opens its turn.

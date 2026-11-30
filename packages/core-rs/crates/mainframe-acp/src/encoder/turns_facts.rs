@@ -47,6 +47,31 @@ pub(crate) enum Fact {
     Prose,
     /// The agent's own thinking or tool call.
     Step,
+    /// A call that asks the user (a question, a plan to approve): drawn on
+    /// the spine, and the prose before it is an answer.
+    Ask,
+}
+
+/// A call that asks the user: a question, or a plan to approve.
+pub(crate) fn is_ask_tool(title: &str) -> bool {
+    matches!(title, "AskUserQuestion" | "ExitPlanMode")
+}
+
+/// Event tools: drawn on the turn's spine, outside its folded work.
+pub(crate) fn is_marker_tool(title: &str) -> bool {
+    is_ask_tool(title)
+        || matches!(
+            title,
+            "Skill"
+                | "ScheduleWakeup"
+                | "CronCreate"
+                | "CronDelete"
+                | "CronList"
+                | "Monitor"
+                | "EnterWorktree"
+                | "ExitWorktree"
+                | "PushNotification"
+        )
 }
 
 pub(crate) fn fact(item: &EncodedItem) -> Fact {
@@ -58,7 +83,19 @@ pub(crate) fn fact(item: &EncodedItem) -> Fact {
         _ if is_marker(item) => Fact::Marker,
         _ if is_child(item) => Fact::Child,
         EncodedItem::Message { .. } => Fact::Prose,
+        EncodedItem::ToolCall { title, .. } if is_ask_tool(title) => Fact::Ask,
+        EncodedItem::ToolCall { title, .. } if is_marker_tool(title) => Fact::Marker,
         _ => Fact::Step,
+    }
+}
+
+/// `item` as the window budget's roles read it (`turns_budget.rs`): calls
+/// that ask the user or mark an event count as steps.
+pub(crate) fn budget_fact(item: &EncodedItem) -> Fact {
+    match fact(item) {
+        Fact::Ask => Fact::Step,
+        Fact::Marker if !is_marker(item) => Fact::Step,
+        other => other,
     }
 }
 
@@ -88,4 +125,32 @@ pub(crate) fn stamp(item: &mut EncodedItem, turn: TurnItemMeta) {
     if let Some(ns) = ns {
         ns.insert("turn".into(), value);
     }
+}
+
+/// `held` carrying `fresh`'s turn stamp, when the two stamps differ: what a
+/// client holding `held` must be sent so its stamp matches a later encoding
+/// (`SessionState::restamp_held`). Everything else stays as `held` has it.
+pub fn restamped(held: &EncodedItem, fresh: &EncodedItem) -> Option<EncodedItem> {
+    let fresh_turn = ns(fresh).and_then(|ns| ns.get("turn"));
+    if ns(held).and_then(|ns| ns.get("turn")) == fresh_turn {
+        return None;
+    }
+    let mut item = held.clone();
+    let meta = match &mut item {
+        EncodedItem::Message { meta, .. }
+        | EncodedItem::Thought { meta, .. }
+        | EncodedItem::ToolCall { meta, .. } => meta,
+    };
+    let outer = meta
+        .get_or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()?;
+    let ns = outer
+        .entry(MAINFRAME_META_NAMESPACE)
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()?;
+    match fresh_turn {
+        Some(turn) => ns.insert("turn".into(), turn.clone()),
+        None => ns.remove("turn"),
+    };
+    Some(item)
 }

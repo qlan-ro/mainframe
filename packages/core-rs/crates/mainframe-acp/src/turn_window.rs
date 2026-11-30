@@ -143,12 +143,21 @@ impl<'a> TurnIndex<'a> {
         wire: &Wire,
         limit: usize,
     ) -> usize {
-        let sizes: Vec<usize> = containers
+        let mut sizes: Vec<usize> = containers
             .iter()
             .enumerate()
             .map(|(offset, items)| wire.bytes(start + offset, items))
             .collect();
         let mut total: usize = sizes.iter().sum();
+        // Roles measure by `turns_budget.rs`, at most 2 bytes off: read when it matters.
+        let items: usize = containers.iter().map(Vec::len).sum();
+        if total + 2 * items > limit {
+            let roles = crate::encoder::turns::budget_role_bytes(self.messages, start, containers);
+            for (size, delta) in sizes.iter_mut().zip(roles) {
+                *size = size.saturating_add_signed(delta);
+            }
+            total = sizes.iter().sum();
+        }
         let bytes_before = total;
         let end_all = start + containers.len();
         let turns_before = (start..end_all).filter(|&i| self.is_start(i)).count();
@@ -226,8 +235,29 @@ impl Wire {
         } else {
             (0, 0)
         };
-        encoded_bytes(item).saturating_sub(image_bytes) + images * IMAGE_REFERENCE_BYTES
+        encoded_bytes(item).saturating_sub(image_bytes + fact_bytes(item))
+            + images * IMAGE_REFERENCE_BYTES
     }
+}
+
+/// Bytes the turn facts add to an item's stamp (#467): every `turn` field
+/// but `id`, `part` and `role`. Windows are measured without them, so the
+/// facts never change which turns a window holds.
+fn fact_bytes(item: &EncodedItem) -> usize {
+    let (EncodedItem::Message { meta, .. }
+    | EncodedItem::Thought { meta, .. }
+    | EncodedItem::ToolCall { meta, .. }) = item;
+    let turn = meta
+        .as_ref()
+        .and_then(|meta| meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE))
+        .and_then(|ns| ns.get("turn"))
+        .and_then(serde_json::Value::as_object);
+    turn.into_iter()
+        .flatten()
+        .filter(|(key, _)| !matches!(key.as_str(), "id" | "part" | "role"))
+        // `,"key":value`: removing a field drops its comma too.
+        .map(|(key, value)| encoded_bytes(key.as_str()) + encoded_bytes(value) + 2)
+        .sum()
 }
 
 fn tool_images(item: &EncodedItem) -> (usize, usize) {

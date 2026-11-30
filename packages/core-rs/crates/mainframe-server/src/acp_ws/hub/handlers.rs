@@ -80,6 +80,7 @@ impl FacadeHub {
         delta: &DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     ) {
+        self.live_turns.note_revision(chat_id);
         // Kept even when nothing is encoded: a run that ends reads its turn
         // from it.
         self.row_states.watch_display(chat_id, &delta.snapshot);
@@ -212,7 +213,7 @@ impl FacadeHub {
         }
         self.drop_revision_log(chat_id);
         self.forget_history_refresh(chat_id);
-        self.live_turns.forget(chat_id);
+        self.live_turns.end(chat_id);
         self.rows_forget(chat_id);
     }
 }
