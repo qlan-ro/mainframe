@@ -25,7 +25,7 @@ describe('ActivityStrip — rows', () => {
   it('shows a stalled turn without background activity', () => {
     turnStalled.mockReturnValue(true);
     renderStrip();
-    expect(screen.getByTestId('composer-activity-stalled')).toHaveTextContent('Codex turn stalled');
+    expect(screen.getByTestId('composer-activity-stalled')).toHaveTextContent('No activity from Codex for 10 min');
   });
 
   it('renders nothing with no ongoing work', () => {

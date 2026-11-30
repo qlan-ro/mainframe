@@ -51,6 +51,7 @@ pub(crate) fn handle_turn_started(params: TurnStartedParams, state: &mut CodexSe
     }
     state.current_turn_plan = None;
     state.current_turn_id = Some(params.turn.id);
+    state.preparing_send = false;
     state.turn_start_pending = false;
     state.running_tools.clear();
     state.compaction_emitted = false;
@@ -77,10 +78,11 @@ pub(crate) fn handle_turn_completed(
     if matches!(
         resolve_owner(params.thread_id.as_deref(), state),
         Owner::Parent
-    ) && state
-        .current_turn_id
-        .as_ref()
-        .is_some_and(|id| id != &params.turn.id)
+    ) && (state.reconciled_inactive_turn.as_ref() == Some(&params.turn.id)
+        || state
+            .current_turn_id
+            .as_ref()
+            .is_some_and(|id| id != &params.turn.id))
     {
         return;
     }

@@ -1,60 +1,73 @@
+use mainframe_types::adapter::InterruptOutcome;
+
 use super::*;
 
 impl ChatLifecycleManager {
-    pub async fn interrupt_chat(&self, chat_id: &str) -> Result<(), AdapterError> {
+    pub async fn interrupt_chat(&self, chat_id: &str) -> Result<InterruptOutcome, AdapterError> {
         let Some(cell) = self.get_active(chat_id) else {
-            return Ok(());
+            return Ok(InterruptOutcome::NothingToStop);
         };
-        let session = {
+        let maintenance = self.shared.maintenance.active(chat_id);
+        let (session, started) = {
             let guard = cell.lock_recover();
-            if !guard
+            let Some(session) = guard
                 .session
                 .as_ref()
-                .is_some_and(|s| s.is_spawned() || s.is_closing())
-            {
-                return Ok(());
+                .filter(|s| s.is_spawned() || s.is_closing())
+            else {
+                return Ok(InterruptOutcome::NothingToStop);
+            };
+            if !maintenance && !working(&guard) {
+                return Ok(InterruptOutcome::NothingToStop);
             }
-            guard.session.clone()
+            (session.clone(), guard.running_since_ms)
         };
+        let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
+            return Ok(InterruptOutcome::NothingToStop);
+        };
+        self.pause_interrupted_queue(chat_id, Some(session.as_ref()));
+        self.shared.permissions.lock_recover().clear(chat_id);
 
-        self.pause_interrupted_queue(chat_id, session.as_deref());
-
-        let maintenance = self.shared.maintenance.active(chat_id)
-            || session.as_ref().is_some_and(|s| !s.ready_for_input())
-                && cell.lock_recover().chat.process_state != Some(Some(ProcessState::Working));
-        {
-            let mut perms = self.shared.permissions.lock_recover();
-            perms.clear(chat_id);
-            if !maintenance {
-                perms.mark_interrupted(chat_id);
-            }
+        let mut outcome = session.interrupt_with_outcome().await?;
+        if !maintenance && outcome == InterruptOutcome::Stopped {
+            outcome = self.confirm_turn_ended(&cell, &session, started).await?;
         }
-
-        // SIGINT causes the CLI to exit. Track the exit so sendMessage can wait.
-        let claim = self.guards.lock_recover().interrupting.claim(chat_id);
-        if let Ok(claim) = claim {
-            let cell_poll = cell.clone();
-            tokio::spawn(async move {
-                let _claim = claim;
-                let deadline = tokio::time::Instant::now() + Duration::from_millis(5000);
-                loop {
-                    let spawned = {
-                        let g = cell_poll.lock_recover();
-                        g.session.as_ref().is_some_and(|s| s.is_spawned())
-                    };
-                    if !spawned || tokio::time::Instant::now() >= deadline {
-                        return;
-                    }
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            });
+        if outcome == InterruptOutcome::ForceStopped {
+            let mut chat = cell.lock_recover().chat.clone();
+            self.mark_context_lost_if_needed(chat_id, &mut chat);
         }
-
-        if let Some(session) = session {
-            session.interrupt().await?;
-        }
-        Ok(())
+        Ok(outcome)
     }
+
+    async fn confirm_turn_ended(
+        &self,
+        cell: &Mutex<ActiveChat>,
+        session: &Arc<dyn mainframe_adapter_api::AdapterSession>,
+        started: Option<i64>,
+    ) -> Result<InterruptOutcome, AdapterError> {
+        let ended = || {
+            let guard = cell.lock_recover();
+            !working(&guard)
+                || guard.running_since_ms != started
+                || !guard
+                    .session
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, session))
+        };
+        if tokio::time::timeout(Duration::from_secs(5), wait_for_end(&ended))
+            .await
+            .is_ok()
+            || ended()
+        {
+            return Ok(InterruptOutcome::Stopped);
+        }
+        session.kill().await?;
+        tokio::time::timeout(Duration::from_secs(3), wait_for_end(&ended))
+            .await
+            .map_err(|_| AdapterError::Message("Turn termination was not confirmed".into()))?;
+        Ok(InterruptOutcome::ForceStopped)
+    }
+
     fn pause_interrupted_queue(
         &self,
         chat_id: &str,
@@ -69,5 +82,15 @@ impl ChatLifecycleManager {
                     refs: self.shared.queued_for_chat(chat_id),
                 });
         }
+    }
+}
+
+fn working(active: &ActiveChat) -> bool {
+    matches!(active.chat.process_state, Some(Some(ProcessState::Working)))
+}
+
+async fn wait_for_end(ended: impl Fn() -> bool) {
+    while !ended() {
+        tokio::time::sleep(Duration::from_millis(25)).await;
     }
 }

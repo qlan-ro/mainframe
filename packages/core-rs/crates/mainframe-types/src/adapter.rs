@@ -3,10 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
-
 mod control_update;
-
+mod interrupt_outcome;
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
+pub use interrupt_outcome::InterruptOutcome;
 
 /// Token usage sub-object. Fields are snake_case on the wire (they mirror the
 /// CLI's own usage payload) — no camelCase rename.

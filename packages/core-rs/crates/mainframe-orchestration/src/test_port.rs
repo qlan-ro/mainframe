@@ -253,7 +253,10 @@ impl OrchestrationPort for FakePort {
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
         Box::pin(async move {
             let hook = self.lock().before_interrupt.clone();
             if let Some(hook) = hook {
@@ -265,6 +268,11 @@ impl OrchestrationPort for FakePort {
                 && let Some(chat) = state.chats.get_mut(chat_id)
             {
                 chat.working = false;
+                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
+            } else {
+                Err(PortError::Internal(
+                    "Turn termination was not confirmed".into(),
+                ))
             }
         })
     }

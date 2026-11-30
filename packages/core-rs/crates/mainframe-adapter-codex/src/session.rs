@@ -220,6 +220,8 @@ mod adapter;
 mod compaction;
 #[path = "session_history.rs"]
 mod history;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[path = "session_prompt.rs"]

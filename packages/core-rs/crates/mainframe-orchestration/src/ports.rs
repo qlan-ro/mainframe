@@ -190,7 +190,10 @@ pub trait OrchestrationPort: Send + Sync {
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
     -> BoxFuture<'a, Result<(), PortError>>;
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>>;
     /// The daemon event stream. Waiters subscribe before reading state so no
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;

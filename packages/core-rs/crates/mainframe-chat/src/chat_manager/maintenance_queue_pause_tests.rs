@@ -144,9 +144,18 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
         tokio::spawn(async move { manager.drain_maintenance_queue("c").await })
     };
     session.send_started.notified().await;
-    tokio::time::timeout(Duration::from_millis(100), manager.interrupt_chat("c"))
-        .await
-        .expect("Stop must return before the turn/start timeout");
+    let completion = async {
+        tokio::task::yield_now().await;
+        finish_turn(&session, true);
+    };
+    let (stopped, ()) = tokio::join!(
+        tokio::time::timeout(Duration::from_millis(250), manager.stop_chat("c")),
+        completion,
+    );
+    assert_eq!(
+        stopped.unwrap().unwrap(),
+        mainframe_types::adapter::InterruptOutcome::Stopped
+    );
     assert!(!drain.is_finished());
     assert_eq!(
         manager.get_queued_for_chat("c")[1].pause_reason.as_deref(),

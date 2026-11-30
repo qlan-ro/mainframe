@@ -7,10 +7,18 @@ impl CodexSession {
         uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
+        let Some(client) = client.filter(|client| !client.is_closing()) else {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
 
+        let generation = {
+            let mut state = self.state.lock_recover();
+            state.send_generation += 1;
+            state.preparing_send = true;
+            self.touch_activity();
+            state.send_generation
+        };
+        let _preparation = SendPreparation(&self.state, generation);
         let crate::user_input::TurnInput {
             input,
             undeliverable,
@@ -33,11 +41,14 @@ impl CodexSession {
         if let Some(uuid) = &uuid {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
-        self.start_turn(&client, p, uuid.as_deref()).await?;
+        self.start_turn(&client, p, uuid.as_deref(), generation)
+            .await?;
 
         self.touch_activity();
         self.report_undeliverable(&undeliverable);
-        *self.status.lock_recover() = AdapterProcessStatus::Running;
+        if !client.is_closing() {
+            *self.status.lock_recover() = AdapterProcessStatus::Running;
+        }
         Ok(())
     }
 
@@ -46,9 +57,12 @@ impl CodexSession {
         client: &JsonRpcClient,
         params: Map<String, Value>,
         uuid: Option<&str>,
+        generation: u64,
     ) -> Result<(), AdapterError> {
         let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
+        self.state.lock_recover().turn_start_queued = true;
         let before_write = Box::new(TurnStartGate {
+            generation,
             state: self.state.clone(),
             guard,
         });
@@ -157,6 +171,7 @@ impl CodexSession {
 /// yet is not seen, and the rest of a line the pipe took only in part goes
 /// out once the server reads again (`QueuedWriteGuard`).
 struct TurnStartGate {
+    generation: u64,
     state: Arc<Mutex<CodexSessionState>>,
     guard: Option<mainframe_adapter_api::adapter::QueuedWriteCheck>,
 }
@@ -166,22 +181,26 @@ impl mainframe_runtime::process::WriteGate for TurnStartGate {
         use mainframe_runtime::process::FirstWrite;
         {
             let mut state = self.state.lock_recover();
-            let quiescence = if self
-                .guard
-                .as_ref()
-                .is_some_and(|guard| guard.waits_only_for_turn())
-            {
-                state.turn_quiescence()
-            } else {
-                state.input_quiescence()
-            };
-            let mut outcome = None;
-            match self.guard.as_mut() {
-                Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
-                None => outcome = Some(write()),
-            }
-            if outcome == Some(FirstWrite::Accepted) {
-                state.turn_start_pending = true;
+            if state.preparing_send && state.send_generation == self.generation {
+                let quiescence = if self
+                    .guard
+                    .as_ref()
+                    .is_some_and(|guard| guard.waits_only_for_turn())
+                {
+                    state.turn_quiescence()
+                } else {
+                    state.input_quiescence()
+                };
+                let mut outcome = None;
+                match self.guard.as_mut() {
+                    Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
+                    None => outcome = Some(write()),
+                }
+                if outcome == Some(FirstWrite::Accepted) {
+                    state.preparing_send = false;
+                    state.turn_start_queued = false;
+                    state.turn_start_pending = true;
+                }
             }
         }
         if let Some(guard) = self.guard.as_mut() {
@@ -192,6 +211,18 @@ impl mainframe_runtime::process::WriteGate for TurnStartGate {
     fn committed(&mut self) {
         if let Some(guard) = self.guard.as_mut() {
             guard.committed();
+        }
+    }
+}
+
+struct SendPreparation<'a>(&'a Mutex<CodexSessionState>, u64);
+
+impl Drop for SendPreparation<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.lock_recover();
+        if state.send_generation == self.1 {
+            state.preparing_send = false;
+            state.turn_start_queued = false;
         }
     }
 }

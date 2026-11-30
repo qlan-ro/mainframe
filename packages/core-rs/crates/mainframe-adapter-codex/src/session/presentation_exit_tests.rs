@@ -1,3 +1,5 @@
+use std::future::Future as _;
+
 use super::*;
 use mainframe_types::transcript_presentation::{
     PresentationState, PresentationUpdate, TranscriptPresentation,
@@ -162,6 +164,7 @@ async fn fake_app_server(script: &str) -> (CodexSession, Arc<RecordingSink>, Arc
         .process_group(0)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .args(["-c", script])
         .spawn()
         .unwrap();
@@ -191,6 +194,63 @@ async fn unacknowledged_interrupt_closes_the_process_and_clears_the_turn() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn completed_turn_survives_a_hung_interrupt_rpc() {
+    assert_completed_turn_keeps_process("").await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn completed_turn_survives_a_rejected_interrupt_rpc() {
+    assert_completed_turn_keeps_process(
+        r#"printf '%s\n' '{"id":1,"error":{"code":-32602,"message":"no active turn to interrupt"}}'; sleep 0.1;"#,
+    )
+    .await;
+}
+
+#[cfg(unix)]
+async fn assert_completed_turn_keeps_process(response: &str) {
+    let script = format!(
+        r#"read request; {response}
+        printf '%s\n' '{{"method":"turn/completed","params":{{"threadId":"parent","turn":{{"id":"pending","status":"completed","items":[]}}}}}}'
+        sleep 60"#
+    );
+    let (session, _sink, client) = fake_app_server(&script).await;
+    let result = tokio::time::timeout(Duration::from_secs(2), session.interrupt_inner())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result, mainframe_types::adapter::InterruptOutcome::Stopped);
+    assert!(!client.is_closing());
+    session.kill().await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stop_closes_a_server_hung_creating_the_thread() {
+    let (session, _sink, client) = fake_app_server("read request; sleep 60").await;
+    {
+        let mut state = session.state.lock().unwrap();
+        state.current_turn_id = None;
+        state.thread_id = None;
+    }
+    let mut send = std::pin::pin!(session.send_message_inner("hello".into(), Vec::new(), None));
+    std::future::poll_fn(|cx| {
+        assert!(send.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    assert!(session.silent_for(mainframe_types::time::now_ms(), 0));
+    let (sent, stop) = tokio::join!(send, session.interrupt_inner());
+    assert!(sent.is_err());
+    assert_eq!(
+        stop.unwrap(),
+        mainframe_types::adapter::InterruptOutcome::ForceStopped
+    );
+    assert!(client.is_closing());
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn spontaneous_process_exit_clears_the_active_turn() {
     let (session, sink, client) = fake_app_server("exit 23").await;
     tokio::time::timeout(Duration::from_secs(3), client.closed())
@@ -211,8 +271,8 @@ fn stall_health_exempts_a_silent_command_until_completion() {
     let (session, _sink, handlers) = setup();
     start(&handlers, "pending");
     let now = mainframe_types::time::now_ms();
-    assert!(!session.turn_is_stalled(now));
-    assert!(session.turn_is_stalled(now + 600_001));
+    assert!(!session.silent_for(now, 600_000));
+    assert!(session.silent_for(now + 600_001, 600_000));
     for (method, status, expected) in [
         ("item/started", "inProgress", false),
         ("item/completed", "completed", true),
@@ -224,6 +284,6 @@ fn stall_health_exempts_a_silent_command_until_completion() {
                 "cwd":"/tmp","status":status,"commandActions":[]
             }}),
         );
-        assert_eq!(session.turn_is_stalled(now + 610_000), expected);
+        assert_eq!(session.silent_for(now + 610_000, 600_000), expected);
     }
 }

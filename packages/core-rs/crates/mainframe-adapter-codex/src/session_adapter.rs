@@ -144,7 +144,13 @@ impl AdapterSession for CodexSession {
     }
 
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((self.interrupt_inner()).instrument(self.span.clone()))
+        Box::pin(async { self.interrupt_with_outcome().await.map(|_| ()) })
+    }
+
+    fn interrupt_with_outcome(
+        &self,
+    ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
+        Box::pin(self.interrupt_inner().instrument(self.span.clone()))
     }
 
     fn respond_to_permission(

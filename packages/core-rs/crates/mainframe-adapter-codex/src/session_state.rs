@@ -51,6 +51,11 @@ pub struct CodexSessionState {
     /// configured model.
     pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
+    pub reconciled_inactive_turn: Option<String>,
+    pub send_generation: u64,
+    pub preparing_send: bool,
+    pub turn_start_queued: bool,
+    pub last_provider_activity_ms: i64,
     pub turn_start_pending: bool,
     pub running_tools: std::collections::HashSet<(String, String)>,
     pub current_turn_plan: Option<CurrentTurnPlan>,
@@ -100,7 +105,8 @@ pub struct CodexSessionState {
 
 impl CodexSessionState {
     pub(crate) fn blocks_idle_offload(&self) -> bool {
-        self.turn_start_pending
+        self.preparing_send
+            || self.turn_start_pending
             || self.current_turn_id.is_some()
             || !self.maintenance.ready()
             || !self.agent_task_ids.is_empty()
@@ -125,6 +131,8 @@ impl CodexSessionState {
     /// early would let a late delta from the same turn restart the text
     /// mid-message.
     pub fn clear_transient(&mut self) {
+        self.preparing_send = false;
+        self.turn_start_queued = false;
         self.turn_start_pending = false;
         self.running_tools.clear();
         self.maintenance.finish(false);

@@ -24,57 +24,6 @@ impl CodexSession {
         }
         Ok(())
     }
-    pub(super) async fn interrupt_inner(&self) -> Result<(), AdapterError> {
-        let maintenance = self.state.lock_recover().maintenance.clone();
-        if !maintenance.ready() {
-            maintenance.timeout();
-            return Ok(());
-        }
-        self.state.lock_recover().command_state.clear();
-        let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
-            return Ok(());
-        };
-        if !client.is_closing()
-            && matches!(
-                tokio::time::timeout(Duration::from_secs(5), self.interrupt_active_turn(&client))
-                    .await,
-                Ok(Ok(()))
-            )
-        {
-            return Ok(());
-        }
-        if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-            approval.reject_all();
-        }
-        close_client(&client).await
-    }
-
-    async fn interrupt_active_turn(&self, client: &JsonRpcClient) -> Result<(), AdapterError> {
-        let mut requested = false;
-        loop {
-            let (thread, turn, starting) = {
-                let state = self.state.lock_recover();
-                (
-                    state.thread_id.clone(),
-                    state.current_turn_id.clone(),
-                    state.turn_start_pending,
-                )
-            };
-            if client.is_closing() {
-                return Err(AdapterError::Message("Codex app-server is closing".into()));
-            }
-            if turn.is_none() && !starting {
-                return Ok(());
-            }
-            if !requested && let (Some(thread), Some(turn)) = (thread, turn) {
-                interrupt_turn(client, thread, turn).await?;
-                requested = true;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    }
-
     pub(super) fn build_handlers(&self, approval: Arc<ApprovalHandler>) -> JsonRpcHandlers {
         let state_x = self.state.clone();
         let sink_e = self.sink.clone();
@@ -128,8 +77,10 @@ impl CodexSession {
                 return;
             };
             let _span = span.enter();
-            if is_activity_notification(&method) {
-                activity.fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
+            let now = mainframe_types::time::now_ms();
+            state.lock_recover().last_provider_activity_ms = now;
+            if is_work_notification(&method) {
+                activity.fetch_max(now, Ordering::SeqCst);
             }
             if method == "serverRequest/resolved" {
                 approval.handle_resolved(&params);
@@ -192,35 +143,11 @@ impl CodexSession {
     }
 }
 
-async fn close_client(client: &JsonRpcClient) -> Result<(), AdapterError> {
+pub(super) async fn close_client(client: &JsonRpcClient) -> Result<(), AdapterError> {
     client.close();
     tokio::time::timeout(Duration::from_secs(3), client.closed())
         .await
         .map_err(|_| AdapterError::Message("Codex app-server termination was not confirmed".into()))
-}
-
-async fn interrupt_turn(
-    client: &JsonRpcClient,
-    thread_id: String,
-    turn_id: String,
-) -> Result<(), AdapterError> {
-    client
-        .request(
-            "turn/interrupt",
-            Some(json!({ "threadId": thread_id, "turnId": turn_id })),
-        )
-        .await
-        .map_err(AdapterError::from)?;
-    Ok(())
-}
-
-fn is_activity_notification(method: &str) -> bool {
-    method.starts_with("item/")
-        || method.starts_with("turn/")
-        || matches!(
-            method,
-            "thread/started" | "thread/compacted" | "serverRequest/resolved"
-        )
 }
 
 pub(super) fn clear_after_exit(state: &Mutex<CodexSessionState>, sink: &dyn SessionSink) {
@@ -269,4 +196,13 @@ impl SessionSink for NullSink {
 
 pub(super) fn null_sink() -> Arc<dyn SessionSink> {
     Arc::new(NullSink)
+}
+
+fn is_work_notification(method: &str) -> bool {
+    method.starts_with("item/")
+        || method.starts_with("turn/")
+        || matches!(
+            method,
+            "thread/started" | "thread/compacted" | "serverRequest/resolved"
+        )
 }

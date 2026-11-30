@@ -90,7 +90,10 @@ impl ChatManager {
         session.is_some_and(|session| session.turn_is_stalled(mainframe_types::time::now_ms()))
     }
 
-    pub async fn stop_chat(&self, chat_id: &str) -> Result<(), SendError> {
+    pub async fn stop_chat(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
@@ -108,13 +111,7 @@ impl ChatManager {
             self.cancel_maintenance_queue(chat_id)?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
-        self.lifecycle.interrupt_chat(chat_id).await?;
-        if self.get_chat(chat_id).is_some_and(|chat| {
-            chat.adapter_id == "codex" && chat.process_state == Some(Some(ProcessState::Working))
-        }) {
-            return Err(AdapterError::Message("Codex turn did not stop".into()).into());
-        }
-        Ok(())
+        Ok(self.lifecycle.interrupt_chat(chat_id).await?)
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then

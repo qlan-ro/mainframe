@@ -11,7 +11,7 @@ vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
-  interruptChat: vi.fn().mockResolvedValue(undefined),
+  interruptChat: vi.fn().mockResolvedValue({ outcome: 'stopped' }),
   cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
 }));
@@ -105,8 +105,8 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
 
     await ctrl.cancel();
 
-    expect(acpClient.cancelCalls).toEqual(adapterId === 'codex' ? [] : [CHAT_ID]);
-    expect(interruptChat).toHaveBeenCalledTimes(adapterId === 'codex' ? 1 : 0);
+    expect(acpClient.cancelCalls).toEqual([]);
+    expect(interruptChat).toHaveBeenCalledOnce();
     expect(cancelQueuedMessage).not.toHaveBeenCalled();
     expect(useHeldQueue.getState().byChat).toEqual({});
     expect(Object.values(ctrl.getState().interactions.queued)).toEqual([queuedRef('m1', 1)]);

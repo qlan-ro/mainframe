@@ -1,11 +1,12 @@
 //! `chat_interrupt`: stop a chat's active turn and everything it delegated.
 
+use mainframe_types::adapter::InterruptOutcome;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::errors::{ErrorCode, ToolError};
+use crate::errors::ToolError;
 use crate::input::{
     Validate, check_id, check_opt_len, id_schema, object_schema, parse_args, string_schema,
 };
@@ -18,7 +19,7 @@ pub(super) fn definition() -> ToolDef {
         title: "Interrupt a Mainframe chat",
         description: "Stop a chat's active turn. Its delegated tasks are cancelled first, deepest \
             first, and messages Mainframe was holding for it are dropped. The chat itself is \
-            kept and can be continued. Returns no_active_turn when the chat is idle.",
+            kept and can be continued. Returns nothingToStop when the chat is idle.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to interrupt."),
@@ -55,22 +56,21 @@ pub(super) async fn run(
     let caller = svc.active_caller(ctx).await?;
     let target = svc.target_chat(&input.chat_id, &caller).await?;
     check_ceiling(&caller.privileges(), &target.privileges())?;
-    if !matches!(
+    let (outcome, cancelled) = if matches!(
         svc.state_of(&target),
         ChatState::Working | ChatState::WaitingForPermission
     ) {
-        return Err(ToolError::new(
-            ErrorCode::NoActiveTurn,
-            "The chat has no active turn to interrupt.",
-        ));
-    }
-    let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
-    svc.port.interrupt(&target.id).await;
+        let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
+        (svc.port.interrupt(&target.id).await?, cancelled)
+    } else {
+        (InterruptOutcome::NothingToStop, Vec::new())
+    };
     let after = svc.reread(target).await;
     let state = svc.state_of(&after);
     Ok(json!({
         "chatId": after.id,
-        "interrupted": !matches!(state, ChatState::Working | ChatState::WaitingForPermission),
+        "interrupted": outcome != InterruptOutcome::NothingToStop,
+        "outcome": outcome,
         "state": state,
         "cancelledTaskIds": cancelled,
     }))

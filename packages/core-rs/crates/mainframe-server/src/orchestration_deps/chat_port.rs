@@ -218,8 +218,16 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.chats.interrupt_chat(chat_id).await })
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
+        Box::pin(async move {
+            self.chats
+                .stop_chat(chat_id)
+                .await
+                .map_err(|err| PortError::Internal(err.to_string()))
+        })
     }
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {

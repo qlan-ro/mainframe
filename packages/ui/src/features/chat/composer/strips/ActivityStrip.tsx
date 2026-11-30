@@ -212,7 +212,7 @@ export function ActivityStrip() {
   if (chatId == null || (!stalled && all.length === 0)) return null;
   const stalledLabel = stalled && (
     <span className="shrink-0 text-warning" data-testid="composer-activity-stalled">
-      Codex turn stalled
+      No activity from Codex for 10 min
     </span>
   );
 

@@ -213,16 +213,23 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
             .any(|e| matches!(e, ChatSurfaceEvent::GateRaised { .. }))
     );
 
-    mgr.interrupt_chat("c1").await;
-    // The CLI's SIGINT-triggered result arrives after the interrupt.
-    sink.on_result(SessionResult {
-        total_cost_usd: Some(0.0),
-        usage: None,
-        context_tokens: None,
-        subtype: None,
-        result: None,
-        is_error: None,
-    });
+    let stop = mgr.stop_chat("c1");
+    let result = async {
+        tokio::task::yield_now().await;
+        sink.on_result(SessionResult {
+            total_cost_usd: Some(0.0),
+            usage: None,
+            context_tokens: None,
+            subtype: Some("interrupted".into()),
+            result: None,
+            is_error: None,
+        });
+    };
+    let (outcome, ()) = tokio::join!(stop, result);
+    assert_eq!(
+        outcome.unwrap(),
+        mainframe_types::adapter::InterruptOutcome::Stopped
+    );
 
     assert!(
         surface.events().iter().any(|e| matches!(
@@ -232,7 +239,7 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
                 ..
             }
         )),
-        "interrupt_chat's mark_interrupted flows into on_result's stop reason"
+        "the provider's interrupted result sets the stop reason"
     );
 
     // The gate `interrupt_chat` cleared is no longer tracked: cancelling it
@@ -245,6 +252,41 @@ async fn interrupt_ends_the_turn_cancelled_and_leaves_no_answerable_gate() {
         .filter(|e| matches!(e, ChatSurfaceEvent::GateResolved { .. }))
         .count();
     assert_eq!(resolved_count, 0, "interrupt_chat already cleared the gate");
+}
+
+#[tokio::test]
+async fn stop_after_completion_leaves_the_next_result_successful() {
+    let surface = RecordingSurface::arc();
+    let mgr = ChatManager::new(FakeDeps::arc()).with_chat_surface(surface.clone());
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), true),
+        RecSession::new("c1", false, true),
+    );
+    let sink = mgr.event_handler.build_sink("c1", None);
+    let success = || SessionResult {
+        total_cost_usd: Some(0.0),
+        usage: None,
+        context_tokens: None,
+        subtype: Some("success".into()),
+        result: None,
+        is_error: Some(false),
+    };
+    sink.on_result(success());
+    let outcome = mgr.stop_chat("c1").await.unwrap();
+    assert_eq!(
+        outcome,
+        mainframe_types::adapter::InterruptOutcome::NothingToStop
+    );
+    sink.on_result(success());
+    assert!(!surface.events().iter().any(|event| matches!(
+        event,
+        ChatSurfaceEvent::TurnFinished {
+            stop_reason: TurnStopReason::Cancelled,
+            ..
+        }
+    )));
 }
 
 #[path = "chat_manager_tests_chat_surface_wiring_lifecycle_tests.rs"]

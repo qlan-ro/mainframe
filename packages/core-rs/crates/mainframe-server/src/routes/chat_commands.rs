@@ -105,7 +105,7 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
     }
     let cm = &ctx.chat.chat_manager;
     match cm.stop_chat(&id).await {
-        Ok(()) => ok_empty(),
+        Ok(outcome) => ok(serde_json::json!({"outcome": outcome})),
         Err(err) => crate::respond::fail_internal(
             format!("interrupt failed chat_id={id}"),
             &err,

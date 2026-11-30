@@ -83,7 +83,7 @@ function Elapsed({ seconds }: { seconds: number }) {
 function RunningStatus() {
   const runningPhase = usePhase();
   const stalled = useTurnStalled();
-  const phase = stalled ? 'Stalled' : runningPhase;
+  const phase = stalled ? 'No activity from Codex for 10 min' : runningPhase;
   const attention = stalled || phase === 'Needs your input';
   // The shown text decides: the label (and its test id) outlives the retry by at most the phase dwell.
   const reconnecting = isReconnectText(phase);

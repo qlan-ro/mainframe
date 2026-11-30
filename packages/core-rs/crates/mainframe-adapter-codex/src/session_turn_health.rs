@@ -2,16 +2,23 @@ use super::*;
 
 impl CodexSession {
     pub(super) fn stalled_at(&self, now_ms: i64) -> bool {
-        let threshold_ms = std::env::var("MAINFRAME_CODEX_STALL_MS")
-            .ok()
-            .and_then(|value| value.parse::<i64>().ok())
-            .filter(|value| *value > 0)
-            .unwrap_or(600_000);
+        self.silent_for(now_ms, 600_000)
+    }
+
+    pub(super) fn silent_for(&self, now_ms: i64, threshold_ms: i64) -> bool {
         let state = self.state.lock_recover();
-        (state.current_turn_id.is_some() || state.turn_start_pending)
+        (state.preparing_send || state.current_turn_id.is_some() || state.turn_start_pending)
+            && !state
+                .background_tasks
+                .as_ref()
+                .is_some_and(|tracker| !tracker.list_live(&state.mainframe_chat_id).is_empty())
             && state.running_tools.is_empty()
             && state.busy_children.is_empty()
-            && now_ms.saturating_sub(self.last_activity_ms.load(Ordering::SeqCst)) >= threshold_ms
+            && now_ms.saturating_sub(
+                state
+                    .last_provider_activity_ms
+                    .max(self.last_activity_ms.load(Ordering::SeqCst)),
+            ) >= threshold_ms
     }
 }
 

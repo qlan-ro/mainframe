@@ -1,5 +1,16 @@
 use super::*;
 
+pub(super) struct PendingRequest<'a> {
+    pub(super) pending: &'a Mutex<HashMap<RequestId, PendingTx>>,
+    pub(super) id: RequestId,
+}
+
+impl Drop for PendingRequest<'_> {
+    fn drop(&mut self) {
+        self.pending.lock_recover().remove(&self.id);
+    }
+}
+
 pub(super) fn dispatch(
     msg: &Map<String, Value>,
     pending: &Arc<Mutex<HashMap<RequestId, PendingTx>>>,
