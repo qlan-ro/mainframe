@@ -113,7 +113,13 @@ function Steps({
         messageId={call.messageId}
         toolCallId={call.part.toolCallId}
         {...(historical
-          ? { nativeAgentId, refreshOnOutcome: resumed || earlier, liveResume: earlier && work.outcome === 'going' }
+          ? // The same inputs as the card's row (`AgentRow`), so live steps join the pages on either list.
+            {
+              nativeAgentId,
+              refreshOnOutcome: resumed || earlier,
+              liveResume: resumed,
+              livePreview: earlier && !resumed,
+            }
           : {})}
         outcome={work.outcome}
         prompt={text((call.part.args as Record<string, unknown>)['prompt'])}

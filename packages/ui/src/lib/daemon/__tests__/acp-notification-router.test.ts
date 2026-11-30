@@ -306,6 +306,20 @@ describe('AcpNotificationRouter — _mainframe.dev/turn_rows (todo #467)', () =>
       expect(logged).not.toContain(SECRET);
     });
 
+    it('reports a batch whose valid rows match its count beside one malformed extra entry', () => {
+      const batch = {
+        sessionId: 'chat_1',
+        encoding: 'deflate+base64',
+        count: 2,
+        data: deflate([...rows, { turnId: SECRET }]),
+      };
+      const { sessions, updates, logged } = rejected({ sessionId: 'chat_1', replace: false, batches: [batch] });
+      expect(sessions).toEqual(['chat_1']);
+      expect(updates).not.toHaveBeenCalled();
+      expect(logged).toContain('3 entries, expected 2');
+      expect(logged).not.toContain(SECRET);
+    });
+
     it('reports a malformed plain message for the session it names, logging only the paths', () => {
       const bad = [{ ...secretRows[0], origin: SECRET }];
       const { sessions, logged } = rejected({ sessionId: 'chat_1', replace: false, rows: bad });

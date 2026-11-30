@@ -60,6 +60,12 @@ describe('history as turn rows', () => {
     await expect(page({ rowBatches: [batch('other')] })).rejects.toThrow(/batch/);
   });
 
+  it('refuses row frames whose valid rows match the count beside a malformed extra entry', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const inflatedBatches = [{ count: 2, updates: [...rows, { turnId: 'turn:c' }] }];
+    await expect(page({ rowFrames: true, inflatedBatches })).rejects.toThrow(/batch/);
+  });
+
   it('serves history_around rows too', async () => {
     const window = await requestHistoryAround(connectionReturning({ hasBefore: true, hasAfter: false, rows }), {
       sessionId: 's',

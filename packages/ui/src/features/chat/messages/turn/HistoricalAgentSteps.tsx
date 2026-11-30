@@ -88,13 +88,15 @@ export function HistoricalAgentSteps({
   useEdgePaging(top, 'older', visible && idle && Boolean(entry?.before), loadOlder);
   useEdgePaging(bottom, 'newer', visible && idle && entry?.later === true, loadNewer);
   useAnnounceSubagentPages(key);
-  const streamed = useStreamedSteps(livePreview === true, props.messages, subagentPromptId(toolCallId));
   const saved = entry?.messages;
+  const streamed = useStreamedSteps(livePreview === true, props.messages, subagentPromptId(toolCallId), saved);
+  // Pages a refresh read after the card ended are authoritative for the parts they hold.
+  const settled = props.outcome !== 'going' && entry?.settled === true;
   const messages = useMemo(() => {
     // Until a page lands the row's own steps are all there is: loading or a failed load never blanks them.
-    if (streamed) return saved?.length ? mergeLivePreview(saved, streamed) : props.messages;
+    if (streamed) return saved?.length ? mergeLivePreview(saved, streamed, settled) : props.messages;
     return mergeLive ? mergeResumedRecords(saved, props.messages) : (saved ?? props.messages);
-  }, [saved, mergeLive, props.messages, streamed]);
+  }, [saved, mergeLive, props.messages, streamed, settled]);
   const loadingNewer = entry?.loading === true && entry.side === 'newer';
 
   return (

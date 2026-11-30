@@ -11,6 +11,7 @@ import { AcpSessionCapabilities } from './acp-session-capabilities';
 import { FullReplayRetry, type FullReplayTrigger } from './acp-full-replay';
 import { ReplayCancelledError } from './acp-replay-window';
 import { ReplayWindowCoordinator } from './acp-replay-coordinator';
+import { SnapshotRejectionRecovery } from './acp-snapshot-rejection';
 import { wireAcpSessionListeners } from './acp-session-listeners';
 import type { ApplyOutcome } from '../view-model/acp-item-accumulator';
 import type { ReplayStage } from './acp-replay-stage';
@@ -58,6 +59,13 @@ export class AcpSessionAttachment {
     () => this.host.getChatId(),
     { hasOpenWindow: () => this.replay.hasOpenWindow(), abortOpenWindow: () => this.replay.abortOpenWindow() },
   );
+
+  /** A snapshot message that could not be read (todo #467): aborts its replay, retries a bounded number of times. */
+  private readonly rejection = new SnapshotRejectionRecovery({
+    getChatId: () => this.host.getChatId(),
+    abortOpenReplay: () => this.replay.abortOpenWindow(),
+    resume: () => void this.resumeFromGap(),
+  });
 
   constructor(private readonly host: AcpSessionAttachmentHost) {}
 
@@ -234,6 +242,7 @@ export class AcpSessionAttachment {
   private cancelAllReplays(): void {
     this.host.invalidateHistory?.();
     this.fullReplay.cancel();
+    this.rejection.cancel();
     this.replay.cancelAll();
   }
 
@@ -248,7 +257,7 @@ export class AcpSessionAttachment {
         replay: this.replay,
         syncConnectionGeneration: () => this.syncConnectionGeneration(),
         isResumeOrReplayPending: () => this.resumePendingCount > 0 || this.replay.hasOpenWindow(),
-        recoverReplay: () => void this.resumeFromGap(),
+        recoverReplay: () => this.rejection.reject(),
       }),
       client.onGap(() => void this.resumeFromGap()),
     );
@@ -298,6 +307,7 @@ export class AcpSessionAttachment {
       // finding 3), and not a needs-replay-triggered run (closing fine
       // isn't proof the id it was chasing is now known, finding 6).
       this.host.setHistory?.(meta.success ? meta.data.history : undefined);
+      this.rejection.replayPublished();
       if (!opts.suppressBackoffReset) this.fullReplay.reset();
     } finally {
       this.resumePendingCount -= 1;

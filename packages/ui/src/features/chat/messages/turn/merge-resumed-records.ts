@@ -1,5 +1,8 @@
+import { searchItemId } from '../../find/search-item';
+import type { MainframeMessageMeta } from '../../view-model/message-meta';
 import { mergeOrderedRecords } from '../../view-model/merge-ordered-records';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
+import type { NativePartSource, PartSources } from '../../view-model/transcript-presentation';
 
 export function mergeResumedRecords(
   saved: readonly TranscriptMessage[] = [],
@@ -8,25 +11,129 @@ export function mergeResumedRecords(
   return mergeOrderedRecords(saved, live);
 }
 
+type Part = TranscriptMessage['content'][number];
+interface Entry {
+  key: string;
+  part: Part;
+  sources: readonly NativePartSource[] | undefined;
+}
+
+const metaOf = (message: TranscriptMessage) => message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
+
 /**
- * A running card's saved pages with every step its row drew live (todo #467),
- * merged by message id: `streamed` holds each step's latest live copy in the
- * order the steps arrived, so a step that has since left the row's last steps
- * neither goes back to an older saved copy nor goes missing when no page holds
- * it yet. A message both hold takes the live copy unless it is the cut-down copy
- * of the row's last steps (fewer parts than the page holds).
+ * A copy's parts under stable ids: a tool call by its call id, a text block by
+ * its item and its place among that item's blocks. `null` when a part has
+ * neither (reasoning, an image), so the copies cannot be joined part by part.
+ */
+function entriesOf(message: TranscriptMessage): Entry[] | null {
+  const counts = new Map<string, number>();
+  const entries: Entry[] = [];
+  for (const [index, part] of (message.content as readonly Part[]).entries()) {
+    const itemId = part.type === 'text' ? searchItemId(part) : undefined;
+    const id = part.type === 'tool-call' ? `call:${part.toolCallId}` : itemId && `text:${itemId}`;
+    if (!id) return null;
+    const seen = counts.get(id) ?? 0;
+    counts.set(id, seen + 1);
+    entries.push({ key: `${id}#${seen}`, part, sources: metaOf(message)?.partSources?.[index] });
+  }
+  return entries;
+}
+
+/** `entries` as `base`'s parts, the part-source table rebuilt for their new places. */
+function withParts(base: TranscriptMessage, entries: readonly Entry[]): TranscriptMessage {
+  const sources: Record<number, readonly NativePartSource[]> = {};
+  entries.forEach(({ sources: found }, index) => {
+    if (found) sources[index] = found;
+  });
+  const { partSources: _stale, ...meta } = metaOf(base) ?? {};
+  void _stale;
+  const mainframe = { ...meta, ...(Object.keys(sources).length > 0 && { partSources: sources as PartSources }) };
+  return {
+    ...base,
+    content: entries.map(({ part }) => part),
+    metadata: { ...base.metadata, custom: { ...base.metadata.custom, mainframe } },
+  } as TranscriptMessage;
+}
+
+/**
+ * One message both copies hold. Settled history is authoritative for every part
+ * it has; while the card runs the live copy of a shared part is the newer one.
+ * Either way a part only the live copy has fills in after the part before it.
+ * Without stable part ids the whole message is chosen: history once settled,
+ * else the live copy unless it is the row's cut-down one (fewer parts).
+ */
+function joinCopies(saved: TranscriptMessage, live: TranscriptMessage, settled: boolean): TranscriptMessage {
+  const older = entriesOf(saved);
+  const newer = entriesOf(live);
+  if (!older || !newer) return settled || live.content.length < saved.content.length ? saved : live;
+  const liveByKey = new Map(newer.map((entry) => [entry.key, entry]));
+  const joined = older.map((entry) => (settled ? entry : (liveByKey.get(entry.key) ?? entry)));
+  const savedKeys = new Set(older.map(({ key }) => key));
+  let anchor = -1;
+  newer.forEach((entry, index) => {
+    const at = joined.findIndex(({ key }) => key === entry.key);
+    if (at >= 0) {
+      anchor = at;
+      return;
+    }
+    if (anchor < 0) {
+      const next = newer.slice(index + 1).find(({ key }) => savedKeys.has(key));
+      anchor = next ? joined.findIndex(({ key }) => key === next.key) : joined.length;
+    } else anchor += 1;
+    joined.splice(anchor, 0, entry);
+  });
+  const same = (copy: TranscriptMessage) =>
+    joined.length === copy.content.length && joined.every(({ part }, index) => part === copy.content[index]);
+  if (same(saved)) return saved;
+  if (same(live)) return live;
+  return withParts(settled ? saved : live, joined);
+}
+
+/** What makes two copies of a part the same step state: its text, a call's input, error and whether it has a result. */
+function signature(part: Part): string {
+  if (part.type === 'tool-call')
+    return JSON.stringify([part.toolCallId, part.argsText ?? '', part.isError === true, part.result !== undefined]);
+  if (part.type === 'text' || part.type === 'reasoning') return JSON.stringify([part.type, part.text]);
+  return part.type === 'image' ? JSON.stringify([part.type, part.image.length]) : part.type;
+}
+
+/**
+ * True when the saved copy holds everything the live copy shows, part for part
+ * (by stable id, or by position from the end when a part has none): the live
+ * copy then adds nothing and can go.
+ */
+export function savedCovers(saved: TranscriptMessage, live: TranscriptMessage): boolean {
+  if (saved === live) return true;
+  const older = entriesOf(saved);
+  const newer = entriesOf(live);
+  if (older && newer) {
+    const byKey = new Map(older.map(({ key, part }) => [key, signature(part)]));
+    return newer.every(({ key, part }) => byKey.get(key) === signature(part));
+  }
+  const offset = saved.content.length - live.content.length;
+  return (
+    offset >= 0 && live.content.every((part, index) => signature(part) === signature(saved.content[offset + index]!))
+  );
+}
+
+/**
+ * A running card's saved pages with the steps its row drew live (todo #467),
+ * merged by message id, then part by part: `streamed` holds each step's latest
+ * live copy in the order the steps arrived, so a step no page holds yet does
+ * not go missing. `settled`: the card has ended and its pages were read since.
  */
 export function mergeLivePreview(
   saved: readonly TranscriptMessage[],
   streamed: readonly TranscriptMessage[],
+  settled = false,
 ): readonly TranscriptMessage[] {
   const fresh = new Map(streamed.map((message) => [message.id, message]));
   let changed = false;
   const current = saved.map((message) => {
     const live = fresh.get(message.id);
-    if (!live || live === message || live.content.length < message.content.length) return message;
-    changed = true;
-    return live;
+    const joined = live && live !== message ? joinCopies(message, live, settled) : message;
+    if (joined !== message) changed = true;
+    return joined;
   });
   return mergeOrderedRecords(changed ? current : saved, streamed);
 }

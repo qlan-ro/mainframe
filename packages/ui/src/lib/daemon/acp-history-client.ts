@@ -44,7 +44,7 @@ function pageRows(page: EncodedPage, sessionId: string, what: string): TurnRow[]
   if (page.inflatedBatches && page.rowFrames) {
     return page.inflatedBatches.flatMap((batch) => {
       const rows = validateRows(batch.updates, batch.count);
-      if (rows.length !== batch.count) throw new Error(`Invalid ${what.toLowerCase()} batch`);
+      if (!rows) throw new Error(`Invalid ${what.toLowerCase()} batch`);
       return rows;
     });
   }

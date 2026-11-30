@@ -56,7 +56,11 @@ vi.mock('@/features/chat/messages/turn/AgentSteps', () => ({
   ),
 }));
 vi.mock('@/features/chat/messages/turn/HistoricalAgentSteps', () => ({
-  HistoricalAgentSteps: () => <div data-testid="steps">history</div>,
+  HistoricalAgentSteps: ({ livePreview, liveResume }: { livePreview?: boolean; liveResume?: boolean }) => (
+    <div data-testid="steps" data-live-preview={String(livePreview)} data-live-resume={String(liveResume)}>
+      history
+    </div>
+  ),
 }));
 
 import { SubagentTabBody } from '../SubagentTabBody';
@@ -310,6 +314,9 @@ describe('the steps under the call, which the window never holds', () => {
     render(tab());
     await settle();
     expect(steps()).toBe('history');
+    // The card row's inputs: its live steps join the pages on the default list too, after a page landed.
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-live-preview', 'true');
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-live-resume', 'false');
   });
 
   it('keeps a finished agent with facts on its own pages', async () => {

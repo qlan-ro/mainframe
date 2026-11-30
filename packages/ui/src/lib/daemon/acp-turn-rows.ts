@@ -28,16 +28,26 @@ export interface SplitRows {
   readonly infos: TurnRowInfo[];
 }
 
-/** Checks each decoded entry as a row, dropping the malformed ones; the log names the row and the failing paths, never the row's content. */
-export function validateRows(raw: unknown[], count: number): TurnRow[] {
+/**
+ * A decoded batch's rows, or `undefined` unless it holds exactly `count`
+ * entries and every one is a row: a batch is used whole or not at all, so a
+ * malformed extra entry cannot pass beside the advertised count. The log names
+ * the row and the failing paths, never the row's content.
+ */
+export function validateRows(raw: unknown[], count: number): TurnRow[] | undefined {
+  if (raw.length !== count) {
+    console.warn(`[acp-client] row batch carried ${raw.length} entries, expected ${count}`);
+    return undefined;
+  }
   const rows: TurnRow[] = [];
-  raw.forEach((entry, index) => {
+  for (const [index, entry] of raw.entries()) {
     const parsed = TurnRowSchema.safeParse(entry);
-    if (parsed.success) rows.push(parsed.data);
-    else console.warn(`[acp-client] dropped malformed turn row ${index} at ${issuePaths(parsed.error.issues)}`);
-  });
-  if (rows.length !== count)
-    console.warn(`[acp-client] row batch carried ${rows.length} usable rows, expected ${count}`);
+    if (!parsed.success) {
+      console.warn(`[acp-client] rejected malformed turn row ${index} at ${issuePaths(parsed.error.issues)}`);
+      return undefined;
+    }
+    rows.push(parsed.data);
+  }
   return rows;
 }
 
@@ -47,7 +57,7 @@ export function decodeRowBatches(batches: readonly ReplayBatchParams[], sessionI
   for (const batch of batches) {
     const raw = batch.sessionId === sessionId ? inflateReplayBatch(batch) : undefined;
     const decoded = raw && validateRows(raw, batch.count);
-    if (!decoded || decoded.length !== batch.count) return undefined;
+    if (!decoded) return undefined;
     rows.push(...decoded);
   }
   return rows;

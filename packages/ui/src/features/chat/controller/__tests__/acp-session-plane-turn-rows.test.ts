@@ -2,8 +2,8 @@
  * Turn rows on the session plane (todo #467): what the daemon says of each
  * turn travels with the items it describes. A full replay's rows stage with
  * its items and publish with them on `replay_complete`; a daemon-aborted
- * replay discards both, as does one whose snapshot lost a message; live
- * `turn_update`s and a cursor replay's rows change the live book at once.
+ * replay discards both (a snapshot that lost a message: the snapshot-rejection
+ * suite); live `turn_update`s and a cursor replay's rows change the live book at once.
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
@@ -117,43 +117,6 @@ describe('AcpSessionPlane — turn rows (todo #467)', () => {
     client.emitTurnRow(CHAT_ID, { turnId: 'turn:b', state: RUNNING });
 
     expect(lastTurnRows(host)).toEqual({ 'turn:b': { turnId: 'turn:b', state: RUNNING } });
-  });
-
-  it('a snapshot message that could not be read cancels the replay, keeps the cursor and resumes', async () => {
-    const client = makeFakeAcpClient({ capabilities: { ...STAGED, revisionCursors: true } });
-    const host = makeHost();
-    const plane = new AcpSessionPlane(host);
-    client.nextResumeMeta = { itemCount: 2, fullReplay: true, cursor: { epoch: 'e1', revision: 7 } };
-    const attached = plane.attach(client).catch(() => undefined);
-    await tick();
-    client.emitTurnRow(CHAT_ID, { turnId: 'turn:a', origin: 'prompt', state: ENDED });
-    client.emitUpdate(CHAT_ID, agentMessage('a1', 'turn:a'));
-    // The middle message is lost; the next one still arrives, then the marker.
-    client.nextResumeMeta = { itemCount: 3, fullReplay: true, cursor: { epoch: 'e1', revision: 8 } };
-    client.emitSnapshotRejected(CHAT_ID);
-    client.emitTurnRow(CHAT_ID, { turnId: 'turn:c', origin: 'prompt', state: ENDED });
-    client.emitUpdate(CHAT_ID, agentMessage('c1', 'turn:c'));
-    client.emitReplayComplete(CHAT_ID);
-    await attached;
-
-    expect(lastTurnRows(host)).toBeUndefined();
-    expect(host.dispatch.mock.calls.some(([event]) => event.type === 'transcript.updated')).toBe(false);
-    // Recovery asks again from the start: the incomplete replay's cursor was never committed.
-    expect(client.resumeCalls.map(({ cursor }) => cursor)).toEqual([{ type: 'start' }, { type: 'start' }]);
-
-    await tick();
-    for (const [turnId, id] of [
-      ['turn:a', 'a1'],
-      ['turn:b', 'b1'],
-      ['turn:c', 'c1'],
-    ] as const) {
-      client.emitTurnRow(CHAT_ID, { turnId, origin: 'prompt', state: ENDED });
-      client.emitUpdate(CHAT_ID, agentMessage(id, turnId));
-    }
-    client.emitReplayComplete(CHAT_ID);
-    await tick();
-
-    expect(Object.keys(lastTurnRows(host) ?? {})).toEqual(['turn:a', 'turn:b', 'turn:c']);
   });
 
   it('a rejected snapshot message for another session leaves this replay alone', async () => {
