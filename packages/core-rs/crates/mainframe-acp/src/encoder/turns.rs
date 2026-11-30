@@ -5,9 +5,9 @@
 //! containers before the first prompt form a leading turn. Within a turn a
 //! *part* starts at each provider turn the agent began by itself (a new
 //! `turnGroup`, or a new top-level presentation turn) and at each steered
-//! prompt (#526). Roles are structural, so live, replay and history agree:
+//! prompt (#526) or delivered task result. Roles are structural, so live, replay and history agree:
 //!
-//! - `prompt`: the visible prompt and any steered one;
+//! - `prompt`: the visible prompt, steered prompts and delivered task results;
 //! - `marker`: system containers, marker items (skill loads, compaction,
 //!   provider switch, errors) and event calls (`Skill`, schedules, worktree
 //!   moves, a question, a plan exit);
@@ -28,7 +28,9 @@ use mainframe_types::transcript_presentation::TURN_GROUP_KEY;
 use serde_json::Value;
 
 use super::EncodedItem;
-use crate::turn_window::{is_lead_marker, is_turn_start, turn_starts};
+use crate::turn_window::{
+    UserContainer, is_lead_marker, is_turn_start, turn_starts, user_container,
+};
 
 /// The id of the transcript's last turn, as `turn_spans` cuts it, reading
 /// only that turn: scan back to the last prompt, then over the markers that
@@ -79,15 +81,6 @@ pub fn turn_spans(messages: &[DisplayMessage]) -> Vec<Range<usize>> {
         spans.push(last..messages.len());
     }
     spans
-}
-
-fn flag(message: &DisplayMessage, key: &str) -> bool {
-    message
-        .metadata
-        .as_ref()
-        .and_then(|meta| meta.get(key))
-        .and_then(Value::as_bool)
-        == Some(true)
 }
 
 /// The provider turn an assistant container belongs to, when known.
@@ -187,10 +180,17 @@ fn now_ms() -> u64 {
 }
 
 /// Whether `message` (at `offset` in its turn) begins a new part: a steered
-/// prompt, or a reply from a provider turn other than the open one.
+/// prompt, a delivered task result, or a reply from a provider turn other than the open one.
 fn starts_part(message: &DisplayMessage, offset: usize, open_group: &mut Option<String>) -> bool {
     match message.r#type {
-        DisplayMessageType::User => offset > 0 && flag(message, "steered"),
+        DisplayMessageType::User => match user_container(message) {
+            Some(UserContainer::TaskResult) => {
+                *open_group = None;
+                true
+            }
+            Some(UserContainer::Steered) => offset > 0,
+            _ => false,
+        },
         DisplayMessageType::Assistant => match group(message) {
             Some(key) => {
                 let changed = open_group.as_ref().is_some_and(|open| *open != key);

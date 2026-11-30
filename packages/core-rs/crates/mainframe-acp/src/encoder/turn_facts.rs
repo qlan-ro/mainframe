@@ -272,5 +272,6 @@ mod tests;
 #[cfg(test)]
 #[path = "turn_facts_tests_exact.rs"]
 mod tests_exact;
-pub(crate) use calls::{delegate_task_id, task_results};
+pub(crate) use calls::delegate_task_id;
 use calls::{launched_only, resumed_agent, retry_key};
+use mainframe_types::task_result::task_results;
