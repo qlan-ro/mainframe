@@ -5,9 +5,7 @@ use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, Messag
 use mainframe_types::task_progress::extract_task_id;
 use serde_json::Value;
 
-use crate::history::{
-    convert_history_entry, is_strict_true, synthesize_unknown_command_from_user_entry,
-};
+use crate::history::{convert_history_entry, is_strict_true, synthesize_command_error};
 
 /// A plain prompt: the loader keeps it as a user message through its usual
 /// path, so reading from it leaves the turn state as in a full read.
@@ -21,7 +19,7 @@ pub(super) fn is_anchor(entry: &Value, session_id: &str) -> bool {
         ]
         .iter()
         .all(|key| !is_strict_true(entry.get(*key)))
-        && synthesize_unknown_command_from_user_entry(entry, session_id).is_none()
+        && synthesize_command_error(entry, session_id).is_none()
         && convert_history_entry(entry, session_id, &mut HashSet::new())
             .is_some_and(|message| message.r#type == ChatMessageType::User)
 }
