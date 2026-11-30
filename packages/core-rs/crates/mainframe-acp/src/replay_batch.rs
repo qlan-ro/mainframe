@@ -67,9 +67,7 @@ pub(crate) fn deflate_batch<T: serde::Serialize>(
 }
 
 /// The payload for one batch: base64 of the zlib-deflated JSON array.
-pub(crate) fn encode_batch<T: serde::Serialize>(
-    updates: &[T],
-) -> Result<String, EncodeBatchError> {
+pub(crate) fn encode_batch<T: serde::Serialize>(updates: &[T]) -> Result<String, EncodeBatchError> {
     Ok(STANDARD.encode(deflate_batch(updates)?))
 }
 

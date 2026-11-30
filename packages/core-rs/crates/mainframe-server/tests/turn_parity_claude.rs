@@ -207,6 +207,9 @@ async fn turn_rows_are_the_same_live_and_from_history() {
         let live = support::row_values(&live, Level::Structure);
         let history = support::row_values(&history, Level::Structure);
         assert!(!live.is_empty(), "{what}: no rows");
-        assert_eq!(live, history, "claude {what}: rows differ (live vs history)");
+        assert_eq!(
+            live, history,
+            "claude {what}: rows differ (live vs history)"
+        );
     }
 }

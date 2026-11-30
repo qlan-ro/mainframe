@@ -3,11 +3,7 @@
 //! changed items, and live turn updates; a connection that did not opt in
 //! gets the item stream it always got.
 
-use std::io::Read;
-
-use base64::Engine as _;
 use mainframe_acp::encoder::encode_containers;
-use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent, TurnStopReason};
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::display::DisplayMessage;
 
@@ -51,7 +47,11 @@ fn transcript() -> Vec<DisplayMessage> {
     let steps: Vec<_> = (0..5).map(|i| tool(&format!("step-{i}"))).collect();
     vec![
         message("u1", "user", json!([{"type": "text", "text": "one"}])),
-        message("a1", "assistant", json!([tool("t1"), {"type": "text", "text": "done"}])),
+        message(
+            "a1",
+            "assistant",
+            json!([tool("t1"), {"type": "text", "text": "done"}]),
+        ),
         message("u2", "user", json!([{"type": "text", "text": "two"}])),
         message(
             "a2",
@@ -113,9 +113,19 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
     let (_, items, mut items_rx) = hub.register("mock-cli".to_string());
     let (_, rows, mut rows_rx) = hub.register("mock-cli".to_string());
     rows.mark_turn_rows_opted_in();
-    start_resume(resume_request(1, "chat-1"), &ctx, &items, port(true, Some(gate())));
+    start_resume(
+        resume_request(1, "chat-1"),
+        &ctx,
+        &items,
+        port(true, Some(gate())),
+    );
     let item_frames = drain(&mut items_rx).await;
-    start_resume(resume_request(2, "chat-1"), &ctx, &rows, port(true, Some(gate())));
+    start_resume(
+        resume_request(2, "chat-1"),
+        &ctx,
+        &rows,
+        port(true, Some(gate())),
+    );
     let row_frames = drain(&mut rows_rx).await;
 
     // The item client: the pure resume's updates, one frame each, as before.
@@ -130,7 +140,10 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
         .filter(|frame| frame["method"] == "session/update")
         .map(|frame| frame["params"]["update"].clone())
         .collect();
-    assert_eq!(Value::Array(sent.clone()), serde_json::to_value(&expected.updates).unwrap());
+    assert_eq!(
+        Value::Array(sent.clone()),
+        serde_json::to_value(&expected.updates).unwrap()
+    );
     assert!(
         !methods(&item_frames)
             .iter()
@@ -187,52 +200,18 @@ async fn a_turn_rows_client_gets_whole_stamped_rows_and_an_item_client_the_same_
     assert_eq!(snapshot[0]["items"], Value::Array(first_turn));
 }
 
-fn inflate(data: &str) -> Value {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data)
-        .unwrap();
-    let mut text = String::new();
-    flate2::read::ZlibDecoder::new(bytes.as_slice())
-        .read_to_string(&mut text)
-        .unwrap();
-    serde_json::from_str(&text).unwrap()
-}
-
-#[tokio::test]
-async fn a_compressed_rows_snapshot_carries_the_same_rows_in_batches() {
-    let ctx = AppCtx::test_ctx();
-    let hub = &ctx.chat.facade_hub;
-    let (_, plain, mut plain_rx) = hub.register("mock-cli".to_string());
-    plain.mark_turn_rows_opted_in();
-    let (_, packed, mut packed_rx) = hub.register("mock-cli".to_string());
-    packed.mark_turn_rows_opted_in();
-    packed.mark_compressed_replay_opted_in();
-    start_resume(resume_request(1, "chat-1"), &ctx, &plain, port(false, None));
-    let plain_frames = drain(&mut plain_rx).await;
-    start_resume(resume_request(2, "chat-1"), &ctx, &packed, port(false, None));
-    let packed_frames = drain(&mut packed_rx).await;
-    let rows = &plain_frames[1]["params"]["rows"];
-    let batches = packed_frames[1]["params"]["batches"].as_array().unwrap();
-    let mut decoded = Vec::new();
-    for batch in batches {
-        decoded.extend(
-            inflate(batch["data"].as_str().unwrap())
-                .as_array()
-                .unwrap()
-                .clone(),
-        );
-    }
-    assert_eq!(&Value::Array(decoded), rows);
-    assert!(packed_frames[1]["params"]["rows"].is_null());
-}
-
 #[tokio::test]
 async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
     let ctx = AppCtx::test_ctx();
     let (_, connection, mut rx) = ctx.chat.facade_hub.register("mock-cli".to_string());
     connection.mark_turn_rows_opted_in();
     connection.mark_revision_cursors_opted_in();
-    start_resume(resume_request(1, "chat-1"), &ctx, &connection, port(false, None));
+    start_resume(
+        resume_request(1, "chat-1"),
+        &ctx,
+        &connection,
+        port(false, None),
+    );
     let first = drain(&mut rx).await;
     let cursor = first[0]["result"]["_meta"]["_mainframe.dev"]["cursor"].clone();
     assert!(cursor["epoch"].is_string(), "{first:?}");
@@ -269,7 +248,10 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
         second[1]["params"]["update"]["messageId"],
         "message:0:top:a3"
     );
-    assert_eq!(second[2]["params"]["update"]["sessionUpdate"], "state_update");
+    assert_eq!(
+        second[2]["params"]["update"]["sessionUpdate"],
+        "state_update"
+    );
     assert_eq!(
         second[3]["params"],
         json!({"sessionId": "chat-1", "turnId": "turn:u2",
@@ -277,73 +259,12 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
     );
     // Exactly what the changed transcript holds that the first replay lacked.
     let full = encode_containers(&later, None);
-    assert!(full.iter().flatten().any(|item| item.id() == "message:0:top:a3"));
-}
-
-fn turn_updates(frames: &[Value]) -> Vec<Value> {
-    frames
-        .iter()
-        .filter(|frame| frame["method"] == "_mainframe.dev/turn_update")
-        .map(|frame| frame["params"]["state"].clone())
-        .collect()
-}
-
-#[tokio::test]
-async fn live_turn_updates_reach_only_a_turn_rows_client() {
-    let ctx = AppCtx::test_ctx();
-    let hub = &ctx.chat.facade_hub;
-    let (_, items, mut items_rx) = hub.register("mock-cli".to_string());
-    let (_, rows, mut rows_rx) = hub.register("mock-cli".to_string());
-    rows.mark_turn_rows_opted_in();
-    start_resume(resume_request(1, "chat-1"), &ctx, &items, port(false, None));
-    start_resume(resume_request(2, "chat-1"), &ctx, &rows, port(false, None));
-    drain(&mut items_rx).await;
-    drain(&mut rows_rx).await;
-
-    let chat_id = "chat-1".to_string();
-    hub.on_chat_surface_event(ChatSurfaceEvent::TurnStarted {
-        chat_id: chat_id.clone(),
-        started_at_ms: Some(1),
-    });
-    hub.on_chat_surface_event(ChatSurfaceEvent::GateRaised {
-        chat_id: chat_id.clone(),
-        request: gate(),
-    });
-    hub.on_chat_surface_event(ChatSurfaceEvent::GateResolved {
-        chat_id: chat_id.clone(),
-        request_id: "req-1".to_string(),
-    });
-    hub.on_chat_surface_event(ChatSurfaceEvent::TurnFinished {
-        chat_id,
-        stop_reason: TurnStopReason::Completed,
-    });
-    hub.flush_connection(&items);
-    hub.flush_connection(&rows);
-    let item_frames = drain(&mut items_rx).await;
-    let row_frames = drain(&mut rows_rx).await;
-    assert!(turn_updates(&item_frames).is_empty(), "{item_frames:?}");
-    assert_eq!(
-        turn_updates(&row_frames),
-        [
-            json!({"phase": "running", "needsYou": false}),
-            json!({"phase": "running", "needsYou": true}),
-            json!({"phase": "running", "needsYou": false}),
-            json!({"phase": "ended", "end": "finished", "needsYou": false}),
-        ]
+    assert!(
+        full.iter()
+            .flatten()
+            .any(|item| item.id() == "message:0:top:a3")
     );
-    let turn_ids: Vec<_> = row_frames
-        .iter()
-        .filter(|frame| frame["method"] == "_mainframe.dev/turn_update")
-        .map(|frame| frame["params"]["turnId"].clone())
-        .collect();
-    assert!(turn_ids.iter().all(|id| id == "turn:u2"), "{turn_ids:?}");
-    // Apart from the turn updates, both clients got the same frames.
-    let without = |frames: &[Value]| -> Vec<Value> {
-        frames
-            .iter()
-            .filter(|frame| frame["method"] != "_mainframe.dev/turn_update")
-            .cloned()
-            .collect()
-    };
-    assert_eq!(without(&row_frames), without(&item_frames));
 }
+
+#[path = "resume_tests_turn_rows_live.rs"]
+mod live;

@@ -275,7 +275,10 @@ async fn every_codex_scenario_streams_the_same_items_live_and_from_history() {
 async fn turn_rows_are_the_same_live_and_from_history() {
     for (what, (live, history)) in [
         ("plain turn", both(PLAIN, &[]).await),
-        ("named sub-agent turn", both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await),
+        (
+            "named sub-agent turn",
+            both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await,
+        ),
     ] {
         // Structure: the prompt's `messageMeta` is live-only (see
         // `assert_parity`, which leaves prompts out at the full level).

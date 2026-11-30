@@ -164,7 +164,10 @@ impl RowStates {
                 state: TurnRowState::ended(),
             };
         };
-        let state = rows.last_turn.as_deref().and_then(|turn| rows.state_of(turn));
+        let state = rows
+            .last_turn
+            .as_deref()
+            .and_then(|turn| rows.state_of(turn));
         RowStamp {
             last_turn: rows.last_turn.clone(),
             state: state.unwrap_or_else(TurnRowState::ended),

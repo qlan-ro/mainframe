@@ -17,7 +17,11 @@ pub fn search(messages: &[DisplayMessage], query: &str) -> HistorySearchResult {
 
 /// [`search`], naming each match's turn row when `turn_rows` (a connection
 /// that opted into `turnRows`).
-pub fn search_with(messages: &[DisplayMessage], query: &str, turn_rows: bool) -> HistorySearchResult {
+pub fn search_with(
+    messages: &[DisplayMessage],
+    query: &str,
+    turn_rows: bool,
+) -> HistorySearchResult {
     if query.is_empty() {
         return HistorySearchResult::default();
     }

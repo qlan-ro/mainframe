@@ -33,6 +33,22 @@ fn first_ids(message: &DisplayMessage) -> Vec<EncodedItem> {
     items
 }
 
+/// The items of container `start`'s turn that come before that container: a
+/// window of whole containers starting at `start`. Encodes nothing when
+/// `start` opens its turn.
+pub fn items_before_container(messages: &[DisplayMessage], start: usize) -> usize {
+    if start == 0 || start >= messages.len() {
+        return 0;
+    }
+    let span = encoder::turns::covering(messages, start..start + 1);
+    if span.start == start {
+        return 0;
+    }
+    let mut containers = history_window::encode_range(messages, None, span.start, start);
+    super::trim(&mut containers);
+    containers.iter().map(Vec::len).sum()
+}
+
 /// The items before `first` (an item of container `first.0`) in its turn,
 /// and after `last` in its. Only a window that starts inside a turn pays
 /// for encoding that turn.

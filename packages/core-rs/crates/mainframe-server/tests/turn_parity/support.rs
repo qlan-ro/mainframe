@@ -112,7 +112,11 @@ fn normalize_ns(meta: &mut Value, level: Level) {
 pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
     rows::turns(display)
         .into_iter()
-        .map(|turn| turn.into_iter().map(|item| normalize(item, level)).collect())
+        .map(|turn| {
+            turn.into_iter()
+                .map(|item| normalize(item, level))
+                .collect()
+        })
         .collect()
 }
 

@@ -27,7 +27,9 @@ impl FacadeHub {
             let note = turn_update_notification(chat_id, &turn_id, state);
             match serde_json::to_string(&note) {
                 Ok(payload) => self.apply_stream_op(chat_id, StreamOp::TurnRow(payload)),
-                Err(err) => tracing::warn!(error = %err, chat_id, "failed to serialize a turn update"),
+                Err(err) => {
+                    tracing::warn!(error = %err, chat_id, "failed to serialize a turn update")
+                }
             }
         }
     }

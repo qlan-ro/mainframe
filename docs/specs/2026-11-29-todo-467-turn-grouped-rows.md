@@ -133,10 +133,10 @@ A client opts in with `initialize` `_meta["_mainframe.dev"].turnRows: true`; the
   `_mainframe.dev/turn_update { sessionId, turnId, rev, state?, facts?, roles? }` (patch semantics:
   omitted unchanged, null cleared) through the same throttle FIFO, so a turn's end never overtakes
   its last chunk.
-- **Revision cursors.** `RevisionLog` records rows as well as items. A cursor replay sends every
-  row whose `rev` is above the cursor whole (`turn_rows`, `replace: false`) and removed rows as
-  `{ turnId, removed: true }`. A row is small next to the items it holds, and only the turns that
-  changed go.
+- **Revision cursors (owner, 30 Nov: changed items only).** A cursor replay sends only the
+  changed items, exactly as an item client gets them (so compression, previews and lazy images
+  stay as they are), then a `turn_update` for each turn they touch and for the last turn. Rows
+  carry no `rev` and `RevisionLog` keeps recording items only.
 - **Pages, around, search.** `history_page`, `history_around` and `history_search` answer with
   `rows` sized by `turn_window` (whole turns, newest kept, the 1 MB rule unchanged). A turn too
   large for one page is sent partially from its newest item with `itemsBefore`, and the next page
@@ -144,6 +144,14 @@ A client opts in with `initialize` `_meta["_mainframe.dev"].turnRows: true`; the
   explicit). `history_around` returns the target's turn plus turns either side.
 - **Result previews and lazy images** apply to the items inside rows exactly as now (grammar D41,
   `lazy_tool_images`).
+
+**As built in PR 2 (#467 phase B).** The wire is documented in `docs/API-REFERENCE.md`
+("Turn rows"). Rows are built in `mainframe-acp::turn_rows` from the create frames a replay or
+page already produced, so a row's items are byte for byte an item client's frames. Rows carry
+`state` but not yet `facts`: the UI's turn builder still derives duration, failures and absorbed
+task results, and the daemon must send `facts` before PR 3 deletes that code. `history_around`
+returns `itemsAfter` on a newest row cut inside its turn, beside `itemsBefore`. Paging inside a
+turn keeps using an item id as `before`. Sub-agent pages keep the item form.
 
 ## One sub-agent encoding
 
@@ -250,10 +258,13 @@ Decisions 2, 3, 4, 9 and 10 are the owner's (29 November).
    on the pinned Codex version; if not, live adopts the Codex item id when `userMessage` completes
    (an id rename the client must handle once). `reversible`
 6. **The daemon owns turn state (`needsYou`, phase, end) and facts**; the UI only formats. It
-   already owns gates and stop reasons. `reversible`
+   already owns gates and stop reasons. The facade hub stamps the state on each row as it sends
+   it, from the run state and open gates it tracks per chat; the encoder stays pure (owner,
+   30 Nov). `reversible`
 7. **A turn may be sent partially at the top of a window** (`itemsBefore`, paging inside the turn),
    keeping the 1 MB window rule for very long turns. `reversible`
-8. **Row-level revision cursors**: a changed turn is re-sent whole on resume. `reversible`
+8. **Revision cursors resend changed items, not whole turns (owner, 30 Nov).** Supersedes the
+   row-level cursor proposal; see "How rows travel". `reversible`
 9. **PR shape (owner, 29 Nov).** Three stacked PRs on main after #466 (PR #1028): parsers, then
    daemon rows, then the UI switch. `reversible`
 10. **The item-replay path stays (owner)** for clients without `turnRows` until mobile migrates

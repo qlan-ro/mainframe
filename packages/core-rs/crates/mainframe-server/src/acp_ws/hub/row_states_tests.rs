@@ -23,10 +23,7 @@ fn update(turn: &str, state: TurnRowState) -> (String, TurnRowState) {
 fn a_turn_runs_asks_for_the_user_and_finishes() {
     let rows = RowStates::default();
     assert!(rows.last_turn("c", Some("turn:u1".into())).is_empty());
-    assert_eq!(
-        rows.turn_started("c"),
-        [update("turn:u1", running(false))]
-    );
+    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
     assert_eq!(
         rows.gate_raised("c", "req-1"),
         [update("turn:u1", running(true))]
@@ -52,10 +49,7 @@ fn a_new_turn_closes_the_one_that_showed_running() {
     rows.turn_finished("c", TurnEnd::Finished);
     // The next turn's start can reach the hub before its prompt does: the
     // old turn shows running for a moment, then ends as it had.
-    assert_eq!(
-        rows.turn_started("c"),
-        [update("turn:u1", running(false))]
-    );
+    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
     assert_eq!(
         rows.last_turn("c", Some("turn:u2".into())),
         [
@@ -72,10 +66,7 @@ fn a_prompt_before_its_start_sends_nothing_until_the_turn_runs() {
     rows.turn_started("c");
     rows.turn_finished("c", TurnEnd::Finished);
     assert!(rows.last_turn("c", Some("turn:u2".into())).is_empty());
-    assert_eq!(
-        rows.turn_started("c"),
-        [update("turn:u2", running(false))]
-    );
+    assert_eq!(rows.turn_started("c"), [update("turn:u2", running(false))]);
 }
 
 #[test]
@@ -84,10 +75,7 @@ fn a_background_reply_runs_the_same_turn_again() {
     rows.last_turn("c", Some("turn:u1".into()));
     rows.turn_started("c");
     rows.turn_finished("c", TurnEnd::Finished);
-    assert_eq!(
-        rows.turn_started("c"),
-        [update("turn:u1", running(false))]
-    );
+    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
     assert_eq!(
         rows.turn_finished("c", TurnEnd::Error),
         [update("turn:u1", ended(Some(TurnEnd::Error)))]

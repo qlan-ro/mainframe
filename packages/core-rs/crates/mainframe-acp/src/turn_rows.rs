@@ -30,10 +30,10 @@ use crate::encoder::trim_subagent_steps;
 
 #[path = "turn_rows_batches.rs"]
 mod batches;
-pub use batches::{row_batches, row_frames};
+pub use batches::{PackedRows, pack, row_batches, row_frames};
 #[path = "turn_rows_window.rs"]
 mod window;
-pub use window::{Edges, edges};
+pub use window::{Edges, edges, items_before_container};
 
 /// The item a create frame describes, and its meta, if it is an item frame.
 fn item_frame(update: &SessionUpdate) -> Option<(&str, Option<&Value>)> {
@@ -201,9 +201,7 @@ pub fn trim_updates(updates: &mut Vec<SessionUpdate>, trimmed: &Trimmed) {
     if trimmed.dropped.is_empty() {
         return;
     }
-    updates.retain(|update| {
-        item_frame(update).is_none_or(|(id, _)| !trimmed.dropped.contains(id))
-    });
+    updates.retain(|update| item_frame(update).is_none_or(|(id, _)| !trimmed.dropped.contains(id)));
     for update in updates.iter_mut() {
         let meta = match update {
             SessionUpdate::ToolCallUpdate(tool) if trimmed.earlier.contains(&tool.tool_call_id) => {
@@ -216,47 +214,6 @@ pub fn trim_updates(updates: &mut Vec<SessionUpdate>, trimmed: &Trimmed) {
             serde_json::json!({ "subagentEarlierSteps": true }),
         );
         *meta = Some(Some(merged));
-    }
-}
-
-/// Rows packed for a history response, each field as the result type names it.
-#[derive(Debug, Default)]
-pub struct PackedRows {
-    pub rows: Option<Vec<TurnRow>>,
-    pub row_batches: Option<Vec<mainframe_types::acp::extensions::ReplayBatchParams>>,
-    pub row_frames: Option<bool>,
-    pub batch_frames: Option<usize>,
-    pub frames: Vec<mainframe_types::acp::extensions::BatchFrame>,
-}
-
-/// Stamp `rows` and pack them as the connection takes history: binary
-/// frames, base64 batches, or plain.
-pub fn pack(
-    session_id: &str,
-    mut rows: Vec<TurnRow>,
-    row_stamp: &RowStamp,
-    compressed: bool,
-    binary: bool,
-) -> PackedRows {
-    stamp(&mut rows, row_stamp);
-    if binary {
-        let frames = row_frames(session_id, &rows);
-        PackedRows {
-            row_frames: Some(true),
-            batch_frames: Some(frames.len()),
-            frames,
-            ..PackedRows::default()
-        }
-    } else if compressed {
-        PackedRows {
-            row_batches: Some(row_batches(session_id, &rows)),
-            ..PackedRows::default()
-        }
-    } else {
-        PackedRows {
-            rows: Some(rows),
-            ..PackedRows::default()
-        }
     }
 }
 

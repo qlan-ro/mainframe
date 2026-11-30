@@ -43,4 +43,3 @@ pub(super) fn buffer_op(pending: &mut Vec<StreamOp>, op: StreamOp) {
         cursor,
     };
 }
-

@@ -57,9 +57,7 @@ impl LiveTurnsRegistry {
     /// ran for it).
     pub(super) fn last_turn(&self, chat_id: &str, delta: &DisplayDelta) -> Option<String> {
         let live = self.0.get(chat_id)?;
-        delta
-            .snapshot
-            .read(|messages| live.last_turn_id(messages))
+        delta.snapshot.read(|messages| live.last_turn_id(messages))
     }
 
     /// The chat's revisions stop reaching the hub (no listener), or its

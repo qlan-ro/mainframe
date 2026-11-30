@@ -19,10 +19,21 @@ fn inflate(payload: &[u8]) -> Vec<Value> {
 async fn history_around_answers_with_stamped_rows_holding_the_item_answers_frames() {
     let (_keep, ctx, chat) = chat_with_history().await;
     let params = json!({"sessionId":chat,"itemId":"m50","before":3,"after":2});
-    let (items, _) = call_with(&ctx, "_mainframe.dev/history_around", params.clone(), |_| {}).await;
-    let (rows, _) = call_with(&ctx, "_mainframe.dev/history_around", params.clone(), |conn| {
-        conn.mark_turn_rows_opted_in();
-    })
+    let (items, _) = call_with(
+        &ctx,
+        "_mainframe.dev/history_around",
+        params.clone(),
+        |_| {},
+    )
+    .await;
+    let (rows, _) = call_with(
+        &ctx,
+        "_mainframe.dev/history_around",
+        params.clone(),
+        |conn| {
+            conn.mark_turn_rows_opted_in();
+        },
+    )
     .await;
     let result = &rows["result"];
     assert!(result.get("updates").is_none(), "{result}");
@@ -50,7 +61,13 @@ async fn history_around_answers_with_stamped_rows_holding_the_item_answers_frame
     assert_eq!(binary["result"]["batchFrames"], frames.len());
     let decoded: Vec<Value> = frames
         .iter()
-        .flat_map(|raw| inflate(&mainframe_acp::binary_frame::decode_frame(raw).unwrap().payload))
+        .flat_map(|raw| {
+            inflate(
+                &mainframe_acp::binary_frame::decode_frame(raw)
+                    .unwrap()
+                    .payload,
+            )
+        })
         .collect();
     assert_eq!(decoded, *rows);
 }
@@ -59,13 +76,22 @@ async fn history_around_answers_with_stamped_rows_holding_the_item_answers_frame
 async fn history_search_names_each_matchs_turn_only_for_a_turn_rows_client() {
     let (_keep, ctx, chat) = chat_with_history().await;
     let params = json!({"sessionId":chat,"query":"message 7"});
-    let (items, _) = call_with(&ctx, "_mainframe.dev/history_search", params.clone(), |_| {}).await;
+    let (items, _) = call_with(
+        &ctx,
+        "_mainframe.dev/history_search",
+        params.clone(),
+        |_| {},
+    )
+    .await;
     assert!(items["result"]["matches"][0].get("turnId").is_none());
     let (rows, _) = call_with(&ctx, "_mainframe.dev/history_search", params, |conn| {
         conn.mark_turn_rows_opted_in();
     })
     .await;
     let first = &rows["result"]["matches"][0];
-    assert_eq!(first["turnId"], format!("turn:{}", first["containerId"].as_str().unwrap()));
+    assert_eq!(
+        first["turnId"],
+        format!("turn:{}", first["containerId"].as_str().unwrap())
+    );
     assert_eq!(rows["result"]["total"], items["result"]["total"]);
 }

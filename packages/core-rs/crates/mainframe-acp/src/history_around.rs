@@ -186,7 +186,10 @@ fn window_span(
 }
 
 /// Mark the window's edge rows with the items it left out of their turns.
-fn mark_edges(rows: &mut [mainframe_types::acp::extensions::TurnRow], edges: crate::turn_rows::Edges) {
+fn mark_edges(
+    rows: &mut [mainframe_types::acp::extensions::TurnRow],
+    edges: crate::turn_rows::Edges,
+) {
     if let Some(oldest) = rows.first_mut() {
         oldest.items_before = (edges.before > 0).then_some(edges.before);
     }

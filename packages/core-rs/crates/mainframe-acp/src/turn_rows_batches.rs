@@ -54,3 +54,44 @@ pub fn row_frames(session_id: &str, rows: &[TurnRow]) -> Vec<BatchFrame> {
         })
         .collect()
 }
+
+/// Rows packed for a history response, each field as the result type names it.
+#[derive(Debug, Default)]
+pub struct PackedRows {
+    pub rows: Option<Vec<TurnRow>>,
+    pub row_batches: Option<Vec<ReplayBatchParams>>,
+    pub row_frames: Option<bool>,
+    pub batch_frames: Option<usize>,
+    pub frames: Vec<BatchFrame>,
+}
+
+/// Stamp `rows` and pack them as the connection takes history: binary
+/// frames, base64 batches, or plain.
+pub fn pack(
+    session_id: &str,
+    mut rows: Vec<TurnRow>,
+    row_stamp: &super::RowStamp,
+    compressed: bool,
+    binary: bool,
+) -> PackedRows {
+    super::stamp(&mut rows, row_stamp);
+    if binary {
+        let frames = row_frames(session_id, &rows);
+        PackedRows {
+            row_frames: Some(true),
+            batch_frames: Some(frames.len()),
+            frames,
+            ..PackedRows::default()
+        }
+    } else if compressed {
+        PackedRows {
+            row_batches: Some(row_batches(session_id, &rows)),
+            ..PackedRows::default()
+        }
+    } else {
+        PackedRows {
+            rows: Some(rows),
+            ..PackedRows::default()
+        }
+    }
+}

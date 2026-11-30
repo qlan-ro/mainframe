@@ -96,12 +96,13 @@ fn prepare(
     let history = selection.history.clone();
     let fallback = selection.fallback;
     let floor_position = selection.start;
-    let first = replay_edge(&selection);
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
-    replay.items_before = first.map_or(0, |first| {
-        crate::turn_rows::edges(snapshot.messages, (first.0, &first.1), None).before
-    });
+    // Only a full replay sends rows; an incremental one sends changed items.
+    if !replay.incremental {
+        replay.items_before =
+            crate::turn_rows::items_before_container(snapshot.messages, floor_position);
+    }
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
@@ -196,19 +197,6 @@ fn prepare_replay(
         incremental,
         items_before: 0,
     }
-}
-
-/// The container position and id of the window's first item.
-fn replay_edge(selection: &Selection) -> Option<(usize, String)> {
-    selection
-        .containers
-        .iter()
-        .enumerate()
-        .find_map(|(offset, items)| {
-            items
-                .first()
-                .map(|item| (selection.start + offset, item.id().to_string()))
-        })
 }
 
 fn preview_updates(

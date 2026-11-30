@@ -273,8 +273,8 @@ async fn page(
 #[path = "history_binary_tests.rs"]
 mod binary_tests;
 #[cfg(test)]
-#[path = "history_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "history_rows_tests.rs"]
 mod rows_tests;
+#[cfg(test)]
+#[path = "history_tests.rs"]
+mod tests;

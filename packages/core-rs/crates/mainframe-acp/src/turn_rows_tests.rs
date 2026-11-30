@@ -37,7 +37,11 @@ fn transcript() -> Vec<DisplayMessage> {
     vec![
         message("lead", "assistant", json!([text("hello")])),
         message("u1", "user", json!([text("one")])),
-        message("a1", "assistant", json!([text("looking"), tool("t1"), text("done")])),
+        message(
+            "a1",
+            "assistant",
+            json!([text("looking"), tool("t1"), text("done")]),
+        ),
         message("u2", "user", json!([text("two")])),
         message("a2", "assistant", json!([card(5), text("all done")])),
     ]
@@ -128,10 +132,7 @@ fn the_stamp_puts_the_hub_state_on_the_last_turn_only() {
     assert_eq!(rows[1].state, TurnRowState::ended());
     assert_eq!(rows[0].state, TurnRowState::ended());
     let wire = serde_json::to_value(&rows[2]).unwrap();
-    assert_eq!(
-        wire["state"],
-        json!({"phase": "running", "needsYou": true})
-    );
+    assert_eq!(wire["state"], json!({"phase": "running", "needsYou": true}));
     let finished = TurnRowState {
         phase: TurnPhase::Ended,
         end: Some(TurnEnd::Finished),
@@ -225,7 +226,9 @@ fn a_page_starting_inside_a_turn_says_how_many_of_its_items_came_before() {
     assert!(item_page.result.rows.is_none());
     assert_eq!(
         item_page.result.updates.unwrap(),
-        rows.into_iter().flat_map(|row| row.items).collect::<Vec<_>>()
+        rows.into_iter()
+            .flat_map(|row| row.items)
+            .collect::<Vec<_>>()
     );
 }
 
@@ -237,7 +240,9 @@ fn notifications_name_their_methods_and_pack_rows_plainly_or_compressed() {
     let params = plain.params.unwrap();
     assert_eq!(params["replace"], true);
     assert_eq!(params["rows"].as_array().unwrap().len(), 3);
-    let compressed = turn_rows_notification("c", rows, true, true).params.unwrap();
+    let compressed = turn_rows_notification("c", rows, true, true)
+        .params
+        .unwrap();
     assert!(compressed.get("rows").is_none());
     assert_eq!(compressed["batches"][0]["count"], 3);
     let update = turn_update_notification("c", "turn:u2", TurnRowState::ended());
@@ -247,4 +252,19 @@ fn notifications_name_their_methods_and_pack_rows_plainly_or_compressed() {
         json!({"sessionId": "c", "turnId": "turn:u2",
             "state": {"phase": "ended", "needsYou": false}})
     );
+}
+
+#[test]
+fn a_window_of_whole_containers_counts_the_turn_before_its_first_container() {
+    let messages = vec![
+        message("u1", "user", json!([text("go")])),
+        message("a1", "assistant", json!([tool("t1"), tool("t2")])),
+        message("a2", "assistant", json!([tool("t3")])),
+        message("u2", "user", json!([text("next")])),
+    ];
+    assert_eq!(items_before_container(&messages, 0), 0);
+    // The prompt and a1's two calls come before a2.
+    assert_eq!(items_before_container(&messages, 2), 3);
+    // u2 opens its turn.
+    assert_eq!(items_before_container(&messages, 3), 0);
 }
