@@ -42,3 +42,37 @@ fn classifies_user_containers() {
         assert_eq!(user_container(&message), expected);
     }
 }
+
+#[test]
+fn delivered_task_result_matches_desktop_text_and_whitespace_rules() {
+    let fixtures = [
+        (
+            format!("\u{feff}{DELIVERED}\u{feff}"),
+            UserContainer::TaskResult,
+        ),
+        (
+            format!("\u{a0}{DELIVERED}\u{a0}"),
+            UserContainer::TaskResult,
+        ),
+        (
+            format!("{DELIVERED}\u{feff}{DELIVERED}"),
+            UserContainer::TaskResult,
+        ),
+        (format!("Question: {DELIVERED}"), UserContainer::Prompt),
+        (format!("{DELIVERED}\u{85}"), UserContainer::Prompt),
+    ];
+    let (head, tail) = DELIVERED.split_at(20);
+    let mut with_image = user(head);
+    with_image.content.insert(
+        0,
+        serde_json::from_value(json!({
+            "type": "image", "mediaType": "image/png", "data": "AA=="
+        }))
+        .unwrap(),
+    );
+    with_image.content.extend(user(tail).content);
+    assert_eq!(user_container(&with_image), Some(UserContainer::TaskResult));
+    for (text, expected) in fixtures {
+        assert_eq!(user_container(&user(&text)), Some(expected), "{text:?}");
+    }
+}

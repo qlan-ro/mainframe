@@ -1,7 +1,7 @@
 /// The tasks whose results a message is made of: every block a
 /// `<mainframe-task-result task="…" chat="…" status="…">…</…>`, or none.
 pub fn task_results(text: &str) -> Vec<String> {
-    let mut rest = text.trim();
+    let mut rest = text.trim_matches(is_js_whitespace);
     if !rest.starts_with("<mainframe-task-result ") {
         return Vec::new();
     }
@@ -11,7 +11,7 @@ pub fn task_results(text: &str) -> Vec<String> {
             return Vec::new();
         };
         tasks.push(task);
-        rest = rest.trim_start();
+        rest = rest.trim_start_matches(is_js_whitespace);
     }
     tasks
 }
@@ -41,18 +41,30 @@ fn one_result(rest: &mut &str) -> Option<String> {
     Some(task.to_string())
 }
 
-/// A container consists entirely of text forming one or more task-result blocks.
+// ECMAScript WhiteSpace and LineTerminator characters used by String.prototype.trim.
+fn is_js_whitespace(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// The container's text blocks form one or more task results.
 pub fn is_task_result<'a>(blocks: impl IntoIterator<Item = Option<&'a str>>) -> bool {
-    let mut blocks = blocks.into_iter();
-    let Some(Some(first)) = blocks.next() else {
+    let mut blocks = blocks.into_iter().flatten();
+    let Some(first) = blocks.next() else {
         return false;
     };
     if let Some(second) = blocks.next() {
-        let text: Option<String> = std::iter::once(Some(first))
-            .chain(std::iter::once(second))
-            .chain(blocks)
-            .collect();
-        return text.is_some_and(|text| !task_results(&text).is_empty());
+        let text: String = [first, second].into_iter().chain(blocks).collect();
+        return !task_results(&text).is_empty();
     }
     !task_results(first).is_empty()
 }
