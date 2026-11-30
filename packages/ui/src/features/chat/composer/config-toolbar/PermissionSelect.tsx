@@ -45,14 +45,17 @@ export function currentPermission(chat: Chat, providerDefaults?: ProviderConfig)
 
 const toneOf = (mode: ExecutionMode): ModeTone => PERMISSION_MODES.find((m) => m.id === mode)?.tone;
 
-/** Trigger classes for a mode: warning ink for Auto, a tinted chip for Unattended, the accent while planning. */
-export function permissionTone(mode: ExecutionMode, planning: boolean): string | undefined {
+export function permissionInk(mode: ExecutionMode, planning: boolean): string | undefined {
   if (planning) return 'text-accent-ink';
-  const tone = toneOf(mode);
-  if (tone == null) return undefined;
+  return toneOf(mode) == null ? undefined : 'text-warning';
+}
+
+export function permissionTone(mode: ExecutionMode, planning: boolean): string {
   return cn(
-    'text-warning',
-    tone === 'warning' && 'bg-warning-surface ring-1 ring-warning-border ring-inset hover:bg-warning-surface',
+    'border',
+    !planning && toneOf(mode) === 'warning'
+      ? 'border-warning-border bg-warning-surface hover:bg-warning-surface'
+      : 'border-transparent',
   );
 }
 
@@ -139,7 +142,8 @@ export function PermissionSelect({
             className={toolbarButton(
               open,
               cn(
-                'shrink-0 font-medium @max-[421px]/composer:gap-1 @max-[421px]/composer:px-1',
+                'shrink-0 px-[calc(--spacing(2)-1px)] font-medium @max-[421px]/composer:gap-1 @max-[421px]/composer:px-[calc(--spacing(1)-1px)]',
+                permissionInk(mode, planning),
                 permissionTone(mode, planning),
                 className,
               ),

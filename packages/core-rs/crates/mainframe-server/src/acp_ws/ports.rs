@@ -41,7 +41,13 @@ impl PromptPort for ManagerPorts {
         Box::pin(async move {
             let manager = self.require()?;
             if send_meta.wants_steer()
-                && let Some(acceptance) = steer_prompt(manager, session_id, text).await?
+                && let Some(acceptance) = steer_prompt(
+                    manager,
+                    session_id,
+                    text,
+                    send_meta.attachment_ids.as_deref(),
+                )
+                .await?
             {
                 return Ok(acceptance);
             }
@@ -85,8 +91,12 @@ async fn steer_prompt(
     manager: &ChatManager,
     chat_id: &str,
     text: &str,
+    attachment_ids: Option<&[String]>,
 ) -> Result<Option<PromptAcceptance>, PromptError> {
-    if let Err(error) = manager.steer_message(chat_id, text).await {
+    if let Err(error) = manager
+        .steer_with_attachments(chat_id, text, attachment_ids)
+        .await
+    {
         steer_fallback(&error)?;
         tracing::debug!(chat_id, error = %error, "steer unavailable, queueing instead");
         return Ok(None);

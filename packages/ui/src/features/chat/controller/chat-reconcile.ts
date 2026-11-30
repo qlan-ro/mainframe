@@ -117,6 +117,7 @@ export function reconcilePendings(
 
 export type LocalMessageEvent =
   | { type: 'local.message.queued'; pending: PendingUserMessage }
+  | { type: 'local.steer.uploaded'; clientId: string; attachmentIds: readonly string[] }
   | { type: 'local.message.reconciled'; clientId: string }
   | {
       type: 'local.message.failed';
@@ -148,6 +149,18 @@ export function reduceLocalMessageEvent(state: ChatThreadState, event: LocalMess
           [event.pending.clientId]: event.pending,
         },
       };
+
+    case 'local.steer.uploaded': {
+      const pending = state.pendingUserMessages[event.clientId];
+      if (!pending) return state;
+      return {
+        ...state,
+        pendingUserMessages: {
+          ...state.pendingUserMessages,
+          [event.clientId]: { ...pending, steerAttachmentIds: event.attachmentIds },
+        },
+      };
+    }
 
     case 'local.message.reconciled':
       return removePending(state, event.clientId);

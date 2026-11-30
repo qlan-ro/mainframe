@@ -14,6 +14,7 @@ vi.mock('../../../../lib/api/chats', () => ({
 }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 
+import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage } from '../../../../lib/api/chats';
 import { publishCommands } from '../../commands/command-registry';
 import { NotSentError } from '../../../../lib/daemon/not-sent-error';
@@ -124,8 +125,9 @@ describe('sendChatMessage — Steer (C9)', () => {
     });
   });
 
-  it('does not steer a message with attachments, which are uploaded and sent as a queued prompt', async () => {
+  it.each([false, true])('steers uploaded attachments and reports fallback when queued (%s)', async (fallback) => {
     const { host, sendPrompt } = makeHost({ running: true });
+    sendPrompt.mockResolvedValue({ queued: true, ...(fallback && { queuedMessageId: 'q-1' }) });
     const attachments = [
       {
         id: 'a',
@@ -139,7 +141,14 @@ describe('sendChatMessage — Steer (C9)', () => {
 
     await sendChatMessage(host, userMessage('see this', { attachments } as Partial<AppendMessage>));
 
-    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', { attachmentIds: ['att-1'] });
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith('see this', { attachmentIds: ['att-1'], steer: true });
+    if (fallback) {
+      expect(mfToast.info).toHaveBeenCalledExactlyOnceWith('Message queued', {
+        description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+      });
+    } else {
+      expect(mfToast.info).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps a steered send as a visible pending, flagged steered, not a hidden queue row', async () => {

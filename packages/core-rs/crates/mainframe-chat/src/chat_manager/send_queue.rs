@@ -97,7 +97,7 @@ impl ChatManager {
         self.shared
             .queued_refs
             .lock_recover()
-            .retain(|q| q.uuid != uuid);
+            .retain(|q| q.chat_id != chat_id || q.uuid != uuid);
         self.notify_queue_changed(chat_id);
     }
 }

@@ -75,11 +75,21 @@ function projectSteeredMessage(
   ref: QueuedMessageRef,
   previews: Readonly<Record<string, LocalAttachmentPreview>>,
 ): ProjectedUserMessage {
-  const local = projectLocalAttachments((ref.attachmentIds ?? []).flatMap((id) => previews[id] ?? []));
+  const ids = ref.attachmentIds ?? [];
+  const local = projectLocalAttachments(ids.flatMap((id) => previews[id] ?? []));
+  const placeholders = ids
+    .filter((id) => !previews[id])
+    .map((id) => ({
+      id,
+      type: 'file' as const,
+      name: 'Attachment',
+      content: [],
+      status: { type: 'complete' as const },
+    }));
   return makeUserMessage({
     id: ref.messageId,
     content: [{ type: 'text', text: ref.content }, ...local.imageParts],
-    attachments: local.attachments,
+    attachments: [...local.attachments, ...placeholders],
     createdAt: new Date(ref.timestamp),
     metadata: {
       custom: {
@@ -132,8 +142,14 @@ export function projectTrailingMessages(
   serverMessageIds: ReadonlySet<string>,
 ): ProjectedUserMessage[] {
   const steered = projectSteeredMessages(state, serverMessageIds);
+  const steeredAttachments = new Set(
+    Object.values(state.interactions.queued)
+      .filter((ref) => ref.steered)
+      .flatMap((ref) => ref.attachmentIds ?? []),
+  );
   const pending = Object.values(state.pendingUserMessages)
     .filter((p): p is PendingUserMessage => p != null && !(p.queueing === true && p.status === 'pending'))
+    .filter((p) => !(p.status === 'pending' && p.steerAttachmentIds?.some((id) => steeredAttachments.has(id))))
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(projectPendingMessage);
   return [...steered, ...pending];
