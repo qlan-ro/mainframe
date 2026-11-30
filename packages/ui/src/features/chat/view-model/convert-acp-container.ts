@@ -69,7 +69,7 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
-import { parseSubagentFact } from './subagent-facts';
+import { parseSubagentFact, resumedAgentId } from './subagent-facts';
 
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
@@ -77,7 +77,9 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   // sent one yet, not that the id itself is presentable.
   // Every sub-agent is a `Task` to the renderer, whatever its provider calls it; a Codex one says so in its row.
   const codexAgent = item.title === 'CollabAgent';
-  const toolName = parsed.meta.subagent && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
+  const result = toolCallResult(item);
+  const resumed = item.title === 'SendMessage' && resumedAgentId(result);
+  const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
   const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
   const historical = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
@@ -87,7 +89,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
     toolCallId,
     toolName,
     args: toJsonArgs((item.rawInput ?? {}) as object),
-    result: toolCallResult(item),
+    result,
     ...(parsed.meta.toolCallTiming ? { timing: parsed.meta.toolCallTiming } : {}),
     isError: item.status === 'failed' ? true : undefined,
     ...((lifecycle || subagentFact || parsed.meta.commandExecution) && {
@@ -96,7 +98,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
         ...(parsed.meta.commandExecution && { codex: parsed.meta.commandExecution }),
       },
     }),
-    ...(parsed.meta.subagent ? { messages: subagentMessages(item, children) } : {}),
+    ...(parsed.meta.subagent || resumed ? { messages: subagentMessages(item, toolCallId, children) } : {}),
   };
 }
 
@@ -106,7 +108,11 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * thought, tool calls — recursively including nested Tasks) become one
  * assistant turn.
  */
-function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>, children: ChildrenMap) {
+function subagentMessages(
+  task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
+  toolCallId: string,
+  children: ChildrenMap,
+) {
   const likes: TranscriptMessageLike[] = [];
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
   const prompt = typeof input.prompt === 'string' ? input.prompt : undefined;
@@ -114,13 +120,26 @@ function subagentMessages(task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
     likes.push({ role: 'user', id: `${task.id}:prompt`, content: [{ type: 'text', text: prompt }] });
   }
 
-  const { parts, mainframe } = assistantParts(children.get(task.id) ?? [], children, true);
-  likes.push({
-    role: 'assistant',
-    id: `${task.id}:transcript`,
-    content: ensureNonEmpty(parts),
-    ...(mainframe && { metadata: { custom: { mainframe } } }),
-  });
+  const records = new Map<string, ParsedItem[]>();
+  for (const child of children.get(task.id) ?? []) {
+    const id = child.meta.containerId ?? toolCallId;
+    const record = records.get(id) ?? [];
+    record.push(child);
+    records.set(id, record);
+  }
+  for (const [id, record] of records) {
+    if (id !== toolCallId) {
+      likes.push(convertContainer(id, record, children, () => new Date(0)));
+      continue;
+    }
+    const { parts, mainframe } = assistantParts(record, children, true);
+    likes.push({
+      role: 'assistant',
+      id: `${task.id}:transcript`,
+      content: ensureNonEmpty(parts),
+      ...(mainframe && { metadata: { custom: { mainframe } } }),
+    });
+  }
   // Normalized, so blank parts drop with their keys and sources re-indexed.
   return normalizeMessages(likes);
 }

@@ -76,17 +76,13 @@ async fn hidden_prompt_replies_reload_as_separate_acp_messages() {
             LIMIT,
             LIMIT,
             LIMIT,
-            // Each provider turn is its own group, as the live stream's
-            // result events close them (#467): a reply that ends its turn
-            // closes the group, so no two replies' text runs together.
+            // The resume and task notification share a prompt ID but have distinct record UUIDs.
             "No response requested.",
             "Progress: the build passed.",
-            "Progress: the tests passed.",
-            "Invalid API key · Please run /login",
-            "Updating the docs.",
-            "Reply with a missing parent.",
-            "Cycle one.",
-            "Cycle two.",
+            // An API error reply stays in its prompt's group.
+            "Progress: the tests passed.Invalid API key · Please run /login",
+            // Unknown ancestry joins the open group rather than guessing.
+            "Updating the docs.Reply with a missing parent.Cycle one.Cycle two.",
             "Reply without an API id.",
             "After compaction.",
         ]

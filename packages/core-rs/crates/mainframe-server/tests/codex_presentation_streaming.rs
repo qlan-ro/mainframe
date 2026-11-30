@@ -257,9 +257,9 @@ fn nonempty_legacy_message_metadata_survives_presentation_transport() {
     h.sink.on_message(
         serde_json::from_value(json!([{"type":"text","text":"legacy"}])).unwrap(),
         Some(mainframe_types::adapter::MessageMetadata {
-            turn_group: None,
             vendor_id: Some("legacy".into()),
             hidden_prompt_event: None,
+            turn_group: None,
             model: Some("keep-model".into()),
             usage: None,
         }),

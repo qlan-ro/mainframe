@@ -2,26 +2,83 @@
 //!
 //! A reply to a hidden prompt (a `<task-notification>`, an `isMeta` resume)
 //! has no visible user message before it, so display grouping would merge it
-//! into the previous reply. History groups replies exactly as the live stream
-//! does (`transcript_presentation.rs`): a group (a provider turn, one *part*
-//! of a Mainframe turn, #526) opens at the first top-level reply after the
-//! previous group closed, and closes when a reply ends its turn
-//! (`end_turn`, `stop_sequence`, `max_tokens`) or the user interrupts. Its key
-//! is `[session, API message id of its first reply]`, the key the live epoch
-//! carries, so a turn and its parts split identically watched and reopened
-//! (#467). The group's hidden prompt event is the last non-tool user record
-//! seen while no group was open, as live's pending prompt event.
+//! into the previous reply. Hidden prompts include the record UUID in their group key when available.
+//! An assistant record belongs to the prompt of its nearest user ancestor
+//! along `parentUuid`. The index is built from every main-transcript record
+//! before visibility filtering, so hidden prompts still name their group.
 //!
-//! Records are read in file order, before visibility filtering, so hidden
-//! prompts and replies with no visible content still count.
+//! Ancestry that is missing, cyclic, or reaches a root without a prompt is
+//! unknown: the message gets no key and display grouping keeps today's merge.
+//! Duplicate UUIDs keep their first record.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::transcript_presentation::{HIDDEN_PROMPT_EVENT_KEY, TURN_GROUP_KEY};
 use serde_json::Value;
 
-pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
+struct Record {
+    parent: Option<String>,
+    /// Session-scoped prompt group, on user records with a prompt identity.
+    prompt: Option<Prompt>,
+}
+
+#[derive(Clone)]
+struct Prompt {
+    group: String,
+    event: Option<String>,
+}
+
+pub(crate) struct PromptIdentity {
+    id: String,
+    record: Option<String>,
+}
+
+impl PromptIdentity {
+    pub(crate) fn from_entry(entry: &Value, notification: bool) -> Option<Self> {
+        let uuid = text_field(entry, "uuid");
+        let id = text_field(entry, "promptId").or_else(|| uuid.filter(|_| notification))?;
+        let record = if notification || is_meta(entry) {
+            uuid.map(str::to_string)
+        } else {
+            None
+        };
+        Some(Self {
+            id: id.to_string(),
+            record,
+        })
+    }
+
+    pub(crate) fn group_key(&self, session: &str) -> String {
+        match &self.record {
+            Some(record) => serde_json::json!([session, self.id, record]),
+            None => serde_json::json!([session, self.id]),
+        }
+        .to_string()
+    }
+}
+
+fn is_meta(entry: &Value) -> bool {
+    ["isMeta", "is_meta"].iter().any(|key| entry[*key] == true)
+}
+
+pub(crate) fn continues_prompt(entry: &Value) -> bool {
+    let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
+        return false;
+    };
+    (!blocks.is_empty()
+        && blocks
+            .iter()
+            .all(|block| text_field(block, "type") == Some("tool_result")))
+        || (is_meta(entry)
+            && blocks
+                .first()
+                .and_then(|block| text_field(block, "text"))
+                .and_then(crate::history_converters::match_base_dir)
+                .is_some())
+}
+
+pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
     let body = entry.pointer("/message/content")?;
     let text = body.as_str().or_else(|| {
         let blocks = body.as_array()?;
@@ -29,15 +86,20 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
             .then(|| text_field(&blocks[0], "text"))
             .flatten()
     })?;
-    let payload = text
-        .trim()
+    text.trim()
         .strip_prefix("<task-notification>")?
-        .strip_suffix("</task-notification>")?;
-    let field = |open, close| {
-        let (_, contents) = payload.split_once(open)?;
-        let (value, _) = contents.split_once(close)?;
-        Some(value.trim()).filter(|s| !s.is_empty())
-    };
+        .strip_suffix("</task-notification>")
+}
+
+pub(crate) fn notification_field<'a>(payload: &'a str, open: &str, close: &str) -> Option<&'a str> {
+    let (_, contents) = payload.split_once(open)?;
+    let (value, _) = contents.split_once(close)?;
+    Some(value.trim()).filter(|s| !s.is_empty())
+}
+
+pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
+    let payload = notification_body(entry)?;
+    let field = |open, close| notification_field(payload, open, close);
     Some(
         field("<summary>", "</summary>")
             .unwrap_or(match field("<status>", "</status>") {
@@ -50,27 +112,12 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
     )
 }
 
-#[derive(Clone)]
-struct Group {
-    key: String,
-    event: Option<String>,
-    /// Loaded-message index of the group's first tracked reply, once known.
-    first: Option<usize>,
-}
-
 #[derive(Default)]
 pub(crate) struct PromptGroups {
-    groups: Vec<Group>,
-    /// Native uuid of each top-level reply → its group.
-    replies: HashMap<String, usize>,
-    open: Option<usize>,
-    /// The API message of the last reply and its group: the JSONL repeats a
-    /// message's final `stop_reason` on every one of its entries, so the
-    /// entries after the first that "ends" the turn still belong to it.
-    last: Option<(String, usize)>,
-    pending_event: Option<String>,
-    /// Loaded-message index of each tracked reply and its group.
-    tracked: Vec<(usize, usize)>,
+    records: HashMap<String, Record>,
+    unlinked_prompt: Option<Record>,
+    /// Loaded-message index of each assistant message and its native uuid.
+    tracked: Vec<(usize, String)>,
 }
 
 fn text_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
@@ -80,120 +127,122 @@ fn text_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-/// A user record that is not only tool results.
-fn is_prompt_record(entry: &Value) -> bool {
-    match entry.pointer("/message/content") {
-        Some(Value::String(_)) => true,
-        Some(Value::Array(blocks)) => blocks
-            .iter()
-            .any(|block| text_field(block, "type") != Some("tool_result")),
-        _ => false,
-    }
-}
-
-fn is_interrupt(entry: &Value) -> bool {
-    let content = entry.pointer("/message/content");
-    let text = content.and_then(Value::as_str).or_else(|| {
-        content?
-            .as_array()?
-            .iter()
-            .find_map(|block| text_field(block, "text"))
-    });
-    text.is_some_and(|t| t.trim_start().starts_with("[Request interrupted by user"))
-}
-
-fn ends_turn(entry: &Value) -> bool {
-    matches!(
-        entry
-            .pointer("/message/stop_reason")
-            .and_then(Value::as_str),
-        Some("end_turn" | "stop_sequence" | "max_tokens")
-    )
-}
-
 impl PromptGroups {
-    /// Index one main-transcript record, visible or not, in file order.
+    /// Index one main-transcript record, visible or not.
     pub(crate) fn observe(&mut self, entry: &Value, session_id: &str) {
-        if entry.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+        let uuid = text_field(entry, "uuid");
+        if uuid.is_some_and(|uuid| self.records.contains_key(uuid)) {
             return;
         }
-        match text_field(entry, "type") {
-            Some("user") if is_interrupt(entry) => self.open = None,
-            Some("user") if is_prompt_record(entry) && self.open.is_none() => {
-                self.pending_event = notification_summary(entry);
+        let kind = text_field(entry, "type");
+        let parent = text_field(entry, "parentUuid");
+        let mut prompt = None;
+        if kind == Some("user") && !continues_prompt(entry) {
+            if entry["isSidechain"] != true {
+                self.unlinked_prompt = None;
             }
-            Some("assistant") => self.observe_reply(entry, session_id),
-            _ => {}
+            let event = notification_summary(entry);
+            let session = text_field(entry, "sessionId").unwrap_or(session_id);
+            prompt = PromptIdentity::from_entry(entry, event.is_some()).map(|identity| Prompt {
+                group: identity.group_key(session),
+                event,
+            });
         }
-    }
-
-    fn observe_reply(&mut self, entry: &Value, session_id: &str) {
-        let Some(uuid) = text_field(entry, "uuid") else {
-            return;
-        };
-        if self.replies.contains_key(uuid) {
-            return;
+        if kind == Some("result") {
+            self.unlinked_prompt = None;
         }
-        let api_id = entry
-            .pointer("/message/id")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty());
-        let same_message = match (&self.last, api_id) {
-            (Some((last, group)), Some(id)) if last == id => Some(*group),
-            _ => None,
+        if kind == Some("assistant") && entry["isSidechain"] != true {
+            // Replies can link directly to the parent of a UUID-less prompt.
+            prompt = self
+                .unlinked_prompt
+                .as_ref()
+                .filter(|record| record.parent.as_deref() == parent)
+                .and_then(|record| record.prompt.clone());
+        }
+        let record = Record {
+            parent: parent.map(str::to_string),
+            prompt,
         };
-        let group = match self.open.or(same_message) {
-            Some(group) => group,
-            None => {
-                let session = text_field(entry, "sessionId").unwrap_or(session_id);
-                let first = api_id.unwrap_or(uuid);
-                self.groups.push(Group {
-                    key: serde_json::json!([session, first]).to_string(),
-                    event: self.pending_event.take(),
-                    first: None,
-                });
-                self.groups.len() - 1
-            }
-        };
-        self.open = (!ends_turn(entry)).then_some(group);
-        self.last = api_id.map(|id| (id.to_string(), group));
-        self.replies.insert(uuid.to_string(), group);
+        if let Some(uuid) = uuid {
+            self.records.insert(uuid.to_string(), record);
+        } else if kind == Some("user") && record.prompt.is_some() && entry["isSidechain"] != true {
+            self.unlinked_prompt = Some(record);
+        }
     }
 
     /// Remember that loaded message `index` came from `entry`.
     pub(crate) fn track(&mut self, index: usize, entry: &Value) {
-        let Some(group) = text_field(entry, "uuid").and_then(|uuid| self.replies.get(uuid)) else {
-            return;
-        };
-        let group = *group;
-        self.groups[group].first.get_or_insert(index);
-        self.tracked.push((index, group));
+        if let Some(uuid) = text_field(entry, "uuid") {
+            self.tracked.push((index, uuid.to_string()));
+        }
     }
 
-    /// Stamp each tracked message with its group.
+    /// Stamp each tracked message whose prompt group resolves.
     pub(crate) fn apply(self, messages: &mut [ChatMessage]) {
-        for (index, group) in &self.tracked {
-            let (Some(group), Some(message)) = (self.groups.get(*group), messages.get_mut(*index))
+        let mut memo: HashMap<String, Option<Prompt>> = HashMap::new();
+        for (index, uuid) in &self.tracked {
+            let (Some(group), Some(message)) =
+                (self.resolve(uuid, &mut memo), messages.get_mut(*index))
             else {
                 continue;
             };
             let meta = message.metadata.get_or_insert_default();
-            meta.insert(TURN_GROUP_KEY.into(), Value::String(group.key.clone()));
-            if let Some(event) = &group.event {
-                meta.insert(HIDDEN_PROMPT_EVENT_KEY.into(), Value::String(event.clone()));
+            meta.insert(TURN_GROUP_KEY.into(), Value::String(group.group));
+            if let Some(event) = group.event {
+                meta.insert(HIDDEN_PROMPT_EVENT_KEY.into(), Value::String(event));
             }
         }
     }
 
-    /// Whether a message tracked at index `from` or later belongs to a group
-    /// that began before it. Read from the end of a file, such a group's
-    /// first reply (its key) lies before where the read began, so the key the
-    /// full read finds cannot be told.
+    /// Whether a message tracked at index `from` or later has an ancestor
+    /// chain that names a record this read never saw. Read from the end of a
+    /// file, such a chain may reach its prompt before where the read began, so
+    /// the group the full read finds cannot be told.
     pub(crate) fn chains_leave_records(&self, from: usize) -> bool {
         self.tracked
             .iter()
             .filter(|(index, _)| *index >= from)
-            .any(|(_, group)| self.groups[*group].first.is_none_or(|first| first < from))
+            .any(|(_, uuid)| {
+                let mut visited: HashSet<&str> = HashSet::new();
+                let mut cursor = Some(uuid.as_str());
+                while let Some(current) = cursor {
+                    let Some(record) = self.records.get(current) else {
+                        return true;
+                    };
+                    if record.prompt.is_some() || !visited.insert(current) {
+                        return false;
+                    }
+                    cursor = record.parent.as_deref();
+                }
+                false
+            })
+    }
+
+    fn resolve(&self, uuid: &str, memo: &mut HashMap<String, Option<Prompt>>) -> Option<Prompt> {
+        let mut path: Vec<&str> = Vec::new();
+        let mut visited: HashSet<&str> = HashSet::new();
+        let mut cursor = Some(uuid);
+        let group = loop {
+            let Some(current) = cursor else { break None };
+            if let Some(known) = memo.get(current) {
+                break known.clone();
+            }
+            let Some(record) = self.records.get(current) else {
+                break None;
+            };
+            if !visited.insert(current) {
+                break None;
+            }
+            path.push(current);
+            if let Some(prompt) = &record.prompt {
+                break Some(prompt.clone());
+            }
+            cursor = record.parent.as_deref();
+        };
+        for node in path {
+            memo.insert(node.to_string(), group.clone());
+        }
+        group
     }
 }
 

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { GateCardShell, GATE_BODY_INSET, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { AskQuestionWizard } from './AskQuestionWizard';
-import { assembleAnswers, resolveChosen } from './answers';
+import { assembleAnswers, selectedAnswer } from './answers';
 import type { AskQuestion } from './answers';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine, visibleText } from './visible-text';
@@ -50,7 +50,8 @@ function isQuestionAnswered(
   selections: ReadonlyMap<number, ReadonlySet<string>>,
   otherText: ReadonlyMap<number, string>,
 ): boolean {
-  return resolveChosen([...(selections.get(qIdx) ?? new Set<string>())], otherText.get(qIdx) ?? '').length > 0;
+  const { options, other } = selectedAnswer(selections.get(qIdx), otherText.get(qIdx) ?? '');
+  return options.length > 0 || Boolean(other);
 }
 
 // ---------------------------------------------------------------------------
@@ -123,8 +124,10 @@ function WizardFooter({ current, total, isAnswered, onSkip, onBack, onNext, onSu
 // AskUserQuestionGate
 // ---------------------------------------------------------------------------
 
+const EMPTY_QUESTIONS: AskQuestion[] = [];
+
 export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGateProps) {
-  const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? [];
+  const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
 
   const [current, setCurrent] = useState(0);
   const [selections, setSelections] = useState<Map<number, Set<string>>>(() => new Map());
@@ -165,8 +168,8 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
   }, []);
 
   const handleSubmit = useCallback(() => {
-    const answers = assembleAnswers(questions, selections, otherText);
-    void reply(buildAskUserQuestionResponse(entry, answers));
+    const { answers, structured } = assembleAnswers(questions, selections, otherText);
+    void reply(buildAskUserQuestionResponse(entry, answers, structured));
   }, [entry, questions, reply, selections, otherText]);
 
   // The agent's words: nothing in them hides. Reading order is the language's own, kept apart from the rest.

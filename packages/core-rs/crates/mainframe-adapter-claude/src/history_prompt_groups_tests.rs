@@ -47,9 +47,12 @@ fn groups_by_text(messages: &[ChatMessage]) -> HashMap<String, Option<String>> {
         .collect()
 }
 
-/// The group key of a group whose first reply has API id `first`.
-fn key(first: &str) -> Option<String> {
-    Some(format!("[\"{SESSION}\",\"{first}\"]"))
+fn key(prompt: &str) -> Option<String> {
+    Some(format!("[\"{SESSION}\",\"{prompt}\"]"))
+}
+
+fn hidden_key(prompt: &str, uuid: &str) -> Option<String> {
+    Some(format!("[\"{SESSION}\",\"{prompt}\",\"{uuid}\"]"))
 }
 
 #[tokio::test]
@@ -62,11 +65,17 @@ async fn each_hidden_task_notification_reply_gets_its_own_prompt_group() {
         .collect();
     assert_eq!(
         limits,
-        ["msg_lim1", "msg_lim2", "msg_lim3", "msg_lim4", "msg_lim5"]
-            .map(key)
-            .iter()
-            .map(Option::as_deref)
-            .collect::<Vec<_>>()
+        [
+            ("P2", "tn1"),
+            ("P3", "tn2"),
+            ("P4", "tn3"),
+            ("P5", "tn4"),
+            ("P6", "tn5")
+        ]
+        .map(|(prompt, uuid)| hidden_key(prompt, uuid))
+        .iter()
+        .map(Option::as_deref)
+        .collect::<Vec<_>>()
     );
 }
 
@@ -79,7 +88,7 @@ async fn one_prompt_keeps_thinking_text_tool_rows_and_tool_results_together() {
         .take(4)
         .map(turn_group)
         .collect();
-    assert_eq!(assistant_groups, vec![key("msg_1").as_deref(); 4]);
+    assert_eq!(assistant_groups, vec![key("P1").as_deref(); 4]);
     let results: Vec<_> = messages
         .iter()
         .filter(|m| m.r#type == ChatMessageType::ToolResult)
@@ -88,49 +97,54 @@ async fn one_prompt_keeps_thinking_text_tool_rows_and_tool_results_together() {
     assert!(results.iter().all(|m| turn_group(m).is_none()));
 }
 
-/// A group closes where the live stream's `result` would: at a reply that
-/// ends its turn. Each provider turn after it is a group of its own, keyed by
-/// its first reply, whatever prompt record (hidden, `isMeta`) led to it.
 #[tokio::test]
-async fn a_reply_that_ends_its_turn_closes_the_group() {
+async fn hidden_companions_resumes_and_api_errors_follow_their_prompt() {
     let groups = groups_by_text(&load_fixture().await);
-    assert_eq!(groups["Launching both checks."], key("msg_1"));
-    assert_eq!(groups["Both checks finished."], key("msg_1"));
-    assert_eq!(groups["No response requested."], key("msg_nr"));
-    assert_eq!(groups["Progress: the build passed."], key("msg_p1"));
-    assert_eq!(groups["Progress: the tests passed."], key("msg_p2"));
+    assert_eq!(groups["Launching both checks."], key("P1"));
+    assert_eq!(groups["Both checks finished."], key("P1"));
+    // A resume continuation shares its prompt id with the next hidden prompt.
+    assert_eq!(groups["No response requested."], hidden_key("P7", "cont"));
+    assert_eq!(
+        groups["Progress: the build passed."],
+        hidden_key("P7", "tn6")
+    );
+    // An isMeta turn companion carries its prompt's id: no new group.
+    assert_eq!(
+        groups["Progress: the tests passed."],
+        hidden_key("P8", "tn7")
+    );
     assert_eq!(
         groups["Invalid API key · Please run /login"],
-        key("msg_auth")
+        hidden_key("P8", "tn7")
     );
-    assert_eq!(groups["Updating the docs."], key("msg_q1"));
-    // No API id: the record's own uuid keys it, as the live sink's id does.
-    assert_eq!(groups["Reply without an API id."], key("noapi"));
+    assert_eq!(groups["Updating the docs."], hidden_key("P8", "tn7"));
+    assert_eq!(groups["Reply without an API id."], key("P9"));
 }
 
-/// Groups follow file order, as the live stream does: ancestry no longer
-/// decides them, so a reply with a broken chain still gets its own group.
-/// Sidechain replies are never part of the main transcript's groups.
 #[tokio::test]
-async fn groups_follow_file_order_not_ancestry() {
+async fn unresolvable_ancestry_is_unknown_rather_than_guessed() {
     let groups = groups_by_text(&load_fixture().await);
-    assert_eq!(groups["Reply with a missing parent."], key("msg_orphan"));
-    assert_eq!(groups["Cycle one."], key("msg_c1"));
-    assert_eq!(groups["Cycle two."], key("msg_c2"));
-    assert_eq!(groups["After compaction."], key("msg_postc"));
+    for text in [
+        "Reply with a missing parent.",
+        "Cycle one.",
+        "Cycle two.",
+        "After compaction.",
+    ] {
+        assert_eq!(groups[text], None, "{text}");
+    }
     assert!(!groups.contains_key("Sidechain reply."));
 }
 
 #[test]
-fn a_duplicate_uuid_keeps_its_first_group() {
+fn a_duplicate_uuid_keeps_its_first_record() {
     let mut groups = PromptGroups::default();
-    let reply = |api: &str| {
-        serde_json::json!({"type":"assistant","uuid":"a","sessionId":"s",
-            "message":{"id":api,"stop_reason":"end_turn"}})
-    };
-    groups.observe(&reply("first"), "fallback");
-    groups.observe(&reply("second"), "fallback");
-    groups.track(0, &reply("first"));
+    let prompt =
+        |id: &str| serde_json::json!({"type":"user","uuid":"u","promptId":id,"sessionId":"s"});
+    groups.observe(&prompt("first"), "fallback");
+    groups.observe(&prompt("second"), "fallback");
+    let reply = serde_json::json!({"type":"assistant","uuid":"a","parentUuid":"u"});
+    groups.observe(&reply, "fallback");
+    groups.track(0, &reply);
     let mut messages = vec![ChatMessage {
         id: "a".into(),
         chat_id: "c".into(),

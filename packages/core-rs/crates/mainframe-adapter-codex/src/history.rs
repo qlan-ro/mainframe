@@ -20,8 +20,8 @@ pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 /// gets the same id `make_message(id, ..)` would give it on history reload.
 pub(crate) fn vendor_metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
-        turn_group: None,
         hidden_prompt_event: None,
+        turn_group: None,
         model: None,
         usage: None,
         vendor_id: Some(id.to_string()),
@@ -275,4 +275,14 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
         // A segment divider is chat-level; it never belongs to a subagent.
         divider @ MessageContent::Node(N::ProviderSwitch { .. }) => divider,
     }
+}
+
+/// The id a prompt keeps on reload: the daemon sends its own message id as
+/// `clientUserMessageId` and the app-server echoes it as `clientId` (verified
+/// on Codex 0.170.0), so the prompt keeps its live id (#467).
+pub(crate) fn prompt_id(user: &crate::item_types::UserMessageItem) -> &str {
+    user.client_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(&user.id)
 }

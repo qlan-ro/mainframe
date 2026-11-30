@@ -44,7 +44,7 @@
       "y": 0
     },
     "Automations-Pickers.dc.html": {
-      "h": 7448,
+      "h": 7686,
       "page": "automations",
       "title": "Automations — pickers and menus",
       "w": 3008,
@@ -416,7 +416,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1831,
+      "h": 2160,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -461,7 +461,7 @@
       "title": "Automations — errors",
       "w": 2304,
       "x": 0,
-      "y": 13804
+      "y": 13962
     },
     "Tasks-Errors.dc.html": {
       "h": 1088,
@@ -488,7 +488,7 @@
       "y": 10751
     },
     "Settings-Chat.dc.html": {
-      "h": 1592,
+      "h": 1784,
       "page": "settings",
       "title": "Settings — Chat",
       "w": 1536,
@@ -501,7 +501,7 @@
       "title": "Settings — links and finished work",
       "w": 2390,
       "x": 0,
-      "y": 19196
+      "y": 19388
     },
     "Workspace-Chats.dc.html": {
       "h": 2950,
@@ -518,6 +518,14 @@
       "w": 2164,
       "x": 0,
       "y": 15473
+    },
+    "Chat-ComposerSteer.dc.html": {
+      "h": 2060,
+      "page": "composer",
+      "title": "Chat — steering with attachments",
+      "w": 1536,
+      "x": 0,
+      "y": 9540
     }
   },
   "createdOnFiles": {
@@ -589,6 +597,7 @@
     "Chat-States-Failures.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
+    "Chat-ComposerSteer.dc.html",
     "Chat-SessionPanel-Modes.dc.html",
     "Chat-SessionPanel-States.dc.html",
     "Chat-SessionPanel-ActivitySection.dc.html",

@@ -376,3 +376,14 @@ describe('text', () => {
     expect(reports({ children: [said({ text: 'Not it.', thread: 'a', ...piece })] })).toEqual([]);
   });
 });
+
+it('keeps a resume acknowledgement out of the result while the agent runs', () => {
+  const agent = describeWorld({
+    result: JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' }),
+    list: tasks('running'),
+    session: 'running',
+  });
+  expect(agent.status?.status).toBe('running');
+  expect(agent.result).toBe('');
+  expect(agent.reports).toEqual([]);
+});

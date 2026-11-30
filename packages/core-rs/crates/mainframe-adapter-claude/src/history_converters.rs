@@ -197,6 +197,7 @@ mod history_entry_helpers;
 #[cfg(test)]
 #[path = "history_converters_tests.rs"]
 mod tests;
+pub(crate) use history_entry_helpers::match_base_dir;
 use history_entry_helpers::*;
 #[path = "history_assistant_entry.rs"]
 mod history_assistant_entry;

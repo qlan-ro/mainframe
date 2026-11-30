@@ -18,6 +18,7 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
+tempfile = { workspace = true }
 reqwest = { workspace = true }
 mainframe-types = { workspace = true }
 mainframe-runtime = { workspace = true }
@@ -29,7 +30,6 @@ mainframe-orchestration = { workspace = true }
 
 [dev-dependencies]
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }
-tempfile = { workspace = true }
 # test-util enables tokio's paused-clock helpers (advance / start_paused) used by
 # the session kill/stop-task and task-events TTL tests.
 tokio = { workspace = true, features = ["test-util"] }

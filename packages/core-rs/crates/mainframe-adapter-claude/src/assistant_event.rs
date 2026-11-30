@@ -114,9 +114,12 @@ pub(crate) fn handle_assistant_event(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let blocks = subagent_assistant_blocks(content, parent);
+        let routed = crate::session::child_call(&st.active_tasks, event, parent);
+        let resumed = routed != parent;
+        let parent = routed.to_owned();
+        let blocks = subagent_assistant_blocks(content, &parent);
         drop(guard);
-        sink.on_subagent_child(parent, blocks);
+        crate::session::emit_child(sink, event, &parent, resumed, blocks);
         return;
     }
     st.partial.clear_block();
@@ -131,12 +134,9 @@ pub(crate) fn handle_assistant_event(
         st.presentation.invalidate(sink);
     }
     let context = presentation_context(st, event, api_message_id, &metadata, message, sink);
-    metadata.hidden_prompt_event = context
-        .as_ref()
-        .and_then(|_| st.presentation.prompt_event());
-    // The epoch's key whether or not its presentation is still valid: the
-    // turn split must not depend on it (history derives the same key).
-    metadata.turn_group = context.as_ref().map(|c| c.turn_id.clone());
+    if context.is_some() {
+        st.presentation.stamp_prompt(&mut metadata);
+    }
     let blocks = blocks_to_message_content(content);
     drop(guard);
     emit_message(blocks, metadata, context, sink);

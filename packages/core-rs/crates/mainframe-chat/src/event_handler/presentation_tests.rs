@@ -41,8 +41,8 @@ fn text(value: &str) -> Vec<MessageContent> {
 }
 fn metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
-        turn_group: None,
         hidden_prompt_event: None,
+        turn_group: None,
         model: None,
         usage: None,
         vendor_id: Some(id.into()),
@@ -155,4 +155,62 @@ fn attributed_child_without_context_preserves_parent_until_parent_completion() {
     }
     sink.on_message(text("parent complete"), metadata("parent"));
     assert!(handler.partial_overlays.message_for("c1").is_none());
+}
+
+#[test]
+fn task_notification_groups_survive_the_live_display_and_encoder() {
+    use mainframe_acp::encoder::{EncodedItem, ItemRole, encode};
+    use mainframe_display::display_pipeline::prepare_messages_for_client;
+    use serde_json::json;
+
+    let handler = handler();
+    let sink = handler.build_sink("c1", Some("session".into()));
+    let emit = |id, group: &str, content| {
+        let mut meta = metadata(id).unwrap();
+        meta.turn_group = Some(group.into());
+        meta.hidden_prompt_event = Some("Task finished".into());
+        sink.on_message_with_presentation(
+            content,
+            Some(meta),
+            context(group, PresentationState::Running),
+        );
+    };
+    sink.on_message_with_presentation(
+        vec![],
+        metadata("empty"),
+        context("first", PresentationState::Invalid),
+    );
+    emit("first-text", "first", text("First result"));
+    let hidden_tool = serde_json::from_value(json!({
+        "type": "tool_use", "id": "todo", "name": "TodoWrite", "input": {"todos": []}
+    }))
+    .unwrap();
+    emit("hidden", "second", vec![hidden_tool]);
+    sink.on_compact(Some("compact"));
+    emit("second-text", "second", text("Second result"));
+
+    let categories = serde_json::from_value(
+        json!({"hidden": ["TodoWrite"], "explore": [], "progress": [], "subagent": []}),
+    )
+    .unwrap();
+    let messages = handler.messages.lock().unwrap();
+    let display = prepare_messages_for_client(messages.get("c1").unwrap(), Some(&categories));
+    let items = encode(&display);
+    let notifications: Vec<_> = items
+        .iter()
+        .filter_map(|item| match item {
+            EncodedItem::Message {
+                role: ItemRole::Agent,
+                meta: Some(meta),
+                ..
+            } => {
+                let message = meta.get("_mainframe.dev")?.get("messageMeta")?;
+                message.get(HIDDEN_PROMPT_EVENT_KEY)?;
+                message.get(TURN_GROUP_KEY)?.as_str()
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notifications, ["first", "second"]);
+    assert!(!items.iter().any(|item| item.id() == "tool:todo"));
 }

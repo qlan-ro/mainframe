@@ -8,21 +8,17 @@ import { QuestionIcon } from '@/components/ui/glyphs';
 import type { AskUserQuestionAnswer } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { useTranscriptScope, type TranscriptScope } from '../../messages/turn/transcript-scope';
-import { resolveResultText } from '../shared';
 import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
 import { record } from '../../view-model/turn/values';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { MarkerCard } from './MarkerPill';
+import { isQuestionReply, recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
 
 interface QuestionArg {
   question: string;
   header?: string;
   options?: { label: string }[];
-}
-
-function answersOf(part: ToolPart): AskUserQuestionAnswer[] {
-  const answers = record(part.result)?.askUserQuestion;
-  return Array.isArray(answers) ? (answers as AskUserQuestionAnswer[]) : [];
+  multiSelect?: boolean;
 }
 
 function questionsOf(part: ToolPart): QuestionArg[] {
@@ -66,9 +62,10 @@ function Answer({ entry, question }: { entry: AskUserQuestionAnswer; question: Q
         {entry.question}
       </p>
       <div className="flex flex-wrap gap-1.5">
-        {entry.answer.map((label) => (
+        {(entry.choices ?? entry.answer).map((label) => (
           <AnswerChip key={label} label={label} listed={listed(label)} />
         ))}
+        {entry.other && <AnswerChip label={entry.other} listed={false} />}
       </div>
       {entry.notes && (
         <p data-testid="chat-ask-answer-notes" className="mf-tr-marker-label text-muted-foreground">
@@ -123,10 +120,31 @@ function matchAnswers(answers: readonly AskUserQuestionAnswer[], questions: read
 }
 
 export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }) {
-  const state = unansweredState(part, useTranscriptScope(), unit?.presentation);
-  const answers = answersOf(part);
-  const { answered, open } = matchAnswers(answers, questionsOf(part));
-  const reply = resolveResultText(part.result).text;
+  const pendingState = unansweredState(part, useTranscriptScope(), unit?.presentation);
+  const questions = questionsOf(part);
+  const result = record(part.result);
+  const content = typeof part.result === 'string' ? part.result : result?.content;
+  const reply = typeof content === 'string' ? content : '';
+  const structured = result?.askUserQuestion;
+  const nativeAnswers =
+    structuredQuestionAnswers(result?.answers, questions) ??
+    structuredQuestionAnswers(record(part.args)?.answers, questions);
+  const answers =
+    (Array.isArray(structured) &&
+    structured.some((entry) => Array.isArray(record(entry)?.choices) || typeof record(entry)?.other === 'string')
+      ? (structured as AskUserQuestionAnswer[])
+      : undefined) ??
+    nativeAnswers ??
+    (Array.isArray(structured) && structured.length
+      ? (structured as AskUserQuestionAnswer[])
+      : recoverQuestionAnswers(reply, questions));
+  const { answered, open } = matchAnswers(answers, questions);
+  const state =
+    reply.trim() === 'User skipped the question'
+      ? 'Skipped'
+      : !answers.length && isQuestionReply(reply)
+        ? 'Answered'
+        : pendingState;
   return (
     <div data-activity-id={part.toolCallId} className="flex w-full justify-center">
       <MarkerCard testId="chat-ask-card">
@@ -137,11 +155,6 @@ export function QuestionCard({ unit, part }: { unit?: TurnUnit; part: ToolPart }
           {open.map((question) => (
             <Unanswered key={question.question} question={question} state={state} />
           ))}
-          {!answers.length && reply && (
-            <p data-testid="chat-ask-reply" className="mf-tr-meta wrap-break-word text-muted-foreground">
-              {reply}
-            </p>
-          )}
         </div>
       </MarkerCard>
     </div>

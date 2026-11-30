@@ -1,10 +1,12 @@
 #[test]
 fn a_steer_payload_asks_for_the_next_boundary_never_now() {
-    let payload = super::build_steer_payload("chat-1", "also run the tests", Some("u1"));
+    let images = [image_with_path("image/png", "AAA", "/tmp/a.png")];
+    let payload = super::build_steer_payload("chat-1", "also run the tests", &images, Some("u1"));
+    assert_eq!(payload["message"]["content"][0]["source"]["data"], "AAA");
     assert_eq!(payload["priority"], "next");
     assert_eq!(payload["uuid"], "u1");
     assert_eq!(
-        payload["message"]["content"][0]["text"],
+        payload["message"]["content"][1]["text"],
         "also run the tests"
     );
 }

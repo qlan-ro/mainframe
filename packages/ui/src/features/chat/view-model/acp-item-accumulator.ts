@@ -1,33 +1,6 @@
-/**
- * Client-side mirror of the daemon's per-session diff engine
- * (`mainframe-acp::session_state`, todo #350 plan task 13): applies a stream
- * of `SessionUpdate` notifications into stable-id-addressed items, the same
- * way the server accumulates them before diffing. Patch-field semantics
- * match the wire grammar exactly (`tool-call.ts`'s module doc): a field
- * *absent* from the JSON leaves the current value unchanged, `null` clears
- * it, a value replaces it. JSON can't carry a literal `undefined`, so after
- * `JSON.parse` those three states are exactly `undefined` / `null` / value —
- * no separate presence check is needed.
- *
- * Message/thought items hold an ordered `ContentBlock` list (spec Decision
- * 22). A chunk appends to it, coalescing text into a trailing text block —
- * lossless because the encoder never emits adjacent text blocks — while an
- * upsert replaces the whole list.
- *
- * **Strict creation (D3 client half, long-chat-and-streaming plan task U1).**
- * `{ strictCreation: true }` — set when the daemon advertises
- * `itemCreationMarkers` — makes the accumulator refuse to fabricate an item
- * from a patch. Only a frame carrying `_meta["_mainframe.dev"].created ===
- * true` (`ITEM_CREATED_META_KEY`) may create an unknown id; any other frame
- * for an unknown id is left unapplied and reported as `needs-replay`, so the
- * caller can fall back to a bounded resync instead of rendering a
- * half-formed item under the wrong id. Legacy mode (the default, for daemons
- * that predate the capability) keeps today's create-from-any-frame
- * behavior. Every item also records its `origin` — `'replay'` while the
- * accumulator's `replaying` flag is set at creation time, `'live'`
- * otherwise, and unset in legacy mode — carried unchanged across later
- * patches.
- */
+// ACP patches distinguish omitted fields (keep), null (clear), and values (replace).
+// With itemCreationMarkers enabled, a patch without a creation marker cannot introduce an item.
+import { mergeOrderedRecords } from './merge-ordered-records';
 import type {
   ContentBlock,
   SessionState as AcpTurnState,
@@ -73,12 +46,10 @@ const DROPPED_CAP = 2000;
 export class AcpItemAccumulator {
   private readonly items = new Map<string, AccumulatedItem>();
   private order: string[] = [];
-  /** Ids a trim removed. The daemon's connection still sends changes to them (its floor only rises when the client asks, and never for these), so they are dropped here instead of asking for a resync. */
   private readonly dropped = new Set<string>();
   private turnState: AcpTurnState | null = null;
   private usage: UsageUpdate | null = null;
   private readonly strictCreation: boolean;
-  /** True while frames applied here belong to a resume/full replay (D4 staging), stamped onto newly created items as `origin`. */
   private replaying = false;
 
   constructor(options: AcpItemAccumulatorOptions = {}) {
@@ -97,12 +68,10 @@ export class AcpItemAccumulator {
     return this.usage;
   }
 
-  /** Set by the caller (U2's transcript store/window) before applying frames from a staged or visible replay target. */
   setReplaying(value: boolean): void {
     this.replaying = value;
   }
 
-  /** The items of a history page or window, built apart so a failed one leaves this accumulator untouched. */
   private page(updates: SessionUpdate[]): AcpItemAccumulator {
     const page = new AcpItemAccumulator({ strictCreation: this.strictCreation });
     page.setReplaying(true);
@@ -130,18 +99,31 @@ export class AcpItemAccumulator {
     return incoming;
   }
 
-  /** Adds a window that continues past the newest held item. A window repeats its anchor, so items already held are kept as they are. */
-  append(updates: SessionUpdate[]): AccumulatedItem[] {
-    const incoming = this.adopt(this.page(updates));
-    for (const item of incoming) this.order.push(item.id);
+  append(updates: SessionUpdate[], refresh = false): AccumulatedItem[] {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
+    if (refresh) {
+      const records = page.itemsInOrder;
+      this.order = mergeOrderedRecords(this.itemsInOrder, records).map(({ id }) => id);
+      for (const item of records) this.items.set(item.id, item);
+    } else {
+      for (const item of incoming) this.order.push(item.id);
+    }
     return incoming;
+  }
+
+  insertBefore(before: string, updates: SessionUpdate[]): { floor?: string; overlaps: boolean } {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
+    const anchor = this.items.get(before)!;
+    this.order = mergeOrderedRecords(this.itemsInOrder, [...page.itemsInOrder, anchor]).map(({ id }) => id);
+    return { floor: page.order[0], overlaps: incoming.length < page.order.length };
   }
 
   has(id: string): boolean {
     return this.items.has(id);
   }
 
-  /** Drops every item before `id`, newest side untouched. Returns the ids that went. */
   trimBefore(id: string): string[] {
     const at = this.order.indexOf(id);
     if (at <= 0) return [];
@@ -150,7 +132,6 @@ export class AcpItemAccumulator {
       this.items.delete(goneId);
       this.dropped.add(goneId);
     }
-    // Bounded: past the cap the oldest go first. A late update to one of those asks for a resync, which is correct if rare.
     for (const old of this.dropped) {
       if (this.dropped.size <= DROPPED_CAP) break;
       this.dropped.delete(old);
@@ -158,11 +139,7 @@ export class AcpItemAccumulator {
     return gone;
   }
 
-  /**
-   * Drops `id` and every item after it, oldest side untouched. For a window that pages both ways
-   * (a sub-agent's history): what goes is below the window and a later page brings it back, so
-   * nothing is remembered as dropped. Returns the ids that went.
-   */
+  // Trimmed history can be paged back in, so these IDs never enter the dropped set.
   trimFrom(id: string): string[] {
     const at = this.order.indexOf(id);
     if (at < 0) return [];

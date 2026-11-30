@@ -35,7 +35,7 @@ impl SessionSinkImpl {
         parent_tool_use_id: &str,
         blocks: Vec<MessageContent>,
     ) {
-        self.append_timed_children(parent_tool_use_id, blocks);
+        self.append_timed_children(parent_tool_use_id, blocks, None);
     }
 
     /// Stamp a launched sub-agent's facts on the message holding its call,

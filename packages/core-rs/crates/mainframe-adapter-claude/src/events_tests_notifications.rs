@@ -55,10 +55,28 @@ fn push_notification_tool_call_fires_one_attention_request() {
 
 #[tokio::test]
 async fn task_notification_reflects_completion_under_mainframe_chat_id() {
+    assert_task_notification(
+        serde_json::json!({ "type": "system", "subtype": "task_notification", "task_id": "task-2", "status": "completed", "summary": "Done" }),
+        mainframe_types::background_task::BackgroundTaskStatus::Completed,
+    );
+}
+
+#[tokio::test]
+async fn synthetic_task_notification_records_failed_background_command() {
+    assert_task_notification(
+        serde_json::json!({ "type": "user", "isSynthetic": true, "message": { "content": "<task-notification>\n<task-id>task-2</task-id>\n<status>failed</status>\n<summary>Exited with code 4</summary>\n</task-notification>" } }),
+        mainframe_types::background_task::BackgroundTaskStatus::Failed,
+    );
+}
+
+fn assert_task_notification(
+    notification: serde_json::Value,
+    expected: mainframe_types::background_task::BackgroundTaskStatus,
+) {
     let tracker = Arc::new(BackgroundTaskTracker::new());
     let s = Arc::new(ClaudeSession::new(
         SessionOptions {
-            project_path: "/tmp".to_string(),
+            project_path: "/tmp/mf-551-notification".to_string(),
             chat_id: None,
             mainframe_chat_id: "mf-chat-99".to_string(),
             session_file_path: None,
@@ -79,19 +97,12 @@ async fn task_notification_reflects_completion_under_mainframe_chat_id() {
     feed(
         &s,
         &sink,
-        serde_json::json!({ "type": "system", "subtype": "task_started", "task_id": "task-2", "tool_use_id": "tu-2", "description": "build project" }),
+        serde_json::json!({ "type": "system", "subtype": "task_started", "task_id": "task-2", "tool_use_id": "tu-2", "description": "build project", "task_type": "local_bash" }),
     );
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({ "type": "system", "subtype": "task_notification", "task_id": "task-2", "status": "completed", "summary": "Done" }),
-    );
+    feed(&s, &sink, notification);
     let tasks = tracker.list("mf-chat-99");
     assert_eq!(tasks.len(), 1);
-    assert_eq!(
-        tasks[0].status,
-        mainframe_types::background_task::BackgroundTaskStatus::Completed
-    );
+    assert_eq!(tasks[0].status, expected);
     assert!(tracker.list("claude-session-xyz").is_empty());
 }
 

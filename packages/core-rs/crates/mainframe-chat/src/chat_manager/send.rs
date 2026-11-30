@@ -164,7 +164,6 @@ impl ChatManager {
         Ok(())
     }
 
-    /// Returns the daemon message ID when the prompt is queued.
     pub(super) async fn send_plain_text(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
@@ -196,6 +195,7 @@ impl ChatManager {
                     message_uuid,
                     is_queued,
                     text: outgoing.text,
+                    images: outgoing.images,
                 };
                 self.deliver_steer(post, session, steer).await?;
                 return Ok(None);

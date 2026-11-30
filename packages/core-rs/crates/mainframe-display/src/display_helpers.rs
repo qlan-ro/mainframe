@@ -133,7 +133,17 @@ pub(crate) fn to_tool_call_result_with_decoders(
     else {
         return None;
     };
-    let t = truncate_tool_content(content);
+    let (answers, reply) = if tool_name == Some("AskUserQuestion") {
+        let envelope = serde_json::from_str::<Value>(content).ok();
+        let answers = decoders.ask_user_question(content, tool_input, envelope.as_ref());
+        let reply = envelope.as_ref().and_then(|envelope| {
+            crate::parse_ask_user_question::render_question_reply(envelope, answers.as_deref())
+        });
+        (answers, reply)
+    } else {
+        (None, None)
+    };
+    let t = truncate_tool_content(reply.as_deref().unwrap_or(content));
     Some(ToolCallResult {
         content: t.content,
         is_error: *is_error,
@@ -144,11 +154,7 @@ pub(crate) fn to_tool_call_result_with_decoders(
         modified_file: modified_file.clone().filter(|s| !s.is_empty()),
         truncated: if t.truncated { Some(true) } else { None },
         full_bytes: if t.truncated { t.full_bytes } else { None },
-        ask_user_question: if tool_name == Some("AskUserQuestion") {
-            decoders.ask_user_question(content, tool_input)
-        } else {
-            None
-        },
+        ask_user_question: answers,
         // Never truncated — copied verbatim from the transcript node.
         images: images.clone(),
     })

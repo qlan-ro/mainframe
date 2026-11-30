@@ -31,25 +31,30 @@ async fn a_result_split_from_its_call_by_the_cut_reads_the_whole_file() {
 }
 
 #[tokio::test]
-async fn a_group_open_across_the_cut_reads_the_whole_file() {
-    // A reply that does not end its turn, then a steer: the reply after the
-    // steer belongs to the group the earlier reply opened, before the cut.
+async fn a_chain_that_leaves_the_tail_reads_the_whole_file() {
+    // The reply's parent is a record before the cut, with no prompt on the way.
     let mut build = Builder::default();
-    build.turns(4).user("keep going");
-    let open = assistant(
-        940,
-        "open",
-        json!([{"type": "text", "text": "still working"}]),
-        json!({"sessionId": SESSION}),
-    )
-    .replace("\"end_turn\"", "null");
-    build.raw(&open).user("a steer").reply("done");
-    let file = write(&build.text());
+    build.turns(4);
+    build.raw(
+        &json!({"type": "progress", "uuid": "step", "sessionId": SESSION,
+        "parentUuid": null})
+        .to_string(),
+    );
+    build.turns(3);
+    let mut lines = build.lines.clone();
+    let reply = assistant(
+        950,
+        "orphan",
+        json!([{"type": "text", "text": "orphan reply"}]),
+        json!({"sessionId": SESSION, "parentUuid": "missing-parent"}),
+    );
+    lines.push(reply);
+    let file = write(&(lines.join("\n") + "\n"));
     let found = read_tail(
         &file.path,
         SESSION,
         &HashSet::new(),
-        1,
+        2,
         small(400),
         &mut Held::default(),
     )

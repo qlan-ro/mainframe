@@ -45,14 +45,17 @@ export function currentPermission(chat: Chat, providerDefaults?: ProviderConfig)
 
 const toneOf = (mode: ExecutionMode): ModeTone => PERMISSION_MODES.find((m) => m.id === mode)?.tone;
 
-/** Trigger classes for a mode: warning ink for Auto, a tinted chip for Unattended, the accent while planning. */
-export function permissionTone(mode: ExecutionMode, planning: boolean): string | undefined {
+export function permissionInk(mode: ExecutionMode, planning: boolean): string | undefined {
   if (planning) return 'text-accent-ink';
-  const tone = toneOf(mode);
-  if (tone == null) return undefined;
+  return toneOf(mode) == null ? undefined : 'text-warning';
+}
+
+export function permissionTone(mode: ExecutionMode, planning: boolean): string {
   return cn(
-    'text-warning',
-    tone === 'warning' && 'bg-warning-surface ring-1 ring-warning-border ring-inset hover:bg-warning-surface',
+    'border',
+    !planning && toneOf(mode) === 'warning'
+      ? 'border-warning-border bg-warning-surface hover:bg-warning-surface'
+      : 'border-transparent',
   );
 }
 
@@ -135,10 +138,19 @@ export function PermissionSelect({
             data-permissions-control
             data-planning={planning || undefined}
             aria-label={`Permission mode: ${status}`}
-            className={toolbarButton(open, cn('font-medium', permissionTone(mode, planning), className))}
+            title={status}
+            className={toolbarButton(
+              open,
+              cn(
+                'shrink-0 px-[calc(--spacing(2)-1px)] font-medium @max-[421px]/composer:gap-1 @max-[421px]/composer:px-[calc(--spacing(1)-1px)]',
+                permissionInk(mode, planning),
+                permissionTone(mode, planning),
+                className,
+              ),
+            )}
           >
             <Icon className="size-4 shrink-0" />
-            <span className="truncate">
+            <span>
               {planning ? 'Planning' : permissionLabel(mode)}
               {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>
@@ -151,7 +163,13 @@ export function PermissionSelect({
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>
-      <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-auto min-w-72.5">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-72.5 min-w-0 max-w-[calc(100dvw-1rem)]"
+      >
         <PermissionItems
           mode={mode}
           planning={planning}

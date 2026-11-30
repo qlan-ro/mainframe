@@ -190,6 +190,16 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_subagent_facts(tool_use_id, facts);
     }
 
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.inner.on_subagent_record(parent, uuid, is_user, blocks);
+    }
+
     fn on_trust_required(&self, project_path: &str) {
         self.inner.on_trust_required(project_path);
     }

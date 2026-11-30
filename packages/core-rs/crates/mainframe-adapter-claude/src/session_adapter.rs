@@ -87,9 +87,10 @@ impl AdapterSession for ClaudeSession {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((ClaudeSession::steer(self, message, uuid)).instrument(self.span.clone()))
+        Box::pin((ClaudeSession::steer(self, message, images, uuid)).instrument(self.span.clone()))
     }
     fn respond_to_permission(
         &self,

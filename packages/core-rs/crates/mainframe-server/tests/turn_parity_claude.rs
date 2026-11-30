@@ -23,7 +23,7 @@ mod claude_runs;
 #[path = "turn_parity/support.rs"]
 mod support;
 
-use claude_runs::{lines, run_history, run_live};
+use claude_runs::{lines, run_history, run_live, whole_chain};
 use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
 use support::{Level, assert_turns_eq, full_turns_without_live_presentation, ids, turns};
@@ -41,7 +41,7 @@ const SUBAGENT_TASK: &str = "toolu_task_1";
 
 async fn golden() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
     let live = run_live(&lines(GOLDEN));
-    let history = run_history(GOLDEN_SESSION, GOLDEN, &[]).await;
+    let history = run_history(GOLDEN_SESSION, &whole_chain(GOLDEN), &[]).await;
     (live, history)
 }
 

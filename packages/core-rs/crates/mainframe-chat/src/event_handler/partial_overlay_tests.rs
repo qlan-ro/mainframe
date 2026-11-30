@@ -216,7 +216,6 @@ fn partials_stream_growing_revisions_and_completion_converges_under_the_same_id(
 
     sink.on_message_partial("msg_1", vec![text("Riv")]);
     sink.on_message_partial("msg_1", vec![text("Rivers flow")]);
-    // The committed block keeps the overlay's vendor ID.
     sink.on_message(
         vec![text("Rivers flow downhill.")],
         Some(MessageMetadata {
@@ -225,7 +224,6 @@ fn partials_stream_growing_revisions_and_completion_converges_under_the_same_id(
         }),
     );
 
-    // Stable IDs let ACP append chunks across these three revisions.
     let revisions = surface.revisions();
     assert_eq!(revisions.len(), 3, "one revision per emit: {revisions:?}");
     for (revision, expected) in

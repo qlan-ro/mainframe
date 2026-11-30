@@ -10,6 +10,11 @@ macro_rules! idle_store_methods {
             _reason: Option<&str>,
         ) -> Result<(), SeamError> {
             crate::test_support::storage_call("idle_queue_set_pause");
+            if crate::test_support::FAIL_QUEUE_PAUSE.get() {
+                return Err(SeamError::new(std::io::Error::other(
+                    "queue store unavailable",
+                )));
+            }
             Ok(())
         }
         fn idle_markers(
@@ -97,6 +102,11 @@ macro_rules! idle_store_methods {
             chat_id: &str,
         ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
             crate::test_support::storage_call("idle_queue_list");
+            if crate::test_support::FAIL_QUEUE_READ.get() {
+                return Err(SeamError::new(std::io::Error::other(
+                    "queue store unavailable",
+                )));
+            }
             let Some(db) = self.store.idle_db.get() else {
                 return Ok(Vec::new());
             };

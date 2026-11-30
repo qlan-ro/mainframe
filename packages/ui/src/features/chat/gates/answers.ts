@@ -5,27 +5,39 @@ export interface AskQuestion {
   multiSelect?: boolean;
 }
 
-/** Sentinel option label for the free-text "Other…" row. */
 export const OTHER = '__other__';
 
-/**
- * Resolve the final chosen labels for a single question — maps the OTHER
- * sentinel to the typed free-text, trims, and removes blanks.
- */
-export function resolveChosen(selections: string[], otherText: string): string[] {
-  return selections.map((label) => (label === OTHER ? otherText.trim() : label)).filter(Boolean);
+export interface QuestionSelection {
+  options: string[];
+  other?: string;
+  otherIndex?: number;
 }
 
-/** Build the answers record sent in updatedInput. */
+export function selectedAnswer(selections: ReadonlySet<string> | undefined, otherText: string): QuestionSelection {
+  const picks = [...(selections ?? [])].filter(Boolean);
+  const options = picks.filter((label) => label !== OTHER);
+  const other = selections?.has(OTHER) ? otherText.trim() : '';
+  if (!other) return { options };
+  const otherIndex = picks.indexOf(OTHER);
+  return otherIndex < options.length ? { options, other, otherIndex } : { options, other };
+}
+
 export function assembleAnswers(
   questions: AskQuestion[],
   selections: ReadonlyMap<number, ReadonlySet<string>>,
   otherText: ReadonlyMap<number, string>,
-): Record<string, string | string[]> {
-  const answers: Record<string, string | string[]> = {};
-  questions.forEach((q, i) => {
-    const chosen = resolveChosen([...(selections.get(i) ?? new Set<string>())], otherText.get(i) ?? '');
-    answers[q.question] = q.multiSelect ? chosen : (chosen[0] ?? '');
+) {
+  const entries = questions.map((q, i) => {
+    const selected = selections.get(i);
+    const selection = selectedAnswer(selected, otherText.get(i) ?? '');
+    const chosen = [...(selected ?? [])]
+      .map((label) => (label === OTHER ? (selection.other ?? '') : label))
+      .filter(Boolean);
+    return { question: q.question, multiSelect: q.multiSelect, chosen, selection };
   });
-  return answers;
+  const structured = Object.fromEntries(entries.map(({ question, selection }) => [question, selection]));
+  const answers = Object.fromEntries(
+    entries.map(({ question, multiSelect, chosen }) => [question, multiSelect ? chosen : (chosen[0] ?? '')]),
+  );
+  return { answers, structured };
 }

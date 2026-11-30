@@ -5,6 +5,7 @@ import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
 import { normalizeMessage } from '../../view-model/aui-bridge';
 import {
+  SUBAGENT_PAGES_KEPT,
   firstWindow,
   hasNewer,
   landNewer,
@@ -29,10 +30,12 @@ interface Entry {
   before?: string;
   /** Pages below the held window were dropped: the steps do not reach the agent's end. */
   later: boolean;
+  gaps?: readonly string[];
   loading: boolean;
   /** Which way the load in flight goes, or the failed one went (Retry repeats it). */
   side?: LoadSide;
   error?: boolean;
+  refreshRequested?: { request: RequestPage; preserve: boolean };
 }
 
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
@@ -82,7 +85,7 @@ function settled(entry: Entry, window: PageWindow): Entry {
     messages,
     window,
     before: olderCursor(window)?.before,
-    later: hasNewer(window),
+    later: Boolean(entry.gaps?.length) || hasNewer(window),
     loading: false,
     side: undefined,
     error: false,
@@ -108,12 +111,79 @@ async function openWindow(request: RequestPage): Promise<Entry> {
 function apply(entry: Entry, landed: Landed): Entry {
   if (landed.dropFrom) entry.accumulator.trimFrom(landed.dropFrom);
   if (landed.dropBefore) entry.accumulator.trimBefore(landed.dropBefore);
-  return settled(entry, landed.window);
+  const { window } = landed;
+  const { top, bottom, floors } = window;
+  const gaps = entry.gaps?.filter((floor) => floors.includes(floor)) ?? [];
+  // An exact cursor across an unresolved gap could fetch more than one page.
+  if (floors.slice(0, top + 1).some((floor) => gaps.includes(floor))) {
+    return settled(
+      { ...entry, gaps: gaps.filter((floor) => floors.indexOf(floor) > top) },
+      {
+        floors: floors.slice(top),
+        top: 0,
+        bottom: bottom - top,
+        start: false,
+      },
+    );
+  }
+  return settled({ ...entry, gaps }, window);
+}
+
+async function refreshWindow(entry: Entry, request: RequestPage): Promise<Entry> {
+  const page = checked(await request());
+  const floor = page.floorItemId;
+  const held = entry.accumulator.itemsInOrder;
+  const tail = held[held.length - 1];
+  const window = { ...entry.window, floors: entry.window.floors.slice(0, entry.window.bottom + 1) };
+  const gaps = (entry.gaps ?? []).filter((gap) => window.floors.includes(gap));
+  if (floor && tail && !entry.accumulator.has(floor)) {
+    const bridge = await request(floor, tail.id);
+    if (bridge.stale) {
+      entry.accumulator.append(page.updates ?? [], true);
+      return trackGapPage(entry, window, floor, page.hasMore ? [...gaps, floor] : gaps);
+    }
+    entry.accumulator.append(checked(bridge).updates ?? []);
+  }
+  entry.accumulator.append(page.updates ?? [], true);
+  return settled({ ...entry, gaps }, window);
+}
+
+function trackGapPage(entry: Entry, window: PageWindow, floor: string, gaps: readonly string[]): Entry {
+  const heldFloors = new Set(window.floors.slice(window.top, window.bottom + 1));
+  heldFloors.add(floor);
+  const floors = entry.accumulator.itemsInOrder.map(({ id }) => id).filter((id) => heldFloors.has(id));
+  const older = window.floors.slice(0, window.top);
+  const newer = window.floors.slice(window.bottom + 1);
+  const overflow = Math.max(0, floors.length - SUBAGENT_PAGES_KEPT);
+  const next = { ...window, floors: [...older, ...floors, ...newer], bottom: older.length + floors.length - 1 };
+  if (!overflow) return settled({ ...entry, gaps }, next);
+
+  const top = older.length + overflow;
+  return apply({ ...entry, gaps }, { window: { ...next, top }, dropBefore: next.floors[top] });
+}
+
+async function fillGap(entry: Entry, request: RequestPage, before: string): Promise<Entry> {
+  const page = checked(await request(before));
+  const { floor: first, overlaps } = entry.accumulator.insertBefore(before, page.updates ?? []);
+  const gaps = entry.gaps?.filter((gap) => gap !== before) ?? [];
+  const floor = page.floorItemId ?? first;
+  if (!first || !floor) return settled({ ...entry, gaps }, entry.window);
+  if (!overlaps && page.hasMore && floor !== before) gaps.push(floor);
+  return trackGapPage(entry, entry.window, floor, gaps);
 }
 
 /** One page further along `side`, applied to the entry; a stale cursor opens the newest page again. */
-async function step(entry: Entry, side: LoadSide, request: RequestPage): Promise<Entry> {
-  if (side === 'open') return openWindow(request);
+async function step(entry: Entry, side: LoadSide, request: RequestPage, preserve: boolean): Promise<Entry> {
+  if (side === 'open') {
+    if (!preserve || !entry.accumulator.itemsInOrder.length) return openWindow(request);
+    return refreshWindow(entry, request);
+  }
+  const { gaps } = entry;
+  const gap = gaps
+    ?.slice()
+    .reverse()
+    .find((floor) => entry.accumulator.has(floor));
+  if (side === 'newer' && gap) return fillGap(entry, request, gap);
   const cursor = side === 'older' ? olderCursor(entry.window) : newerCursor(entry.window);
   if (!cursor) return settled(entry, entry.window);
   const page = await ask(request, cursor);
@@ -138,19 +208,43 @@ async function step(entry: Entry, side: LoadSide, request: RequestPage): Promise
  * window. At most `SUBAGENT_PAGES_KEPT` pages are held: the page furthest from the one that
  * landed is dropped, and it loads again when the reader scrolls back to it.
  */
-export async function loadSubagentPage(key: string, request: RequestPage, side: LoadSide = 'open') {
+export async function loadSubagentPage(
+  key: string,
+  request: RequestPage,
+  side: LoadSide = 'open',
+  refresh = false,
+  preserve = false,
+) {
   const existing = current(key);
-  if (existing?.loading) return;
-  if (side === 'open' && existing && !existing.error) return;
+  if (existing?.loading) {
+    if (side === 'open' && refresh) existing.refreshRequested = { request, preserve };
+    return;
+  }
+  if (side === 'open' && existing && !existing.error && !refresh) return;
   if (side === 'older' && !existing?.before) return;
   if (side === 'newer' && !existing?.later) return;
-  const loading: Entry =
-    existing && side !== 'open' ? { ...existing, loading: true, side, error: false } : emptyEntry();
+  let loading: Entry =
+    existing && (side !== 'open' || preserve) ? { ...existing, loading: true, side, error: false } : emptyEntry();
   save(key, loading);
+  for (;;) {
+    const next = await fetchPage(loading, side, request, preserve);
+    if (current(key) !== loading) return;
+    const refreshRequest = loading.refreshRequested;
+    if (!refreshRequest) {
+      save(key, next);
+      return;
+    }
+    ({ request, preserve } = refreshRequest);
+    side = 'open';
+    loading = preserve ? { ...next, loading: true, side, refreshRequested: undefined } : emptyEntry();
+    save(key, loading);
+  }
+}
+
+async function fetchPage(loading: Entry, side: LoadSide, request: RequestPage, preserve: boolean): Promise<Entry> {
   try {
-    const next = await step(loading, side, request);
-    if (current(key) === loading) save(key, next);
+    return await step(loading, side, request, preserve);
   } catch {
-    if (current(key) === loading) save(key, { ...loading, loading: false, error: true });
+    return { ...loading, loading: false, error: true };
   }
 }

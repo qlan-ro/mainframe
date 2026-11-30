@@ -46,6 +46,7 @@ export interface PendingUserMessage {
   sendMeta?: PromptSendMeta;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
+  steerAttachmentIds?: readonly string[];
   /** The composer's attachment bytes, previewed while the send is in flight. */
   attachments?: LocalAttachmentPreview[];
   /** A draft's first message: its copy in `unsent-store.ts`. */

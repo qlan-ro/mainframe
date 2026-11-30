@@ -1,5 +1,6 @@
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import { apiBase, authHeaders, request, requestEmpty } from './http';
+import { mfToast } from '@/lib/toast';
+import { ApiRequestError, apiBase, authHeaders, request, requestEmpty } from './http';
 
 const path = (chatId: string) => `${apiBase()}/api/chats/${encodeURIComponent(chatId)}/background-tasks`;
 
@@ -8,8 +9,19 @@ export async function listBackgroundTasks(chatId: string, signal?: AbortSignal):
   return data.tasks;
 }
 
-export function stopBackgroundTask(chatId: string, taskId: string): Promise<void> {
-  return requestEmpty('POST', `${path(chatId)}/${encodeURIComponent(taskId)}/kill`);
+export async function stopBackgroundTask(chatId: string, taskId: string): Promise<void> {
+  try {
+    const data = await request<{ warning?: string } | undefined>(
+      'POST',
+      `${path(chatId)}/${encodeURIComponent(taskId)}/kill`,
+    );
+    if (data?.warning) mfToast.warning("Stopped, but some child processes couldn't be checked.");
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409) {
+      throw new ApiRequestError('Recovered tasks cannot be stopped.', error.details, error.status, error.code);
+    }
+    throw error;
+  }
 }
 
 export function cancelDelegatedTask(chatId: string, taskId: string): Promise<void> {

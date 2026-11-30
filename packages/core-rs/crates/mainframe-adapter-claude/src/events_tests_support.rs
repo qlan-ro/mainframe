@@ -19,6 +19,7 @@ pub(super) struct Rec {
     pub(super) skill_files: Vec<SkillFileEntry>,
     pub(super) skill_loaded: Vec<mainframe_adapter_api::LoadedSkill>,
     pub(super) cli_messages: Vec<String>,
+    pub(super) subagent_records: Vec<(String, String)>,
     pub(super) subagent: Vec<(String, Vec<MessageContent>)>,
     pub(super) todos: Vec<Vec<TodoItem>>,
     pub(super) errors: usize,
@@ -111,6 +112,17 @@ impl SessionSink for RecordingSink {
             .subagent
             .push((parent_tool_use_id.to_string(), blocks));
     }
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        _is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.r().subagent_records.push((parent.into(), uuid.into()));
+        self.on_subagent_child(parent, blocks);
+    }
+
     fn on_trust_required(&self, project_path: &str) {
         self.r().trust.push(project_path.to_string());
     }

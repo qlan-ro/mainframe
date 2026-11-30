@@ -168,6 +168,7 @@ mod tests;
 
 #[path = "event_system.rs"]
 mod event_system;
+pub(crate) use event_system::handle_synthetic_task_notification;
 use event_system::*;
 #[path = "event_control.rs"]
 mod event_control;

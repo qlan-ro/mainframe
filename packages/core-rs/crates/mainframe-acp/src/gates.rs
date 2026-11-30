@@ -222,6 +222,7 @@ pub fn parse_answer(
         tool_name: Some(request.tool_name.clone()),
         behavior: behavior_for(selected.kind),
         updated_input: updated_input_from_option(selected),
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,

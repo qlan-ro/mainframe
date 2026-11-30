@@ -43,8 +43,9 @@ fn session() -> Arc<ClaudeSession> {
 }
 
 /// The prompt a person typed: a top-level user entry that is neither a tool
-/// result nor a CLI-injected notification. These never come back on stdout;
-/// the daemon's send path appends them.
+/// result nor a CLI-injected notification. The daemon's send path appends
+/// it; the CLI echoes it back with `isReplay` (Mainframe spawns it with
+/// `--replay-user-messages`), which is how live learns the prompt's id.
 fn human_prompt(entry: &Value) -> Option<String> {
     if entry["type"] != "user" || entry.get("parent_tool_use_id").is_some() {
         return None;
@@ -82,16 +83,43 @@ fn stream_json(entry: &Value) -> Vec<Value> {
     events
 }
 
+/// A recording with its `parentUuid` chain whole again: the golden
+/// recording dropped the progress and attachment records the CLI writes
+/// between a prompt and its replies, so some replies name a parent the file
+/// no longer holds. History finds a reply's prompt along that chain; each
+/// dangling link is pointed at the record before it, as the full file had.
+pub fn whole_chain(raw: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut previous: Option<String> = None;
+    lines(raw)
+        .into_iter()
+        .map(|mut entry| {
+            let dangling = entry["parentUuid"]
+                .as_str()
+                .is_some_and(|parent| !seen.contains(parent));
+            if dangling && let Some(previous) = &previous {
+                entry["parentUuid"] = Value::String(previous.clone());
+            }
+            if let Some(uuid) = entry["uuid"].as_str() {
+                seen.insert(uuid.to_string());
+                previous = Some(uuid.to_string());
+            }
+            format!("{}\n", serde_json::to_string(&entry).unwrap())
+        })
+        .collect()
+}
+
 pub fn run_live(stream: &[Value]) -> Vec<DisplayMessage> {
     let live = LiveChat::new(claude_categories());
     let session = session();
     let sink = live.handler.build_sink(CHAT_ID, Some("session".into()));
     for entry in stream {
-        if let Some(text) = human_prompt(entry) {
+        let mut entry = entry.clone();
+        if let Some(text) = human_prompt(&entry) {
             live.send_user(CHAT_ID, &text, entry["uuid"].as_str().unwrap());
-            continue;
+            entry["isReplay"] = Value::Bool(true);
         }
-        for event in stream_json(entry) {
+        for event in stream_json(&entry) {
             let line = format!("{}\n", serde_json::to_string(&event).unwrap());
             handle_stdout(&session, line.as_bytes(), sink.as_ref());
         }

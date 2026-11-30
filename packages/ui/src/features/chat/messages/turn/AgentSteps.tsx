@@ -29,6 +29,7 @@ import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
 import { NestedSkills } from './turn-context';
+import { roundEnd } from './subagent-result-round';
 
 export function Block({
   label,
@@ -71,6 +72,8 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   bare?: boolean;
   /** The held steps stop before the agent's end (its newest pages were dropped): none of them is its answer. */
   endsEarly?: boolean;
+  startsLate?: boolean;
+  resultRound?: 'initial' | 'resume';
 }
 
 const normal = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -115,7 +118,7 @@ interface Nested {
   readonly answerTexts: readonly string[];
 }
 
-function nest(messages: readonly TranscriptMessage[], scope: TurnScope, endsEarly = false): Nested {
+function nest(messages: readonly TranscriptMessage[], scope: TurnScope, end: number): Nested {
   const units = new Map(messages.map((message) => [message.id, messageUnits(message, scope)]));
   const skills = new SkillMatcher();
   const seen: TurnUnit[] = [];
@@ -124,9 +127,9 @@ function nest(messages: readonly TranscriptMessage[], scope: TurnScope, endsEarl
     if (loaded) skills.claim(message.id, loaded, seen);
     seen.push(...units.get(message.id)!);
   }
-  let start = messages.length;
-  while (!endsEarly && start > 0 && messages[start - 1]!.role !== 'user') start--;
-  const tail = messages.slice(start).flatMap((message) => units.get(message.id)!);
+  let start = end;
+  while (start > 0 && messages[start - 1]!.role !== 'user') start--;
+  const tail = messages.slice(start, end).flatMap((message) => units.get(message.id)!);
   // A picture the agent answered with stays among its steps; only text moves to the Result block.
   const answer = new Set([...answerUnits(tail, false)].filter(({ part }) => part.type === 'text'));
   const answerTexts = tail.flatMap((unit) => (answer.has(unit) && unit.part.type === 'text' ? [unit.part.text] : []));
@@ -221,6 +224,8 @@ function Steps({
   result = '',
   bare,
   endsEarly = false,
+  startsLate,
+  resultRound,
   ...rest
 }: AgentStepsProps) {
   const scope = useTranscriptScope();
@@ -228,7 +233,12 @@ function Steps({
   const model = useMemo(() => buildTurns(messages, { ...scope, isRunning }), [messages, scope, isRunning]);
   const children = useNestedLiveChildren(model);
   const disclosure = useMemo(() => ({ model, children }), [model, children]);
-  const nested = useMemo(() => nest(messages, scope, endsEarly), [messages, scope, endsEarly]);
+  const end = resultRound
+    ? roundEnd(messages, resultRound, prompt, (message) => normal(userText(message)), startsLate, endsEarly)
+    : endsEarly
+      ? 0
+      : messages.length;
+  const nested = useMemo(() => nest(messages, scope, end), [messages, scope, end]);
   const auiMessages = useMemo(() => toAuiMessages(messages), [messages]);
   const first = useMemo(
     () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),

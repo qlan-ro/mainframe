@@ -190,6 +190,16 @@ impl SessionSink for SessionSinkImpl {
     fn on_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
         self.handle_subagent_facts(tool_use_id, facts);
     }
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.append_timed_children(parent, blocks, Some((uuid, is_user)));
+    }
+
     fn on_trust_required(&self, project_path: &str) {
         self.handle_trust_required(project_path);
     }
