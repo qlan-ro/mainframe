@@ -6,6 +6,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use reqwest::StatusCode;
@@ -27,6 +29,12 @@ async fn github_remotes_returns_404_for_an_unknown_project() {
 
 #[tokio::test]
 async fn github_remotes_returns_empty_when_no_github_remote_is_configured() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "github_remotes_returns_empty_when_no_github_remote_is_configured",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     run_git(
@@ -44,6 +52,12 @@ async fn github_remotes_returns_empty_when_no_github_remote_is_configured() {
 
 #[tokio::test]
 async fn github_remotes_returns_only_valid_github_remotes() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "github_remotes_returns_only_valid_github_remotes",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     run_git(

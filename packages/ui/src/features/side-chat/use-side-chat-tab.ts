@@ -34,6 +34,10 @@ export function openSideChatTab(sideChatId: string, sessionId?: string | null): 
   openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId ?? undefined);
 }
 
+function openAutomaticSideChatTab(sideChatId: string, sessionId: string): void {
+  openChatTab({ chatId: sideChatId, role: 'side', title: 'Side chat' }, sessionId, { suppressComposerAutofocus: true });
+}
+
 function keyboardInWorkspace(): boolean {
   return document.activeElement?.closest('[data-surface="workspace"]') != null;
 }
@@ -84,13 +88,13 @@ export function useSideChatTab({
   useEffect(() => {
     if (parentChatId == null || sessionId == null || sideChatId == null) return;
     if (findChatTab(sessionRun(sessionId), sideChatId) != null) return;
-    if (claimFirstOpen(sessionId, sideChatId, parentChatId)) openSideChatTab(sideChatId, sessionId);
+    if (claimFirstOpen(sessionId, sideChatId, parentChatId)) openAutomaticSideChatTab(sideChatId, sessionId);
   }, [parentChatId, sessionId, sideChatId]);
 
   const state = useOptionalControllerState(controller);
   const waiting = state != null && hasPendingGate(state);
   useEffect(() => {
     if (!waiting || sideChatId == null || sessionId == null || keyboardInWorkspace()) return;
-    openSideChatTab(sideChatId, sessionId);
+    openAutomaticSideChatTab(sideChatId, sessionId);
   }, [waiting, sideChatId, sessionId]);
 }

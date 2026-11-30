@@ -86,7 +86,7 @@ export function takeConversations(run: RunState | null): StoredConversations | n
     return null;
   const panes = run.panes.map((pane): StoredPane => {
     const persistent = pane.tabs.filter((tab) => !isSavedNestedTab(tab));
-    const tabs = persistent.filter(isConversationTab);
+    const tabs = persistent.filter(isConversationTab).map(({ suppressComposerAutofocus: _, ...tab }) => tab);
     const active = tabs.some((tab) => tab.id === pane.active) ? pane.active : null;
     return { id: pane.id, order: persistent.map((tab) => tab.id), tabs, active };
   });
@@ -95,7 +95,9 @@ export function takeConversations(run: RunState | null): StoredConversations | n
 
 function readPane(value: unknown): StoredPane | null {
   if (!isRecord(value) || typeof value.id !== 'string') return null;
-  const tabs = readTabs(value.tabs).filter(isConversationTab);
+  const tabs = readTabs(value.tabs)
+    .filter(isConversationTab)
+    .map((tab): RunTab => ({ ...tab, suppressComposerAutofocus: true }));
   const active = tabs.some((tab) => tab.id === value.active) ? (value.active as string) : null;
   return { id: value.id, order: strings(value.order), tabs, active };
 }

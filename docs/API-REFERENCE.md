@@ -775,6 +775,11 @@ adapter/provider/automation-level events) also reaches everyone.
 | `automation.completed` (no `chatId`) | `automationId`, `automationName`, `runId`, `status`, `result` — serves both the `automation.finished` and `automation.failed` chaining triggers, filtered by `status`; they are not separate wire events |
 | `automation.notification` (no `chatId`, connection-global) | `runId`, `automationId`, `title`, `body`, `links` |
 
+On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
+runtime mode, including `plan` when the CLI reports Planning. The saved request
+remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
+`effectivePermissionMode`, clear the previous runtime report.
+
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI
 `/workflows` run folded in from disk. Neither has a matching HTTP route — see

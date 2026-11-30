@@ -42,7 +42,7 @@ it('persists the top-level agent and omits the nested tab and its layout referen
   expect(saved?.panes[0]).toEqual({ id: 'pane', order: [topLevel.id], tabs: [topLevel], active: null });
   expect(restoreConversations(null, saved)?.panes[0]).toEqual({
     id: 'pane',
-    tabs: [topLevel],
+    tabs: [{ ...topLevel, suppressComposerAutofocus: true }],
     active: topLevel.id,
   });
 });
@@ -60,5 +60,7 @@ it.each([
   const migrated = scrubLegacyConversationTabs(stored);
   expect(migrated).toEqual({ chat: takeConversations(run) });
   expect(scrubLegacyConversationTabs(migrated)).toBe(migrated);
-  expect(restoreConversations(null, stored.chat)?.panes[0]?.tabs).toEqual([topLevel]);
+  expect(restoreConversations(null, stored.chat)?.panes[0]?.tabs).toEqual([
+    { ...topLevel, suppressComposerAutofocus: true },
+  ]);
 });

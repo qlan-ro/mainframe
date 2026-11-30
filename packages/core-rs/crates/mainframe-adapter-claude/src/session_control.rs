@@ -27,7 +27,10 @@ pub use mainframe_runtime::process::StdinWriteError;
 /// intermediate acks are ignored.
 type TerminalPred = Box<dyn Fn(&Raw) -> bool + Send + Sync>;
 
+type ResponseCallback = Box<dyn FnOnce(&Raw) + Send>;
+
 struct Pending {
+    on_response: Option<ResponseCallback>,
     is_terminal: Option<TerminalPred>,
     done: oneshot::Sender<Raw>,
 }
@@ -63,6 +66,15 @@ impl ControlRequestChannel {
         request: &Value,
     ) -> Result<String, StdinWriteError> {
         let request_id = nanoid!();
+        Self::write(stdin, request, &request_id)?;
+        Ok(request_id)
+    }
+
+    fn write(
+        stdin: Option<&StdinTx>,
+        request: &Value,
+        request_id: &str,
+    ) -> Result<(), StdinWriteError> {
         if let Some(tx) = stdin {
             let mut line = serde_json::to_string(&json!({
                 "type": "control_request",
@@ -73,7 +85,7 @@ impl ControlRequestChannel {
             line.push('\n');
             tx.try_write(line.into_bytes())?;
         }
-        Ok(request_id)
+        Ok(())
     }
 
     pub(crate) async fn send_awaiting(
@@ -82,27 +94,37 @@ impl ControlRequestChannel {
         request: &Value,
         opts: SendAwaitingOpts,
     ) -> Raw {
-        let request_id = match self.send(stdin, request) {
-            Ok(request_id) => request_id,
-            Err(error) => {
-                tracing::warn!(
-                    session_id = %self.session_id,
-                    label = %opts.label,
-                    %error,
-                    "{} control_request not written",
-                    opts.label
-                );
-                return None;
-            }
-        };
+        self.send_observed(stdin, request, opts, None).await
+    }
+
+    pub(crate) async fn send_observed(
+        &self,
+        stdin: Option<&StdinTx>,
+        request: &Value,
+        opts: SendAwaitingOpts,
+        on_response: Option<ResponseCallback>,
+    ) -> Raw {
+        let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
             request_id.clone(),
             Pending {
                 is_terminal: opts.is_terminal,
                 done: tx,
+                on_response,
             },
         );
+        if let Err(error) = Self::write(stdin, request, &request_id) {
+            self.pending.lock_recover().remove(&request_id);
+            tracing::warn!(
+                session_id = %self.session_id,
+                label = %opts.label,
+                %error,
+                "{} control_request not written",
+                opts.label
+            );
+            return None;
+        }
 
         let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(5_000));
         match tokio::time::timeout(timeout, rx).await {
@@ -139,7 +161,12 @@ impl ControlRequestChannel {
         if !accepted {
             return false; // intermediate ack — keep waiting
         }
-        if let Some(entry) = pending.remove(request_id) {
+        let entry = pending.remove(request_id);
+        drop(pending);
+        if let Some(entry) = entry {
+            if let Some(on_response) = entry.on_response {
+                on_response(&raw);
+            }
             let _ = entry.done.send(raw);
         }
         true
