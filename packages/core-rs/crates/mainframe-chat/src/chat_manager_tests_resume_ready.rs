@@ -174,7 +174,7 @@ async fn closed_chats_still_publish_persisted_todos_on_transcript_resume() {
     }
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_waiting_transcript_resume_does_not_reload_a_chat_closed_during_restoration() {
     let (deps, manager, scan, _) = fixture(vec![]);
     let history_gate = Arc::new((Notify::new(), Notify::new()));

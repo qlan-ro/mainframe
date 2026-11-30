@@ -8,7 +8,7 @@ use mainframe_launch::{TunnelConfig, TunnelManager};
 use mainframe_server::{ctx::AppCtx, db::Db};
 use mainframe_types::{chat::NewChat, chat_patch::ChatPatch, launch::LaunchConfiguration};
 use serde_json::Value;
-use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 struct Fixture {
     tunnel_pid: u32,
@@ -186,12 +186,12 @@ async fn deleted_worktree_start_and_configs_use_the_file_route_error_text() {
 
 fn tunnels(data: &tempfile::TempDir) -> Arc<TunnelManager> {
     let script = data.path().join("cloudflared");
-    std::fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &script,
-        format!("#!/bin/sh\necho $$ > '{}'\necho 'https://deleted-worktree.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n", data.path().join("tunnel.pid").display()),
+        &format!("#!/bin/sh\necho $$ > '{}'\necho 'https://deleted-worktree.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n", data.path().join("tunnel.pid").display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
     Arc::new(TunnelManager::with_config(
         None,
         TunnelConfig {

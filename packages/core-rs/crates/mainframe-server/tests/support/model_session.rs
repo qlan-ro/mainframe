@@ -1,4 +1,4 @@
-use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use mainframe_adapter_claude::adapter::ClaudeAdapter;
 use mainframe_chat::chat_manager::ChatManager;
@@ -20,8 +20,11 @@ impl ModelSession {
         let harness = spawn_facade_server(Arc::new(ClaudeAdapter::default())).await;
         let root = &harness.server.ctx.core.data_dir;
         let exe = root.join("claude-model-cli");
-        std::fs::write(&exe, include_str!("claude_model_cli.py")).unwrap();
-        std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        mainframe_runtime::test_support::write_python_script(
+            &exe,
+            include_str!("claude_model_cli.py"),
+        )
+        .unwrap();
         std::fs::write(root.join("configured-model"), "claude-fable-5-1").unwrap();
         std::fs::write(root.join("transcript-model"), "claude-opus-5-5").unwrap();
         let transcript = root.join("transcript.jsonl");

@@ -30,7 +30,6 @@ mod codex_resume {
     use mainframe_background_tasks::tracker::BackgroundTaskTracker;
     use mainframe_runtime::ResolvedPath;
     use mainframe_types::adapter::SessionOptions;
-    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::time::Duration;
 
@@ -51,9 +50,8 @@ mod codex_resume {
         let send = manager.send_message("c1", "deliver after resume", None, None);
         tokio::pin!(send);
         assert!(
-            tokio::time::timeout(Duration::from_millis(50), &mut send)
+            std::future::poll_fn(|cx| std::task::Poll::Ready(send.as_mut().poll(cx).is_pending()))
                 .await
-                .is_err()
         );
         finish_exit.send(()).unwrap();
         tokio::time::timeout(Duration::from_secs(5), &mut send)
@@ -177,7 +175,7 @@ mod codex_resume {
 
     fn write_app_server(dir: &Path) -> std::path::PathBuf {
         let executable = dir.join("codex");
-        std::fs::write(&executable, r#"#!/bin/sh
+        mainframe_runtime::test_support::write_shell_script(&executable, r#"#!/bin/sh
 while IFS= read -r line; do
   printf '%s\n' "$line" >> requests.jsonl
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
@@ -188,7 +186,6 @@ while IFS= read -r line; do
   esac
 done
 "#).unwrap();
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
         dir.join("requests.jsonl")
     }
 }
