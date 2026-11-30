@@ -34,7 +34,11 @@ export type TurnFacts = z.infer<typeof TurnFactsSchema>;
  */
 export const TurnItemMetaSchema = z
   .object({
-    /** `turn:` + the id of the turn's first container. */
+    /**
+     * `turn:` + the id of the turn's first container. A sub-agent's own item keeps
+     * its turn's `id`; every other field (`part` too) is read over its card's own
+     * items by the same rules (its first item per round carries `facts`).
+     */
     id: z.string(),
     /** The part of the turn, from 0 at its prompt; a background reply or steered prompt opens the next. */
     part: z.number().int().nonnegative(),

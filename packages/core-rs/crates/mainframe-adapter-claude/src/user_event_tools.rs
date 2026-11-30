@@ -4,7 +4,7 @@ pub(super) fn handle_subagent_user_event(
     event: &Value,
     project_path: &str,
     st: &mut ClaudeSessionState,
-    (parent_tool_use_id, resumed): (&str, bool),
+    parent_tool_use_id: &str,
     sink: &dyn SessionSink,
 ) {
     let (blocks, artifacts) = subagent_user_blocks(
@@ -18,7 +18,7 @@ pub(super) fn handle_subagent_user_event(
         sink.on_artifact_published(&url);
     }
     if !blocks.is_empty() {
-        crate::session::emit_child(sink, event, parent_tool_use_id, resumed, blocks);
+        crate::session::emit_child(sink, event, parent_tool_use_id, blocks);
     }
 }
 

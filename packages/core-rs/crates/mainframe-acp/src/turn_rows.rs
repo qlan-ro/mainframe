@@ -74,6 +74,12 @@ fn marks_earlier(item: &EncodedItem) -> bool {
         == Some(&Value::Bool(true))
 }
 
+fn is_child(update: &SessionUpdate) -> bool {
+    item_frame(update)
+        .and_then(|(_, meta)| meta?.get(MAINFRAME_META_NAMESPACE))
+        .is_some_and(|ns| ns.get("parentToolCallId").is_some())
+}
+
 /// The turn stamp an item frame carries.
 pub fn turn_of(update: &SessionUpdate) -> Option<TurnItemMeta> {
     let (_, meta) = item_frame(update)?;
@@ -113,7 +119,8 @@ pub fn group(updates: Vec<SessionUpdate>) -> (Vec<TurnRow>, Vec<SessionUpdate>) 
             prompted.push(false);
         }
         if let (Some(turn), Some(flag)) = (&turn, prompted.last_mut()) {
-            *flag |= turn.role == TurnRole::Prompt && turn.part == 0;
+            // A sub-agent's own prompt (a resumed round) is no prompt of the turn.
+            *flag |= turn.role == TurnRole::Prompt && turn.part == 0 && !is_child(&update);
         }
         if let Some(row) = rows.last_mut() {
             row.items.push(update);

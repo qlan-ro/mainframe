@@ -114,12 +114,10 @@ pub(crate) fn handle_assistant_event(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let routed = crate::session::child_call(&st.active_tasks, event, parent);
-        let resumed = routed != parent;
-        let parent = routed.to_owned();
+        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
         let blocks = subagent_assistant_blocks(content, &parent);
         drop(guard);
-        crate::session::emit_child(sink, event, &parent, resumed, blocks);
+        crate::session::emit_child(sink, event, &parent, blocks);
         return;
     }
     st.partial.clear_block();

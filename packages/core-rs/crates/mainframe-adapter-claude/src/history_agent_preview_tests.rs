@@ -74,3 +74,31 @@ fn an_unmapped_child_is_never_opened() {
     inject(&mut rows, &HashMap::new(), &files, &Rounds::new());
     assert!(calls(&rows[0]).is_empty());
 }
+
+/// A launch round's records keep their identity and role, as live sends them
+/// (#467): each block's presentation source names its record.
+#[test]
+fn a_launch_rounds_records_keep_their_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = child_file(dir.path(), 2);
+    let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
+    let mut rows = vec![parent()];
+    inject(&mut rows, &agents, &files, &Rounds::new());
+    let meta = rows[0].metadata.as_ref().unwrap();
+    let sources: Vec<(String, bool, Value)> = meta["presentationSources"]["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|source| {
+            let id = source["sourceMessageId"].as_str().unwrap().to_string();
+            (id, source["userRecord"] == true, source["path"].clone())
+        })
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            ("c0".to_string(), false, json!([1])),
+            ("c1".to_string(), false, json!([2]))
+        ]
+    );
+}

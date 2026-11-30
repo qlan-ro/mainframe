@@ -1,7 +1,7 @@
 //! A reopened sub-agent's last steps, as its card shows them (#467, D2).
 //!
 //! The live stream appends every record of a running sub-agent to the parent
-//! message that launched it (`on_subagent_child`); the wire then sends the
+//! message that launched it (`on_subagent_record`); the wire then sends the
 //! card with only its last steps (`mainframe_acp::encoder`, the sub-agent
 //! preview). A parent load never parses children, so without this a reopened
 //! card would show none. This reads the end of each child transcript, just far
@@ -56,8 +56,8 @@ impl super::AgentFacts {
     }
 }
 
-/// One child record's blocks; a resumed round's carry the record's
-/// `(uuid, is user)`, which live records as presentation sources (#1054).
+/// One child record's blocks, with the record's `(uuid, is user)` that live
+/// records as presentation sources (#1054), in every round (#467).
 struct Record {
     source: Option<(String, bool)>,
     blocks: Vec<MessageContent>,
@@ -142,14 +142,7 @@ fn child_steps(
 ) -> Vec<(String, Vec<Record>)> {
     match resumes {
         Some(resumes) => round_steps(file, launch, resumes),
-        None => {
-            let blocks = last_steps(file, launch);
-            let record = Record {
-                source: None,
-                blocks,
-            };
-            vec![(launch.to_string(), vec![record])]
-        }
+        None => vec![(launch.to_string(), last_steps(file, launch))],
     }
 }
 
@@ -160,10 +153,15 @@ fn is_step(block: &MessageContent) -> bool {
     )
 }
 
-/// The child's newest records as tagged blocks, oldest first: from the
-/// start of the file when it is short, else from a line boundary far enough
-/// back to hold [`STEP_BLOCKS`] steps.
-fn last_steps(path: &str, call: &str) -> Vec<MessageContent> {
+fn steps(records: &[Record]) -> usize {
+    let blocks = records.iter().flat_map(|record| &record.blocks);
+    blocks.filter(|block| is_step(block)).count()
+}
+
+/// The child's newest records, oldest first: from the start of the file
+/// when it is short, else from a line boundary far enough back to hold
+/// [`STEP_BLOCKS`] steps.
+fn last_steps(path: &str, call: &str) -> Vec<Record> {
     let Ok(mut file) = std::fs::File::open(path) else {
         return Vec::new();
     };
@@ -182,25 +180,32 @@ fn last_steps(path: &str, call: &str) -> Vec<MessageContent> {
         {
             return Vec::new();
         }
-        let blocks = convert(&bytes, start != 0, call);
-        let steps = blocks.iter().filter(|block| is_step(block)).count();
-        if start == 0 || steps >= STEP_BLOCKS || window >= MAX_WINDOW {
-            return blocks;
+        let records = convert(&bytes, start != 0, call);
+        if start == 0 || steps(&records) >= STEP_BLOCKS || window >= MAX_WINDOW {
+            return records;
         }
         window *= 2;
     }
 }
 
-fn convert(bytes: &[u8], cut: bool, call: &str) -> Vec<MessageContent> {
-    let mut records = bytes.split(|byte| *byte == b'\n');
+fn convert(bytes: &[u8], cut: bool, call: &str) -> Vec<Record> {
+    let mut lines = bytes.split(|byte| *byte == b'\n');
     if cut {
-        records.next();
+        lines.next();
     }
     let mut skills = HashMap::new();
-    records
+    lines
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
-        .flat_map(|record| record_blocks(&record, call, &mut skills))
+        .filter_map(|record| self::record(&record, call, &mut skills))
         .collect()
+}
+
+/// One child record tagged with `call`, with its identity and role.
+fn record(record: &Value, call: &str, skills: &mut HashMap<String, String>) -> Option<Record> {
+    let blocks = record_blocks(record, call, skills);
+    let uuid = record["uuid"].as_str().filter(|uuid| !uuid.is_empty());
+    let source = uuid.map(|uuid| (uuid.to_string(), record["type"] == "user"));
+    (!blocks.is_empty()).then_some(Record { source, blocks })
 }
 
 /// One child record as blocks tagged with `call`, by the live conversion.
@@ -247,13 +252,8 @@ fn round_steps(
             let started = resumes.iter().take_while(|(sent, _)| sent.as_str() <= at);
             round = round.max(started.count());
         }
-        let blocks = record_blocks(&record, calls[round], &mut skills);
-        let uuid = record["uuid"].as_str().filter(|uuid| !uuid.is_empty());
-        let source = uuid
-            .filter(|_| round > 0)
-            .map(|uuid| (uuid.to_string(), record["type"] == "user"));
-        if !blocks.is_empty() {
-            rounds[round].push(Record { source, blocks });
+        if let Some(record) = self::record(&record, calls[round], &mut skills) {
+            rounds[round].push(record);
         }
     }
     calls
@@ -269,7 +269,7 @@ fn newest(mut records: Vec<Record>) -> Vec<Record> {
     let mut steps = 0;
     while start > 0 && steps < STEP_BLOCKS {
         start -= 1;
-        steps += records[start].blocks.iter().filter(|b| is_step(b)).count();
+        steps += self::steps(&records[start..=start]);
     }
     records.split_off(start)
 }
