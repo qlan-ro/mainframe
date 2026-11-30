@@ -207,31 +207,26 @@ fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
 }
 
 fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageContent> {
+    let image = match block.kind.as_str() {
+        "image" | "input_image" => block
+            .url
+            .as_deref()
+            .and_then(|url| url.strip_prefix("data:"))
+            .and_then(|url| url.split_once(";base64,"))
+            .filter(|(media_type, _)| media_type.starts_with("image/"))
+            .map(|(media_type, data)| crate::history::image_block(media_type, data)),
+        "localImage" => block.path.as_deref().and_then(local_user_image),
+        _ => return None,
+    };
+    Some(image.unwrap_or_else(|| text_block("[Image unavailable]")))
+}
+
+fn local_user_image(path: &str) -> Option<MessageContent> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use std::io::Read as _;
 
-    if matches!(block.kind.as_str(), "image" | "input_image") {
-        let (media_type, data) = block
-            .url
-            .as_deref()?
-            .strip_prefix("data:")?
-            .split_once(";base64,")?;
-        return media_type
-            .starts_with("image/")
-            .then(|| crate::history::image_block(media_type, data));
-    }
-    if block.kind != "localImage" {
-        return None;
-    }
-    let path = std::path::Path::new(block.path.as_deref()?);
-    let media_type = match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        _ => return None,
-    };
     const LIMIT: u64 = 20 * 1024 * 1024;
+    let path = std::path::Path::new(path);
     let metadata = path.metadata().ok()?;
     if !metadata.is_file() || metadata.len() > LIMIT {
         return None;
@@ -242,6 +237,42 @@ fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageCont
         .take(LIMIT + 1)
         .read_to_end(&mut bytes)
         .ok()?;
-    (bytes.len() as u64 <= LIMIT)
-        .then(|| crate::history::image_block(media_type, &STANDARD.encode(bytes)))
+    if bytes.len() as u64 > LIMIT {
+        return None;
+    }
+    let media_type = local_image_media_type(path, &bytes)?;
+    Some(crate::history::image_block(
+        media_type,
+        &STANDARD.encode(bytes),
+    ))
+}
+
+fn local_image_media_type(path: &std::path::Path, bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some("image/gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "png" => Some("image/png"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            "gif" => Some("image/gif"),
+            "webp" => Some("image/webp"),
+            _ => None,
+        },
+    }
 }

@@ -292,8 +292,8 @@ describe('SendControls — what Steer says about captures', () => {
     return screen.findByTestId('chat-composer-send-steer');
   };
 
-  it('queues with a capture, which is sent as a file', async () => {
-    expect(await steerRow(capture)).toHaveTextContent('A message with files queues');
+  it('offers Steer with a screenshot capture', async () => {
+    expect(await steerRow(capture)).toHaveTextContent('Add to the running turn without stopping it');
   });
 
   it('steers with a code annotation, which is text', async () => {

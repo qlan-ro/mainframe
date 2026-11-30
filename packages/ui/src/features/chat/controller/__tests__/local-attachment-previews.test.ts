@@ -109,7 +109,7 @@ describe('steered turn previews', () => {
     expect(message!.metadata!.custom!.mainframe).toMatchObject({ queued: true });
   });
 
-  it('a steered ref with unknown attachment ids renders text only', () => {
+  it('a steered ref shows a placeholder for an unknown attachment id', () => {
     const state = reduce(createChatThreadState('chat-1'), {
       type: 'queued.snapshot',
       refs: [queuedRef({ attachmentIds: ['att-unknown'], steered: true })],
@@ -118,6 +118,7 @@ describe('steered turn previews', () => {
     const [message] = projectChatThreadMessages(state);
 
     expect(message!.content).toEqual([{ type: 'text', text: 'queued text' }]);
+    expect(message!.attachments).toMatchObject([{ id: 'att-unknown', name: 'Attachment', type: 'file' }]);
   });
 
   it('drops a preview once its turn leaves the queue, keeping ones no snapshot has listed yet', () => {
