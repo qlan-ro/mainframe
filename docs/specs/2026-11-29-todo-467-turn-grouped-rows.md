@@ -56,7 +56,7 @@ now passes at both levels (Claude 13 with the item-stream checks, Codex 11, none
    history carries only what it read, a bounded set of last steps per round (up to 12 step blocks
    from the child's tail, `history_agent_preview.rs`; a resumed child's rounds each get their
    own). Today's desktop client holds back facts that reach a call already on screen
-   (`held-subagent-facts.ts`), so a card watched live keeps its streamed steps until a reload.
+   (`held-subagent-facts.ts`, removed in PR 3b: a card now draws the steps the client holds), so a card watched live keeps its streamed steps.
 2. **Claude background-task reply.** Main's #1049 settled the grouping while this work was in
    flight: both paths key a reply's provider turn by its prompt's identity (`promptId`, plus the
    record uuid for a hidden prompt), live from the CLI's `--replay-user-messages` echo, history
