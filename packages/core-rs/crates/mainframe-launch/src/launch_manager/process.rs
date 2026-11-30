@@ -74,7 +74,8 @@ async fn finish_output_pumps(pumps: Vec<tokio::task::JoinHandle<()>>) {
             .is_err()
         {
             pump.abort();
-            let _ = pump.await; /* expected: cancellation drops the decoder and flushes its tail */
+            // Cancellation drops the decoder and flushes its tail.
+            let _ = pump.await; /* expected */
         }
     }
 }
