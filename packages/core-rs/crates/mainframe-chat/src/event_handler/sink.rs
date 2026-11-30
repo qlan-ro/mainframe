@@ -127,6 +127,10 @@ impl SessionSink for SessionSinkImpl {
     ) {
         self.update_presentation(presentation);
     }
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.handle_effective_permission_mode(auto_refused);
+    }
+
     fn on_init(&self, session_id: &str) {
         self.handle_init(session_id);
     }

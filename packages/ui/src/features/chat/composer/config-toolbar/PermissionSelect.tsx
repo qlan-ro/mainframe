@@ -43,6 +43,17 @@ export function currentPermission(chat: Chat, providerDefaults?: ProviderConfig)
   return chat.permissionMode ?? providerDefaults?.defaultMode ?? 'default';
 }
 
+export function permissionDisplay(chat: Chat, providerDefaults?: ProviderConfig) {
+  const requested = currentPermission(chat, providerDefaults);
+  const requestedPlanning = chat.planMode === true;
+  const effective = chat.effectivePermissionMode;
+  const planning = effective === undefined ? requestedPlanning : effective === 'plan';
+  const mode = effective === undefined || effective === 'plan' ? requested : effective;
+  const differs = mode !== requested || planning !== requestedPlanning;
+  const requestHint = differs ? `Requested: ${permissionStatus(requested, requestedPlanning)}` : undefined;
+  return { mode, planning, requested, requestedPlanning, requestHint };
+}
+
 const toneOf = (mode: ExecutionMode): ModeTone => PERMISSION_MODES.find((m) => m.id === mode)?.tone;
 
 export function permissionInk(mode: ExecutionMode, planning: boolean): string | undefined {
@@ -76,11 +87,12 @@ export function PermissionItems({ mode, planning, autoAllowed, onSelect }: Permi
   const offered = PERMISSION_MODES.filter((m) => m.id !== 'auto' || autoAllowed);
   return (
     <DropdownMenuGroup>
-      <DropdownMenuRadioGroup value={mode} onValueChange={(next) => onSelect(next as ExecutionMode)}>
+      <DropdownMenuRadioGroup value={mode}>
         {offered.map((m) => (
           <ComposerHint key={m.id} label={m.description}>
             <DropdownMenuRadioItem
               value={m.id}
+              onSelect={() => onSelect(m.id)}
               data-testid={`composer-permission-mode-select-option-${m.id}`}
               className="items-start"
               title={m.description}
@@ -123,22 +135,22 @@ export function PermissionSelect({
   className,
 }: PermissionSelectProps) {
   const [open, setOpen] = useState(false);
-  const mode = currentPermission(chat, providerDefaults);
-  const planning = chat.planMode === true;
+  const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(chat, providerDefaults);
   const status = permissionStatus(mode, planning);
+  const description = requestHint ? `${status} · ${requestHint}` : status;
   const Icon = planning ? ListChecks : Shield;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <ComposerHint label={`Permissions: ${status} · ⇧⇥ to switch`}>
+      <ComposerHint label={`Permissions: ${description} · ⇧⇥ to switch`}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             data-testid="composer-permission-mode-select"
             data-permissions-control
             data-planning={planning || undefined}
-            aria-label={`Permission mode: ${status}`}
-            title={status}
+            aria-label={`Permission mode: ${description}`}
+            title={description}
             className={toolbarButton(
               open,
               cn(
@@ -154,6 +166,13 @@ export function PermissionSelect({
               {planning ? 'Planning' : permissionLabel(mode)}
               {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>
+            {requestHint && (
+              <span
+                aria-hidden="true"
+                data-testid="permission-mode-mismatch"
+                className="size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
             <ChevronDown
               className={cn(
                 'size-3 shrink-0',
@@ -171,8 +190,8 @@ export function PermissionSelect({
         className="w-72.5 min-w-0 max-w-[calc(100dvw-1rem)]"
       >
         <PermissionItems
-          mode={mode}
-          planning={planning}
+          mode={requested}
+          planning={requestedPlanning}
           autoAllowed={adapter?.capabilities.autoMode === true}
           onSelect={setPermissionMode}
         />

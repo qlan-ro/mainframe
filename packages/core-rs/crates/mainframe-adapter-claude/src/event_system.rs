@@ -1,6 +1,13 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     let subtype = event.get("subtype").and_then(Value::as_str);
+    if matches!(subtype, Some("init" | "status")) {
+        session.record_permission_mode(
+            reported_permission_mode(&event["permissionMode"]),
+            subtype == Some("init"),
+            sink,
+        );
+    }
     match subtype {
         Some("init") => handle_init(session, event, sink),
         Some("compact_boundary") => {
@@ -18,6 +25,21 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
             crate::workflow_events::handle_task_progress(&st, event);
         }
         _ => {}
+    }
+}
+
+pub(crate) fn reported_permission_mode(
+    value: &Value,
+) -> Option<mainframe_types::settings::PermissionMode> {
+    use mainframe_types::settings::PermissionMode;
+
+    match value.as_str()? {
+        "default" => Some(PermissionMode::Default),
+        "acceptEdits" => Some(PermissionMode::AcceptEdits),
+        "auto" => Some(PermissionMode::Auto),
+        "bypassPermissions" => Some(PermissionMode::Yolo),
+        "plan" => Some(PermissionMode::Plan),
+        _ => None,
     }
 }
 

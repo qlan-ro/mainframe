@@ -10,6 +10,8 @@ impl ClaudeSession {
         let (options, executable, resume_target, include_partial) =
             self.probe_spawn_options(options).await?;
         let (args, base_mode) = build_args(&options, &resume_target, include_partial);
+        self.reset_permission_report(&base_mode, options.plan_mode == Some(true));
+        self.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
         *self.base_permission_mode.lock_recover() = base_mode;
 
         let real = tokio::fs::canonicalize(&self.project_path)

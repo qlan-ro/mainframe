@@ -72,6 +72,10 @@ pub trait AdapterSession: Send + Sync {
     fn adapter_id(&self) -> &str;
     fn project_path(&self) -> &str;
     fn is_spawned(&self) -> bool;
+
+    fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
+        None
+    }
     /// A shutdown was requested, and the adapter still owns the departing session.
     fn is_closing(&self) -> bool {
         false
