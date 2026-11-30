@@ -51,7 +51,6 @@ pub(crate) fn handle_turn_started(params: TurnStartedParams, state: &mut CodexSe
     }
     state.current_turn_plan = None;
     state.current_turn_id = Some(params.turn.id);
-    state.preparing_send = false;
     state.turn_start_pending = false;
     state.running_tools.clear();
     state.compaction_emitted = false;

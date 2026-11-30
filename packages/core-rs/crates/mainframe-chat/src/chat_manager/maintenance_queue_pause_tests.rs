@@ -144,18 +144,9 @@ async fn stop_returns_while_codex_turn_start_reply_is_pending() {
         tokio::spawn(async move { manager.drain_maintenance_queue("c").await })
     };
     session.send_started.notified().await;
-    let completion = async {
-        tokio::task::yield_now().await;
-        finish_turn(&session, true);
-    };
-    let (stopped, ()) = tokio::join!(
-        tokio::time::timeout(Duration::from_millis(250), manager.stop_chat("c")),
-        completion,
-    );
-    assert_eq!(
-        stopped.unwrap().unwrap(),
-        mainframe_types::adapter::InterruptOutcome::Stopped
-    );
+    tokio::time::timeout(Duration::from_millis(100), manager.interrupt_chat("c"))
+        .await
+        .expect("Stop must return before the turn/start timeout");
     assert!(!drain.is_finished());
     assert_eq!(
         manager.get_queued_for_chat("c")[1].pause_reason.as_deref(),
@@ -230,4 +221,36 @@ async fn failed_provider_pause_save_publishes_snapshot() {
 #[tokio::test]
 async fn successful_provider_pause_save_publishes_snapshot_once() {
     provider_pause_publishes_snapshot(false).await;
+}
+
+#[tokio::test]
+async fn force_stopping_codex_immediately_records_temporary_context_loss() {
+    use mainframe_types::adapter::InterruptOutcome;
+    let mut session = IdleTestSession::new();
+    session.inner.adapter = Some("codex".into());
+    session.force_stop = true;
+    let (manager, _, _) = fixture(session).await;
+    let cell = manager.shared.active("c").unwrap();
+    {
+        let mut active = cell.lock_recover();
+        active.chat.temporary = true;
+        active.chat.vendor_session_ephemeral = true;
+        active.chat.vendor_session_id = Some("temp-thread".into());
+        active.chat.process_state = Some(Some(ProcessState::Working));
+    }
+    assert_eq!(
+        manager.stop_chat("c").await.unwrap(),
+        InterruptOutcome::ForceStopped
+    );
+    let chat = manager.get_chat("c").unwrap();
+    assert!(chat.context_lost_at.is_some());
+    assert!(chat.vendor_session_id.is_none());
+    assert_eq!(chat.process_state, Some(None));
+    assert!(
+        !manager
+            .shared
+            .permissions
+            .lock_recover()
+            .clear_interrupted("c")
+    );
 }

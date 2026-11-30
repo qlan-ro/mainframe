@@ -49,8 +49,8 @@ type WriteGate = Box<dyn mainframe_runtime::process::WriteGate>;
 type WriteGuards = Arc<Mutex<HashMap<i64, write_guard::GuardedWrite>>>;
 type PendingTx = oneshot::Sender<Result<Value, RpcFailure>>;
 
-/// The four callbacks the client fans events out to (mirrors `JsonRpcHandlers`).
 pub struct JsonRpcHandlers {
+    pub on_activity: Box<dyn Fn() + Send + Sync>,
     pub on_notification: Box<dyn Fn(String, Value) + Send + Sync>,
     pub on_request: Box<dyn Fn(String, Value, RequestId) + Send + Sync>,
     pub on_error: Box<dyn Fn(String) + Send + Sync>,

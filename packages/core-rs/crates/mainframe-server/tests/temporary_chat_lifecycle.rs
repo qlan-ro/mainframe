@@ -268,12 +268,12 @@ async fn next_send_after_a_cli_exit_starts_fresh_when_capable_and_resumes_withou
             .vendor_session_id
             .expect("on_init must have stored a provider id");
 
-        manager
-            .get_session_for_chat(&chat.id)
-            .expect("the provider session was started")
-            .kill()
-            .await
-            .unwrap();
+        // Model an unexpected CLI exit: the fake session's `interrupt` marks
+        // itself unspawned (a real CLI exits on SIGINT), leaving the same
+        // "no live session" shape a crash would.
+        manager.interrupt_chat(&chat.id).await;
+        // `send_message` respawns whenever the live session is not spawned —
+        // the same guard an unexpected CLI exit leaves behind.
         manager
             .send_message(&chat.id, "hello again", None, None)
             .await

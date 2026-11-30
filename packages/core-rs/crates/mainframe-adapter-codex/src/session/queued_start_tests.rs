@@ -74,6 +74,11 @@ async fn stop_after_write_interrupts_when_turn_id_arrives() {
     }
     let stop = session.interrupt_inner();
     tokio::pin!(stop);
+    std::future::poll_fn(|cx| {
+        assert!(std::future::Future::poll(stop.as_mut(), cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
     assert!(writes.try_recv().is_err());
     (handlers.on_notification)(
         "turn/started".into(),

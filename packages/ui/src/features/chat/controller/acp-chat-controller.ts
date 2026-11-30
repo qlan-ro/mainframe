@@ -8,6 +8,7 @@ import {
   editQueuedMessage,
   getChat,
   interruptChat,
+  interruptCodex,
   resumeQueuedMessages,
   sendHeldQueueNow,
 } from '../../../lib/api/chats';
@@ -315,11 +316,8 @@ export class AcpChatController {
     // Before the guard: "Send now" can be under way before its turn shows.
     useHeldQueue.getState().releaseUnsent(this.daemonId);
     const adapter = this.state.chatConfig?.adapterId;
-    if (adapter === 'claude' || adapter === 'codex') {
-      if (adapter === 'codex' && this.state.run?.confirmed === false) {
-        throw new Error('The daemon has not accepted this turn yet.');
-      }
-      this.stopRequest ??= interruptChat(this.port, this.daemonId)
+    if (adapter === 'codex') {
+      this.stopRequest ??= interruptCodex(this.port, this.daemonId)
         .then(({ outcome }) => {
           if (outcome === 'nothingToStop') mfToast.info('Nothing to stop');
           if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
@@ -329,9 +327,12 @@ export class AcpChatController {
         });
       return this.stopRequest;
     }
-    if (this.state.runState.type !== 'running') return;
+    if (this.state.runState.type !== 'running') {
+      if (adapter === 'claude') await interruptChat(this.port, this.daemonId);
+      return;
+    }
     this.dispatch({ type: 'run.cancelling' });
-    await holdQueuedMessages(this.actionHost);
+    if (adapter !== 'claude') await holdQueuedMessages(this.actionHost);
     try {
       this.plane.cancel();
     } catch (error) {

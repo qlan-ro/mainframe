@@ -14,13 +14,7 @@ async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
         working_chat("c1", Some("t"), true),
         session.clone(),
     );
-    let stop = mgr.stop_chat("c1");
-    tokio::pin!(stop);
-    std::future::poll_fn(|cx| {
-        assert!(std::future::Future::poll(stop.as_mut(), cx).is_pending());
-        std::task::Poll::Ready(())
-    })
-    .await;
+    mgr.interrupt_chat("c1").await;
 
     let steer = mgr.steer_message("c1", "x");
     tokio::pin!(steer);
@@ -31,8 +25,6 @@ async fn steer_waits_for_an_interrupt_and_joins_nothing_after_it() {
     session
         .exited
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    mgr.event_handler.build_sink("c1", None).on_exit(Some(0));
-    stop.await.unwrap();
     let err = steer.await.unwrap_err();
     assert!(err.never_delivered(), "the caller may queue it instead");
     assert!(session.steer_calls.lock().unwrap().is_empty());

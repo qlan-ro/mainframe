@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::errors::ToolError;
+use crate::errors::{ErrorCode, ToolError};
 use crate::input::{
     Validate, check_id, check_opt_len, id_schema, object_schema, parse_args, string_schema,
 };
@@ -19,7 +19,7 @@ pub(super) fn definition() -> ToolDef {
         title: "Interrupt a Mainframe chat",
         description: "Stop a chat's active turn. Its delegated tasks are cancelled first, deepest \
             first, and messages Mainframe was holding for it are dropped. The chat itself is \
-            kept and can be continued. Returns nothingToStop when the chat is idle.",
+            kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to interrupt."),
@@ -56,24 +56,33 @@ pub(super) async fn run(
     let caller = svc.active_caller(ctx).await?;
     let target = svc.target_chat(&input.chat_id, &caller).await?;
     check_ceiling(&caller.privileges(), &target.privileges())?;
+    let codex = target.adapter_id == "codex";
     let (outcome, cancelled) = if matches!(
         svc.state_of(&target),
         ChatState::Working | ChatState::WaitingForPermission
     ) {
         let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
         (svc.port.interrupt(&target.id).await?, cancelled)
-    } else {
+    } else if codex {
         (InterruptOutcome::NothingToStop, Vec::new())
+    } else {
+        return Err(ToolError::new(
+            ErrorCode::NoActiveTurn,
+            "The chat has no active turn to interrupt.",
+        ));
     };
     let after = svc.reread(target).await;
     let state = svc.state_of(&after);
-    Ok(json!({
+    let mut result = json!({
         "chatId": after.id,
         "interrupted": outcome != InterruptOutcome::NothingToStop,
-        "outcome": outcome,
         "state": state,
         "cancelledTaskIds": cancelled,
-    }))
+    });
+    if codex {
+        result["outcome"] = json!(outcome);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

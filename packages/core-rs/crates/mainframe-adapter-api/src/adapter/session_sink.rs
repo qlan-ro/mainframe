@@ -52,6 +52,7 @@ pub trait SessionSink: Send + Sync {
     fn on_permission_cancelled(&self, _request_id: &str) {}
     fn on_result(&self, data: SessionResult);
     fn on_exit(&self, code: Option<i32>);
+    fn on_force_stopping(&self) {}
     fn on_error(&self, error: AdapterError);
     /// `vendor_id` is the adapter's stable id for the compaction transcript
     /// entry (Claude's JSONL `uuid`, Codex's `contextCompaction` item id) —

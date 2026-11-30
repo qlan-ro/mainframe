@@ -37,7 +37,12 @@ impl CodexSession {
         *self.idle_intake.lock_recover() = intake.clone();
         let error_span = self.span.clone();
         let exit_span = self.span.clone();
+        let activity_state = self.state.clone();
         JsonRpcHandlers {
+            on_activity: Box::new(move || {
+                activity_state.lock_recover().last_provider_activity_ms =
+                    mainframe_types::time::now_ms();
+            }),
             on_notification: self.notification_handler(approval.clone(), intake.clone()),
             on_request: self.request_handler(approval.clone(), intake),
             on_error: Box::new(move |error| {

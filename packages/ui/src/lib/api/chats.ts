@@ -107,7 +107,10 @@ export const confirmQueuedMessage = (port: number, chatId: string, messageId: st
 
 export type InterruptOutcome = 'stopped' | 'forceStopped' | 'nothingToStop';
 
-export const interruptChat = (port: number, chatId: string): Promise<{ outcome: InterruptOutcome }> =>
+export const interruptChat = (port: number, chatId: string): Promise<void> =>
+  requestEmpty('POST', `${apiBase(port)}/api/chats/${chatId}/interrupt`);
+
+export const interruptCodex = (port: number, chatId: string): Promise<{ outcome: InterruptOutcome }> =>
   request('POST', `${apiBase(port)}/api/chats/${chatId}/interrupt`);
 
 export const editQueuedMessage = (port: number, chatId: string, messageId: string, content: string): Promise<void> =>

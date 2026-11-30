@@ -332,8 +332,8 @@ before the facade is touched.
 |---|---|---|---|
 | `POST /api/chats` | Create a chat | `{ projectId?, adapterId?, model?, permissionMode?, worktreePath?, branchName? }` | `Chat` |
 | `PATCH /api/chats/{id}/config` | Update adapter/model/permission-mode/plan-mode | `{ adapterId?, model?, permissionMode?, planMode? }` | `ok_empty` |
-| `POST /api/chats/{id}/interrupt` | Wait for the active turn to end or for confirmed process shutdown. | — | `{ outcome: "stopped" \| "forceStopped" \| "nothingToStop" }`, or 500 if termination cannot be confirmed |
-| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, or permission prompt | — | `{ stalled: boolean }` |
+| `POST /api/chats/{id}/interrupt` | Interrupt the running turn. Codex confirms the outcome before returning. | — | `{ outcome: "stopped" \| "forceStopped" \| "nothingToStop" }`, or 500 if termination cannot be confirmed (Codex). Other adapters return `ok_empty`. |
+| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, background task, or permission prompt | — | `{ stalled: boolean }` |
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message | `{ content }` | `ok_empty` |
@@ -645,11 +645,10 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
-Desktop Stop and orchestration `chat_interrupt` wait up to five seconds for the
-turn to end before force-stopping the provider process. On success,
-`chat_interrupt` returns `interrupted: true` and an `outcome` of `stopped` or
-`forceStopped`. Both return `nothingToStop` when the chat is idle. If shutdown cannot be confirmed, both return
-an error. The next send on a saved Codex thread resumes that thread.
+Codex Stop gives the target turn up to five seconds to finish before closing its
+app-server. For Codex, orchestration `chat_interrupt` also returns an `outcome`
+of `stopped`, `forceStopped`, or `nothingToStop`. The next send on a saved
+Codex thread resumes that thread.
 
 Every `Chat` (REST reads and `chat.updated` / `chat.created`) carries the
 orchestration state, each field absent when it does not apply:

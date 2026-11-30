@@ -16,6 +16,7 @@ pub(super) fn dispatch(
     pending: &Arc<Mutex<HashMap<RequestId, PendingTx>>>,
     handlers: &JsonRpcHandlers,
 ) {
+    (handlers.on_activity)();
     if is_json_rpc_response(msg) {
         if let Some(id) = msg.get("id").and_then(request_id_from_value)
             && let Some(tx) = pending.lock_recover().remove(&id)

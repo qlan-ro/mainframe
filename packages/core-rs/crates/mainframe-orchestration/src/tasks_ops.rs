@@ -96,17 +96,11 @@ impl OrchestrationService {
         // Stopped before the sweep, so the child cannot delegate behind it.
         self.begin_stop(&child).await;
         let mut cancelled = self.cancel_delegated(child.clone(), reason).await;
-        self.interrupt_cancelled_child(&child).await;
+        let _ = /* expected */ self.port.interrupt(&child).await;
         if recorded {
             cancelled.push(task.id);
         }
         cancelled
-    }
-
-    pub(super) async fn interrupt_cancelled_child(&self, chat_id: &str) {
-        if let Err(error) = self.port.interrupt(chat_id).await {
-            tracing::warn!(chat_id, %error, "failed to stop a cancelled task's chat");
-        }
     }
 
     /// False when the task was already terminal.

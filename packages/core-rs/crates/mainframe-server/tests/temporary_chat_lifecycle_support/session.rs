@@ -156,7 +156,11 @@ impl AdapterSession for TestSession {
         ok()
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        self.kill()
+        // A real CLI exits on SIGINT; model the same "session gone, chat
+        // untouched" shape an unexpected exit leaves for `send_message`'s
+        // `!session_is_spawned` respawn guard.
+        self.spawned.store(false, Ordering::SeqCst);
+        ok()
     }
     fn get_process_info(&self) -> Option<AdapterProcess> {
         None

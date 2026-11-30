@@ -104,12 +104,20 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
         Err(resp) => return resp.into_response(),
     }
     let cm = &ctx.chat.chat_manager;
+    let codex = cm
+        .get_chat(&id)
+        .is_some_and(|chat| chat.adapter_id == "codex");
     match cm.stop_chat(&id).await {
-        Ok(outcome) => ok(serde_json::json!({"outcome": outcome})),
+        Ok(outcome) if codex => ok(serde_json::json!({"outcome": outcome})),
+        Ok(_) => ok_empty(),
         Err(err) => crate::respond::fail_internal(
             format!("interrupt failed chat_id={id}"),
             &err,
-            "Could not stop the chat.",
+            if codex {
+                "Could not stop the chat."
+            } else {
+                "Could not save the queue before stopping."
+            },
         ),
     }
 }

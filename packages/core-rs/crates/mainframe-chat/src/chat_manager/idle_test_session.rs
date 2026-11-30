@@ -8,6 +8,8 @@ use mainframe_types::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mainframe_types::adapter::InterruptOutcome;
+
 type WriteGuard = mainframe_adapter_api::adapter::QueuedWriteCheck;
 
 pub(super) struct IdleTestSession {
@@ -22,6 +24,7 @@ pub(super) struct IdleTestSession {
     pub started: tokio::sync::Notify,
     pub finish: tokio::sync::Notify,
     pub fail: bool,
+    pub force_stop: bool,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
@@ -88,6 +91,7 @@ impl IdleTestSession {
             started: tokio::sync::Notify::new(),
             finish: tokio::sync::Notify::new(),
             fail: false,
+            force_stop: false,
             legacy: false,
             send_failure: Mutex::new(None),
             acknowledge_by_echo: false,
@@ -228,6 +232,18 @@ impl AdapterSession for IdleTestSession {
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.interrupt()
+    }
+    fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
+        Box::pin(async {
+            if !self.force_stop {
+                return self.interrupt().await.map(|()| InterruptOutcome::Stopped);
+            }
+            if let Some(sink) = self.sink.lock_recover().as_ref() {
+                sink.on_force_stopping();
+                sink.on_exit(None);
+            }
+            Ok(InterruptOutcome::ForceStopped)
+        })
     }
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.set_model(model)

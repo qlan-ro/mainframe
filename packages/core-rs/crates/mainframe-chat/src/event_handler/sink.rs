@@ -151,6 +151,13 @@ impl SessionSink for SessionSinkImpl {
     fn on_quiescent(&self) {
         self.shared.wake_quiescent_queue(&self.chat_id);
     }
+    fn on_force_stopping(&self) {
+        self.shared
+            .permissions
+            .lock_recover()
+            .mark_interrupted(&self.chat_id);
+    }
+
     fn on_exit(&self, _code: Option<i32>) {
         self.handle_exit(_code);
     }

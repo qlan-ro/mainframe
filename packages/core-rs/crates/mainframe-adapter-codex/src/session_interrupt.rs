@@ -10,27 +10,19 @@ impl CodexSession {
             maintenance.timeout();
             return Ok(InterruptOutcome::Stopped);
         }
-        self.state.lock_recover().command_state.clear();
+        let (generation, turn) = {
+            let mut state = self.state.lock_recover();
+            if !state.turn_start_pending && state.current_turn_id.is_none() {
+                return Ok(InterruptOutcome::NothingToStop);
+            }
+            state.command_state.clear();
+            (state.send_generation, state.current_turn_id.clone())
+        };
         let client = self.client.lock_recover().clone();
         let Some(client) = client else {
             return Ok(InterruptOutcome::NothingToStop);
         };
-        let (generation, turn) = {
-            let mut state = self.state.lock_recover();
-            if state.turn_start_queued
-                && !state.turn_start_pending
-                && state.current_turn_id.is_none()
-            {
-                state.preparing_send = false;
-                state.turn_start_queued = false;
-                return Ok(InterruptOutcome::Stopped);
-            }
-            (state.send_generation, state.current_turn_id.clone())
-        };
         let is_active = |state: &CodexSessionState| same_turn(state, generation, turn.as_deref());
-        if !is_active(&self.state.lock_recover()) {
-            return Ok(InterruptOutcome::NothingToStop);
-        }
         let provider_inactive = self.wait_for_turn_end(&client, &is_active).await;
         {
             let mut state = self.state.lock_recover();
@@ -42,10 +34,8 @@ impl CodexSession {
                 settle_inactive_turn(&mut state, &sink);
                 return Ok(InterruptOutcome::Stopped);
             }
+            self.sink.lock_recover().on_force_stopping();
             client.close();
-        }
-        if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-            approval.reject_all();
         }
         close_client(&client).await?;
         Ok(InterruptOutcome::ForceStopped)
@@ -69,7 +59,9 @@ impl CodexSession {
                 () = &mut ended => {}
                 inactive = self.request_turn_interrupt(client, &is_active) => {
                     provider_inactive = inactive;
-                    ended.await;
+                    if !inactive {
+                        ended.await;
+                    }
                 }
             }
         })
@@ -102,9 +94,7 @@ fn same_turn(state: &CodexSessionState, generation: u64, turn: Option<&str>) -> 
     state.send_generation == generation
         && match turn {
             Some(turn) => state.current_turn_id.as_deref() == Some(turn),
-            None => {
-                state.preparing_send || state.turn_start_pending || state.current_turn_id.is_some()
-            }
+            None => state.turn_start_pending || state.current_turn_id.is_some(),
         }
 }
 

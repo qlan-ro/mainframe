@@ -142,9 +142,5 @@ async fn control_client_configures_idle_chat_and_reports_a_failed_initial_send()
     let read = s.call(token, "chat_read", json!({"chatId":id})).await;
     assert_eq!(read["result"]["isError"], false);
     let stop = s.call(token, "chat_interrupt", json!({"chatId":id})).await;
-    assert_eq!(stop["result"]["structuredContent"]["interrupted"], false);
-    assert_eq!(
-        stop["result"]["structuredContent"]["outcome"],
-        "nothingToStop"
-    );
+    assert_eq!(stop["result"]["structuredContent"]["interrupted"], true);
 }

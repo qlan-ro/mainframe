@@ -23,6 +23,7 @@ async fn interrupts_a_busy_chat_and_drops_what_was_held_for_it() {
     for id in ["caller", "target"] {
         let mut chat = port.add_chat(id);
         chat.working = true;
+        chat.adapter_id = "codex".into();
         port.put(chat);
     }
     let (svc, ctx) = service_with(port.clone(), "caller");
@@ -79,7 +80,7 @@ async fn a_chat_the_caller_launched_into_another_project_is_still_interruptible(
         .await
         .unwrap();
     assert_eq!(out["interrupted"], true);
-    assert_eq!(out["outcome"], "stopped");
+    assert!(out.get("outcome").is_none());
 }
 
 #[tokio::test]
@@ -88,6 +89,7 @@ async fn reports_an_unconfirmed_interrupt_as_unsuccessful() {
     for id in ["caller", "target"] {
         let mut chat = port.add_chat(id);
         chat.working = true;
+        chat.adapter_id = "codex".into();
         port.put(chat);
     }
     port.lock().ignore_interrupt = true;

@@ -7,7 +7,7 @@ impl CodexSession {
 
     pub(super) fn silent_for(&self, now_ms: i64, threshold_ms: i64) -> bool {
         let state = self.state.lock_recover();
-        (state.preparing_send || state.current_turn_id.is_some() || state.turn_start_pending)
+        (state.current_turn_id.is_some() || state.turn_start_pending)
             && !state
                 .background_tasks
                 .as_ref()
