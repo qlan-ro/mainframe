@@ -98,7 +98,15 @@ describe('a persisted split pair', () => {
     expect(a.lit).toBe(true);
     expect(a.front).toBe('chat-chat-b');
     expect(a.tabs).toEqual([
-      { id: 'chat-chat-b', kind: 'chat', title: 'Write the docs', chatId: 'chat-b', role: 'session' },
+      {
+        id: 'chat-chat-b',
+        kind: 'chat',
+        title: 'Write the docs',
+        chatId: 'chat-b',
+        role: 'session',
+        // Restored at boot, so its composer leaves focus with the main conversation.
+        suppressComposerAutofocus: true,
+      },
     ]);
     const b = workspaceOf('chat-b');
     expect(b.lit).toBe(true);
