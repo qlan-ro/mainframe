@@ -102,6 +102,11 @@ export interface MessageSlice {
   readonly header: boolean;
   /** The message that carries the turn's footer. */
   readonly footer: boolean;
+  /**
+   * Its message comes directly after the turn's previous one and nothing is drawn between them (no other message,
+   * no event line, no time marker, no new part): a run of calls goes on from that message into this one.
+   */
+  readonly follows: boolean;
 }
 
 export interface LoadedSkill {

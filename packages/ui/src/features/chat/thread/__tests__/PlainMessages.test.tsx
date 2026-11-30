@@ -38,11 +38,19 @@ const make = (count: number): ThreadMessageLike[] =>
     content: `text ${i}`,
   }));
 
-function Harness({ messages, children }: { messages: ThreadMessageLike[]; children: ReactNode }) {
+function Harness({
+  messages,
+  children,
+  isRunning = false,
+}: {
+  messages: ThreadMessageLike[];
+  children: ReactNode;
+  isRunning?: boolean;
+}) {
   const runtime = useExternalStoreRuntime<ThreadMessageLike>({
     messages,
     convertMessage: (message) => message,
-    isRunning: false,
+    isRunning,
     onNew: async () => {},
   });
   return (
@@ -113,12 +121,11 @@ describe('PlainMessages', () => {
   });
 
   it('says it draws nothing when every loaded message is folded away (a defensive state the app cannot reach)', () => {
-    // Built by hand: the folded set is mocked to hold every message, and all are queued so none is the status anchor.
-    // In the app queued prompts are never folded away and the newest message always keeps its row.
+    // Built by hand: the folded set is mocked to hold every message. In the app a folded turn still draws its prompt
+    // and its work row.
     foldedAway.ids = new Set(['m0', 'm1']);
-    const queued = { custom: { mainframe: { queued: true } } };
     render(
-      <Harness messages={make(2).map((message) => ({ ...message, metadata: queued }))}>
+      <Harness messages={make(2)}>
         <PlainMessages components={components} />
       </Harness>,
     );
@@ -141,15 +148,89 @@ describe('a folded turn’s messages that draw nothing', () => {
     expect(screen.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '4');
   });
 
-  it('never leave out the newest message, which carries the run’s status row', () => {
+  it('get no row when the newest message is one of them: nothing hangs under it', () => {
     foldedAway.ids = new Set(['m2', 'm3']);
     render(
       <Harness messages={make(4)}>
         <PlainMessages components={components} />
       </Harness>,
     );
-    expect(screen.getAllByTestId('row').map((row) => row.textContent)).toEqual(['text 0', 'text 1', 'text 3']);
-    expect(screen.getByTestId('status-row')).toBeInTheDocument();
+    expect(screen.getAllByTestId('row').map((row) => row.textContent)).toEqual(['text 0', 'text 1']);
+  });
+});
+
+describe('a sent message', () => {
+  const pending: ThreadMessageLike = { id: 'local:c1', role: 'user', content: 'sent' };
+
+  it('keeps the row of the pending bubble it replaces: no row leaves the tail', () => {
+    const { rerender } = render(
+      <Harness messages={[...make(2), pending]}>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    const last = (back = 1) => {
+      const rows = screen.getAllByTestId('row');
+      return rows[rows.length - back]!;
+    };
+    const bubble = last();
+    expect(bubble).toHaveTextContent('sent');
+    rerender(
+      <Harness messages={[...make(2), { ...pending, id: 'confirmed-1' }]}>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.getAllByTestId('row')).toHaveLength(3);
+    expect(last()).toBe(bubble);
+    // The reply that follows is a row of its own, and the sent message stays where it is.
+    rerender(
+      <Harness
+        messages={[...make(2), { ...pending, id: 'confirmed-1' }, { id: 'a9', role: 'assistant', content: 'reply' }]}
+      >
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(last(2)).toBe(bubble);
+    expect(last()).toHaveTextContent('reply');
+  });
+});
+
+describe('the stand-in for the coming reply', () => {
+  it('keeps its row when the sent message is confirmed, though its own id changes with it', () => {
+    const sent = (id: string): ThreadMessageLike[] => [...make(2), { id, role: 'user', content: 'sent' }];
+    const { rerender } = render(
+      <Harness messages={sent('local:1')} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    const standIn = () => screen.getAllByTestId('row')[3]!;
+    const before = standIn();
+    const id = before.getAttribute('data-message-id');
+    rerender(
+      <Harness messages={sent('confirmed-1')} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.getAllByTestId('row')).toHaveLength(4);
+    expect(standIn().getAttribute('data-message-id')).not.toBe(id);
+    expect(standIn()).toBe(before);
+  });
+});
+
+describe('the turn status row', () => {
+  it('is not drawn while the thread runs: a row under the newest message is rebuilt on every append', () => {
+    const { rerender } = render(
+      <Harness messages={make(2)} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.queryByTestId('status-row')).toBeNull();
+    rerender(
+      <Harness messages={make(4)} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.getAllByTestId('row')).toHaveLength(4);
+    expect(screen.queryByTestId('status-row')).toBeNull();
   });
 });
 

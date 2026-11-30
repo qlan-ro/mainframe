@@ -119,3 +119,25 @@ describe('verb and receipt by status', () => {
 it('names the row in one sentence, stripped of control characters', () => {
   expect(rowName({ verb: 'Searched', target: '"a\u001b[31mb"', where: 'in src' })).toBe('Searched "ab" in src');
 });
+
+describe('a command that says what it is for', () => {
+  const described = call('Bash', {
+    command: 'for i in $(seq 1 12); do az repos pr list; done',
+    description: 'Wait for the check',
+  });
+
+  it('is named by that, not by its command line', () => {
+    expect(row(described)).toMatchObject({ verb: 'Wait', target: 'for the check', mono: false });
+    expect(row(described, 'running')).toMatchObject({ verb: 'Wait', target: 'for the check', mono: false });
+    expect(rowName(toolRowFacts(described, 'success'))).toBe('Wait for the check');
+  });
+
+  it('shows the command itself where the viewer decides on it', () => {
+    expect(row(described, 'awaiting-approval')).toMatchObject({
+      verb: 'Wants to run',
+      target: 'for i in $(seq 1 12); do az repos pr list; done',
+      mono: true,
+    });
+    expect(row(described, 'declined')).toMatchObject({ verb: 'Did not run', mono: true });
+  });
+});

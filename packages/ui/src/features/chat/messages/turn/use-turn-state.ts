@@ -6,6 +6,7 @@
  * them (#521), so it folds when they come back to the tail. The viewer's own
  * choice wins over all of that.
  */
+import { useTraceTurnState } from './use-trace-turn-state';
 import {
   useCallback,
   useEffect,
@@ -150,6 +151,7 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     [model.turns, known, folded, live, keepOpen, revision, holds],
   );
   const { anchors, ...actions } = useTurnDisclosure(folded, fresh);
+  useTraceTurnState(model, actions.open);
   useLayoutEffect(() => {
     const nextKnown = new Map<string, boolean>();
     const held = heldTurns(root.current, model.turns);

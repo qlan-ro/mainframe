@@ -15,6 +15,7 @@ function sameSlice(a: MessageSlice, b: MessageSlice): boolean {
     a.hiddenPromptEvent === b.hiddenPromptEvent &&
     a.header === b.header &&
     a.footer === b.footer &&
+    a.follows === b.follows &&
     same(a.work, b.work) &&
     same(a.markers, b.markers) &&
     same(a.answer, b.answer)

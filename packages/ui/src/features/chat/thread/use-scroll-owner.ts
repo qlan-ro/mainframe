@@ -22,7 +22,10 @@
  *   the move keeps follow: a move that stops at or below the lowest bottom position since the owner last acted
  *   (sampled in a microtask whenever the rows or the footer change: a composer that clears and then takes a queued
  *   row moves the viewport both ways before the frame; layouts within one task are not sampled), or a move no
- *   larger than the content shrank plus the viewport changed (`layoutExplains`). A move up nothing explains while
+ *   larger than the content shrank plus the viewport changed (`layoutExplains`). When rows left the content, the
+ *   position found right after counts as such a bottom: a layout with the rows gone and their replacements not in
+ *   yet clamps it by their height, and by the time anything samples the content is as high as before or higher
+ *   (steps folding into one row, a turn ending). A move up nothing explains while
  *   the content or viewport changed (WebKit moves the position during growth by more than any sample) waits until
  *   the next frame has passed, holding follow writes: reader input, a held pointer (a selection drag), a jump or a
  *   pin in that window decides, and otherwise the owner pins again. With no layout change it releases at once (#519),
@@ -142,6 +145,7 @@ export function useScrollOwner(
     const el = viewportElement.current;
     if (!el || !state.current.following || state.current.recovery) return;
     el.scrollTop = el.scrollHeight;
+    state.current.trace?.note('follow:layout');
     seen(state.current, el);
   }, []);
   useLayoutEffect(() => {
@@ -190,7 +194,7 @@ export function useScrollOwner(
   useEffect(() => {
     if (!viewport || !content) return;
     return observeScrollOwner(viewport, content, state.current, { publish, release, pinToBottom: pin }, footer);
-  }, [viewport, content, footer, publish, release, pin]);
+  }, [viewport, content, footer, publish, release, pin, chatId, threadId]);
   const subscribePinned = useCallback((listener: () => void) => {
     const { listeners } = state.current;
     listeners.add(listener);

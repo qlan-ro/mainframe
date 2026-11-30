@@ -171,6 +171,19 @@ it('has no result while the agent works: its words are steps', () => {
   expect(agent().getByTestId('chat-step-text')).toHaveTextContent('Now the tests.');
 });
 
+it('folds the calls of an agent that still works, with the one in progress, and says they are done once it is', () => {
+  const going = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } } as const;
+  const view = show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', going)], 'a')], {
+    prompt: PROMPT,
+    outcome: 'going',
+  });
+  expect(agent().getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().queryByTestId('chat-row-b2')).toBeNull();
+  view.unmount();
+  show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')], { prompt: PROMPT });
+  expect(agent().getByRole('button', { name: 'Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+});
+
 it('keeps what it brought back before while it works again', () => {
   show([user('More', 'late'), assistant([text('On it.')], 'a')], {
     prompt: PROMPT,

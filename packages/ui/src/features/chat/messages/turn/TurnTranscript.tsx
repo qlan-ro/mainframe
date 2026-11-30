@@ -14,6 +14,7 @@ import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
+import { ReplyPending } from './ReplyPending';
 import { TurnSlice } from './TurnSlice';
 import { useTranscriptScope } from './transcript-scope';
 import { TurnProvider, useTurnSelector, type TurnContextValue } from './turn-context';
@@ -35,9 +36,8 @@ function AssistantSlice() {
   // re-renders only the slice whose message moved.
   const slice = useTurnSelector(({ model }) => model.slices.get(id), undefined);
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
-  // Nothing to say yet: the status row above it does. Never zero-height, which the list can't measure.
   const placeholder = useMessageSelector(isPlaceholder);
-  if (placeholder) return <div data-testid="chat-reply-placeholder" aria-hidden className="h-px" />;
+  if (placeholder) return <ReplyPending messageId={id} />;
   return (
     <MessageRenderBoundary>
       <DisclosureScope id={id}>{!slice || failed ? <AssistantMessage /> : <TurnSlice slice={slice} />}</DisclosureScope>

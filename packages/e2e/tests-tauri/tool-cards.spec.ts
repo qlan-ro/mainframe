@@ -25,7 +25,7 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
-import { expectRowClosed, openRow, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
+import { expectRowClosed, openRow, openRuns, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
 // ─── Bash card — deep dive (messaging recording) ──────────────────────────────
 
@@ -418,6 +418,8 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     await sendMessage(page, 'Use the linear MCP server to look up issue MF-42');
     await waitForIdle(page, 60_000);
     await openWork(page);
+    // The two calls are one run (T1h).
+    await openRuns(page);
 
     const rows = page.locator('[data-tool^="mcp__linear__"]');
     const done = rows.nth(0);
@@ -612,7 +614,7 @@ test.describe('§tool-cards — a short exploration (tool-group)', () => {
     await closeTauriApp(app);
   });
 
-  test('the work row sums up the steps, which stay rows of their own', async () => {
+  test('the work row sums up the steps, and their run opens on them', async () => {
     const { page } = app;
     await sendMessage(page, 'Find where greeting is defined and used');
     await waitForIdle(page, 60_000);
@@ -620,9 +622,12 @@ test.describe('§tool-cards — a short exploration (tool-group)', () => {
     await expect(workRows(page)).toHaveAccessibleName(/read 1 file, searched 1 pattern/);
     await expect(toolRow(page, 'Read')).toHaveCount(0);
     await openWork(page);
+    // The read and the search are one run (T1h): its row names both calls and opens on them.
+    await expect(page.locator('[data-activity-group]')).toContainText('1 file, 1 search');
+    await expect(toolRow(page, 'Read')).toHaveCount(0);
+    await openRuns(page);
     await expect(toolRow(page, 'Read')).toBeVisible();
     await expect(toolRow(page, 'Grep')).toContainText('Searched');
-    await expect(page.locator('[data-activity-group]')).toHaveCount(0);
   });
 });
 
@@ -700,15 +705,16 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
   test('a retried failure stays closed, an unresolved one is open', async () => {
     const { page } = app;
     await openWork(page, 1);
-    const turn = page.getByTestId('chat-assistant-message').filter({ has: toolRow(page, 'Edit') });
-    await expectRowClosed(turn.locator('[data-tool="Bash"]').first());
-    await expect(turn.locator('[data-tool="mcp__github__get_issue"]').nth(1)).toContainText('404 Not Found');
+    // Only this turn is open, and its calls are in runs (T1h): open them to reach the rows.
+    await openRuns(page);
+    await expectRowClosed(page.locator('[data-tool="Bash"]').first());
+    await expect(page.locator('[data-tool="mcp__github__get_issue"]').nth(1)).toContainText('404 Not Found');
   });
 
-  test('a long run of reads is one Explored row, which opens on its steps', async () => {
+  test('a long run of calls is one row, which opens on its steps', async () => {
     const { page } = app;
-    const group = page.locator('[data-activity-group]');
-    await expect(group).toContainText('4 files, 1 search');
+    // The run that holds the four reads, among the turn's runs.
+    const group = page.locator('[data-activity-group]').filter({ hasText: '4 files' });
     await openRow(group);
     await expect(group.locator('[data-tool="Read"]')).toHaveCount(4);
   });

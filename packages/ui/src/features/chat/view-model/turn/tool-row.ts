@@ -10,6 +10,7 @@ import {
   agentName,
   commandSummary,
   createsFile,
+  describedWords,
   exitCode,
   lineCount,
   nonBlankLines,
@@ -159,11 +160,16 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus): ToolRowFacts {
   // Codex names what a command read, searched or listed; its row says so.
   const spoken = summary && status !== 'failed' ? summary.kind : kind;
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
+  // A command that says what it is for is named by that, not by its command line, which the row's body shows.
+  // Not where the viewer decides on it: an approval is given to the command itself.
+  const decided = status === 'awaiting-approval' || status === 'declined';
+  const described = kind === 'shell' && !summary && !decided ? describedWords(part) : undefined;
   return {
     kind,
     status,
     ...toolTarget(part),
-    verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
+    ...(described && { target: described.target, mono: false }),
+    verb: described?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status)),
     ...(kind === 'subagent' && { strong: true }),
     receipt: receipt(part, kind, status),
     diff: diffStats(part, kind, status),

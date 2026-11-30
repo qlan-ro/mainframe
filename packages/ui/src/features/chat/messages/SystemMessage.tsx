@@ -100,7 +100,7 @@ export function SystemMessage() {
   }
 
   return (
-    <MessagePrimitive.Root data-testid="chat-system-message" className="py-0.5">
+    <MessagePrimitive.Root data-testid="chat-system-message" data-message-id={messageId} className="py-0.5">
       {body}
     </MessagePrimitive.Root>
   );

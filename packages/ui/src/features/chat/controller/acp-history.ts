@@ -1,3 +1,4 @@
+import { noteScrollTrace } from '../thread/scroll-trace-events';
 import type {
   HistoryAroundResult,
   HistoryPageParams,
@@ -87,8 +88,7 @@ export class AcpHistory {
 
   reset(history?: HistoryState): void {
     this.invalidate();
-    this.state = { hasMore: false, ...history, loading: false };
-    this.host.changed(this.view());
+    this.update({ hasMore: false, ...history, loading: false });
     // A window is a snapshot: a resync has changed what it was cut from.
     void this.around.resnapshot();
   }
@@ -192,6 +192,7 @@ export class AcpHistory {
 
   /** Back to the live window: it was cut to its newest page when the window opened, and has taken every live update since. */
   returnToTail(): boolean {
+    noteScrollTrace(this.host.chatId(), 'history.tail', Number(this.around.state !== null));
     if (!this.around.state) return false;
     this.around.state = null;
     this.invalidate();
@@ -242,6 +243,7 @@ export class AcpHistory {
     if (reply.stale || client !== this.host.client() || connection !== client.connectionGeneration) return false;
     if (!this.host.hasItem(start)) return false;
     this.host.trimTo(start);
+    noteScrollTrace(this.host.chatId(), 'history.trim', start);
     this.state = { hasMore: true, floorItemId: start, loading: false };
     this.host.changed(this.view());
     return true;
@@ -256,6 +258,7 @@ export class AcpHistory {
     const id = page.floorItemId;
     if (!id || id === this.state.floorItemId || !this.host.hasItem(id, this.state.floorItemId)) return;
     this.host.trimTo(id);
+    noteScrollTrace(this.host.chatId(), 'history.floor', id);
     this.state = { ...this.state, hasMore: page.hasMore, floorItemId: id };
   }
 
@@ -334,6 +337,9 @@ export class AcpHistory {
   }
 
   private update(state: HistoryLoadState): void {
+    if (state.floorItemId !== this.state.floorItemId) {
+      noteScrollTrace(this.host.chatId(), 'history.floor', state.floorItemId ?? '');
+    }
     this.state = state;
     this.host.changed(this.view());
   }

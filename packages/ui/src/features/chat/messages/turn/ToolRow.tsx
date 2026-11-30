@@ -46,7 +46,7 @@ export function receiptText(...parts: (string | undefined)[]): string | undefine
 const FILE_KINDS = new Set(['read', 'edit', 'write']);
 
 /** A path as the project knows it. */
-function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: string; filePath?: string } {
+export function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: string; filePath?: string } {
   const bases = useFileBases();
   if (!FILE_KINDS.has(facts.kind) || !facts.target) return { target: facts.target };
   return { target: toFileRef(facts.target, bases).relative, filePath: argText(part, 'file_path') };

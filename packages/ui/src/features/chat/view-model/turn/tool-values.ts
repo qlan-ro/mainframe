@@ -157,3 +157,12 @@ export function createsFile(part: ToolPart): boolean {
 }
 
 export const argText = (part: ToolPart, key: string): string => text(record(part.args)?.[key]);
+
+/**
+ * What a call says it is for ("Print the trace around the two events"), as a row's words: its first word leads,
+ * the rest follows. Undefined when the call gives no description.
+ */
+export function describedWords(part: ToolPart): { verb: string; target: string } | undefined {
+  const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
+  return first ? { verb: first, target: rest.join(' ') } : undefined;
+}

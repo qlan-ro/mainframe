@@ -1,3 +1,4 @@
+import { useTraceExplored } from './use-trace-turn-state';
 import { memo, useMemo, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
@@ -7,21 +8,21 @@ import { Marker, MarkerContent } from '@/components/ui/marker';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
-import { StepEntry, useSteps } from './StepList';
+import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
+import { useSliceSteps } from './use-slice-steps';
 
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
   const open = useTurnSelector((state) => state.open(slice.turnKey), true);
-  const ordered = useMemo(
-    () => [...slice.work, ...slice.markers, ...slice.answer].sort((a, b) => a.index - b.index),
-    [slice.work, slice.markers, slice.answer],
-  );
-  const expandSteps = useTurnSelector((state) => state.expandSteps(slice.turnKey), false);
-  const steps = useSteps(ordered, turn?.running, expandSteps);
+  // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
+  // began in an earlier message has taken this one's (`use-slice-steps.ts`).
+  const steps = useSliceSteps(slice);
+  useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   if (slice.hiddenPromptEvent)
     entries.push(
@@ -68,15 +69,28 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
+  const owned = useTranscriptScroll()?.owned === true;
   return (
     <MessagePrimitive.Root
       data-testid="chat-assistant-message"
       data-message-id={slice.messageId}
+      data-trace-row-kind={
+        slice.header
+          ? 'turn-header'
+          : slice.answer.length
+            ? 'answer'
+            : slice.work.length
+              ? 'work'
+              : slice.hiddenPromptEvent || slice.markers.length
+                ? 'notification-divider'
+                : undefined
+      }
       data-tr-message
-      // Never empty for real: the virtualized list can't measure a zero-height row.
+      // Never empty for real on the virtualized list, which can't measure a zero-height row. The plain list can: a
+      // message whose calls a run before it took draws nothing, and a row of them must not add up to a gap.
       className={cn(
         'flex min-w-0 flex-col',
-        empty && 'h-px',
+        empty && !owned && 'h-px',
         slice.footer && !final && 'pb-1',
         final && slice.header && 'pt-3',
       )}
