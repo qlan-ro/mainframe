@@ -232,6 +232,7 @@ it.each([
   const trigger = screen.getByTestId('composer-permission-mode-select');
   expect(trigger).toHaveTextContent(label);
   expect(trigger).toHaveAccessibleName(/Requested: Auto/);
+  expect(screen.getByTestId('permission-mode-mismatch')).toBeVisible();
 });
 
 it('keeps Auto selected in the menu and allows requesting it again', async () => {

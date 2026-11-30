@@ -8,16 +8,6 @@ async fn set_permission_mode_maps_yolo_to_bypass_permissions() {
 }
 
 #[tokio::test]
-async fn set_permission_mode_sends_auto_verbatim() {
-    let s = session();
-    let mut rx = spawned_with_stdin(&s);
-    s.set_permission_mode(ExecutionMode::Auto).await.unwrap();
-    let payload = read_json(&mut rx);
-    assert_eq!(payload["request"]["subtype"], "set_permission_mode");
-    assert_eq!(payload["request"]["mode"], "auto");
-}
-
-#[tokio::test]
 async fn set_permission_mode_throws_when_not_spawned() {
     let s = session();
     let err = s
@@ -68,8 +58,7 @@ async fn set_permission_mode_sends_control_request_payload() {
 async fn leaving_plan_mode_restores_auto() {
     let s = session();
     let mut rx = spawned_with_stdin(&s);
-    s.set_permission_mode(ExecutionMode::Auto).await.unwrap();
-    assert_eq!(read_json(&mut rx)["request"]["mode"], "auto");
+    *s.base_permission_mode.lock_recover() = "auto".into();
 
     s.set_plan_mode(true).await.unwrap();
     assert_eq!(read_json(&mut rx)["request"]["mode"], "plan");
@@ -119,20 +108,60 @@ async fn set_model_sends_control_request_and_awaits_success() {
 }
 
 #[tokio::test]
-async fn reselecting_auto_rearms_the_guard_once_per_request() {
+async fn live_auto_uses_its_control_response() {
     use crate::events::tests::RecordingSink;
 
     let s = session();
     let mut rx = spawned_with_stdin(&s);
-    let sink = RecordingSink::default();
-    for request in 1..=2 {
-        s.set_permission_mode(ExecutionMode::Auto).await.unwrap();
-        assert_eq!(read_json(&mut rx)["request"]["mode"], "auto");
-        for reported in [PermissionMode::AcceptEdits, PermissionMode::Default] {
-            s.record_permission_mode(reported, &sink);
-            assert_eq!(s.permission_report.lock_recover().effective, Some(reported));
-            assert_eq!(sink.auto_refusals(), request);
+    let sink = Arc::new(RecordingSink::default());
+    let active_sink: Arc<dyn SessionSink> = sink.clone();
+    s.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
+    s.record_permission_mode(Some(PermissionMode::Default), false, &*sink);
+
+    for (response, delayed_status, effective, refusals) in [
+        ("error", false, PermissionMode::Default, 1),
+        ("success", true, PermissionMode::Auto, 1),
+        ("error", false, PermissionMode::Auto, 2),
+    ] {
+        let session = s.clone();
+        let pending =
+            tokio::spawn(async move { session.set_permission_mode(ExecutionMode::Auto).await });
+        let bytes = tokio::time::timeout(Duration::from_secs(1), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let payload: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(payload["request"]["subtype"], "set_permission_mode");
+        assert_eq!(payload["request"]["mode"], "auto");
+        assert!(!pending.is_finished());
+
+        if delayed_status {
+            s.record_permission_mode(Some(PermissionMode::AcceptEdits), false, &*sink);
+            assert_eq!(sink.auto_refusals(), 1);
         }
+        crate::events::handle_control_response_event(
+            &s,
+            &json!({"response": {"request_id": payload["request_id"], "subtype": response}}),
+            &*sink,
+        );
+        if response == "success" {
+            assert_eq!(
+                s.permission_report.lock_recover().effective,
+                Some(PermissionMode::Auto)
+            );
+        }
+        pending.await.unwrap().unwrap();
+        assert_eq!(
+            s.permission_report.lock_recover().effective,
+            Some(effective)
+        );
+        assert_eq!(sink.auto_refusals(), refusals);
         assert_eq!(s.base_permission_mode.lock_recover().as_str(), "auto");
     }
+    s.record_permission_mode(Some(PermissionMode::AcceptEdits), false, &*sink);
+    assert_eq!(
+        s.permission_report.lock_recover().effective,
+        Some(PermissionMode::AcceptEdits)
+    );
+    assert_eq!(sink.auto_refusals(), 2);
 }

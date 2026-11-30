@@ -166,6 +166,13 @@ export function PermissionSelect({
               {planning ? 'Planning' : permissionLabel(mode)}
               {planning && <span className="font-normal text-muted-foreground"> · then {permissionLabel(mode)}</span>}
             </span>
+            {requestHint && (
+              <span
+                aria-hidden="true"
+                data-testid="permission-mode-mismatch"
+                className="size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
             <ChevronDown
               className={cn(
                 'size-3 shrink-0',

@@ -1,10 +1,12 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     let subtype = event.get("subtype").and_then(Value::as_str);
-    if matches!(subtype, Some("init" | "status"))
-        && let Some(mode) = reported_permission_mode(&event["permissionMode"])
-    {
-        session.record_permission_mode(mode, sink);
+    if matches!(subtype, Some("init" | "status")) {
+        session.record_permission_mode(
+            reported_permission_mode(&event["permissionMode"]),
+            subtype == Some("init"),
+            sink,
+        );
     }
     match subtype {
         Some("init") => handle_init(session, event, sink),

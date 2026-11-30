@@ -239,7 +239,7 @@ fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallba
     let session = session();
     session.reset_permission_report("auto", false);
     let sink = RecordingSink::default();
-    for subtype in ["init", "status", "init"] {
+    for (subtype, notices) in [("status", 0), ("init", 1), ("init", 1)] {
         feed(
             &session,
             &sink,
@@ -248,7 +248,7 @@ fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallba
                 "permissionMode": "default"
             }),
         );
-        assert_eq!(sink.r().auto_permission_fallbacks, 1);
+        assert_eq!(sink.r().auto_permission_fallbacks, notices);
     }
     assert_eq!(
         session.permission_report.lock_recover().effective,
@@ -257,7 +257,7 @@ fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallba
 }
 
 #[test]
-fn matching_init_keeps_auto_until_claude_reports_a_fallback() {
+fn matching_init_consumes_spawn_request() {
     let session = session();
     session.reset_permission_report("auto", false);
     let sink = RecordingSink::default();
@@ -274,9 +274,13 @@ fn matching_init_keeps_auto_until_claude_reports_a_fallback() {
         &session,
         &sink,
         serde_json::json!({
-            "type": "system", "subtype": "status", "status": null,
+            "type": "system", "subtype": "init", "session_id": "s1",
             "permissionMode": "default"
         }),
     );
-    assert_eq!(sink.r().auto_permission_fallbacks, 1);
+    assert_eq!(sink.r().auto_permission_fallbacks, 0);
+    assert_eq!(
+        session.permission_report.lock_recover().effective,
+        Some(mainframe_types::settings::PermissionMode::Default)
+    );
 }

@@ -73,6 +73,13 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
                 {status}
               </span>
             </span>
+            {requestHint && (
+              <span
+                aria-hidden="true"
+                data-testid="permission-mode-mismatch"
+                className="size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
             <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[385px]/composer:hidden" />
           </button>
         </DropdownMenuTrigger>

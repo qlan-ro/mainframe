@@ -239,5 +239,6 @@ pub(crate) use state::{child_call, emit_child};
 #[derive(Default)]
 pub(crate) struct PermissionReport {
     pub(crate) effective: Option<PermissionMode>,
-    pub(crate) auto_request_pending: bool,
+    pub(crate) spawn_auto_pending: bool,
+    sink: Option<Weak<dyn SessionSink>>,
 }
