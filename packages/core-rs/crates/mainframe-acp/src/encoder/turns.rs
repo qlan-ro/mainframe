@@ -17,12 +17,12 @@
 
 use std::ops::Range;
 
-use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, TurnItemMeta, TurnRole};
+use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
 use mainframe_types::display::{DisplayMessage, DisplayMessageType};
 use mainframe_types::transcript_presentation::TURN_GROUP_KEY;
 use serde_json::Value;
 
-use super::{EncodedItem, ItemRole};
+use super::EncodedItem;
 use crate::turn_window::{is_lead_marker, turn_starts};
 
 /// The spans `[start, end)` of every turn, in order, covering `messages`.
@@ -87,46 +87,6 @@ fn group(message: &DisplayMessage) -> Option<String> {
         })
 }
 
-fn ns(item: &EncodedItem) -> Option<&serde_json::Map<String, Value>> {
-    match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => {
-            meta.as_ref()?.get(MAINFRAME_META_NAMESPACE)?.as_object()
-        }
-    }
-}
-
-fn is_child(item: &EncodedItem) -> bool {
-    ns(item).is_some_and(|ns| ns.contains_key("parentToolCallId"))
-}
-
-fn is_marker(item: &EncodedItem) -> bool {
-    ns(item).is_some_and(|ns| {
-        [
-            "kind",
-            "skillLoaded",
-            "isCompacted",
-            "compaction",
-            "providerSwitch",
-            "errorText",
-        ]
-        .iter()
-        .any(|key| ns.contains_key(*key))
-    })
-}
-
-fn is_prose(item: &EncodedItem) -> bool {
-    matches!(
-        item,
-        EncodedItem::Message {
-            role: ItemRole::Agent,
-            ..
-        }
-    ) && !is_marker(item)
-        && !is_child(item)
-}
-
 /// Positions `(container, item)` of a part's own steps and prose, in order.
 type Steps = Vec<(usize, usize)>;
 
@@ -138,25 +98,45 @@ pub fn annotate(
     span: Range<usize>,
     containers: &mut [Vec<EncodedItem>],
 ) {
+    let facts: Vec<Vec<Fact>> = containers
+        .iter()
+        .map(|items| items.iter().map(fact).collect())
+        .collect();
+    let stamps = stamps(messages, span, &facts);
+    for (items, container_stamps) in containers.iter_mut().zip(stamps) {
+        for (item, turn) in items.iter_mut().zip(container_stamps) {
+            stamp(item, turn);
+        }
+    }
+}
+
+/// The stamp each item of the turn `messages[span]` gets, from its items'
+/// facts (one list per container of the span): what `annotate` writes.
+pub(crate) fn stamps(
+    messages: &[DisplayMessage],
+    span: Range<usize>,
+    facts: &[Vec<Fact>],
+) -> Vec<Vec<TurnItemMeta>> {
     let Some(first) = messages.get(span.start) else {
-        return;
+        return Vec::new();
     };
     let id = format!("turn:{}", first.id);
     let last = span.end >= messages.len();
-    let (mut roles, parts) = classify(messages, span.start, containers);
-    mark_answers(&parts, containers, &mut roles, last);
-    for (items, container_roles) in containers.iter_mut().zip(roles) {
-        for (item, (part, role)) in items.iter_mut().zip(container_roles) {
-            stamp(
-                item,
-                TurnItemMeta {
+    let (mut roles, parts) = classify(messages, span.start, facts);
+    mark_answers(&parts, facts, &mut roles, last);
+    roles
+        .into_iter()
+        .map(|container_roles| {
+            container_roles
+                .into_iter()
+                .map(|(part, role)| TurnItemMeta {
                     id: id.clone(),
                     part,
                     role,
-                },
-            );
-        }
-    }
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// Whether `message` (at `offset` in its turn) begins a new part: a steered
@@ -180,12 +160,12 @@ fn starts_part(message: &DisplayMessage, offset: usize, open_group: &mut Option<
 fn classify(
     messages: &[DisplayMessage],
     start: usize,
-    containers: &[Vec<EncodedItem>],
+    facts: &[Vec<Fact>],
 ) -> (Vec<Vec<(u32, TurnRole)>>, Vec<Steps>) {
-    let mut roles = Vec::with_capacity(containers.len());
+    let mut roles = Vec::with_capacity(facts.len());
     let mut parts: Vec<Steps> = vec![Vec::new()];
     let mut open_group: Option<String> = None;
-    for (offset, items) in containers.iter().enumerate() {
+    for (offset, items) in facts.iter().enumerate() {
         let message = &messages[start + offset];
         if starts_part(message, offset, &mut open_group) {
             parts.push(Vec::new());
@@ -198,22 +178,16 @@ fn classify(
         let container_roles = items
             .iter()
             .enumerate()
-            .map(|(index, item)| {
-                let role = if matches!(
-                    item,
-                    EncodedItem::Message {
-                        role: ItemRole::User,
-                        ..
+            .map(|(index, &item)| {
+                let role = match item {
+                    Fact::Prompt => TurnRole::Prompt,
+                    _ if system || item == Fact::Marker => TurnRole::Marker,
+                    _ => {
+                        if item != Fact::Child {
+                            parts[part as usize].push((offset, index));
+                        }
+                        TurnRole::Work
                     }
-                ) {
-                    TurnRole::Prompt
-                } else if system || is_marker(item) {
-                    TurnRole::Marker
-                } else {
-                    if !is_child(item) {
-                        parts[part as usize].push((offset, index));
-                    }
-                    TurnRole::Work
                 };
                 (part, role)
             })
@@ -227,13 +201,13 @@ fn classify(
 /// after its last step while it is the transcript's open part.
 fn mark_answers(
     parts: &[Steps],
-    containers: &[Vec<EncodedItem>],
+    facts: &[Vec<Fact>],
     roles: &mut [Vec<(u32, TurnRole)>],
     last: bool,
 ) {
     let last_part = parts.len() - 1;
     for (number, steps) in parts.iter().enumerate() {
-        let prose = |&(c, i): &(usize, usize)| is_prose(&containers[c][i]);
+        let prose = |&(c, i): &(usize, usize)| facts[c][i] == Fact::Prose;
         let mut end = steps.len();
         if !(last && number == last_part) {
             while end > 0 && !prose(&steps[end - 1]) {
@@ -250,29 +224,6 @@ fn mark_answers(
     }
 }
 
-fn stamp(item: &mut EncodedItem, turn: TurnItemMeta) {
-    let meta = match item {
-        EncodedItem::Message { meta, .. }
-        | EncodedItem::Thought { meta, .. }
-        | EncodedItem::ToolCall { meta, .. } => meta,
-    };
-    let Ok(value) = serde_json::to_value(turn) else {
-        return;
-    };
-    let ns = meta
-        .get_or_insert_with(|| serde_json::json!({ MAINFRAME_META_NAMESPACE: {} }))
-        .as_object_mut()
-        .and_then(|outer| {
-            outer
-                .entry(MAINFRAME_META_NAMESPACE)
-                .or_insert_with(|| serde_json::json!({}))
-                .as_object_mut()
-        });
-    if let Some(ns) = ns {
-        ns.insert("turn".into(), value);
-    }
-}
-
 /// Annotate a full per-container encoding of `messages`.
 pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<EncodedItem>]) {
     for span in turn_spans(messages) {
@@ -281,9 +232,19 @@ pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<En
     }
 }
 
+#[path = "turns_facts.rs"]
+mod facts;
+#[cfg(test)]
+use facts::ns;
+pub(crate) use facts::{Fact, fact, stamp, stamp_of};
+
 #[path = "turns_touched.rs"]
 mod touched;
-pub use touched::{covering, encode_touched};
+pub use touched::covering;
+
+#[path = "turns_live.rs"]
+mod live;
+pub use live::LiveTurns;
 
 #[cfg(test)]
 #[path = "turns_tests.rs"]

@@ -22,7 +22,10 @@ fn a_card_keeps_its_last_steps_and_says_it_held_more() {
     let mut items = crate::encoder::encode_container(&card(5), None);
     trim_subagent_steps(&mut items);
     let ids: Vec<_> = items.iter().map(EncodedItem::id).collect();
-    assert_eq!(ids, ["tool:task", "tool:step-2", "tool:step-3", "tool:step-4"]);
+    assert_eq!(
+        ids,
+        ["tool:task", "tool:step-2", "tool:step-3", "tool:step-4"]
+    );
     assert_eq!(meta(&items[0]).unwrap()["subagentEarlierSteps"], true);
 }
 

@@ -128,7 +128,7 @@ fn wrap_meta(meta: ItemMeta) -> Option<Value> {
 /// Queued turns render from the `queue_state` snapshot, not the transcript —
 /// the encoder drops them so a dequeue is a plain create at the tail instead of
 /// a reorder the wire cannot express.
-fn is_queued(message: &DisplayMessage) -> bool {
+pub(crate) fn is_queued(message: &DisplayMessage) -> bool {
     message
         .metadata
         .as_ref()

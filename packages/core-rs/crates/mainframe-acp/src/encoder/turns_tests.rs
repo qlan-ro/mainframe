@@ -143,10 +143,4 @@ fn a_range_carries_the_same_stamps_as_the_whole_encoding() {
     let whole = encode_containers(&messages, None);
     let range = crate::history_window::encode_range(&messages, None, 1, 2);
     assert_eq!(range, whole[1..2].to_vec());
-    let touched = encode_touched(&messages, [2], None);
-    assert_eq!(
-        touched.iter().map(|(o, _)| *o).collect::<Vec<_>>(),
-        [0, 1, 2]
-    );
-    assert_eq!(touched[1].1, whole[1]);
 }
