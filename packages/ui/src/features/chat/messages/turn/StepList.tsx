@@ -14,9 +14,9 @@ import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
-import { useEndedOnFailure } from './use-failed-open';
+import { useRunFailedOpen } from './use-failed-open';
 
-function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: string; tail?: boolean }) {
+function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const latest = step.units[step.units.length - 1]!;
@@ -28,10 +28,10 @@ function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: s
   const going = statuses.includes('running');
   const failed = statuses.filter((status) => status === 'failed').length;
   const ids = parts.map((part) => part.toolCallId);
-  const endedOnFailure = useEndedOnFailure(turnKey, latest.messageId, ids);
+  const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   // While the next call would still join it, the row says what its latest call does, where that reads well
   // (`latestLabel`); otherwise, and after that, what they all did.
-  const current = step.live && tail ? latestLabel(latestPart, { verb: facts.verb, target }) : undefined;
+  const current = step.live ? latestLabel(latestPart, { verb: facts.verb, target }) : undefined;
   const label = current ?? groupLabel(parts, going);
   const icon = label.kind === 'explore' ? FolderSearch : label.kind ? KIND_ICONS[label.kind] : ListChecks;
   return (
@@ -54,7 +54,7 @@ function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: s
           )}
         </>
       }
-      defaultOpen={endedOnFailure}
+      defaultOpen={failedOpen}
       steps
       anchor={{ 'data-activity-group': ids.join(' ') }}
     >
@@ -100,10 +100,9 @@ export function useSteps(units: readonly TurnUnit[], open = false, keepExpanded 
   );
 }
 
-/** `tail` false: later messages of the turn follow these steps, so no run here takes another call. */
-export function StepEntry({ step, turnKey, tail }: { step: Step; turnKey?: string; tail?: boolean }) {
+export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {
   return step.type === 'group' ? (
-    <GroupRow step={step} turnKey={turnKey} tail={tail} />
+    <GroupRow step={step} turnKey={turnKey} />
   ) : (
     <StepUnit unit={step.unit} turnKey={turnKey} />
   );

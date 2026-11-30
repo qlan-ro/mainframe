@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -390,6 +390,48 @@ describe('runs of calls', () => {
     // Text follows the run: no call joins it any more, so it says what they all did.
     view.update(turn([...three, text('All green.')]), { isRunning: true });
     expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();
+  });
+
+  it('carries a run across the messages of a turn: a call in the next message joins the row', () => {
+    const view = show([user('Hi'), assistant([read(1)], 'a1', { running: true })], { isRunning: true });
+    expect(row('r1')).toBeVisible();
+    // The next call arrives as a message of its own, with nothing between the two.
+    view.update(
+      [user('Hi'), assistant([read(1)], 'a1'), assistant([bash('b', 'pnpm test', running)], 'a2', { running: true })],
+      { isRunning: true },
+    );
+    const group = screen.getByTestId('chat-step-group-r1');
+    expect(group).toHaveTextContent('2 steps');
+    expect(group).toHaveAttribute('data-activity-group', 'r1 b');
+    expect(row('r1')).toBeNull();
+    expect(row('b')).toBeNull();
+    // The second message draws nothing of its own, and the row is the first message's.
+    const [first, second] = screen.getAllByTestId('chat-assistant-message');
+    expect(first).toContainElement(group);
+    expect(within(second!).getByTestId('chat-message-menu-trigger')).toBeEmptyDOMElement();
+  });
+
+  it('ends a run at what is drawn between two messages: prose, or a message steered into the turn', () => {
+    show([
+      user('Hi'),
+      assistant([read(1), text('Now the tests.')], 'a1'),
+      assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
+    ]);
+    fireEvent.click(header());
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    cleanup();
+
+    show([
+      user('Hi'),
+      assistant([read(1)], 'a1'),
+      user('Also lint', 'steer', { steered: true }),
+      assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
+    ]);
+    fireEvent.click(header());
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    expect(screen.queryByTestId('chat-step-group-r1')).toBeNull();
   });
 
   it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {

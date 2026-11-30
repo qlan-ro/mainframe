@@ -1,0 +1,79 @@
+/**
+ * The steps one message draws, out of its turn's steps grouped across messages (`groupTurnSteps`): a run of calls
+ * that began in an earlier message is that message's to draw.
+ *
+ * The turn is grouped once per model, whichever of its slices asks first. A slice re-renders only when its own
+ * steps changed: the array it got before is handed back while every step and unit in it is the same object.
+ */
+import { groupTurnSteps, type Step } from '../../view-model/turn/group-steps';
+import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import { useTranscriptScope } from './transcript-scope';
+import { useTurnSelector, type TurnContextValue } from './turn-context';
+
+interface Grouped {
+  readonly pending: ReadonlySet<string>;
+  readonly background: ReadonlyMap<string, number>;
+  readonly open: boolean;
+  readonly keepExpanded: boolean;
+  readonly steps: ReadonlyMap<string, readonly Step[]>;
+}
+
+const NO_STEPS: readonly Step[] = [];
+const turnSlices = new WeakMap<TurnModel, Map<string, MessageSlice[]>>();
+const grouped = new WeakMap<TurnModel, Map<string, Grouped>>();
+const lastSteps = new WeakMap<MessageSlice, readonly Step[]>();
+
+/** Each turn's slices in message order, indexed once per model. */
+function slicesOf(model: TurnModel, turnKey: string): readonly MessageSlice[] {
+  let index = turnSlices.get(model);
+  if (!index) {
+    index = new Map();
+    for (const slice of model.slices.values()) {
+      const list = index.get(slice.turnKey);
+      if (list) list.push(slice);
+      else index.set(slice.turnKey, [slice]);
+    }
+    turnSlices.set(model, index);
+  }
+  return index.get(turnKey) ?? [];
+}
+
+function turnSteps(value: TurnContextValue, turnKey: string, pending: ReadonlySet<string>): Grouped['steps'] {
+  const { model, children } = value;
+  const open = model.turns.get(turnKey)?.running === true;
+  const keepExpanded = value.expandSteps(turnKey);
+  const turns = grouped.get(model) ?? new Map<string, Grouped>();
+  grouped.set(model, turns);
+  const known = turns.get(turnKey);
+  const { background } = children;
+  if (
+    known &&
+    known.pending === pending &&
+    known.background === background &&
+    known.open === open &&
+    known.keepExpanded === keepExpanded
+  )
+    return known.steps;
+  const steps = groupTurnSteps(slicesOf(model, turnKey), { pending, background, open, keepExpanded });
+  turns.set(turnKey, { pending, background, open, keepExpanded, steps });
+  return steps;
+}
+
+function sameStep(a: Step, b: Step): boolean {
+  if (a.type !== b.type || a.key !== b.key) return false;
+  if (a.type === 'single') return b.type === 'single' && a.unit === b.unit;
+  if (b.type !== 'group' || a.live !== b.live || a.units.length !== b.units.length) return false;
+  return a.units.every((unit, index) => unit === b.units[index]);
+}
+
+export function useSliceSteps(slice: MessageSlice): readonly Step[] {
+  const { pendingToolIds } = useTranscriptScope();
+  return useTurnSelector((value) => {
+    const next = turnSteps(value, slice.turnKey, pendingToolIds).get(slice.messageId) ?? NO_STEPS;
+    const before = lastSteps.get(slice);
+    if (before && before.length === next.length && before.every((step, index) => sameStep(step, next[index]!)))
+      return before;
+    lastSteps.set(slice, next);
+    return next;
+  }, NO_STEPS);
+}

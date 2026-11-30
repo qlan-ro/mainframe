@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { groupSteps, type Grouping } from '../group-steps';
-import type { ToolPart, TurnUnit } from '../types';
+import { groupSteps, groupTurnSteps, type Grouping } from '../group-steps';
+import type { MessageSlice, ToolPart, TurnUnit } from '../types';
 import { bash, call, text } from './fixtures';
 
 const unit = (part: ToolPart): TurnUnit => ({ key: part.toolCallId, messageId: 'm', index: 0, part });
@@ -79,4 +79,53 @@ it('marks the last run of work that still goes as the one the next call joins', 
 
 it('keeps every step a row when asked', () => {
   expect(shape([read('a'), read('b'), words], { keepExpanded: true })).toEqual(['a', 'b', 'words']);
+});
+
+/** A message's slice: its calls as work, in order, `follows` the one before unless said otherwise. */
+const slice = (messageId: string, units: TurnUnit[], follows = true): MessageSlice => ({
+  messageId,
+  turnKey: 'turn',
+  work: units.filter((item) => item !== words).map((item, index) => ({ ...item, messageId, index })),
+  markers: [],
+  answer: units.filter((item) => item === words).map((item) => ({ ...item, messageId, index: units.length })),
+  header: false,
+  footer: false,
+  follows,
+});
+const drawn = (slices: MessageSlice[], grouping: Partial<Grouping> = {}) =>
+  [...groupTurnSteps(slices, { pending: new Set(), ...grouping })].map(([messageId, steps]) => [
+    messageId,
+    steps.map((step) => (step.type === 'group' ? step.units.map((item) => item.key) : step.key)),
+  ]);
+
+it('carries a run of calls from one message into the next, and draws it where it began', () => {
+  expect(drawn([slice('m1', [read('a')], false), slice('m2', [run('b')]), slice('m3', [run('c'), words])])).toEqual([
+    ['m1', [['a', 'b', 'c']]],
+    ['m2', []],
+    ['m3', ['words']],
+  ]);
+});
+
+it('ends a run where something is drawn between two messages', () => {
+  expect(drawn([slice('m1', [read('a'), read('b')], false), slice('m2', [run('c'), run('d')], false)])).toEqual([
+    ['m1', [['a', 'b']]],
+    ['m2', [['c', 'd']]],
+  ]);
+  // The text that ends a message ends its run too.
+  expect(drawn([slice('m1', [read('a'), words], false), slice('m2', [run('b')])])).toEqual([
+    ['m1', ['a', 'words']],
+    ['m2', ['b']],
+  ]);
+});
+
+it('takes the next call only into the last run of work that still goes', () => {
+  const live = (slices: MessageSlice[]) =>
+    [...groupTurnSteps(slices, { pending: new Set(), open: true }).values()]
+      .flat()
+      .flatMap((step) => (step.type === 'group' ? [step.live] : []));
+  expect(live([slice('m1', [read('a'), read('b')], false), slice('m2', [run('c'), run('d')], false)])).toEqual([
+    false,
+    true,
+  ]);
+  expect(live([slice('m1', [read('a')], false), slice('m2', [run('b')])])).toEqual([true]);
 });

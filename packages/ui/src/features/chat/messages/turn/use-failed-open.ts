@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
-import type { Turn, TurnModel } from '../../view-model/turn/types';
+import type { Turn, TurnModel, TurnUnit } from '../../view-model/turn/types';
 import { disclosureStore } from './disclosure-store';
 import { turnState, type LiveChildren } from './live-children';
 import { useTranscriptScope } from './transcript-scope';
@@ -25,6 +25,24 @@ function lastFailure(turn: Turn, children: LiveChildren): string | undefined {
   return undefined;
 }
 
+/** The turn (or the agent's steps) whose last failure `holds`, when nothing later made it good. */
+function useFailureTurn(
+  turnKey: string | undefined,
+  messageId: string,
+  holds: (toolCallId: string) => boolean,
+): Turn | undefined {
+  const nested = useContext(NestedFailedOpen);
+  const outer = useTurnSelector((value) => {
+    const turn = !nested && turnKey ? value.model.turns.get(turnKey) : undefined;
+    const last = turn && lastFailure(turn, value.children);
+    return turn && last !== undefined && holds(last) ? turn : undefined;
+  }, undefined);
+  const innerKey = nested?.model.slices.get(messageId)?.turnKey;
+  const inner = innerKey ? nested?.model.turns.get(innerKey) : undefined;
+  const last = nested && inner ? lastFailure(inner, nested.children) : undefined;
+  return nested && inner && last !== undefined && holds(last) ? inner : outer;
+}
+
 export function useFailedOpen(
   turnKey: string | undefined,
   toolCallId: string,
@@ -32,14 +50,7 @@ export function useFailedOpen(
   messageId: string,
 ): boolean {
   const { rootThreadId, chatId } = useTranscriptScope();
-  const nested = useContext(NestedFailedOpen);
-  const outer = useTurnSelector((value) => {
-    const turn = !nested && turnKey ? value.model.turns.get(turnKey) : undefined;
-    return turn && lastFailure(turn, value.children) === toolCallId ? turn : undefined;
-  }, undefined);
-  const innerKey = nested?.model.slices.get(messageId)?.turnKey;
-  const inner = innerKey ? nested?.model.turns.get(innerKey) : undefined;
-  const candidate = nested && inner && lastFailure(inner, nested.children) === toolCallId ? inner : outer;
+  const candidate = useFailureTurn(turnKey, messageId, (last) => last === toolCallId);
   const opened = useSyncExternalStore(disclosureStore.subscribe, () =>
     candidate ? disclosureStore.automaticDefault(rowKey, candidate.workKeys) : disclosureStore.autoOpened(rowKey),
   );
@@ -50,18 +61,21 @@ export function useFailedOpen(
 }
 
 /**
- * Whether the failure a turn (or an agent's steps) ended on is one of `ids`: the run that holds it opens by itself,
- * so the failed row inside, which opens too, is seen.
+ * A run's own automatic open: it holds the failure its turn (or an agent's steps) ended on, or a row that opened
+ * by itself before the run took it in. The failed row inside opens too (`useFailedOpen`), so its output is seen.
  */
-export function useEndedOnFailure(turnKey: string | undefined, messageId: string, ids: readonly string[]): boolean {
-  const nested = useContext(NestedFailedOpen);
-  const outer = useTurnSelector((value) => {
-    const turn = !nested && turnKey ? value.model.turns.get(turnKey) : undefined;
-    const last = turn && lastFailure(turn, value.children);
-    return last !== undefined && ids.includes(last);
-  }, false);
-  const innerKey = nested?.model.slices.get(messageId)?.turnKey;
-  const inner = innerKey ? nested?.model.turns.get(innerKey) : undefined;
-  const last = nested && inner ? lastFailure(inner, nested.children) : undefined;
-  return nested ? last !== undefined && ids.includes(last) : outer;
+export function useRunFailedOpen(turnKey: string | undefined, units: readonly TurnUnit[], rowKey: string): boolean {
+  const { rootThreadId, chatId } = useTranscriptScope();
+  const ids = units.flatMap(({ part }) => (part.type === 'tool-call' ? [part.toolCallId] : []));
+  const candidate = useFailureTurn(turnKey, units[0]?.messageId ?? '', (last) => ids.includes(last));
+  const opened = useSyncExternalStore(
+    disclosureStore.subscribe,
+    () =>
+      (candidate ? disclosureStore.automaticDefault(rowKey, candidate.workKeys) : disclosureStore.autoOpened(rowKey)) ||
+      units.some((unit) => disclosureStore.autoOpened(unit.key)),
+  );
+  useLayoutEffect(() => {
+    if (candidate) disclosureStore.rememberAutomatic(rowKey, candidate.workKeys, { rootThreadId, chatId });
+  }, [candidate, rowKey, rootThreadId, chatId]);
+  return opened;
 }

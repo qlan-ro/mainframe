@@ -148,6 +148,7 @@ function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
     turnKey: draft.key,
     header: index === workHeader,
     footer: index === (footer < 0 ? parts.length - 1 : footer),
+    follows: draft.follows[index] === true,
   }));
 }
 
@@ -165,7 +166,13 @@ export function buildTurns(
   const standing = standings(drafted, messages, scope);
   for (const draft of drafts) {
     const stand = standing.get(draft)!;
-    const state = JSON.stringify([stand, draft.error > draft.said, draft.partStarts, [...draft.notifications]]);
+    const state = JSON.stringify([
+      stand,
+      draft.error > draft.said,
+      draft.partStarts,
+      draft.follows,
+      [...draft.notifications],
+    ]);
     const built = cache.turn(draft.key, draft.messages, draft.units, state, () => {
       const answer = answersOf(draft, stand.running);
       return { turn: turnOf(draft, stand, scope, now, answer), slices: slicesOf(draft, answer) };

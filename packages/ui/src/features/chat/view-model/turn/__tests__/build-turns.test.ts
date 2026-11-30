@@ -417,6 +417,46 @@ describe('child work', () => {
   });
 });
 
+describe('a message that follows the one before', () => {
+  const follows = (model: TurnModel) => [...model.slices.values()].map((slice) => [slice.messageId, slice.follows]);
+
+  it('is one that comes directly after it in the same turn', () => {
+    const model = build([
+      user('u1'),
+      assistant('a1', [bash('ls')]),
+      assistant('a2', [bash('pwd')]),
+      assistant('a3', [text('Done')]),
+    ]);
+    expect(follows(model)).toEqual([
+      ['a1', false],
+      ['a2', true],
+      ['a3', true],
+    ]);
+  });
+
+  it('is not one a steered message, an event line or a new part stands before', () => {
+    const steered = build([
+      user('u1'),
+      assistant('a1', [bash('ls')]),
+      user('s1', 'Also this', { steered: true }),
+      assistant('a2', [bash('pwd')]),
+    ]);
+    expect(follows(steered)).toEqual([
+      ['a1', false],
+      ['a2', false],
+    ]);
+    const notified = build([
+      user('u1'),
+      assistant('a1', [bash('ls')], { turnGroup: 'p1' }),
+      assistant('a2', [bash('pwd')], { turnGroup: 'p2', hiddenPromptEvent: 'Tests finished' }),
+    ]);
+    expect(follows(notified)).toEqual([
+      ['a1', false],
+      ['a2', false],
+    ]);
+  });
+});
+
 describe('messages another element stands for', () => {
   const skill = { skillName: 'plugin:design', path: '/s/SKILL.md', content: '# Design' };
   const result = (task: string, body = 'All good') =>

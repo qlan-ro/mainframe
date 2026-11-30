@@ -1,5 +1,6 @@
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
+import { hasTimeMarker } from '../time-markers';
 import { SkillMatcher } from './skill-matcher';
 import { taskResultsIn } from './task-results';
 import type { TurnCache } from './turn-cache';
@@ -11,6 +12,8 @@ export interface Draft {
   readonly messages: TranscriptMessage[];
   readonly units: (readonly TurnUnit[])[];
   readonly partStarts: number[];
+  /** Per message: it comes directly after the draft's previous message, with nothing drawn between them. */
+  readonly follows: boolean[];
   readonly notifications: Map<string, string>;
   providerTurn?: string;
   turnGroup?: string;
@@ -55,9 +58,11 @@ function append(
   index: number,
   providerTurn: string | undefined,
   group: string | undefined,
+  follows: boolean,
 ): void {
   draft.providerTurn = providerTurn ?? draft.providerTurn;
   draft.turnGroup = group ?? draft.turnGroup;
+  draft.follows.push(follows);
   draft.messages.push(message);
   draft.units.push(units);
   draft.index = index;
@@ -109,13 +114,31 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
     compacted = false;
     if (!open) {
       const key = JSON.stringify([scope.rootThreadId, scope.ancestors, message.id]);
-      open = { key, messages: [], units: [], partStarts: [], notifications: new Map(), index, said: -1, error: -1 };
+      open = {
+        key,
+        messages: [],
+        units: [],
+        partStarts: [],
+        follows: [],
+        notifications: new Map(),
+        index,
+        said: -1,
+        error: -1,
+      };
       drafts.push(open);
     }
     const notification = notificationOf(meta, notified);
     if (notification) open.notifications.set(message.id, notification);
-    if ((changedGroup || notification) && open.messages.length) open.partStarts.push(open.messages.length);
-    append(open, message, units, index, providerTurn, group);
+    const starts = Boolean(changedGroup || notification) && open.messages.length > 0;
+    if (starts) open.partStarts.push(open.messages.length);
+    // Directly after the draft's last message, in the same part, with no time marker above it.
+    const follows =
+      open.messages.length > 0 &&
+      index === open.index + 1 &&
+      !starts &&
+      !open.partStarts.includes(open.messages.length) &&
+      !hasTimeMarker(messages, index);
+    append(open, message, units, index, providerTurn, group, follows);
   }
   return { drafts, last: open, skills };
 }
