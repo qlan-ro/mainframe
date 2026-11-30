@@ -964,7 +964,13 @@ they are the same live, replayed and from history, and a revision that changes
 them re-sends the containers whose stamp moved (a turn's end re-sends its first
 container). Every client receives them on the item stream; a row carries the
 first item's `facts` as `facts`, and a row whose first item a window cut gets
-them from the cut. A window's 1 MB limit is measured without these fields, and
+them from the cut. **A sub-agent's own items** (those naming a card by
+`parentToolCallId`) keep their turn's `id`; their `part`, `role`, `liveRole`,
+`outcome`, `child`, `absorbedBy` and `facts` are read over the card's own items by
+the same rules, as if its steps were a transcript of their own (they match what
+`subagent_history_page` stamps on that transcript): a record that is a prompt (a
+resumed round) begins one of its turns (`part` from 0 again), `facts` rides the first item of each, and a
+nested card is a scope of its own. A window's 1 MB limit is measured without these fields, and
 with each `role` by the rule before them, so it picks the turns it did before. `turnId` is `turn:` plus the id of the turn's first container,
 the same live, replayed and from history. Rows differ from the item stream in two
 ways only: a sub-agent card carries its last 3 steps (the card is marked

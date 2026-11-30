@@ -87,13 +87,15 @@ pub(crate) struct Contribution {
     pub units: Vec<Unit>,
     pub cost_usd: Option<f64>,
     pub stream_ms: Option<u64>,
+    /// Its sub-agents' own items, read for their scopes (`turns_scopes.rs`).
+    pub children: Vec<super::scopes::ChildItem>,
 }
 
-fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-pub(crate) fn text_of(content: &[ContentBlock]) -> String {
+pub(super) fn text_of(content: &[ContentBlock]) -> String {
     content
         .iter()
         .filter_map(|block| match block {
@@ -139,7 +141,9 @@ pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
     let none = Map::new();
     for (index, item) in items.iter().enumerate() {
         let ns = ns(item).unwrap_or(&none);
-        if ns.contains_key("parentToolCallId") {
+        if let Some(parent) = ns.get("parentToolCallId").and_then(Value::as_str) {
+            out.children
+                .push(super::scopes::child_item(index, item, ns, parent));
             continue;
         }
         if let Some(meta) = ns.get("messageMeta") {
@@ -155,7 +159,12 @@ pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
     out
 }
 
-fn push_units(out: &mut Vec<Unit>, index: usize, item: &EncodedItem, ns: &Map<String, Value>) {
+pub(super) fn push_units(
+    out: &mut Vec<Unit>,
+    index: usize,
+    item: &EncodedItem,
+    ns: &Map<String, Value>,
+) {
     let parts = presented::parts(item, ns);
     let unit = |block: usize, tool: Option<Tool>| Unit {
         item: index,
@@ -265,7 +274,8 @@ mod calls;
 mod names;
 #[path = "turn_facts_presented.rs"]
 mod presented;
-use names::{bare, display_text};
+pub(super) use names::bare;
+use names::display_text;
 #[cfg(test)]
 #[path = "turn_facts_tests.rs"]
 mod tests;
@@ -274,4 +284,4 @@ mod tests;
 mod tests_exact;
 pub(crate) use calls::delegate_task_id;
 use calls::{launched_only, resumed_agent, retry_key};
-use mainframe_types::task_result::task_results;
+pub(super) use mainframe_types::task_result::task_results;

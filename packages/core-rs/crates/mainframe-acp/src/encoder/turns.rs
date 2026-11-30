@@ -16,9 +16,10 @@
 //!   calls end a run, marker calls do not. While a turn runs the desktop
 //!   reads its last part's answer as the prose after its last step instead;
 //!   items whose role differs then carry `liveRole` (`turns_answers.rs`);
-//! - `work`: everything else, a sub-agent's own steps included.
+//! - `work`: everything else.
 //!
-//! The stamp also carries the turn's facts (`turn_facts*.rs`).
+//! The stamp also carries the turn's facts (`turn_facts*.rs`); a sub-agent's
+//! items get theirs from its own scope (`turns_scopes.rs`).
 
 use std::ops::Range;
 
@@ -148,9 +149,10 @@ pub(crate) fn stamps(
     let id = format!("turn:{}", first.id);
     let (mut roles, parts) = classify(messages, span.start, facts);
     let live = mark_answers(&parts, facts, &mut roles);
-    let mut read = fold::read(contributions, cards, now_ms());
+    let now = now_ms();
+    let mut read = fold::read(contributions, cards, now);
     let mut turn_facts = read.facts.take();
-    roles
+    let mut out: Vec<Vec<TurnItemMeta>> = roles
         .into_iter()
         .enumerate()
         .map(|(container, container_roles)| {
@@ -170,7 +172,9 @@ pub(crate) fn stamps(
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    scopes::stamp_scopes(contributions, cards, now, &mut out);
+    out
 }
 
 fn now_ms() -> u64 {
@@ -262,7 +266,7 @@ mod facts;
 #[cfg(test)]
 use facts::ns;
 pub use facts::restamped;
-pub(crate) use facts::{Fact, budget_fact, fact, stamp, stamp_of};
+pub(crate) use facts::{Fact, budget_fact, fact, scope_fact, stamp, stamp_of};
 
 #[path = "turns_answers.rs"]
 mod answers;
@@ -279,6 +283,8 @@ pub(crate) use cards::TaskCards;
 
 #[path = "turns_budget.rs"]
 mod budget;
+#[path = "turns_scopes.rs"]
+mod scopes;
 pub use budget::budget_role_bytes;
 
 #[path = "turns_touched.rs"]

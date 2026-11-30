@@ -245,6 +245,14 @@ Review fixes (PR 3a, round 1), each matching the desktop exactly:
 A sub-agent is a tool call in its parent's turn plus its own transcript scope; its rows are never
 inlined into the parent's message or row.
 
+- **Stamps in its scope (PR 3c).** A sub-agent's own items keep the parent turn's `id`; their `part`,
+  `role`, `liveRole`, `outcome`, `child`, `absorbedBy` and `facts` come from the same role
+  and fact pass run over the card's own items (`encoder/turns_scopes.rs`): records by
+  `containerId` (split where an item's kind changes), a turn per prompt record, a task-result
+  record opening a part, each nested card a scope of its own. Live, full encoding and history
+  windows share the pass, and the card's steps match the stamps `subagent_history_page` gives
+  the same transcript.
+
 - **Daemon raw layer.** `MessageCache` gets a per-call child store
   (`children: HashMap<toolUseId, Vec<ChatMessage>>`). Claude live writes `on_subagent_child` there
   (no reverse scan, no `RawChange::Nested`); Codex live routes child-thread items there instead of

@@ -9,7 +9,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnItemMeta {
-    /// The turn's id, `turn:` + the id of its first container.
+    /// The turn's id, `turn:` + the id of its first container. A sub-agent's
+    /// own item keeps its turn's `id`; every other field (`part` included) is read
+    /// over its card's own items by the same rules (its first item per round
+    /// carries `facts`).
     pub id: String,
     /// The part of the turn, from 0 at its prompt. A provider turn that
     /// starts by itself (a background task's reply) opens the next one (#526).

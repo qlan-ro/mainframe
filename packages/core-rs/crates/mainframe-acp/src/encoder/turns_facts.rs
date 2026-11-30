@@ -75,13 +75,21 @@ pub(crate) fn is_marker_tool(title: &str) -> bool {
 }
 
 pub(crate) fn fact(item: &EncodedItem) -> Fact {
+    if is_child(item) && !matches!(scope_fact(item), Fact::Prompt | Fact::Marker) {
+        return Fact::Child;
+    }
+    scope_fact(item)
+}
+
+/// What `item` is to the role pass of its own scope: a sub-agent's item read
+/// as its sub-agent's transcript reads it (`turns_scopes.rs`).
+pub(crate) fn scope_fact(item: &EncodedItem) -> Fact {
     match item {
         EncodedItem::Message {
             role: ItemRole::User,
             ..
         } => Fact::Prompt,
         _ if is_marker(item) => Fact::Marker,
-        _ if is_child(item) => Fact::Child,
         EncodedItem::Message { .. } => Fact::Prose,
         EncodedItem::ToolCall { title, .. } if is_ask_tool(title) => Fact::Ask,
         EncodedItem::ToolCall { title, .. } if is_marker_tool(title) => Fact::Marker,
