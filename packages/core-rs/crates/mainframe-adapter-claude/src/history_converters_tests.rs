@@ -133,3 +133,54 @@ fn converts_the_real_captured_fixture_entry() {
     assert!(!text.is_empty());
     assert!(!text.contains("queued_command"));
 }
+
+fn assert_command_error(entry: Value, command: &str, explanation: &str) {
+    let messages = synthesize_command_error(&entry, "c1").unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0].r#type, ChatMessageType::User);
+    assert_eq!(messages[0].content, vec![text_block(command.to_owned())]);
+    assert_eq!(messages[1].r#type, ChatMessageType::System);
+    assert_eq!(
+        messages[1].content,
+        vec![text_block(explanation.to_owned())]
+    );
+}
+
+#[test]
+fn synthesizes_unknown_command_error() {
+    let explanation = "Unknown command: /typo";
+    assert_command_error(
+        json!({"type":"user","uuid":"u1","message":{"role":"user","content":explanation}}),
+        "/typo",
+        explanation,
+    );
+}
+
+#[test]
+fn synthesizes_policy_disabled_command_error() {
+    let explanation = "/usage isn't available in this session.";
+    assert_command_error(
+        json!({"type":"user","uuid":"u1","message":{"role":"user","content":explanation}}),
+        "/usage",
+        explanation,
+    );
+}
+
+#[test]
+fn synthesizes_setup_disabled_command_error() {
+    for explanation in [
+        "/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.",
+        "/artifacts isn't available while DISABLE_TELEMETRY is set.",
+        "/artifacts isn't available with Bedrock. See https://code.claude.com/docs/en/feature-availability",
+    ] {
+        assert_command_error(
+            json!({"type":"system","subtype":"informational","level":"warning","isMeta":false,
+                   "uuid":"u1","content":explanation}),
+            "/artifacts",
+            explanation,
+        );
+    }
+    let prompt = json!({"type":"user","message":{"role":"user",
+                       "content":"/artifacts isn't available while I update my settings."}});
+    assert!(synthesize_command_error(&prompt, "c1").is_none());
+}

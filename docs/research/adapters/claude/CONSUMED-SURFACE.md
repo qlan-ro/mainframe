@@ -64,3 +64,22 @@ rules.
 - `hook_callback` and `mcp_message` `control_request` subtypes — dropped by the same catch-all as every other unhandled subtype (CLAUDE-CTRL-01).
 - `~/.claude/projects/*/sessions-index.json` and `~/.claude/todos/` are **not** read — Mainframe scans `*.jsonl` directly and takes todos from the TodoWrite tool stream (CLAUDE-EVT-02), so upstream changes to either file are noise, not risk.
 - `src/pr_detection.rs` reads Bash **tool inputs**, not a CLI protocol surface — an upstream CLI change cannot break it, so it is intentionally excluded from this table.
+
+### Disabled slash commands (CLAUDE-FILE-04)
+
+In an isolated interactive Claude CLI 2.1.326 session using a synthetic API key,
+`/artifacts` produced this history entry. The CLI did not save a separate user
+entry for the command.
+
+```json
+{"type":"system","subtype":"informational","level":"warning","isMeta":false,"content":"/artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead."}
+```
+
+The entry carries a UUID and timestamp. The explanation is a top-level string
+and there is no `message` field. The 2.1.326 CLI also builds explanations ending
+in a feature-availability link for provider restrictions, or using
+`isn't available while <VARIABLE> is set.` for environment restrictions.
+Those forms were checked in the CLI bundle. The history loader reconstructs a
+User command and a System explanation from the warning. It also accepts the
+older user-string forms `Unknown command: /typo`, `Unknown skill: …`, and
+`/usage isn't available in this session.`.

@@ -6,8 +6,7 @@ use mainframe_types::context::SkillFileEntry;
 use serde_json::Value;
 
 use crate::history_converters::{
-    convert_history_entry, synthesize_skill_loaded_from_user_entry,
-    synthesize_unknown_command_from_user_entry,
+    convert_history_entry, synthesize_command_error, synthesize_skill_loaded_from_user_entry,
 };
 use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
@@ -181,9 +180,7 @@ impl HistoryLoad {
             return;
         }
 
-        if entry.get("type").and_then(Value::as_str) == Some("user")
-            && let Some(synthesized) = synthesize_unknown_command_from_user_entry(entry, session_id)
-        {
+        if let Some(synthesized) = synthesize_command_error(entry, session_id) {
             for m in synthesized {
                 if self.seen_uuids.contains(&m.id) {
                     continue;

@@ -9,13 +9,25 @@ use serde_json::Value;
 
 use crate::history_tool_result::{build_tool_result_blocks, js_truthy};
 
-pub(crate) fn synthesize_unknown_command_from_user_entry(
-    entry: &Value,
-    chat_id: &str,
-) -> Option<Vec<ChatMessage>> {
-    let content = entry.get("message").and_then(|m| m.get("content"))?;
-    let content = content.as_str()?; // typeof content !== 'string' → null
-    let name = match_unknown_command(content.trim())?;
+pub(crate) fn synthesize_command_error(entry: &Value, chat_id: &str) -> Option<Vec<ChatMessage>> {
+    let entry_type = entry.get("type")?.as_str()?;
+    let content = match entry_type {
+        "user" => entry.get("message")?.get("content")?,
+        "system"
+            if entry.get("subtype")?.as_str()? == "informational"
+                && entry.get("level")?.as_str()? == "warning" =>
+        {
+            entry.get("content")?
+        }
+        _ => return None,
+    }
+    .as_str()?
+    .trim();
+    let name = match_disabled_command(content).or_else(|| {
+        (entry_type == "user")
+            .then(|| match_unknown_command(content))
+            .flatten()
+    })?;
     let cmd = format!("/{name}");
     let uuid = uuid_or_nanoid_nullish(entry);
     let timestamp = timestamp_or_now_nullish(entry);
@@ -32,13 +44,55 @@ pub(crate) fn synthesize_unknown_command_from_user_entry(
             id: format!("unknown-cmd-err-{uuid}"),
             chat_id: chat_id.to_string(),
             r#type: ChatMessageType::System,
-            content: vec![text_block(content.trim().to_string())],
+            content: vec![text_block(content.to_string())],
             timestamp,
             metadata: None,
         },
     ])
 }
-fn match_unknown_command(t: &str) -> Option<String> {
+fn match_disabled_command(content: &str) -> Option<&str> {
+    let (name, reason) = content.strip_prefix('/')?.split_once(' ')?;
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c))
+    {
+        return None;
+    }
+
+    let unavailable = reason == "isn't available in this session."
+        || reason
+            .strip_prefix("isn't available with ")
+            .is_some_and(|text| {
+                text.ends_with(". See https://code.claude.com/docs/en/feature-availability")
+            })
+        || reason
+            .strip_prefix("isn't available while ")
+            .is_some_and(|text| {
+                let text = text.strip_suffix(" Your admin set it.").unwrap_or(text);
+                text.strip_suffix(" is set.").is_some_and(|variable| {
+                    !variable.is_empty()
+                        && variable
+                            .bytes()
+                            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                })
+            })
+        || reason
+            .strip_prefix("needs a Claude subscription. ")
+            .is_some_and(|text| {
+                matches!(
+                    text,
+                    "Run /login to sign in with one."
+                        | "Run /status to see how this session is signed in."
+                        | "This session uses ANTHROPIC_AUTH_TOKEN instead."
+                        | "This session uses ANTHROPIC_API_KEY instead."
+                        | "This session uses apiKeyHelper instead."
+                )
+            });
+    unavailable.then_some(name)
+}
+
+fn match_unknown_command(t: &str) -> Option<&str> {
     let rest = t
         .strip_prefix("Unknown command:")
         .or_else(|| t.strip_prefix("Unknown skill:"))?;
@@ -51,8 +105,8 @@ fn match_unknown_command(t: &str) -> Option<String> {
     if let Some(s) = after.strip_prefix('/') {
         after = s;
     }
-    let name: String = after.chars().take_while(|c| !c.is_whitespace()).collect();
-    if name.is_empty() { None } else { Some(name) }
+    let name = after.split_whitespace().next()?;
+    Some(name)
 }
 
 pub(crate) fn synthesize_skill_loaded_from_user_entry(
