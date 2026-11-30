@@ -1,5 +1,5 @@
 use crate::jsonrpc::JsonRpcClient;
-use crate::rollout_reader::read_rollout_items;
+use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
 use crate::session::de;
 use crate::thread_registry::AgentMetadata;
 use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
@@ -8,9 +8,8 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The child threads a history nests: each one's items, and its turns when
-/// `thread/read` returned them. A rollout read has no turn ids, so its
-/// children carry no presentation (#467).
+/// The child threads a history nests: each one's items, and its turns, from
+/// `thread/read` or the rollout's turn events (#467).
 #[derive(Clone, Default)]
 pub(crate) struct Children {
     pub(crate) items: HashMap<String, Vec<ThreadItem>>,
@@ -34,11 +33,12 @@ pub(super) async fn load_children(
     temp: &Arc<JsonRpcClient>,
     ids: &[String],
     metadata: &HashMap<String, AgentMetadata>,
+    rollout: Option<&RolloutReaderDeps>,
 ) -> Result<(Children, Option<Vec<HistoryDependency>>), AdapterError> {
     let mut children = Children::default();
     let mut dependencies = Some(Vec::new());
     for id in ids {
-        let Some(child) = read_child(temp, id, metadata.get(id)).await? else {
+        let Some(child) = read_child(temp, id, metadata.get(id), rollout).await? else {
             dependencies = None;
             continue;
         };
@@ -62,17 +62,22 @@ async fn read_child(
     temp: &Arc<JsonRpcClient>,
     id: &str,
     metadata: Option<&AgentMetadata>,
+    deps: Option<&RolloutReaderDeps>,
 ) -> Result<Option<ChildHistory>, AdapterError> {
     let rollout = metadata.and_then(|m| m.rollout_path.as_deref());
     if let Some(path) = rollout.filter(|path| !is_compressed(path)) {
         let before = HistoryDependency::capture(path.into()).await;
-        let items = read_rollout_items(path, Some(id), None).await;
-        if !items.is_empty() {
-            return Ok(Some(ChildHistory {
-                items,
-                turns: None,
-                source: still_current(before).await,
-            }));
+        if let Some(resolved) = resolve_rollout_path(path, Some(id), deps).await
+            && let Ok(raw) = tokio::fs::read_to_string(&resolved).await
+        {
+            let (items, turns) = rollout::child_turns(&raw);
+            if !items.is_empty() {
+                return Ok(Some(ChildHistory {
+                    items,
+                    turns: Some(turns),
+                    source: still_current(before).await,
+                }));
+            }
         }
     }
     // The CLI reads the rollout for us here, including a zstd-compressed one
@@ -125,6 +130,9 @@ fn names_thread(path: &str, id: &str) -> bool {
         .file_name()
         .is_some_and(|name| name.to_string_lossy().contains(id))
 }
+
+#[path = "history_children_rollout.rs"]
+mod rollout;
 
 #[cfg(test)]
 #[path = "history_children_tests.rs"]

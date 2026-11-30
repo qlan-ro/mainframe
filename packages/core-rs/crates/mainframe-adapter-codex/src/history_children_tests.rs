@@ -48,9 +48,10 @@ async fn a_compressed_child_rollout_is_stamped_so_the_history_stays_cacheable() 
         .unwrap();
     let server = empty_thread_server();
 
-    let (items, dependencies) = load_children(&server, &["child-1".into()], &metadata(&rollout))
-        .await
-        .unwrap();
+    let (items, dependencies) =
+        load_children(&server, &["child-1".into()], &metadata(&rollout), None)
+            .await
+            .unwrap();
     server.close();
 
     assert_eq!(items.items.get("child-1").map(Vec::len), Some(0));
@@ -74,7 +75,7 @@ async fn a_child_without_a_rollout_file_still_disables_the_snapshot() {
     let missing = dir.path().join("rollout-child-1.jsonl.zst");
     let server = empty_thread_server();
 
-    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&missing))
+    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&missing), None)
         .await
         .unwrap();
     server.close();
@@ -89,7 +90,7 @@ async fn a_rollout_path_naming_another_thread_is_not_trusted_as_a_stamp() {
     tokio::fs::write(&other, [1, 2, 3]).await.unwrap();
     let server = empty_thread_server();
 
-    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&other))
+    let (_, dependencies) = load_children(&server, &["child-1".into()], &metadata(&other), None)
         .await
         .unwrap();
     server.close();

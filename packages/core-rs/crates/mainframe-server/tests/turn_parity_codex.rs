@@ -25,12 +25,15 @@ mod codex_history;
 #[path = "turn_parity/support.rs"]
 mod support;
 
-use codex_history::{Recording, registry, run_history};
+use codex_history::{Recording, registry, registry_with_rollouts, run_history, run_history_with};
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_adapter_codex::thread_registry::ThreadRegistryDeps;
 use mainframe_types::display::DisplayMessage;
 use serde_json::Value;
-use support::{Level, LiveChat, agent_turns, assert_turns_eq, codex_categories, ids, turns};
+use support::{
+    Level, LiveChat, agent_turns, assert_turns_eq, codex_categories, ids, stream_turns, turns,
+    without_prompts,
+};
 
 const CHAT_ID: &str = "chat-turn-parity";
 const PLAIN: &str = "agent-message-delta-0.155.1.jsonl";
@@ -86,6 +89,42 @@ async fn both(name: &str, agents: &[(&str, &str)]) -> (Vec<DisplayMessage>, Vec<
         run_live(&recording, deps.clone()),
         run_history(&recording, deps).await,
     )
+}
+
+/// The named collab recording with its child read from the rollout Codex
+/// wrote: the path history takes first when the registry names one.
+async fn both_from_rollout() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
+    let recording = Recording::load(COLLAB);
+    let dir = tempfile::tempdir().unwrap();
+    let sessions = dir.path().join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let rollout = sessions.join(format!("rollout-2026-11-29T10-00-00-{COLLAB_CHILD}.jsonl"));
+    std::fs::write(&rollout, recording.rollout(COLLAB_CHILD)).unwrap();
+    let deps = registry_with_rollouts(
+        dir.path(),
+        &[(COLLAB_CHILD, "Kant")],
+        &[(COLLAB_CHILD, &rollout)],
+    );
+    (
+        run_live(&recording, deps.clone()),
+        run_history_with(&recording, deps, Some(&sessions)).await,
+    )
+}
+
+/// Agent turns compared whole, each sub-agent's steps untrimmed: the item
+/// stream today's clients consume.
+fn assert_stream_parity(live: &[DisplayMessage], history: &[DisplayMessage], what: &str) {
+    let live = without_prompts(stream_turns(live, Level::Full));
+    let history = without_prompts(stream_turns(history, Level::Full));
+    assert_turns_eq(
+        &live,
+        &history,
+        &format!(
+            "{what}: live {:?} vs history {:?}",
+            ids(&live),
+            ids(&history)
+        ),
+    );
 }
 
 fn assert_parity(live: &[DisplayMessage], history: &[DisplayMessage], level: Level, what: &str) {
@@ -194,4 +233,38 @@ async fn a_named_sub_agent_card_is_titled_by_its_task_live_and_from_history() {
             .collect();
         assert_eq!(titles, ["compute sum"], "{side}: card title");
     }
+}
+
+#[tokio::test]
+async fn a_sub_agent_read_from_its_rollout_draws_the_same_live_and_from_history() {
+    let (live, history) = both_from_rollout().await;
+    assert_parity(
+        &live,
+        &history,
+        Level::Structure,
+        "codex rollout sub-agent turn, structure",
+    );
+}
+
+#[tokio::test]
+async fn a_sub_agent_read_from_its_rollout_matches_field_for_field_live_and_from_history() {
+    let (live, history) = both_from_rollout().await;
+    assert_parity(
+        &live,
+        &history,
+        Level::Full,
+        "codex rollout sub-agent turn, full",
+    );
+}
+
+#[tokio::test]
+async fn every_codex_scenario_streams_the_same_items_live_and_from_history() {
+    let (live, history) = both(PLAIN, &[]).await;
+    assert_stream_parity(&live, &history, "codex plain turn, item stream");
+    let (live, history) = both(COLLAB, &[]).await;
+    assert_stream_parity(&live, &history, "codex sub-agent turn, item stream");
+    let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
+    assert_stream_parity(&live, &history, "codex named sub-agent, item stream");
+    let (live, history) = both_from_rollout().await;
+    assert_stream_parity(&live, &history, "codex rollout sub-agent, item stream");
 }
