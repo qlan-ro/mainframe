@@ -108,7 +108,7 @@ fn prepare(
     let floor_position = selection.start;
     let mut replay = prepare_replay(selection, pending, options);
     replay.seed_copy = seed_copy;
-    replay.items_before = items_before(&replay, snapshot.messages, floor_position);
+    replay.oldest_cut = oldest_cut(&replay, snapshot.messages, floor_position);
     let mut meta = super::resume_meta(
         replay.updates.len(),
         fallback,
@@ -132,13 +132,13 @@ fn prepare(
 }
 
 /// Only a full replay sends rows; an incremental one sends changed items.
-fn items_before(
+fn oldest_cut(
     replay: &ResumeReplay,
     messages: &[mainframe_types::display::DisplayMessage],
     start: usize,
-) -> usize {
+) -> crate::turn_rows::EdgeCut {
     if replay.incremental {
-        return 0;
+        return Default::default();
     }
     crate::turn_rows::items_before_container(messages, start)
 }
@@ -213,7 +213,8 @@ fn prepare_replay(
         pending_gate: pending,
         seed_copy: None,
         incremental,
-        items_before: 0,
+        oldest_cut: Default::default(),
+        item_count: super::ItemCount::Sent,
     }
 }
 

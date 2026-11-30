@@ -49,7 +49,7 @@ mod tool_call;
 pub mod turns;
 use content::encode_content;
 use result_content::result_content;
-pub use subagent_preview::{SUBAGENT_PREVIEW_STEPS, trim_subagent_steps};
+pub use subagent_preview::{SUBAGENT_PREVIEW_STEPS, has_subagent_card, trim_subagent_steps};
 use tool_call::{encode_tool_group, task_group_item, tool_call_item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -1,3 +1,6 @@
+use std::sync::mpsc;
+use std::time::Duration;
+
 use super::*;
 
 fn running(needs_you: bool) -> TurnRowState {
@@ -19,24 +22,48 @@ fn update(turn: &str, state: TurnRowState) -> (String, TurnRowState) {
     (turn.to_string(), state)
 }
 
+/// Apply one change to chat `c`, returning the updates it sent.
+fn apply(rows: &RowStates, change: impl FnOnce(&mut ChatRows)) -> TurnUpdates {
+    let mut sent = Vec::new();
+    rows.change("c", change, |updates| sent = updates);
+    sent
+}
+
+fn turn(id: &str) -> impl FnOnce(&mut ChatRows) {
+    let id = id.to_string();
+    move |rows| rows.revised(Some(id))
+}
+
+fn snapshot(generation: u64, last_turn: &str, running: bool) -> SnapshotRows<'static> {
+    SnapshotRows {
+        generation,
+        last_turn: Some(last_turn.to_string()),
+        open_gate: None,
+        running,
+    }
+}
+
 #[test]
 fn a_turn_runs_asks_for_the_user_and_finishes() {
     let rows = RowStates::default();
-    assert!(rows.last_turn("c", Some("turn:u1".into())).is_empty());
-    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
+    assert!(apply(&rows, turn("turn:u1")).is_empty());
     assert_eq!(
-        rows.gate_raised("c", "req-1"),
-        [update("turn:u1", running(true))]
-    );
-    // A second gate changes nothing the row shows.
-    assert!(rows.gate_raised("c", "req-2").is_empty());
-    assert!(rows.gate_resolved("c", "req-1").is_empty());
-    assert_eq!(
-        rows.gate_resolved("c", "req-2"),
+        apply(&rows, ChatRows::turn_started),
         [update("turn:u1", running(false))]
     );
     assert_eq!(
-        rows.turn_finished("c", TurnEnd::Stopped),
+        apply(&rows, |r| r.gate_raised("req-1")),
+        [update("turn:u1", running(true))]
+    );
+    // A second gate changes nothing the row shows.
+    assert!(apply(&rows, |r| r.gate_raised("req-2")).is_empty());
+    assert!(apply(&rows, |r| r.gate_resolved("req-1")).is_empty());
+    assert_eq!(
+        apply(&rows, |r| r.gate_resolved("req-2")),
+        [update("turn:u1", running(false))]
+    );
+    assert_eq!(
+        apply(&rows, |r| r.turn_finished(TurnEnd::Stopped)),
         [update("turn:u1", ended(Some(TurnEnd::Stopped)))]
     );
 }
@@ -44,14 +71,17 @@ fn a_turn_runs_asks_for_the_user_and_finishes() {
 #[test]
 fn a_new_turn_closes_the_one_that_showed_running() {
     let rows = RowStates::default();
-    rows.last_turn("c", Some("turn:u1".into()));
-    rows.turn_started("c");
-    rows.turn_finished("c", TurnEnd::Finished);
+    apply(&rows, turn("turn:u1"));
+    apply(&rows, ChatRows::turn_started);
+    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
     // The next turn's start can reach the hub before its prompt does: the
     // old turn shows running for a moment, then ends as it had.
-    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
     assert_eq!(
-        rows.last_turn("c", Some("turn:u2".into())),
+        apply(&rows, ChatRows::turn_started),
+        [update("turn:u1", running(false))]
+    );
+    assert_eq!(
+        apply(&rows, turn("turn:u2")),
         [
             update("turn:u1", ended(Some(TurnEnd::Finished))),
             update("turn:u2", running(false)),
@@ -62,49 +92,160 @@ fn a_new_turn_closes_the_one_that_showed_running() {
 #[test]
 fn a_prompt_before_its_start_sends_nothing_until_the_turn_runs() {
     let rows = RowStates::default();
-    rows.last_turn("c", Some("turn:u1".into()));
-    rows.turn_started("c");
-    rows.turn_finished("c", TurnEnd::Finished);
-    assert!(rows.last_turn("c", Some("turn:u2".into())).is_empty());
-    assert_eq!(rows.turn_started("c"), [update("turn:u2", running(false))]);
+    apply(&rows, turn("turn:u1"));
+    apply(&rows, ChatRows::turn_started);
+    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
+    assert!(apply(&rows, turn("turn:u2")).is_empty());
+    assert_eq!(
+        apply(&rows, ChatRows::turn_started),
+        [update("turn:u2", running(false))]
+    );
 }
 
 #[test]
 fn a_background_reply_runs_the_same_turn_again() {
     let rows = RowStates::default();
-    rows.last_turn("c", Some("turn:u1".into()));
-    rows.turn_started("c");
-    rows.turn_finished("c", TurnEnd::Finished);
-    assert_eq!(rows.turn_started("c"), [update("turn:u1", running(false))]);
+    apply(&rows, turn("turn:u1"));
+    apply(&rows, ChatRows::turn_started);
+    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
     assert_eq!(
-        rows.turn_finished("c", TurnEnd::Error),
+        apply(&rows, ChatRows::turn_started),
+        [update("turn:u1", running(false))]
+    );
+    assert_eq!(
+        apply(&rows, |r| r.turn_finished(TurnEnd::Error)),
         [update("turn:u1", ended(Some(TurnEnd::Error)))]
     );
 }
 
+/// Finding 4: a run that finishes while the hub tracks the chat with no
+/// listener binds its end to the turn it ran in, never to an older one.
 #[test]
-fn a_snapshot_stamp_reads_the_snapshot_and_the_hub() {
+fn a_finish_binds_to_the_turn_it_ran_in() {
     let rows = RowStates::default();
-    let idle = rows.stamp("c", Some("turn:u1".into()), false, false);
-    assert_eq!(idle.state, ended(None));
-    let asking = rows.stamp("c", Some("turn:u1".into()), true, true);
-    assert_eq!(asking.state, running(true));
-    rows.turn_started("c");
-    rows.turn_finished("c", TurnEnd::Finished);
-    let finished = rows.stamp("c", Some("turn:u1".into()), false, false);
-    assert_eq!(finished.state, ended(Some(TurnEnd::Finished)));
-    // The end belongs to the turn it was seen on, not to a later one.
-    let later = rows.stamp("c", Some("turn:u2".into()), false, false);
-    assert_eq!(later.state, ended(None));
+    apply(&rows, turn("turn:u1"));
+    apply(&rows, ChatRows::turn_started);
+    apply(&rows, turn("turn:u2"));
+    apply(&rows, |r| r.turn_finished(TurnEnd::Error));
+    let stamp = rows.current("c");
+    assert_eq!(stamp.state_of("turn:u2"), ended(Some(TurnEnd::Error)));
+    assert_eq!(stamp.state_of("turn:u1"), ended(None));
+}
+
+/// Finding 4: untracked (no listener, no log), the hub does not know the
+/// turn; the end waits for the turn the hub learns next.
+#[test]
+fn an_untracked_finish_belongs_to_the_turn_learned_next() {
+    let rows = RowStates::default();
+    apply(&rows, turn("turn:u1"));
+    rows.quietly("c", ChatRows::untracked);
+    apply(&rows, ChatRows::turn_started);
+    apply(&rows, |r| r.turn_finished(TurnEnd::Stopped));
+    let generation = rows.generation("c");
+    let stamp = rows.snapshot_stamp("c", snapshot(generation, "turn:u3", false), |_| false);
+    assert_eq!(stamp.last_turn.as_deref(), Some("turn:u3"));
+    assert_eq!(stamp.state, ended(Some(TurnEnd::Stopped)));
+    assert_eq!(stamp.state_of("turn:u1"), ended(None));
+}
+
+/// Finding 5: a resume whose snapshot was read before a revision cannot
+/// move the chat's last turn backwards.
+#[test]
+fn a_delayed_snapshot_never_rewinds_the_last_turn() {
+    let rows = RowStates::default();
+    apply(&rows, turn("turn:u1"));
+    let before = rows.generation("c");
+    apply(&rows, turn("turn:u2"));
+    apply(&rows, ChatRows::turn_started);
+    let stamp = rows.snapshot_stamp("c", snapshot(before, "turn:u1", true), |_| false);
+    assert_eq!(stamp.last_turn.as_deref(), Some("turn:u2"));
     assert_eq!(rows.current("c").last_turn.as_deref(), Some("turn:u2"));
+    // A live update still names the turn the chat is on.
+    assert_eq!(
+        apply(&rows, |r| r.turn_finished(TurnEnd::Finished)),
+        [update("turn:u2", ended(Some(TurnEnd::Finished)))]
+    );
+}
+
+#[test]
+fn a_snapshot_stamp_takes_the_chats_run_state_and_open_gate() {
+    let rows = RowStates::default();
+    apply(&rows, ChatRows::turn_started);
+    let generation = rows.generation("c");
+    let open = SnapshotRows {
+        open_gate: Some("req-1"),
+        ..snapshot(generation, "turn:u1", true)
+    };
+    assert_eq!(
+        rows.snapshot_stamp("c", open, |_| false).state,
+        running(true)
+    );
+    // The gate it recorded clears like any other.
+    assert_eq!(
+        apply(&rows, |r| r.gate_resolved("req-1")),
+        [update("turn:u1", running(false))]
+    );
+    // A gate already resolved elsewhere is not recorded.
+    let answered = SnapshotRows {
+        open_gate: Some("req-2"),
+        ..snapshot(generation, "turn:u1", false)
+    };
+    assert_eq!(
+        rows.snapshot_stamp("c", answered, |_| true).state,
+        ended(None)
+    );
+}
+
+/// Finding 2: the updates a change makes are sent inside the chat's lock,
+/// so a later change cannot reach any connection before them.
+#[test]
+fn a_later_change_waits_for_the_earlier_one_to_be_sent() {
+    let rows = RowStates::default();
+    apply(&rows, turn("turn:u1"));
+    let (sent_tx, sent_rx) = mpsc::channel::<&'static str>();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (done_tx, done_rx) = mpsc::channel();
+    std::thread::scope(|scope| {
+        // Owned here, so a failed assertion below drops it and frees the raise.
+        let release_tx = release_tx;
+        let raise_sent = sent_tx.clone();
+        scope.spawn(|| {
+            rows.change(
+                "c",
+                |r| r.gate_raised("req-1"),
+                move |_| {
+                    entered_tx.send(()).unwrap();
+                    release_rx.recv().unwrap();
+                    raise_sent.send("raise").unwrap();
+                },
+            );
+        });
+        entered_rx.recv().unwrap();
+        scope.spawn(|| {
+            rows.change(
+                "c",
+                |r| r.gate_resolved("req-1"),
+                move |_| sent_tx.send("resolve").unwrap(),
+            );
+            done_tx.send(()).unwrap();
+        });
+        assert!(
+            done_rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "the resolve was sent while the raise was still being sent"
+        );
+        release_tx.send(()).unwrap();
+    });
+    let order: Vec<_> = sent_rx.try_iter().collect();
+    assert_eq!(order, ["raise", "resolve"]);
 }
 
 #[test]
 fn a_cleared_or_ended_chat_starts_over() {
     let rows = RowStates::default();
-    rows.last_turn("c", Some("turn:u1".into()));
-    rows.turn_started("c");
-    rows.cleared("c");
+    apply(&rows, turn("turn:u1"));
+    apply(&rows, ChatRows::turn_started);
+    rows.quietly("c", ChatRows::cleared);
     assert!(rows.current("c").last_turn.is_none());
     rows.forget("c");
     assert_eq!(rows.current("c").state, TurnRowState::ended());

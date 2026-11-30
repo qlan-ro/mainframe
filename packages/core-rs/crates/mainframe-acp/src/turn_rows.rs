@@ -9,9 +9,13 @@
 //!
 //! - a sub-agent card carries its last [`SUBAGENT_PREVIEW_STEPS`] steps
 //!   ([`trim`]), the same live and reopened;
-//! - each row has a state ([`stamp`]): running or ended, how it ended, and
+//! - each row has a state ([`stamp()`]): running or ended, how it ended, and
 //!   whether it needs the user. The facade hub supplies the values (it knows
 //!   the run state and the open gates); this module stays pure.
+//!
+//! The cut applies on every row path: a snapshot ([`trim`],
+//! [`trim_updates`]), a reconnect's changed items ([`trim_changed`]), the
+//! live stream (`SessionStream::set_subagent_preview`) and history pages.
 //!
 //! [`SUBAGENT_PREVIEW_STEPS`]: crate::encoder::SUBAGENT_PREVIEW_STEPS
 
@@ -33,7 +37,13 @@ mod batches;
 pub use batches::{PackedRows, pack, row_batches, row_frames};
 #[path = "turn_rows_window.rs"]
 mod window;
-pub use window::{Edges, edges, items_before_container};
+pub use window::{EdgeCut, Edges, edges, items_before_container, mark_edges};
+#[path = "turn_rows_stamp.rs"]
+mod stamp;
+pub use stamp::{RowStamp, stamp};
+#[path = "turn_rows_changed.rs"]
+mod changed;
+pub use changed::{restamped_turns, trim_changed, turn_order};
 
 /// The item a create frame describes, and its meta, if it is an item frame.
 fn item_frame(update: &SessionUpdate) -> Option<(&str, Option<&Value>)> {
@@ -113,31 +123,6 @@ pub fn group(updates: Vec<SessionUpdate>) -> (Vec<TurnRow>, Vec<SessionUpdate>) 
         }
     }
     (rows, rest)
-}
-
-/// What the hub knows of the transcript's last turn when it sends rows.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RowStamp {
-    /// The transcript's last turn: the one that can be running.
-    pub last_turn: Option<String>,
-    /// That turn's state; every other row is ended.
-    pub state: TurnRowState,
-}
-
-/// Stamp every row's state: the last turn's from `stamp`, the rest ended.
-/// A row whose prompt was not sent but which starts inside the window
-/// (`items_before`) still began at a prompt.
-pub fn stamp(rows: &mut [TurnRow], stamp: &RowStamp) {
-    for row in rows {
-        row.state = if stamp.last_turn.as_deref() == Some(row.turn_id.as_str()) {
-            stamp.state.clone()
-        } else {
-            TurnRowState::ended()
-        };
-        if row.items_before.is_some_and(|before| before > 0) {
-            row.origin = TurnOrigin::Prompt;
-        }
-    }
 }
 
 /// The turn of the transcript's last stamped item, from a per-container
@@ -224,27 +209,39 @@ pub fn trim_updates(updates: &mut Vec<SessionUpdate>, trimmed: &Trimmed) {
     }
 }
 
-/// `_mainframe.dev/turn_rows` for `rows`, plain or as compressed batches.
-pub fn turn_rows_notification(
+/// A snapshot's `_mainframe.dev/turn_rows` notifications: whole rows cut
+/// into bounded messages as the item replay's batches are, plain or as one
+/// compressed batch each. The first replaces the client's rows, the rest
+/// append in order; an empty snapshot is one empty replace.
+pub fn turn_rows_notifications(
     session_id: &str,
-    rows: Vec<TurnRow>,
-    replace: bool,
+    rows: &[TurnRow],
     compressed: bool,
-) -> JsonRpcNotification {
-    let (rows, batches) = if compressed {
-        (None, Some(row_batches(session_id, &rows)))
-    } else {
-        (Some(rows), None)
-    };
-    notification(
-        TURN_ROWS_METHOD,
-        serde_json::json!(TurnRowsParams {
-            session_id: session_id.to_string(),
-            replace,
-            rows,
-            batches,
-        }),
-    )
+) -> Vec<JsonRpcNotification> {
+    let mut chunks = batches::chunks(rows);
+    if chunks.is_empty() {
+        chunks.push(&[]);
+    }
+    chunks
+        .into_iter()
+        .enumerate()
+        .map(|(index, chunk)| {
+            let (rows, batches) = if compressed {
+                (None, Some(row_batches(session_id, chunk)))
+            } else {
+                (Some(chunk.to_vec()), None)
+            };
+            notification(
+                TURN_ROWS_METHOD,
+                serde_json::json!(TurnRowsParams {
+                    session_id: session_id.to_string(),
+                    replace: index == 0,
+                    rows,
+                    batches,
+                }),
+            )
+        })
+        .collect()
 }
 
 /// `_mainframe.dev/turn_update`: `turn_id`'s new state.

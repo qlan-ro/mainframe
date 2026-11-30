@@ -64,7 +64,8 @@ pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};
 pub use replay_previews::{FULL_RESULT_CONTAINERS, PREVIEW_BYTES, preview_ids, preview_item};
 pub use resume::{
-    ReplayCursor, ResumeOptions, ResumePort, ResumeReplay, dispatch_resume, dispatch_resume_with,
+    ItemCount, ReplayCursor, ResumeOptions, ResumePort, ResumeReplay, dispatch_resume,
+    dispatch_resume_with, set_item_count,
 };
 pub use revision_log::{RecordOutcome, ReplayPlan, RevisionLog};
 pub use session_state::SessionState;

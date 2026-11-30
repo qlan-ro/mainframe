@@ -44,6 +44,11 @@ fn is_card(item: &EncodedItem) -> bool {
     meta(item).and_then(|m| m.get("subagent")) == Some(&Value::Bool(true))
 }
 
+/// Whether `items` hold a sub-agent card: only those can need a cut.
+pub fn has_subagent_card(items: &[EncodedItem]) -> bool {
+    items.iter().any(is_card)
+}
+
 /// Keep each card's last direct steps, and their own descendants by the same
 /// rule; drop the rest. Marks a card that held more with
 /// `subagentEarlierSteps`.

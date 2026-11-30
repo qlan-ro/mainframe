@@ -188,13 +188,29 @@ fn prepare_content(
     if params.items.is_none() || params.turns.is_some() {
         page.result.history = history_window::state(page.start, &page.containers);
     }
-    if page.result.rows.is_some() {
-        let edges = crate::turn_rows::edges(messages, page_edge(page, false), None);
-        if let Some(oldest) = page.result.rows.as_mut().and_then(|rows| rows.first_mut())
-            && edges.before > 0
-        {
-            oldest.items_before = Some(edges.before);
-        }
+    mark_row_edges(messages, options.turn_rows && !options.full_steps, page);
+}
+
+/// Mark the edge rows of a rendered page with the items it left out of their
+/// turns, counted on the ids the page rendered (`cut_cards`: with sub-agent
+/// cards cut). An older page ends where the client's window begins, often
+/// inside a turn.
+pub(crate) fn mark_row_edges(
+    messages: &[DisplayMessage],
+    cut_cards: bool,
+    page: &mut PreparedPage,
+) {
+    if page.result.rows.is_none() {
+        return;
+    }
+    let edges = crate::turn_rows::edges(
+        messages,
+        page_edge(page, false),
+        Some(page_edge(page, true)),
+        cut_cards,
+    );
+    if let Some(rows) = page.result.rows.as_mut() {
+        crate::turn_rows::mark_edges(rows, edges);
     }
 }
 

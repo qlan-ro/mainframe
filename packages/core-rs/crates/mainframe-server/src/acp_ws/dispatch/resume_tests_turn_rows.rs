@@ -239,6 +239,7 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
             "session/update",
             "session/update",
             "_mainframe.dev/turn_update",
+            "_mainframe.dev/turn_update",
             "_mainframe.dev/queue_state",
             "_mainframe.dev/replay_complete",
         ],
@@ -252,8 +253,10 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
         second[2]["params"]["update"]["sessionUpdate"],
         "state_update"
     );
+    // The turn before the changed one is re-stamped too.
+    assert_eq!(second[3]["params"]["turnId"], "turn:u1");
     assert_eq!(
-        second[3]["params"],
+        second[4]["params"],
         json!({"sessionId": "chat-1", "turnId": "turn:u2",
             "state": {"phase": "ended", "needsYou": false}})
     );
@@ -268,3 +271,6 @@ async fn a_reconnect_with_a_revision_cursor_sends_only_the_changed_items() {
 
 #[path = "resume_tests_turn_rows_live.rs"]
 mod live;
+
+#[path = "resume_tests_turn_rows_reconnect.rs"]
+mod reconnect;

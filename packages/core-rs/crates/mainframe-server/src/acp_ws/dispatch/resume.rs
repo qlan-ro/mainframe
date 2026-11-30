@@ -4,15 +4,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_acp::resume::ResumePort;
 use mainframe_acp::revision_log::RevisionLog;
-use mainframe_acp::{ResumeOptions, ResumeReplay, rpc};
+use mainframe_acp::{ResumeOptions, rpc};
 use mainframe_types::acp::extensions::RevisionCursor;
 use mainframe_types::acp::jsonrpc::{JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, RequestId};
 
 use crate::ctx::AppCtx;
 
 use super::super::facade_conn::{FacadeConnection, SessionLockWait};
-use super::super::hub::ResumeSeed;
 use super::params_session_id;
+#[path = "resume_deliver.rs"]
+mod deliver;
 #[path = "resume_helpers.rs"]
 mod helpers;
 #[path = "resume_prepare.rs"]
@@ -21,7 +22,8 @@ mod prepare;
 mod rows;
 #[path = "resume_seed.rs"]
 mod seed;
-use helpers::{ResumeFailure, fail_resume, queued_for, redelivered_gate_id};
+use deliver::deliver_seed;
+use helpers::{ResumeFailure, fail_resume};
 use prepare::prepare_resume;
 
 pub(super) fn start_resume(
@@ -200,6 +202,12 @@ async fn deliver_resume(
     progress: DeliveryProgress,
 ) {
     let options = resume_options(connection);
+    // Read before the snapshot, so the snapshot names the chat's last turn
+    // only if no revision came after it (`RowStates::snapshot_stamp`).
+    let row_generation = session_id
+        .as_deref()
+        .filter(|_| connection.is_turn_rows_opted_in())
+        .map(|id| ctx.chat.facade_hub.row_generation(id));
     let mut prepared = mainframe_adapter_api::transcript_lookup::scope(prepare_resume(
         request,
         session_id.as_deref(),
@@ -225,6 +233,8 @@ async fn deliver_resume(
         &prepared.response,
         &mut prepared.replay,
         progress,
+        row_generation,
+        ports.as_ref(),
     );
     connection.clear_resume_failures(session_id);
     prepared.complete_history(ctx, session_id, options.windowed_history);
@@ -257,47 +267,6 @@ fn reject_resume(
         connection.forget_chat(session_id);
     }
 }
-
-fn deliver_seed(
-    ctx: &Arc<AppCtx>,
-    connection: &FacadeConnection,
-    session_id: &str,
-    response: &JsonRpcResponse,
-    replay: &mut ResumeReplay,
-    progress: DeliveryProgress,
-) {
-    let queued = queued_for(ctx, session_id);
-    let redelivered_gate = redelivered_gate_id(replay);
-    let hub = &ctx.chat.facade_hub;
-    let mut rows = connection
-        .is_turn_rows_opted_in()
-        .then(|| rows::prepare(hub, session_id, replay));
-    let trimmed = rows.as_mut().and_then(|rows| rows.containers.take());
-    let seed = ResumeSeed {
-        containers: trimmed.as_deref().unwrap_or(&replay.containers),
-        reply: response,
-        replied: progress.replied,
-        completed: progress.completed,
-        redelivered_gate: redelivered_gate.as_deref(),
-        preview_ids: &replay.preview_ids,
-    };
-    hub.reset_session(connection, session_id, seed, |conn| {
-        let updates = std::mem::take(&mut replay.updates);
-        match rows {
-            Some(rows) => conn.send_row_replay(session_id, updates, rows.plan),
-            None => conn.send_replay(session_id, updates),
-        }
-        if let (Some(frame), Some(control)) =
-            (&replay.pending_permission_request, &replay.pending_gate)
-        {
-            hub.redeliver_gate(conn, session_id, control, frame);
-        }
-        // Queue snapshot LAST, and even when empty: resume is the
-        // reconnecting client's only stale-queued-turn eviction.
-        conn.send_json(&mainframe_acp::queue_state_notification(session_id, queued));
-    });
-}
-
 #[cfg(test)]
 #[path = "resume_tests.rs"]
 mod tests;

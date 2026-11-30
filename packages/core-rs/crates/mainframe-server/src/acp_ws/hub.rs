@@ -31,6 +31,7 @@ mod live_turns;
 mod raw_frame_kind;
 mod revisions;
 mod row_states;
+pub(crate) use row_states::SnapshotRows;
 mod rows;
 pub use fanout::ResumeSeed;
 mod adapter_window;
@@ -117,6 +118,7 @@ impl FacadeHub {
             .entry(chat_id.to_string())
             .or_insert_with(|| {
                 let mut stream = SessionStream::new(self.throttle_interval_ms);
+                stream.set_subagent_preview(connection.is_turn_rows_opted_in());
                 if connection.is_windowed_history_opted_in() {
                     stream.enable_window(chat_id);
                 }
@@ -210,6 +212,7 @@ impl FacadeHub {
         };
         let mut stream = SessionStream::new(self.throttle_interval_ms);
         stream.set_previews(seed.preview_ids.clone());
+        stream.set_subagent_preview(seed.subagent_preview);
         stream.seed_containers(seed.containers);
         if connection.is_windowed_history_opted_in() {
             stream.seed_window(chat_id, seed.containers);

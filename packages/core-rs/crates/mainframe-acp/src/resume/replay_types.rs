@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use mainframe_types::acp::jsonrpc::JsonRpcRequest;
+use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::update::SessionUpdate;
 use mainframe_types::adapter::ControlRequest;
 
@@ -36,10 +36,38 @@ pub struct ResumeReplay {
     /// `updates` hold only what changed since the client's cursor (an item
     /// cursor it still holds, or a revision-cursor plan), not the transcript.
     pub incremental: bool,
-    /// Items of the window's oldest turn that come before its first item
-    /// (a windowed replay that starts inside a turn); 0 otherwise. Counted as
-    /// a turn-rows client holds the turn (`turn_rows::edges`).
-    pub items_before: usize,
+    /// Where the window's oldest turn starts above its first item (a windowed
+    /// replay that starts inside a turn); empty otherwise. Counted as a
+    /// turn-rows client holds the turn (`turn_rows::items_before_container`).
+    pub oldest_cut: crate::turn_rows::EdgeCut,
+    /// What the reply's `itemCount` counts.
+    pub item_count: ItemCount,
+}
+
+/// What a resume reply's `_meta["_mainframe.dev"].itemCount` counts, so a
+/// caller that reshapes the replay (turn rows cut sub-agent cards) can say
+/// the same of what it sends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ItemCount {
+    /// The item frames the replay sends.
+    #[default]
+    Sent,
+    /// Every item of the snapshot.
+    Snapshot,
+}
+
+/// Set a resume reply's `itemCount`; a reply without one is left alone.
+pub fn set_item_count(response: &mut JsonRpcResponse, count: usize) {
+    use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
+    use mainframe_types::acp::jsonrpc::JsonRpcOutcome;
+    if let JsonRpcOutcome::Result { result } = &mut response.outcome
+        && let Some(slot) = result
+            .get_mut("_meta")
+            .and_then(|meta| meta.get_mut(MAINFRAME_META_NAMESPACE))
+            .and_then(|ns| ns.get_mut("itemCount"))
+    {
+        *slot = serde_json::json!(count);
+    }
 }
 
 impl ResumeReplay {
@@ -54,7 +82,8 @@ impl ResumeReplay {
             preview_ids: HashSet::new(),
             seed_copy: None,
             incremental: false,
-            items_before: 0,
+            oldest_cut: Default::default(),
+            item_count: ItemCount::Sent,
         }
     }
 }

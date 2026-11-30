@@ -65,7 +65,8 @@ fn prepare_replay(
             preview_ids,
             seed_copy: None,
             incremental: resolved.incremental,
-            items_before: 0,
+            oldest_cut: Default::default(),
+            item_count: super::replay_types::ItemCount::Snapshot,
         },
     )
 }

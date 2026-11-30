@@ -22,11 +22,9 @@ mod buffer;
 
 /// What a completing `session/resume` hands [`FacadeHub::reset_session`].
 pub struct ResumeSeed<'a> {
-    /// The snapshot the connection's stream is re-seeded to, per container —
-    /// the same shape `ResumeReplay.containers` and
-    /// `encoder::encode_containers` produce, so the freshly seeded stream's
-    /// container index lines up with the next live delta's ordinals with no
-    /// re-flattening.
+    /// The snapshot the stream is re-seeded to, per container (the shape of
+    /// `ResumeReplay.containers`), so its container index lines up with the
+    /// next live delta's ordinals with no re-flattening.
     pub containers: &'a [Vec<EncodedItem>],
     /// The `session/resume` reply, sent ahead of the replay — and sent even
     /// when the session is gone, so the client's promise always settles.
@@ -46,6 +44,8 @@ pub struct ResumeSeed<'a> {
     /// (`ResumeReplay.preview_ids`) — the seeded stream trims the same ids on
     /// every later revision. Empty for a connection that did not opt in.
     pub preview_ids: &'a HashSet<String>,
+    /// Turn rows: the seeded stream cuts sub-agent cards on every revision.
+    pub subagent_preview: bool,
 }
 
 /// Replay everything buffered while the snapshot was in flight through the

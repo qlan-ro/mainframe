@@ -56,10 +56,10 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // A connection that opts in via `BINARY_HISTORY_FRAMES_OPT_IN_KEY` gets
         // history responses with their batches as binary frames.
         binary_history_frames: Some(true),
-        // A connection that opts in via `TURN_ROWS_OPT_IN_KEY` gets its resume
-        // snapshots and history pages as turn rows; one that does not keeps
-        // the item stream byte for byte.
-        turn_rows: Some(true),
+        // Advertised only in the reply to an `initialize` that opted in
+        // (`TURN_ROWS_OPT_IN_KEY`, `handle_initialize`), so a client that did
+        // not ask gets the reply byte for byte as before.
+        turn_rows: None,
     }
 }
 

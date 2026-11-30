@@ -9,7 +9,7 @@ use mainframe_types::acp::update::StopReason;
 
 use super::super::facade_conn::StreamOp;
 use super::FacadeHub;
-use super::row_states::TurnUpdates;
+use super::row_states::{ChatRows, SnapshotRows, TurnUpdates};
 
 fn turn_end(reason: StopReason) -> TurnEnd {
     match reason {
@@ -34,53 +34,72 @@ impl FacadeHub {
         }
     }
 
+    /// Change the chat's row state and send what it changes, in one
+    /// critical section (`RowStates::change`).
+    fn change_rows(&self, chat_id: &str, change: impl FnOnce(&mut ChatRows)) {
+        self.row_states.change(chat_id, change, |updates| {
+            self.push_turn_updates(chat_id, updates);
+        });
+    }
+
     pub(super) fn rows_turn_started(&self, chat_id: &str) {
-        self.push_turn_updates(chat_id, self.row_states.turn_started(chat_id));
+        self.change_rows(chat_id, ChatRows::turn_started);
     }
 
     pub(super) fn rows_turn_finished(&self, chat_id: &str, reason: StopReason) {
-        let updates = self.row_states.turn_finished(chat_id, turn_end(reason));
-        self.push_turn_updates(chat_id, updates);
+        self.change_rows(chat_id, |rows| rows.turn_finished(turn_end(reason)));
     }
 
-    pub(super) fn rows_gate_raised(&self, chat_id: &str, request_id: &str) {
-        let updates = self.row_states.gate_raised(chat_id, request_id);
-        self.push_turn_updates(chat_id, updates);
+    /// Record the gate, then `expose` the request, then send the state: a
+    /// client cannot answer (and resolve) a gate the hub has not recorded.
+    pub(super) fn rows_gate_raised(&self, chat_id: &str, request_id: &str, expose: impl FnOnce()) {
+        self.row_states.change(
+            chat_id,
+            |rows| rows.gate_raised(request_id),
+            |updates| {
+                expose();
+                self.push_turn_updates(chat_id, updates);
+            },
+        );
     }
 
     pub(super) fn rows_gate_resolved(&self, chat_id: &str, request_id: &str) {
-        let updates = self.row_states.gate_resolved(chat_id, request_id);
-        self.push_turn_updates(chat_id, updates);
+        self.change_rows(chat_id, |rows| rows.gate_resolved(request_id));
     }
 
-    /// After a revision the attached clients saw: the last turn may be new.
+    /// After a revision the hub encoded: the last turn may be new.
     pub(super) fn rows_revised(&self, chat_id: &str, delta: &DisplayDelta) {
         let last = self.live_turns.last_turn(chat_id, delta);
-        if last.is_some() {
-            self.push_turn_updates(chat_id, self.row_states.last_turn(chat_id, last));
-        }
+        self.change_rows(chat_id, |rows| rows.revised(last));
     }
 
+    /// The hub stopped encoding the chat's revisions (no listener, no log).
+    /// Nobody holds the chat's rows then, so nothing is sent.
+    pub(super) fn rows_untracked(&self, chat_id: &str) {
+        self.row_states.quietly(chat_id, ChatRows::untracked);
+    }
+
+    /// The `transcript_cleared` notification tells the clients; the wiped
+    /// turns get no `turn_update`.
     pub(super) fn rows_cleared(&self, chat_id: &str) {
-        self.row_states.cleared(chat_id);
+        self.row_states.quietly(chat_id, ChatRows::cleared);
     }
 
     pub(super) fn rows_forget(&self, chat_id: &str) {
         self.row_states.forget(chat_id);
     }
 
-    /// The stamp for rows sent now (a resume snapshot, a history page) whose
-    /// transcript's last turn is `last_turn`. `running` and `gate_open` are
-    /// what the caller's own read of the chat says.
-    pub(crate) fn row_stamp(
-        &self,
-        chat_id: &str,
-        last_turn: Option<String>,
-        running: bool,
-        gate_open: bool,
-    ) -> RowStamp {
-        self.row_states
-            .stamp(chat_id, last_turn, running, gate_open)
+    /// The chat's revision generation, read before a resume reads its
+    /// snapshot (`SnapshotRows::generation`).
+    pub(crate) fn row_generation(&self, chat_id: &str) -> u64 {
+        self.row_states.generation(chat_id)
+    }
+
+    /// The stamp for a resume snapshot's rows.
+    pub(crate) fn snapshot_row_stamp(&self, chat_id: &str, snapshot: SnapshotRows<'_>) -> RowStamp {
+        self.row_states.snapshot_stamp(chat_id, snapshot, |gate| {
+            self.is_gate_resolved(chat_id, gate)
+        })
     }
 
     /// The stamp for a history page: the hub's own last turn and state.

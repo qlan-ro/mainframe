@@ -126,10 +126,12 @@ fn the_stamp_puts_the_hub_state_on_the_last_turn_only() {
         &RowStamp {
             last_turn: Some("turn:u2".into()),
             state: running.clone(),
+            ends: vec![("turn:u1".into(), TurnEnd::Stopped)],
         },
     );
     assert_eq!(rows[2].state, running);
-    assert_eq!(rows[1].state, TurnRowState::ended());
+    // An earlier turn keeps the end the hub saw.
+    assert_eq!(rows[1].state.end, Some(TurnEnd::Stopped));
     assert_eq!(rows[0].state, TurnRowState::ended());
     let wire = serde_json::to_value(&rows[2]).unwrap();
     assert_eq!(wire["state"], json!({"phase": "running", "needsYou": true}));
@@ -143,6 +145,7 @@ fn the_stamp_puts_the_hub_state_on_the_last_turn_only() {
         &RowStamp {
             last_turn: Some("turn:u2".into()),
             state: finished.clone(),
+            ends: Vec::new(),
         },
     );
     assert_eq!(rows[2].state, finished);
@@ -213,15 +216,11 @@ fn a_page_starting_inside_a_turn_says_how_many_of_its_items_came_before() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].turn_id, "turn:u1");
     assert_eq!(ids(&rows[0]), ["tool:t3", "tool:t4"]);
-    // The prompt and t0..t2 are earlier in the turn.
+    // The prompt and t0..t2 are earlier in the turn, t5 later: the page
+    // ends where the client's window begins.
     assert_eq!(rows[0].items_before, Some(4));
-    stamp(
-        &mut rows.clone(),
-        &RowStamp {
-            last_turn: None,
-            state: TurnRowState::ended(),
-        },
-    );
+    assert_eq!(rows[0].items_after, Some(1));
+    assert_eq!(rows[0].origin, TurnOrigin::Prompt);
     let item_page = prepare(&messages, &params, PageOptions::default());
     assert!(item_page.result.rows.is_none());
     assert_eq!(
@@ -235,13 +234,15 @@ fn a_page_starting_inside_a_turn_says_how_many_of_its_items_came_before() {
 #[test]
 fn notifications_name_their_methods_and_pack_rows_plainly_or_compressed() {
     let (rows, _) = group(frames(&encode_containers(&transcript(), None)));
-    let plain = turn_rows_notification("c", rows.clone(), true, false);
-    assert_eq!(plain.method, "_mainframe.dev/turn_rows");
-    let params = plain.params.unwrap();
+    let plain = turn_rows_notifications("c", &rows, false);
+    assert_eq!(plain.len(), 1);
+    assert_eq!(plain[0].method, "_mainframe.dev/turn_rows");
+    let params = plain[0].params.clone().unwrap();
     assert_eq!(params["replace"], true);
     assert_eq!(params["rows"].as_array().unwrap().len(), 3);
-    let compressed = turn_rows_notification("c", rows, true, true)
+    let compressed = turn_rows_notifications("c", &rows, true)[0]
         .params
+        .clone()
         .unwrap();
     assert!(compressed.get("rows").is_none());
     assert_eq!(compressed["batches"][0]["count"], 3);
@@ -262,9 +263,18 @@ fn a_window_of_whole_containers_counts_the_turn_before_its_first_container() {
         message("a2", "assistant", json!([tool("t3")])),
         message("u2", "user", json!([text("next")])),
     ];
-    assert_eq!(items_before_container(&messages, 0), 0);
+    assert_eq!(items_before_container(&messages, 0), EdgeCut::default());
     // The prompt and a1's two calls come before a2.
-    assert_eq!(items_before_container(&messages, 2), 3);
+    assert_eq!(
+        items_before_container(&messages, 2),
+        EdgeCut {
+            items: 3,
+            leading: false
+        }
+    );
     // u2 opens its turn.
-    assert_eq!(items_before_container(&messages, 3), 0);
+    assert_eq!(items_before_container(&messages, 3), EdgeCut::default());
 }
+
+#[path = "turn_rows_tests_cuts.rs"]
+mod cuts;

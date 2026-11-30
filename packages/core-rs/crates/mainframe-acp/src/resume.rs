@@ -54,7 +54,7 @@ mod port;
 pub use port::{MessageReader, ResumePort, SnapshotReader, SnapshotReply, with_messages};
 
 mod replay_types;
-pub use replay_types::ResumeReplay;
+pub use replay_types::{ItemCount, ResumeReplay, set_item_count};
 
 /// Per-connection choices a `session/resume` honors.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

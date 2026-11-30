@@ -11,8 +11,10 @@ pub(crate) struct RowReplay {
     pub stamp: mainframe_acp::turn_rows::RowStamp,
     /// Only the changed items were planned (`ResumeReplay::incremental`).
     pub incremental: bool,
-    /// `ResumeReplay::items_before`: the oldest row starts inside its turn.
-    pub items_before: usize,
+    /// An incremental replay's turns to re-stamp (`turn_rows::restamped_turns`).
+    pub restamp: Vec<String>,
+    /// `ResumeReplay::oldest_cut`: where the oldest row starts in its turn.
+    pub oldest_cut: mainframe_acp::turn_rows::EdgeCut,
 }
 
 impl FacadeConnection {
@@ -81,11 +83,12 @@ impl FacadeConnection {
     }
 
     /// A resume replay for a connection that opted into turn rows. A full
-    /// replay goes as one `_mainframe.dev/turn_rows { replace: true }`, its
-    /// rows stamped; the frames that are no item (the closing
-    /// `state_update`) follow as plain updates. An incremental replay sends
-    /// only the changed items, exactly as an item client gets them, then a
-    /// `turn_update` for each turn they touch and for the last turn.
+    /// replay goes as `_mainframe.dev/turn_rows` snapshot messages (the first
+    /// `replace: true`), its rows stamped; the frames that are no item (the
+    /// closing `state_update`) follow as plain updates. An incremental replay
+    /// sends only the changed items, exactly as an item client gets them, then
+    /// a `turn_update` for each turn the client may hold stale
+    /// (`RowReplay::restamp`).
     pub(crate) fn send_row_replay(
         &self,
         chat_id: &str,
@@ -94,20 +97,10 @@ impl FacadeConnection {
     ) {
         use mainframe_acp::turn_rows;
         if plan.incremental {
-            let mut turns = turn_rows::touched_turns(&updates);
-            if let Some(last) = &plan.stamp.last_turn
-                && !turns.contains(last)
-            {
-                turns.push(last.clone());
-            }
             self.send_replay(chat_id, updates);
-            for turn in turns {
-                let state = if plan.stamp.last_turn.as_ref() == Some(&turn) {
-                    plan.stamp.state.clone()
-                } else {
-                    mainframe_types::acp::extensions::TurnRowState::ended()
-                };
-                self.send_json(&turn_rows::turn_update_notification(chat_id, &turn, state));
+            for turn in &plan.restamp {
+                let state = plan.stamp.state_of(turn);
+                self.send_json(&turn_rows::turn_update_notification(chat_id, turn, state));
             }
             return;
         }
@@ -117,16 +110,18 @@ impl FacadeConnection {
             }
         }
         let (mut rows, rest) = turn_rows::group(updates);
-        if let Some(oldest) = rows.first_mut()
-            && plan.items_before > 0
-        {
-            oldest.items_before = Some(plan.items_before);
-        }
         turn_rows::stamp(&mut rows, &plan.stamp);
+        turn_rows::mark_edges(
+            &mut rows,
+            turn_rows::Edges {
+                before: plan.oldest_cut,
+                after: 0,
+            },
+        );
         let compressed = self.is_compressed_replay_opted_in();
-        self.send_json(&turn_rows::turn_rows_notification(
-            chat_id, rows, true, compressed,
-        ));
+        for note in turn_rows::turn_rows_notifications(chat_id, &rows, compressed) {
+            self.send_json(&note);
+        }
         for update in rest {
             self.send_update(chat_id, update);
         }

@@ -83,6 +83,7 @@ impl FacadeHub {
         let connections = self.attached_connections(chat_id);
         if connections.is_empty() && !self.has_revision_log(chat_id) {
             self.live_turns.forget(chat_id);
+            self.rows_untracked(chat_id);
             return;
         }
         let full = lazy_full_encoding(delta, streaming);
@@ -100,8 +101,11 @@ impl FacadeHub {
         let cursor = self.record_display_delta(chat_id, &encoded, || full());
         if !connections.is_empty() {
             self.on_display_revision(chat_id, Arc::new(encoded), full, cursor);
-            self.rows_revised(chat_id, delta);
         }
+        // Behind the revision's own frames, and with no listener too while
+        // the log records: a turn that ends then binds its end to the right
+        // turn.
+        self.rows_revised(chat_id, delta);
     }
 
     pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
@@ -114,8 +118,9 @@ impl FacadeHub {
             warn!(chat_id, "failed to serialize a gate request");
             return;
         };
-        self.raise_gate(chat_id, &request, payload);
-        self.rows_gate_raised(chat_id, &request.request_id);
+        self.rows_gate_raised(chat_id, &request.request_id, || {
+            self.raise_gate(chat_id, &request, payload);
+        });
     }
 
     pub(super) fn handle_gate_resolved(&self, chat_id: &str, request_id: &str) {

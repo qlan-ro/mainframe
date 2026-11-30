@@ -8,7 +8,7 @@ use mainframe_types::acp::extensions::{BatchFrame, ReplayBatchParams, TurnRow};
 use crate::replay_batch::{REPLAY_BATCH_MAX_UPDATES, batch_params, deflate_batch, encode_batch};
 
 /// `rows` cut into batches of whole rows.
-fn chunks(rows: &[TurnRow]) -> Vec<&[TurnRow]> {
+pub(super) fn chunks(rows: &[TurnRow]) -> Vec<&[TurnRow]> {
     let mut out = Vec::new();
     let (mut start, mut items) = (0, 0);
     for (index, row) in rows.iter().enumerate() {
