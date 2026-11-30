@@ -56,7 +56,7 @@ rules.
 
 ## Auto permission fallback
 
-Claude Code 2.1.318 reported `permissionMode: "auto"` on `system/init` in an isolated stream-json session. The same binary defines `system/status` with `status: null` and `permissionMode` for permission-mode changes. An explicit `default` in either event after an Auto request reconciles the chat to Interactive. An isolated 2.1.323 session requested Auto for Haiku through a local gateway. It emitted `system/init` with `permissionMode: "default"`, then a `can_use_tool` control request for a Write returned by the mock gateway.
+Claude Code 2.1.318 reported `permissionMode: "auto"` on `system/init` in an isolated stream-json session. The same binary defines `system/status` with `status: null` and `permissionMode` for permission-mode changes. Mainframe uses either event to update the active mode in the composer. Each refused Auto request produces one notice and leaves the saved request intact. An isolated 2.1.323 session requested Auto for Haiku through a local gateway. It emitted `system/init` with `permissionMode: "default"`, then a `can_use_tool` control request for a Write returned by the mock gateway.
 
 ## Not consumed — adoption candidates
 

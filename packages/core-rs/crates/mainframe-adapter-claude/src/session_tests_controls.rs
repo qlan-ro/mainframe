@@ -117,3 +117,22 @@ async fn set_model_sends_control_request_and_awaits_success() {
     ));
     pending.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn reselecting_auto_rearms_the_guard_once_per_request() {
+    use crate::events::tests::RecordingSink;
+
+    let s = session();
+    let mut rx = spawned_with_stdin(&s);
+    let sink = RecordingSink::default();
+    for request in 1..=2 {
+        s.set_permission_mode(ExecutionMode::Auto).await.unwrap();
+        assert_eq!(read_json(&mut rx)["request"]["mode"], "auto");
+        for reported in [PermissionMode::AcceptEdits, PermissionMode::Default] {
+            s.record_permission_mode(reported, &sink);
+            assert_eq!(s.permission_report.lock_recover().effective, Some(reported));
+            assert_eq!(sink.auto_refusals(), request);
+        }
+        assert_eq!(s.base_permission_mode.lock_recover().as_str(), "auto");
+    }
+}

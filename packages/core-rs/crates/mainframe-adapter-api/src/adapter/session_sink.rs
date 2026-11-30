@@ -38,7 +38,7 @@ pub trait SessionSink: Send + Sync {
     ) {
     }
 
-    fn on_auto_permission_fallback(&self) {}
+    fn on_effective_permission_mode(&self, _auto_refused: bool) {}
 
     fn on_init(&self, session_id: &str);
     fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>);

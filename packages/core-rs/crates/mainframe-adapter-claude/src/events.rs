@@ -163,7 +163,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
 
 #[cfg(test)]
 #[path = "events_tests_support.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[path = "event_system.rs"]
 mod event_system;

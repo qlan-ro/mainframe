@@ -237,7 +237,7 @@ fn task_started_lands_in_tracker_under_mainframe_chat_id() {
 #[test]
 fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallback() {
     let session = session();
-    *session.base_permission_mode.lock_recover() = "auto".into();
+    session.reset_permission_report("auto", false);
     let sink = RecordingSink::default();
     for subtype in ["init", "status", "init"] {
         feed(
@@ -250,13 +250,16 @@ fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallba
         );
         assert_eq!(sink.r().auto_permission_fallbacks, 1);
     }
-    assert_eq!(*session.base_permission_mode.lock_recover(), "default");
+    assert_eq!(
+        session.permission_report.lock_recover().effective,
+        Some(mainframe_types::settings::PermissionMode::Default)
+    );
 }
 
 #[test]
 fn matching_init_keeps_auto_until_claude_reports_a_fallback() {
     let session = session();
-    *session.base_permission_mode.lock_recover() = "auto".into();
+    session.reset_permission_report("auto", false);
     let sink = RecordingSink::default();
     feed(
         &session,

@@ -2,4 +2,4 @@
 "@qlan-ro/mainframe-ui": patch
 ---
 
-Show Interactive when Claude falls back from Auto, and explain the switch in the chat.
+Show the permission mode Claude reports in the composer while keeping the requested mode for future starts. Explain each refused Auto request once.

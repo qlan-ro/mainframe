@@ -41,10 +41,14 @@ pub(super) struct Rec {
 }
 
 #[derive(Default)]
-pub(super) struct RecordingSink {
+pub(crate) struct RecordingSink {
     pub(super) rec: Mutex<Rec>,
 }
 impl RecordingSink {
+    pub(crate) fn auto_refusals(&self) -> usize {
+        self.r().auto_permission_fallbacks
+    }
+
     pub(super) fn r(&self) -> std::sync::MutexGuard<'_, Rec> {
         self.rec.lock().unwrap()
     }
@@ -52,8 +56,8 @@ impl RecordingSink {
 impl SessionSink for RecordingSink {
     mainframe_adapter_api::forward_session_sink!(on_exit);
 
-    fn on_auto_permission_fallback(&self) {
-        self.r().auto_permission_fallbacks += 1;
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.r().auto_permission_fallbacks += usize::from(auto_refused);
     }
     fn on_init(&self, session_id: &str) {
         self.r().init.push(session_id.to_string());

@@ -1,12 +1,22 @@
 use super::*;
 impl ClaudeSession {
-    pub(crate) fn reconcile_auto_permission_fallback(&self) -> bool {
-        let mut mode = self.base_permission_mode.lock_recover();
-        if mode.as_str() != "auto" {
-            return false;
+    pub(crate) fn reset_permission_report(&self, base_mode: &str, planning: bool) {
+        *self.permission_report.lock_recover() = PermissionReport {
+            effective: None,
+            auto_request_pending: base_mode == "auto" && !planning,
+        };
+    }
+
+    pub(crate) fn record_permission_mode(&self, mode: PermissionMode, sink: &dyn SessionSink) {
+        let (changed, refused) = {
+            let mut report = self.permission_report.lock_recover();
+            let refused = report.auto_request_pending && mode != PermissionMode::Auto;
+            report.auto_request_pending &= !refused;
+            (report.effective.replace(mode) != Some(mode), refused)
+        };
+        if changed || refused {
+            sink.on_effective_permission_mode(refused);
         }
-        *mode = "default".into();
-        true
     }
 
     pub async fn set_permission_mode(&self, mode: ExecutionMode) -> Result<(), AdapterError> {
@@ -15,6 +25,7 @@ impl ClaudeSession {
         }
         let cli_mode = execution_mode_cli(mode).to_string();
         *self.base_permission_mode.lock_recover() = cli_mode.clone();
+        self.permission_report.lock_recover().auto_request_pending = mode == ExecutionMode::Auto;
         self.write_cli_permission_mode(&cli_mode);
         Ok(())
     }
@@ -27,6 +38,7 @@ impl ClaudeSession {
         } else {
             self.base_permission_mode.lock_recover().clone()
         };
+        self.permission_report.lock_recover().auto_request_pending = false;
         self.write_cli_permission_mode(&mode);
         Ok(())
     }
