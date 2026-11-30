@@ -72,6 +72,12 @@ describe('verb, target and receipt by tool', () => {
     ],
     ['codex agent', call('CollabAgent', { prompt: 'Explore' }), { verb: 'Codex agent', target: 'Explore' }],
     [
+      'codex agent nickname',
+      call('CollabAgent', { prompt: 'Explore', description: 'Map it', agentName: 'Maxwell' }),
+      { verb: 'Maxwell', target: 'Map it' },
+    ],
+    ['codex agent blank nickname', call('CollabAgent', { prompt: 'Explore', agentName: ' ' }), { verb: 'Codex agent' }],
+    [
       'delegate',
       call('mcp__mainframe__delegate_task', { title: 'Check it', task: 'long' }),
       { verb: 'Delegated', target: 'Check it', mono: false },

@@ -122,7 +122,12 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
     const title = kind === 'workflow' ? task.workflowName || task.description : task.description || command;
     const detail =
       kind === 'subagent'
-        ? [tool?.toolName === 'CollabAgent' ? 'Codex agent' : string(args.subagent_type) || 'Agent', string(args.model)]
+        ? [
+            tool?.toolName === 'CollabAgent'
+              ? string(args.agentName) || 'Codex agent'
+              : string(args.subagent_type) || 'Agent',
+            string(args.model),
+          ]
             .filter(Boolean)
             .join(' · ')
         : kind === 'monitor'
