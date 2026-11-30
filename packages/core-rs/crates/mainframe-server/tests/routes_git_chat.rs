@@ -9,6 +9,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 
 use mainframe_types::chat_patch::ChatPatch;
@@ -69,6 +71,9 @@ async fn post(server: &TestServer, path: &str, body: Value) -> reqwest::Response
 
 #[tokio::test]
 async fn status_returns_409_when_worktree_missing() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "status_returns_409_when_worktree_missing") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -101,6 +106,9 @@ async fn status_returns_404_when_chat_unknown() {
 
 #[tokio::test]
 async fn stage_returns_409_when_worktree_missing() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "stage_returns_409_when_worktree_missing") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -122,6 +130,9 @@ async fn stage_returns_409_when_worktree_missing() {
 
 #[tokio::test]
 async fn commit_returns_409_when_worktree_missing() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "commit_returns_409_when_worktree_missing") {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
@@ -145,6 +156,12 @@ async fn commit_returns_409_when_worktree_missing() {
 
 #[tokio::test]
 async fn status_returns_buckets_for_a_chat_on_the_project_root() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "status_returns_buckets_for_a_chat_on_the_project_root",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     std::fs::write(repo.path().join("untracked.txt"), "x\n").unwrap();
@@ -163,6 +180,12 @@ async fn status_returns_buckets_for_a_chat_on_the_project_root() {
 
 #[tokio::test]
 async fn diff_since_main_returns_404_for_cross_project_chat() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "diff_since_main_returns_404_for_cross_project_chat",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo1 = init_repo();
     let repo2 = init_repo();
@@ -185,6 +208,12 @@ async fn diff_since_main_returns_404_for_cross_project_chat() {
 
 #[tokio::test]
 async fn diff_since_main_returns_409_when_worktree_missing() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "diff_since_main_returns_409_when_worktree_missing",
+    ) {
+        return;
+    }
     let server = spawn_test_server(None).await;
     let repo = init_repo();
     let id = server.create_project(repo.path().to_str().unwrap()).await;
