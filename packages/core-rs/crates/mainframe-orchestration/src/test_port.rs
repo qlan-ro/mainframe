@@ -23,6 +23,7 @@ pub struct FakeState {
     pub sent: Vec<(String, String)>,
     pub steered: Vec<(String, String)>,
     pub interrupted: Vec<String>,
+    pub ignore_interrupt: bool,
     pub launched: Vec<LaunchRequest>,
     pub send_marks_working: bool,
     /// `send` fails for these chats (their CLI does not start).
@@ -252,7 +253,10 @@ impl OrchestrationPort for FakePort {
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
         Box::pin(async move {
             let hook = self.lock().before_interrupt.clone();
             if let Some(hook) = hook {
@@ -260,8 +264,15 @@ impl OrchestrationPort for FakePort {
             }
             let mut state = self.lock();
             state.interrupted.push(chat_id.into());
-            if let Some(chat) = state.chats.get_mut(chat_id) {
+            if !state.ignore_interrupt
+                && let Some(chat) = state.chats.get_mut(chat_id)
+            {
                 chat.working = false;
+                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
+            } else {
+                Err(PortError::Internal(
+                    "Turn termination was not confirmed".into(),
+                ))
             }
         })
     }

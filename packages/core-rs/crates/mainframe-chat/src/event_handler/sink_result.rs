@@ -159,10 +159,12 @@ impl SessionSinkImpl {
         update
     }
     fn result_reason(&self, data: &SessionResult) -> (ChatUpdatedReason, bool, bool) {
+        let force_stopping = self.force_stopping.swap(false, Ordering::Relaxed);
         let was_interrupted = self
             .permissions
             .lock_recover()
             .clear_interrupted(&self.chat_id)
+            || force_stopping
             || data.subtype.as_deref() == Some("interrupted");
         self.permissions.lock_recover().clear(&self.chat_id);
 
