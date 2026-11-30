@@ -1,4 +1,4 @@
-//! §12 Daily standup: a scheduled ask_agent whose result links into the notify
+//! Daily standup: a scheduled ask_agent whose result links into the notify
 //! payload. Driven via a manual run — the schedule trigger's timing is proven
 //! by the sweep unit tests; here the DO pipeline is what matters.
 

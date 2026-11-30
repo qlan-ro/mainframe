@@ -1,6 +1,6 @@
 //! Webhook trigger primitives: HMAC-SHA256 signature verification in GitHub's
 //! fixed `sha256=<lowercase-hex>` form, preset match predicates, replay-dedup
-//! delivery ids, and the A7 staleness window. Pure — the ingest pipeline
+//! delivery ids, and the 10-minute staleness window. Pure — the ingest pipeline
 //! (webhook_ingest.rs) sequences these and the route maps its decisions onto
 //! HTTP statuses.
 
@@ -9,16 +9,15 @@ use serde_json::Value;
 use crate::credentials::{CredentialError, CredentialKind, CredentialStore, Credentials};
 use crate::domain::WebhookPreset;
 
-/// A7: deliveries older than this are dropped when a timestamp is
+/// Deliveries older than this are dropped when a timestamp is
 /// derivable; without one, the permanent delivery-id unique-index dedup is
 /// the replay defense (stronger than any window for ids already seen).
 const STALE_WINDOW_MS: i64 = 10 * 60 * 1000;
 
-/// Timing-safe HMAC-SHA256 check over the RAW request body. The signature
-/// encoding is fixed as `sha256=<lowercase-hex>` (contract §4 — Node
-/// compares the string forms, so uppercase hex must not verify here either);
-/// the caller passes whichever of `X-Signature`/`X-Hub-Signature-256` it
-/// found — this is header-name agnostic.
+/// Timing-safe HMAC-SHA256 check over the RAW request body. The signature encoding is fixed as
+/// `sha256=<lowercase-hex>` (Node compares the string forms, so uppercase hex must not verify here
+/// either); the caller passes whichever of `X-Signature`/`X-Hub-Signature-256` it found — this is
+/// header-name agnostic.
 pub(crate) fn verify_signature(secret: &str, raw_body: &[u8], header: Option<&str>) -> bool {
     let Some(header) = header else {
         return false;
@@ -35,9 +34,8 @@ pub(crate) fn verify_signature(secret: &str, raw_body: &[u8], header: Option<&st
     mainframe_runtime::auth::hmac::verify_sha256(secret.as_bytes(), raw_body, &given)
 }
 
-/// A preset's server-side match predicate (contract §4), evaluated after
-/// the signature and before starting a run — without it a `pull_request`
-/// delivery fires on every label/sync edit.
+/// A preset's server-side match predicate, evaluated after the signature and before starting a run
+/// — without it a `pull_request` delivery fires on every label/sync edit.
 pub struct WebhookPresetPredicate {
     pub event: &'static str,
     pub action: Option<&'static str>,
@@ -98,9 +96,8 @@ pub(crate) fn match_preset(predicate: &WebhookPresetPredicate, payload: &Value) 
     true
 }
 
-/// Replay-dedup key (contract §4): `X-GitHub-Delivery` first, else a
-/// required `id` payload field. `None` = malformed delivery (route → 400),
-/// never a silent no-dedup pass.
+/// Replay-dedup key: `X-GitHub-Delivery` first, else a required `id` payload field. `None` =
+/// malformed delivery (route → 400), never a silent no-dedup pass.
 pub fn delivery_id(payload: &Value, github_delivery: Option<&str>) -> Option<String> {
     if let Some(header) = github_delivery
         && !header.is_empty()
@@ -115,7 +112,7 @@ pub fn delivery_id(payload: &Value, github_delivery: Option<&str>) -> Option<Str
 }
 
 /// A delivery's client-asserted send time, when the sender provides one
-/// (A7's bounded window applies only where a timestamp is derivable —
+/// (the 10-minute window applies only where a timestamp is derivable —
 /// GitHub's `X-GitHub-Delivery` is an id, not a clock). Accepts an
 /// `X-Timestamp` header or a top-level `timestamp` payload field as unix
 /// seconds, unix milliseconds, or an ISO-8601 string.
@@ -156,9 +153,11 @@ fn normalize_epoch(value: f64) -> i64 {
     }
 }
 
-/// A7's 10-minute bounded staleness window.
+/// The 10-minute bounded staleness window. Saturating, because the
+/// timestamp comes from the sender and `normalize_epoch` clamps an absurd one
+/// to `i64::MIN`.
 pub(crate) fn is_stale_delivery(timestamp_ms: i64, now_ms: i64) -> bool {
-    now_ms - timestamp_ms > STALE_WINDOW_MS
+    now_ms.saturating_sub(timestamp_ms) > STALE_WINDOW_MS
 }
 
 /// Generates and persists the `webhook:<hookId>` signing secret once — the

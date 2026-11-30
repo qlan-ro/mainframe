@@ -50,7 +50,19 @@ pub(crate) fn walk_frame<'a>(
         let mut current = checkpoint;
         for step in steps {
             let step_ref = format!("{}{}", step.id(), frame.ref_suffix);
-            match current.steps.get(&step_ref).map(|e| e.status) {
+            let entry = current.steps.get(&step_ref);
+            match entry.map(|e| e.status) {
+                // A failure replays as a failure unless the step keeps going,
+                // so whichever block encloses it (retry, concurrent branch,
+                // a keepGoing repeat) reaches the same verdict as on the pass
+                // that wrote it — including a failure settled out of band.
+                Some(StepStatus::Failed) if !step.keep_going() => {
+                    let error = entry.and_then(|e| e.error.clone()).unwrap_or_default();
+                    return Ok(StepsResult {
+                        result: WalkResult::Failed { error },
+                        checkpoint: current,
+                    });
+                }
                 Some(StepStatus::Succeeded | StepStatus::Skipped | StepStatus::Failed) => continue,
                 Some(StepStatus::Waiting) => {
                     return Ok(StepsResult {
@@ -142,7 +154,7 @@ async fn run_leaf(
     settle_leaf(outcome, ctx, step, step_ref).await
 }
 
-/// A6 — every leaf-step terminal transition streams to the run view.
+/// Every leaf-step terminal transition streams to the run view.
 fn emit_settled(ctx: &WalkCtx<'_>, record: &RunRecord) {
     ctx.events.emit(AutomationEvent::RunUpdated {
         run: to_run_summary(record),

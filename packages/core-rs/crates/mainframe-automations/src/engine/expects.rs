@@ -1,4 +1,4 @@
-//! A2 structured agent outputs: the output contract appended to the prompt,
+//! Structured agent outputs: the output contract appended to the prompt,
 //! the corrective-retry message, and the parse/validate/coerce pass over the
 //! agent's final message. Every string here crosses the wire (prompts, retry
 //! messages, step errors).

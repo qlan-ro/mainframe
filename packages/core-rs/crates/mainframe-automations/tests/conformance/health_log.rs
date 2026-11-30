@@ -1,4 +1,4 @@
-//! §12 Daily health log: a scheduled form pause whose answers feed two
+//! Daily health log: a scheduled form pause whose answers feed two
 //! run_action steps. Asserts the interaction row + event on pause, and that
 //! ⟨mood⟩/⟨sleep⟩/⟨Today⟩ render into the notion.add_row + files.append params.
 

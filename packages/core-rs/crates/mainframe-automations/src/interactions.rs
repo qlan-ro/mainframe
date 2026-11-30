@@ -1,8 +1,8 @@
 //! Form pause/respond: the ask_me verb creates a pending interaction and parks;
 //! `InteractionService::respond` validates, claims `pending→answered` + writes
 //! the answers into the checkpoint in ONE transaction
-//! (`InteractionStore::resolve_interaction`, contract §3), then advances. No
-//! timeouts — interactions never expire (contract §9).
+//! (`InteractionStore::resolve_interaction`), then advances. No
+//! timeouts — interactions never expire.
 
 use std::sync::Arc;
 
@@ -138,7 +138,7 @@ impl AskMeVerb {
             Err(StoreError::TerminalRun { .. }) => {
                 // Cancel raced the pause: finalize already swept pendings,
                 // so sweep the row created after it. The walk's own commit
-                // hits the same A8 guard and unwinds.
+                // hits the same terminal-run guard and unwinds.
                 if let Err(err) = self.interactions.cancel_pending_for_run(ctx.run_id).await {
                     tracing::warn!(run_id = ctx.run_id, error = %err, "ask_me cancel-race cleanup failed");
                 }
@@ -220,7 +220,7 @@ impl InteractionService {
         }
 
         // One transaction: claim pending→answered + write the answers as the
-        // parked step's Record output (contract §3).
+        // parked step's Record output.
         let claimed = self
             .interactions
             .resolve_interaction(interaction_id, payload)

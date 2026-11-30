@@ -1,8 +1,7 @@
-//! notion.add_row connector. No schema-lookup endpoint exists yet for
-//! per-column Notion property types (contract §9 "under-built product
-//! surfaces"), so every non-databaseId param is sent as a rich_text property —
-//! the params record is already flat key/value ChipText output (dates like
-//! ⟨Today⟩ arrive pre-rendered), not a typed Notion schema.
+//! Notion.add_row connector. No schema-lookup endpoint exists for per-column Notion property types,
+//! so every non-databaseId param is sent as a rich_text property — the params record is already
+//! flat key/value ChipText output (dates like ⟨Today⟩ arrive pre-rendered), not a typed Notion
+//! schema.
 
 use std::collections::BTreeMap;
 

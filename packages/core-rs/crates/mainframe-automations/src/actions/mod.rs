@@ -39,7 +39,7 @@ pub struct ActionCtx {
     /// keys (e.g. HTTP).
     pub idempotency_key: String,
     /// Containment base for path-validated actions (run_command's `custom`
-    /// cwd, A1). Resolved by the run_action verb via the ProjectRegistry
+    /// cwd). Resolved by the run_action verb via the ProjectRegistry
     /// port — never user text.
     pub project_root: String,
     /// Set when the run targets a worktree; run_command's `worktree` cwd
@@ -110,8 +110,7 @@ pub(crate) fn expand_user_path(path: &str) -> PathBuf {
     }
 }
 
-/// The launch built-ins, in catalog order. MCP stays a catalog seam
-/// (contract §9): nothing registers an `mcp:*` action here.
+/// The launch built-ins in catalog order.
 fn builtin_actions() -> Vec<Box<dyn Action>> {
     vec![
         Box::new(run_command::RunCommandAction),

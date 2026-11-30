@@ -1,4 +1,4 @@
-//! A2 — output contract text, correction message, and the parse/validate/coerce
+//! Output contract text, correction message, and the parse/validate/coerce
 //! path over the agent's final message.
 
 use serde_json::json;

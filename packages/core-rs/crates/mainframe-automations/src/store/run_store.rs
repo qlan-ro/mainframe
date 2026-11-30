@@ -1,4 +1,4 @@
-//! Run persistence: whole-checkpoint saves with A5 status derivation, A8
+//! Run persistence: whole-checkpoint saves with status derivation,
 //! terminal immutability, the dedup insert race, and boot's resumable scan.
 
 use nanoid::nanoid;
@@ -28,7 +28,7 @@ impl RunStore {
         Self { db }
     }
 
-    /// Freezes `definition` and `trigger` INSIDE the checkpoint (contract §2).
+    /// Freezes `definition` and `trigger` INSIDE the checkpoint.
     /// `dedup_key` is `None` for manual runs — SQLite treats every NULL as
     /// distinct in the unique index, so manual runs never collide, while a
     /// duplicate trigger fire loses the insert race (`DuplicateFire`).
@@ -124,8 +124,8 @@ impl RunStore {
     }
 
     /// Whole-checkpoint write (the engine single-flights per run). Refuses a
-    /// terminal run (A8), enforces the 4 MB per-step outputs cap, and derives
-    /// the run-level status from the new checkpoint (A5).
+    /// terminal run, enforces the 4 MB per-step outputs cap, and derives
+    /// the run-level status from the new checkpoint.
     #[cfg(test)]
     pub(crate) async fn save_checkpoint(
         &self,
@@ -149,10 +149,10 @@ impl RunStore {
             .await
     }
 
-    /// One-transaction read-modify-write (Node `patchCheckpoint`): the walk's
-    /// commit funnel. Same A8/cap/A5 guarantees as `save_checkpoint`, but the
-    /// read and the write share a transaction so a concurrent interaction
-    /// resolve can never be clobbered by a stale in-memory copy.
+    /// One-transaction read-modify-write (Node `patchCheckpoint`): the walk's commit funnel. Same
+    /// terminal-run guard, output cap, and status derivation as `save_checkpoint`, but the read and
+    /// the write share a transaction so a concurrent interaction resolve can never be clobbered by
+    /// a stale in-memory copy.
     pub(crate) async fn patch_checkpoint(
         &self,
         run_id: &str,
@@ -191,7 +191,7 @@ impl RunStore {
 
     /// Folds `error` into the checkpoint, clears `wakeAt`, stamps
     /// `finished_at`, and cancels the run's pending interactions — all in ONE
-    /// transaction (A8). Returns the cancelled interaction ids so the engine
+    /// transaction. Returns the cancelled interaction ids so the engine
     /// can emit their events. Refuses to re-finalize a terminal run.
     pub async fn finalize(
         &self,
@@ -226,9 +226,9 @@ impl RunStore {
     }
 }
 
-/// The shared read-modify-write: reads the live checkpoint under the A8
+/// The shared read-modify-write: reads the live checkpoint under the terminal-run
 /// guard, applies `mutate`, and commits the checkpoint with its derived
-/// status (A5) only when `mutate` returns true. Returns whether it wrote.
+/// status only when `mutate` returns true. Returns whether it wrote.
 fn patch_in_transaction(
     conn: &mut Connection,
     run_id: &str,

@@ -1,5 +1,5 @@
 //! Per-action manifest: id, catalog metadata, named outputs typed by the exact
-//! contract §5 enum `text|number|list|record` (no `none` — a no-output action
+//! enum `text|number|list|record` (no `none` — a no-output action
 //! carries an empty outputs list), the `idempotent` flag feeding the
 //! restart-mid-action policy, and the editor's field schema
 //! (`fields`/`has_output_as`). The manifest is the single source for an

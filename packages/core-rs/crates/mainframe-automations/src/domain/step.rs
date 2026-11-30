@@ -1,8 +1,6 @@
-//! Do-steps (contract §1): the `Step` enum and every block type (`if`,
-//! `repeat`, `loop`, `retry`, `parallel`). The leaf verbs (`ask_agent`,
-//! `ask_me`, `run_action`, `notify`, `set_variable`, `wait`) live in
-//! `step_verbs.rs`, split out once `ParallelBlock` pushed this file over the
-//! 300-line cap.
+//! Do-steps: the `Step` enum and every block type (`if`, `repeat`, `loop`, `retry`, `parallel`).
+//! The leaf verbs (`ask_agent`, `ask_me`, `run_action`, `notify`, `set_variable`, `wait`) live in
+//! `step_verbs.rs`, split out once `ParallelBlock` pushed this file over the 300-line cap.
 
 use mainframe_types::automation::AutomationStepKind;
 use serde::{Deserialize, Serialize};
@@ -144,8 +142,7 @@ impl Step {
 /// Re-runs its body from the top when it fails.
 ///
 /// Each attempt walks in its own frame, so a failed attempt's checkpoint
-/// entries never shadow the next one's — without that the walk would skip the
-/// already-`failed` step and report the retry as a success.
+/// entries never shadow the next one's.
 ///
 /// **Retrying re-runs side effects.** A body that opened a PR and then failed
 /// opens a second one on the next attempt. There is no idempotence guard here:
@@ -231,7 +228,7 @@ pub struct IfBlock {
     pub otherwise: Vec<Step>,
 }
 
-/// Contract §2: an unbounded Repeat rewrites the whole checkpoint JSON per
+/// An unbounded Repeat rewrites the whole checkpoint JSON per
 /// advance() (O(N²)); cap fan-out instead of discovering it in production.
 /// Loop passes and retry attempts share the cap.
 pub(crate) const MAX_REPEAT_ITEMS: usize = 500;

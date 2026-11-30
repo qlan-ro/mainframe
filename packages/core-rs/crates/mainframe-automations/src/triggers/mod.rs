@@ -1,6 +1,7 @@
 //! When-triggers at runtime: the shared best-effort fire path, the 30 s
 //! schedule sweep (derived state — no trigger_state table), and the event
-//! router + webhook verification.
+//! router + webhook verification. Only the webhook decision types leave the
+//! crate; the server's webhook route maps them onto HTTP statuses.
 
 pub(crate) mod completion;
 pub(crate) mod fire;
@@ -9,11 +10,15 @@ pub(crate) mod sweep;
 pub(crate) mod webhook;
 pub(crate) mod webhook_ingest;
 
-pub use completion::CompletionEmitter;
-pub use fire::TriggerFirer;
-pub use router::{AgentOwnedChats, TriggerRouter, spawn_event_loop};
-pub use sweep::ScheduleSweeper;
-pub use webhook_ingest::{WebhookDecision, WebhookHeaders, WebhookProcessor};
+pub(crate) use completion::CompletionEmitter;
+pub(crate) use fire::TriggerFirer;
+pub(crate) use router::{TriggerRouter, spawn_event_loop};
+pub(crate) use sweep::ScheduleSweeper;
+pub(crate) use webhook_ingest::WebhookProcessor;
+pub use webhook_ingest::{WebhookDecision, WebhookHeaders};
+
+#[cfg(test)]
+mod router_match_tests;
 
 #[cfg(test)]
 mod router_tests;

@@ -1,4 +1,4 @@
-//! Notifier port (contract §4): the engine hands a rendered notification to
+//! Notifier port: the engine hands a rendered notification to
 //! this port; the production impl emits the WS `automation.notification` event
 //! and pushes to mobile. Always best-effort — a notification failure never
 //! fails a step.
@@ -8,7 +8,7 @@ use serde::Serialize;
 
 pub use mainframe_types::automation::AutomationNotificationLinks as NotificationLinks;
 
-/// The §4 `automation.notification` body.
+/// The `automation.notification` body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Notification {

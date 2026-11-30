@@ -1,5 +1,5 @@
 //! Opens `<dataDir>/automations.db` — a separate file from `mainframe.db`
-//! (contract §3), outside its migration chain, with its own `user_version=1`.
+//! outside its migration chain, with its own `user_version=1`.
 //! The three contract tables plus `automation_webhook_state` (the one
 //! webhook fact that must outlive a restart). Unknown tables in the file
 //! (such as `trigger_state` / `agent_waits` from an older engine) are
@@ -17,7 +17,7 @@ use rusqlite::Connection;
 
 use crate::error::StoreError;
 
-/// Contract DDL (§3) — `CREATE TABLE IF NOT EXISTS` only, epoch-ms INTEGER
+/// Contract DDL uses `CREATE TABLE IF NOT EXISTS` only, epoch-ms INTEGER
 /// timestamps. `trigger_dedup_key` is NULL for manual runs: SQLite treats
 /// every NULL as distinct in a UNIQUE index, so repeated manual runs never
 /// collide while a duplicate scheduled/webhook fire loses the insert race.

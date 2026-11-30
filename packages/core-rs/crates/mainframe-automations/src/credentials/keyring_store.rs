@@ -69,13 +69,10 @@ pub(crate) struct KeyringCredentialStore<B: KeyringBackend> {
 }
 
 impl<B: KeyringBackend> KeyringCredentialStore<B> {
-    /// A missing or malformed index starts empty — the same tolerant
-    /// boot behavior `FileCredentialStore::load` uses for its own file.
+    /// Loads the label index the way `FileCredentialStore::load` loads its
+    /// file, so a malformed index is kept for recovery rather than replaced.
     pub(crate) async fn load(backend: B, index_path: PathBuf) -> Self {
-        let labels = match tokio::fs::read(&index_path).await {
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
-            Err(_) => BTreeSet::new(),
-        };
+        let labels = super::load_json_file(&index_path).await;
         Self {
             backend,
             index_path,
@@ -110,7 +107,12 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
                 return None;
             }
             match self.backend.get(label) {
-                Ok(Some(json)) => serde_json::from_str(&json).ok(),
+                Ok(Some(json)) => serde_json::from_str(&json)
+                    .inspect_err(|err| {
+                        let error = super::redacted_json_error(err);
+                        tracing::error!(label, error, "keychain credential is malformed");
+                    })
+                    .ok(),
                 Ok(None) => None,
                 Err(err) => {
                     tracing::error!(label, error = %err, "keychain credential read failed");
@@ -127,19 +129,27 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
     ) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
             let json = serde_json::to_string(&creds)?;
-            self.backend.set(label, &json)?;
+            // Held across the keychain write too, so concurrent mutations of
+            // one label reach the keychain and the index in the same order.
             let mut labels = self.labels.write().await;
-            labels.insert(label.to_string());
-            self.persist_index(&labels).await
+            self.backend.set(label, &json)?;
+            let mut next = labels.clone();
+            next.insert(label.to_string());
+            self.persist_index(&next).await?;
+            *labels = next;
+            Ok(())
         })
     }
 
     fn delete<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
-            self.backend.delete(label)?;
             let mut labels = self.labels.write().await;
-            labels.remove(label);
-            self.persist_index(&labels).await
+            self.backend.delete(label)?;
+            let mut next = labels.clone();
+            next.remove(label);
+            self.persist_index(&next).await?;
+            *labels = next;
+            Ok(())
         })
     }
 
