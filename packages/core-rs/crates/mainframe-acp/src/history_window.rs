@@ -50,25 +50,6 @@ pub fn encode_range(
     start: usize,
     end: usize,
 ) -> Vec<Vec<EncodedItem>> {
-    encode_range_with(messages, streaming, start, end, encoder::encode_container)
-}
-
-/// [`encode_range`] with every sub-agent step (`encode_container_full`).
-pub fn encode_range_full(
-    messages: &[DisplayMessage],
-    start: usize,
-    end: usize,
-) -> Vec<Vec<EncodedItem>> {
-    encode_range_with(messages, None, start, end, encoder::encode_container_full)
-}
-
-fn encode_range_with(
-    messages: &[DisplayMessage],
-    streaming: Option<StreamingLeafKind>,
-    start: usize,
-    end: usize,
-    encode: fn(&DisplayMessage, Option<StreamingLeafKind>) -> Vec<EncodedItem>,
-) -> Vec<Vec<EncodedItem>> {
     if start >= end {
         return Vec::new();
     }
@@ -81,7 +62,7 @@ fn encode_range_with(
         .enumerate()
         .map(|(offset, message)| {
             let leaf = streaming.filter(|_| tail == Some(span.start + offset));
-            encode(message, leaf)
+            encoder::encode_container(message, leaf)
         })
         .collect();
     for turn in encoder::turns::turn_spans(messages)
@@ -133,7 +114,7 @@ pub fn find_item(messages: &[DisplayMessage], id: &str) -> Option<usize> {
         let candidate =
             contains_id(&message.content, id) || contains_id(&message.content, source_id);
         candidate
-            && encoder::encode_container_full(message, None)
+            && encoder::encode_container(message, None)
                 .iter()
                 .any(|item| matches_item(item, id))
     })

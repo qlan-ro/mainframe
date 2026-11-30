@@ -23,8 +23,7 @@ fn large(nested: bool) -> FakePort {
 
 #[tokio::test]
 async fn a_single_large_container_has_an_item_floor_and_pages_without_gaps() {
-    {
-        let nested = false;
+    for nested in [false, true] {
         let port = large(nested);
         let log = Mutex::new(RevisionLog::new("epoch".into()));
         let (reply, replay) =
@@ -63,47 +62,22 @@ async fn a_single_large_container_has_an_item_floor_and_pages_without_gaps() {
     }
 }
 
-/// A sub-agent card on the main transcript carries its last steps only
-/// (#467, decision 2), so even a card with hundreds of steps fits one window.
-#[tokio::test]
-async fn a_large_sub_agent_card_replays_as_its_preview() {
-    let port = large(true);
-    let log = Mutex::new(RevisionLog::new("epoch".into()));
-    let (reply, replay) = window(&port, json!({"type":"start"}), json!({"items":80}), &log).await;
-    assert_eq!(meta(reply)["history"]["hasMore"], false);
-    let ids: Vec<_> = replay
-        .items
-        .iter()
-        .map(|item| item.id().to_owned())
-        .collect();
-    assert_eq!(
-        ids,
-        [
-            "tool:task",
-            "tool:tool-404",
-            "tool:tool-405",
-            "tool:tool-406"
-        ]
-    );
-    let EncodedItem::ToolCall {
-        meta: Some(card), ..
-    } = &replay.items[0]
-    else {
-        panic!("card");
-    };
-    assert_eq!(card["_mainframe.dev"]["subagentEarlierSteps"], true);
-}
-
 #[tokio::test]
 async fn reconnect_retains_the_partial_container_and_ignores_hidden_changes() {
-    let mut port = large(false);
+    let mut port = large(true);
     let log = Mutex::new(RevisionLog::new("epoch".into()));
     let (reply, _) = window(&port, json!({"type":"start"}), json!({"items":80}), &log).await;
     let cursor = meta(reply)["cursor"].clone();
+    let mainframe_types::display::DisplayContent::Node(
+        mainframe_types::display::DisplayNode::TaskGroup { calls, .. },
+    ) = &mut port.messages[0].content[0]
+    else {
+        panic!()
+    };
     for i in [1, 400] {
         let mainframe_types::display::DisplayContent::Node(
             mainframe_types::display::DisplayNode::ToolCall { result, .. },
-        ) = &mut port.messages[0].content[i]
+        ) = &mut calls[i]
         else {
             panic!()
         };
@@ -116,12 +90,12 @@ async fn reconnect_retains_the_partial_container_and_ignores_hidden_changes() {
     let (reply, replay) = window(
         &port,
         json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
-        json!({"items":80,"floorItemId":"tool:tool-327"}),
+        json!({"items":80,"floorItemId":"tool:tool-327","contextItemIds":["tool:task"]}),
         &log,
     )
     .await;
     assert_ne!(meta(reply)["fullReplay"], true);
-    assert_eq!(replay.items.len(), 80);
+    assert_eq!(replay.items.len(), 81);
     let wire = serde_json::to_value(&replay.updates).unwrap();
     let tools: Vec<_> = wire
         .as_array()
@@ -134,7 +108,7 @@ async fn reconnect_retains_the_partial_container_and_ignores_hidden_changes() {
 
 #[test]
 fn load_through_reaches_a_target_inside_the_same_container() {
-    let port = large(false);
+    let port = large(true);
     let params = HistoryPageParams {
         session_id: "chat_1".into(),
         before: "tool:tool-327".into(),
@@ -210,11 +184,84 @@ fn pages_skip_empty_encoded_containers_and_reach_the_beginning() {
     assert!(!page.result.history.has_more);
 }
 
+#[tokio::test]
+async fn changed_context_replays_the_loaded_floor_without_dropping_pages() {
+    let mut port = large(true);
+    let log = Mutex::new(RevisionLog::new("epoch".into()));
+    let (reply, _) = window(&port, json!({"type":"start"}), json!({"items":80}), &log).await;
+    let cursor = meta(reply)["cursor"].clone();
+    let mainframe_types::display::DisplayContent::Node(
+        mainframe_types::display::DisplayNode::TaskGroup { calls, .. },
+    ) = &mut port.messages[0].content[0]
+    else {
+        panic!()
+    };
+    let tail = calls.split_off(300);
+    calls.push(
+        serde_json::from_value(
+            json!({"type":"task_group","agentId":"new-task","taskArgs":{},"calls":tail}),
+        )
+        .unwrap(),
+    );
+    log.lock().unwrap().record_delta(
+        &crate::EncodedDelta::full(encoder::encode_containers(&port.messages, None)),
+        Vec::new,
+    );
+    let (reply, replay) = window(
+        &port,
+        json!({"type":"revision","epoch":cursor["epoch"],"revision":cursor["revision"]}),
+        json!({"items":80,"floorItemId":"tool:tool-310","contextItemIds":["tool:task"]}),
+        &log,
+    )
+    .await;
+    let meta = meta(reply);
+    assert_eq!(meta["fullReplay"], true);
+    assert_eq!(meta["history"]["floorItemId"], "tool:tool-310");
+    assert_eq!(
+        meta["history"]["contextItemIds"],
+        json!(["tool:task", "tool:new-task"])
+    );
+    assert_eq!(replay.items.len(), 99);
+}
+
+#[tokio::test]
+async fn preorder_parallel_tasks_include_the_old_context_when_a_page_reaches_a_sibling() {
+    let groups:Vec<_>=["a","b"].iter().map(|parent|json!({"type":"task_group","agentId":parent,"taskArgs":{},
+        "calls":(0..200).map(|i|json!({"type":"tool_call","id":format!("{parent}-{i}"),"name":"Read","input":{},"category":"default"})).collect::<Vec<_>>()
+    })).collect();
+    let port = FakePort {
+        messages: vec![dmsg("big", serde_json::from_value(json!(groups)).unwrap())],
+        ..Default::default()
+    };
+    let log = Mutex::new(RevisionLog::new("epoch".into()));
+    let (reply, _) = window(&port, json!({"type":"start"}), json!({"items":80}), &log).await;
+    assert_eq!(meta(reply)["history"]["contextItemIds"], json!(["tool:b"]));
+    let mut params = HistoryPageParams {
+        session_id: "chat_1".into(),
+        before: "tool:b-120".into(),
+        containers: Some(40),
+        items: Some(80),
+        turns: None,
+        until_item_id: None,
+    };
+    let page = crate::history_page::prepare(&port.messages, &params, Default::default());
+    assert_eq!(
+        page.result.history.floor_item_id.as_deref(),
+        Some("tool:b-40")
+    );
+    assert!(page.containers[0].iter().any(|item| item.id() == "tool:b"));
+    params.before = "tool:b-40".into();
+    let page = crate::history_page::prepare(&port.messages, &params, Default::default());
+    assert!(page.containers[0].iter().any(|item| item.id() == "tool:b"));
+    assert_eq!(page.containers[0].first().unwrap().id(), "tool:a");
+}
+
 #[test]
 fn native_activity_and_task_targets_load_their_older_history() {
     for (port, before, target, expected) in [
         (fixture(120), "message:0:top:m119", "m0", "message:0:top:m0"),
-        (large(false), "tool:tool-327", "tool-10", "tool:tool-10"),
+        (large(true), "tool:tool-327", "task", "tool:task"),
+        (large(true), "tool:tool-327", "tool-10", "tool:tool-10"),
     ] {
         let params = HistoryPageParams {
             session_id: "chat_1".into(),

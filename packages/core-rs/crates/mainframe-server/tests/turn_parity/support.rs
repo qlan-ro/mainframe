@@ -20,7 +20,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use mainframe_acp::encoder::{EncodedItem, encode_containers};
+use mainframe_acp::encoder::{EncodedItem, encode_containers, trim_subagent_steps};
 use mainframe_acp::turn_window::turn_starts;
 use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent};
 use mainframe_chat::{event_handler::EventHandler, message_cache::MessageCache};
@@ -181,12 +181,14 @@ fn normalize(mut item: EncodedItem, level: Level) -> EncodedItem {
 }
 
 /// The display list split into turns, each turn's containers encoded the way
-/// the facade encodes them, normalized to `level`.
+/// the facade encodes them for a turn-row client (each sub-agent card with its
+/// preview, decision 2), normalized to `level`.
 pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
     let starts = turn_starts(display);
     let containers = encode_containers(display, None);
     let mut out: Vec<Vec<EncodedItem>> = Vec::new();
-    for (index, items) in containers.into_iter().enumerate() {
+    for (index, mut items) in containers.into_iter().enumerate() {
+        trim_subagent_steps(&mut items);
         if starts[index] || out.is_empty() {
             out.push(Vec::new());
         }

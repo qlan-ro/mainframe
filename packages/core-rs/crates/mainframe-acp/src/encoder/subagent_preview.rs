@@ -1,7 +1,7 @@
 //! A sub-agent card's preview (#467, decision 2): the card plus its last
-//! [`SUBAGENT_PREVIEW_STEPS`] steps, the same live and reopened. The full
-//! steps load on expand or in the Agent tab (`history_around` with
-//! descendants, `subagent_history_page`), which encode without this trim.
+//! [`SUBAGENT_PREVIEW_STEPS`] steps, the same live and reopened. Turn rows
+//! carry the preview; the item path keeps every step, which today's clients
+//! draw a running agent's steps and its Agent tab from.
 //!
 //! The trim runs after the container is encoded, so every kept item keeps the
 //! id the full encoding gives it: a client that holds both a preview and the
@@ -47,7 +47,7 @@ fn is_card(item: &EncodedItem) -> bool {
 /// Keep each card's last direct steps, and their own descendants by the same
 /// rule; drop the rest. Marks a card that held more with
 /// `subagentEarlierSteps`.
-pub(super) fn trim(items: &mut Vec<EncodedItem>) {
+pub fn trim_subagent_steps(items: &mut Vec<EncodedItem>) {
     if !items.iter().any(is_card) {
         return;
     }
@@ -96,3 +96,7 @@ pub(super) fn trim(items: &mut Vec<EncodedItem>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "subagent_preview_tests.rs"]
+mod tests;

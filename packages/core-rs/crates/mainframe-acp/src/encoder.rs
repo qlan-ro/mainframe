@@ -49,7 +49,7 @@ mod tool_call;
 pub mod turns;
 use content::encode_content;
 use result_content::result_content;
-pub use subagent_preview::SUBAGENT_PREVIEW_STEPS;
+pub use subagent_preview::{SUBAGENT_PREVIEW_STEPS, trim_subagent_steps};
 use tool_call::{encode_tool_group, task_group_item, tool_call_item};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -175,18 +175,6 @@ thread_local! { pub(crate) static ENCODED_CONTAINERS: std::cell::Cell<usize> = c
 /// already does for a whole-snapshot call; the caller (`encode_containers`) is
 /// the one that decides WHICH container gets a non-`None` value here.
 pub fn encode_container(
-    message: &DisplayMessage,
-    streaming: Option<StreamingLeafKind>,
-) -> Vec<EncodedItem> {
-    let mut out = encode_container_full(message, streaming);
-    subagent_preview::trim(&mut out);
-    out
-}
-
-/// [`encode_container`] with every sub-agent step: what the Agent tab and an
-/// expanded card read (`history_around` with descendants). The main
-/// transcript's cards carry only their last steps.
-pub fn encode_container_full(
     message: &DisplayMessage,
     streaming: Option<StreamingLeafKind>,
 ) -> Vec<EncodedItem> {
