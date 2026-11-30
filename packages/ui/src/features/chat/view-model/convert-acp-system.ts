@@ -3,7 +3,7 @@
  * provider-switch meta) and the styled error block. Split out of
  * `convert-acp-container.ts`; pure.
  */
-import type { ContentBlock } from '@qlan-ro/mainframe-types';
+import type { ContentBlock, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { ParsedItem } from './convert-acp-container';
 import { type ContentPart, ensureNonEmpty } from './content';
 import type { MainframeMessageMeta } from './message-meta';
@@ -16,6 +16,7 @@ function textOf(content: readonly ContentBlock[]): string {
 export function systemContainer(
   items: readonly ParsedItem[],
   base: { id: string; createdAt: Date },
+  turn?: TurnItemMeta,
 ): TranscriptMessageLike {
   const message = items.find((p) => p.item.kind === 'message');
   const blocks = message && message.item.kind !== 'tool-call' ? message.item.content : [];
@@ -23,6 +24,7 @@ export function systemContainer(
     block.type === 'text' && block.text ? [{ type: 'text', text: block.text } as ContentPart] : [],
   );
   const mf: MainframeMessageMeta = {
+    ...(turn && { turn }),
     ...(message?.meta.isCompacted && { isCompacted: true }),
     ...(message?.meta.compaction && { compaction: message.meta.compaction, actionable: false }),
     ...(message?.meta.actionable === false && { actionable: false }),
@@ -40,6 +42,7 @@ export function systemContainer(
 export function errorContainer(
   items: readonly ParsedItem[],
   base: { id: string; createdAt: Date },
+  turn?: TurnItemMeta,
 ): TranscriptMessageLike {
   // A container can hold several message segments, so the marker is looked up
   // across all of them rather than on the first — an error container carries
@@ -56,6 +59,6 @@ export function errorContainer(
     role: 'assistant',
     content: [{ type: 'text', text: errorText }],
     ...base,
-    metadata: { custom: { mainframe: { errorText } satisfies MainframeMessageMeta } },
+    metadata: { custom: { mainframe: { errorText, ...(turn && { turn }) } satisfies MainframeMessageMeta } },
   };
 }

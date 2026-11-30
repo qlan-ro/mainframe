@@ -208,11 +208,13 @@ function assistantContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   base: { id: string; createdAt: Date },
+  turn: TurnItemMeta | undefined,
 ): TranscriptMessageLike {
   const { parts, mainframe, streaming } = assistantParts(items, children);
   const messageMeta = items.find((p) => p.meta.messageMeta)?.meta.messageMeta;
   const mf: MainframeMessageMeta = {
     ...mainframe,
+    ...(turn && { turn }),
     ...(typeof messageMeta?.hiddenPromptEvent === 'string' && { hiddenPromptEvent: messageMeta.hiddenPromptEvent }),
   };
   const hasMeta = Object.keys(mf).length > 0;
@@ -226,23 +228,11 @@ function assistantContainer(
   };
 }
 
-/** The container's first item's turn stamp, on the message (todo #467): where it sits in its turn, and the turn's facts when it opens it. */
-function withTurn(like: TranscriptMessageLike, turn: TurnItemMeta | undefined): TranscriptMessageLike {
-  if (!turn) return like;
-  const mainframe = { ...(like.metadata?.custom?.mainframe as MainframeMessageMeta | undefined), turn };
-  return { ...like, metadata: { ...like.metadata, custom: { ...like.metadata?.custom, mainframe } } };
-}
-
+/**
+ * One container's message. Its first item's turn stamp (todo #467) rides the message
+ * meta as `turn`: where it sits in its turn, and the turn's facts when it opens it.
+ */
 export function convertContainer(
-  containerId: string,
-  items: readonly ParsedItem[],
-  children: ChildrenMap,
-  createdAtFor: (id: string) => Date,
-): TranscriptMessageLike {
-  return withTurn(containerMessage(containerId, items, children, createdAtFor), items[0]!.meta.turn);
-}
-
-function containerMessage(
   containerId: string,
   items: readonly ParsedItem[],
   children: ChildrenMap,
@@ -256,10 +246,11 @@ function containerMessage(
   };
   const message = items.find((p) => p.item.kind === 'message');
 
-  if (message?.meta.kind === 'system') return systemContainer(items, base);
-  if (message?.meta.kind === 'error') return errorContainer(items, base);
+  const turn = first.meta.turn;
+  if (message?.meta.kind === 'system') return systemContainer(items, base, turn);
+  if (message?.meta.kind === 'error') return errorContainer(items, base, turn);
   if (message?.item.kind === 'message' && message.item.role === 'user') {
-    return convertUserContainer(message.item.content, message.meta.messageMeta, base);
+    return convertUserContainer(message.item.content, message.meta.messageMeta, base, turn);
   }
-  return assistantContainer(items, children, base);
+  return assistantContainer(items, children, base, turn);
 }
