@@ -5,18 +5,40 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ComposerField } from '@/features/chat/composer/composer-field';
 import { FIELD_MODES, RuntimeShell, type FieldMode } from '@/features/chat/composer/__tests__/composer-field-driver';
 import { createLexicalComposerBridge } from '@/features/chat/composer/lexical/lexical-bridge';
-import { beginBootRestore, decideBootRestore, resetBootRestore } from '@/features/sessions/runtime/boot-restore';
+import {
+  beginBootRestore,
+  BOOT_HOLD_MAX_MS,
+  decideBootRestore,
+  isBootRestoring,
+  resetBootRestore,
+} from '@/features/sessions/runtime/boot-restore';
+import { useBootAutoSelect } from '@/features/sessions/ws/use-boot-auto-select';
+import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { restoreConversations } from '@/store/conversation-tabs-persist';
 import type { RunTab } from '@/store/run-pane';
 import { ConversationTabBody } from '../ConversationTabBody';
 
 const mode = vi.hoisted(() => ({ current: 'textarea' as FieldMode }));
+const editorLoad = vi.hoisted(() => ({ pending: null as Promise<void> | null }));
+vi.mock('@/features/chat/composer/lexical/lazy-fields', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/features/chat/composer/lexical/lazy-fields')>();
+  const { use } = await import('react');
+  const { ComposerLexicalField } = await import('@/features/chat/composer/lexical/ComposerLexicalField');
+  return {
+    ...original,
+    LazyComposerLexicalField: (props: React.ComponentProps<typeof ComposerLexicalField>) => {
+      if (editorLoad.pending) use(editorLoad.pending);
+      return <ComposerLexicalField {...props} />;
+    },
+  };
+});
 vi.mock('../SideChatTabBody', () => ({ SideChatTabBody: () => <Field /> }));
 vi.mock('../ChatTabBody', () => ({ ChatTabBody: () => <Field /> }));
 vi.mock('../SubagentTabBody', () => ({ SubagentTabBody: () => null }));
 
-function Field() {
+function Field({ fieldMode = mode.current }: { fieldMode?: FieldMode }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [bridge] = useState(() => (mode.current === 'chips' ? createLexicalComposerBridge() : null));
+  const [bridge] = useState(() => (fieldMode === 'chips' ? createLexicalComposerBridge() : null));
   return (
     <RuntimeShell>
       <ComposerField
@@ -33,15 +55,31 @@ function Field() {
 
 const tab = { id: 'restored', kind: 'chat', role: 'side', title: 'Side chat', chatId: 'side' } satisfies RunTab;
 
-function Window() {
-  const [open, setOpen] = useState(true);
+function restoredTab(): RunTab {
+  return restoreConversations(null, {
+    dir: 'v',
+    flex: [1],
+    panes: [{ id: 'pane', order: [tab.id], tabs: [tab], active: tab.id }],
+  })!.panes[0]!.tabs[0]!;
+}
+
+function Window({ delayedList }: { delayedList?: readonly SessionItem[] }) {
+  const [openTab, setOpenTab] = useState<RunTab | null>(() => (delayedList ? null : restoredTab()));
+  const [mainThreadId, setMainThreadId] = useState<string | null>(null);
+  const threads = {
+    switchToThread: (id: string) => {
+      setMainThreadId(id);
+      setOpenTab(restoredTab());
+    },
+  } as unknown as Parameters<typeof useBootAutoSelect>[2];
+  useBootAutoSelect(delayedList ?? [], mainThreadId, threads, false, !delayedList?.length);
   return (
     <>
       <div data-testid="main">
-        <Field />
+        <Field fieldMode="textarea" key={mainThreadId} />
       </div>
-      <button onClick={() => setOpen(!open)}>{open ? 'Close side chat' : 'Open side chat'}</button>
-      {open && <ConversationTabBody tab={tab} active />}
+      <button onClick={() => setOpenTab(openTab ? null : tab)}>{openTab ? 'Close side chat' : 'Open side chat'}</button>
+      {openTab && <ConversationTabBody tab={openTab} active />}
     </>
   );
 }
@@ -57,20 +95,52 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  editorLoad.pending = null;
   resetBootRestore();
   vi.restoreAllMocks();
 });
 
-it.each(FIELD_MODES)('keeps the main %s composer focused while restoring a side chat', async (fieldMode) => {
-  mode.current = fieldMode;
+it('keeps the main composer focused when a restored tab editor loads after the hold ends', async () => {
+  mode.current = 'chips';
+  let release!: () => void;
+  editorLoad.pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   beginBootRestore();
-  render(<Window />);
-  const input = 'chat-composer-input';
-  await within(screen.getByTestId('workspace-conversation-restored')).findByTestId(input);
-  const main = await within(screen.getByTestId('main')).findByTestId(input);
-  await waitFor(() => expect(main).toHaveFocus());
-  act(() => decideBootRestore(null));
+  await act(async () => {
+    render(<Window />);
+  });
+  const side = within(screen.getByTestId('workspace-conversation-restored'));
+  const main = within(screen.getByTestId('main')).getByTestId('chat-composer-input');
+  expect(side.queryByTestId('chat-composer-input')).toBeNull();
+  await act(async () => decideBootRestore(null));
+  expect(isBootRestoring()).toBe(false);
+  await act(async () => release());
+  await side.findByTestId('chat-composer-input');
   expect(main).toHaveFocus();
+});
+
+it('keeps the main composer focused when boot auto-select gets the list after the hold expires', () => {
+  mode.current = 'textarea';
+  vi.useFakeTimers();
+  try {
+    beginBootRestore();
+    const { rerender } = render(<Window delayedList={[]} />);
+    act(() => vi.advanceTimersByTime(BOOT_HOLD_MAX_MS));
+    expect(isBootRestoring()).toBe(false);
+    const item = {
+      id: 'saved',
+      remoteId: 'saved',
+      status: 'regular',
+      custom: { updatedAt: 1 },
+    } as unknown as SessionItem;
+    rerender(<Window delayedList={[item]} />);
+    const side = within(screen.getByTestId('workspace-conversation-restored'));
+    expect(side.getByTestId('chat-composer-input')).toBeVisible();
+    expect(within(screen.getByTestId('main')).getByTestId('chat-composer-input')).toHaveFocus();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each(FIELD_MODES)('focuses the side %s composer when opened after boot', async (fieldMode) => {

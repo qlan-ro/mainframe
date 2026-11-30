@@ -38,6 +38,7 @@ export interface RunTab {
   chatId?: string;
   /** `chat` tabs only. */
   role?: ChatTabRole;
+  suppressComposerAutofocus?: true;
   /** `agent` tabs only: the sub-agent's tool call, and the message it is in once that is known. */
   toolCallId?: string;
   savedNestedCall?: TranscriptToolCallPart;

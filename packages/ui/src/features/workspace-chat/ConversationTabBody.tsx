@@ -12,8 +12,6 @@ import { SideChatTabBody } from './SideChatTabBody';
 import { SubagentTabBody } from './SubagentTabBody';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
 import { ComposerAutofocus } from '@/features/chat/composer/composer-autofocus';
-import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
-import { useLayoutStore } from '@/store/layout';
 import { useTabBodyFocus } from './tab-focus';
 
 function Body({ tab, active }: { tab: RunTab; active: boolean }) {
@@ -38,15 +36,11 @@ function Body({ tab, active }: { tab: RunTab; active: boolean }) {
 }
 
 export function ConversationTabBody({ tab, active }: { tab: RunTab; active: boolean }) {
-  const restoring = useBootRestoring();
-  const chatVisible = useLayoutStore((s) => s.layout.top.includes('chat'));
-  const allowAutofocus = !restoring || !chatVisible;
-  // Keep the decision made at first show, even if the editor loads after the boot cover lifts.
-  const [autoFocus, setAutoFocus] = useState(active ? allowAutofocus : null);
-  if (active && autoFocus == null) setAutoFocus(allowAutofocus);
+  const [shown, setShown] = useState(active);
+  if (active && !shown) setShown(true);
   const ref = useRef<HTMLDivElement>(null);
   useTabBodyFocus(ref, tab.id, active);
-  if (autoFocus == null) return null;
+  if (!shown) return null;
   return (
     <div
       ref={ref}
@@ -61,7 +55,7 @@ export function ConversationTabBody({ tab, active }: { tab: RunTab; active: bool
       )}
     >
       <ConversationVisibility.Provider value={active}>
-        <ComposerAutofocus.Provider value={autoFocus}>
+        <ComposerAutofocus.Provider value={!tab.suppressComposerAutofocus}>
           <Body tab={tab} active={active} />
         </ComposerAutofocus.Provider>
       </ConversationVisibility.Provider>
