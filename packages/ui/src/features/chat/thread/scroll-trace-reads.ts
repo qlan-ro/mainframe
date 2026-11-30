@@ -14,7 +14,9 @@
  * A commit that takes rows out and puts others in is also written down as one `ops` entry: what happened, in
  * order, from the first row leaving to the end of the task (`R` a node left, `A` a node landed, `r:` a watched
  * read, `c:` a call that may lay out). Whatever stands between an `R` and the `A`s after it ran while the content
- * was short of its rows.
+ * was short of its rows. The footer under the viewport is watched the same way (`FR`, `FA`): its nodes change on
+ * every keystroke in the composer, so a task that only touched the footer is written down only when it left the
+ * position short of the bottom.
  */
 import type { OwnerState } from './scroll-owner-state';
 
@@ -24,6 +26,7 @@ type Note = (kind: ReadKind, detail: string) => void;
 interface Watcher {
   viewport: HTMLElement;
   content: HTMLElement;
+  footer: HTMLElement | null;
   current: OwnerState;
   note: Note;
   last: number;
@@ -103,27 +106,45 @@ function runs(ops: readonly string[]): string {
   return out.join(' ');
 }
 
-/** A node leaves `parent`: from here to the end of the task the content may be short of its rows. */
+/** Where a node left or landed, as the letter that goes before `R` or `A`: the content, the footer, or neither. */
+function place(watcher: Watcher, parent: Node): '' | 'F' | undefined {
+  if (watcher.content.contains(parent)) return '';
+  return watcher.footer?.contains(parent) ? 'F' : undefined;
+}
+
+/** A swap is worth an entry when rows landed in the content, or the footer's left the position short of the bottom. */
+function worthNoting({ ops, viewport, current }: Watcher): boolean {
+  if (ops.includes('A')) return true;
+  if (!ops.includes('FA') || !current.following) return false;
+  return viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop > 1;
+}
+
+/** A node leaves `parent`: from here to the end of the task the content or the footer may be short of its rows. */
 function arm(parent: Node) {
   for (const watcher of watchers) {
-    if (!watcher.content.contains(parent)) continue;
+    const where = place(watcher, parent);
+    if (where === undefined) continue;
     if (watcher.armed) {
-      mark(watcher, 'R');
+      mark(watcher, `${where}R`);
       continue;
     }
     watcher.armed = true;
     watcher.called = new Set();
-    watcher.ops = ['R'];
+    watcher.ops = [`${where}R`];
     queueMicrotask(() => {
       watcher.armed = false;
       // Rows that only left moved nothing a later insertion could hide.
-      if (watcher.ops.includes('A')) watcher.note('ops', runs(watcher.ops));
+      if (worthNoting(watcher)) watcher.note('ops', runs(watcher.ops));
     });
   }
 }
 
 function land(parent: Node) {
-  for (const watcher of watchers) if (watcher.armed && watcher.content.contains(parent)) mark(watcher, 'A');
+  for (const watcher of watchers) {
+    if (!watcher.armed) continue;
+    const where = place(watcher, parent);
+    if (where !== undefined) mark(watcher, `${where}A`);
+  }
 }
 
 type Target = Record<string, unknown>;
@@ -240,12 +261,19 @@ function wrapAll(view: Window & typeof globalThis): () => void {
 }
 
 /** Starts watching layout reads for one transcript; returns the function that stops. */
-export function watchLayoutReads(viewport: HTMLElement, content: HTMLElement, current: OwnerState, note: Note) {
+export function watchLayoutReads(
+  viewport: HTMLElement,
+  content: HTMLElement,
+  current: OwnerState,
+  note: Note,
+  footer: HTMLElement | null = null,
+) {
   const view = viewport.ownerDocument.defaultView;
   if (!view) return nothing;
   const watcher: Watcher = {
     viewport,
     content,
+    footer,
     current,
     note,
     last: viewport.scrollTop,

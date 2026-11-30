@@ -103,6 +103,31 @@ it('writes down what ran between rows leaving and others landing, once the task 
   }
 });
 
+it('writes down a swap in the footer only when it left the position short of the bottom', async () => {
+  const { viewport, content, position } = transcript();
+  const footer = document.createElement('div');
+  const strip = footer.appendChild(document.createElement('div'));
+  viewport.append(footer);
+  Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => 1800 });
+  const note = vi.fn();
+  const stop = watchLayoutReads(viewport, content, createOwnerState(true, false), note, footer);
+  try {
+    // At the bottom after it (1800 high, 800 showing, at 1000): a keystroke in the composer does this all the time.
+    footer.removeChild(strip);
+    const next = footer.appendChild(document.createElement('div'));
+    await Promise.resolve();
+    expect(note).not.toHaveBeenCalled();
+
+    footer.removeChild(next);
+    footer.appendChild(document.createElement('div'));
+    position.top = 972;
+    await Promise.resolve();
+    expect(note.mock.calls.filter(([kind]) => kind === 'ops')).toEqual([['ops', 'FR FA']]);
+  } finally {
+    stop();
+  }
+});
+
 it('puts the accessors back when the last transcript stops', () => {
   const before = offsetHeight();
   const removeChild = Node.prototype.removeChild;

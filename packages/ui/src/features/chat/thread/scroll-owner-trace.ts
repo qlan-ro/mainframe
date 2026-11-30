@@ -10,9 +10,14 @@ const owners = new Set<(enabled: boolean) => void>();
 
 export const hasScrollTraceOwner = () => owners.size > 0;
 
-export function registerTraceOwner(viewport: HTMLElement, content: HTMLElement, current: OwnerState) {
+export function registerTraceOwner(
+  viewport: HTMLElement,
+  content: HTMLElement,
+  current: OwnerState,
+  footer: HTMLElement | null = null,
+) {
   const toggle = (enabled: boolean) => {
-    if (enabled) current.trace ??= startTrace(viewport, current, content);
+    if (enabled) current.trace ??= startTrace(viewport, current, content, footer);
     else {
       current.trace?.stop();
       current.trace = null;
@@ -44,6 +49,9 @@ type Kind =
   | 'clamp'
   | 'defer'
   | 'sample'
+  | 'sample:left'
+  | 'footer'
+  | 'footer:left'
   | 'press'
   | 'lift'
   | `pin:${PinReason}`
@@ -199,7 +207,12 @@ function rateLimitDumps(flush: (reason: string) => void) {
   };
 }
 
-export function startTrace(viewport: HTMLElement, current: OwnerState, content = viewport): ScrollTrace | null {
+export function startTrace(
+  viewport: HTMLElement,
+  current: OwnerState,
+  content = viewport,
+  footer: HTMLElement | null = null,
+): ScrollTrace | null {
   if (!traceEnabled()) return null;
   const buffer = traceBuffer(viewport, current);
   const readRows = trackTraceRows(content, viewport);
@@ -209,7 +222,7 @@ export function startTrace(viewport: HTMLElement, current: OwnerState, content =
   };
   const sampleFrame = traceFrames(viewport, current, buffer.note);
   const stopEvents = listenForTraceEvents(() => viewport.dataset.mfChatId, buffer.note);
-  const stopReads = watchLayoutReads(viewport, content, current, buffer.note);
+  const stopReads = watchLayoutReads(viewport, content, current, buffer.note, footer);
   const autoDump = rateLimitDumps(buffer.flush);
   let lastSend = -Infinity;
   let drifted = false;
