@@ -221,26 +221,34 @@ fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageCont
     Some(image.unwrap_or_else(|| text_block("[Image unavailable]")))
 }
 
+const LOCAL_IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
+
 fn local_user_image(path: &str) -> Option<MessageContent> {
+    let path = std::path::Path::new(path);
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > LOCAL_IMAGE_LIMIT {
+        return None;
+    }
+    read_local_image(path, std::fs::File::open(path).ok()?)
+}
+
+fn read_local_image(
+    path: &std::path::Path,
+    mut reader: impl std::io::Read,
+) -> Option<MessageContent> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use std::io::Read as _;
 
-    const LIMIT: u64 = 20 * 1024 * 1024;
-    let path = std::path::Path::new(path);
-    let metadata = path.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > LIMIT {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .ok()?
-        .take(LIMIT + 1)
+    let mut bytes = Vec::with_capacity(12);
+    reader.by_ref().take(12).read_to_end(&mut bytes).ok()?;
+    let media_type = local_image_media_type(path, &bytes)?;
+    reader
+        .take(LOCAL_IMAGE_LIMIT + 1 - bytes.len() as u64)
         .read_to_end(&mut bytes)
         .ok()?;
-    if bytes.len() as u64 > LIMIT {
+    if bytes.len() as u64 > LOCAL_IMAGE_LIMIT {
         return None;
     }
-    let media_type = local_image_media_type(path, &bytes)?;
     Some(crate::history::image_block(
         media_type,
         &STANDARD.encode(bytes),
@@ -275,4 +283,11 @@ fn local_image_media_type(path: &std::path::Path, bytes: &[u8]) -> Option<&'stat
             _ => None,
         },
     }
+}
+
+#[test]
+fn extensionless_non_image_reads_only_the_header() {
+    let mut reader = std::io::Cursor::new([0; 32]);
+    assert!(read_local_image(std::path::Path::new("attachment"), &mut reader).is_none());
+    assert_eq!(reader.position(), 12);
 }
