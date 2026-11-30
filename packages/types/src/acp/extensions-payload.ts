@@ -178,7 +178,7 @@ export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
-    /** Fold the prompt into the running turn; the daemon queues it when it can't. */
+    /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
     steer: z.boolean().optional(),
   })
   .loose();

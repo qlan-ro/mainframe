@@ -93,7 +93,7 @@ impl ChatShared {
             let mut guard = self.queued_refs.lock_recover();
             guard
                 .iter()
-                .position(|r| r.uuid == uuid)
+                .position(|r| r.chat_id == chat_id && r.uuid == uuid)
                 .map(|i| guard.remove(i))
         };
         if let Some(r) = removed {

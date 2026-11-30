@@ -211,7 +211,12 @@ impl AdapterSession for IdleTestSession {
     fn supports_steer(&self) -> bool {
         self.adapter_id() == "codex"
     }
-    fn steer(&self, message: String, _: Option<String>) -> BoxFuture<'_, Result<(), AdapterError>> {
+    fn steer(
+        &self,
+        message: String,
+        _: Vec<ImageInput>,
+        _: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.steered.lock_recover().push(message);
         Box::pin(async { Ok(()) })
     }

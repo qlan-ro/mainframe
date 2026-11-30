@@ -81,7 +81,7 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
   const command = matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
   const running = host.getState().runState.type === 'running';
-  if (running && wantsSteer(message) && !command && uploadItems.length === 0) sendMeta.steer = true;
+  if (running && wantsSteer(message) && !command) sendMeta.steer = true;
   const pending: PendingUserMessage = {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
     ...(running && !command && !sendMeta.steer ? { queueing: true } : {}),
@@ -98,8 +98,11 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     await host.load();
     attachmentIds =
       uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
+    if (sendMeta.steer && attachmentIds?.length) {
+      host.dispatch({ type: 'local.steer.uploaded', clientId: pending.clientId, attachmentIds });
+    }
     markPrompted(unsentId);
-    const { queued } = await host.sendPrompt(text, {
+    const { queued, queuedMessageId } = await host.sendPrompt(text, {
       ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
       ...sendMeta,
     });
@@ -107,6 +110,12 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     // (D1, project-messages.ts) — reconcile the optimistic pending right
     // away, or the same send would render twice, side by side. The queue ref
     // carries attachment ids only, so its previews move to an id-keyed map.
+    // A Claude steer awaiting replay can have a queue position without a queued message ID.
+    if (sendMeta.steer && attachmentIds?.length && queuedMessageId) {
+      mfToast.info('Message queued', {
+        description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+      });
+    }
     if (queued) {
       if (attachmentIds) {
         host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });

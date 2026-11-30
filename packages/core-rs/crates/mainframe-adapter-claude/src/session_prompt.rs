@@ -80,12 +80,18 @@ impl ClaudeSession {
     /// A user message the CLI folds into the running turn at its next tool
     /// boundary (`priority: "next"`). Never `"now"`: that aborts in-flight
     /// tool batches (`terminal_reason: "aborted_tools"`).
-    pub async fn steer(&self, message: String, uuid: Option<String>) -> Result<(), AdapterError> {
+    pub async fn steer(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> Result<(), AdapterError> {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let chat_id = self.state().chat_id.clone();
-        let payload = crate::user_payload::build_steer_payload(&chat_id, &message, uuid.as_deref());
+        let payload =
+            crate::user_payload::build_steer_payload(&chat_id, &message, &images, uuid.as_deref());
         self.write_stdin(payload.to_string())
     }
     pub async fn respond_to_permission(

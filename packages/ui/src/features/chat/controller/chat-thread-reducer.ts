@@ -116,6 +116,7 @@ function reduceInteraction(state: ChatThreadState, event: InteractionEvent): Cha
 function reduceDelegated(state: ChatThreadState, event: LocalMessageEvent | EnvironmentEvent): ChatThreadState {
   switch (event.type) {
     case 'local.message.queued':
+    case 'local.steer.uploaded':
     case 'local.message.reconciled':
     case 'local.message.failed':
     case 'local.message.attachments_restored':

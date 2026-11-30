@@ -153,6 +153,11 @@ const area: CaptureArea = {
       width: 2800,
     },
     {
+      file: 'Chat-ComposerSteer',
+      title: 'Chat — steering with attachments',
+      width: 2800,
+    },
+    {
       file: 'Chat-ComposerFocus',
       title: 'Chat — composer focus and gates',
       subtitle: 'The focused composer, and each request pinned above it.',
@@ -542,6 +547,55 @@ const area: CaptureArea = {
           },
           120,
         ),
+      ],
+    },
+    {
+      board: 'Chat-ComposerSteer',
+      launch: { recordingKey: 'composer-running', mockMaxDelayMs: 3_600_000 },
+      before,
+      seed: async (ctx) => {
+        await seed(ctx);
+        const { page } = ctx;
+        await turn(page, 'Where does the quota reset?');
+        await turn(page, 'Read the tests around it');
+        await turn(page, 'Write the missing test');
+        await sendMessage(page, 'Fix the reset');
+        await page.getByTestId('chat-composer-cancel').waitFor();
+        await field(page).fill('Also cover the DST case');
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByTestId('composer-add-menu').click();
+        await page.getByTestId('composer-add-attachment').click();
+        await (
+          await chooser
+        ).setFiles({
+          name: 'quota-reset.png',
+          mimeType: 'image/png',
+          buffer: CAPSULE_PNG,
+        });
+        await page.getByTestId('composer-attachment-tile').waitFor();
+      },
+      states: [
+        {
+          id: 'attachment-steer',
+          caption: '**Steer with an image.** Send it into the running turn.',
+          setup: async ({ page }) => {
+            await page.getByTestId('chat-composer-send-options').click();
+            await page
+              .getByTestId('chat-composer-send-steer')
+              .getByText('Add to the running turn without stopping it')
+              .waitFor();
+          },
+        },
+        {
+          id: 'attachment-steer-fallback',
+          caption: '**Steer fell back to the queue.** The queue row and the toast appear together.',
+          setup: async ({ page }) => {
+            await page.getByTestId('chat-composer-send-steer').click();
+            await page.getByText('Message queued', { exact: true }).waitFor();
+            await page.getByTestId('chat-queued-message').first().waitFor();
+            await parkPointer(page);
+          },
+        },
       ],
     },
     // ── One turn ─────────────────────────────────────────────────────────────
