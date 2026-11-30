@@ -80,6 +80,9 @@ impl FacadeHub {
         delta: &DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     ) {
+        // Kept even when nothing is encoded: a run that ends reads its turn
+        // from it.
+        self.row_states.watch_display(chat_id, &delta.snapshot);
         let connections = self.attached_connections(chat_id);
         if connections.is_empty() && !self.has_revision_log(chat_id) {
             self.live_turns.forget(chat_id);
@@ -262,6 +265,7 @@ impl ChatSurface for FacadeHub {
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
             ChatSurfaceEvent::DisplayReleased { chat_id } => {
                 self.live_turns.forget(&chat_id);
+                self.row_states.unwatch_display(&chat_id);
                 self.handle_display_released(&chat_id);
             }
         }

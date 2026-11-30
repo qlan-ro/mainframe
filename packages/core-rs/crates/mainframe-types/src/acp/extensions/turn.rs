@@ -66,6 +66,13 @@ pub struct TurnRow {
     /// the turn's items follow the last one sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items_after: Option<usize>,
+    /// This row continues the row just before it (the previous chunk's
+    /// last, in a snapshot's messages or a page's batches): a row too large
+    /// for one chunk is split between items. A client appends `items` to
+    /// that row; `itemsBefore` rides only the first piece, `itemsAfter` only
+    /// the last.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub continued: bool,
     pub state: TurnRowState,
 }
 
@@ -117,11 +124,16 @@ pub enum TurnEnd {
 }
 
 /// `_mainframe.dev/turn_rows`'s params. A resume snapshot goes as bounded
-/// messages of whole rows: the first `replace: true` swaps the client's rows
-/// for its own, each later one (`replace: false`) appends its rows in order.
-/// The rows travel as `rows`, or, for a connection that opted into
-/// compressed replay, as `batches`: each a zlib-deflated JSON array of rows
-/// in base64, `count` rows each, in order. A row is never split.
+/// messages (at most 256 items and about 1 MB of item JSON each): the first
+/// `replace: true` starts the snapshot, each later one (`replace: false`)
+/// appends its rows in order. A row that does not fit is split between
+/// items; its later pieces are marked [`TurnRow::continued`] and append to
+/// the row before them. The rows travel as `rows`, or, for a connection that
+/// opted into compressed replay, as `batches`: each a zlib-deflated JSON
+/// array of rows in base64, `count` rows each, in order. A client stages
+/// the messages and commits the snapshot with its cursor on
+/// `replay_complete`; a disconnect before then discards the partial
+/// snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TurnRowsParams {

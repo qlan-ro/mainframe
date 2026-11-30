@@ -64,26 +64,6 @@ fn first_item(message: &DisplayMessage, trimmed: bool) -> Option<String> {
     items.first().map(|item| item.id().to_string())
 }
 
-/// The items of container `start`'s turn that come before that container: a
-/// window of whole containers starting at `start`, trimmed. Encodes nothing
-/// when `start` opens its turn.
-pub fn items_before_container(messages: &[DisplayMessage], start: usize) -> EdgeCut {
-    if start == 0 || start >= messages.len() {
-        return EdgeCut::default();
-    }
-    let span = encoder::turns::covering(messages, start..start + 1);
-    if span.start == start {
-        return EdgeCut::default();
-    }
-    EdgeCut {
-        items: encode(messages, span.start..start, true)
-            .iter()
-            .map(Vec::len)
-            .sum(),
-        leading: leading(messages, &span),
-    }
-}
-
 /// The items before `first` (an item of container `first.0`) in its turn,
 /// and after `last` in its. `trimmed` says whether the window cut sub-agent
 /// cards. Only a window that starts inside a turn pays for encoding that turn.

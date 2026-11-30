@@ -53,6 +53,8 @@ export const TurnRowSchema = z
     itemsBefore: z.number().int().nonnegative().optional(),
     /** Only on a history window's newest row: how many of the turn's items follow the last one sent. */
     itemsAfter: z.number().int().nonnegative().optional(),
+    /** This row continues the row before it (the previous chunk's last): a row too large for one chunk is split between items. Append `items` to that row; `itemsBefore` rides only the first piece, `itemsAfter` only the last. */
+    continued: z.boolean().optional(),
     state: TurnRowStateSchema,
   })
   .loose();
@@ -60,11 +62,15 @@ export type TurnRow = z.infer<typeof TurnRowSchema>;
 
 /**
  * `_mainframe.dev/turn_rows`: a resume snapshot as rows, in bounded messages
- * of whole rows. The first has `replace: true` and swaps the client's rows;
- * each later one has `replace: false` and appends its rows in order. The rows
- * travel as `rows`, or (for a connection that opted into compressed replay)
- * as `batches`, each a zlib-deflated JSON array of rows in base64, `count`
- * rows each, in order.
+ * (at most 256 items and about 1 MB of item JSON each). The first has
+ * `replace: true` and starts the snapshot; each later one has
+ * `replace: false` and appends its rows in order. A row that does not fit is
+ * split between items: its later pieces have `continued: true` and append to
+ * the row before them. The rows travel as `rows`, or (for a connection that
+ * opted into compressed replay) as `batches`, each a zlib-deflated JSON array
+ * of rows in base64, `count` rows each, in order. Stage the messages and
+ * commit the snapshot together with its cursor on `replay_complete`; discard
+ * a partial snapshot on disconnect.
  */
 export const TurnRowsParamsSchema = z
   .object({

@@ -34,10 +34,10 @@ use crate::encoder::trim_subagent_steps;
 
 #[path = "turn_rows_batches.rs"]
 mod batches;
-pub use batches::{PackedRows, pack, row_batches, row_frames};
+pub use batches::{PackedRows, ROW_CHUNK_MAX_BYTES, pack, row_batches, row_frames};
 #[path = "turn_rows_window.rs"]
 mod window;
-pub use window::{EdgeCut, Edges, edges, items_before_container, mark_edges};
+pub use window::{EdgeCut, Edges, edges, mark_edges};
 #[path = "turn_rows_stamp.rs"]
 mod stamp;
 pub use stamp::{RowStamp, stamp};
@@ -106,6 +106,7 @@ pub fn group(updates: Vec<SessionUpdate>) -> (Vec<TurnRow>, Vec<SessionUpdate>) 
                 items: Vec::new(),
                 items_before: None,
                 items_after: None,
+                continued: false,
                 state: TurnRowState::ended(),
             });
             prompted.push(false);
@@ -209,27 +210,29 @@ pub fn trim_updates(updates: &mut Vec<SessionUpdate>, trimmed: &Trimmed) {
     }
 }
 
-/// A snapshot's `_mainframe.dev/turn_rows` notifications: whole rows cut
-/// into bounded messages as the item replay's batches are, plain or as one
-/// compressed batch each. The first replaces the client's rows, the rest
-/// append in order; an empty snapshot is one empty replace.
+/// A snapshot's `_mainframe.dev/turn_rows` notifications: rows cut into
+/// bounded messages as [`batches`] cuts them (a row too large for one
+/// message continues in the next, its piece marked `continued`), plain or
+/// as one compressed batch each. The first replaces the client's rows, the
+/// rest append in order; an empty snapshot is one empty replace.
 pub fn turn_rows_notifications(
     session_id: &str,
-    rows: &[TurnRow],
+    rows: Vec<TurnRow>,
     compressed: bool,
 ) -> Vec<JsonRpcNotification> {
     let mut chunks = batches::chunks(rows);
     if chunks.is_empty() {
-        chunks.push(&[]);
+        chunks.push(Vec::new());
     }
     chunks
         .into_iter()
         .enumerate()
         .map(|(index, chunk)| {
             let (rows, batches) = if compressed {
-                (None, Some(row_batches(session_id, chunk)))
+                let batch = batches::chunk_batch(session_id, &chunk);
+                (None, Some(batch.into_iter().collect()))
             } else {
-                (Some(chunk.to_vec()), None)
+                (Some(chunk), None)
             };
             notification(
                 TURN_ROWS_METHOD,

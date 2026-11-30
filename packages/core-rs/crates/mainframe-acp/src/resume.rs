@@ -67,6 +67,11 @@ pub struct ResumeOptions {
     /// A windowed first replay skips seeding the revision log and hands back a
     /// `SeedCopy`; a revision-cursor resume still seeds, its plan reads the log.
     pub defer_log_seed: bool,
+    /// The connection opted into turn rows: a full windowed replay counts
+    /// where its oldest row starts in its turn (`ResumeReplay::oldest_cut`).
+    /// A first window counts it regardless, since a stored tail made from it
+    /// may be restored for such a connection later.
+    pub turn_rows: bool,
 }
 
 pub async fn dispatch_resume(

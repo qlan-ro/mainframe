@@ -37,8 +37,9 @@ pub struct ResumeReplay {
     /// cursor it still holds, or a revision-cursor plan), not the transcript.
     pub incremental: bool,
     /// Where the window's oldest turn starts above its first item (a windowed
-    /// replay that starts inside a turn); empty otherwise. Counted as a
-    /// turn-rows client holds the turn (`turn_rows::items_before_container`).
+    /// replay that starts inside a turn); empty otherwise, and when no one
+    /// reads rows from it. Counted against the first id a turn-rows client is
+    /// sent (`turn_rows::edges`).
     pub oldest_cut: crate::turn_rows::EdgeCut,
     /// What the reply's `itemCount` counts.
     pub item_count: ItemCount,

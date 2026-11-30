@@ -46,8 +46,11 @@ impl FacadeHub {
         self.change_rows(chat_id, ChatRows::turn_started);
     }
 
+    /// The end belongs to the turn the chat's display shows last now: the
+    /// one the run ran in.
     pub(super) fn rows_turn_finished(&self, chat_id: &str, reason: StopReason) {
-        self.change_rows(chat_id, |rows| rows.turn_finished(turn_end(reason)));
+        let turn = self.row_states.displayed_last_turn(chat_id);
+        self.change_rows(chat_id, |rows| rows.turn_finished(turn, turn_end(reason)));
     }
 
     /// Record the gate, then `expose` the request, then send the state: a

@@ -88,7 +88,7 @@ fn a_cut_leading_row_stays_leading() {
         message("u1", "user", json!([text("go")])),
     ];
     assert_eq!(
-        items_before_container(&messages, 1),
+        edges(&messages, (1, "tool:t3"), None, true).before,
         EdgeCut {
             items: 2,
             leading: true
@@ -189,7 +189,7 @@ fn a_large_snapshot_goes_as_bounded_messages() {
     }
     let (rows, _) = group(frames(&encode_containers(&messages, None)));
     for compressed in [false, true] {
-        let notes = turn_rows_notifications("c", &rows, compressed);
+        let notes = turn_rows_notifications("c", rows.clone(), compressed);
         assert!(notes.len() > 1);
         let replaces: Vec<bool> = notes
             .iter()
@@ -197,7 +197,7 @@ fn a_large_snapshot_goes_as_bounded_messages() {
             .collect();
         assert!(replaces[0] && replaces[1..].iter().all(|replace| !replace));
     }
-    let empty = turn_rows_notifications("c", &[], false);
+    let empty = turn_rows_notifications("c", Vec::new(), false);
     assert_eq!(empty.len(), 1);
     assert_eq!(empty[0].params.as_ref().unwrap()["rows"], json!([]));
 }

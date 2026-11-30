@@ -177,6 +177,23 @@ history page sets `itemsAfter`. A cut row keeps its turn's `origin`. Snapshots g
 `turn_rows` messages (the first replaces, the rest append). The reply's `itemCount` counts what a
 rows client is sent. `turnRows` is advertised only to a client that asked.
 
+Review round 2 (PR 2). A run's end is recorded against the turn it ran in. The hub keeps each
+chat's live display handle, which every revision carries even when nothing is encoded, and reads
+the last turn from it when the run ends. A queued prompt starts no turn, so that turn is the run's
+own. Without a display the hub's tracked last turn is used. With neither, the end stays unknown and
+is never bound to a turn learned later. Snapshot chunks hold at most 256 items and about 1 MB of
+item JSON. A row that does not fit is split between items, and its later pieces carry
+`continued: true` so the client appends them to the row before. Only the first piece has
+`itemsBefore`, and only the last has `itemsAfter`. History batches and frames are cut the same way.
+A client stages the chunks and commits the snapshot with its cursor on `replay_complete`. A windowed
+resume counts `itemsBefore` up to the first item it renders, so an item budget that cuts inside a
+container counts the items it dropped. That count runs only for a turn-rows connection, or for a
+first window, since a stored tail may later be restored for such a client. Known contention point:
+the hub enqueues a `turn_update` on each connection while holding the chat's row lock, so a
+connection whose sessions mutex is busy (a resume buffering, say) delays the chat's next row change.
+That lock is what keeps updates in order across connections, and releasing it before fanout would
+need a per-chat sequence on every connection. That is not a contained change.
+
 ## One sub-agent encoding
 
 A sub-agent is a tool call in its parent's turn plus its own transcript scope; its rows are never

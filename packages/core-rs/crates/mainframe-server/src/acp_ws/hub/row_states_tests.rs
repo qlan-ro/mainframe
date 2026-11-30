@@ -1,6 +1,8 @@
 use std::sync::mpsc;
 use std::time::Duration;
 
+use mainframe_types::display::{DisplayMessage, DisplayMessageType};
+
 use super::*;
 
 fn running(needs_you: bool) -> TurnRowState {
@@ -63,7 +65,7 @@ fn a_turn_runs_asks_for_the_user_and_finishes() {
         [update("turn:u1", running(false))]
     );
     assert_eq!(
-        apply(&rows, |r| r.turn_finished(TurnEnd::Stopped)),
+        apply(&rows, |r| r.turn_finished(None, TurnEnd::Stopped)),
         [update("turn:u1", ended(Some(TurnEnd::Stopped)))]
     );
 }
@@ -73,7 +75,7 @@ fn a_new_turn_closes_the_one_that_showed_running() {
     let rows = RowStates::default();
     apply(&rows, turn("turn:u1"));
     apply(&rows, ChatRows::turn_started);
-    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
+    apply(&rows, |r| r.turn_finished(None, TurnEnd::Finished));
     // The next turn's start can reach the hub before its prompt does: the
     // old turn shows running for a moment, then ends as it had.
     assert_eq!(
@@ -94,7 +96,7 @@ fn a_prompt_before_its_start_sends_nothing_until_the_turn_runs() {
     let rows = RowStates::default();
     apply(&rows, turn("turn:u1"));
     apply(&rows, ChatRows::turn_started);
-    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
+    apply(&rows, |r| r.turn_finished(None, TurnEnd::Finished));
     assert!(apply(&rows, turn("turn:u2")).is_empty());
     assert_eq!(
         apply(&rows, ChatRows::turn_started),
@@ -107,13 +109,13 @@ fn a_background_reply_runs_the_same_turn_again() {
     let rows = RowStates::default();
     apply(&rows, turn("turn:u1"));
     apply(&rows, ChatRows::turn_started);
-    apply(&rows, |r| r.turn_finished(TurnEnd::Finished));
+    apply(&rows, |r| r.turn_finished(None, TurnEnd::Finished));
     assert_eq!(
         apply(&rows, ChatRows::turn_started),
         [update("turn:u1", running(false))]
     );
     assert_eq!(
-        apply(&rows, |r| r.turn_finished(TurnEnd::Error)),
+        apply(&rows, |r| r.turn_finished(None, TurnEnd::Error)),
         [update("turn:u1", ended(Some(TurnEnd::Error)))]
     );
 }
@@ -126,26 +128,67 @@ fn a_finish_binds_to_the_turn_it_ran_in() {
     apply(&rows, turn("turn:u1"));
     apply(&rows, ChatRows::turn_started);
     apply(&rows, turn("turn:u2"));
-    apply(&rows, |r| r.turn_finished(TurnEnd::Error));
+    apply(&rows, |r| r.turn_finished(None, TurnEnd::Error));
     let stamp = rows.current("c");
     assert_eq!(stamp.state_of("turn:u2"), ended(Some(TurnEnd::Error)));
     assert_eq!(stamp.state_of("turn:u1"), ended(None));
 }
 
-/// Finding 4: untracked (no listener, no log), the hub does not know the
-/// turn; the end waits for the turn the hub learns next.
+/// Untracked (no listener, no log) and with no display, the hub does not
+/// know the turn a run ended in: the end stays unknown rather than going to
+/// the turn the hub learns next.
 #[test]
-fn an_untracked_finish_belongs_to_the_turn_learned_next() {
+fn an_untracked_finish_without_a_display_stays_unknown() {
     let rows = RowStates::default();
     apply(&rows, turn("turn:u1"));
     rows.quietly("c", ChatRows::untracked);
     apply(&rows, ChatRows::turn_started);
-    apply(&rows, |r| r.turn_finished(TurnEnd::Stopped));
+    apply(&rows, |r| r.turn_finished(None, TurnEnd::Stopped));
     let generation = rows.generation("c");
     let stamp = rows.snapshot_stamp("c", snapshot(generation, "turn:u3", false), |_| false);
     assert_eq!(stamp.last_turn.as_deref(), Some("turn:u3"));
-    assert_eq!(stamp.state, ended(Some(TurnEnd::Stopped)));
+    assert_eq!(stamp.state, ended(None));
     assert_eq!(stamp.state_of("turn:u1"), ended(None));
+}
+
+fn display(messages: &[(&str, DisplayMessageType)]) -> DisplaySnapshot {
+    DisplaySnapshot::new(
+        messages
+            .iter()
+            .map(|(id, kind)| DisplayMessage {
+                id: id.to_string(),
+                chat_id: "c".to_string(),
+                r#type: *kind,
+                content: Vec::new(),
+                timestamp: "t".to_string(),
+                metadata: None,
+            })
+            .collect(),
+    )
+}
+
+/// Two prompts run before anyone attaches (no listener, no log): each end
+/// is read against the turn the display shows when it ends, so the first
+/// keeps its stop when a snapshot later names the second.
+#[test]
+fn two_unattended_runs_keep_their_own_ends_when_a_client_attaches() {
+    use DisplayMessageType::{Assistant, User};
+    let rows = RowStates::default();
+    rows.watch_display("c", &display(&[("u1", User)]));
+    apply(&rows, ChatRows::turn_started);
+    let first = rows.displayed_last_turn("c");
+    apply(&rows, |r| r.turn_finished(first, TurnEnd::Stopped));
+    rows.watch_display(
+        "c",
+        &display(&[("u1", User), ("a1", Assistant), ("u2", User)]),
+    );
+    apply(&rows, ChatRows::turn_started);
+    let second = rows.displayed_last_turn("c");
+    apply(&rows, |r| r.turn_finished(second, TurnEnd::Finished));
+    let generation = rows.generation("c");
+    let stamp = rows.snapshot_stamp("c", snapshot(generation, "turn:u2", false), |_| false);
+    assert_eq!(stamp.state, ended(Some(TurnEnd::Finished)));
+    assert_eq!(stamp.state_of("turn:u1"), ended(Some(TurnEnd::Stopped)));
 }
 
 /// Finding 5: a resume whose snapshot was read before a revision cannot
@@ -162,7 +205,7 @@ fn a_delayed_snapshot_never_rewinds_the_last_turn() {
     assert_eq!(rows.current("c").last_turn.as_deref(), Some("turn:u2"));
     // A live update still names the turn the chat is on.
     assert_eq!(
-        apply(&rows, |r| r.turn_finished(TurnEnd::Finished)),
+        apply(&rows, |r| r.turn_finished(None, TurnEnd::Finished)),
         [update("turn:u2", ended(Some(TurnEnd::Finished)))]
     );
 }

@@ -120,3 +120,62 @@ async fn a_compressed_rows_snapshot_carries_the_same_rows_in_batches() {
     assert_eq!(&Value::Array(decoded), rows);
     assert!(packed_frames[1]["params"]["rows"].is_null());
 }
+
+fn revision(messages: Vec<mainframe_types::display::DisplayMessage>) -> ChatSurfaceEvent {
+    ChatSurfaceEvent::DisplayRevision {
+        chat_id: "chat-1".to_string(),
+        delta: mainframe_display::DisplayDelta {
+            full: true,
+            changes: Vec::new(),
+            len: messages.len(),
+            snapshot: mainframe_display::DisplaySnapshot::new(messages),
+            stats: mainframe_display::ProjectionStats::default(),
+        },
+        streaming: None,
+    }
+}
+
+/// Two runs end before anyone attaches (no listener, no revision log): each
+/// end is recorded against its own turn, so the first keeps its stop.
+#[tokio::test]
+async fn unattended_runs_keep_their_own_ends_for_a_client_that_attaches_later() {
+    let ctx = AppCtx::test_ctx();
+    let hub = &ctx.chat.facade_hub;
+    let all = transcript();
+    let run = |stop_reason| {
+        hub.on_chat_surface_event(ChatSurfaceEvent::TurnStarted {
+            chat_id: "chat-1".to_string(),
+            started_at_ms: Some(1),
+        });
+        hub.on_chat_surface_event(ChatSurfaceEvent::TurnFinished {
+            chat_id: "chat-1".to_string(),
+            stop_reason,
+        });
+    };
+    hub.on_chat_surface_event(revision(all[..2].to_vec()));
+    run(TurnStopReason::Cancelled);
+    hub.on_chat_surface_event(revision(all));
+    run(TurnStopReason::Completed);
+
+    let (_, rows, mut rows_rx) = hub.register("mock-cli".to_string());
+    rows.mark_turn_rows_opted_in();
+    start_resume(resume_request(1, "chat-1"), &ctx, &rows, port(false, None));
+    let frames = drain(&mut rows_rx).await;
+    let snapshot = frames
+        .iter()
+        .find(|frame| frame["method"] == "_mainframe.dev/turn_rows")
+        .unwrap();
+    let states: Vec<Value> = snapshot["params"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["state"].clone())
+        .collect();
+    assert_eq!(
+        states,
+        [
+            json!({"phase": "ended", "end": "stopped", "needsYou": false}),
+            json!({"phase": "ended", "end": "finished", "needsYou": false}),
+        ]
+    );
+}

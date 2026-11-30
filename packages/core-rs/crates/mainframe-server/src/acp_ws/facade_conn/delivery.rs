@@ -119,7 +119,7 @@ impl FacadeConnection {
             },
         );
         let compressed = self.is_compressed_replay_opted_in();
-        for note in turn_rows::turn_rows_notifications(chat_id, &rows, compressed) {
+        for note in turn_rows::turn_rows_notifications(chat_id, rows, compressed) {
             self.send_json(&note);
         }
         for update in rest {

@@ -160,7 +160,7 @@ fn inflate(data: &[u8]) -> Vec<TurnRow> {
 }
 
 #[test]
-fn compressed_rows_decode_to_the_same_rows_and_no_row_is_split() {
+fn compressed_rows_decode_to_the_same_rows_once_pieces_are_joined() {
     let mut messages = Vec::new();
     for turn in 0..40 {
         messages.push(message(&format!("u{turn}"), "user", json!([text("go")])));
@@ -168,7 +168,7 @@ fn compressed_rows_decode_to_the_same_rows_and_no_row_is_split() {
         messages.push(message(&format!("a{turn}"), "assistant", json!(tools)));
     }
     let (rows, _) = group(frames(&encode_containers(&messages, None)));
-    let batches = row_batches("c", &rows);
+    let batches = row_batches("c", rows.clone());
     assert!(batches.len() > 1);
     let mut decoded = Vec::new();
     for batch in &batches {
@@ -179,10 +179,10 @@ fn compressed_rows_decode_to_the_same_rows_and_no_row_is_split() {
         assert_eq!(chunk.len(), batch.count);
         decoded.extend(chunk);
     }
-    assert_eq!(decoded, rows);
-    let frames = row_frames("c", &rows);
+    assert_eq!(join_pieces(decoded), rows);
+    let frames = row_frames("c", rows.clone());
     let from_frames: Vec<TurnRow> = frames.iter().flat_map(|f| inflate(&f.bytes)).collect();
-    assert_eq!(from_frames, rows);
+    assert_eq!(join_pieces(from_frames), rows);
 }
 
 #[test]
@@ -234,13 +234,13 @@ fn a_page_starting_inside_a_turn_says_how_many_of_its_items_came_before() {
 #[test]
 fn notifications_name_their_methods_and_pack_rows_plainly_or_compressed() {
     let (rows, _) = group(frames(&encode_containers(&transcript(), None)));
-    let plain = turn_rows_notifications("c", &rows, false);
+    let plain = turn_rows_notifications("c", rows.clone(), false);
     assert_eq!(plain.len(), 1);
     assert_eq!(plain[0].method, "_mainframe.dev/turn_rows");
     let params = plain[0].params.clone().unwrap();
     assert_eq!(params["replace"], true);
     assert_eq!(params["rows"].as_array().unwrap().len(), 3);
-    let compressed = turn_rows_notifications("c", &rows, true)[0]
+    let compressed = turn_rows_notifications("c", rows, true)[0]
         .params
         .clone()
         .unwrap();
@@ -256,25 +256,31 @@ fn notifications_name_their_methods_and_pack_rows_plainly_or_compressed() {
 }
 
 #[test]
-fn a_window_of_whole_containers_counts_the_turn_before_its_first_container() {
+fn a_window_counts_the_turn_before_its_first_item() {
     let messages = vec![
         message("u1", "user", json!([text("go")])),
         message("a1", "assistant", json!([tool("t1"), tool("t2")])),
         message("a2", "assistant", json!([tool("t3")])),
         message("u2", "user", json!([text("next")])),
     ];
-    assert_eq!(items_before_container(&messages, 0), EdgeCut::default());
+    let before = |at: usize, id: &str| edges(&messages, (at, id), None, true).before;
+    assert_eq!(before(0, "message:0:top:u1"), EdgeCut::default());
     // The prompt and a1's two calls come before a2.
     assert_eq!(
-        items_before_container(&messages, 2),
+        before(2, "tool:t3"),
         EdgeCut {
             items: 3,
             leading: false
         }
     );
     // u2 opens its turn.
-    assert_eq!(items_before_container(&messages, 3), EdgeCut::default());
+    assert_eq!(before(3, "message:0:top:u2"), EdgeCut::default());
+    // Inside a container: the prompt and t1 come before t2.
+    assert_eq!(before(1, "tool:t2").items, 2);
 }
 
+#[path = "turn_rows_tests_chunks.rs"]
+mod chunks;
 #[path = "turn_rows_tests_cuts.rs"]
 mod cuts;
+use chunks::join_pieces;

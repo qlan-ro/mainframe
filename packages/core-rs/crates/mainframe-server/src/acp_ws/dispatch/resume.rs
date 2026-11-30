@@ -189,6 +189,7 @@ fn resume_options(connection: &FacadeConnection) -> ResumeOptions {
         windowed_history,
         // The reply goes out first; the log is seeded behind it (`resume_seed.rs`).
         defer_log_seed: windowed_history,
+        turn_rows: connection.is_turn_rows_opted_in(),
     }
 }
 

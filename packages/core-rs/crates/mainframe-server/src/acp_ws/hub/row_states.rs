@@ -13,15 +13,22 @@
 //! Only the transcript's last turn can be running or hold a gate. The last
 //! turn is known while the hub encodes the chat's revisions (someone is
 //! attached, or a revision log records them); otherwise it is unknown until
-//! the next revision or a resume snapshot names it, and a run that ends
-//! meanwhile keeps its end unbound until then: it belongs to the turn that
-//! is last once the hub learns it, since a new run would have started.
+//! the next revision or a resume snapshot names it.
+//!
+//! A run's end is recorded against the turn it ran in, read when it ends
+//! from the chat's display (the live handle every revision carries, kept
+//! whether or not the hub encodes): the run is the transcript's last turn
+//! then, since a queued prompt starts no turn. Without a display the hub's
+//! own last turn is used; with neither, the end stays unknown. An end is
+//! never bound to a turn learned later.
 
 use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use dashmap::DashMap;
+use mainframe_acp::encoder::turns::last_turn_id;
 use mainframe_acp::turn_rows::RowStamp;
+use mainframe_display::DisplaySnapshot;
 use mainframe_types::acp::extensions::{TurnEnd, TurnPhase, TurnRowState};
 use mainframe_types::sync::LockExt as _;
 
@@ -37,8 +44,9 @@ pub(super) struct ChatRows {
     generation: u64,
     running: bool,
     open_gates: HashSet<String>,
-    /// How runs ended, newest last: the turn each ended in, when known.
-    ends: VecDeque<(Option<String>, TurnEnd)>,
+    /// How runs ended, newest last, with the turn each ended in. An end
+    /// whose turn is unknown is not kept.
+    ends: VecDeque<(String, TurnEnd)>,
 }
 
 impl ChatRows {
@@ -47,7 +55,7 @@ impl ChatRows {
         self.ends
             .iter()
             .rev()
-            .find(|(of, _)| of.as_deref() == Some(last))
+            .find(|(of, _)| of == last)
             .map(|(_, end)| *end)
     }
 
@@ -70,29 +78,19 @@ impl ChatRows {
         RowStamp {
             last_turn: self.last_turn.clone(),
             state,
-            ends: self
-                .ends
-                .iter()
-                .filter_map(|(of, end)| Some((of.clone()?, *end)))
-                .collect(),
+            ends: self.ends.iter().cloned().collect(),
         }
     }
 
-    fn record_end(&mut self, end: TurnEnd) {
+    fn record_end(&mut self, turn: Option<String>, end: TurnEnd) {
         self.running = false;
-        self.ends.push_back((self.last_turn.clone(), end));
+        let Some(turn) = turn.or_else(|| self.last_turn.clone()) else {
+            return;
+        };
+        self.ends.push_back((turn, end));
         while self.ends.len() > KEPT_ENDS {
             self.ends.pop_front();
         }
-    }
-
-    /// Learn the transcript's last turn; ends the hub could not bind are
-    /// that turn's.
-    fn learn_last_turn(&mut self, turn: String) {
-        for (of, _) in self.ends.iter_mut().filter(|(of, _)| of.is_none()) {
-            *of = Some(turn.clone());
-        }
-        self.last_turn = Some(turn);
     }
 }
 
@@ -130,13 +128,45 @@ pub(crate) struct SnapshotRows<'a> {
     pub running: bool,
 }
 
-/// Per-chat row state, and the updates each event makes.
-#[derive(Debug, Default)]
-pub(super) struct RowStates(DashMap<String, Arc<Mutex<ChatRows>>>);
+/// Per-chat row state, and the updates each event makes; plus each chat's
+/// live display handle, read when a run ends.
+#[derive(Default)]
+pub(super) struct RowStates {
+    chats: DashMap<String, Arc<Mutex<ChatRows>>>,
+    displays: DashMap<String, DisplaySnapshot>,
+}
+
+impl std::fmt::Debug for RowStates {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RowStates")
+            .field("chats", &self.chats)
+            .field("displays", &self.displays.len())
+            .finish()
+    }
+}
 
 impl RowStates {
     fn chat(&self, chat_id: &str) -> Arc<Mutex<ChatRows>> {
-        Arc::clone(self.0.entry(chat_id.to_string()).or_default().value())
+        Arc::clone(self.chats.entry(chat_id.to_string()).or_default().value())
+    }
+
+    /// Keep the display handle a revision carried: it is the projector's
+    /// live list, so a later read sees the chat as it is then.
+    pub(super) fn watch_display(&self, chat_id: &str, display: &DisplaySnapshot) {
+        self.displays.insert(chat_id.to_string(), display.clone());
+    }
+
+    /// The chat's display is gone (released or ended).
+    pub(super) fn unwatch_display(&self, chat_id: &str) {
+        self.displays.remove(chat_id);
+    }
+
+    /// The transcript's last turn as the chat's display shows it now, read
+    /// outside every hub lock (the chat raises its events after projecting,
+    /// with the display unlocked). `None` without a display.
+    pub(super) fn displayed_last_turn(&self, chat_id: &str) -> Option<String> {
+        let display = self.displays.get(chat_id).map(|d| d.value().clone())?;
+        display.read(last_turn_id)
     }
 
     /// Apply `change` and hand the updates it makes to `send`, both under the
@@ -157,14 +187,14 @@ impl RowStates {
 
     /// Apply `change` to a chat the hub already tracks, sending nothing.
     pub(super) fn quietly(&self, chat_id: &str, change: impl FnOnce(&mut ChatRows)) {
-        if let Some(chat) = self.0.get(chat_id).map(|chat| Arc::clone(chat.value())) {
+        if let Some(chat) = self.chats.get(chat_id).map(|chat| Arc::clone(chat.value())) {
             change(&mut chat.lock_recover());
         }
     }
 
     /// The chat's revision generation, read before a resume snapshot.
     pub(super) fn generation(&self, chat_id: &str) -> u64 {
-        self.0
+        self.chats
             .get(chat_id)
             .map_or(0, |chat| chat.lock_recover().generation)
     }
@@ -190,7 +220,7 @@ impl RowStates {
         if rows.generation == snapshot.generation
             && let Some(turn) = snapshot.last_turn
         {
-            rows.learn_last_turn(turn);
+            rows.last_turn = Some(turn);
         }
         if let Some(gate) = snapshot.open_gate
             && !is_resolved(gate)
@@ -210,13 +240,14 @@ impl RowStates {
 
     /// The stamp for rows of a page: the hub's last turn and its state.
     pub(super) fn current(&self, chat_id: &str) -> RowStamp {
-        self.0
+        self.chats
             .get(chat_id)
             .map_or_else(RowStamp::unknown, |chat| chat.lock_recover().stamp())
     }
 
     pub(super) fn forget(&self, chat_id: &str) {
-        self.0.remove(chat_id);
+        self.chats.remove(chat_id);
+        self.displays.remove(chat_id);
     }
 }
 
@@ -226,8 +257,10 @@ impl ChatRows {
         self.running = true;
     }
 
-    pub(super) fn turn_finished(&mut self, end: TurnEnd) {
-        self.record_end(end);
+    /// A run ended in `turn` (`RowStates::displayed_last_turn`), or in the
+    /// hub's last turn when that is unknown.
+    pub(super) fn turn_finished(&mut self, turn: Option<String>, end: TurnEnd) {
+        self.record_end(turn, end);
     }
 
     pub(super) fn gate_raised(&mut self, request_id: &str) {
@@ -246,7 +279,7 @@ impl ChatRows {
         if self.last_turn.as_ref() != Some(&turn) {
             self.generation += 1;
         }
-        self.learn_last_turn(turn);
+        self.last_turn = Some(turn);
     }
 
     /// The hub stopped encoding the chat's revisions: its last turn is

@@ -23,7 +23,26 @@ use mainframe_types::transcript_presentation::TURN_GROUP_KEY;
 use serde_json::Value;
 
 use super::EncodedItem;
-use crate::turn_window::{is_lead_marker, turn_starts};
+use crate::turn_window::{is_lead_marker, is_turn_start, turn_starts};
+
+/// The id of the transcript's last turn, as `turn_spans` cuts it, reading
+/// only that turn: scan back to the last prompt, then over the markers that
+/// lead it.
+pub fn last_turn_id(messages: &[DisplayMessage]) -> Option<String> {
+    let first = match messages.iter().rposition(is_turn_start) {
+        Some(mut first) => {
+            while first > 0
+                && !is_turn_start(&messages[first - 1])
+                && is_lead_marker(&messages[first - 1])
+            {
+                first -= 1;
+            }
+            first
+        }
+        None => 0,
+    };
+    messages.get(first).map(|m| format!("turn:{}", m.id))
+}
 
 /// The spans `[start, end)` of every turn, in order, covering `messages`.
 pub fn turn_spans(messages: &[DisplayMessage]) -> Vec<Range<usize>> {
