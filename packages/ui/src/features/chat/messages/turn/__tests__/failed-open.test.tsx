@@ -36,12 +36,18 @@ it('keeps six different failures closed after later successes and still counts a
     />,
   );
   expect(screen.getByRole('button', { name: '6 failed: show the failed step' })).toBeVisible();
+  // They are steps of one run with the calls that came after: its row counts them and stays closed.
+  const run = screen.getByTestId('chat-step-group-bad-0');
+  expect(run).toHaveAttribute('data-state', 'closed');
+  expect(within(run).getByTestId('chat-step-group-bad-0-receipt')).toHaveTextContent('8 steps · 6 failed');
+  fireEvent.click(screen.getByTestId('chat-step-group-bad-0-toggle'));
   for (const failure of failures) expect(row(failure.toolCallId)).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('opens only the last of two consecutive failures', () => {
+it('opens only the last of two consecutive failures, and the run that holds them', () => {
   const steps = [bash('first', 'ls', failed), bash('last', 'pwd', failed)];
   render(<TurnFixture rootId="two-failures" messages={[user('Hi'), assistant(steps)]} />);
+  expect(screen.getByTestId('chat-step-group-first')).toHaveAttribute('data-state', 'open');
   expect(row('first')).toHaveAttribute('aria-expanded', 'false');
   expect(row('last')).toHaveAttribute('aria-expanded', 'true');
 });
@@ -50,6 +56,7 @@ it('preserves manual open and close choices when the live turn ends', () => {
   const steps = [bash('manual', 'ls', failed), bash('closed', 'pwd', failed), bash('last', 'git status', failed)];
   const messages = [user('Hi'), assistant(steps)];
   const view = render(<TurnFixture rootId="manual" messages={messages} isRunning />);
+  fireEvent.click(screen.getByTestId('chat-step-group-manual-toggle'));
   expect(row('last')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(row('manual'));
   fireEvent.click(row('last'));

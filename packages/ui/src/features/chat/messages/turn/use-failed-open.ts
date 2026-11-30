@@ -48,3 +48,20 @@ export function useFailedOpen(
   }, [candidate, rowKey, rootThreadId, chatId]);
   return opened;
 }
+
+/**
+ * Whether the failure a turn (or an agent's steps) ended on is one of `ids`: the run that holds it opens by itself,
+ * so the failed row inside, which opens too, is seen.
+ */
+export function useEndedOnFailure(turnKey: string | undefined, messageId: string, ids: readonly string[]): boolean {
+  const nested = useContext(NestedFailedOpen);
+  const outer = useTurnSelector((value) => {
+    const turn = !nested && turnKey ? value.model.turns.get(turnKey) : undefined;
+    const last = turn && lastFailure(turn, value.children);
+    return last !== undefined && ids.includes(last);
+  }, false);
+  const innerKey = nested?.model.slices.get(messageId)?.turnKey;
+  const inner = innerKey ? nested?.model.turns.get(innerKey) : undefined;
+  const last = nested && inner ? lastFailure(inner, nested.children) : undefined;
+  return nested ? last !== undefined && ids.includes(last) : outer;
+}

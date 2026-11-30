@@ -14,6 +14,7 @@ import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
+import { useEndedOnFailure } from './use-failed-open';
 
 function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: string; tail?: boolean }) {
   const { pendingToolIds } = useTranscriptScope();
@@ -22,8 +23,12 @@ function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: s
   const latestPart = latest.part as ToolPart;
   const facts = useToolFacts({ unit: latest, part: latestPart });
   const { target } = useRowTarget(latestPart, facts);
+  const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
   // A call in progress is in the run only while the work is (`groupSteps`), so its own status says the row goes on.
-  const going = parts.some((part) => resolveToolStatus(part, pendingToolIds) === 'running');
+  const going = statuses.includes('running');
+  const failed = statuses.filter((status) => status === 'failed').length;
+  const ids = parts.map((part) => part.toolCallId);
+  const endedOnFailure = useEndedOnFailure(turnKey, latest.messageId, ids);
   // While the next call would still join it, the row says what its latest call does, where that reads well
   // (`latestLabel`); otherwise, and after that, what they all did.
   const current = step.live && tail ? latestLabel(latestPart, { verb: facts.verb, target }) : undefined;
@@ -38,9 +43,20 @@ function GroupRow({ step, turnKey, tail = true }: { step: GroupStep; turnKey?: s
       icon={<RowGlyph icon={icon} status={going ? 'running' : 'success'} />}
       verb={label.verb}
       target={label.target}
-      receipt={`${parts.length} steps`}
+      receipt={
+        <>
+          {parts.length} steps
+          {failed > 0 && (
+            <>
+              {' · '}
+              <span className="text-fail">{failed} failed</span>
+            </>
+          )}
+        </>
+      }
+      defaultOpen={endedOnFailure}
       steps
-      anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
+      anchor={{ 'data-activity-group': ids.join(' ') }}
     >
       {step.units.map((unit) => (
         <ToolRow key={unit.key} unit={unit} part={unit.part as ToolPart} turnKey={turnKey} />

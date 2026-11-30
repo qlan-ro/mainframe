@@ -308,7 +308,19 @@ describe('failures', () => {
       'true',
     );
     fireEvent.click(header());
+    // The failed call is a step of its run: the run's row counts it and stays closed.
+    expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'closed');
+    expect(screen.getByTestId('chat-step-group-bad-receipt')).toHaveTextContent('2 steps · 1 failed');
+    fireEvent.click(screen.getByTestId('chat-step-group-bad-toggle'));
     expect(screen.getByTestId('chat-row-bad-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens the run a failed step is in when its count is clicked', async () => {
+    show([user('Hi'), assistant([bash('bad', 'vitest', failed), bash('good', 'ls'), bash('more', 'pwd'), text('Hm')])]);
+    expect(screen.queryByTestId('chat-row-bad-toggle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^1 failed/ }));
+    await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
+    expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'open');
   });
 });
 

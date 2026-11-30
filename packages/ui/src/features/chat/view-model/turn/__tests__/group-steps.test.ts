@@ -25,9 +25,9 @@ it('leaves a call by itself as a row', () => {
   expect(shape([read('a'), words, run('b')])).toEqual(['a', 'words', 'b']);
 });
 
-it('ends a run at text, and at a call that did not succeed or waits on a request', () => {
+it('ends a run at text and at a call that waits on a request, and takes a failed call into it', () => {
   expect(shape([read('a'), read('b'), words, run('c'), run('d')])).toEqual([['a', 'b'], 'words', ['c', 'd']]);
-  expect(shape([read('a'), read('b'), read('bad', { isError: true }), read('c')])).toEqual([['a', 'b'], 'bad', 'c']);
+  expect(shape([read('a'), read('bad', { isError: true }), read('c')])).toEqual([['a', 'bad', 'c']]);
   expect(shape([read('a'), read('b'), read('c')], { pending: new Set(['b']) })).toEqual(['a', 'b', 'c']);
 });
 
