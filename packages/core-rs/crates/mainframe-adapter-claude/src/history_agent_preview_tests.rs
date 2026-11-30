@@ -45,7 +45,7 @@ fn a_short_child_is_appended_whole_tagged_with_its_call() {
     let files = child_file(dir.path(), 3);
     let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
     let mut rows = vec![parent()];
-    inject(&mut rows, &agents, &files);
+    inject(&mut rows, &agents, &files, &Rounds::new());
     assert_eq!(rows[0].r#type, ChatMessageType::Assistant);
     assert_eq!(calls(&rows[0]), ["t0", "t1", "t2"]);
 }
@@ -56,7 +56,7 @@ fn a_long_child_contributes_only_its_newest_steps() {
     let files = child_file(dir.path(), 5_000);
     let agents = HashMap::from([("a1".to_string(), "call".to_string())]);
     let mut rows = vec![parent()];
-    inject(&mut rows, &agents, &files);
+    inject(&mut rows, &agents, &files, &Rounds::new());
     let got = calls(&rows[0]);
     assert!(
         got.len() >= STEP_BLOCKS && got.len() < 5_000,
@@ -71,6 +71,6 @@ fn an_unmapped_child_is_never_opened() {
     let dir = tempfile::tempdir().unwrap();
     let files = child_file(dir.path(), 3);
     let mut rows = vec![parent()];
-    inject(&mut rows, &HashMap::new(), &files);
+    inject(&mut rows, &HashMap::new(), &files, &Rounds::new());
     assert!(calls(&rows[0]).is_empty());
 }

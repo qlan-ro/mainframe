@@ -61,7 +61,13 @@ impl MessageCache {
         }) else { return false; };
         let message = &mut messages[index];
         if let Some((uuid, is_user)) = record
-            && !record_child_sources(message, parent, uuid, is_user, blocks.len())
+            && !mainframe_types::transcript_presentation::record_child_sources(
+                message,
+                parent,
+                uuid,
+                is_user,
+                blocks.len(),
+            )
         {
             return true;
         }
@@ -94,52 +100,4 @@ impl MessageCache {
         }
         changed
     }
-}
-
-fn record_child_sources(
-    message: &mut ChatMessage,
-    parent: &str,
-    uuid: &str,
-    is_user: bool,
-    count: usize,
-) -> bool {
-    use mainframe_types::transcript_presentation::*;
-    let value = message
-        .metadata
-        .get_or_insert_default()
-        .entry(PRESENTATION_SOURCES_KEY.into())
-        .or_insert_with(|| serde_json::json!({"version":1,"sources":[]}));
-    let Some(sources) = value["sources"].as_array_mut() else {
-        return true;
-    };
-    if sources
-        .iter()
-        .any(|source| source["sourceMessageId"] == uuid)
-    {
-        return false;
-    }
-    let presentation = TranscriptPresentation {
-        version: 1,
-        provider: "claude".into(),
-        turn_id: uuid.into(),
-        parent_tool_use_id: Some(parent.into()),
-        phase: None,
-        state: PresentationState::Unknown,
-        final_eligible: false,
-        timing: None,
-    };
-    sources.extend((0..count).filter_map(|index| {
-        serde_json::to_value(DisplayPresentationSource {
-            identity: PresentationSourceIdentity {
-                source_message_id: uuid.into(),
-                user_record: Some(is_user),
-                source_block_index: index,
-                presentation: presentation.clone(),
-                streaming: None,
-            },
-            path: vec![message.content.len() + index],
-        })
-        .ok()
-    }));
-    true
 }

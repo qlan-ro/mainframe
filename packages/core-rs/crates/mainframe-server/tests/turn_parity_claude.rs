@@ -18,30 +18,14 @@
 
 #[path = "turn_parity/claude_runs.rs"]
 mod claude_runs;
+#[path = "turn_parity/claude_scenarios.rs"]
+mod claude_scenarios;
 #[path = "turn_parity/support.rs"]
 mod support;
 
-use claude_runs::{lines, run_history, run_live, whole_chain};
-use mainframe_types::display::DisplayMessage;
+use claude_scenarios::{golden, prompt_groups, subagent};
 use serde_json::{Value, json};
 use support::{Level, assert_turns_eq, full_turns_without_live_presentation, ids, turns};
-
-const GOLDEN: &str = include_str!("fixtures/golden-session-with-tool-calls.jsonl");
-const GOLDEN_SESSION: &str = "9d21c142-41f1-4474-a69e-926bea77010d";
-const PROMPT_GROUPS: &str =
-    include_str!("../../mainframe-adapter-claude/src/__fixtures__/hidden-prompt-groups.jsonl");
-const PROMPT_GROUPS_SESSION: &str = "s-prompt-groups";
-const SUBAGENT_PARENT: &str = include_str!("fixtures/turn-parity/claude-subagent.parent.jsonl");
-const SUBAGENT_CHILD: &str =
-    include_str!("fixtures/turn-parity/claude-subagent.agent-a7c1f0d2.jsonl");
-const SUBAGENT_SESSION: &str = "7a3c0e52-4f1b-4d2a-9e61-0c5b9d2a4f17";
-const SUBAGENT_TASK: &str = "toolu_task_1";
-
-async fn golden() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
-    let live = run_live(&lines(GOLDEN));
-    let history = run_history(GOLDEN_SESSION, &whole_chain(GOLDEN), &[]).await;
-    (live, history)
-}
 
 #[tokio::test]
 async fn a_tool_call_turn_draws_the_same_live_and_from_history() {
@@ -61,47 +45,6 @@ async fn a_tool_call_turn_matches_field_for_field_live_and_from_history() {
         &full_turns_without_live_presentation(&history),
         "claude tool-call turn, full",
     );
-}
-
-/// The live stream of the sub-agent fixture: the parent's lines, with the
-/// child's lines (tagged `parent_tool_use_id`, as stream-json delivers them)
-/// arriving between the Task call and its result.
-fn subagent_stream() -> Vec<Value> {
-    let parent = lines(SUBAGENT_PARENT);
-    let child: Vec<Value> = lines(SUBAGENT_CHILD)
-        .into_iter()
-        .map(|mut e| {
-            let obj = e.as_object_mut().unwrap();
-            obj.remove("isSidechain");
-            obj.remove("agentId");
-            obj.insert("parent_tool_use_id".into(), json!(SUBAGENT_TASK));
-            if obj["type"] == "user"
-                && let Some(text) = obj["message"]["content"].as_str().map(str::to_string)
-            {
-                obj["message"]["content"] = json!([{ "type": "text", "text": text }]);
-            }
-            e
-        })
-        .collect();
-    let task_result = parent
-        .iter()
-        .position(|e| e["toolUseResult"]["agentId"].is_string())
-        .unwrap();
-    let mut stream = parent[..task_result].to_vec();
-    stream.extend(child);
-    stream.extend(parent[task_result..].iter().cloned());
-    stream
-}
-
-async fn subagent() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
-    let live = run_live(&subagent_stream());
-    let history = run_history(
-        SUBAGENT_SESSION,
-        SUBAGENT_PARENT,
-        &[("a7c1f0d2", SUBAGENT_CHILD)],
-    )
-    .await;
-    (live, history)
 }
 
 #[tokio::test]
@@ -160,37 +103,6 @@ async fn a_sub_agent_turn_matches_field_for_field_live_and_from_history() {
         &full_turns_without_live_presentation(&history),
         "claude sub-agent turn, full",
     );
-}
-
-/// One prompt answered with tool calls, then a background task's
-/// `<task-notification>` that the CLI injects as a hidden prompt and the
-/// agent's reply to it: the realistic slice of the adversarial
-/// `hidden-prompt-groups.jsonl` (its later lines are orphans, cycles and a
-/// truncated record no live stream produces).
-fn background_reply_transcript() -> Vec<Value> {
-    const KEEP: &[&str] = &["u1", "a1", "a2", "a3", "r1", "r2", "a4", "tn1", "prog1"];
-    PROMPT_GROUPS
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter(|e| e["uuid"].as_str().is_some_and(|u| KEEP.contains(&u)))
-        .map(|mut e| {
-            if e["uuid"] == "prog1" {
-                e["parentUuid"] = json!("tn1");
-            }
-            e
-        })
-        .collect()
-}
-
-async fn prompt_groups() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
-    let stream = background_reply_transcript();
-    let transcript: String = stream
-        .iter()
-        .map(|e| format!("{}\n", serde_json::to_string(e).unwrap()))
-        .collect();
-    let live = run_live(&stream);
-    let history = run_history(PROMPT_GROUPS_SESSION, &transcript, &[]).await;
-    (live, history)
 }
 
 /// The answer texts of a turn as `(text, role, part)`, read from each agent

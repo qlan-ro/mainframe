@@ -12,6 +12,8 @@ pub(super) mod preview;
 pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
     resumes: HashMap<String, String>,
+    /// When each `SendMessage` call was made, by call id.
+    sent_at: HashMap<String, String>,
     notifications: HashMap<String, Value>,
 }
 
@@ -28,6 +30,16 @@ impl AgentFacts {
     pub(crate) fn observe(&mut self, entry: &Value) {
         if let Some((id, fact)) = notification(entry) {
             self.notifications.insert(id.to_owned(), fact);
+        }
+        if entry["type"] == "assistant"
+            && let Some(at) = entry["timestamp"].as_str()
+            && let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array)
+        {
+            for block in blocks.iter().filter(|b| b["name"] == "SendMessage") {
+                if let Some(id) = block["id"].as_str() {
+                    self.sent_at.insert(id.to_owned(), at.to_owned());
+                }
+            }
         }
         let Some(result) = entry.get("toolUseResult") else {
             return;
@@ -62,6 +74,24 @@ impl AgentFacts {
                 }
             }
         }
+    }
+
+    /// A `SendMessage` call that resumed an agent: that agent, and what a
+    /// notification said of the round, else an unknown status.
+    pub(crate) fn send_fact(&self, call: &str) -> Option<Value> {
+        let agent = self.resumes.get(call)?;
+        let mut fact = self
+            .notifications
+            .get(call)
+            .cloned()
+            .unwrap_or_else(|| json!({"status":"unknown"}));
+        fact["nativeAgentId"] = json!(agent);
+        Some(fact)
+    }
+
+    /// Whether a `SendMessage` call resumed `agent`.
+    pub(crate) fn resumed(&self, agent: &str) -> bool {
+        self.resumes.values().any(|resumed| resumed == agent)
     }
 
     /// What a result or notification said of `call`, the result first: the
@@ -99,14 +129,7 @@ impl AgentFacts {
         nested: bool,
     ) -> Option<Value> {
         if name == "SendMessage" {
-            let agent = self.resumes.get(id)?;
-            let mut fact = self
-                .notifications
-                .get(id)
-                .cloned()
-                .unwrap_or_else(|| json!({"status":"unknown"}));
-            fact["nativeAgentId"] = json!(agent);
-            return Some(fact);
+            return self.send_fact(id);
         }
         if !matches!(name, "Agent" | "Task") {
             return None;
@@ -121,7 +144,7 @@ impl AgentFacts {
         if native_id.is_some() || nested {
             fact["nativeAgentId"] = json!(native_id);
         }
-        if native_id.is_some_and(|agent| self.resumes.values().any(|resumed| resumed == agent)) {
+        if native_id.is_some_and(|agent| self.resumed(agent)) {
             fact["hasResume"] = json!(true);
         }
         Some(fact)

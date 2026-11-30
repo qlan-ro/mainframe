@@ -19,6 +19,8 @@ pub(crate) struct LiveAgentFacts {
     facts: AgentFacts,
     /// Top-level Agent/Task calls this session launched.
     calls: HashSet<String>,
+    /// Top-level `SendMessage` calls, which can resume a launched agent.
+    sends: HashSet<String>,
     /// Native agent id → launching call, from the call's result.
     agents: HashMap<String, String>,
     sent: HashMap<String, Value>,
@@ -30,12 +32,14 @@ impl LiveAgentFacts {
             return;
         };
         for block in content {
-            if block["type"] == "tool_use"
-                && matches!(block["name"].as_str(), Some("Agent" | "Task"))
-                && let Some(id) = block["id"].as_str()
-            {
-                self.calls.insert(id.to_string());
-            }
+            let Some(id) = block["id"].as_str().filter(|_| block["type"] == "tool_use") else {
+                continue;
+            };
+            match block["name"].as_str() {
+                Some("Agent" | "Task") => self.calls.insert(id.to_string()),
+                Some("SendMessage") => self.sends.insert(id.to_string()),
+                _ => false,
+            };
         }
     }
 
@@ -49,13 +53,20 @@ impl LiveAgentFacts {
             .map(|(agent, call)| (call.as_str(), agent.as_str()))
             .collect();
         let mut changed = Vec::new();
-        for call in &self.calls {
-            let Some(mut fact) = self.facts.fact(call) else {
-                continue;
-            };
+        let launches = self.calls.iter().filter_map(|call| {
+            let mut fact = self.facts.fact(call)?;
             if let Some(agent) = native.get(call.as_str()) {
                 fact["nativeAgentId"] = json!(agent);
+                if self.facts.resumed(agent) {
+                    fact["hasResume"] = json!(true);
+                }
             }
+            Some((call, fact))
+        });
+        let sends =
+            (self.sends.iter()).filter_map(|call| Some((call, self.facts.send_fact(call)?)));
+        let facts: Vec<(&String, Value)> = launches.chain(sends).collect();
+        for (call, fact) in facts {
             if self.sent.get(call) != Some(&fact) {
                 self.sent.insert(call.clone(), fact.clone());
                 changed.push((call.clone(), fact));

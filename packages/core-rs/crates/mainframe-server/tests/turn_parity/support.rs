@@ -17,16 +17,12 @@
 //!   dropped.
 #![allow(dead_code, reason = "Each parity test binary uses a subset")]
 
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
-
 use mainframe_acp::encoder::{EncodedItem, encode_containers, trim_subagent_steps};
 use mainframe_acp::turn_window::turn_starts;
-use mainframe_chat::chat_surface::{ChatSurface, ChatSurfaceEvent};
-use mainframe_chat::{event_handler::EventHandler, message_cache::MessageCache};
 use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::display::{DisplayMessage, ToolCategories};
 use serde_json::Value;
+use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Level {
@@ -70,86 +66,9 @@ pub fn codex_categories() -> ToolCategories {
     }
 }
 
-/// Records the last `DisplayRevision` snapshot: the display list the live
-/// facade encodes from.
-#[derive(Default)]
-pub struct LastRevision(Mutex<Option<Vec<DisplayMessage>>>);
-
-impl LastRevision {
-    pub fn messages(&self) -> Vec<DisplayMessage> {
-        self.0.lock().unwrap().clone().unwrap_or_default()
-    }
-}
-
-impl ChatSurface for LastRevision {
-    fn on_chat_surface_event(&self, event: ChatSurfaceEvent) {
-        if let ChatSurfaceEvent::DisplayRevision { delta, .. } = event {
-            *self.0.lock().unwrap() = Some(delta.snapshot.materialize());
-        }
-    }
-}
-
-/// The live half: a real `EventHandler` over a real `MessageCache`, projected
-/// incrementally exactly as a running chat is.
-pub struct LiveChat {
-    pub cache: Arc<Mutex<MessageCache>>,
-    pub handler: EventHandler,
-    pub surface: Arc<LastRevision>,
-}
-
-impl LiveChat {
-    pub fn new(categories: ToolCategories) -> Self {
-        let cache = Arc::new(Mutex::new(MessageCache::new()));
-        let handler = mainframe_chat::test_support::presentation_handler(
-            cache.clone(),
-            || Box::new(mainframe_display::incremental::IncrementalProjector::new()),
-            Some(categories),
-        );
-        let surface = Arc::new(LastRevision::default());
-        handler.set_chat_surface(surface.clone());
-        Self {
-            cache,
-            handler,
-            surface,
-        }
-    }
-
-    /// The user message the daemon's send path appends before the CLI sees
-    /// it, under the id the send path gives it.
-    pub fn send_user(&self, chat_id: &str, text: &str, id: &str) {
-        let mut cache = self.cache.lock().unwrap();
-        let message = cache.create_transient_message_with_vendor_id(
-            chat_id,
-            mainframe_types::chat::ChatMessageType::User,
-            vec![mainframe_types::chat::MessageContent::Leaf(
-                mainframe_types::content::LeafContent::Text {
-                    text: text.to_string(),
-                    parent_tool_use_id: None,
-                },
-            )],
-            None,
-            Some(id.to_string()),
-        );
-        cache.append(chat_id, message);
-    }
-
-    /// The display list a client would be shown now: the last revision the
-    /// handler emitted, or a full projection of the cache when none was.
-    pub fn display(&self, chat_id: &str, categories: &ToolCategories) -> Vec<DisplayMessage> {
-        let last = self.surface.messages();
-        if !last.is_empty() {
-            return last;
-        }
-        let raw = self
-            .cache
-            .lock()
-            .unwrap()
-            .get(chat_id)
-            .cloned()
-            .unwrap_or_default();
-        mainframe_display::display_pipeline::prepare_messages_for_client(&raw, Some(categories))
-    }
-}
+#[path = "live_chat.rs"]
+mod live_chat;
+pub use live_chat::LiveChat;
 
 fn meta_mut(item: &mut EncodedItem) -> &mut Option<Value> {
     match item {
@@ -184,11 +103,23 @@ fn normalize(mut item: EncodedItem, level: Level) -> EncodedItem {
 /// the facade encodes them for a turn-row client (each sub-agent card with its
 /// preview, decision 2), normalized to `level`.
 pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
+    split(display, level, true)
+}
+
+/// `turns` without the sub-agent preview trim: the whole item stream today's
+/// clients consume, every sub-agent step included.
+pub fn stream_turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
+    split(display, level, false)
+}
+
+fn split(display: &[DisplayMessage], level: Level, trim: bool) -> Vec<Vec<EncodedItem>> {
     let starts = turn_starts(display);
     let containers = encode_containers(display, None);
     let mut out: Vec<Vec<EncodedItem>> = Vec::new();
     for (index, mut items) in containers.into_iter().enumerate() {
-        trim_subagent_steps(&mut items);
+        if trim {
+            trim_subagent_steps(&mut items);
+        }
         if starts[index] || out.is_empty() {
             out.push(Vec::new());
         }
@@ -205,7 +136,12 @@ pub fn turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> 
 /// transcript records. The turn split it once carried rides `turnGroup`,
 /// which both paths stamp and which this keeps.
 pub fn full_turns_without_live_presentation(display: &[DisplayMessage]) -> Vec<Vec<EncodedItem>> {
-    turns(display, Level::Full)
+    without_live_presentation(turns(display, Level::Full))
+}
+
+/// `turns` (or `stream_turns`) with `presentationSources` dropped.
+pub fn without_live_presentation(turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<EncodedItem>> {
+    turns
         .into_iter()
         .map(|turn| {
             turn.into_iter()
@@ -227,7 +163,12 @@ pub fn full_turns_without_live_presentation(display: &[DisplayMessage]) -> Vec<V
 /// The turns with user prompts left out, for comparisons where the prompt's
 /// id is a known, separately tested divergence.
 pub fn agent_turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
-    turns(display, level)
+    without_prompts(turns(display, level))
+}
+
+/// `turns` (or `stream_turns`) with user prompts left out.
+pub fn without_prompts(turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<EncodedItem>> {
+    turns
         .into_iter()
         .map(|turn| {
             turn.into_iter()
