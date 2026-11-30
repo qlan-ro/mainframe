@@ -2,18 +2,20 @@
  * Two copies of a sub-agent's steps, joined: the stream's (what lies above the parent's history
  * floor is missing) and the tab's fetched one (a snapshot). A sub-agent's steps are one message
  * whose parts are the steps, so the join is part by part, by the keys the converter gave them
- * (`partKeys`). The part-source table is rebuilt for the joined parts, for readers that look a
- * part's source up by its position.
+ * (`partKeys`). The part-source and turn-stamp tables are rebuilt for the joined parts, for
+ * readers that look a part's source or stamp up by its position.
  */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
 import type { NativePartSource, PartSources } from '@/features/chat/view-model/transcript-presentation';
+import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 
 type Part = TranscriptMessage['content'][number];
 interface Entry {
   part: Part;
   key: string;
   sources: readonly NativePartSource[] | undefined;
+  turn: TurnItemMeta | undefined;
 }
 
 const metaOf = (message: TranscriptMessage) => message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
@@ -22,7 +24,12 @@ function entriesOf(message: TranscriptMessage): Entry[] | null {
   const meta = metaOf(message);
   const parts = message.content as readonly Part[];
   if (!meta?.partKeys || meta.partKeys.length !== parts.length) return null;
-  return parts.map((part, index) => ({ part, key: meta.partKeys![index]!, sources: meta.partSources?.[index] }));
+  return parts.map((part, index) => ({
+    part,
+    key: meta.partKeys![index]!,
+    sources: meta.partSources?.[index],
+    turn: meta.partTurns?.[index],
+  }));
 }
 
 function join(fetched: TranscriptMessage, live: TranscriptMessage): TranscriptMessage {
@@ -55,8 +62,8 @@ function join(fetched: TranscriptMessage, live: TranscriptMessage): TranscriptMe
   joined.forEach(({ sources: found }, index) => {
     if (found) sources[index] = found;
   });
-  const { partSources: _stale, ...meta } = metaOf(live)!;
-  void _stale;
+  const { partSources: _stale, partTurns: _staleTurns, ...meta } = metaOf(live)!;
+  void [_stale, _staleTurns];
   return {
     ...live,
     content: joined.map(({ part }) => part),
@@ -68,6 +75,7 @@ function join(fetched: TranscriptMessage, live: TranscriptMessage): TranscriptMe
           ...meta,
           partKeys: joined.map(({ key }) => key),
           ...(Object.keys(sources).length > 0 && { partSources: sources as PartSources }),
+          ...(joined.some(({ turn }) => turn) && { partTurns: joined.map(({ turn }) => turn) }),
         },
       },
     },

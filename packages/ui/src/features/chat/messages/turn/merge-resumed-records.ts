@@ -3,6 +3,7 @@ import type { MainframeMessageMeta } from '../../view-model/message-meta';
 import { mergeOrderedRecords } from '../../view-model/merge-ordered-records';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
 import type { NativePartSource, PartSources } from '../../view-model/transcript-presentation';
+import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 
 export function mergeResumedRecords(
   saved: readonly TranscriptMessage[] = [],
@@ -16,6 +17,7 @@ interface Entry {
   key: string;
   part: Part;
   sources: readonly NativePartSource[] | undefined;
+  turn: TurnItemMeta | undefined;
 }
 
 const metaOf = (message: TranscriptMessage) => message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
@@ -34,20 +36,25 @@ function entriesOf(message: TranscriptMessage): Entry[] | null {
     if (!id) return null;
     const seen = counts.get(id) ?? 0;
     counts.set(id, seen + 1);
-    entries.push({ key: `${id}#${seen}`, part, sources: metaOf(message)?.partSources?.[index] });
+    const meta = metaOf(message);
+    entries.push({ key: `${id}#${seen}`, part, sources: meta?.partSources?.[index], turn: meta?.partTurns?.[index] });
   }
   return entries;
 }
 
-/** `entries` as `base`'s parts, the part-source table rebuilt for their new places. */
+/** `entries` as `base`'s parts, the part-source and turn-stamp tables rebuilt for their new places. */
 function withParts(base: TranscriptMessage, entries: readonly Entry[]): TranscriptMessage {
   const sources: Record<number, readonly NativePartSource[]> = {};
   entries.forEach(({ sources: found }, index) => {
     if (found) sources[index] = found;
   });
-  const { partSources: _stale, ...meta } = metaOf(base) ?? {};
-  void _stale;
-  const mainframe = { ...meta, ...(Object.keys(sources).length > 0 && { partSources: sources as PartSources }) };
+  const { partSources: _stale, partTurns: _staleTurns, ...meta } = metaOf(base) ?? {};
+  void [_stale, _staleTurns];
+  const mainframe = {
+    ...meta,
+    ...(Object.keys(sources).length > 0 && { partSources: sources as PartSources }),
+    ...(entries.some(({ turn }) => turn) && { partTurns: entries.map(({ turn }) => turn) }),
+  };
   return {
     ...base,
     content: entries.map(({ part }) => part),

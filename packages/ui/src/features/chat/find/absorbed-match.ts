@@ -5,7 +5,7 @@
  */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { showActivityRow } from '@/features/session-panel/activity-source';
-import { taskResultsIn } from '../view-model/turn/task-results';
+import { taskResultsIn } from '../markers/task-results';
 
 /** Several results can come in one message; the one that holds the query, else the first. */
 function callFor(calls: readonly string[], message: TranscriptMessage | undefined, query: string): string {

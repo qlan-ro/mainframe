@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TranscriptViewModels, type ViewModelInputs } from '../transcript-view-models';
-import { assistant, bash, scope, text, user } from './fixtures';
+import { assistant, bash, prompt, scope, stamp, stamped, text } from './fixtures';
 
 const window1 = (): ThreadMessage[] => [
-  user('u1', 'first'),
-  assistant('a1', [bash('ls'), text('Listed')]),
-  user('u2', 'second'),
-  assistant('a2', [text('Done')]),
+  prompt('u1', 'u1', {}, 'first'),
+  assistant('a1', [bash('ls'), text('Listed')], stamped([stamp('u1', 'work'), stamp('u1', 'answer')])),
+  prompt('u2', 'u2', {}, 'second'),
+  assistant('a2', [text('Done')], stamped([stamp('u2', 'answer')])),
 ];
 
 const inputs = (messages: readonly ThreadMessage[], overrides: Partial<ViewModelInputs> = {}): ViewModelInputs => ({
@@ -50,11 +50,22 @@ describe('transcript view models', () => {
     const messages = window1();
     cache.hold(chat, 'root');
     const before = cache.model(chat, 'root', inputs(messages));
-    const next = [...messages.slice(0, 3), assistant('a2', [text('Done, and more')])];
+    const next = [...messages.slice(0, 3), assistant('a2', [text('Done, and more')], stamped([stamp('u2', 'answer')]))];
     const after = cache.model(chat, 'root', inputs(next));
     expect(after).not.toBe(before);
     expect(after.slices.get('a2')?.answer[0]?.part).toMatchObject({ text: 'Done, and more' });
     expect(after.slices.get('a1')).toBe(before.slices.get('a1'));
+  });
+
+  it('rebuilds when the turn rows bring the facts of a turn the window cut', () => {
+    const cache = new TranscriptViewModels();
+    const chat = {};
+    const messages = window1().slice(1);
+    const model = cache.model(chat, 'root', inputs(messages, { scope: scope({ rows: new Map() }) }));
+    const rows = new Map([['turn:u1', { facts: { durationMs: 900 } }]]);
+    const next = cache.model(chat, 'root', inputs(messages, { scope: scope({ rows }) }));
+    expect(next).not.toBe(model);
+    expect([...next.turns.values()][0]!.durationMs).toBe(900);
   });
 
   it('rebuilds for another scope or other display settings', () => {
@@ -103,7 +114,11 @@ describe('transcript view models', () => {
     cache.hold(chat, 'root');
     const before = cache.model(chat, 'root', inputs(messages));
     fire(chat);
-    const older = [user('u0', 'older'), assistant('a0', [text('Older reply')]), ...messages];
+    const older = [
+      prompt('u0', 'u0', {}, 'older'),
+      assistant('a0', [text('Older reply')], stamped([stamp('u0', 'answer')])),
+      ...messages,
+    ];
     const after = cache.model(chat, 'root', inputs(older));
     expect(after.slices.get('a0')).toBeDefined();
     // An older page re-renders only its own rows.

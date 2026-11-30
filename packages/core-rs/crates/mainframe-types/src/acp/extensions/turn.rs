@@ -43,6 +43,14 @@ pub struct TurnItemMeta {
     /// On the turn's first item only: what the whole turn says of itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facts: Option<TurnFacts>,
+    /// On a sub-agent's own item: which of the agent's rounds it belongs to,
+    /// from 0 at its first. A round begins each time the agent is given input
+    /// (a resumed Claude agent's prompt, a Codex card's next provider turn),
+    /// so a card reopened inside one parent turn keeps its rounds apart while
+    /// `id` still groups them into that turn's row. The card's steps and the
+    /// agent's own transcript (`subagent_history_page`) number them alike.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<u32>,
 }
 
 impl TurnItemMeta {
@@ -57,6 +65,7 @@ impl TurnItemMeta {
             child: None,
             absorbed_by: None,
             facts: None,
+            round: None,
         }
     }
 }

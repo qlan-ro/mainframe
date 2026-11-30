@@ -150,6 +150,7 @@ export class TurnCache {
 /** `messageUnits` copies each part to stamp its status, so compare what the part is made of. */
 function samePart(a: TurnUnit, b: TurnUnit): boolean {
   if (a.presentation?.state !== b.presentation?.state || a.part.status?.type !== b.part.status?.type) return false;
+  if (a.stamp !== b.stamp && JSON.stringify(a.stamp) !== JSON.stringify(b.stamp)) return false;
   const left = a.part as unknown as Record<string, unknown>;
   const right = b.part as unknown as Record<string, unknown>;
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]);

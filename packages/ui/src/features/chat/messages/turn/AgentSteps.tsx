@@ -11,13 +11,12 @@ import { toAuiMessages } from '../../view-model/aui-bridge';
 import { useMessageId, useMessageSelector } from '../../view-model/message-data';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
 import { buildTurns } from '../../view-model/turn/build-turns';
+import { draftKey } from '../../view-model/turn/turn-drafts';
 import { NestedFailedOpen } from './use-failed-open';
 import { useNestedLiveChildren } from './use-live-children';
-import { SkillMatcher } from '../../view-model/turn/skill-matcher';
-import { absorbedTaskResults, taskResultsIn } from '../../view-model/turn/task-results';
-import { answerUnits } from '../../view-model/turn/turn-roles';
+import { taskResultsIn } from '../../markers/task-results';
 import { messageMeta, messageUnits } from '../../view-model/turn/turn-units';
-import type { LoadedSkill, TurnScope, TurnUnit } from '../../view-model/turn/types';
+import type { LoadedSkill, TurnModel, TurnScope, TurnUnit } from '../../view-model/turn/types';
 import { visibleMessageText } from '../../markers/message-markers';
 import { parseAgentMessage } from '../../markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
@@ -118,28 +117,27 @@ interface Nested {
   readonly answerTexts: readonly string[];
 }
 
-function nest(messages: readonly TranscriptMessage[], scope: TurnScope, end: number): Nested {
+/**
+ * The agent's answer is the text its stamps call the answer in its last round up to `end`: the latest round its
+ * stamped steps name after the last prompt (a Codex card reopens with no prompt between rounds, and an earlier
+ * round's late step can come after a later round's).
+ */
+function nest(messages: readonly TranscriptMessage[], scope: TurnScope, end: number, model: TurnModel): Nested {
   const units = new Map(messages.map((message) => [message.id, messageUnits(message, scope)]));
-  const skills = new SkillMatcher();
-  const seen: TurnUnit[] = [];
-  for (const message of messages) {
-    const loaded = message.role === 'system' ? messageMeta(message)?.skillLoaded : undefined;
-    if (loaded) skills.claim(message.id, loaded, seen);
-    seen.push(...units.get(message.id)!);
-  }
   let start = end;
   while (start > 0 && messages[start - 1]!.role !== 'user') start--;
   const tail = messages.slice(start, end).flatMap((message) => units.get(message.id)!);
+  const last = tail.reduce<TurnUnit['stamp']>(
+    (latest, { stamp }) => (stamp && (!latest || (stamp.round ?? 0) >= (latest.round ?? 0)) ? stamp : latest),
+    undefined,
+  );
+  const round = last && draftKey(last);
   // A picture the agent answered with stays among its steps; only text moves to the Result block.
-  const answer = new Set([...answerUnits(tail, false)].filter(({ part }) => part.type === 'text'));
+  const answer = new Set(
+    tail.filter(({ part, stamp }) => part.type === 'text' && stamp?.role === 'answer' && draftKey(stamp) === round),
+  );
   const answerTexts = tail.flatMap((unit) => (answer.has(unit) && unit.part.type === 'text' ? [unit.part.text] : []));
-  return {
-    units,
-    absorbed: new Set([...skills.absorbedBy.keys(), ...absorbedTaskResults(messages).keys()]),
-    skills: skills.byCall,
-    answer,
-    answerTexts,
-  };
+  return { units, absorbed: model.absorbed, skills: model.skills, answer, answerTexts };
 }
 
 interface NestedView {
@@ -238,7 +236,7 @@ function Steps({
     : endsEarly
       ? 0
       : messages.length;
-  const nested = useMemo(() => nest(messages, scope, end), [messages, scope, end]);
+  const nested = useMemo(() => nest(messages, scope, end, model), [messages, scope, end, model]);
   const auiMessages = useMemo(() => toAuiMessages(messages), [messages]);
   const first = useMemo(
     () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),

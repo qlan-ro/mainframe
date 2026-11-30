@@ -4,7 +4,7 @@
  * and its final text (`answer`). Rows render per message, so a long turn stays
  * virtualized and a streamed chunk re-renders only the message it touched.
  */
-import type { TaskStatus, TranscriptPresentation } from '@qlan-ro/mainframe-types';
+import type { TaskStatus, TranscriptPresentation, TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
 import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
@@ -21,6 +21,8 @@ export interface TurnScope {
   readonly runAfter?: string | null;
   /** Whether these messages' work can still be going. Left out: yes. */
   readonly live?: boolean;
+  /** The daemon's turn rows of a chat's own transcript, by turn id: the facts of a turn whose first item a window cut. */
+  readonly rows?: ReadonlyMap<string, { readonly facts?: TurnFacts }>;
 }
 
 /** One visible part of one message. */
@@ -32,6 +34,8 @@ export interface TurnUnit {
   readonly presentation?: TranscriptPresentation;
   /** The daemon's transcript item, when the part carries one. */
   readonly itemId?: string;
+  /** The daemon's turn stamp of the item the part came from (todo #467). */
+  readonly stamp?: TurnItemMeta;
 }
 
 /** How a part of a turn stands. `neutral`: nothing says how it ended. */

@@ -1,8 +1,14 @@
+/**
+ * Messages → turn drafts, by the daemon's turn stamps (todo #467). One rule for a
+ * chat's own transcript and a sub-agent's: a prompt at part 0 ends the open turn,
+ * a reply stamped with another turn (in a sub-agent's steps, another round) opens
+ * one, and a new part starts where the stamp's part changes (a steered prompt, a
+ * delivered result, a background reply).
+ */
+import type { TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
 import { hasTimeMarker } from '../time-markers';
-import { SkillMatcher } from './skill-matcher';
-import { taskResultsIn } from './task-results';
 import type { TurnCache } from './turn-cache';
 import { messageMeta } from './turn-units';
 import type { TurnScope, TurnUnit } from './types';
@@ -15,26 +21,34 @@ export interface Draft {
   /** Per message: it comes directly after the draft's previous message, with nothing drawn between them. */
   readonly follows: boolean[];
   readonly notifications: Map<string, string>;
-  providerTurn?: string;
-  turnGroup?: string;
-  /** Where its last message is, and the last one that says anything. */
+  /** The turn its messages are stamped with. */
+  turnId?: string;
+  /** Where its messages are placed (`draftKey`). */
+  placedAt?: string;
+  /** The part its last message is stamped with. */
+  part?: number;
+  /**
+   * The whole turn's facts, from the turn's first item: the prompt before it, a marker leading it, or its own. In a
+   * sub-agent's steps each round of the agent's is a draft of its own, with its own facts.
+   */
+  facts?: TurnFacts;
+  /** Where its last message is. */
   index: number;
-  said: number;
-  lastVisible?: TranscriptMessage;
-  /** Where the last error message inside it is. */
-  error: number;
 }
 
 export interface Drafts {
   readonly drafts: readonly Draft[];
   /** The draft the transcript ends in; none under a message that was sent and has no answer yet. */
   readonly last: Draft | undefined;
-  readonly skills: SkillMatcher;
 }
 
-function providerTurnOf(units: readonly TurnUnit[]): string | undefined {
-  for (const { presentation } of units) if (presentation) return `${presentation.provider}:${presentation.turnId}`;
-  return undefined;
+/**
+ * Which draft a stamp places its message in: its turn, or in a sub-agent's steps the agent's round. A Codex card
+ * reopened inside one parent turn keeps that turn's `id` on every round; `round` tells them apart, and the card's
+ * steps and the agent's own pages number it alike, so copies of both join.
+ */
+export function draftKey(stamp: TurnItemMeta): string {
+  return stamp.round === undefined ? stamp.id : `round:${stamp.round}`;
 }
 
 /** A queued prompt and one the daemon has not confirmed, which may have failed, are not in the transcript. */
@@ -43,102 +57,80 @@ function sent(message: TranscriptMessage): boolean {
   return meta?.queued !== true && meta?.pending !== true;
 }
 
-function notificationOf(meta: ReturnType<typeof messageMeta>, seen: Set<string>): string | undefined {
-  const event = meta?.hiddenPromptEvent;
-  if (!event || !meta.turnGroup) return event;
-  if (seen.has(meta.turnGroup)) return undefined;
-  seen.add(meta.turnGroup);
-  return event;
+/** The stamp a reply is placed by: its first item's. */
+function replyStamp(message: TranscriptMessage, units: readonly TurnUnit[]): TurnItemMeta | undefined {
+  return messageMeta(message)?.turn ?? units.find((unit) => unit.stamp)?.stamp;
 }
 
-function append(
-  draft: Draft,
-  message: TranscriptMessage,
-  units: readonly TurnUnit[],
-  index: number,
-  providerTurn: string | undefined,
-  group: string | undefined,
-  follows: boolean,
-): void {
-  draft.providerTurn = providerTurn ?? draft.providerTurn;
-  draft.turnGroup = group ?? draft.turnGroup;
+function factsIn(message: TranscriptMessage, units: readonly TurnUnit[]): TurnFacts | undefined {
+  return messageMeta(message)?.turn?.facts ?? units.find((unit) => unit.stamp?.facts)?.stamp?.facts;
+}
+
+function openDraft(scope: TurnScope, message: TranscriptMessage, index: number, lead?: TurnItemMeta): Draft {
+  return {
+    key: JSON.stringify([scope.rootThreadId, scope.ancestors, message.id]),
+    messages: [],
+    units: [],
+    partStarts: [],
+    follows: [],
+    notifications: new Map(),
+    facts: lead?.facts,
+    index,
+  };
+}
+
+function append(draft: Draft, message: TranscriptMessage, units: readonly TurnUnit[], index: number, follows: boolean) {
   draft.follows.push(follows);
   draft.messages.push(message);
   draft.units.push(units);
   draft.index = index;
-  if (units.length) {
-    draft.said = index;
-    draft.lastVisible = message;
-  }
 }
 
 export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnScope, cache: TurnCache): Drafts {
   const drafts: Draft[] = [];
-  const skills = new SkillMatcher();
-  const notified = new Set<string>();
   let open: Draft | undefined;
-  let compacted = false;
+  /** The stamp of what leads the next turn (its prompt, or a marker before it), while no turn is open. */
+  let lead: TurnItemMeta | undefined;
   for (const [index, message] of messages.entries()) {
     if (isPlaceholder(message)) continue;
     const meta = messageMeta(message);
+    const stamp = meta?.turn;
     if (message.role === 'user') {
-      if (meta?.steered) {
-        if (open) open.partStarts.push(open.messages.length);
-        continue;
-      }
       if (!sent(message)) continue;
-      // A delegated task's result coming back is no message of the viewer's. The agent goes on with the turn it was
-      // in: its work joins that turn's work row, and what it said before is a step of the turn like any other text.
-      if (taskResultsIn(message).length) continue;
+      // A steered prompt or a delivered result goes on in the turn it came in: the reply after it opens the next part.
+      if (stamp && stamp.part > 0) continue;
       open = undefined;
+      lead = stamp;
       continue;
     }
     if (message.role === 'system') {
-      if (meta?.providerSwitch) open = undefined;
-      else if (meta?.isCompacted || meta?.compaction) compacted = true;
-      else if (meta?.skillLoaded) skills.claim(message.id, meta.skillLoaded, open?.units.flat() ?? []);
+      if (!open && stamp?.facts) lead = stamp;
       continue;
     }
-    if (meta?.errorText !== undefined) {
-      if (open) open.error = index; // drawn on its own, as the error it is
-      continue;
-    }
+    // An error is drawn on its own, as the error it is; how it ended the turn is in the turn's facts.
+    if (meta?.errorText !== undefined) continue;
     const units = cache.units(message, scope);
-    const providerTurn = providerTurnOf(units);
-    const group = meta?.turnGroup;
-    const changedGroup =
-      open?.turnGroup && group
-        ? open.turnGroup !== group
-        : open?.providerTurn && providerTurn && open.providerTurn !== providerTurn;
-    if (compacted && changedGroup) open = undefined;
-    compacted = false;
+    const placed = replyStamp(message, units);
+    const at = placed && draftKey(placed);
+    if (open?.placedAt !== undefined && at !== undefined && at !== open.placedAt) open = undefined;
     if (!open) {
-      const key = JSON.stringify([scope.rootThreadId, scope.ancestors, message.id]);
-      open = {
-        key,
-        messages: [],
-        units: [],
-        partStarts: [],
-        follows: [],
-        notifications: new Map(),
-        index,
-        said: -1,
-        error: -1,
-      };
+      open = openDraft(scope, message, index, lead && (!at || draftKey(lead) === at) ? lead : undefined);
       drafts.push(open);
+      lead = undefined;
     }
-    const notification = notificationOf(meta, notified);
-    if (notification) open.notifications.set(message.id, notification);
-    const starts = Boolean(changedGroup || notification) && open.messages.length > 0;
+    open.turnId ??= placed?.id;
+    open.placedAt ??= at;
+    open.facts = factsIn(message, units) ?? open.facts;
+    const starts =
+      open.messages.length > 0 && placed !== undefined && open.part !== undefined && placed.part !== open.part;
     if (starts) open.partStarts.push(open.messages.length);
+    if (placed) open.part = placed.part;
+    // What woke the agent for a background reply, once, on the message its part starts with.
+    if (meta?.hiddenPromptEvent && (starts || open.messages.length === 0))
+      open.notifications.set(message.id, meta.hiddenPromptEvent);
     // Directly after the draft's last message, in the same part, with no time marker above it.
-    const follows =
-      open.messages.length > 0 &&
-      index === open.index + 1 &&
-      !starts &&
-      !open.partStarts.includes(open.messages.length) &&
-      !hasTimeMarker(messages, index);
-    append(open, message, units, index, providerTurn, group, follows);
+    const follows = open.messages.length > 0 && index === open.index + 1 && !starts && !hasTimeMarker(messages, index);
+    append(open, message, units, index, follows);
   }
-  return { drafts, last: open, skills };
+  return { drafts, last: open };
 }

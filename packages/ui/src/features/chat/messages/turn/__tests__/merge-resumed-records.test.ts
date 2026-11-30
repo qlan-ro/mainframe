@@ -71,6 +71,21 @@ describe('mergeLivePreview — part by part (todo #467)', () => {
     expect(shown(mergeLivePreview(saved, live))).toEqual([['c0:ok', 'text:Read it all', 'c2:pending']]);
   });
 
+  it('moves each part’s turn stamp with it', () => {
+    const stamped = (message: TranscriptMessage, roles: string[]) =>
+      ({
+        ...message,
+        metadata: { custom: { mainframe: { partTurns: roles.map((role) => ({ id: 'turn:t', part: 0, role })) } } },
+      }) as unknown as TranscriptMessage;
+    const saved = [stamped(step('s1', [call('c1', 'done')]), ['work'])];
+    const live = [
+      stamped(step('s1', [text('s0', 'First'), call('c1'), text('s2', 'Done')]), ['work', 'work', 'answer']),
+    ];
+    const [merged] = mergeLivePreview(saved, live, true);
+    const roles = (merged!.metadata.custom.mainframe as { partTurns: { role: string }[] }).partTurns;
+    expect(roles.map(({ role }) => role)).toEqual(['work', 'work', 'answer']);
+  });
+
   it('fills in a part only the live copy has after settling, in the live order', () => {
     const saved = [step('s1', [call('c1', 'done')])];
     const live = [step('s1', [text('s0', 'First'), call('c1'), call('c2')])];

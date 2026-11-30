@@ -2,10 +2,10 @@
 //! parts, its steps, the skill it loads, the task results it carries, and the
 //! cost and stream time it reports. The turn pass folds these
 //! (`turn_facts_fold.rs`) into the facts each stamp carries, so a client
-//! formats facts instead of deriving them. The rules are the desktop turn
-//! builder's (`turn-end.ts`, `turn-timing.ts`, `task-results.ts`, the skill
-//! matcher and the failed-step pass), moved here so live, replay and history
-//! read them in one place.
+//! formats facts instead of deriving them. The rules were the desktop turn
+//! builder's (its turn end, turn timing, task results, skill matcher and
+//! failed-step pass, deleted from the desktop with todo #467), moved here so
+//! live, replay and history read them in one place.
 //!
 //! A container is read once per encoding and the result kept
 //! ([`LiveTurns`](super::LiveTurns) keeps one per container), so the fold

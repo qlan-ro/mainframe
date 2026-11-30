@@ -11,12 +11,13 @@
  * per-message `uniqueId()` dedup structural: two parts can never share an id
  * because two items cannot.
  */
-import type { ItemMeta } from '@qlan-ro/mainframe-types';
+import type { ItemMeta, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
 import type { AccumulatedItem } from './acp-item-accumulator';
 import { normalizeMessages } from './aui-bridge';
 import { type ContentPart, ensureNonEmpty, toJsonArgs } from './content';
 import { convertUserContainer } from './convert-acp-user';
+import { errorContainer, systemContainer } from './convert-acp-system';
 import type { MainframeMessageMeta } from './message-meta';
 import type { TranscriptMessageLike } from './transcript-message';
 import { toolCallResult } from './tool-call-result';
@@ -111,7 +112,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * Rebuild a subagent transcript from the flat parent relation: the Task's
  * `prompt` arg becomes a leading user turn; the child items (message,
  * thought, tool calls — recursively including nested Tasks) become one
- * assistant turn.
+ * assistant message per record of the agent's.
  */
 function subagentMessages(
   task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
@@ -126,15 +127,19 @@ function subagentMessages(
     likes.push({ role: 'user', id: subagentPromptId(task.id), content: [{ type: 'text', text: prompt }] });
   }
 
-  const records = new Map<string, ParsedItem[]>();
+  const records = new Map<string, { id: string; suffix: string; items: ParsedItem[] }>();
   const steps = children.get(task.id) ?? [];
   for (const child of lastStepsOnly ? steps.slice(-SUBAGENT_PREVIEW_STEPS) : steps) {
     const id = child.meta.containerId ?? toolCallId;
-    const record = records.get(id) ?? [];
-    record.push(child);
-    records.set(id, record);
+    // Steps of no record of their own (a Codex card's, reopened in one parent turn) share the card's container:
+    // each later round (`turn.round`) is a message of its own, drafted as the turn it is. A record is one round.
+    const round = child.meta.turn?.round;
+    const suffix = round && id === toolCallId ? `:round:${round}` : '';
+    const record = records.get(id + suffix) ?? { id, suffix, items: [] };
+    record.items.push(child);
+    records.set(id + suffix, record);
   }
-  for (const [id, record] of records) {
+  for (const { id, suffix, items: record } of records.values()) {
     if (id !== toolCallId) {
       likes.push(convertContainer(id, record, children, () => new Date(0)));
       continue;
@@ -142,7 +147,7 @@ function subagentMessages(
     const { parts, mainframe } = assistantParts(record, children, true);
     likes.push({
       role: 'assistant',
-      id: `${task.id}:transcript`,
+      id: `${task.id}:transcript${suffix}`,
       content: ensureNonEmpty(parts),
       ...(mainframe && { metadata: { custom: { mainframe } } }),
     });
@@ -159,13 +164,14 @@ function assistantParts(
   keyed = false,
 ): {
   parts: ContentPart[];
-  mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys'> | undefined;
+  mainframe: Pick<MainframeMessageMeta, 'partSources' | 'partKeys' | 'partTurns'> | undefined;
   /** True when any part in this container is the one the overlay is currently streaming (D6) — the container's own message `status`. */
   streaming: boolean;
 } {
   const partSources = mapPresentationSources(items);
   const parts: ContentPart[] = [];
   const keys: string[] = [];
+  const turns: (TurnItemMeta | undefined)[] = [];
   let streaming = false;
 
   for (const parsed of items) {
@@ -177,6 +183,7 @@ function assistantParts(
       parts.push(...added);
       // One per block: an item's blocks (text, image, text) never share a key.
       keys.push(...added.map((_, block) => `${item.id}#${block}`));
+      turns.push(...added.map(() => parsed.meta.turn));
       continue;
     }
     if (item.kind === 'thought') {
@@ -184,16 +191,19 @@ function assistantParts(
       if (status?.type === 'running') streaming = true;
       parts.push({ type: 'reasoning', text: textOf(item.content), ...(status && { status }) });
       keys.push(`${item.id}#thought`);
+      turns.push(parsed.meta.turn);
       continue;
     }
     const tool = toolPart(parsed, children);
     parts.push(tool);
     keys.push(`${item.id}#call`);
+    turns.push(parsed.meta.turn);
   }
 
   const mainframe = {
     ...(partSources && { partSources }),
     ...(keyed && parts.length > 0 && { partKeys: keys }),
+    ...(turns.some(Boolean) && { partTurns: turns }),
   };
   return { parts, mainframe: Object.keys(mainframe).length ? mainframe : undefined, streaming };
 }
@@ -202,74 +212,30 @@ function assistantContainer(
   items: readonly ParsedItem[],
   children: ChildrenMap,
   base: { id: string; createdAt: Date },
+  turn: TurnItemMeta | undefined,
 ): TranscriptMessageLike {
   const { parts, mainframe, streaming } = assistantParts(items, children);
   const messageMeta = items.find((p) => p.meta.messageMeta)?.meta.messageMeta;
-  const costUsd = typeof messageMeta?.cost_usd === 'number' ? messageMeta.cost_usd : undefined;
-  const turnMs = typeof messageMeta?.turnDurationMs === 'number' ? messageMeta.turnDurationMs : undefined;
-
   const mf: MainframeMessageMeta = {
     ...mainframe,
-    ...(typeof messageMeta?.turnGroup === 'string' && { turnGroup: messageMeta.turnGroup }),
+    ...(turn && { turn }),
     ...(typeof messageMeta?.hiddenPromptEvent === 'string' && { hiddenPromptEvent: messageMeta.hiddenPromptEvent }),
-    ...(costUsd !== undefined && { cost: costUsd }),
   };
-  const timing =
-    turnMs !== undefined
-      ? { timing: { streamStartTime: 0, totalStreamTime: turnMs, totalChunks: 0, toolCallCount: 0 } as const }
-      : {};
-  const hasMeta = Object.keys(mf).length > 0 || turnMs !== undefined;
+  const hasMeta = Object.keys(mf).length > 0;
 
   return {
     role: 'assistant',
     content: ensureNonEmpty(parts),
     ...base,
     ...(streaming && { status: { type: 'running' } }),
-    ...(hasMeta && { metadata: { ...timing, custom: { mainframe: mf } } }),
+    ...(hasMeta && { metadata: { custom: { mainframe: mf } } }),
   };
 }
 
-function systemContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
-  const message = items.find((p) => p.item.kind === 'message');
-  const blocks = message && message.item.kind !== 'tool-call' ? message.item.content : [];
-  const textParts: ContentPart[] = blocks.flatMap((block) =>
-    block.type === 'text' && block.text ? [{ type: 'text', text: block.text } as ContentPart] : [],
-  );
-  const mf: MainframeMessageMeta = {
-    ...(message?.meta.isCompacted && { isCompacted: true }),
-    ...(message?.meta.compaction && { compaction: message.meta.compaction, actionable: false }),
-    ...(message?.meta.actionable === false && { actionable: false }),
-    ...(message?.meta.skillLoaded && { skillLoaded: message.meta.skillLoaded }),
-    ...(message?.meta.providerSwitch && { providerSwitch: message.meta.providerSwitch }),
-  };
-  return {
-    role: 'system',
-    content: ensureNonEmpty(textParts),
-    ...base,
-    ...(Object.keys(mf).length > 0 && { metadata: { custom: { mainframe: mf } } }),
-  };
-}
-
-function errorContainer(items: readonly ParsedItem[], base: { id: string; createdAt: Date }): TranscriptMessageLike {
-  // A container can hold several message segments, so the marker is looked up
-  // across all of them rather than on the first — an error container carries
-  // no tool calls today and therefore never segments, but nothing here should
-  // depend on that staying true.
-  const messages = items.filter((p) => p.item.kind === 'message');
-  const blocks = messages.flatMap((p) => (p.item.kind === 'message' ? p.item.content : []));
-  const fallback = textOf(blocks).trim();
-  const errorText =
-    messages.find((p) => p.meta.errorText)?.meta.errorText ?? (fallback.length > 0 ? fallback : 'An error occurred');
-  // Keep the text part (≥1-content-part invariant + a11y/fallback); the
-  // `errorText` meta drives AssistantMessage's styled error block.
-  return {
-    role: 'assistant',
-    content: [{ type: 'text', text: errorText }],
-    ...base,
-    metadata: { custom: { mainframe: { errorText } satisfies MainframeMessageMeta } },
-  };
-}
-
+/**
+ * One container's message. Its first item's turn stamp (todo #467) rides the message
+ * meta as `turn`: where it sits in its turn, and the turn's facts when it opens it.
+ */
 export function convertContainer(
   containerId: string,
   items: readonly ParsedItem[],
@@ -284,10 +250,11 @@ export function convertContainer(
   };
   const message = items.find((p) => p.item.kind === 'message');
 
-  if (message?.meta.kind === 'system') return systemContainer(items, base);
-  if (message?.meta.kind === 'error') return errorContainer(items, base);
+  const turn = first.meta.turn;
+  if (message?.meta.kind === 'system') return systemContainer(items, base, turn);
+  if (message?.meta.kind === 'error') return errorContainer(items, base, turn);
   if (message?.item.kind === 'message' && message.item.role === 'user') {
-    return convertUserContainer(message.item.content, message.meta.messageMeta, base);
+    return convertUserContainer(message.item.content, message.meta.messageMeta, base, turn);
   }
-  return assistantContainer(items, children, base);
+  return assistantContainer(items, children, base, turn);
 }

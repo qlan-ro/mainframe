@@ -6,7 +6,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
-import { useMainframeMeta, useMessageId, useMessageSelector } from '../view-model/message-data';
+import { useMessageId, useMessageSelector } from '../view-model/message-data';
 import { MessageActionBar } from './MessageActionBar';
 import { useTurnSelector } from './turn/turn-context';
 
@@ -18,18 +18,14 @@ function formatCostUsd(usd: number): string {
 
 export const formatClock = (date: Date) => date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-/** What the turn took, which its provider may say on another of its messages. */
+/** What the turn the message is in took and cost, as the daemon read it of the whole turn. */
 function useTook(): { totalMs?: number; cost?: number } {
   const id = useMessageId();
   const turn = useTurnSelector(({ model }) => {
     const key = model.slices.get(id)?.turnKey;
     return key === undefined ? undefined : model.turns.get(key);
   }, undefined);
-  const ownMs = useMessageSelector((message) =>
-    message.role === 'assistant' ? message.metadata.timing?.totalStreamTime : undefined,
-  );
-  const ownCost = useMainframeMeta().cost;
-  return { totalMs: turn?.durationMs ?? ownMs, cost: turn?.costUsd ?? ownCost };
+  return { totalMs: turn?.durationMs, cost: turn?.costUsd };
 }
 
 export function MessageTime({ user = false }: { user?: boolean }) {

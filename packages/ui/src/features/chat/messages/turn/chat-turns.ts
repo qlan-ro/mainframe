@@ -8,13 +8,16 @@ import type { ToolPart, TurnModel, TurnScope } from '../../view-model/turn/types
 import { readAgentWork, type AgentWorld } from './agent-world';
 
 /** The scope the chat's own transcript builds its turns in. */
-export function chatTurnScope(state: Pick<ChatThreadState, 'interactions' | 'runState' | 'run'>): TurnScope {
+export function chatTurnScope(
+  state: Pick<ChatThreadState, 'interactions' | 'runState' | 'run' | 'turnRows'>,
+): TurnScope {
   return {
     rootThreadId: '',
     ancestors: [],
     pendingToolIds: pendingCalls(state),
     isRunning: sessionRuns(state),
     runAfter: state.run?.after,
+    rows: state.turnRows,
   };
 }
 

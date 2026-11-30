@@ -11,7 +11,9 @@ pub(super) mod preview;
 #[derive(Default)]
 pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
-    resumes: HashMap<String, String>,
+    /// Each resuming `SendMessage` call's agent and round (from 1, in the
+    /// order the agent's resumes came).
+    resumes: HashMap<String, (String, usize)>,
     /// When each `SendMessage` call was made, by call id.
     sent_at: HashMap<String, String>,
     notifications: HashMap<String, Value>,
@@ -60,7 +62,7 @@ impl AgentFacts {
                         .as_str()
                         .filter(|id| !id.is_empty())
                 {
-                    self.resumes.insert(id.to_owned(), agent.to_owned());
+                    self.resume(id, agent);
                 }
                 let status = result["status"].as_str().and_then(terminal);
                 if status.is_some() || result["totalDurationMs"].is_u64() {
@@ -80,22 +82,24 @@ impl AgentFacts {
         }
     }
 
-    /// A `SendMessage` call that resumed an agent: that agent, and what a
-    /// notification said of the round, else an unknown status.
+    /// A `SendMessage` call that resumed an agent: that agent, what a
+    /// notification said of the round, else an unknown status, and the
+    /// round's number in the agent's transcript (`round`, from 1; #467).
     pub(crate) fn send_fact(&self, call: &str) -> Option<Value> {
-        let agent = self.resumes.get(call)?;
+        let (agent, round) = self.resumes.get(call)?;
         let mut fact = self
             .notifications
             .get(call)
             .cloned()
             .unwrap_or_else(|| json!({"status":"unknown"}));
         fact["nativeAgentId"] = json!(agent);
+        fact["round"] = json!(round);
         Some(fact)
     }
 
     /// Whether a `SendMessage` call resumed `agent`.
     pub(crate) fn resumed(&self, agent: &str) -> bool {
-        self.resumes.values().any(|resumed| resumed == agent)
+        self.resumes.values().any(|(resumed, _)| resumed == agent)
     }
 
     /// What a result or notification said of `call`, the result first: the
@@ -358,6 +362,21 @@ mod tests {
         assert_eq!(rows["tail"]["nativeAgentId"], "child");
         assert!(rows["final"].get("nativeAgentId").is_none());
         assert_eq!(rows["unknown"]["status"], "unknown");
+    }
+
+    /// #467: each resume's card names its round in the agent's transcript.
+    #[test]
+    fn each_resume_names_its_round_of_the_agent() {
+        let mut facts = AgentFacts::default();
+        let resumed = |agent: &str| json!({"success": true, "resumedAgentId": agent});
+        for (call, agent) in [("s1", "a"), ("s2", "b"), ("s3", "a"), ("s1", "a")] {
+            facts.observe(&result(call, resumed(agent)));
+        }
+        let round = |call: &str| facts.send_fact(call).unwrap()["round"].clone();
+        assert_eq!(
+            [round("s1"), round("s2"), round("s3")],
+            [json!(1), json!(1), json!(2)]
+        );
     }
 
     #[test]

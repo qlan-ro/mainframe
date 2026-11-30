@@ -5,7 +5,7 @@ import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, failed, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, failed, stamp, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -32,7 +32,16 @@ it('keeps six different failures closed after later successes and still counts a
   render(
     <TurnFixture
       rootId="moved-on"
-      messages={[user('Hi'), assistant([...failures, bash('one', 'ls'), bash('two', 'pwd')])]}
+      messages={[
+        user('Hi'),
+        assistant([...failures, bash('one', 'ls'), bash('two', 'pwd')], 'message', {
+          stamps: [
+            ...failures.map(() => stamp('hi', 'work', { outcome: 'failed' })),
+            stamp('hi', 'work'),
+            stamp('hi', 'work'),
+          ],
+        }),
+      ]}
     />,
   );
   expect(screen.getByRole('button', { name: '6 failed: show the failed step' })).toBeVisible();
@@ -187,7 +196,12 @@ it.each([
 
 it('keeps a launch acknowledgment in the retry count and opens the earlier failure after cancellation', () => {
   const failedLaunch = { ...delegatedLaunch(), ...failed, toolCallId: 'failed-task' };
-  const messages = [user('Hi'), assistant([failedLaunch, delegatedLaunch()]), taskResult('cancelled')];
+  const stamps = [stamp('hi', 'work', { outcome: 'retried' }), stamp('hi', 'work')];
+  const messages = [
+    user('Hi'),
+    assistant([failedLaunch, delegatedLaunch()], 'message', { stamps }),
+    taskResult('cancelled'),
+  ];
   render(<TurnFixture rootId="retry-launch" messages={messages} />);
   expect(header()).toHaveAccessibleName(/1 failed, retried/);
   expect(within(screen.getAllByTestId('chat-tool-delegate-task-card')[0]!).getByRole('button')).toHaveAttribute(

@@ -173,7 +173,8 @@ pub(crate) fn stamps(
                 .collect()
         })
         .collect();
-    scopes::stamp_scopes(contributions, now, &mut out);
+    let turn = messages.get(span).unwrap_or_default();
+    scopes::stamp_scopes(turn, contributions, now, &mut out);
     out
 }
 
@@ -281,10 +282,13 @@ mod cards;
 mod fold;
 pub(crate) use cards::TaskCards;
 
+#[path = "turns_agent_rounds.rs"]
+mod agent_rounds;
 #[path = "turns_budget.rs"]
 mod budget;
 #[path = "turns_scopes.rs"]
 mod scopes;
+pub use agent_rounds::stamp_agent_rounds;
 pub use budget::budget_role_bytes;
 
 #[path = "turns_touched.rs"]

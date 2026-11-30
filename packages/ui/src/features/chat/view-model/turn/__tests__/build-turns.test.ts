@@ -1,20 +1,30 @@
+/**
+ * The turn model as the daemon's turn stamps place it (todo #467). Which item is a
+ * prompt, an answer or a retried step is the daemon's rule (its Rust tests own it);
+ * these fixtures carry the stamps it would send, and check the model reads them.
+ */
 import { describe, expect, it } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { buildTurns } from '../build-turns';
 import { TurnCache } from '../turn-cache';
 import type { TurnModel, TurnScope, TurnUnit } from '../types';
-import { assistant, bash, call, presented, scope, sources, system, text, thought, user } from './fixtures';
+import {
+  assistant,
+  bash,
+  call,
+  presented,
+  prompt,
+  scope,
+  sources,
+  stamp,
+  stamped,
+  system,
+  text,
+  user,
+} from './fixtures';
 
-const timed = (totalStreamTime: number, mainframe: object) => ({
-  metadata: {
-    custom: { mainframe },
-    timing: { streamStartTime: 0, totalStreamTime, totalChunks: 0, toolCallCount: 0 },
-  },
-});
-
-const NOW = 1_700_000_100_000;
 const build = (messages: ThreadMessage[], options: Partial<TurnScope> = {}, cache?: TurnCache) =>
-  buildTurns(messages, scope(options), cache, NOW);
+  buildTurns(messages, scope(options), cache);
 const only = (model: TurnModel) => {
   expect(model.turns.size).toBe(1);
   return [...model.turns.values()][0]!;
@@ -25,69 +35,118 @@ const roles = (model: TurnModel, id: string) => {
   const slice = model.slices.get(id)!;
   return { work: slice.work.map(label), markers: slice.markers.map(label), answer: slice.answer.map(label) };
 };
+const work = (turn: string, more = {}) => stamp(turn, 'work', more);
+const answer = (turn: string, more = {}) => stamp(turn, 'answer', more);
 
 describe('what a turn is', () => {
-  it('folds everything between two user messages into one turn', () => {
+  it('ends at a prompt that opens the next turn', () => {
     const model = build([
-      user('u1'),
-      assistant('a1', [bash('ls'), text('Done')]),
-      user('u2'),
-      assistant('a2', [text('Hi')]),
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('ls'), text('Done')], stamped([work('u1'), answer('u1')])),
+      prompt('u2', 'u2'),
+      assistant('a2', [text('Hi')], stamped([answer('u2')])),
     ]);
     expect(model.turns.size).toBe(2);
     expect([...model.turns.values()].map((turn) => turn.hasWork)).toEqual([true, false]);
   });
 
-  it('keeps one work row across messages split by a compaction', () => {
+  it('opens one where a reply is stamped with another turn, with no prompt before it', () => {
+    // A compaction or a provider switch leads the turn after it.
     const model = build([
-      user('u1'),
-      assistant('a1', [bash('one')]),
-      system('s1', { isCompacted: true }),
-      assistant('a2', [bash('two'), text('Done')]),
+      prompt('u1', 'u1'),
+      assistant('a1', [text('A')], stamped([answer('u1')])),
+      system('s1', { providerSwitch: {}, turn: stamp('s1', 'marker') }),
+      assistant('a2', [text('B')], stamped([answer('s1')])),
     ]);
-    only(model);
-    expect(model.slices.get('a1')!.header).toBe(true);
-    expect(model.slices.get('a2')!.header).toBe(false);
-    expect(model.slices.get('a1')!.footer).toBe(false);
-    expect(model.slices.get('a2')!.footer).toBe(true);
+    expect(model.turns.size).toBe(2);
   });
 
-  it('keeps another provider turn under the same visible user message', () => {
-    const first = assistant('a1', [text('Waiting')], { partSources: sources(1, presented({ turnId: 't1' })) });
-    const second = assistant('a2', [text('It came back')], { partSources: sources(1, presented({ turnId: 't2' })) });
-    expect(build([user('u1'), first, second]).turns.size).toBe(1);
+  it('keeps one work row across a compaction the turn kept', () => {
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('one')], stamped([work('u1')])),
+      system('s1', { isCompacted: true, turn: stamp('u1', 'marker') }),
+      assistant('a2', [bash('two'), text('Done')], stamped([work('u1'), answer('u1')])),
+    ]);
+    only(model);
+    expect(model.slices.get('a1')).toMatchObject({ header: true, footer: false });
+    expect(model.slices.get('a2')).toMatchObject({ header: false, footer: true });
   });
 
   it('does not let a queued prompt end the running turn', () => {
-    const model = build([user('u1'), assistant('a1', [bash('ls')]), user('q1', 'next', { queued: true })], {
-      isRunning: true,
-    });
+    const model = build(
+      [prompt('u1', 'u1'), assistant('a1', [bash('ls')], stamped([work('u1')])), user('q1', 'next', { queued: true })],
+      { isRunning: true },
+    );
     expect(only(model).running).toBe(true);
     expect(model.runningKey).toBe(only(model).key);
   });
+});
 
-  it('ends at a provider switch', () => {
+describe('the parts of a turn', () => {
+  const follows = (model: TurnModel) => [...model.slices.values()].map((slice) => [slice.messageId, slice.follows]);
+
+  it('goes on through a steered prompt or a delivered result, whose reply opens the next part', () => {
     const model = build([
-      user('u1'),
-      assistant('a1', [text('A')]),
-      system('s1', { providerSwitch: {} }),
-      assistant('a2', [text('B')]),
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('ls')], stamped([work('u1')])),
+      prompt('s1', 'u1', { part: 1 }, 'Also this', { steered: true }),
+      assistant('a2', [bash('pwd'), text('Done')], stamped([work('u1', { part: 1 }), answer('u1', { part: 1 })])),
     ]);
-    expect(model.turns.size).toBe(2);
+    expect(only(model).lastMessageId).toBe('a2');
+    expect(follows(model)).toEqual([
+      ['a1', false],
+      ['a2', false],
+    ]);
+  });
+
+  it('follows on from the message before in the same part', () => {
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('ls')], stamped([work('u1')])),
+      assistant('a2', [bash('pwd')], stamped([work('u1')])),
+      assistant('a3', [text('Done')], stamped([answer('u1')])),
+    ]);
+    expect(follows(model)).toEqual([
+      ['a1', false],
+      ['a2', true],
+      ['a3', true],
+    ]);
+  });
+
+  it('says what woke the agent once, where its background reply starts a part', () => {
+    const event = { hiddenPromptEvent: 'Tests finished' };
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('ls')], stamped([work('u1')])),
+      assistant('a2', [bash('pwd')], stamped([work('u1', { part: 1 })], event)),
+      assistant('a3', [text('All green')], stamped([answer('u1', { part: 1 })], event)),
+    ]);
+    expect([...model.slices.values()].map((slice) => slice.hiddenPromptEvent)).toEqual([
+      undefined,
+      'Tests finished',
+      undefined,
+    ]);
+    expect(follows(model)).toEqual([
+      ['a1', false],
+      ['a2', false],
+      ['a3', true],
+    ]);
+    // A window that opens on the background reply still says what woke the agent.
+    const windowed = build([assistant('a2', [bash('pwd')], stamped([work('u1', { part: 1 })], event))]);
+    expect(windowed.slices.get('a2')?.hiddenPromptEvent).toBe('Tests finished');
   });
 });
 
 describe('steps, markers and the answer', () => {
-  it('puts text between steps inside the work and keeps the final text out', () => {
+  it('answers with what the stamps call the answer once the turn has ended', () => {
     const model = build([
-      user('u1'),
-      assistant('a1', [
-        text('Looking'),
-        bash('ls'),
-        text('Now the fix'),
-        call('Edit', { file_path: 'a' }),
-        text('Fixed.'),
-      ]),
+      prompt('u1', 'u1'),
+      assistant(
+        'a1',
+        [text('Looking'), bash('ls'), text('Now the fix'), call('Edit', { file_path: 'a' }), text('Fixed.')],
+        stamped([work('u1'), work('u1'), work('u1'), work('u1'), answer('u1')]),
+      ),
     ]);
     expect(roles(model, 'a1')).toEqual({
       work: ['Looking', 'Bash', 'Now the fix', 'Edit'],
@@ -97,15 +156,14 @@ describe('steps, markers and the answer', () => {
   });
 
   it('takes event tools and questions out of the work', () => {
+    const marker = stamp('u1', 'marker');
     const model = build([
-      user('u1'),
-      assistant('a1', [
-        call('Skill', { skill: 'x' }),
-        bash('ls'),
-        call('AskUserQuestion', {}),
-        call('Monitor', {}),
-        text('Done'),
-      ]),
+      prompt('u1', 'u1'),
+      assistant(
+        'a1',
+        [call('Skill', { skill: 'x' }), bash('ls'), call('AskUserQuestion', {}), call('Monitor', {}), text('Done')],
+        stamped([marker, work('u1'), marker, marker, answer('u1')]),
+      ),
     ]);
     expect(roles(model, 'a1')).toEqual({
       work: ['Bash'],
@@ -114,183 +172,107 @@ describe('steps, markers and the answer', () => {
     });
   });
 
-  it('keeps the closing text as the answer when a marker follows it', () => {
-    const model = build([
-      user('u1'),
-      assistant('a1', [bash('ls'), text("I'll check back."), call('ScheduleWakeup', { delaySeconds: 60 })]),
-    ]);
-    expect(roles(model, 'a1').answer).toEqual(["I'll check back."]);
-  });
-
-  it('turns streaming text into a step once another step follows it', () => {
-    const before = build([user('u1'), assistant('a1', [text('Checking')])], { isRunning: true });
-    expect(roles(before, 'a1')).toEqual({ work: [], markers: [], answer: ['Checking'] });
-    const after = build([user('u1'), assistant('a1', [text('Checking'), bash('ls')])], { isRunning: true });
-    expect(roles(after, 'a1')).toEqual({ work: ['Checking', 'Bash'], markers: [], answer: [] });
-  });
-
-  it('answers with the last text of an ended turn even when it went on working', () => {
-    const model = build([user('u1'), assistant('a1', [bash('ls'), text('Done'), thought()])]);
-    expect(roles(model, 'a1')).toEqual({ work: ['Bash', 'reasoning'], markers: [], answer: ['Done'] });
-  });
-
-  it('finds the answer in a later message of the turn', () => {
-    const model = build([
-      user('u1'),
-      assistant('a1', [text('First'), bash('ls')]),
-      system('s1', { isCompacted: true }),
-      assistant('a2', [text('Final')]),
-    ]);
-    expect(roles(model, 'a1').work).toEqual(['First', 'Bash']);
-    expect(roles(model, 'a2').answer).toEqual(['Final']);
+  it('reads the role the stamp gives while the turn runs', () => {
+    const messages = [
+      prompt('u1', 'u1'),
+      assistant('a1', [text('Checking'), bash('ls')], stamped([answer('u1', { liveRole: 'work' }), work('u1')])),
+    ];
+    expect(roles(build(messages, { isRunning: true }), 'a1')).toEqual({
+      work: ['Checking', 'Bash'],
+      markers: [],
+      answer: [],
+    });
+    expect(roles(build(messages), 'a1')).toEqual({ work: ['Bash'], markers: [], answer: ['Checking'] });
   });
 
   it('has no work row for a plain reply, nor for one with markers alone', () => {
-    expect(only(build([user('u1'), assistant('a1', [text('Hi')])])).hasWork).toBe(false);
-    const model = build([user('u1'), assistant('a1', [call('Skill', { skill: 'x' }), text('Hi')])]);
+    const plain = build([prompt('u1', 'u1'), assistant('a1', [text('Hi')], stamped([answer('u1')]))]);
+    expect(only(plain).hasWork).toBe(false);
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [call('Skill', { skill: 'x' }), text('Hi')], stamped([stamp('u1', 'marker'), answer('u1')])),
+    ]);
     expect(only(model).hasWork).toBe(false);
     expect(model.slices.get('a1')!.header).toBe(false);
   });
 });
 
-describe('how long a turn took', () => {
-  it('reads the duration from the provider, else from the messages', () => {
-    const timing = { startedAtMs: 1_700_000_000_000, completedAtMs: 1_700_000_072_000 };
-    const provider = assistant('a1', [bash('ls')], { partSources: sources(1, presented({ timing })) });
-    expect(only(build([user('u1'), provider])).durationMs).toBe(72_000);
-    const native = assistant('a1', [bash('ls')], undefined, {
-      metadata: { custom: {}, timing: { totalStreamTime: 900 } },
-    });
-    expect(only(build([user('u1'), native])).durationMs).toBe(900);
+describe('what the footer reads', () => {
+  const facts = { durationMs: 72_000, costUsd: 0.75, end: 'finished' } as const;
+
+  it('reads the time, cost and end from the turn’s first item: its prompt', () => {
+    const turn = only(
+      build([
+        prompt('u1', 'u1', { facts }),
+        assistant('a1', [bash('ls'), text('ok')], stamped([work('u1'), answer('u1')])),
+      ]),
+    );
+    expect(turn).toMatchObject({ durationMs: 72_000, costUsd: 0.75, ended: 'finished', lastMessageId: 'a1' });
+  });
+
+  it('reads them from its own first item when nothing leads it', () => {
+    const turn = only(build([assistant('a1', [text('ok')], stamped([answer('a1', { facts })]))]));
+    expect(turn).toMatchObject({ durationMs: 72_000, costUsd: 0.75, ended: 'finished' });
+  });
+
+  it('reads the row’s facts for a turn whose first item the window cut', () => {
+    const rows = new Map([['turn:u1', { facts }]]);
+    const turn = only(build([assistant('a1', [text('ok')], stamped([answer('u1')]))], { rows }));
+    expect(turn).toMatchObject({ durationMs: 72_000, ended: 'finished' });
+  });
+
+  it('reads each sub-agent round’s own end, where a round opens with no prompt message', () => {
+    // A sub-agent's items keep the parent turn's id; `round` tells its rounds apart, and each round's first item
+    // carries that round's facts.
+    const model = build([
+      assistant(
+        'r1',
+        [bash('ls'), text('Done')],
+        stamped([work('p', { round: 0, facts: { end: 'finished' } }), answer('p', { round: 0 })]),
+      ),
+      assistant('r2', [bash('make', { isError: true })], stamped([work('p', { round: 1, facts: { end: 'error' } })])),
+    ]);
+    expect([...model.turns.values()].map((turn) => turn.ended)).toEqual(['finished', 'error']);
+  });
+
+  it('shows no time while the turn runs', () => {
+    const turn = only(
+      build([prompt('u1', 'u1', { facts }), assistant('a1', [bash('ls')], stamped([work('u1')]))], {
+        isRunning: true,
+      }),
+    );
+    expect(turn.durationMs).toBeUndefined();
+  });
+
+  it('takes the end the daemon re-sends on the prompt when the turn ends', () => {
+    const cache = new TurnCache();
+    const reply = assistant('a1', [text('ok')], stamped([answer('u1')]));
+    expect(only(build([prompt('u1', 'u1'), reply], {}, cache)).ended).toBeUndefined();
+    expect(only(build([prompt('u1', 'u1', { facts }), reply], {}, cache)).ended).toBe('finished');
   });
 });
 
 describe('failed steps', () => {
   const fail = { isError: true } as const;
 
-  it('counts a failure as retried when the same tool later succeeds on the same target', () => {
+  it('lists the steps the daemon stamped failed or retried', () => {
     const turn = only(
       build([
-        user('u1'),
-        assistant('a1', [bash('vitest', { ...fail, toolCallId: 'bad' }), bash('vitest'), text('ok')]),
+        prompt('u1', 'u1'),
+        assistant(
+          'a1',
+          [
+            bash('vitest', { ...fail, toolCallId: 'retried' }),
+            bash('vitest'),
+            bash('lint', { ...fail, toolCallId: 'failed' }),
+            text('ok'),
+          ],
+          stamped([work('u1', { outcome: 'retried' }), work('u1'), work('u1', { outcome: 'failed' }), answer('u1')]),
+        ),
       ]),
     );
-    expect(turn.failed).toEqual([]);
-    expect(turn.retried).toEqual(['bad']);
-  });
-
-  it('keeps it failed for another target, an earlier success or a second failure', () => {
-    const steps = [
-      bash('lint'),
-      bash('lint', { ...fail, toolCallId: 'after-success' }),
-      bash('vitest', { ...fail, toolCallId: 'twice-1' }),
-      bash('vitest', { ...fail, toolCallId: 'twice-2' }),
-      bash('other'),
-    ];
-    const turn = only(build([user('u1'), assistant('a1', steps)]));
-    expect(turn.failed).toEqual(['after-success', 'twice-1', 'twice-2']);
-    expect(turn.retried).toEqual([]);
-  });
-
-  it('compares the arguments of tools that name no target', () => {
-    const issue = (n: number, over = {}) => call('mcp__github__get_issue', { issue_number: n }, over);
-    const turn = only(
-      build([user('u1'), assistant('a1', [issue(8470, { ...fail, toolCallId: 'wrong' }), issue(847), text('ok')])]),
-    );
-    expect(turn.failed).toEqual(['wrong']);
-  });
-});
-
-describe('a different call is no retry', () => {
-  const fail = { isError: true } as const;
-  it.each([
-    [
-      'another edit of the same file',
-      call('Edit', { file_path: 'a', old_string: 'x', new_string: 'y' }, { ...fail, toolCallId: 'bad' }),
-      call('Edit', { file_path: 'a', old_string: 'p', new_string: 'q' }),
-    ],
-    [
-      'another workflow, which names none',
-      call('Workflow', { script: 'one' }, { ...fail, toolCallId: 'bad' }),
-      call('Workflow', { script: 'two' }),
-    ],
-    ['a workflow with no arguments', call('Workflow', {}, { ...fail, toolCallId: 'bad' }), call('Workflow', {})],
-    [
-      'another part of the same file',
-      call('Read', { file_path: 'a', offset: 1 }, { ...fail, toolCallId: 'bad' }),
-      call('Read', { file_path: 'a', offset: 900 }),
-    ],
-    [
-      'other content for the same file',
-      call('Write', { file_path: 'a', content: 'x' }, { ...fail, toolCallId: 'bad' }),
-      call('Write', { file_path: 'a', content: 'y' }),
-    ],
-  ])('%s', (_name, bad, good) => {
-    const turn = only(build([user('u1'), assistant('a1', [bad, good, text('ok')])]));
-    expect(turn.failed).toEqual(['bad']);
-    expect(turn.retried).toEqual([]);
-  });
-
-  it.each([
-    [
-      'a command that only started in the background',
-      bash('', { args: { command: 'vitest' }, ...fail, toolCallId: 'bad' }),
-      bash('', {
-        args: { command: 'vitest', run_in_background: true },
-        result: 'Command running in background with ID: b1',
-      }),
-    ],
-    [
-      'a command the CLI moved to the background by itself',
-      bash('vitest', { ...fail, toolCallId: 'bad' }),
-      bash('vitest', { result: 'Command did not complete within 120s and was moved to the background' }),
-    ],
-    [
-      'an agent that only started in the background',
-      call('Task', { prompt: 'x' }, { ...fail, toolCallId: 'bad' }),
-      call('Task', { prompt: 'x' }, { result: 'Async agent launched successfully.' }),
-    ],
-    [
-      'an MCP call with another description',
-      call('mcp__jira__create', { title: 'x', description: 'a' }, { ...fail, toolCallId: 'bad' }),
-      call('mcp__jira__create', { title: 'x', description: 'b' }),
-    ],
-    [
-      'an MCP call with another timeout',
-      call('mcp__db__query', { sql: 'x', timeout: 1 }, { ...fail, toolCallId: 'bad' }),
-      call('mcp__db__query', { sql: 'x', timeout: 60 }),
-    ],
-    [
-      'an unknown call with another description',
-      call('Publish', { description: 'a' }, { ...fail, toolCallId: 'bad' }),
-      call('Publish', { description: 'b' }),
-    ],
-    [
-      'an unknown call with another timeout',
-      call('Wait', { for: 'x', timeout: 1 }, { ...fail, toolCallId: 'bad' }),
-      call('Wait', { for: 'x', timeout: 2 }),
-    ],
-  ])('%s does not', (_name, bad, good) => {
-    const turn = only(build([user('u1'), assistant('a1', [bad, good, text('ok')])]));
-    expect([turn.failed, turn.retried]).toEqual([['bad'], []]);
-  });
-  it.each([
-    ['in the foreground, after a launch that failed', { run_in_background: true }, {}],
-    ['with another timeout', { timeout: 1 }, { timeout: 60_000 }],
-  ])('the same command %s is', (_name, first, then) => {
-    const bad = bash('', { args: { command: 'vitest', ...first }, ...fail, toolCallId: 'bad' });
-    const good = bash('', { args: { command: 'vitest', ...then } });
-    expect(only(build([user('u1'), assistant('a1', [bad, good])])).retried).toEqual(['bad']);
-  });
-  it('the same edit again is, whatever order its arguments came in', () => {
-    const bad = call('Edit', { file_path: 'a', old_string: 'x', new_string: 'y' }, { ...fail, toolCallId: 'bad' });
-    const good = call('Edit', { new_string: 'y', file_path: 'a', old_string: 'x' });
-    expect(only(build([user('u1'), assistant('a1', [bad, good])])).retried).toEqual(['bad']);
-  });
-  it('the same command with another description is', () => {
-    const bad = bash('', { args: { command: 'vitest', description: 'Test' }, ...fail, toolCallId: 'bad' });
-    const good = bash('', { args: { command: 'vitest', description: 'Test again' } });
-    expect(only(build([user('u1'), assistant('a1', [bad, good])])).retried).toEqual(['bad']);
+    expect(turn.failed).toEqual(['failed']);
+    expect(turn.retried).toEqual(['retried']);
   });
 });
 
@@ -346,17 +328,6 @@ describe('a turn that waits on the viewer', () => {
   it('has not ended, though the thread reports itself idle', () => {
     const turn = only(build(asked, { pendingToolIds: new Set(['w']) }));
     expect(turn).toMatchObject({ running: true, needsYou: true, live: true });
-  });
-
-  it('folds an intervening note before a generic permission gate in live and reloaded transcripts', () => {
-    const approved = [user('u1'), assistant('a1', [text('I will write it'), { ...pendingWrite, result: 'Written' }])];
-    const history = [...approved, assistant('a2', [text('The file is ready')])];
-    const cache = new TurnCache();
-    const pending = build(asked, { pendingToolIds: new Set(['w']) }, cache);
-    const resumed = build(approved, { isRunning: true }, cache);
-    for (const model of [pending, resumed, build(history, {}, cache), build(history)]) {
-      expect(roles(model, 'a1')).toEqual({ work: ['I will write it', 'Write'], markers: [], answer: [] });
-    }
   });
 
   it.each([
@@ -417,63 +388,23 @@ describe('child work', () => {
   });
 });
 
-describe('a message that follows the one before', () => {
-  const follows = (model: TurnModel) => [...model.slices.values()].map((slice) => [slice.messageId, slice.follows]);
-
-  it('is one that comes directly after it in the same turn', () => {
-    const model = build([
-      user('u1'),
-      assistant('a1', [bash('ls')]),
-      assistant('a2', [bash('pwd')]),
-      assistant('a3', [text('Done')]),
-    ]);
-    expect(follows(model)).toEqual([
-      ['a1', false],
-      ['a2', true],
-      ['a3', true],
-    ]);
-  });
-
-  it('is not one a steered message, an event line or a new part stands before', () => {
-    const steered = build([
-      user('u1'),
-      assistant('a1', [bash('ls')]),
-      user('s1', 'Also this', { steered: true }),
-      assistant('a2', [bash('pwd')]),
-    ]);
-    expect(follows(steered)).toEqual([
-      ['a1', false],
-      ['a2', false],
-    ]);
-    const notified = build([
-      user('u1'),
-      assistant('a1', [bash('ls')], { turnGroup: 'p1' }),
-      assistant('a2', [bash('pwd')], { turnGroup: 'p2', hiddenPromptEvent: 'Tests finished' }),
-    ]);
-    expect(follows(notified)).toEqual([
-      ['a1', false],
-      ['a2', false],
-    ]);
-  });
-});
-
 describe('messages another element stands for', () => {
   const skill = { skillName: 'plugin:design', path: '/s/SKILL.md', content: '# Design' };
-  const result = (task: string, body = 'All good') =>
-    `<mainframe-task-result task="${task}" chat="child" status="completed">\n${body}\n</mainframe-task-result>`;
-  const card = (taskId: string) =>
+  const result = (task: string) =>
+    `<mainframe-task-result task="${task}" chat="child" status="completed">\nAll good\n</mainframe-task-result>`;
+  const card = (toolCallId: string) =>
     call(
       'mcp__mainframe__delegate_task',
       {},
-      { result: JSON.stringify({ taskId, childChatId: 'child', status: 'running' }) },
+      { toolCallId, result: JSON.stringify({ taskId: 't1', childChatId: 'child', status: 'running' }) },
     );
 
-  it("absorbs a skill's text into its marker without splitting the turn", () => {
+  it("absorbs a skill's text into the call the daemon names", () => {
     const model = build([
-      user('u1'),
-      assistant('a1', [call('Skill', { skill: 'design' }, { toolCallId: 'skill' })]),
-      system('s1', { skillLoaded: skill }),
-      assistant('a2', [text('Done')]),
+      prompt('u1', 'u1'),
+      assistant('a1', [call('Skill', { skill: 'design' }, { toolCallId: 'skill' })], stamped([stamp('u1', 'marker')])),
+      system('s1', { skillLoaded: skill, turn: stamp('u1', 'marker', { absorbedBy: ['skill'] }) }),
+      assistant('a2', [text('Done')], stamped([answer('u1')])),
     ]);
     only(model);
     expect([...model.absorbed]).toEqual(['s1']);
@@ -481,68 +412,30 @@ describe('messages another element stands for', () => {
     expect(model.skills.get('skill')).toEqual(skill);
   });
 
-  it('leaves a skill the user invoked alone', () => {
-    const model = build([user('u1'), system('s1', { skillLoaded: skill }), assistant('a1', [text('Done')])]);
+  it('leaves a message no call shows alone', () => {
+    const model = build([prompt('u1', 'u1'), system('s1', { skillLoaded: skill, turn: stamp('u1', 'marker') })]);
     expect(model.absorbed.size).toBe(0);
   });
 
-  it('absorbs a task result whose card is loaded, and goes on with the turn that was open', () => {
+  it('absorbs a task result into its card, and goes on with the turn it came in', () => {
     const model = build([
-      user('u1'),
-      assistant('a1', [card('t1'), text('Started')]),
-      user('r1', result('t1')),
-      assistant('a2', [bash('ls'), text('It is back')]),
+      prompt('u1', 'u1'),
+      assistant('a1', [card('card'), text('Started')], stamped([work('u1'), work('u1')])),
+      prompt('r1', 'u1', { part: 1, absorbedBy: ['card'] }, result('t1')),
+      assistant('a2', [bash('ls'), text('It is back')], stamped([work('u1', { part: 1 }), answer('u1', { part: 1 })])),
     ]);
     expect([...model.absorbed]).toEqual(['r1']);
     expect(model.taskResults.get('t1')).toBe('completed');
-    const turn = only(model);
-    expect(turn.summary).toBe('ran 1 command');
-    expect(turn.lastMessageId).toBe('a2');
-    // One work row for all of it; what the agent said before the result is a step, and its last words the answer.
+    expect(only(model).lastMessageId).toBe('a2');
     expect(model.slices.get('a1')).toMatchObject({ header: true, footer: false });
-    expect(roles(model, 'a1')).toEqual({ work: ['mcp__mainframe__delegate_task', 'Started'], markers: [], answer: [] });
-    expect(roles(model, 'a2')).toEqual({ work: ['Bash'], markers: [], answer: ['It is back'] });
-  });
-
-  it('goes on through several results, and ends the turn at the next message of the viewer', () => {
-    const model = build([
-      user('u1'),
-      assistant('a1', [card('t1'), card('t2'), text('Started both')]),
-      user('r1', result('t1')),
-      assistant('a2', [text('One is back')]),
-      user('r2', result('t2')),
-      assistant('a3', [text('Both are back')]),
-      user('u2'),
-      assistant('a4', [text('Hi')]),
-    ]);
-    expect([...model.turns.values()].map((turn) => turn.lastMessageId)).toEqual(['a3', 'a4']);
-    // Nothing but text since the two launches: every update is part of the turn's last words.
-    expect(roles(model, 'a1')).toMatchObject({ answer: ['Started both'] });
-    expect(roles(model, 'a2').answer).toEqual(['One is back']);
-    expect(roles(model, 'a3').answer).toEqual(['Both are back']);
   });
 
   it('keeps a result whose card is outside the loaded window', () => {
-    const model = build([user('r1', result('t1')), assistant('a1', [text('It is back')])]);
+    const model = build([
+      prompt('r1', 'u1', { part: 1, absorbedBy: ['card'] }, result('t1')),
+      assistant('a1', [text('It is back')], stamped([answer('u1', { part: 1 })])),
+    ]);
     expect(model.absorbed.size).toBe(0);
-  });
-
-  it('keeps a batch when any of its tasks has no card', () => {
-    const model = build([user('u1'), assistant('a1', [card('t1')]), user('r1', `${result('t1')}\n${result('t2')}`)]);
-    expect(model.absorbed.size).toBe(0);
-  });
-});
-
-describe('what the footer reads', () => {
-  it('takes the cost and the end of the turn from whichever message has them', () => {
-    const turn = only(
-      build([
-        user('u1'),
-        assistant('a1', [text('Done')], { cost: 0.25 }),
-        assistant('a2', [bash('git status')], {}, timed(2000, { cost: 0.5 })),
-      ]),
-    );
-    expect(turn).toMatchObject({ costUsd: 0.75, durationMs: 2000, lastMessageId: 'a2' });
   });
 });
 
@@ -581,9 +474,17 @@ describe('a turn’s standing is part of what its rows read', () => {
 describe('identity across streamed chunks', () => {
   it('keeps every untouched turn, slice and unit object', () => {
     const cache = new TurnCache();
-    const first = [user('u1'), assistant('a1', [bash('ls', { toolCallId: 'x' }), text('One')]), user('u2')];
+    const first = [
+      prompt('u1', 'u1'),
+      assistant('a1', [bash('ls', { toolCallId: 'x' }), text('One')], stamped([work('u1'), answer('u1')])),
+      prompt('u2', 'u2'),
+    ];
     const step = bash('pwd', { toolCallId: 'y' });
-    const chunk = (value: string) => [...first, assistant('a2', [step, text(value)])];
+    // Each chunk is a new conversion: the stamps are equal objects, not the same ones.
+    const chunk = (value: string) => [
+      ...first,
+      assistant('a2', [step, text(value)], stamped([work('u2'), answer('u2')])),
+    ];
     const before = build(chunk('Str'), { isRunning: true }, cache);
     const after = build(chunk('Streaming'), { isRunning: true }, cache);
     const [settled, live] = [...before.turns.keys()] as [string, string];
@@ -593,5 +494,16 @@ describe('identity across streamed chunks', () => {
     expect(after.slices.get('a2')!.work[0]).toBe(before.slices.get('a2')!.work[0]);
     expect(after.slices.get('a2')!.answer[0]).not.toBe(before.slices.get('a2')!.answer[0]);
     expect(after.slices.get('a2')!.answer[0]!.key).toBe(before.slices.get('a2')!.answer[0]!.key);
+  });
+
+  it('gives a step whose stamp changed a new unit', () => {
+    const cache = new TurnCache();
+    const fail = bash('vitest', { isError: true, toolCallId: 'bad' });
+    const at = (outcome: 'failed' | 'retried') =>
+      build([prompt('u1', 'u1'), assistant('a1', [fail], stamped([work('u1', { outcome })]))], {}, cache);
+    const failed = at('failed');
+    const retried = at('retried');
+    expect(only(retried).retried).toEqual(['bad']);
+    expect(retried.slices.get('a1')!.work[0]).not.toBe(failed.slices.get('a1')!.work[0]);
   });
 });

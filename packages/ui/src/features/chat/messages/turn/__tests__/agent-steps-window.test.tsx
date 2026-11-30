@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { TurnFixture, assistant, bash, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, stamps, text, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -41,7 +41,7 @@ it('keeps the element of every row when an older page lands above', () => {
 });
 
 it('claims no answer from a window whose newest pages were dropped', () => {
-  const cut = [...older, assistant([text('Halfway there.')], 'a2')];
+  const cut = [...older, assistant([text('Halfway there.')], 'a2', { stamps: stamps('go', ['answer']) })];
   // Its last held words are a step in the middle of its work, not what it ended with.
   const view = render(steps(cut, { bare: false, prompt: 'Go', endsEarly: true }));
   expect(agent().queryByTestId('chat-agent-result')).toBeNull();

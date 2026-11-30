@@ -58,6 +58,15 @@ export const TurnItemMetaSchema = z
     absorbedBy: z.array(z.string()).optional(),
     /** On the turn's first item only. */
     facts: TurnFactsSchema.optional(),
+    /**
+     * On a sub-agent's own item: which of the agent's rounds it belongs to, from 0
+     * at its first. A round begins each time the agent is given input (a resumed
+     * Claude agent's prompt, a Codex card's next provider turn), so a card reopened
+     * inside one parent turn keeps its rounds apart while `id` still groups them
+     * into that turn's row. The card's steps and the agent's own transcript
+     * (`subagent_history_page`) number them alike.
+     */
+    round: z.number().int().nonnegative().optional(),
   })
   .loose();
 export type TurnItemMeta = z.infer<typeof TurnItemMetaSchema>;
