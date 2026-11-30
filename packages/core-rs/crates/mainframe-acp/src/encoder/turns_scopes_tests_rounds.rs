@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::super::cards::{CardIndex, TaskCards};
 use super::super::fold;
 use super::super::turn_facts::{Contribution, Presented, Unit};
-use super::tests::{bash, full_calls, message, stamps, text};
+use super::tests::{bash, full_calls, message, own_stamps, stamps, text};
 use super::tests_records::{child_stamps, presented, source};
 use crate::encoder::encode_containers;
 
@@ -133,15 +133,12 @@ fn a_sub_agents_task_result_links_to_its_own_card() {
             source(2, Some(("r3", false)), "r3", none),
         ],
     ));
-    let own = stamps(&encode_containers(
-        &[
-            message("p0", "user", json!([text("look")])),
-            message("p1", "assistant", json!([delegate("d1", "T1")])),
-            message("p2", "user", json!([text(&task_result("T1"))])),
-            message("p3", "assistant", json!([text("Got it.")])),
-        ],
-        None,
-    ));
+    let own = own_stamps(&[
+        message("p0", "user", json!([text("look")])),
+        message("p1", "assistant", json!([delegate("d1", "T1")])),
+        message("p2", "user", json!([text(&task_result("T1"))])),
+        message("p3", "assistant", json!([text("Got it.")])),
+    ]);
     let absorbed = Some(vec!["d1".to_string()]);
     assert_eq!(inline[1].absorbed_by, absorbed, "{inline:#?}");
     let read = |turn: &TurnItemMeta| TurnItemMeta {

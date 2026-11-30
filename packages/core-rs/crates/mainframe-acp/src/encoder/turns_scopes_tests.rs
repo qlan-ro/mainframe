@@ -74,6 +74,14 @@ pub(super) fn stamps(
         .collect()
 }
 
+/// The stamps of an agent's own transcript as the Agent tab's history page
+/// encodes it: with each item's round.
+pub(super) fn own_stamps(messages: &[DisplayMessage]) -> Vec<(String, TurnItemMeta)> {
+    let mut containers = encode_containers(messages, None);
+    crate::encoder::turns::stamp_agent_rounds(messages, 0, &mut containers);
+    stamps(&containers)
+}
+
 pub(super) fn stamp<'a>(stamps: &'a [(String, TurnItemMeta)], id: &str) -> &'a TurnItemMeta {
     &stamps.iter().find(|(item, _)| item == id).unwrap().1
 }
@@ -184,13 +192,10 @@ fn a_history_window_stamps_sub_agent_items_as_the_full_encoding() {
 #[test]
 fn a_cards_steps_carry_the_stamps_of_the_agents_own_transcript() {
     let inline = stamps(&encode_containers(&transcript(full_calls()), None));
-    let own = stamps(&encode_containers(
-        &[
-            message("p0", "user", json!([text("look")])),
-            message("p1", "assistant", full_calls()),
-        ],
-        None,
-    ));
+    let own = own_stamps(&[
+        message("p0", "user", json!([text("look")])),
+        message("p1", "assistant", full_calls()),
+    ]);
     // Everything but the place and the turn's facts (its first item differs).
     let read = |stamps: &[(String, TurnItemMeta)]| -> Vec<TurnItemMeta> {
         stamps

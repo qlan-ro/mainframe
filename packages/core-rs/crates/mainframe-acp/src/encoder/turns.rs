@@ -281,10 +281,13 @@ mod cards;
 mod fold;
 pub(crate) use cards::TaskCards;
 
+#[path = "turns_agent_rounds.rs"]
+mod agent_rounds;
 #[path = "turns_budget.rs"]
 mod budget;
 #[path = "turns_scopes.rs"]
 mod scopes;
+pub use agent_rounds::stamp_agent_rounds;
 pub use budget::budget_role_bytes;
 
 #[path = "turns_touched.rs"]

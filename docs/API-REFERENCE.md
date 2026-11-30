@@ -974,7 +974,12 @@ given input begins one of its turns (`part` from 0 again), at a prompt record
 by `sendInput` or `resumeAgent`; items group by the provider turn they name, in
 the order the turns first appear); `facts` rides the first item of each,
 its task results link to the cards its own items show, and a nested card is a
-scope of its own. A window's 1 MB limit is measured without these fields, and
+scope of its own. Every such item also carries `round`, the ordinal of its round
+from 0: a Codex card reopened inside one parent turn keeps that turn's `id` on every
+round, so a client tells the rounds apart by `round`. `subagent_history_page`
+stamps the agent's own items with the same numbering (its first turn and anything
+before it are round 0, each later turn the next), so a page and the card's steps
+agree. A client that ignores `round` reads the card's rounds as one turn. A window's 1 MB limit is measured without these fields, and
 with each `role` by the rule before them, so it picks the turns it did before. `turnId` is `turn:` plus the id of the turn's first container,
 the same live, replayed and from history. Rows differ from the item stream in two
 ways only: a sub-agent card carries its last 3 steps (the card is marked

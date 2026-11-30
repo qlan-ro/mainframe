@@ -6,8 +6,9 @@
 //! turn is read by: `part` (from 0 at each of its rounds), `role` and
 //! `liveRole` (each round's answer is its last run of prose), `outcome` on a
 //! failed step, `child` on a nested card, `absorbedBy` on a skill load or
-//! task result its own items show, and `facts` on the first item of each
-//! round. Its items are grouped into records by `containerId`.
+//! task result its own items show, `facts` on the first item of each round,
+//! and `round` (the round's ordinal in the scope) on every item. Its items
+//! are grouped into records by `containerId`.
 //!
 //! A round begins where the sub-agent was given input again: at a prompt
 //! record (Claude records a resumed round's prompt) or at a provider turn of
@@ -130,9 +131,9 @@ pub(super) fn stamp_scopes(
         let index = cards(members);
         let cards = TaskCards::Kept(&index);
         let records = records(members);
-        for turn in turns(&records) {
+        for (round, turn) in turns(&records).into_iter().enumerate() {
             let turn: Vec<&Members<'_>> = turn.into_iter().map(|at| &records[at]).collect();
-            stamp_turn(&turn, &cards, now_ms, stamps);
+            stamp_turn(&turn, round as u32, &cards, now_ms, stamps);
         }
     }
 }
@@ -149,9 +150,11 @@ fn cards(members: &Members<'_>) -> CardIndex {
         .collect()
 }
 
-/// Stamp one turn of a scope: `records` as its containers.
+/// Stamp one turn of a scope (the agent's `round`): `records` as its
+/// containers.
 fn stamp_turn(
     records: &[&Members<'_>],
+    round: u32,
     cards: &TaskCards<'_>,
     now_ms: u64,
     stamps: &mut [Vec<TurnItemMeta>],
@@ -175,6 +178,7 @@ fn stamp_turn(
             stamp.child = extras.child;
             stamp.absorbed_by = extras.absorbed_by;
             stamp.facts = turn_facts.take();
+            stamp.round = Some(round);
         }
     }
 }
@@ -253,6 +257,9 @@ mod tests_order;
 #[cfg(test)]
 #[path = "turns_scopes_tests_records.rs"]
 mod tests_records;
+#[cfg(test)]
+#[path = "turns_scopes_tests_round_ids.rs"]
+mod tests_round_ids;
 #[cfg(test)]
 #[path = "turns_scopes_tests_rounds.rs"]
 mod tests_rounds;

@@ -221,15 +221,18 @@ describe('what the footer reads', () => {
     expect(turn).toMatchObject({ durationMs: 72_000, ended: 'finished' });
   });
 
-  it('reads how a sub-agent’s latest round ended, where a round opens with no prompt message', () => {
-    // A sub-agent's items keep the parent turn's id; each round's first item carries that round's facts.
-    const turn = only(
-      build([
-        assistant('r1', [bash('ls'), text('Done')], stamped([work('p', { facts: { end: 'finished' } }), answer('p')])),
-        assistant('r2', [bash('make', { isError: true })], stamped([work('p', { facts: { end: 'error' } })])),
-      ]),
-    );
-    expect(turn.ended).toBe('error');
+  it('reads each sub-agent round’s own end, where a round opens with no prompt message', () => {
+    // A sub-agent's items keep the parent turn's id; `round` tells its rounds apart, and each round's first item
+    // carries that round's facts.
+    const model = build([
+      assistant(
+        'r1',
+        [bash('ls'), text('Done')],
+        stamped([work('p', { round: 0, facts: { end: 'finished' } }), answer('p', { round: 0 })]),
+      ),
+      assistant('r2', [bash('make', { isError: true })], stamped([work('p', { round: 1, facts: { end: 'error' } })])),
+    ]);
+    expect([...model.turns.values()].map((turn) => turn.ended)).toEqual(['finished', 'error']);
   });
 
   it('shows no time while the turn runs', () => {

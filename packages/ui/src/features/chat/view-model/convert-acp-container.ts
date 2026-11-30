@@ -112,7 +112,7 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
  * Rebuild a subagent transcript from the flat parent relation: the Task's
  * `prompt` arg becomes a leading user turn; the child items (message,
  * thought, tool calls — recursively including nested Tasks) become one
- * assistant turn.
+ * assistant message per record of the agent's.
  */
 function subagentMessages(
   task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
@@ -127,15 +127,19 @@ function subagentMessages(
     likes.push({ role: 'user', id: subagentPromptId(task.id), content: [{ type: 'text', text: prompt }] });
   }
 
-  const records = new Map<string, ParsedItem[]>();
+  const records = new Map<string, { id: string; suffix: string; items: ParsedItem[] }>();
   const steps = children.get(task.id) ?? [];
   for (const child of lastStepsOnly ? steps.slice(-SUBAGENT_PREVIEW_STEPS) : steps) {
     const id = child.meta.containerId ?? toolCallId;
-    const record = records.get(id) ?? [];
-    record.push(child);
-    records.set(id, record);
+    // Steps of no record of their own (a Codex card's, reopened in one parent turn) share the card's container:
+    // each later round (`turn.round`) is a message of its own, drafted as the turn it is. A record is one round.
+    const round = child.meta.turn?.round;
+    const suffix = round && id === toolCallId ? `:round:${round}` : '';
+    const record = records.get(id + suffix) ?? { id, suffix, items: [] };
+    record.items.push(child);
+    records.set(id + suffix, record);
   }
-  for (const [id, record] of records) {
+  for (const { id, suffix, items: record } of records.values()) {
     if (id !== toolCallId) {
       likes.push(convertContainer(id, record, children, () => new Date(0)));
       continue;
@@ -143,7 +147,7 @@ function subagentMessages(
     const { parts, mainframe } = assistantParts(record, children, true);
     likes.push({
       role: 'assistant',
-      id: `${task.id}:transcript`,
+      id: `${task.id}:transcript${suffix}`,
       content: ensureNonEmpty(parts),
       ...(mainframe && { metadata: { custom: { mainframe } } }),
     });

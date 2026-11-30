@@ -184,6 +184,9 @@ fn prepare_content(
         turn_rows: options.turn_rows && agent.is_none(),
         ..options
     };
+    if agent.is_some() {
+        crate::encoder::turns::stamp_agent_rounds(messages, page.start, &mut page.containers);
+    }
     render(messages.len(), &params.session_id, options, agent, page);
     if params.items.is_none() || params.turns.is_some() {
         page.result.history = history_window::state(page.start, &page.containers);

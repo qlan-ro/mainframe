@@ -346,3 +346,18 @@ it.each(['Looks right. And more', ''])('keeps its last words among its steps whe
   show([user(PROMPT, 'p'), assistant([text('Looks right.')], 'a')], { bare: true, prompt: PROMPT, result });
   expect(agent().getByText('Looks right.')).toBeVisible();
 });
+
+it('takes its answer from its last round alone when a Codex card reopened with no prompt between rounds', () => {
+  // Both rounds keep the parent turn's id; the daemon's `round` tells them apart (todo #467).
+  const round = (index: number) => ({ stamps: stamps('p', ['work', 'answer'], { round: index }) });
+  show(
+    [
+      user(PROMPT, 'p'),
+      assistant([bash('b1', 'make'), text('First answer.')], 'r0', round(0)),
+      assistant([bash('b2', 'make lint'), text('Second answer.')], 'r1', round(1)),
+    ],
+    { prompt: PROMPT },
+  );
+  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(/^ResultSecond answer\.$/);
+  expect(agent().getByText('First answer.')).toBeVisible();
+});

@@ -1,8 +1,9 @@
 /**
  * Messages → turn drafts, by the daemon's turn stamps (todo #467). One rule for a
  * chat's own transcript and a sub-agent's: a prompt at part 0 ends the open turn,
- * a reply stamped with another turn opens one, and a new part starts where the
- * stamp's part changes (a steered prompt, a delivered result, a background reply).
+ * a reply stamped with another turn (in a sub-agent's steps, another round) opens
+ * one, and a new part starts where the stamp's part changes (a steered prompt, a
+ * delivered result, a background reply).
  */
 import type { TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
@@ -22,12 +23,13 @@ export interface Draft {
   readonly notifications: Map<string, string>;
   /** The turn its messages are stamped with. */
   turnId?: string;
+  /** Where its messages are placed (`draftKey`). */
+  placedAt?: string;
   /** The part its last message is stamped with. */
   part?: number;
   /**
    * The whole turn's facts, from the turn's first item: the prompt before it, a marker leading it, or its own. In a
-   * sub-agent's steps each round the agent was given input carries its own (a Codex card reopened with no prompt
-   * message between): the latest round's say how it stands.
+   * sub-agent's steps each round of the agent's is a draft of its own, with its own facts.
    */
   facts?: TurnFacts;
   /** Where its last message is. */
@@ -38,6 +40,15 @@ export interface Drafts {
   readonly drafts: readonly Draft[];
   /** The draft the transcript ends in; none under a message that was sent and has no answer yet. */
   readonly last: Draft | undefined;
+}
+
+/**
+ * Which draft a stamp places its message in: its turn, or in a sub-agent's steps the agent's round. A Codex card
+ * reopened inside one parent turn keeps that turn's `id` on every round; `round` tells them apart, and the card's
+ * steps and the agent's own pages number it alike, so copies of both join.
+ */
+export function draftKey(stamp: TurnItemMeta): string {
+  return stamp.round === undefined ? stamp.id : `round:${stamp.round}`;
 }
 
 /** A queued prompt and one the daemon has not confirmed, which may have failed, are not in the transcript. */
@@ -100,13 +111,15 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
     if (meta?.errorText !== undefined) continue;
     const units = cache.units(message, scope);
     const placed = replyStamp(message, units);
-    if (open?.turnId !== undefined && placed && placed.id !== open.turnId) open = undefined;
+    const at = placed && draftKey(placed);
+    if (open?.placedAt !== undefined && at !== undefined && at !== open.placedAt) open = undefined;
     if (!open) {
-      open = openDraft(scope, message, index, lead && (!placed || lead.id === placed.id) ? lead : undefined);
+      open = openDraft(scope, message, index, lead && (!at || draftKey(lead) === at) ? lead : undefined);
       drafts.push(open);
       lead = undefined;
     }
     open.turnId ??= placed?.id;
+    open.placedAt ??= at;
     open.facts = factsIn(message, units) ?? open.facts;
     const starts =
       open.messages.length > 0 && placed !== undefined && open.part !== undefined && placed.part !== open.part;

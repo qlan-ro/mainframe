@@ -11,6 +11,7 @@ import { toAuiMessages } from '../../view-model/aui-bridge';
 import { useMessageId, useMessageSelector } from '../../view-model/message-data';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
 import { buildTurns } from '../../view-model/turn/build-turns';
+import { draftKey } from '../../view-model/turn/turn-drafts';
 import { NestedFailedOpen } from './use-failed-open';
 import { useNestedLiveChildren } from './use-live-children';
 import { taskResultsIn } from '../../markers/task-results';
@@ -116,14 +117,21 @@ interface Nested {
   readonly answerTexts: readonly string[];
 }
 
-/** The agent's answer is the text its stamps call the answer in its last round, up to `end`. */
+/**
+ * The agent's answer is the text its stamps call the answer in its last round up to `end`: the round the last
+ * stamped step names (a Codex card reopens with no prompt between rounds), after the last prompt.
+ */
 function nest(messages: readonly TranscriptMessage[], scope: TurnScope, end: number, model: TurnModel): Nested {
   const units = new Map(messages.map((message) => [message.id, messageUnits(message, scope)]));
   let start = end;
   while (start > 0 && messages[start - 1]!.role !== 'user') start--;
   const tail = messages.slice(start, end).flatMap((message) => units.get(message.id)!);
+  const last = [...tail].reverse().find((unit) => unit.stamp)?.stamp;
+  const round = last && draftKey(last);
   // A picture the agent answered with stays among its steps; only text moves to the Result block.
-  const answer = new Set(tail.filter(({ part, stamp }) => part.type === 'text' && stamp?.role === 'answer'));
+  const answer = new Set(
+    tail.filter(({ part, stamp }) => part.type === 'text' && stamp?.role === 'answer' && draftKey(stamp) === round),
+  );
   const answerTexts = tail.flatMap((unit) => (answer.has(unit) && unit.part.type === 'text' ? [unit.part.text] : []));
   return { units, absorbed: model.absorbed, skills: model.skills, answer, answerTexts };
 }
