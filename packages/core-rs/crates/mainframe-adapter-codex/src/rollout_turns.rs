@@ -159,7 +159,7 @@ fn convert_group(
     status: &str,
     thread: &str,
 ) -> Vec<ChatMessage> {
-    let children = HashMap::new();
+    let children = crate::history_load::Children::default();
     let agents = HashMap::new();
     match turn {
         Some(id) => crate::presentation_history::convert_turns(
@@ -173,7 +173,9 @@ fn convert_group(
             &children,
             &agents,
         ),
-        None => crate::history_convert::convert_thread_items(&items, thread, &children, &agents),
+        None => {
+            crate::history_convert::convert_thread_items(&items, thread, &children.items, &agents)
+        }
     }
 }
 

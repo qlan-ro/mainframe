@@ -53,7 +53,7 @@ async fn a_compressed_child_rollout_is_stamped_so_the_history_stays_cacheable() 
         .unwrap();
     server.close();
 
-    assert_eq!(items.get("child-1").map(Vec::len), Some(0));
+    assert_eq!(items.items.get("child-1").map(Vec::len), Some(0));
     let dependencies = dependencies.expect("a stamped child keeps the snapshot writable");
     assert_eq!(dependencies.len(), 1);
     assert_eq!(dependencies[0].path, rollout);

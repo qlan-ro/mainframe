@@ -15,6 +15,7 @@ mod children;
 use crate::session::de;
 use crate::thread_registry::{AgentMetadata, ThreadRegistryDeps, lookup_agent_metadata_with};
 use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
+pub(crate) use children::Children;
 use children::load_children;
 use mainframe_adapter_api::HistoryDependency;
 
@@ -84,7 +85,7 @@ pub(crate) async fn build_history(
     turns: &[ThreadReadTurn],
     // Children already read by an earlier call over the same thread; a window
     // that converts again after each page passes one so no child is re-read.
-    known_children: Option<&mut HashMap<String, Vec<ThreadItem>>>,
+    known_children: Option<&mut Children>,
     // Where the sub-agent registry is read from; `None` is the real
     // `~/.codex/state_5.sqlite` (tests inject a temp one through
     // `CodexSession::set_scan_deps`).
@@ -100,12 +101,12 @@ pub(crate) async fn build_history(
         lookup_agent_metadata_with(&child_thread_ids, registry)
     };
 
-    let (child_items_by_thread, dependencies) = match known_children {
+    let (children, dependencies) = match known_children {
         None => load_children(temp, &child_thread_ids, &agent_meta_by_thread).await?,
         Some(known) => {
             let missing: Vec<String> = child_thread_ids
                 .iter()
-                .filter(|id| !known.contains_key(*id))
+                .filter(|id| !known.items.contains_key(*id))
                 .cloned()
                 .collect();
             let (loaded, dependencies) =
@@ -117,12 +118,7 @@ pub(crate) async fn build_history(
     Ok(LoadedHistory {
         dependencies,
         state: json!(agent_meta_by_thread),
-        messages: convert_turns(
-            turns,
-            thread_id,
-            &child_items_by_thread,
-            &agent_meta_by_thread,
-        ),
+        messages: convert_turns(turns, thread_id, &children, &agent_meta_by_thread),
     })
 }
 

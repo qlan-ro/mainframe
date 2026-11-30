@@ -5,13 +5,11 @@
 //! Live replays each transcript line through `events::handle_stdout` into a
 //! real `EventHandler`, `MessageCache` and `IncrementalProjector`, the way a
 //! spawned CLI's stdout drives a chat. The human prompt is appended by the
-//! daemon's send path under the uuid it hands the CLI (see
-//! `live_vs_cold_reload_golden.rs`). History runs `history::load_history` on
-//! the same transcript written to disk, then the full display projection.
-//!
-//! Tests that fail today because the two parsers diverge are `#[ignore]`d with
-//! the divergence named; the spec lists them
-//! (`docs/specs/2026-11-29-todo-467-turn-grouped-rows.md`).
+//! daemon's send path under the uuid it hands the CLI, and the CLI echoes it
+//! back as a replay (see `live_vs_cold_reload_golden.rs`). History runs
+//! `history::load_history` on the same transcript written to disk, then the
+//! full display projection. Every scenario agrees at both levels; the spec
+//! lists what they cover (`docs/specs/2026-11-29-todo-467-turn-grouped-rows.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

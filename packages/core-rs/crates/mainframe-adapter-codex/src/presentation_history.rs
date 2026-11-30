@@ -8,13 +8,14 @@ use std::collections::{HashMap, HashSet};
 pub(crate) fn convert_turns(
     turns: &[ThreadReadTurn],
     thread: &str,
-    children: &HashMap<String, Vec<ThreadItem>>,
+    children: &crate::history_load::Children,
     agents: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
     let items: Vec<_> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
     let mut messages =
-        crate::history_convert::convert_thread_items(&items, thread, children, agents);
-    let membership = membership(turns, thread);
+        crate::history_convert::convert_thread_items(&items, thread, &children.items, agents);
+    let mut membership = membership(turns, thread);
+    membership.extend(child_membership(children, &messages));
     let steered: HashSet<_> = turns
         .iter()
         .flat_map(|turn| {
@@ -47,6 +48,36 @@ pub(crate) fn convert_turns(
         }
     }
     messages
+}
+/// Each child step's presentation: its own thread's turn, under the card that
+/// shows it, as live stamps it (#467).
+fn child_membership(
+    children: &crate::history_load::Children,
+    messages: &[ChatMessage],
+) -> Vec<(String, Option<TranscriptPresentation>)> {
+    let steps: HashMap<_, _> = children
+        .turns
+        .iter()
+        .flat_map(|(child, turns)| membership(turns, child))
+        .collect();
+    messages
+        .iter()
+        .filter_map(|message| {
+            let context = steps.get(&message.id)?.clone();
+            let context = context.zip(card_of(message)).map(|(mut context, card)| {
+                context.parent_tool_use_id = Some(card);
+                context
+            });
+            Some((message.id.clone(), context))
+        })
+        .collect()
+}
+/// The card a child's step sits under: its blocks' `parentToolUseId`.
+fn card_of(message: &ChatMessage) -> Option<String> {
+    message.content.iter().find_map(|block| {
+        let value = serde_json::to_value(block).ok()?;
+        Some(value.get("parentToolUseId")?.as_str()?.to_string())
+    })
 }
 fn membership(
     turns: &[ThreadReadTurn],

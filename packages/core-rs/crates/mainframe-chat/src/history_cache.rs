@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 // Version 4 replaces inlined Claude child histories with parent row facts.
 // Version 5 adds the sub-agent ids carried by those rows' agent facts.
-// Version 6 appends each Claude child's last steps to its launching row (#467).
+// Version 6 appends each Claude child's last steps to its launching row and
+// gives each Codex child step its own message under its card (#467).
 const FORMAT_VERSION: u32 = 6;
 
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for

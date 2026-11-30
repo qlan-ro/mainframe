@@ -43,34 +43,27 @@ before). "Structure" compares what the
 transcript draws; "full" compares every field except the display timestamp and the
 daemon-observed tool timing, which are live-only by design.
 
-Passing today (kept as regressions):
+Phase A found four divergences. Phase B's first PR closes each one, and every parity test
+now passes at both levels (Claude 7, Codex 8, none ignored):
 
-- Claude tool-call turn (the #178 golden recording), structure and full.
-- Claude sub-agent turn, the parent's own rows only (prompt, text, Task call, answer).
-- Codex plain answer turn (agent rows), structure and full.
-
-Divergences, each an `#[ignore = "#467: …"]` test that phase B un-ignores:
-
-1. **Claude sub-agent rows.** Live draws the child's rows inside the parent turn
-   (`message:0:task:toolu_task_1`, `tool:toolu_child_ls`, `message:1:task:toolu_task_1`);
-   history draws none and loads them on demand. Full level: history also stamps
-   `subagentFacts` (status, duration, tokens, tool count, `nativeAgentId`) that live never sets.
-2. **Claude background-task reply.** After a `<task-notification>` hidden prompt, live appends
-   the agent's reply to the previous turn's container, and its text coalesces into the previous
-   answer's text block, so the reply has no item of its own. History opens a new container for it
-   (`message:0:top:msg_p1`) from `promptId` and stamps `turnGroup`/`hiddenPromptEvent`. Live
-   stream-json has no `promptId`, and live drops the notification record. Both keep it in the
-   same turn, which is the target (decision 3); the ignored test asserts the target: one turn,
-   the earlier prose and the reply as separate answer items in parts 0 and 1.
-3. **Codex sub-agent card.** With the same registry on both sides, item ids, titles and content
-   agree, named or not. (A first run showed the title differ, "compute sum" against "Kant"; that
-   was the history half reading this machine's real `~/.codex/state_5.sqlite`, which names the
-   recorded child, while live read none. The registry seam above removed it.) What still differs:
-   only the live card carries `presentationSources` (turn id, phase, timing). Separately, both
-   paths title a registered child's card with its nickname, not the task description decision 4
-   asks for; an ignored test asserts the target.
-4. **Codex prompt id.** Live keeps the id the daemon minted on send; history uses the Codex
-   `userMessage` item id. The daemon never sends a `clientId`, so `providerInputUuid` is empty.
+1. **Claude sub-agent rows.** Live drew the child's rows inside the parent turn; history drew
+   none and stamped `subagentFacts` live never set. Now both convert a child record with one
+   function (`subagent_assistant_blocks`, `subagent_user_blocks`), history appends the child's
+   last steps from its transcript tail, live stamps `subagentFacts` by history's rules
+   (`live_agent_facts.rs`), and the encoder sends the card with its last 3 steps (decision 2).
+2. **Claude background-task reply.** Main's #1049 settled the grouping while this work was in
+   flight: both paths key a reply's provider turn by its prompt's identity (`promptId`, plus the
+   record uuid for a hidden prompt), live from the CLI's `--replay-user-messages` echo, history
+   from the `parentUuid` chain. Phase B keeps that design. The turn stamp below reads the key as
+   a part boundary, so the reply is part 1 of the same turn (decision 3).
+3. **Codex sub-agent card.** Both paths title the card by its task with the nickname as
+   `agentName` (decision 4). History now emits each child step as its own message under the
+   card, with the id live gives it, and stamps it with its child thread's turn when it read the
+   child through `thread/read`. A child read from its rollout has no turn ids, so its steps carry
+   no presentation; rollout items have synthetic ids, so that path never matched live exactly.
+4. **Codex prompt id.** `turn/start` and `turn/steer` send the daemon's message id as
+   `clientUserMessageId`; the app-server echoes it as `clientId` (verified on Codex 0.170.0) and
+   history uses it as the prompt's id.
 
 Not covered yet, for want of recordings: Claude compaction and `/clear` boundaries, skill
 loads, interrupts, plan mode, api retries; Codex compaction, fork caps and rollout-only history

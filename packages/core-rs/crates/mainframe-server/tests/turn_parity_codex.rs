@@ -147,7 +147,6 @@ async fn an_unregistered_sub_agent_turn_draws_the_same_live_and_from_history() {
 }
 
 #[tokio::test]
-#[ignore = "#467: a Codex child's own items carry presentation provenance live (its turn, phase, timing); history reads children as flat items without their turns. Provenance only: the transcript draws the same (structure test)"]
 async fn an_unregistered_sub_agent_turn_matches_field_for_field_live_and_from_history() {
     let (live, history) = both(COLLAB, &[]).await;
     assert_parity(&live, &history, Level::Full, "codex sub-agent turn, full");
@@ -161,6 +160,17 @@ async fn a_named_sub_agent_turn_draws_the_same_live_and_from_history() {
         &history,
         Level::Structure,
         "codex named sub-agent turn, structure",
+    );
+}
+
+#[tokio::test]
+async fn a_named_sub_agent_turn_matches_field_for_field_live_and_from_history() {
+    let (live, history) = both(COLLAB, &[(COLLAB_CHILD, "Kant")]).await;
+    assert_parity(
+        &live,
+        &history,
+        Level::Full,
+        "codex named sub-agent turn, full",
     );
 }
 

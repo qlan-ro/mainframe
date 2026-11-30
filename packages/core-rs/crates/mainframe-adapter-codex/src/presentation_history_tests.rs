@@ -11,7 +11,7 @@ fn explicit_history_turns_preserve_source_context_without_changing_content() {
             {"type":"agentMessage","id":"final","text":"done","phase":"final_answer"}]},
         {"id":"two","status":"interrupted","items":[{"type":"agentMessage","id":"stopped","text":"partial","phase":"final_answer"}]}
     ])).unwrap();
-    let mut messages = convert_turns(&turns, "thread", &HashMap::new(), &HashMap::new());
+    let mut messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
     let contexts: Vec<TranscriptPresentation> = messages
         .iter()
         .map(|m| {
@@ -54,7 +54,7 @@ fn old_schema_and_malformed_optional_fields_keep_text_visible() {
             .unwrap()
             .extend(extras.as_object().unwrap().clone());
         let turns: Vec<ThreadReadTurn> =serde_json::from_value(json!([{"id":"turn","status":"completed","startedAt":-1,"completedAt":"bad","items":[item]}])).unwrap();
-        let messages = convert_turns(&turns, "thread", &HashMap::new(), &HashMap::new());
+        let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
         assert_eq!(json!(messages[0].content)[0]["text"], "visible");
         let p: TranscriptPresentation = serde_json::from_value(
             messages[0].metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY].clone(),
@@ -70,7 +70,7 @@ fn ambiguous_reused_source_ids_have_no_foldable_history_context() {
         {"id":"one","status":"completed","items":[{"id":"same","type":"agentMessage","text":"one","phase":"final_answer"}]},
         {"id":"two","status":"completed","items":[{"id":"same","type":"agentMessage","text":"two","phase":"final_answer"}]}
     ])).unwrap();
-    let messages = convert_turns(&turns, "thread", &HashMap::new(), &HashMap::new());
+    let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
     assert_eq!(messages.len(), 2);
     assert!(messages.iter().all(|m| m.metadata.is_none()));
 }
@@ -79,13 +79,16 @@ fn flattened_child_history_keeps_content_without_borrowing_parent_turn_context()
     let turns: Vec<ThreadReadTurn> =serde_json::from_value(json!([{"id":"turn","status":"completed","items":[
         {"type":"subAgentActivity","id":"activity","kind":"started","agentThreadId":"child","agentPath":"/root/child"}
     ]}])).unwrap();
-    let children = HashMap::from([(
-        "child".into(),
-        serde_json::from_value(json!([
-            {"id":"child-final","type":"agentMessage","text":"child done","phase":"final_answer"}
-        ]))
-        .unwrap(),
-    )]);
+    let children = crate::history_load::Children {
+        items: HashMap::from([(
+            "child".into(),
+            serde_json::from_value(json!([
+                {"id":"child-final","type":"agentMessage","text":"child done","phase":"final_answer"}
+            ]))
+            .unwrap(),
+        )]),
+        turns: HashMap::new(),
+    };
     let messages = convert_turns(&turns, "thread", &children, &HashMap::new());
     // The card opened in the parent's turn, as live opens it (#467): its
     // message carries that context, scoped to the parent's own blocks
@@ -105,6 +108,34 @@ fn flattened_child_history_keeps_content_without_borrowing_parent_turn_context()
             .any(|b| json!(b)["text"] == "child done")
     );
 }
+/// A child read through `thread/read` keeps its turns: each step carries its
+/// own thread's turn under the card, as the live path stamps it (#467).
+#[test]
+fn a_child_read_with_its_turns_stamps_each_step_with_its_own_turn_under_the_card() {
+    let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([{"id":"turn","status":"completed","items":[
+        {"type":"subAgentActivity","id":"activity","kind":"started","agentThreadId":"child","agentPath":"/root/child"}
+    ]}])).unwrap();
+    let child_turns: Vec<ThreadReadTurn> =
+        serde_json::from_value(json!([{"id":"child-turn","status":"completed","items":[
+            {"id":"child-final","type":"agentMessage","text":"child done","phase":"final_answer"}
+        ]}]))
+        .unwrap();
+    let children = crate::history_load::Children {
+        items: HashMap::from([("child".into(), child_turns[0].items.clone())]),
+        turns: HashMap::from([("child".into(), child_turns)]),
+    };
+    let messages = convert_turns(&turns, "thread", &children, &HashMap::new());
+    let step = messages
+        .iter()
+        .find(|m| m.id == "child-final")
+        .expect("its own message");
+    let p: TranscriptPresentation =
+        serde_json::from_value(step.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY].clone())
+            .unwrap();
+    assert_eq!(p.turn_id, json!(["child", "child-turn"]).to_string());
+    assert_eq!(p.parent_tool_use_id.as_deref(), Some("activity"));
+    assert!(json!(step.content[0])["parentToolUseId"] == "activity");
+}
 #[test]
 fn reloaded_turns_without_visible_user_items_stay_in_separate_containers() {
     let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([
@@ -118,7 +149,7 @@ fn reloaded_turns_without_visible_user_items_stay_in_separate_containers() {
             {"type":"agentMessage","id":"b1","text":"Second turn.","phase":"final_answer"}]}
     ]))
     .unwrap();
-    let messages = convert_turns(&turns, "thread", &HashMap::new(), &HashMap::new());
+    let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
     assert!(
         messages
             .iter()
@@ -164,7 +195,7 @@ fn only_later_user_items_in_the_same_turn_are_steered() {
             {"type":"userMessage","id":"queued","clientId":"queue-id","text":"next"}]}
     ]))
     .unwrap();
-    let messages = convert_turns(&turns, "thread", &HashMap::new(), &HashMap::new());
+    let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
     let steered: Vec<_> = messages
         .iter()
         .filter(|m| m.metadata.as_ref().and_then(|meta| meta.get("steered")) == Some(&json!(true)))

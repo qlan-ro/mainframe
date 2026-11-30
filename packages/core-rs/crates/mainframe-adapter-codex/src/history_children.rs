@@ -2,15 +2,31 @@ use crate::jsonrpc::JsonRpcClient;
 use crate::rollout_reader::read_rollout_items;
 use crate::session::de;
 use crate::thread_registry::AgentMetadata;
-use crate::types::{ThreadItem, ThreadReadResult};
+use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
 use mainframe_adapter_api::{AdapterError, HistoryDependency};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-type ChildItems = HashMap<String, Vec<ThreadItem>>;
+/// The child threads a history nests: each one's items, and its turns when
+/// `thread/read` returned them. A rollout read has no turn ids, so its
+/// children carry no presentation (#467).
+#[derive(Clone, Default)]
+pub(crate) struct Children {
+    pub(crate) items: HashMap<String, Vec<ThreadItem>>,
+    pub(crate) turns: HashMap<String, Vec<ThreadReadTurn>>,
+}
+
+impl Children {
+    pub(crate) fn extend(&mut self, other: Children) {
+        self.items.extend(other.items);
+        self.turns.extend(other.turns);
+    }
+}
+
 struct ChildHistory {
     items: Vec<ThreadItem>,
+    turns: Option<Vec<ThreadReadTurn>>,
     source: Option<HistoryDependency>,
 }
 
@@ -18,8 +34,8 @@ pub(super) async fn load_children(
     temp: &Arc<JsonRpcClient>,
     ids: &[String],
     metadata: &HashMap<String, AgentMetadata>,
-) -> Result<(ChildItems, Option<Vec<HistoryDependency>>), AdapterError> {
-    let mut items = HashMap::new();
+) -> Result<(Children, Option<Vec<HistoryDependency>>), AdapterError> {
+    let mut children = Children::default();
     let mut dependencies = Some(Vec::new());
     for id in ids {
         let Some(child) = read_child(temp, id, metadata.get(id)).await? else {
@@ -34,9 +50,12 @@ pub(super) async fn load_children(
             }
             None => dependencies = None,
         }
-        items.insert(id.clone(), child.items);
+        if let Some(turns) = child.turns {
+            children.turns.insert(id.clone(), turns);
+        }
+        children.items.insert(id.clone(), child.items);
     }
-    Ok((items, dependencies))
+    Ok((children, dependencies))
 }
 
 async fn read_child(
@@ -51,6 +70,7 @@ async fn read_child(
         if !items.is_empty() {
             return Ok(Some(ChildHistory {
                 items,
+                turns: None,
                 source: still_current(before).await,
             }));
         }
@@ -77,15 +97,11 @@ async fn read_child(
         }
     };
     let result: ThreadReadResult = de(value)?;
-    let items = result
-        .thread
-        .turns
-        .unwrap_or_default()
-        .into_iter()
-        .flat_map(|turn| turn.items)
-        .collect();
+    let turns = result.thread.turns.unwrap_or_default();
+    let items = turns.iter().flat_map(|turn| turn.items.clone()).collect();
     Ok(Some(ChildHistory {
         items,
+        turns: Some(turns),
         source: still_current(before).await,
     }))
 }

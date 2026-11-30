@@ -98,7 +98,7 @@ pub(crate) async fn load_window(
     let mut older = true;
     let mut converted = None;
     let mut chased = 0;
-    let mut children = std::collections::HashMap::new();
+    let mut children = crate::history_load::Children::default();
     for page_index in 0..MAX_PAGES {
         let value = match fetch(temp, thread_id, req.turns, cursor.as_deref()).await {
             Ok(value) => value,
