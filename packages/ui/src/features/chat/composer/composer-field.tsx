@@ -6,9 +6,10 @@
  * the Lexical chip field. The chip field loads on first use, so with the
  * setting off nothing about the textarea path changes.
  */
-import { Suspense, useCallback, useMemo, type RefObject, type KeyboardEvent } from 'react';
+import { Suspense, useCallback, useContext, useMemo, type RefObject, type KeyboardEvent } from 'react';
 import { ComposerPrimitive } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { ComposerAutofocus } from './composer-autofocus';
 import { useTriggerFieldAria } from './triggers/trigger-field-aria-context';
 import { focusOwningTranscript } from './focus-composer';
 import { ComposerHighlight } from './highlight/ComposerHighlight';
@@ -34,6 +35,7 @@ function ComposerInputField({
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   placeholder: string;
 }) {
+  const autoFocus = useContext(ComposerAutofocus);
   const triggerAria = useTriggerFieldAria();
   // Escape leaves the composer and parks focus on the transcript (⌘L brings it
   // back). The `/` and `@` trigger menu owns Escape while a token is armed —
@@ -83,7 +85,7 @@ function ComposerInputField({
       onKeyDown={handleKeyDown}
       placeholder={placeholder}
       rows={1}
-      autoFocus
+      autoFocus={autoFocus}
       className="relative block w-full resize-none overflow-hidden bg-transparent px-1 pt-0.5 pb-2 font-sans text-composer-input text-transparent caret-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
       {...triggerAria}
     />
