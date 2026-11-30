@@ -1,7 +1,7 @@
 //! A turn's facts, folded from its containers' contributions
 //! (`turn_facts.rs`): what each item's stamp carries besides its place.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnEnd, TurnFacts};
@@ -22,11 +22,23 @@ pub(crate) struct Extras {
     pub absorbed_by: Option<Vec<String>>,
 }
 
+impl Read {
+    /// What item `item` of container `container` carries besides its place.
+    pub fn take(&mut self, container: usize, item: usize) -> Extras {
+        let mut extras = self.items.remove(&(container, item)).unwrap_or_default();
+        extras.absorbed_by = self.absorbed.get(&container).cloned();
+        extras
+    }
+}
+
 /// A turn's facts: per container, per item, its extras; and the whole
 /// turn's own, for its first item.
 #[derive(Debug, Default)]
 pub(crate) struct Read {
-    pub items: Vec<Vec<Extras>>,
+    /// Extras by `(container, item)`, only where there are any.
+    items: BTreeMap<(usize, usize), Extras>,
+    /// Calls that show a container, by container.
+    absorbed: BTreeMap<usize, Vec<String>>,
     pub facts: Option<TurnFacts>,
 }
 
@@ -58,17 +70,16 @@ fn cards(messages: &[DisplayMessage]) -> HashMap<String, String> {
     out
 }
 
-/// Read the turn `messages[span]` from its containers' `contributions`
-/// (`counts[c]` items each). `now_ms` bounds the timestamps a timing may
+/// Read the turn `messages[span]` from its containers' `contributions`. `now_ms` bounds the timestamps a timing may
 /// carry.
 pub(crate) fn read(
     messages: &[DisplayMessage],
     span: Range<usize>,
     contributions: &[Contribution],
-    counts: &[usize],
     now_ms: u64,
 ) -> Read {
-    let mut items: Vec<Vec<Extras>> = counts.iter().map(|&n| vec![Extras::default(); n]).collect();
+    let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();
+    let mut absorbed: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     let mut skills: Vec<(String, String, bool)> = Vec::new();
     let mut task_cards: Option<HashMap<String, String>> = None;
     for (offset, contribution) in contributions.iter().enumerate() {
@@ -76,8 +87,8 @@ pub(crate) fn read(
             Kind::Assistant => {
                 for unit in &contribution.units {
                     let Some(tool) = &unit.tool else { continue };
-                    if let Some(extras) = items[offset].get_mut(unit.item) {
-                        extras.child = tool.child;
+                    if tool.child.is_some() {
+                        items.entry((offset, unit.item)).or_default().child = tool.child;
                     }
                     if let Some(skill) = &tool.skill {
                         skills.push((tool.call_id.clone(), skill.clone(), false));
@@ -91,7 +102,7 @@ pub(crate) fn read(
                     .find(|(_, name, claimed)| !claimed && name == skill);
                 if let Some((call, _, claimed)) = claim {
                     *claimed = true;
-                    absorb(&mut items[offset], vec![call.clone()]);
+                    absorbed.insert(offset, vec![call.clone()]);
                 }
             }
             Kind::Prompt { task_results } if !task_results.is_empty() => {
@@ -102,7 +113,7 @@ pub(crate) fn read(
                     .map(|task| index.get(task).cloned())
                     .collect();
                 if let Some(calls) = calls {
-                    absorb(&mut items[offset], calls);
+                    absorbed.insert(offset, calls);
                 }
             }
             _ => {}
@@ -112,19 +123,14 @@ pub(crate) fn read(
     let facts = turn_facts(contributions, now_ms);
     Read {
         items,
+        absorbed,
         facts: (!facts.is_empty()).then_some(facts),
-    }
-}
-
-fn absorb(items: &mut [Extras], calls: Vec<String>) {
-    for extras in items {
-        extras.absorbed_by = Some(calls.clone());
     }
 }
 
 /// A failed step is retried when a later step made the same call and it
 /// succeeded; one that only started in the background proves nothing.
-fn mark_outcomes(contributions: &[Contribution], items: &mut [Vec<Extras>]) {
+fn mark_outcomes(contributions: &[Contribution], items: &mut BTreeMap<(usize, usize), Extras>) {
     let steps = || {
         contributions
             .iter()
@@ -150,13 +156,12 @@ fn mark_outcomes(contributions: &[Contribution], items: &mut [Vec<Extras>]) {
                 recovered.insert(tool.retry_key);
             }
             Status::Failed => {
-                if let Some(extras) = items[offset].get_mut(item) {
-                    extras.outcome = Some(if recovered.contains(&tool.retry_key) {
+                items.entry((offset, item)).or_default().outcome =
+                    Some(if recovered.contains(&tool.retry_key) {
                         StepOutcome::Retried
                     } else {
                         StepOutcome::Failed
                     });
-                }
             }
             _ => {}
         }

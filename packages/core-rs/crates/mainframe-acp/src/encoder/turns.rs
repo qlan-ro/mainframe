@@ -153,22 +153,24 @@ pub(crate) fn stamps(
     let last = span.end >= messages.len();
     let (mut roles, parts) = classify(messages, span.start, facts);
     mark_answers(&parts, facts, &mut roles, last);
-    let counts: Vec<usize> = facts.iter().map(Vec::len).collect();
-    let read = fold::read(messages, span, contributions, &counts, now_ms());
-    let mut turn_facts = read.facts;
+    let mut read = fold::read(messages, span, contributions, now_ms());
+    let mut turn_facts = read.facts.take();
     roles
         .into_iter()
-        .zip(read.items)
-        .map(|(container_roles, extras)| {
+        .enumerate()
+        .map(|(container, container_roles)| {
             container_roles
                 .into_iter()
-                .zip(extras)
-                .map(|((part, role), extras)| TurnItemMeta {
-                    outcome: extras.outcome,
-                    child: extras.child,
-                    absorbed_by: extras.absorbed_by,
-                    facts: turn_facts.take(),
-                    ..TurnItemMeta::new(id.clone(), part, role)
+                .enumerate()
+                .map(|(item, (part, role))| {
+                    let extras = read.take(container, item);
+                    TurnItemMeta {
+                        outcome: extras.outcome,
+                        child: extras.child,
+                        absorbed_by: extras.absorbed_by,
+                        facts: turn_facts.take(),
+                        ..TurnItemMeta::new(id.clone(), part, role)
+                    }
                 })
                 .collect()
         })

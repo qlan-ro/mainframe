@@ -6,17 +6,41 @@ use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::tool_call::ToolCallContent;
 use serde_json::Value;
 
-/// A call's result text: its text blocks, joined.
-pub(super) fn result_text(content: &[ToolCallContent]) -> String {
-    content
-        .iter()
-        .filter_map(|entry| match entry {
-            ToolCallContent::Content {
-                content: ContentBlock::Text { text, .. },
-            } => Some(text.as_str()),
-            _ => None,
+/// A call's result text (its text blocks, joined), read only when a rule
+/// needs it: most calls never do.
+pub(super) struct ResultText<'a> {
+    content: &'a [ToolCallContent],
+    joined: std::cell::OnceCell<std::borrow::Cow<'a, str>>,
+}
+
+impl<'a> ResultText<'a> {
+    pub(super) fn new(content: &'a [ToolCallContent]) -> Self {
+        Self {
+            content,
+            joined: std::cell::OnceCell::new(),
+        }
+    }
+
+    pub(super) fn get(&self) -> &str {
+        self.joined.get_or_init(|| {
+            let mut texts = self.content.iter().filter_map(|entry| match entry {
+                ToolCallContent::Content {
+                    content: ContentBlock::Text { text, .. },
+                } => Some(text.as_str()),
+                _ => None,
+            });
+            match (texts.next(), texts.next()) {
+                (None, _) => std::borrow::Cow::Borrowed(""),
+                (Some(only), None) => std::borrow::Cow::Borrowed(only),
+                (Some(first), Some(second)) => {
+                    let mut joined = String::from(first);
+                    joined.push_str(second);
+                    texts.for_each(|text| joined.push_str(text));
+                    std::borrow::Cow::Owned(joined)
+                }
+            }
         })
-        .collect()
+    }
 }
 
 fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
@@ -27,10 +51,14 @@ fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
 /// The CLI's own words for a command it moved to the background by itself.
 fn backgrounded(text: &str) -> bool {
     let text = text.trim_start();
-    let lower = text
-        .get(..text.len().min(200))
-        .unwrap_or(text)
-        .to_ascii_lowercase();
+    if !starts_with_ignore_case(text, "command ") {
+        return false;
+    }
+    let head = text
+        .char_indices()
+        .nth(200)
+        .map_or(text, |(end, _)| &text[..end]);
+    let lower = head.to_ascii_lowercase();
     let Some(rest) = lower.strip_prefix("command ") else {
         return false;
     };
@@ -82,10 +110,12 @@ pub(super) fn resumed_agent(result: &str) -> bool {
 
 /// A call that returned once its work had started: a backgrounded command, an
 /// agent launched in the background or resumed.
-pub(super) fn launched_only(name: &str, args: &Value, result: &str) -> bool {
+pub(super) fn launched_only(name: &str, args: &Value, result: &ResultText<'_>) -> bool {
     match name {
-        "Bash" => args.get("run_in_background") == Some(&Value::Bool(true)) || backgrounded(result),
-        "Task" | "CollabAgent" => resumed_agent(result) || agent_launched(result),
+        "Bash" => {
+            args.get("run_in_background") == Some(&Value::Bool(true)) || backgrounded(result.get())
+        }
+        "Task" | "CollabAgent" => resumed_agent(result.get()) || agent_launched(result.get()),
         _ => false,
     }
 }
@@ -93,16 +123,24 @@ pub(super) fn launched_only(name: &str, args: &Value, result: &str) -> bool {
 /// Arguments that change nothing a command or an agent does.
 const INCIDENTAL: [&str; 3] = ["description", "timeout", "run_in_background"];
 
+/// One field's hash, so an object hashes the same whatever its key order.
+fn field_hash(key: &str, value: &Value) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    hash_canonical(value, &mut hasher);
+    hasher.finish()
+}
+
 fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
     match value {
         Value::Object(fields) => {
-            let mut keys: Vec<&String> = fields.keys().collect();
-            keys.sort();
             7u8.hash(hasher);
-            for key in keys {
-                key.hash(hasher);
-                hash_canonical(&fields[key], hasher);
-            }
+            fields
+                .iter()
+                .fold(0u64, |sum, (key, value)| {
+                    sum.wrapping_add(field_hash(key, value))
+                })
+                .hash(hasher);
         }
         Value::Array(values) => {
             8u8.hash(hasher);
@@ -111,7 +149,13 @@ fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
                 hash_canonical(value, hasher);
             }
         }
-        other => other.to_string().hash(hasher),
+        Value::String(text) => {
+            1u8.hash(hasher);
+            text.hash(hasher);
+        }
+        Value::Bool(flag) => flag.hash(hasher),
+        Value::Null => 0u8.hash(hasher),
+        Value::Number(number) => number.to_string().hash(hasher),
     }
 }
 
@@ -122,21 +166,20 @@ pub(super) fn retry_key(name: &str, call_id: &str, args: &Value) -> u64 {
     let labelled = matches!(name, "Bash" | "Task" | "CollabAgent");
     let mut hasher = DefaultHasher::new();
     name.hash(&mut hasher);
-    let fields: Vec<(&String, &Value)> = args
+    let mut any = false;
+    let fields = args
         .as_object()
         .into_iter()
         .flatten()
         .filter(|(key, _)| !labelled || !INCIDENTAL.contains(&key.as_str()))
-        .collect();
-    if fields.is_empty() {
+        .fold(0u64, |sum, (key, value)| {
+            any = true;
+            sum.wrapping_add(field_hash(key, value))
+        });
+    if any {
+        fields.hash(&mut hasher);
+    } else {
         call_id.hash(&mut hasher);
-        return hasher.finish();
-    }
-    let mut fields = fields;
-    fields.sort_by(|a, b| a.0.cmp(b.0));
-    for (key, value) in fields {
-        key.hash(&mut hasher);
-        hash_canonical(value, &mut hasher);
     }
     hasher.finish()
 }

@@ -109,13 +109,27 @@ fn presented(ns: &Map<String, Value>, block: usize) -> Option<Presented> {
             .is_none_or(|index| index as usize == block)
     })?;
     let presentation = source.get("presentation")?;
+    let state = match str_at(presentation, "state")? {
+        "running" => PresentationState::Running,
+        "completed" => PresentationState::Completed,
+        "cancelled" => PresentationState::Cancelled,
+        "failed" => PresentationState::Failed,
+        "invalid" => PresentationState::Invalid,
+        _ => PresentationState::Unknown,
+    };
+    let timing = presentation.get("timing").map(|timing| {
+        let at = |key: &str| timing.get(key).and_then(Value::as_u64);
+        PresentationTiming {
+            started_at_ms: at("startedAtMs"),
+            completed_at_ms: at("completedAtMs"),
+            duration_ms: at("durationMs"),
+        }
+    });
     Some(Presented {
         provider: str_at(presentation, "provider")?.to_string(),
         turn_id: str_at(presentation, "turnId")?.to_string(),
-        state: serde_json::from_value(presentation.get("state")?.clone()).ok()?,
-        timing: presentation
-            .get("timing")
-            .and_then(|timing| serde_json::from_value(timing.clone()).ok()),
+        state,
+        timing,
     })
 }
 
@@ -129,46 +143,42 @@ pub(crate) fn text_of(content: &[ContentBlock]) -> String {
         .collect()
 }
 
-/// Read one container's encoded `items`.
-pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
-    let mut out = Contribution::default();
-    let first_ns = items.first().and_then(ns);
-    match first_ns
-        .and_then(|ns| ns.get("kind"))
-        .and_then(Value::as_str)
-    {
-        Some("system") => {
-            let skill = items
+/// What a non-assistant container is, or `None` for an assistant one.
+fn kind_of(items: &[EncodedItem]) -> Option<Kind> {
+    let kind = items.first().and_then(ns).and_then(|ns| ns.get("kind"));
+    match kind.and_then(Value::as_str) {
+        Some("system") => Some(Kind::System {
+            skill: items
                 .iter()
                 .filter_map(ns)
                 .find_map(|ns| ns.get("skillLoaded"))
                 .and_then(|skill| str_at(skill, "skillName"))
-                .map(bare);
-            out.kind = Kind::System { skill };
-            return out;
-        }
-        Some("error") => {
-            out.kind = Kind::Error;
-            return out;
-        }
-        _ => {}
+                .map(bare),
+        }),
+        Some("error") => Some(Kind::Error),
+        _ => match items.first() {
+            Some(EncodedItem::Message {
+                role: ItemRole::User,
+                content,
+                ..
+            }) => Some(Kind::Prompt {
+                task_results: task_results(&text_of(content)),
+            }),
+            _ => None,
+        },
     }
-    if let Some(EncodedItem::Message {
-        role: ItemRole::User,
-        content,
-        ..
-    }) = items.first()
-    {
-        out.kind = Kind::Prompt {
-            task_results: task_results(&text_of(content)),
-        };
+}
+
+/// Read one container's encoded `items`.
+pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
+    let mut out = Contribution::default();
+    if let Some(kind) = kind_of(items) {
+        out.kind = kind;
         return out;
     }
+    let none = Map::new();
     for (index, item) in items.iter().enumerate() {
-        let Some(ns) = ns(item) else {
-            out.units.extend(units(index, item, &Map::new()));
-            continue;
-        };
+        let ns = ns(item).unwrap_or(&none);
         if ns.contains_key("parentToolCallId") {
             continue;
         }
@@ -180,31 +190,34 @@ pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
                 .stream_ms
                 .or_else(|| meta.get("turnDurationMs").and_then(Value::as_u64));
         }
-        out.units.extend(units(index, item, ns));
+        push_units(&mut out.units, index, item, ns);
     }
     out
 }
 
-fn units(index: usize, item: &EncodedItem, ns: &Map<String, Value>) -> Vec<Unit> {
+fn push_units(out: &mut Vec<Unit>, index: usize, item: &EncodedItem, ns: &Map<String, Value>) {
     let unit = |block: usize, tool: Option<Tool>| Unit {
         item: index,
         presentation: presented(ns, block),
         tool,
     };
+    let blank = |text: &str| text.trim().is_empty();
     match item {
-        EncodedItem::Message { content, .. } => content
-            .iter()
-            .enumerate()
-            .filter(|(_, block)| match block {
-                ContentBlock::Text { text, .. } => !text.trim().is_empty(),
-                _ => true,
-            })
-            .map(|(block, _)| unit(block, None))
-            .collect(),
-        EncodedItem::Thought { content, .. } if !text_of(content).trim().is_empty() => {
-            vec![unit(0, None)]
+        EncodedItem::Message { content, .. } => {
+            for (block, entry) in content.iter().enumerate() {
+                if !matches!(entry, ContentBlock::Text { text, .. } if blank(text)) {
+                    out.push(unit(block, None));
+                }
+            }
         }
-        EncodedItem::Thought { .. } => Vec::new(),
+        EncodedItem::Thought { content, .. } => {
+            let said = content
+                .iter()
+                .any(|block| matches!(block, ContentBlock::Text { text, .. } if !blank(text)));
+            if said {
+                out.push(unit(0, None));
+            }
+        }
         EncodedItem::ToolCall {
             id,
             title,
@@ -213,23 +226,29 @@ fn units(index: usize, item: &EncodedItem, ns: &Map<String, Value>) -> Vec<Unit>
             content,
             ..
         } => {
-            let result = calls::result_text(content);
+            let result = calls::ResultText::new(content);
             let call_id = ns
                 .get("sourceToolCallId")
                 .and_then(Value::as_str)
                 .unwrap_or(id);
-            vec![unit(
+            out.push(unit(
                 0,
                 Some(tool(call_id, title, *status, raw_input, &result, ns)),
-            )]
+            ));
         }
     }
 }
 
 /// The name the desktop draws a call under: every sub-agent is a `Task`.
-fn tool_name<'a>(title: &'a str, ns: &Map<String, Value>, result: &str) -> &'a str {
+fn tool_name<'a>(
+    title: &'a str,
+    ns: &Map<String, Value>,
+    result: &calls::ResultText<'_>,
+) -> &'a str {
     let subagent = ns.get("subagent").and_then(Value::as_bool) == Some(true);
-    if (subagent || (title == "SendMessage" && resumed_agent(result))) && title != "CollabAgent" {
+    if (subagent || (title == "SendMessage" && resumed_agent(result.get())))
+        && title != "CollabAgent"
+    {
         "Task"
     } else {
         title
@@ -241,7 +260,7 @@ fn tool(
     title: &str,
     status: ToolCallStatus,
     args: &Value,
-    result: &str,
+    result: &calls::ResultText<'_>,
     ns: &Map<String, Value>,
 ) -> Tool {
     let name = tool_name(title, ns, result);
