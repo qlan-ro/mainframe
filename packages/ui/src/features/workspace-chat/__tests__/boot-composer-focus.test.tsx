@@ -15,6 +15,8 @@ import {
 import { useBootAutoSelect } from '@/features/sessions/ws/use-boot-auto-select';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { restoreConversations } from '@/store/conversation-tabs-persist';
+import { useLayoutStore } from '@/store/layout';
+import { openSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import type { RunTab } from '@/store/run-pane';
 import { ConversationTabBody } from '../ConversationTabBody';
 
@@ -78,7 +80,6 @@ function Window({ delayedList }: { delayedList?: readonly SessionItem[] }) {
       <div data-testid="main">
         <Field fieldMode="textarea" key={mainThreadId} />
       </div>
-      <button onClick={() => setOpenTab(openTab ? null : tab)}>{openTab ? 'Close side chat' : 'Open side chat'}</button>
       {openTab && <ConversationTabBody tab={openTab} active />}
     </>
   );
@@ -143,17 +144,42 @@ it('keeps the main composer focused when boot auto-select gets the list after th
   }
 });
 
-it.each(FIELD_MODES)('focuses the side %s composer when opened after boot', async (fieldMode) => {
+function Workspace() {
+  const pane = useLayoutStore((state) => state.run?.panes[0]);
+  return pane?.tabs
+    .filter((entry) => entry.kind === 'chat')
+    .map((entry) => <ConversationTabBody key={entry.id} tab={entry} active={entry.id === pane.active} />);
+}
+
+it.each(FIELD_MODES)('focuses the restored side %s composer on explicit reveal', async (fieldMode) => {
   mode.current = fieldMode;
-  beginBootRestore();
-  render(<Window />);
-  const input = 'chat-composer-input';
-  await within(screen.getByTestId('workspace-conversation-restored')).findByTestId(input);
-  const main = await within(screen.getByTestId('main')).findByTestId(input);
-  await waitFor(() => expect(main).toHaveFocus());
-  act(() => decideBootRestore(null));
-  fireEvent.click(screen.getByRole('button', { name: 'Close side chat' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open side chat' }));
-  const side = await within(screen.getByTestId('workspace-conversation-restored')).findByTestId(input);
-  await waitFor(() => expect(side).toHaveFocus());
+  const previous = useLayoutStore.getState();
+  const run = restoreConversations(null, {
+    dir: 'v',
+    flex: [1],
+    panes: [{ id: 'pane', order: [tab.id], tabs: [tab], active: tab.id }],
+  })!;
+  const foreground = { id: 'other', kind: 'terminal', title: 'Terminal' } satisfies RunTab;
+  const pane = run.panes[0]!;
+  useLayoutStore.setState({
+    activeSessionId: 'parent',
+    run: { ...run, panes: [{ ...pane, tabs: [...pane.tabs, foreground], active: foreground.id }] },
+  });
+  try {
+    render(
+      <>
+        <Field fieldMode="textarea" />
+        <button onClick={() => openSideChatTab(tab.chatId, 'parent')}>Show side chat</button>
+        <button onClick={() => useLayoutStore.getState().activateRunTab(pane.id, tab.id)}>Select tab</button>
+        <Workspace />
+      </>,
+    );
+    expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: fieldMode === 'chips' ? 'Show side chat' : 'Select tab' }));
+    const side = within(screen.getByTestId('workspace-conversation-restored'));
+    await waitFor(() => expect(side.getByTestId('chat-composer-input')).toHaveFocus());
+  } finally {
+    cleanup();
+    useLayoutStore.setState(previous);
+  }
 });
