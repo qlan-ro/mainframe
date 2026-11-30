@@ -162,7 +162,7 @@ async fn idle_compaction_interrupt_does_not_mark_next_real_run_interrupted() {
         })
     };
     session.started.notified().await;
-    manager.lifecycle.interrupt_chat("c").await;
+    manager.lifecycle.interrupt_chat("c").await.unwrap();
     assert!(
         !manager
             .shared
@@ -175,7 +175,7 @@ async fn idle_compaction_interrupt_does_not_mark_next_real_run_interrupted() {
     session
         .ready
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    manager.lifecycle.interrupt_chat("c").await;
+    manager.lifecycle.interrupt_chat("c").await.unwrap();
     assert!(
         !manager
             .shared

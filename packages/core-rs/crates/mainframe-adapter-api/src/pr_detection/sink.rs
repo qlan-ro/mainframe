@@ -126,6 +126,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_result(data);
     }
 
+    fn on_force_stopping(&self) {
+        self.inner.on_force_stopping();
+    }
+
     fn on_exit(&self, code: Option<i32>) {
         self.inner.on_exit(code);
     }

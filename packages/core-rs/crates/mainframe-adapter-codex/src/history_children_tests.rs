@@ -20,6 +20,7 @@ done"#,
     Arc::new(JsonRpcClient::new(
         child,
         JsonRpcHandlers {
+            on_activity: Box::new(|| {}),
             on_notification: Box::new(|_, _| {}),
             on_request: Box::new(|_, _, _| {}),
             on_error: Box::new(|_| {}),

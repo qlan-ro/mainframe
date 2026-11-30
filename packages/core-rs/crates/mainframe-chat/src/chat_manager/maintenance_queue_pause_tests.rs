@@ -222,3 +222,47 @@ async fn failed_provider_pause_save_publishes_snapshot() {
 async fn successful_provider_pause_save_publishes_snapshot_once() {
     provider_pause_publishes_snapshot(false).await;
 }
+
+#[tokio::test]
+async fn force_stopping_codex_immediately_records_temporary_context_loss() {
+    use mainframe_types::adapter::InterruptOutcome;
+    let mut session = IdleTestSession::new();
+    session.inner.adapter = Some("codex".into());
+    session.force_stop = true;
+    let (manager, _, _) = fixture(session).await;
+    let cell = manager.shared.active("c").unwrap();
+    {
+        let mut active = cell.lock_recover();
+        active.chat.temporary = true;
+        active.chat.vendor_session_ephemeral = true;
+        active.chat.vendor_session_id = Some("temp-thread".into());
+        active.chat.process_state = Some(Some(ProcessState::Working));
+    }
+    assert_eq!(
+        manager.stop_chat("c").await.unwrap(),
+        InterruptOutcome::ForceStopped
+    );
+    let chat = manager.get_chat("c").unwrap();
+    assert!(chat.context_lost_at.is_some());
+    assert!(chat.vendor_session_id.is_none());
+    assert_eq!(chat.process_state, Some(None));
+    assert!(
+        !manager
+            .shared
+            .permissions
+            .lock_recover()
+            .clear_interrupted("c")
+    );
+}
+
+#[tokio::test]
+async fn codex_stop_without_a_session_reports_nothing_to_stop() {
+    let mut fake = IdleTestSession::new();
+    fake.inner.adapter = Some("codex".into());
+    let (manager, _, _) = fixture(fake).await;
+    manager.shared.active("c").unwrap().lock_recover().session = None;
+    assert_eq!(
+        manager.stop_chat("c").await.unwrap(),
+        mainframe_types::adapter::InterruptOutcome::NothingToStop
+    );
+}
