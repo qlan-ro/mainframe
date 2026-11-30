@@ -8,7 +8,7 @@ import type { ChatThreadState } from '@/features/chat/controller/chat-thread-sta
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '@/features/chat/runtime/use-native-thread-messages';
 import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';
-import { resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
+import { hasEarlierSteps, resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
 import { AgentSteps } from '@/features/chat/messages/turn/AgentSteps';
 import {
   AgentWorldProvider,
@@ -90,7 +90,9 @@ function Steps({
   const steps = call.part.messages ?? [];
   const fact = subagentFact(call.part);
   const resumed = Boolean(resumedAgentId(call.part.result));
-  const historical = resumed || (fact && work.outcome !== 'going');
+  // The tab shows every step: a card the transcript holds only the last steps of reads them from its history (#467).
+  const earlier = hasEarlierSteps(call.part);
+  const historical = resumed || earlier || (fact && work.outcome !== 'going');
   if (!historical && steps.length === 0) return null;
   const Content = historical ? HistoricalAgentSteps : AgentSteps;
   return (
@@ -110,7 +112,9 @@ function Steps({
         messages={steps}
         messageId={call.messageId}
         toolCallId={call.part.toolCallId}
-        {...(historical ? { nativeAgentId, refreshOnOutcome: resumed } : {})}
+        {...(historical
+          ? { nativeAgentId, refreshOnOutcome: resumed || earlier, liveResume: earlier && work.outcome === 'going' }
+          : {})}
         outcome={work.outcome}
         prompt={text((call.part.args as Record<string, unknown>)['prompt'])}
         result={result}

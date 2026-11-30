@@ -69,8 +69,7 @@ function textOf(content: readonly ContentBlock[]): string {
   return content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
-import { parseSubagentFact, resumedAgentId } from './subagent-facts';
-import { shownSubagentFacts } from './held-subagent-facts';
+import { parseSubagentFact, resumedAgentId, SUBAGENT_PREVIEW_STEPS } from './subagent-facts';
 
 function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const item = parsed.item as Extract<AccumulatedItem, { kind: 'tool-call' }>;
@@ -83,11 +82,11 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const toolName = (parsed.meta.subagent || resumed) && !codexAgent ? 'Task' : (item.title ?? 'Unknown tool');
   const lifecycle = projectToolLifecycle(item.status);
   const toolCallId = parsed.meta.sourceToolCallId ?? item.id;
-  const historical = shownSubagentFacts(
-    item,
-    parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined,
-  );
-  const subagentFact = parseSubagentFact(historical?.[toolCallId]);
+  const facts = parsed.meta.messageMeta?.subagentFacts as Record<string, unknown> | undefined;
+  const subagentFact = parseSubagentFact(facts?.[toolCallId]);
+  // A turn row carries a card with its last steps only (todo #467); a client that streamed more draws the same.
+  const earlierSteps = parsed.meta.subagentEarlierSteps === true;
+  const mainframe = { ...lifecycle, ...(subagentFact && { subagentFact }), ...(earlierSteps && { earlierSteps }) };
   return {
     type: 'tool-call',
     toolCallId,
@@ -96,13 +95,15 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
     result,
     ...(parsed.meta.toolCallTiming ? { timing: parsed.meta.toolCallTiming } : {}),
     isError: item.status === 'failed' ? true : undefined,
-    ...((lifecycle || subagentFact || parsed.meta.commandExecution) && {
+    ...((Object.keys(mainframe).length > 0 || parsed.meta.commandExecution) && {
       providerMetadata: {
-        ...((lifecycle || subagentFact) && { mainframe: { ...lifecycle, ...(subagentFact && { subagentFact }) } }),
+        ...(Object.keys(mainframe).length > 0 && { mainframe }),
         ...(parsed.meta.commandExecution && { codex: parsed.meta.commandExecution }),
       },
     }),
-    ...(parsed.meta.subagent || resumed ? { messages: subagentMessages(item, toolCallId, children) } : {}),
+    ...(parsed.meta.subagent || resumed
+      ? { messages: subagentMessages(item, toolCallId, children, earlierSteps) }
+      : {}),
   };
 }
 
@@ -116,6 +117,7 @@ function subagentMessages(
   task: Extract<AccumulatedItem, { kind: 'tool-call' }>,
   toolCallId: string,
   children: ChildrenMap,
+  lastStepsOnly: boolean,
 ) {
   const likes: TranscriptMessageLike[] = [];
   const input = (task.rawInput ?? {}) as Record<string, unknown>;
@@ -125,7 +127,8 @@ function subagentMessages(
   }
 
   const records = new Map<string, ParsedItem[]>();
-  for (const child of children.get(task.id) ?? []) {
+  const steps = children.get(task.id) ?? [];
+  for (const child of lastStepsOnly ? steps.slice(-SUBAGENT_PREVIEW_STEPS) : steps) {
     const id = child.meta.containerId ?? toolCallId;
     const record = records.get(id) ?? [];
     record.push(child);

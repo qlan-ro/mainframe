@@ -1,7 +1,10 @@
 /**
- * An agent the reader watched run keeps its streamed steps when it settles:
- * the facts the daemon stamps on its call then (#467) are held back, so the
- * open card never turns into a history fetch.
+ * A sub-agent card draws the steps the transcript holds (#467): one watched
+ * live keeps its streamed steps when it settles and its facts arrive, so the
+ * open card never turns into a history fetch. A turn row carries a card with
+ * its last 3 steps; the card draws only those, live or reopened, and loads the
+ * rest from its history on request. A settled card with no steps reads them
+ * from its history.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -79,6 +82,39 @@ it('keeps the streamed steps of an expanded agent that settles live, without a h
   // The saved view would fetch the child's page (here, with no daemon, it says it could not).
   expect(screen.queryByText(/sub-agent history/)).toBeNull();
   expect(loadSubagentPage).not.toHaveBeenCalled();
+});
+
+const stepOf = (n: number) => ({
+  ...step,
+  messageId: `step-${n}`,
+  content: [{ type: 'text', text: `Step ${n}` }],
+});
+const flagged = { ...launch, _meta: { [META]: { ...launch._meta[META], subagentEarlierSteps: true } } };
+
+it('draws only the last 3 steps of a card whose row left earlier ones out, and loads the rest on request', () => {
+  const accumulator = new AcpItemAccumulator();
+  for (const update of [flagged, ...[1, 2, 3, 4, 5].map(stepOf)]) accumulator.apply(update as never);
+  render(<TurnFixture rootId="earlier" messages={messages(accumulator)} />);
+  expand(screen.getAllByTestId(/^chat-work-toggle-/)[0]!.dataset.testid!);
+  expand('chat-row-task-toggle');
+
+  expect(screen.queryByText('Step 2')).toBeNull();
+  expect(['Step 3', 'Step 4', 'Step 5'].map((text) => Boolean(screen.queryByText(text)))).toEqual([true, true, true]);
+  expect(screen.queryByText(/sub-agent history/)).toBeNull();
+
+  // The saved view takes over (here, with no daemon, it says it could not load).
+  fireEvent.click(screen.getByTestId('chat-agent-earlier-steps-task'));
+  expect(screen.getByText(/Could not load sub-agent history/)).toBeTruthy();
+});
+
+it('reads a settled card’s steps from its history when the transcript holds none', () => {
+  const accumulator = new AcpItemAccumulator();
+  accumulator.prepend([{ ...launch, ...settled({ created: true, messageMeta: { subagentFacts: FACTS } }) }] as never);
+  render(<TurnFixture rootId="saved" messages={messages(accumulator)} />);
+  expand(screen.getAllByTestId(/^chat-work-toggle-/)[0]!.dataset.testid!);
+  expand('chat-row-task-toggle');
+
+  expect(screen.getByText(/Could not load sub-agent history/)).toBeTruthy();
 });
 
 it('still shows the facts of a call a replay brings with them', () => {
