@@ -21,14 +21,17 @@ pub(crate) fn child_call<'a>(
         .unwrap_or(parent)
 }
 
+/// A child record's blocks under `parent`, with the record's identity and
+/// role when stdout names it: the launch round's as a resumed round's, so a
+/// child's prompt and the task results handed to it read as its user records
+/// (#467).
 pub(crate) fn emit_child(
     sink: &dyn mainframe_adapter_api::SessionSink,
     event: &Value,
     parent: &str,
-    resumed: bool,
     blocks: Vec<mainframe_types::chat::MessageContent>,
 ) {
-    if resumed && let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
+    if let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
         sink.on_subagent_record(parent, uuid, event["type"] == "user", blocks);
     } else {
         sink.on_subagent_child(parent, blocks);

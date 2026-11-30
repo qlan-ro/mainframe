@@ -1,5 +1,7 @@
 //! How long a turn took, from its provider turns' timings or its stream times.
 
+use std::collections::HashMap;
+
 use mainframe_types::transcript_presentation::PresentationTiming;
 
 use super::super::turn_facts::{Contribution, Unit};
@@ -10,20 +12,18 @@ pub(super) fn duration(
     assistant: &[(usize, &Contribution)],
     now_ms: u64,
 ) -> Option<u64> {
-    let mut groups: Vec<((&str, &str), Vec<&Unit>)> = Vec::new();
+    // Keyed by provider turn: a child's every record can be a turn of its own.
+    let mut groups: HashMap<(&str, &str), Vec<&Unit>> = HashMap::new();
     for unit in units {
         let Some(p) = &unit.presentation else {
             continue;
         };
         let key = (p.provider.as_str(), p.turn_id.as_str());
-        match groups.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, group)) => group.push(unit),
-            None => groups.push((key, vec![unit])),
-        }
+        groups.entry(key).or_default().push(unit);
     }
     let timed: Option<Vec<u64>> = groups
-        .iter()
-        .map(|(_, group)| verified(group, now_ms).and_then(|t| elapsed(&t, now_ms)))
+        .values()
+        .map(|group| verified(group, now_ms).and_then(|t| elapsed(&t, now_ms)))
         .collect();
     match timed {
         Some(durations) if !durations.is_empty() => Some(durations.iter().sum()),

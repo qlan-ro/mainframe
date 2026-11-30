@@ -11,7 +11,12 @@ use crate::encoder::encode_containers;
 /// block 0, from the agent's provider turn `turn`; `record` names the
 /// agent's own record it came from (a resumed agent's), `Some(true)` for a
 /// prompt.
-fn source(index: usize, record: Option<(&str, bool)>, turn: &str, timing: Value) -> Value {
+pub(super) fn source(
+    index: usize,
+    record: Option<(&str, bool)>,
+    turn: &str,
+    timing: Value,
+) -> Value {
     let mut source = json!({"path": [0, index], "sourceMessageId": record.map_or("s", |r| r.0),
         "sourceBlockIndex": 0,
         "presentation": {"version": 1, "provider": "claude", "turnId": turn,
@@ -24,7 +29,7 @@ fn source(index: usize, record: Option<(&str, bool)>, turn: &str, timing: Value)
 }
 
 /// The turn with the agent's `calls` presented by `sources`.
-fn presented(calls: Value, sources: Vec<Value>) -> Vec<DisplayMessage> {
+pub(super) fn presented(calls: Value, sources: Vec<Value>) -> Vec<DisplayMessage> {
     let mut messages = transcript(json!([]));
     messages[1] = serde_json::from_value(json!({
         "id": "a1", "chatId": "c", "type": "assistant", "timestamp": "t",
@@ -37,7 +42,7 @@ fn presented(calls: Value, sources: Vec<Value>) -> Vec<DisplayMessage> {
 
 /// The agent's own items' stamps: all but the prompt, the card and the
 /// parent's answer.
-fn child_stamps(messages: &[DisplayMessage]) -> Vec<TurnItemMeta> {
+pub(super) fn child_stamps(messages: &[DisplayMessage]) -> Vec<TurnItemMeta> {
     let all = stamps(&encode_containers(messages, None));
     all[2..all.len() - 1]
         .iter()

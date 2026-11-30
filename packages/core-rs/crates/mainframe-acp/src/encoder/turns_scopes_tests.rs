@@ -8,7 +8,7 @@ use crate::encoder::encode_containers;
 use crate::encoder::turns::{LiveTurns, stamp_of};
 use crate::history_window::encode_range;
 
-fn message(id: &str, kind: &str, content: Value) -> DisplayMessage {
+pub(super) fn message(id: &str, kind: &str, content: Value) -> DisplayMessage {
     serde_json::from_value(json!({
         "id": id, "chatId": "c", "type": kind, "timestamp": "t",
         "content": content, "metadata": null,
@@ -47,7 +47,7 @@ pub(super) fn transcript(child_calls: Value) -> Vec<DisplayMessage> {
     ]
 }
 
-fn full_calls() -> Value {
+pub(super) fn full_calls() -> Value {
     json!([
         text("Looking."),
         bash("c1", "make", Some(("boom", true))),
@@ -74,7 +74,7 @@ pub(super) fn stamps(
         .collect()
 }
 
-fn stamp<'a>(stamps: &'a [(String, TurnItemMeta)], id: &str) -> &'a TurnItemMeta {
+pub(super) fn stamp<'a>(stamps: &'a [(String, TurnItemMeta)], id: &str) -> &'a TurnItemMeta {
     &stamps.iter().find(|(item, _)| item == id).unwrap().1
 }
 

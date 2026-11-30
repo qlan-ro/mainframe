@@ -1,7 +1,7 @@
 //! A turn's facts, folded from its containers' contributions
 //! (`turn_facts.rs`): what each item's stamp carries besides its place.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnEnd, TurnFacts};
 use mainframe_types::transcript_presentation::PresentationState;
@@ -47,7 +47,8 @@ pub(crate) struct Read {
 pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms: u64) -> Read {
     let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();
     let mut absorbed: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-    let mut skills: Vec<(String, String, bool)> = Vec::new();
+    // Each skill's calls no loaded text has claimed yet, newest last.
+    let mut skills: HashMap<&str, Vec<&str>> = HashMap::new();
     for (offset, contribution) in contributions.iter().enumerate() {
         match &contribution.kind {
             Kind::Assistant => {
@@ -57,18 +58,14 @@ pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms
                         items.entry((offset, unit.item)).or_default().child = tool.child;
                     }
                     if let Some(skill) = &tool.skill {
-                        skills.push((tool.call_id.clone(), skill.clone(), false));
+                        skills.entry(skill).or_default().push(&tool.call_id);
                     }
                 }
             }
             Kind::System { skill: Some(skill) } => {
-                let claim = skills
-                    .iter_mut()
-                    .rev()
-                    .find(|(_, name, claimed)| !claimed && name == skill);
-                if let Some((call, _, claimed)) = claim {
-                    *claimed = true;
-                    absorbed.insert(offset, vec![call.clone()]);
+                // The newest call for the skill that no text has claimed.
+                if let Some(call) = skills.get_mut(skill.as_str()).and_then(Vec::pop) {
+                    absorbed.insert(offset, vec![call.to_string()]);
                 }
             }
             Kind::Prompt { task_results } if !task_results.is_empty() => {
@@ -172,23 +169,25 @@ fn end(
         .skip(last_offset + 1)
         .any(|(_, c)| c.kind == Kind::Error);
     let placed = last.units.iter().any(|u| u.presentation.is_some());
-    let mut turns: Vec<(&str, PresentationState, bool)> = Vec::new();
+    // Each provider turn's last state and whether a step of it is open, in
+    // the order the turns first appear (the last one says how it ended).
+    let mut turns: Vec<(PresentationState, bool)> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
     if placed {
         for unit in units {
             let Some(p) = &unit.presentation else {
                 continue;
             };
             let open = is_open(unit);
-            match turns.iter_mut().find(|(id, _, _)| *id == p.turn_id) {
-                Some(entry) => {
-                    entry.1 = p.state;
-                    entry.2 |= open;
-                }
-                None => turns.push((p.turn_id.as_str(), p.state, open)),
-            }
+            let index = *at.entry(p.turn_id.as_str()).or_insert_with(|| {
+                turns.push((p.state, false));
+                turns.len() - 1
+            });
+            turns[index].0 = p.state;
+            turns[index].1 |= open;
         }
     }
-    let state = turns.last().map(|(_, state, _)| *state);
+    let state = turns.last().map(|(state, _)| *state);
     match state {
         Some(PresentationState::Failed) => return Some(TurnEnd::Error),
         Some(PresentationState::Cancelled) => return Some(TurnEnd::Stopped),
@@ -203,6 +202,6 @@ fn end(
     };
     let whole = turns
         .iter()
-        .all(|(_, s, open)| *s == PresentationState::Completed || (!cut(*s) && !open));
+        .all(|(s, open)| *s == PresentationState::Completed || (!cut(*s) && !open));
     (state == Some(PresentationState::Completed) && whole).then_some(TurnEnd::Finished)
 }

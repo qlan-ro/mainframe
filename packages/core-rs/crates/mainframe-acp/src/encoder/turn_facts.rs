@@ -69,6 +69,8 @@ pub(crate) struct Tool {
     pub launched_only: bool,
     /// What a retry must repeat: the tool and its arguments (`retry_key`).
     pub retry_key: u64,
+    /// The task a `delegate_task` call that succeeded shows (its card).
+    pub task: Option<String>,
 }
 
 /// One visible top-level part: a text, image or reasoning block, or a call.
@@ -265,6 +267,9 @@ fn tool(
         } else {
             0
         },
+        task: (name == DELEGATE_TOOL && status == Status::Success)
+            .then(|| delegate_task_id(result.get()))
+            .flatten(),
     }
 }
 

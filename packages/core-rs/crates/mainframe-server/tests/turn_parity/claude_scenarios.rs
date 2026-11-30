@@ -26,9 +26,9 @@ pub async fn golden() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
 /// The live stream of the sub-agent fixture: the parent's lines, with the
 /// child's lines (tagged `parent_tool_use_id`, as stream-json delivers them)
 /// arriving between the Task call and its result.
-fn subagent_stream() -> Vec<Value> {
+fn subagent_stream(child: &str) -> Vec<Value> {
     let parent = lines(SUBAGENT_PARENT);
-    let child: Vec<Value> = lines(SUBAGENT_CHILD)
+    let child: Vec<Value> = lines(child)
         .into_iter()
         .map(|mut e| {
             let obj = e.as_object_mut().unwrap();
@@ -54,13 +54,14 @@ fn subagent_stream() -> Vec<Value> {
 }
 
 pub async fn subagent() -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
-    let live = run_live(&subagent_stream());
-    let history = run_history(
-        SUBAGENT_SESSION,
-        SUBAGENT_PARENT,
-        &[("a7c1f0d2", SUBAGENT_CHILD)],
-    )
-    .await;
+    subagent_with(SUBAGENT_CHILD).await
+}
+
+/// The sub-agent fixture's parent with `child` as the agent's transcript,
+/// live and from history.
+pub async fn subagent_with(child: &str) -> (Vec<DisplayMessage>, Vec<DisplayMessage>) {
+    let live = run_live(&subagent_stream(child));
+    let history = run_history(SUBAGENT_SESSION, SUBAGENT_PARENT, &[("a7c1f0d2", child)]).await;
     (live, history)
 }
 
