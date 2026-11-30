@@ -6,6 +6,8 @@ use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::tool_call::ToolCallContent;
 use serde_json::Value;
 
+use super::names::{is_line_end, trim_start_js};
+
 /// A call's result text (its text blocks, joined), read only when a rule
 /// needs it: most calls never do.
 pub(super) struct ResultText<'a> {
@@ -48,35 +50,37 @@ fn starts_with_ignore_case(text: &str, prefix: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
-/// The CLI's own words for a command it moved to the background by itself.
+fn strip<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    starts_with_ignore_case(text, prefix).then(|| &text[prefix.len()..])
+}
+
+/// The CLI's own words for a command it moved to the background by itself
+/// (the desktop's `BACKGROUNDED`, case-insensitive): the whole result read,
+/// and `.*` never crossing a line end.
 fn backgrounded(text: &str) -> bool {
-    let text = text.trim_start();
+    let text = trim_start_js(text);
     if !starts_with_ignore_case(text, "command ") {
         return false;
     }
-    let head = text
-        .char_indices()
-        .nth(200)
-        .map_or(text, |(end, _)| &text[..end]);
-    let lower = head.to_ascii_lowercase();
-    let Some(rest) = lower.strip_prefix("command ") else {
-        return false;
-    };
-    let running = rest.strip_prefix("is ").unwrap_or(rest);
-    let running = running.strip_prefix("still ").unwrap_or(running);
-    if let Some(after) = running.strip_prefix("running in ") {
-        let after = after.strip_prefix("the ").unwrap_or(after);
-        return after.starts_with("background with id");
+    let rest = &text["command ".len()..];
+    let running = strip(rest, "is ").unwrap_or(rest);
+    let running = strip(running, "still ").unwrap_or(running);
+    if let Some(after) = strip(running, "running in ") {
+        let after = strip(after, "the ").unwrap_or(after);
+        return starts_with_ignore_case(after, "background with id");
     }
-    if let Some(after) = rest.strip_prefix("did not complete within ") {
-        return after.contains(" and was moved to the background");
+    if let Some(after) = strip(rest, "did not complete within ") {
+        let line = after.find(is_line_end).map_or(after, |end| &after[..end]);
+        return line
+            .to_ascii_lowercase()
+            .contains(" and was moved to the background");
     }
-    if let Some(after) = rest.strip_prefix("was ") {
-        let after = after
-            .strip_prefix("automatically ")
-            .or_else(|| after.strip_prefix("manually "))
+    if let Some(after) = strip(rest, "was ") {
+        let after = strip(after, "automatically ")
+            .or_else(|| strip(after, "manually "))
             .unwrap_or(after);
-        return after.starts_with("backgrounded") || after.starts_with("moved to the background");
+        return starts_with_ignore_case(after, "backgrounded")
+            || starts_with_ignore_case(after, "moved to the background");
     }
     false
 }
@@ -131,6 +135,10 @@ fn field_hash(key: &str, value: &Value) -> u64 {
     hasher.finish()
 }
 
+/// Hash `value` so that two values hash alike exactly when the desktop's
+/// `JSON.stringify(canonical(…))` writes them alike: objects whatever their
+/// key order, numbers by their JavaScript value (`1` and `1.0` alike, `-0`
+/// as `0`), and `false`, `null` and `0` all apart.
 fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
     match value {
         Value::Object(fields) => {
@@ -153,9 +161,17 @@ fn hash_canonical(value: &Value, hasher: &mut DefaultHasher) {
             1u8.hash(hasher);
             text.hash(hasher);
         }
-        Value::Bool(flag) => flag.hash(hasher),
+        Value::Bool(flag) => {
+            2u8.hash(hasher);
+            flag.hash(hasher);
+        }
         Value::Null => 0u8.hash(hasher),
-        Value::Number(number) => number.to_string().hash(hasher),
+        Value::Number(number) => {
+            3u8.hash(hasher);
+            // A JavaScript number is an f64; adding 0.0 folds -0 into 0.
+            let value = number.as_f64().unwrap_or(f64::NAN) + 0.0;
+            value.to_bits().hash(hasher);
+        }
     }
 }
 

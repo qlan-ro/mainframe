@@ -34,6 +34,26 @@
           }
         },
         {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "message:0:top:msg_a1",
+          "content": {
+            "type": "text",
+            "text": "Running them now."
+          },
+          "_meta": {
+            "_mainframe.dev": {
+              "containerId": "msg_a1",
+              "created": true,
+              "turn": {
+                "id": "turn:msg_u1",
+                "part": 0,
+                "role": "answer",
+                "liveRole": "work"
+              }
+            }
+          }
+        },
+        {
           "sessionUpdate": "tool_call_update",
           "toolCallId": "tool:t1",
           "title": "Bash",

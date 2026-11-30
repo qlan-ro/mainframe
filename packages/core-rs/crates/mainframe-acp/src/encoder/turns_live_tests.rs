@@ -82,7 +82,7 @@ fn a_revision_replay_converges_on_the_full_encoding() {
 }
 
 #[test]
-fn a_new_prompt_alone_restamps_the_turn_it_closes() {
+fn a_new_prompt_leaves_the_turn_it_closes_as_it_was_sent() {
     let open = vec![
         user("u1"),
         reply("a1", json!([text("Checking."), tool("t1")])),
@@ -91,8 +91,9 @@ fn a_new_prompt_alone_restamps_the_turn_it_closes() {
     closed.push(user("u2"));
     let sent = replay(&[open, closed]);
     let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
-    // `a1`'s prose becomes the closed turn's answer.
-    assert_eq!(ordinals, [1, 2]);
+    // `a1`'s prose was already stamped with its ended role (and its live
+    // one); closing the turn changes neither.
+    assert_eq!(ordinals, [2]);
 }
 
 #[test]
@@ -173,4 +174,36 @@ fn live_facts_converge_and_a_turns_end_resends_only_its_first_container() {
     // the container that changed go, nothing else.
     let last: Vec<usize> = sent[3].iter().map(|(o, _)| *o).collect();
     assert_eq!(last, [0, 3]);
+}
+
+#[test]
+fn a_card_that_learns_its_task_late_restamps_the_results_in_later_turns() {
+    let card = |result: Option<&str>| {
+        let mut call = json!({"type": "tool_call", "id": "d1",
+            "name": "mcp__mainframe__delegate_task", "input": {"task": "x"},
+            "category": "default"});
+        if let Some(content) = result {
+            call["result"] = json!({"content": content, "isError": false});
+        }
+        call
+    };
+    let delivered = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
+    let launching = vec![
+        user("u1"),
+        reply("a1", json!([card(None)])),
+        message("r1", "user", json!([text(delivered)]), json!(null)),
+        reply("a2", json!([text("Noted.")])),
+    ];
+    let mut settled = launching.clone();
+    settled[1] = reply(
+        "a1",
+        json!([card(Some(
+            r#"{"taskId": "task_1", "childChatId": "chat_2"}"#
+        ))]),
+    );
+    // `replay` checks the client then holds the full encoding: the result,
+    // a turn later, links to the card.
+    let sent = replay(&[launching, settled]);
+    let ordinals: Vec<usize> = sent[0].iter().map(|(o, _)| *o).collect();
+    assert!(ordinals.contains(&2), "{ordinals:?}");
 }

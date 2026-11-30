@@ -38,7 +38,14 @@ export const TurnItemMetaSchema = z
     id: z.string(),
     /** The part of the turn, from 0 at its prompt; a background reply or steered prompt opens the next. */
     part: z.number().int().nonnegative(),
+    /** The role once the turn has ended: a part's last run of prose is its answer. */
     role: z.enum(['prompt', 'work', 'marker', 'answer']),
+    /**
+     * Only where the role differs while the turn runs (its row's `state.phase` is
+     * running, or `needsYou`): a running part's answer is the prose after its last
+     * step, so prose a later step left behind is `work` then.
+     */
+    liveRole: z.enum(['prompt', 'work', 'marker', 'answer']).optional(),
     /** On a failed step of the turn's own: whether a later step making the same call succeeded. */
     outcome: z.enum(['failed', 'retried']).optional(),
     /** On a call that starts work which can outlive it. */

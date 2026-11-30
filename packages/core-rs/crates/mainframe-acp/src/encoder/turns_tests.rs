@@ -95,9 +95,25 @@ fn a_background_reply_opens_a_new_part_and_each_ended_part_keeps_its_answer() {
     );
 }
 
+/// `(item id, role, liveRole)` of every item, in order.
+fn live_roles(messages: &[DisplayMessage]) -> Vec<(String, String, Option<String>)> {
+    encode_containers(messages, None)
+        .into_iter()
+        .flatten()
+        .map(|item| {
+            let turn = ns(&item).unwrap()["turn"].clone();
+            (
+                item.id().to_string(),
+                turn["role"].as_str().unwrap().to_string(),
+                turn["liveRole"].as_str().map(str::to_string),
+            )
+        })
+        .collect()
+}
+
 #[test]
-fn the_open_part_answers_only_with_prose_after_its_last_step() {
-    let running = vec![
+fn the_last_part_answers_with_its_last_prose_and_says_what_differs_while_it_runs() {
+    let stepped = vec![
         message("u1", "user", json!([text("go")]), json!(null)),
         message(
             "a1",
@@ -106,10 +122,16 @@ fn the_open_part_answers_only_with_prose_after_its_last_step() {
             json!(null),
         ),
     ];
-    assert!(
-        turns(&running)
-            .iter()
-            .all(|(_, _, _, role)| role != "answer")
+    // Ended, the desktop shows the prose as the answer; running, the prose
+    // after the last step (none) is.
+    let some = |role: &str| Some(role.to_string());
+    assert_eq!(
+        live_roles(&stepped),
+        [
+            ("message:0:top:u1".into(), "prompt".into(), None),
+            ("message:0:top:a1".into(), "answer".into(), some("work")),
+            ("tool:t1".into(), "work".into(), None),
+        ]
     );
     let done = vec![
         message("u1", "user", json!([text("go")]), json!(null)),
@@ -120,12 +142,14 @@ fn the_open_part_answers_only_with_prose_after_its_last_step() {
             json!(null),
         ),
     ];
-    let answers: Vec<_> = turns(&done)
-        .into_iter()
-        .filter(|(_, _, _, role)| role == "answer")
-        .map(|(id, ..)| id)
+    let got = live_roles(&done);
+    let answers: Vec<_> = got
+        .iter()
+        .filter(|(_, role, _)| role == "answer")
+        .map(|(id, ..)| id.as_str())
         .collect();
     assert_eq!(answers, ["message:1:top:a1"]);
+    assert!(got.iter().all(|(_, _, live)| live.is_none()));
 }
 
 #[test]

@@ -165,3 +165,63 @@ async fn a_first_window_by_turns_reads_pages_until_that_many_turns_exist() {
         assert!(ids.last().unwrap().contains("m99"), "{ids:?}");
     }
 }
+
+/// `pages()`, with a delegated task's card early in the oldest page and its
+/// result as the newest message.
+fn pages_with_a_task() -> Vec<Vec<ChatMessage>> {
+    let card = r#"{"taskId": "task_1", "childChatId": "chat_2"}"#;
+    let raw = |id: &str, kind: &str, content: serde_json::Value| -> ChatMessage {
+        serde_json::from_value(json!({"id": id, "chatId": "c", "type": kind,
+            "timestamp": "2026-11-27T00:00:00Z", "content": content}))
+        .unwrap()
+    };
+    let mut pages = pages();
+    let oldest = pages.last_mut().unwrap();
+    oldest[5] = raw(
+        "m5",
+        "assistant",
+        json!([{"type": "tool_use", "id": "d1", "name": "mcp__mainframe__delegate_task",
+            "input": {"task": "x"}}]),
+    );
+    oldest[6] = raw(
+        "m6",
+        "tool_result",
+        json!([{"type": "tool_result", "toolUseId": "d1", "content": card, "isError": false}]),
+    );
+    pages[0][19] = raw(
+        "m99",
+        "user",
+        json!([{"type": "text", "text": "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>"}]),
+    );
+    pages
+}
+
+#[tokio::test]
+async fn a_first_window_reads_back_to_the_card_of_every_task_result_it_holds() {
+    for window in [json!({"containers": 40}), json!({"turns": 3})] {
+        let (ctx, chat_id) = context(Some(pages_with_a_task())).await;
+        let (_, replay) = ctx
+            .chat
+            .facade_hub
+            .adapter_window_resume(
+                &ctx.chat.chat_manager,
+                &request_for(&chat_id, window.clone()),
+                options(),
+                None,
+            )
+            .await
+            .expect("the adapter pages");
+        let result = replay
+            .containers
+            .iter()
+            .flatten()
+            .find(|item| item.id().contains("m99"))
+            .expect("the result is in the window");
+        let (mainframe_acp::EncodedItem::Message { meta, .. }
+        | mainframe_acp::EncodedItem::Thought { meta, .. }
+        | mainframe_acp::EncodedItem::ToolCall { meta, .. }) = result;
+        let turn = &meta.as_ref().unwrap()["_mainframe.dev"]["turn"];
+        // As a full encoding stamps it: the card sits far before the window.
+        assert_eq!(turn["absorbedBy"], json!(["d1"]), "{window}");
+    }
+}

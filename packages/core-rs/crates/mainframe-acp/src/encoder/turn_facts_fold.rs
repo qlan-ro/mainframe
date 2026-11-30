@@ -1,18 +1,17 @@
 //! A turn's facts, folded from its containers' contributions
 //! (`turn_facts.rs`): what each item's stamp carries besides its place.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::ops::Range;
+use std::collections::{BTreeMap, HashSet};
 
 use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnEnd, TurnFacts};
-use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayNode};
 use mainframe_types::transcript_presentation::PresentationState;
 
 #[path = "turn_facts_timing.rs"]
 mod timing;
 use timing::duration;
 
-use super::turn_facts::{Contribution, DELEGATE_TOOL, Kind, Status, Unit, delegate_task_id};
+use super::cards::TaskCards;
+use super::turn_facts::{Contribution, Kind, Status, Unit};
 
 /// What one item's stamp carries besides its place.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -42,46 +41,13 @@ pub(crate) struct Read {
     pub facts: Option<TurnFacts>,
 }
 
-/// Every delegated task's card in `messages`: its call, by task id. The
-/// card is the top-level `delegate_task` call whose result names the task.
-fn cards(messages: &[DisplayMessage]) -> HashMap<String, String> {
-    fn visit(content: &[DisplayContent], out: &mut HashMap<String, String>) {
-        for entry in content {
-            match entry {
-                DisplayContent::Node(DisplayNode::ToolCall {
-                    id,
-                    name,
-                    result: Some(result),
-                    ..
-                }) if name == DELEGATE_TOOL && !result.is_error => {
-                    if let Some(task) = delegate_task_id(&result.content) {
-                        out.insert(task, id.clone());
-                    }
-                }
-                DisplayContent::Node(DisplayNode::ToolGroup { calls }) => visit(calls, out),
-                _ => {}
-            }
-        }
-    }
-    let mut out = HashMap::new();
-    for message in messages {
-        visit(&message.content, &mut out);
-    }
-    out
-}
-
-/// Read the turn `messages[span]` from its containers' `contributions`. `now_ms` bounds the timestamps a timing may
-/// carry.
-pub(crate) fn read(
-    messages: &[DisplayMessage],
-    span: Range<usize>,
-    contributions: &[Contribution],
-    now_ms: u64,
-) -> Read {
+/// Read a turn from its containers' `contributions`, linking task results
+/// to their cards through `cards` (the whole transcript's). `now_ms` bounds
+/// the timestamps a timing may carry.
+pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms: u64) -> Read {
     let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();
     let mut absorbed: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     let mut skills: Vec<(String, String, bool)> = Vec::new();
-    let mut task_cards: Option<HashMap<String, String>> = None;
     for (offset, contribution) in contributions.iter().enumerate() {
         match &contribution.kind {
             Kind::Assistant => {
@@ -106,11 +72,9 @@ pub(crate) fn read(
                 }
             }
             Kind::Prompt { task_results } if !task_results.is_empty() => {
-                let index =
-                    task_cards.get_or_insert_with(|| cards(&messages[..span.start + offset]));
                 let calls: Option<Vec<String>> = task_results
                     .iter()
-                    .map(|task| index.get(task).cloned())
+                    .map(|task| cards.get(task).cloned())
                     .collect();
                 if let Some(calls) = calls {
                     absorbed.insert(offset, calls);

@@ -11,11 +11,11 @@
 //! - `marker`: system containers, marker items (skill loads, compaction,
 //!   provider switch, errors) and event calls (`Skill`, schedules, worktree
 //!   moves, a question, a plan exit);
-//! - `answer`: in a part that has ended (a later part follows, or a later turn
-//!   does) its last run of prose; in the transcript's last part, the prose
-//!   after its last step; and before each call that asks the user, the prose
-//!   after the last step before it. Thinking and tool calls end a run, marker
-//!   calls do not;
+//! - `answer`: a part's last run of prose, and before each call that asks
+//!   the user, the prose after the last step before it. Thinking and tool
+//!   calls end a run, marker calls do not. While a turn runs the desktop
+//!   reads its last part's answer as the prose after its last step instead;
+//!   items whose role differs then carry `liveRole` (`turns_answers.rs`);
 //! - `work`: everything else, a sub-agent's own steps included.
 //!
 //! The stamp also carries the turn's facts (`turn_facts*.rs`).
@@ -116,12 +116,13 @@ fn group(message: &DisplayMessage) -> Option<String> {
 pub(crate) type Steps = Vec<Option<(usize, usize)>>;
 
 /// Stamp every item of the turn `messages[span]` (encoded as `containers`,
-/// one per message of the span). The transcript's last turn keeps its last
-/// part open.
-pub fn annotate(
+/// one per message of the span). `cards` indexes the whole transcript's task
+/// cards.
+pub(crate) fn annotate(
     messages: &[DisplayMessage],
     span: Range<usize>,
     containers: &mut [Vec<EncodedItem>],
+    cards: &TaskCards<'_>,
 ) {
     let facts: Vec<Vec<Fact>> = containers
         .iter()
@@ -129,7 +130,7 @@ pub fn annotate(
         .collect();
     let contributions: Vec<Contribution> =
         containers.iter().map(|items| contribution(items)).collect();
-    let stamps = stamps(messages, span, &facts, &contributions);
+    let stamps = stamps(messages, span, &facts, &contributions, cards);
     for (items, container_stamps) in containers.iter_mut().zip(stamps) {
         for (item, turn) in items.iter_mut().zip(container_stamps) {
             stamp(item, turn);
@@ -139,21 +140,22 @@ pub fn annotate(
 
 /// The stamp each item of the turn `messages[span]` gets, from its items'
 /// role facts and its containers' contributions (one per container of the
-/// span): what `annotate` writes. The turn's own facts ride its first item.
+/// span): what `annotate` writes. The turn's own facts ride its first item;
+/// `cards` links task results to their cards.
 pub(crate) fn stamps(
     messages: &[DisplayMessage],
     span: Range<usize>,
     facts: &[Vec<Fact>],
     contributions: &[Contribution],
+    cards: &TaskCards<'_>,
 ) -> Vec<Vec<TurnItemMeta>> {
     let Some(first) = messages.get(span.start) else {
         return Vec::new();
     };
     let id = format!("turn:{}", first.id);
-    let last = span.end >= messages.len();
     let (mut roles, parts) = classify(messages, span.start, facts);
-    mark_answers(&parts, facts, &mut roles, last);
-    let mut read = fold::read(messages, span, contributions, now_ms());
+    let live = mark_answers(&parts, facts, &mut roles);
+    let mut read = fold::read(contributions, cards, now_ms());
     let mut turn_facts = read.facts.take();
     roles
         .into_iter()
@@ -165,6 +167,7 @@ pub(crate) fn stamps(
                 .map(|(item, (part, role))| {
                     let extras = read.take(container, item);
                     TurnItemMeta {
+                        live_role: live.get(&(container, item)).copied(),
                         outcome: extras.outcome,
                         child: extras.child,
                         absorbed_by: extras.absorbed_by,
@@ -247,9 +250,10 @@ fn classify(
 
 /// Annotate a full per-container encoding of `messages`.
 pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<EncodedItem>]) {
+    let cards = TaskCards::of(messages);
     for span in turn_spans(messages) {
         let slice = &mut containers[span.clone()];
-        annotate(messages, span, slice);
+        annotate(messages, span, slice, &cards);
     }
 }
 
@@ -266,8 +270,12 @@ use answers::mark_answers;
 #[path = "turn_facts.rs"]
 mod turn_facts;
 pub(crate) use turn_facts::{Contribution, contribution};
+#[path = "turn_facts_cards.rs"]
+mod cards;
 #[path = "turn_facts_fold.rs"]
 mod fold;
+pub(crate) use cards::TaskCards;
+pub use cards::task_results_resolved;
 
 #[path = "turns_touched.rs"]
 mod touched;

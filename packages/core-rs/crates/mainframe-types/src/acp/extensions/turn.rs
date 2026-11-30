@@ -14,7 +14,16 @@ pub struct TurnItemMeta {
     /// The part of the turn, from 0 at its prompt. A provider turn that
     /// starts by itself (a background task's reply) opens the next one (#526).
     pub part: u32,
+    /// The role once the turn has ended: in a part, its last run of prose is
+    /// the answer.
     pub role: TurnRole,
+    /// Only where the role differs while the turn runs (its row's
+    /// [`TurnRowState`] phase is running, or it needs the user): the prose
+    /// of the last part that a later step left behind is work then, since a
+    /// running part's answer is the prose after its last step. A client draws
+    /// this role while the row runs and [`Self::role`] once it has ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_role: Option<TurnRole>,
     /// On a step of the turn's own that failed: whether a later step making
     /// the same call succeeded (`retried`) or not (`failed`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,6 +49,7 @@ impl TurnItemMeta {
             id,
             part,
             role,
+            live_role: None,
             outcome: None,
             child: None,
             absorbed_by: None,

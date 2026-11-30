@@ -6,7 +6,14 @@
 //! follow-up (`complete_history`) loads the chat in full, so the first page
 //! request or live event seeds the log from the real list, as after a tail.
 //! The window is never persisted as a tail: it was built from a partial list.
+//!
+//! The pages read reach back far enough that every task result they hold
+//! finds its card (`task_results_resolved`): a result's stamp links to its
+//! card wherever it sits, so a partial list must hold the card for its
+//! stamps to match the whole transcript's. A result whose card exists
+//! nowhere reads the pages back to the transcript's start.
 
+use mainframe_acp::encoder::turns::task_results_resolved;
 use mainframe_acp::resume::persisted::PreparedHistoryTail;
 use mainframe_acp::resume::{BoxFuture, ResumePort, ResumeSnapshot};
 use mainframe_acp::{
@@ -66,12 +73,17 @@ impl FacadeHub {
                 manager
                     .adapter_first_window_by(&chat_id, turns.max(PAGE_TURNS), &move |messages| {
                         turn_window::TurnIndex::new(messages).count() >= turns
+                            && task_results_resolved(messages)
                     })
                     .await?
             }
             None => {
                 let wanted = history_window::page_size(window.containers) + SNAP_MARGIN;
-                manager.adapter_first_window(&chat_id, wanted).await?
+                manager
+                    .adapter_first_window_by(&chat_id, PAGE_TURNS, &move |messages| {
+                        messages.len() >= wanted && task_results_resolved(messages)
+                    })
+                    .await?
             }
         };
         // The list is partial, so it must not seed any revision log.

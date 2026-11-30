@@ -226,8 +226,29 @@ impl Wire {
         } else {
             (0, 0)
         };
-        encoded_bytes(item).saturating_sub(image_bytes) + images * IMAGE_REFERENCE_BYTES
+        encoded_bytes(item).saturating_sub(image_bytes + fact_bytes(item))
+            + images * IMAGE_REFERENCE_BYTES
     }
+}
+
+/// Bytes the turn facts add to an item's stamp (#467): every `turn` field
+/// but `id`, `part` and `role`. Windows are measured without them, so the
+/// facts never change which turns a window holds.
+fn fact_bytes(item: &EncodedItem) -> usize {
+    let (EncodedItem::Message { meta, .. }
+    | EncodedItem::Thought { meta, .. }
+    | EncodedItem::ToolCall { meta, .. }) = item;
+    let turn = meta
+        .as_ref()
+        .and_then(|meta| meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE))
+        .and_then(|ns| ns.get("turn"))
+        .and_then(serde_json::Value::as_object);
+    turn.into_iter()
+        .flatten()
+        .filter(|(key, _)| !matches!(key.as_str(), "id" | "part" | "role"))
+        // `,"key":value`: removing a field drops its comma too.
+        .map(|(key, value)| encoded_bytes(key.as_str()) + encoded_bytes(value) + 2)
+        .sum()
 }
 
 fn tool_images(item: &EncodedItem) -> (usize, usize) {

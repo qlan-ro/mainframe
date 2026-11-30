@@ -93,46 +93,6 @@ fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
-/// The leading part of a message's name the CLI may add: `/plugin:skill` → `skill`.
-pub(crate) fn bare(name: &str) -> String {
-    let name = name.strip_prefix('/').unwrap_or(name);
-    name.rsplit(':').next().unwrap_or(name).to_string()
-}
-
-/// The presentation of block `block` of an item, read from its sources.
-fn presented(ns: &Map<String, Value>, block: usize) -> Option<Presented> {
-    let sources = ns.get("presentationSources")?.get("sources")?.as_array()?;
-    let source = sources.iter().find(|source| {
-        source["target"]
-            .get("contentBlockIndex")
-            .and_then(Value::as_u64)
-            .is_none_or(|index| index as usize == block)
-    })?;
-    let presentation = source.get("presentation")?;
-    let state = match str_at(presentation, "state")? {
-        "running" => PresentationState::Running,
-        "completed" => PresentationState::Completed,
-        "cancelled" => PresentationState::Cancelled,
-        "failed" => PresentationState::Failed,
-        "invalid" => PresentationState::Invalid,
-        _ => PresentationState::Unknown,
-    };
-    let timing = presentation.get("timing").map(|timing| {
-        let at = |key: &str| timing.get(key).and_then(Value::as_u64);
-        PresentationTiming {
-            started_at_ms: at("startedAtMs"),
-            completed_at_ms: at("completedAtMs"),
-            duration_ms: at("durationMs"),
-        }
-    });
-    Some(Presented {
-        provider: str_at(presentation, "provider")?.to_string(),
-        turn_id: str_at(presentation, "turnId")?.to_string(),
-        state,
-        timing,
-    })
-}
-
 pub(crate) fn text_of(content: &[ContentBlock]) -> String {
     content
         .iter()
@@ -196,9 +156,13 @@ pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
 }
 
 fn push_units(out: &mut Vec<Unit>, index: usize, item: &EncodedItem, ns: &Map<String, Value>) {
+    let parts = presented::parts(item, ns);
     let unit = |block: usize, tool: Option<Tool>| Unit {
         item: index,
-        presentation: presented(ns, block),
+        presentation: parts
+            .iter()
+            .find(|(part, _)| *part == block)
+            .map(|(_, presented)| presented.clone()),
         tool,
     };
     let blank = |text: &str| text.trim().is_empty();
@@ -281,9 +245,10 @@ fn tool(
         call_id: call_id.to_string(),
         marker: is_marker_tool(name),
         status,
-        skill: (name == "Skill")
-            .then(|| args.get("skill").and_then(Value::as_str).map(bare))
-            .flatten(),
+        skill: (name == "Skill").then(|| {
+            let skill = args.get("skill").and_then(Value::as_str).unwrap_or("");
+            bare(&display_text(skill))
+        }),
         child,
         launched_only: launched_only(name, args, result),
         retry_key: if settled {
@@ -296,8 +261,16 @@ fn tool(
 
 #[path = "turn_facts_calls.rs"]
 mod calls;
+#[path = "turn_facts_names.rs"]
+mod names;
+#[path = "turn_facts_presented.rs"]
+mod presented;
+use names::{bare, display_text};
 #[cfg(test)]
 #[path = "turn_facts_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "turn_facts_tests_exact.rs"]
+mod tests_exact;
 pub(crate) use calls::{delegate_task_id, task_results};
 use calls::{launched_only, resumed_agent, retry_key};

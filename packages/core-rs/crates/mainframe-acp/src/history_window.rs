@@ -65,12 +65,13 @@ pub fn encode_range(
             encoder::encode_container(message, leaf)
         })
         .collect();
+    let cards = encoder::turns::TaskCards::of(messages);
     for turn in encoder::turns::turn_spans(messages)
         .into_iter()
         .filter(|turn| turn.start >= span.start && turn.end <= span.end)
     {
         let slice = &mut containers[turn.start - span.start..turn.end - span.start];
-        encoder::turns::annotate(messages, turn, slice);
+        encoder::turns::annotate(messages, turn, slice, &cards);
     }
     containers
         .drain(start - span.start..end - span.start)
