@@ -262,11 +262,14 @@ inlined into the parent's message or row.
   records carry no cost or stream time on any path (no adapter records one per record), so a
   round's duration comes from its provider turn's timing, as on the agent's own transcript. Live, full encoding and history
   windows share the pass, and the card's steps match the stamps `subagent_history_page` gives
-  the same transcript. Every item of the scope also carries `round`, the round's ordinal from 0
-  (PR 3c-2 review): a Codex card reopened inside one parent turn keeps that turn's `id` on every
-  round, so `id` alone cannot say where a round begins. `subagent_history_page` numbers the
-  agent's own turns the same way (its first turn and anything before it are round 0), so a
-  page and the card's steps agree.
+  the same transcript. Every item of the scope also carries `round`, the round's number in the
+  agent's own transcript (PR 3c-2 review): a Codex card reopened inside one parent turn keeps that
+  turn's `id` on every round, so `id` alone cannot say where a round begins. Claude shows each
+  round a `SendMessage` resumed on that call's own card; the card's `subagentFacts` carry the
+  round's number (`round`: the launch is 0, each resume the next, live and from history) and its
+  steps count from it. `subagent_history_page` numbers the agent's own turns the same way (its
+  first turn and anything before it are round 0), so a page and the card's steps agree, even a
+  page that starts in a later round.
 
 - **Daemon raw layer.** `MessageCache` gets a per-call child store
   (`children: HashMap<toolUseId, Vec<ChatMessage>>`). Claude live writes `on_subagent_child` there
@@ -338,8 +341,8 @@ its message (`turn`) and part (`partTurns`). One drafting rule serves a chat's o
 sub-agent's: a prompt at part 0 ends the open turn, a reply stamped with another turn opens one
 (in a sub-agent's steps, another `round`), and a new part starts where the stamp's part changes.
 A Codex card's steps, which share the card's container, become one message per round, so each
-round's facts, answer and call groups are its own; the Result block takes its answer from the last
-round alone. Answers come from `role` (`liveRole` while the
+round's facts, answer and call groups are its own; the Result block takes its answer from the
+latest round alone (the highest `round`, even when an earlier round's late step comes last). Answers come from `role` (`liveRole` while the
 turn runs); time, cost and end from the turn's first item's `facts`, or the row's for a window that
 cut it; failed and retried steps from `outcome`; absorbed messages from `absorbedBy` while the call
 that shows them is loaded. Deleted: `turn-end.ts`, `turn-timing.ts`, `skill-matcher.ts`,

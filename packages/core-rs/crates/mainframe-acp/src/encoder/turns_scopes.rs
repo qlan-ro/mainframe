@@ -7,7 +7,9 @@
 //! `liveRole` (each round's answer is its last run of prose), `outcome` on a
 //! failed step, `child` on a nested card, `absorbedBy` on a skill load or
 //! task result its own items show, `facts` on the first item of each round,
-//! and `round` (the round's ordinal in the scope) on every item. Its items
+//! and `round` (the round's number in the agent's own transcript: the
+//! round's ordinal in the scope, from the round a resuming card's facts
+//! give) on every item. Its items
 //! are grouped into records by `containerId`.
 //!
 //! A round begins where the sub-agent was given input again: at a prompt
@@ -24,6 +26,7 @@
 use std::collections::HashMap;
 
 use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
+use mainframe_types::display::DisplayMessage;
 
 use serde_json::{Map, Value};
 
@@ -107,8 +110,10 @@ pub(super) fn child_item(
 type Members<'a> = Vec<(usize, &'a ChildItem)>;
 
 /// Restamp every sub-agent item of a turn in `stamps` (per container, per
-/// item) from its own scope, reading `contributions` (one per container).
+/// item) from its own scope, reading `contributions` (one per container of
+/// the turn's `messages`).
 pub(super) fn stamp_scopes(
+    messages: &[DisplayMessage],
     contributions: &[Contribution],
     now_ms: u64,
     stamps: &mut [Vec<TurnItemMeta>],
@@ -131,11 +136,33 @@ pub(super) fn stamp_scopes(
         let index = cards(members);
         let cards = TaskCards::Kept(&index);
         let records = records(members);
+        let first = first_round(messages, parent);
         for (round, turn) in turns(&records).into_iter().enumerate() {
             let turn: Vec<&Members<'_>> = turn.into_iter().map(|at| &records[at]).collect();
-            stamp_turn(&turn, round as u32, &cards, now_ms, stamps);
+            stamp_turn(
+                &turn,
+                first.saturating_add(round as u32),
+                &cards,
+                now_ms,
+                stamps,
+            );
         }
     }
+}
+
+/// The agent's round its card's first round is: 0 for a launch, the number
+/// a resuming card's facts give (Claude routes each `SendMessage` round to
+/// its own card), so a card's steps number rounds as the agent's own
+/// transcript does.
+fn first_round(messages: &[DisplayMessage], parent: &str) -> u32 {
+    let call = parent.strip_prefix("tool:").unwrap_or(parent);
+    messages
+        .iter()
+        .find_map(|message| {
+            let facts = message.metadata.as_ref()?.get("subagentFacts")?;
+            facts.get(call)?.get("round")?.as_u64()
+        })
+        .map_or(0, |round| u32::try_from(round).unwrap_or(u32::MAX))
 }
 
 /// The task cards a scope's own items show, in order (the last card for a

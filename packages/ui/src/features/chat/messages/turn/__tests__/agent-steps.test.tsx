@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
+import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   TurnFixture,
@@ -360,4 +361,21 @@ it('takes its answer from its last round alone when a Codex card reopened with n
   );
   expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(/^ResultSecond answer\.$/);
   expect(agent().getByText('First answer.')).toBeVisible();
+});
+
+it('takes its answer from its latest round when an earlier round’s late step closes the preview', () => {
+  // A Codex card's last three steps can be rounds [1, 1, 0]: the converter keeps first-seen order, so the late
+  // round-0 step is the last message. The Result block still reads round 1 (todo #467).
+  const round = (index: number, roles: readonly TurnItemMeta['role'][]) => ({
+    stamps: stamps('p', roles, { round: index }),
+  });
+  show(
+    [
+      user(PROMPT, 'p'),
+      assistant([bash('b2', 'make lint'), text('Second answer.')], 'r1', round(1, ['work', 'answer'])),
+      assistant([bash('b1', 'make')], 'r0', round(0, ['work'])),
+    ],
+    { prompt: PROMPT },
+  );
+  expect(agent().getByTestId('chat-agent-result')).toHaveTextContent(/^ResultSecond answer\.$/);
 });

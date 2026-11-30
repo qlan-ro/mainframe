@@ -173,7 +173,8 @@ pub(crate) fn stamps(
                 .collect()
         })
         .collect();
-    scopes::stamp_scopes(contributions, now, &mut out);
+    let turn = messages.get(span).unwrap_or_default();
+    scopes::stamp_scopes(turn, contributions, now, &mut out);
     out
 }
 

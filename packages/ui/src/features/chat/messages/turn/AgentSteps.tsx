@@ -118,15 +118,19 @@ interface Nested {
 }
 
 /**
- * The agent's answer is the text its stamps call the answer in its last round up to `end`: the round the last
- * stamped step names (a Codex card reopens with no prompt between rounds), after the last prompt.
+ * The agent's answer is the text its stamps call the answer in its last round up to `end`: the latest round its
+ * stamped steps name after the last prompt (a Codex card reopens with no prompt between rounds, and an earlier
+ * round's late step can come after a later round's).
  */
 function nest(messages: readonly TranscriptMessage[], scope: TurnScope, end: number, model: TurnModel): Nested {
   const units = new Map(messages.map((message) => [message.id, messageUnits(message, scope)]));
   let start = end;
   while (start > 0 && messages[start - 1]!.role !== 'user') start--;
   const tail = messages.slice(start, end).flatMap((message) => units.get(message.id)!);
-  const last = [...tail].reverse().find((unit) => unit.stamp)?.stamp;
+  const last = tail.reduce<TurnUnit['stamp']>(
+    (latest, { stamp }) => (stamp && (!latest || (stamp.round ?? 0) >= (latest.round ?? 0)) ? stamp : latest),
+    undefined,
+  );
   const round = last && draftKey(last);
   // A picture the agent answered with stays among its steps; only text moves to the Result block.
   const answer = new Set(

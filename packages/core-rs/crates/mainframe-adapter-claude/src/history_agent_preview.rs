@@ -39,11 +39,19 @@ const MAX_WINDOW: u64 = 4 * 1024 * 1024;
 pub(crate) type Rounds = HashMap<String, Vec<(String, String)>>;
 
 impl super::AgentFacts {
+    /// Record that `call` resumed `agent`, as the agent's next round: its
+    /// launch is round 0, so its first resume is round 1 (#467).
+    pub(super) fn resume(&mut self, call: &str, agent: &str) {
+        let round = 1 + self.resumes.values().filter(|(of, _)| of == agent).count();
+        let resume = (agent.to_owned(), round);
+        self.resumes.entry(call.to_owned()).or_insert(resume);
+    }
+
     /// Each resumed agent's `SendMessage` calls as `(sent at, call)`, in the
     /// order they were made: where its child transcript's rounds begin.
     pub(crate) fn resume_rounds(&self) -> Rounds {
         let mut rounds = Rounds::new();
-        for (call, agent) in &self.resumes {
+        for (call, (agent, _)) in &self.resumes {
             if let Some(at) = self.sent_at.get(call) {
                 rounds
                     .entry(agent.clone())

@@ -43,12 +43,20 @@ fn a_codex_childs_rounds_are_numbered_under_the_parent_turn() {
 /// Each item's round on a sub-agent history page, in item order (one per
 /// item, the first update naming it).
 fn paged_rounds(own: &[mainframe_types::display::DisplayMessage]) -> Vec<(String, Option<u64>)> {
+    page_rounds(own, None)
+}
+
+/// [`paged_rounds`] of a page holding the agent's last `containers`.
+fn page_rounds(
+    own: &[mainframe_types::display::DisplayMessage],
+    containers: Option<i64>,
+) -> Vec<(String, Option<u64>)> {
     use crate::history_page::{PageOptions, subagent_page};
     let request = mainframe_types::acp::extensions::SubagentHistoryPageParams {
         session_id: "c".into(),
         agent_id: "p".into(),
         before: None,
-        containers: None,
+        containers,
         until_item_id: None,
     };
     let page = subagent_page(own, request, PageOptions::default());
@@ -116,5 +124,88 @@ fn a_cards_steps_and_the_agents_own_pages_number_rounds_alike() {
         .map(|turn| turn.round.map(u64::from))
         .collect();
     assert_eq!(inline, [Some(0), Some(1), Some(1), Some(1)]);
+    assert_eq!(paged, inline);
+}
+
+/// A presentation source for block `index` of the card at top-level block 0
+/// under call `card`, from the agent's record `record` (`user` for a prompt).
+fn sourced(card: &str, index: usize, record: &str, user: bool) -> Value {
+    json!({"path": [0, index], "sourceMessageId": record, "sourceBlockIndex": 0,
+        "userRecord": user,
+        "presentation": {"version": 1, "provider": "claude", "turnId": record,
+            "state": "completed", "finalEligible": true, "parentToolUseId": card}})
+}
+
+/// Round 2 finding 1: Claude routes a resumed round to its own `SendMessage`
+/// card. That card's steps number the round as the agent's own transcript
+/// does, by the round its facts give, and so does an Agent tab page that
+/// starts in the resumed round.
+#[test]
+fn a_resume_cards_steps_and_a_page_from_the_resumed_round_number_rounds_alike() {
+    let card = |id: &str, calls: Value, sources: Vec<Value>, facts: Value| {
+        serde_json::from_value::<mainframe_types::display::DisplayMessage>(json!({
+            "id": format!("a-{id}"), "chatId": "c", "type": "assistant", "timestamp": "t",
+            "content": [super::tests::agent(id, calls)],
+            "metadata": {"presentationSources": {"version": 1, "sources": sources},
+                "subagentFacts": facts},
+        }))
+        .unwrap()
+    };
+    let parent = [
+        message("u1", "user", json!([text("look")])),
+        card(
+            "p",
+            json!([text("First answer.")]),
+            vec![sourced("p", 0, "r1", false)],
+            json!({"p": {"status": "completed"}}),
+        ),
+        card(
+            "s",
+            json!([
+                text("Go on."),
+                bash("c1", "make", Some(("ok", false))),
+                text("Second answer.")
+            ]),
+            vec![
+                sourced("s", 0, "r2", true),
+                sourced("s", 1, "r3", false),
+                sourced("s", 2, "r4", false),
+            ],
+            json!({"s": {"status": "completed", "nativeAgentId": "p", "round": 1}}),
+        ),
+    ];
+    let all = super::tests::stamps(&crate::encoder::encode_containers(&parent, None));
+    let resumed = ["message:0:top:r2", "tool:c1", "message:0:top:r4"];
+    let inline: Vec<Option<u64>> = resumed
+        .iter()
+        .map(|id| super::tests::stamp(&all, id).round.map(u64::from))
+        .collect();
+    assert_eq!(
+        super::tests::stamp(&all, "message:0:top:r1").round,
+        Some(0),
+        "the launch card's round"
+    );
+    let own = [
+        message("p0", "user", json!([text("look")])),
+        message("p1", "assistant", json!([text("First answer.")])),
+        message("p2", "user", json!([text("Go on.")])),
+        message(
+            "p3",
+            "assistant",
+            json!([
+                bash("c1", "make", Some(("ok", false))),
+                text("Second answer.")
+            ]),
+        ),
+    ];
+    let paged = page_rounds(&own, Some(2));
+    let ids: Vec<&str> = paged.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(
+        ids.len(),
+        3,
+        "the page starts at the resume prompt: {ids:?}"
+    );
+    let paged: Vec<Option<u64>> = paged.into_iter().map(|(_, round)| round).collect();
+    assert_eq!(inline, [Some(1), Some(1), Some(1)]);
     assert_eq!(paged, inline);
 }

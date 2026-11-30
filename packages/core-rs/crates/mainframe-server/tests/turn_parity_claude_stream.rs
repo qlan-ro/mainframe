@@ -114,6 +114,46 @@ async fn each_round_of_a_resumed_sub_agent_hangs_under_the_call_that_ran_it() {
     }
 }
 
+/// The round each item under `call`'s card is stamped with, in order.
+fn rounds_under(display: &[DisplayMessage], call: &str) -> Vec<Option<u64>> {
+    let card = format!("tool:{call}");
+    stream_turns(display, Level::Full)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| {
+            let ns = match &item {
+                EncodedItem::Thought { .. } => return None,
+                EncodedItem::Message { meta, .. } | EncodedItem::ToolCall { meta, .. } => {
+                    meta.as_ref()?.get("_mainframe.dev")?.clone()
+                }
+            };
+            (ns.get("parentToolCallId")?.as_str()? == card).then_some(())?;
+            Some(ns["turn"]["round"].as_u64())
+        })
+        .collect()
+}
+
+/// #467 round 2 finding 1: the round a `SendMessage` card ran is numbered as
+/// the agent's own transcript numbers it (its launch is round 0), live and
+/// from history, though the card shows only that round.
+#[tokio::test]
+async fn a_resumed_rounds_card_numbers_its_round_as_the_agents_transcript_does() {
+    let (live, history) = resume().await;
+    for (side, display) in [("live", &live), ("history", &history)] {
+        let launch = rounds_under(display, RESUME_LAUNCH);
+        let resumed = rounds_under(display, RESUME_SEND);
+        assert!(!launch.is_empty() && !resumed.is_empty(), "{side}");
+        assert!(
+            launch.iter().all(|r| *r == Some(0)),
+            "{side}: launch {launch:?}"
+        );
+        assert!(
+            resumed.iter().all(|r| *r == Some(1)),
+            "{side}: resume {resumed:?}"
+        );
+    }
+}
+
 const SESSION: &str = "task-result-parity";
 
 fn delivered_entries() -> [serde_json::Value; 4] {
