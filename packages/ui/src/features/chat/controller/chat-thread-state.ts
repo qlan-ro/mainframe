@@ -28,6 +28,7 @@ import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEven
 import type { LocalMessageEvent } from './chat-reconcile';
 import type { LocalAttachmentPreview } from './local-attachments';
 import type { RunInProgress, RunStart } from './run-start';
+import type { TurnRows } from './turn-row-book';
 
 // ---------------------------------------------------------------------------
 // State shape
@@ -105,6 +106,10 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
    * `messages`, which keeps taking every live update.
    */
   readonly windowMessages: readonly TranscriptMessageLike[] | null;
+  /** What the daemon says of each turn `messages` holds (todo #467): its state, and the facts and cuts of a turn a window cut. */
+  readonly turnRows: TurnRows;
+  /** The same for `windowMessages`, while a window around a target shows. */
+  readonly windowTurnRows: TurnRows | null;
   readonly interactions: {
     readonly permissions: Readonly<Record<string, ChatPermissionEntry>>;
     readonly queued: Readonly<Record<string, QueuedMessageRef>>;
@@ -140,8 +145,9 @@ export type ChatStateEvent =
   | { type: 'history.refresh.refused' }
   | { type: 'history.ready' }
   | { type: 'history.failed'; error: unknown }
-  | { type: 'transcript.updated'; messages: readonly TranscriptMessageLike[] }
-  | { type: 'window.updated'; messages: readonly TranscriptMessageLike[] | null }
+  | { type: 'transcript.updated'; messages: readonly TranscriptMessageLike[]; turnRows?: TurnRows }
+  | { type: 'window.updated'; messages: readonly TranscriptMessageLike[] | null; turnRows?: TurnRows | null }
+  | { type: 'turns.updated'; turnRows: TurnRows }
   | { type: 'transcript.cleared' }
   | ({ type: 'run.started' } & RunStart)
   | { type: 'run.cancelling' }
@@ -179,6 +185,8 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     run: null,
     messages: [],
     windowMessages: null,
+    turnRows: new Map(),
+    windowTurnRows: null,
     interactions: {
       permissions: {} as Readonly<Record<string, ChatPermissionEntry>>,
       queued: {} as Readonly<Record<string, QueuedMessageRef>>,

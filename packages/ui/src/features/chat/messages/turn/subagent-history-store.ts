@@ -36,6 +36,8 @@ interface Entry {
   side?: LoadSide;
   error?: boolean;
   refreshRequested?: { request: RequestPage; preserve: boolean };
+  /** The held pages were read by a refresh once the agent ended: they are final. */
+  settled?: boolean;
 }
 
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
@@ -231,11 +233,12 @@ export async function loadSubagentPage(
     if (current(key) !== loading) return;
     const refreshRequest = loading.refreshRequested;
     if (!refreshRequest) {
-      save(key, next);
+      save(key, side === 'open' && refresh && !next.error ? { ...next, settled: true } : next);
       return;
     }
     ({ request, preserve } = refreshRequest);
     side = 'open';
+    refresh = true;
     loading = preserve ? { ...next, loading: true, side, refreshRequested: undefined } : emptyEntry();
     save(key, loading);
   }

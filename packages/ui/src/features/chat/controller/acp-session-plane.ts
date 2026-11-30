@@ -3,6 +3,8 @@ import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from './acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
+import type { WithTurnRows } from '@/lib/daemon/acp-history-client';
+import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
@@ -86,6 +88,7 @@ export class AcpSessionPlane {
       },
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
       onSessionUpdate: (update) => this.handleUpdate(update),
+      onTurnRow: (info) => this.handleTurnRow(info),
       onPermissionRequest: (rpcId, request) => this.gates.handleGate(rpcId, request),
       onGateResolvedForSession: (requestId) => this.gates.handleGateResolved(requestId),
       beginReplay: (opts) => this.beginReplay(opts),
@@ -174,8 +177,9 @@ export class AcpSessionPlane {
     return fresh;
   }
 
-  private prependPage(page: HistoryPageResult): void {
-    const items = this.store.prepend(page.updates ?? []);
+  private prependPage(page: WithTurnRows<HistoryPageResult>): void {
+    const rowsBefore = this.store.turnRows;
+    const items = this.store.prepend(page.updates ?? [], page.turnRows);
     for (const item of items) {
       if (item.kind === 'message' && item.role === 'user') this.reconciledUserItemIds.add(item.id);
     }
@@ -184,6 +188,8 @@ export class AcpSessionPlane {
       if (!this.store.isAway)
         window.dispatchEvent(new CustomEvent('mainframe:history-prepend', { detail: this.host.getChatId() }));
       this.refreshMessages();
+    } else if (this.store.turnRows !== rowsBefore) {
+      this.host.dispatch({ type: 'turns.updated', turnRows: this.store.turnRows });
     }
   }
 
@@ -241,6 +247,17 @@ export class AcpSessionPlane {
       return;
     }
     this.refreshMessages();
+  }
+
+  /**
+   * A turn row's info goes where its items go (todo #467): a full stage keeps
+   * it with its staged items until `replay_complete` publishes both; otherwise
+   * it changes the live book at once.
+   */
+  private handleTurnRow(info: TurnRowInfo): void {
+    const stage = this.attachment.currentReplayStage();
+    this.store.applyTurnRow(info, stage);
+    if (!stage?.full) this.host.dispatch({ type: 'turns.updated', turnRows: this.store.turnRows });
   }
 
   /** `AcpSessionAttachmentHost.beginReplay` — a replay window opened (D4); returns that window's own stage. */
@@ -313,15 +330,16 @@ export class AcpSessionPlane {
   /** The window around a jump target, converted apart from the live window so neither loses its identities; null once it is gone. */
   private refreshWindow(): void {
     const now = () => new Date();
-    const messages = this.store.isAway
+    const away = this.store.isAway;
+    const messages = away
       ? this.windowConverter.convert(this.store.shown.itemsInOrder, (id) => this.store.firstSeenAtOf(id, now))
       : null;
-    this.host.dispatch({ type: 'window.updated', messages });
+    this.host.dispatch({ type: 'window.updated', messages, turnRows: away ? this.store.shownTurnRows : null });
   }
 
   private refreshFrom(items: AccumulatedItem[]): void {
     const now = () => new Date();
     const messages = this.converter.convert(items, (id) => this.store.firstSeenAtOf(id, now));
-    this.host.dispatch({ type: 'transcript.updated', messages });
+    this.host.dispatch({ type: 'transcript.updated', messages, turnRows: this.store.turnRows });
   }
 }

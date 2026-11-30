@@ -1,4 +1,8 @@
 import type { HistoryAroundResult } from '@qlan-ro/mainframe-types';
+import type { WithTurnRows } from '@/lib/daemon/acp-history-client';
+
+/** A `history_around` answer, with its rows' infos when it came as turn rows (todo #467). */
+export type AroundResult = WithTurnRows<HistoryAroundResult>;
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
 
 /** The reader is in a window around a jump target, not at the live tail (`history_around`). */
@@ -26,11 +30,11 @@ export interface AroundState {
 
 type Side = 'before' | 'after';
 export interface AroundStep {
-  result: HistoryAroundResult;
+  result: AroundResult;
   side: Side;
 }
 
-function stateOf(result: HistoryAroundResult, asked: string): AroundState | null {
+function stateOf(result: AroundResult, asked: string): AroundState | null {
   if (!result.firstItemId || !result.lastItemId) return null;
   return {
     hasBefore: result.hasBefore,
@@ -55,8 +59,8 @@ export interface AroundHost {
   /** Cuts the live window back to its newest page, off screen. False when it could not (an older daemon). */
   trimLive(): Promise<boolean>;
   /** Shows the window: `result`, and what continues it above or below, in one render. */
-  show(result: HistoryAroundResult, more?: AroundStep[]): void;
-  extendShown(result: HistoryAroundResult, side: Side): void;
+  show(result: AroundResult, more?: AroundStep[]): void;
+  extendShown(result: AroundResult, side: Side): void;
   /** Items held each side of `id` in the window shown. */
   span(id: string): { before: number; after: number } | null;
   /** The window is gone (its target no longer exists): show the tail. */
@@ -154,7 +158,7 @@ export class AroundWindow {
     }
   }
 
-  private continued(held: AroundState, result: HistoryAroundResult, side: Side): AroundState {
+  private continued(held: AroundState, result: AroundResult, side: Side): AroundState {
     return side === 'before'
       ? { ...held, hasBefore: result.hasBefore, firstItemId: result.firstItemId ?? held.firstItemId }
       : { ...held, hasAfter: result.hasAfter, lastItemId: result.lastItemId ?? held.lastItemId };

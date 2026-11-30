@@ -16,8 +16,11 @@ import {
   type ApplyOutcome,
 } from '../view-model/acp-item-accumulator';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
 import { ReplayStage } from './acp-replay-stage';
 import { newestPageStart } from './acp-window-trim';
+import { TurnRowBook, type TurnRows } from './turn-row-book';
+import { turnIdOf } from './turn-id';
 
 export class AcpTranscriptStore {
   private visible: AcpItemAccumulator;
@@ -30,6 +33,9 @@ export class AcpTranscriptStore {
    * shows it again.
    */
   private around: AcpItemAccumulator | null = null;
+  /** What the daemon says of each turn the live window holds (todo #467); the window around a target keeps its own. */
+  private visibleRows = new TurnRowBook();
+  private aroundRows: TurnRowBook | null = null;
 
   /**
    * `resolveOptions` is called fresh every time a new accumulator is built
@@ -56,18 +62,35 @@ export class AcpTranscriptStore {
     return this.around !== null;
   }
 
-  /** Shows a snapshot window. `updates` are the frames of a `history_around` reply. */
-  openAround(updates: SessionUpdate[]): void {
+  /** The live window's turns as the daemon describes them. */
+  get turnRows(): TurnRows {
+    return this.visibleRows.current;
+  }
+
+  /** The turns of what the transcript shows: the window around a target while one is open. */
+  get shownTurnRows(): TurnRows {
+    return (this.aroundRows ?? this.visibleRows).current;
+  }
+
+  /** Shows a snapshot window. `updates` are the frames of a `history_around` reply, `turnRows` its rows' infos. */
+  openAround(updates: SessionUpdate[], turnRows: readonly TurnRowInfo[] = []): void {
     const window = new AcpItemAccumulator(this.resolveOptions());
     this.stampHistorical(window.prepend(updates));
     this.around = window;
+    this.aroundRows = new TurnRowBook();
+    this.aroundRows.addHistory(turnRows);
   }
 
   /** Adds a window above or below what the open snapshot holds. */
-  extendAround(updates: SessionUpdate[], side: 'before' | 'after'): AccumulatedItem[] {
+  extendAround(
+    updates: SessionUpdate[],
+    side: 'before' | 'after',
+    turnRows: readonly TurnRowInfo[] = [],
+  ): AccumulatedItem[] {
     if (!this.around) return [];
     const items = side === 'before' ? this.around.prepend(updates) : this.around.append(updates);
     this.stampHistorical(items);
+    this.aroundRows?.addHistory(turnRows, side === 'before' ? 'above' : 'below');
     return items;
   }
 
@@ -77,6 +100,7 @@ export class AcpTranscriptStore {
       if (!this.visible.has(item.id)) this.firstSeenAt.delete(item.id);
     }
     this.around = null;
+    this.aroundRows = null;
   }
 
   /** The item the newest page of `turns` turns starts at in the live window, or null when it holds no more. */
@@ -87,6 +111,15 @@ export class AcpTranscriptStore {
   /** Drops everything above `start` from the live window, and the stamps of what went. */
   trimTo(start: string): void {
     for (const id of this.visible.trimBefore(start)) this.firstSeenAt.delete(id);
+    this.visibleRows.retain(new Set(this.visible.itemsInOrder.flatMap((item) => turnIdOf(item) ?? [])));
+  }
+
+  /**
+   * A turn row's info, applied where its items go: a full stage's own book, or
+   * the live one (a cursor stage's rows and every live `turn_update`).
+   */
+  applyTurnRow(info: TurnRowInfo, stage: ReplayStage | null): void {
+    (stage?.full ? stage.turnRows : this.visibleRows).apply(info);
   }
 
   /** A new replay window opened — the window (via its coordinator) owns the returned stage from here on. */
@@ -122,6 +155,7 @@ export class AcpTranscriptStore {
   publish(stage: ReplayStage): AccumulatedItem[] | null {
     if (stage.status !== 'open' || !stage.full) return null;
     this.visible = stage.accumulator!;
+    this.visibleRows = stage.turnRows;
     // The published accumulator must stop marking new items replay-origin
     // the instant it goes live, or every subsequently-created item (every
     // chat full-replays on attach) gets an explicit `complete` status
@@ -144,14 +178,17 @@ export class AcpTranscriptStore {
   /** A real server-side wipe (`transcript_cleared`) or the legacy reset-at-reply path. A full window already staging keeps absorbing its remaining frames (its accumulator object is untouched) but can never publish pre-wipe content — `publish()`'s status check now fails it. */
   resetAll(): void {
     this.visible = new AcpItemAccumulator(this.resolveOptions());
+    this.visibleRows = new TurnRowBook();
     this.firstSeenAt.clear();
     for (const stage of this.openFullStages) stage.status = 'discarded';
     this.openFullStages.clear();
   }
 
-  prepend(updates: SessionUpdate[]): AccumulatedItem[] {
+  /** An older history page: its items above the live window's, its rows' infos into the live book. */
+  prepend(updates: SessionUpdate[], turnRows: readonly TurnRowInfo[] = []): AccumulatedItem[] {
     const items = this.visible.prepend(updates);
     this.stampHistorical(items);
+    this.visibleRows.addHistory(turnRows);
     return items;
   }
 

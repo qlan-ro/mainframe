@@ -1,11 +1,13 @@
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { mergeResumedRecords } from './merge-resumed-records';
+import { mergeLivePreview, mergeResumedRecords } from './merge-resumed-records';
+import { subagentPromptId } from '../../view-model/subagent-facts';
 import { Button } from '@/components/ui/button';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { AgentSteps, type AgentStepsProps } from './AgentSteps';
+import { useStreamedSteps } from './use-streamed-steps';
 import { historyKey, loadSubagentPage, useSubagentHistoryStore, type LoadSide } from './subagent-history-store';
 import { SubagentTranscriptScope, useTranscriptScope } from './transcript-scope';
 import { useAnnounceSubagentPages, useEdgePaging } from './use-subagent-paging';
@@ -28,14 +30,18 @@ export function HistoricalAgentSteps({
   nativeAgentId,
   refreshOnOutcome,
   liveResume,
+  livePreview,
   ...props
 }: AgentStepsProps & {
   chatId: string;
   nativeAgentId?: string | null;
   refreshOnOutcome?: boolean;
   liveResume?: boolean;
+  /** The card's row draws its last steps live (todo #467): they stay through loading, failure and the settle refresh, on either list. */
+  livePreview?: boolean;
 }) {
-  const mergeLive = useUiPrefs((state) => state.plainTranscript) && liveResume === true;
+  const plain = useUiPrefs((state) => state.plainTranscript);
+  const mergeLive = livePreview === true || (plain && liveResume === true);
   const port = useKnownDaemonPort();
   const { toolCallId } = props;
   const key = historyKey(chatId, toolCallId);
@@ -82,10 +88,15 @@ export function HistoricalAgentSteps({
   useEdgePaging(top, 'older', visible && idle && Boolean(entry?.before), loadOlder);
   useEdgePaging(bottom, 'newer', visible && idle && entry?.later === true, loadNewer);
   useAnnounceSubagentPages(key);
-  const messages = useMemo(
-    () => (mergeLive ? mergeResumedRecords(entry?.messages, props.messages) : (entry?.messages ?? props.messages)),
-    [entry?.messages, mergeLive, props.messages],
-  );
+  const saved = entry?.messages;
+  const streamed = useStreamedSteps(livePreview === true, props.messages, subagentPromptId(toolCallId), saved);
+  // Pages a refresh read after the card ended are authoritative for the parts they hold.
+  const settled = props.outcome !== 'going' && entry?.settled === true;
+  const messages = useMemo(() => {
+    // Until a page lands the row's own steps are all there is: loading or a failed load never blanks them.
+    if (streamed) return saved?.length ? mergeLivePreview(saved, streamed, settled) : props.messages;
+    return mergeLive ? mergeResumedRecords(saved, props.messages) : (saved ?? props.messages);
+  }, [saved, mergeLive, props.messages, streamed, settled]);
   const loadingNewer = entry?.loading === true && entry.side === 'newer';
 
   return (

@@ -1,5 +1,7 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
-import { resumedAgentId, subagentFact } from '../../view-model/subagent-facts';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { hasEarlierSteps, resumedAgentId, stepsFromHistory, subagentFact } from '../../view-model/subagent-facts';
 import { resumeIndex } from '../../view-model/subagent-resume-index';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
@@ -113,7 +115,21 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
           : undefined,
       title: historical?.title || argText(part, 'description') || facts.verb,
     });
-  const Steps = chatId && (resumed || (historical && status !== 'running')) ? HistoricalAgentSteps : AgentSteps;
+  // The row holds the card's last steps (todo #467); the rest load from its history on request.
+  const [allSteps, setAllSteps] = useState(false);
+  const earlier = hasEarlierSteps(part);
+  const fromHistory = stepsFromHistory(part, Boolean(historical) && status !== 'running');
+  const Steps = chatId && (fromHistory || (earlier && allSteps)) ? HistoricalAgentSteps : AgentSteps;
+  const earlierButton = chatId && earlier && Steps === AgentSteps && (
+    <Button
+      data-testid={`chat-agent-earlier-steps-${part.toolCallId}`}
+      variant="ghost"
+      size="sm"
+      onClick={() => setAllSteps(true)}
+    >
+      Earlier steps
+    </Button>
+  );
   return (
     <RowDisclosure
       rowKey={unit.key}
@@ -162,15 +178,23 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
       <Steps
         chatId={chatId ?? ''}
         messages={part.messages ?? []}
-        before={model && <AgentModel model={model} />}
+        before={
+          (model || earlierButton) && (
+            <>
+              {model && <AgentModel model={model} />}
+              {earlierButton}
+            </>
+          )
+        }
         messageId={unit.messageId}
         toolCallId={part.toolCallId}
         prompt={prompt}
         {...(Steps === HistoricalAgentSteps
           ? {
               nativeAgentId: resumed ?? historical?.nativeAgentId,
-              refreshOnOutcome: Boolean(resumed),
+              refreshOnOutcome: Boolean(resumed) || earlier,
               liveResume: Boolean(resumed),
+              livePreview: earlier && !resumed,
             }
           : {})}
         outcome={outcome}
