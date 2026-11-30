@@ -1,3 +1,5 @@
+use tokio::io::AsyncReadExt as _;
+
 use super::*;
 
 pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
@@ -7,8 +9,7 @@ pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
     stream: LaunchStream,
     stderr_tail: Option<Arc<Mutex<TailBuffer>>>,
 ) -> tokio::task::JoinHandle<()> {
-    mainframe_runtime::process::spawn_chunk_pump(reader, move |bytes| {
-        let data = String::from_utf8_lossy(bytes).into_owned();
+    spawn_output_pump(reader, move |data| {
         inner.state.buffer_output(&name, stream, &data);
         if let Some(tail) = &stderr_tail {
             let mut tail = tail.lock_recover();
@@ -17,9 +18,58 @@ pub(super) fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
             }
         }
         inner.emit_output(&name, data, stream);
-        true
     })
 }
+
+fn spawn_output_pump<R, F>(mut reader: R, mut emit: F) -> tokio::task::JoinHandle<()>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+    F: FnMut(String) + Send + 'static,
+{
+    tokio::spawn(async move {
+        const READ_SIZE: usize = 8192;
+        let mut buffer = [0; READ_SIZE + 3];
+        let mut pending = 0;
+
+        loop {
+            let count = match reader.read(&mut buffer[pending..][..READ_SIZE]).await {
+                Ok(0) => break,
+                Ok(count) => count,
+                Err(error) => {
+                    tracing::debug!(%error, "child chunk reader closed");
+                    break;
+                }
+            };
+            let end = pending + count;
+            let complete = complete_utf8_prefix(&buffer[..end]);
+            if complete > 0 {
+                emit(String::from_utf8_lossy(&buffer[..complete]).into_owned());
+            }
+            buffer.copy_within(complete..end, 0);
+            pending = end - complete;
+        }
+
+        if pending > 0 {
+            emit(String::from_utf8_lossy(&buffer[..pending]).into_owned());
+        }
+    })
+}
+
+fn complete_utf8_prefix(bytes: &[u8]) -> usize {
+    let mut offset = 0;
+    while let Err(error) = std::str::from_utf8(&bytes[offset..]) {
+        offset += error.valid_up_to();
+        let Some(invalid_len) = error.error_len() else {
+            return offset;
+        };
+        offset += invalid_len;
+    }
+    bytes.len()
+}
+
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod tests;
 
 /// Everything the exit watcher needs to retire one launch process.
 pub(super) struct ExitWatch {
