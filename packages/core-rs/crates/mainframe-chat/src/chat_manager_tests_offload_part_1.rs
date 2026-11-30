@@ -95,6 +95,31 @@ fn seed_idle_chat(mgr: &ChatManager, activity: Option<i64>) -> Arc<FakeSession> 
     session
 }
 
+#[tokio::test]
+async fn offload_clears_effective_permissions_before_broadcasting_release() {
+    use mainframe_types::settings::PermissionMode;
+
+    let deps = FakeDeps::with_chats(vec![test_chat("c1")]);
+    let mgr = ChatManager::new(deps.clone());
+    let session = seed_idle_chat(&mgr, Some(long_idle()));
+    *session.effective_permission_mode.lock().unwrap() = Some(PermissionMode::Default);
+    mgr.scan_idle_sessions().await;
+
+    let events = deps.events();
+    let release = events
+        .iter()
+        .position(|event| {
+            matches!(event,
+                DaemonEvent::ChatOffloaded { chat_id } if chat_id == "c1"
+            )
+        })
+        .unwrap();
+    assert!(events[..release].iter().any(|event| matches!(event,
+        DaemonEvent::ChatUpdated { chat, .. }
+            if chat.id == "c1" && chat.effective_permission_mode.is_none()
+    )));
+}
+
 /// AC6/AC7 setup: "c1" has a stored `vendor_session_id` (the resume anchor)
 /// and a transcript on disk (`deps.history`) matching what is already cached,
 /// so an idle scan has something real to reload once it clears the cache.

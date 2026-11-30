@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub(super) struct Rec {
+    pub(super) auto_permission_fallbacks: usize,
     pub(super) init: Vec<String>,
     pub(super) messages: usize,
     pub(super) message_content: Vec<Vec<MessageContent>>,
@@ -40,10 +41,14 @@ pub(super) struct Rec {
 }
 
 #[derive(Default)]
-pub(super) struct RecordingSink {
+pub(crate) struct RecordingSink {
     pub(super) rec: Mutex<Rec>,
 }
 impl RecordingSink {
+    pub(crate) fn auto_refusals(&self) -> usize {
+        self.r().auto_permission_fallbacks
+    }
+
     pub(super) fn r(&self) -> std::sync::MutexGuard<'_, Rec> {
         self.rec.lock().unwrap()
     }
@@ -51,6 +56,9 @@ impl RecordingSink {
 impl SessionSink for RecordingSink {
     mainframe_adapter_api::forward_session_sink!(on_exit);
 
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.r().auto_permission_fallbacks += usize::from(auto_refused);
+    }
     fn on_init(&self, session_id: &str) {
         self.r().init.push(session_id.to_string());
     }
@@ -197,3 +205,6 @@ mod subagents;
 
 #[path = "events_tests_stdout.rs"]
 mod stdout;
+
+#[path = "events_tests_quota.rs"]
+mod quota;

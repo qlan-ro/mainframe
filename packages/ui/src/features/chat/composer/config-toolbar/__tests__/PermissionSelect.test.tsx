@@ -222,3 +222,33 @@ it('shows the post-plan mode in the combined selector and lets the model truncat
   expect(within(trigger).getByText(status)).toHaveClass('shrink-0');
   expect(within(trigger).getByText(/GPT-5.3-Codex-Spark/)).toHaveClass('truncate');
 });
+
+it.each([
+  ['default', 'Interactive'],
+  ['acceptEdits', 'Auto-Edits'],
+  ['plan', 'Planning'],
+] as const)('shows reported %s and identifies requested Auto', (effectivePermissionMode, label) => {
+  renderSelect(makeChat({ permissionMode: 'auto', effectivePermissionMode }));
+  const trigger = screen.getByTestId('composer-permission-mode-select');
+  expect(trigger).toHaveTextContent(label);
+  expect(trigger).toHaveAccessibleName(/Requested: Auto/);
+  expect(screen.getByTestId('permission-mode-mismatch')).toBeVisible();
+});
+
+it('keeps Auto selected in the menu and allows requesting it again', async () => {
+  const setPermissionMode = vi.fn();
+  render(
+    <TooltipProvider>
+      <PermissionSelect
+        chat={makeChat({ permissionMode: 'auto', effectivePermissionMode: 'default' })}
+        adapter={makeAdapter({ planMode: true, autoMode: true })}
+        setPermissionMode={setPermissionMode}
+      />
+    </TooltipProvider>,
+  );
+  await openMenu();
+  const auto = screen.getByTestId('composer-permission-mode-select-option-auto');
+  expect(auto).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(auto);
+  expect(setPermissionMode).toHaveBeenCalledExactlyOnceWith('auto');
+});
