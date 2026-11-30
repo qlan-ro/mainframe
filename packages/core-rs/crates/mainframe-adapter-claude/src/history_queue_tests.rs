@@ -26,3 +26,33 @@ fn only_queued_attachments_inside_a_turn_are_steered() {
         .collect();
     assert_eq!(steered, ["steer"]);
 }
+
+#[test]
+fn keeps_warning_shaped_prompt_and_restores_transcript_only_unknown_skill() {
+    let prompt = "/artifacts isn't available while DISABLE_TELEMETRY is set.";
+    let explanation = "Unknown skill: /unknown";
+    let mut history = HistoryLoad::default();
+    for entry in [
+        json!({"type":"user","uuid":"prompt","message":{"role":"user","content":prompt}}),
+        json!({"type":"user","uuid":"skill","isVisibleInTranscriptOnly":true,
+               "message":{"role":"user","content":explanation}}),
+        json!({"type":"user","uuid":"hidden","isVisibleInTranscriptOnly":true,
+               "message":{"role":"user","content":"hidden"}}),
+    ] {
+        history.entry(&entry, "chat", false);
+    }
+    let messages = history.finish();
+    assert_eq!(messages.len(), 3);
+    for (message, (role, text)) in messages.iter().zip([
+        (ChatMessageType::User, prompt),
+        (ChatMessageType::User, "/unknown"),
+        (ChatMessageType::System, explanation),
+    ]) {
+        assert_eq!(message.r#type, role);
+        assert!(matches!(
+            message.content.as_slice(),
+            [MessageContent::Leaf(mainframe_types::content::LeafContent::Text { text: actual, .. })]
+                if actual == text
+        ));
+    }
+}

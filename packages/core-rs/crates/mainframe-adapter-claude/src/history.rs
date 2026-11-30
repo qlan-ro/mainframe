@@ -172,7 +172,9 @@ impl HistoryLoad {
         if self.filtered(entry, session_id, is_subagent_file) {
             return;
         }
-        if entry.get("type").and_then(Value::as_str) == Some("user") {
+        if entry.get("type").and_then(Value::as_str) == Some("user")
+            && !is_strict_true(entry.get("isVisibleInTranscriptOnly"))
+        {
             capture_agent_id_mapping(entry, &mut self.agent_id_to_parent_tool_use_id);
         }
 
@@ -188,6 +190,9 @@ impl HistoryLoad {
                 self.seen_uuids.insert(m.id.clone());
                 self.messages.push(m);
             }
+            return;
+        }
+        if is_strict_true(entry.get("isVisibleInTranscriptOnly")) {
             return;
         }
 
@@ -275,11 +280,9 @@ impl HistoryLoad {
             return true;
         }
 
-        if is_strict_true(entry.get("isMeta")) {
-            return true;
-        }
-        if is_strict_true(entry.get("isCompactSummary"))
-            || is_strict_true(entry.get("isVisibleInTranscriptOnly"))
+        if is_strict_true(entry.get("isMeta"))
+            || is_strict_true(entry.get("isCompactSummary"))
+            || (is_subagent_file && is_strict_true(entry.get("isVisibleInTranscriptOnly")))
         {
             return true;
         }

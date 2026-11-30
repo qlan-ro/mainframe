@@ -181,6 +181,6 @@ fn synthesizes_setup_disabled_command_error() {
         );
     }
     let prompt = json!({"type":"user","message":{"role":"user",
-                       "content":"/artifacts isn't available while I update my settings."}});
+                       "content":"/artifacts isn't available while DISABLE_TELEMETRY is set."}});
     assert!(synthesize_command_error(&prompt, "c1").is_none());
 }

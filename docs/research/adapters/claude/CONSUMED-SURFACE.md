@@ -81,5 +81,6 @@ in a feature-availability link for provider restrictions, or using
 `isn't available while <VARIABLE> is set.` for environment restrictions.
 Those forms were checked in the CLI bundle. The history loader reconstructs a
 User command and a System explanation from the warning. It also accepts the
-older user-string forms `Unknown command: /typo`, `Unknown skill: …`, and
-`/usage isn't available in this session.`.
+older user-string forms `Unknown command: /typo` and
+`/usage isn't available in this session.`. It also restores `Unknown skill: …`
+from user entries marked `isVisibleInTranscriptOnly: true`.

@@ -11,23 +11,26 @@ use crate::history_tool_result::{build_tool_result_blocks, js_truthy};
 
 pub(crate) fn synthesize_command_error(entry: &Value, chat_id: &str) -> Option<Vec<ChatMessage>> {
     let entry_type = entry.get("type")?.as_str()?;
-    let content = match entry_type {
-        "user" => entry.get("message")?.get("content")?,
+    let (content, name) = match entry_type {
+        "user" => {
+            let message = entry.get("message")?;
+            if message.get("role")?.as_str()? != "user" {
+                return None;
+            }
+            let content = message.get("content")?.as_str()?;
+            (content, match_legacy_command_error(entry, content)?)
+        }
         "system"
             if entry.get("subtype")?.as_str()? == "informational"
-                && entry.get("level")?.as_str()? == "warning" =>
+                && entry.get("level")?.as_str()? == "warning"
+                && !entry.get("isMeta")?.as_bool()?
+                && entry.get("message").is_none() =>
         {
-            entry.get("content")?
+            let content = entry.get("content")?.as_str()?;
+            (content, match_disabled_command(content)?)
         }
         _ => return None,
-    }
-    .as_str()?
-    .trim();
-    let name = match_disabled_command(content).or_else(|| {
-        (entry_type == "user")
-            .then(|| match_unknown_command(content))
-            .flatten()
-    })?;
+    };
     let cmd = format!("/{name}");
     let uuid = uuid_or_nanoid_nullish(entry);
     let timestamp = timestamp_or_now_nullish(entry);
@@ -52,20 +55,12 @@ pub(crate) fn synthesize_command_error(entry: &Value, chat_id: &str) -> Option<V
 }
 fn match_disabled_command(content: &str) -> Option<&str> {
     let (name, reason) = content.strip_prefix('/')?.split_once(' ')?;
-    if name.is_empty()
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c))
-    {
-        return None;
-    }
-
-    let unavailable = reason == "isn't available in this session."
-        || reason
-            .strip_prefix("isn't available with ")
-            .is_some_and(|text| {
-                text.ends_with(". See https://code.claude.com/docs/en/feature-availability")
-            })
+    let name = command_name(name)?;
+    let unavailable = reason
+        .strip_prefix("isn't available with ")
+        .is_some_and(|text| {
+            text.ends_with(". See https://code.claude.com/docs/en/feature-availability")
+        })
         || reason
             .strip_prefix("isn't available while ")
             .is_some_and(|text| {
@@ -92,21 +87,29 @@ fn match_disabled_command(content: &str) -> Option<&str> {
     unavailable.then_some(name)
 }
 
-fn match_unknown_command(t: &str) -> Option<&str> {
-    let rest = t
-        .strip_prefix("Unknown command:")
-        .or_else(|| t.strip_prefix("Unknown skill:"))?;
-    let ws: usize = rest.chars().take_while(|c| c.is_whitespace()).count();
-    if ws == 0 {
-        return None;
+fn match_legacy_command_error<'a>(entry: &Value, content: &'a str) -> Option<&'a str> {
+    if entry
+        .get("isVisibleInTranscriptOnly")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        let name = content.strip_prefix("Unknown skill: ")?;
+        return command_name(name.strip_prefix('/').unwrap_or(name));
     }
-    let ws_bytes: usize = rest.chars().take(ws).map(char::len_utf8).sum();
-    let mut after = &rest[ws_bytes..];
-    if let Some(s) = after.strip_prefix('/') {
-        after = s;
-    }
-    let name = after.split_whitespace().next()?;
-    Some(name)
+    let name = content.strip_prefix("Unknown command: /").or_else(|| {
+        content
+            .strip_prefix('/')?
+            .strip_suffix(" isn't available in this session.")
+    })?;
+    command_name(name)
+}
+
+fn command_name(name: &str) -> Option<&str> {
+    (!name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:".contains(c)))
+    .then_some(name)
 }
 
 pub(crate) fn synthesize_skill_loaded_from_user_entry(
