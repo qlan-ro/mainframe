@@ -1,5 +1,6 @@
 ---
 "@qlan-ro/mainframe-ui": patch
+"@qlan-ro/mainframe-app-tauri": patch
 ---
 
-Show the same transcript for a session watched live and reopened later: sub-agent cards keep their last three steps either way, Codex sub-agent cards are titled by their task, and Codex prompts keep their id after a reload.
+Show a reopened session closer to how it looked live. A reopened sub-agent card shows its latest steps. A Claude sub-agent resumed with SendMessage keeps each round under the call that ran it. A Codex sub-agent card is titled by its task, with the agent's nickname beside it, and its steps keep their ids after a reload, as do Codex prompts.
