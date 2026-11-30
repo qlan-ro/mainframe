@@ -1,6 +1,7 @@
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { isPlaceholder } from '../placeholder';
 import { SkillMatcher } from './skill-matcher';
+import { taskResultsIn } from './task-results';
 import type { TurnCache } from './turn-cache';
 import { messageMeta } from './turn-units';
 import type { TurnScope, TurnUnit } from './types';
@@ -81,6 +82,9 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
         continue;
       }
       if (!sent(message)) continue;
+      // A delegated task's result coming back is no message of the viewer's. The agent goes on with the turn it was
+      // in: its work joins that turn's work row, and what it said before is a step of the turn like any other text.
+      if (taskResultsIn(message).length) continue;
       open = undefined;
       continue;
     }

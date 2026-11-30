@@ -446,16 +446,40 @@ describe('messages another element stands for', () => {
     expect(model.absorbed.size).toBe(0);
   });
 
-  it('absorbs a task result whose card is loaded, and starts a new turn after it', () => {
+  it('absorbs a task result whose card is loaded, and goes on with the turn that was open', () => {
     const model = build([
       user('u1'),
       assistant('a1', [card('t1'), text('Started')]),
       user('r1', result('t1')),
-      assistant('a2', [text('It is back')]),
+      assistant('a2', [bash('ls'), text('It is back')]),
     ]);
     expect([...model.absorbed]).toEqual(['r1']);
     expect(model.taskResults.get('t1')).toBe('completed');
-    expect(model.turns.size).toBe(2);
+    const turn = only(model);
+    expect(turn.summary).toBe('ran 1 command');
+    expect(turn.lastMessageId).toBe('a2');
+    // One work row for all of it; what the agent said before the result is a step, and its last words the answer.
+    expect(model.slices.get('a1')).toMatchObject({ header: true, footer: false });
+    expect(roles(model, 'a1')).toEqual({ work: ['mcp__mainframe__delegate_task', 'Started'], markers: [], answer: [] });
+    expect(roles(model, 'a2')).toEqual({ work: ['Bash'], markers: [], answer: ['It is back'] });
+  });
+
+  it('goes on through several results, and ends the turn at the next message of the viewer', () => {
+    const model = build([
+      user('u1'),
+      assistant('a1', [card('t1'), card('t2'), text('Started both')]),
+      user('r1', result('t1')),
+      assistant('a2', [text('One is back')]),
+      user('r2', result('t2')),
+      assistant('a3', [text('Both are back')]),
+      user('u2'),
+      assistant('a4', [text('Hi')]),
+    ]);
+    expect([...model.turns.values()].map((turn) => turn.lastMessageId)).toEqual(['a3', 'a4']);
+    // Nothing but text since the two launches: every update is part of the turn's last words.
+    expect(roles(model, 'a1')).toMatchObject({ answer: ['Started both'] });
+    expect(roles(model, 'a2').answer).toEqual(['One is back']);
+    expect(roles(model, 'a3').answer).toEqual(['Both are back']);
   });
 
   it('keeps a result whose card is outside the loaded window', () => {
