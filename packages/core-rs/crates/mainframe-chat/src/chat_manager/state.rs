@@ -27,6 +27,7 @@ pub(crate) struct ChatShared {
     pub(crate) orchestration: OrchestrationSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
+    pub(crate) history_failures: Mutex<HashMap<String, (tokio::time::Instant, String)>>,
     storage_errors: Mutex<HashMap<String, std::time::Instant>>,
 }
 
@@ -60,6 +61,7 @@ impl ChatShared {
             before_send_now_gate: Mutex::new(None),
             orchestration: OrchestrationSlot::default(),
             viewers: std::sync::OnceLock::new(),
+            history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
         })
     }

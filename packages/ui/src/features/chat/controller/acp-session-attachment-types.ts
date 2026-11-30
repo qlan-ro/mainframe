@@ -66,6 +66,7 @@ export interface AcpSessionClientPort {
     cwd: string,
     replayFrom?: ReplayCursor,
     window?: HistoryWindow,
+    historyRetry?: true | string,
   ): Promise<ResumeSessionResponse>;
   historyPage?(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown>;
   subagentHistoryExport?(sessionId: string, agentId: string): Promise<string>;

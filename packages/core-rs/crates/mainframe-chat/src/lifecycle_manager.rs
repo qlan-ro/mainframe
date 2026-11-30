@@ -462,15 +462,6 @@ impl ChatLifecycleManager {
         Ok(new_chat.id)
     }
 
-    /// A multi-segment chat's composed history and the index its active
-    /// segment starts at; `None` for a single-segment chat, loaded from its
-    /// one session as before segments existed.
-    async fn compose_history(&self, chat_id: &str) -> Option<(Vec<ChatMessage>, usize)> {
-        let composed =
-            crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id).await?;
-        Some((composed.messages, composed.active_from))
-    }
-
     pub(crate) async fn do_generate_title(&self, chat_id: &str, content: &str) {
         // The title task is spawned, so it can outlive the chat it was
         // spawned for (#287): a bare unlogged return here was indistinguishable

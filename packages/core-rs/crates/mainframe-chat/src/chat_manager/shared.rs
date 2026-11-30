@@ -78,7 +78,7 @@ pub(crate) async fn apply_tuning_impl(
 pub(crate) async fn compose_if_multi(
     deps: &dyn ChatManagerDeps,
     chat_id: &str,
-) -> Option<crate::segments::compose::Composed> {
+) -> Option<Result<crate::segments::compose::Composed, mainframe_adapter_api::AdapterError>> {
     let store = deps.segment_store()?;
     let layout = store
         .layout(chat_id)

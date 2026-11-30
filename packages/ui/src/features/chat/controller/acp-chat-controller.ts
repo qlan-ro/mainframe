@@ -103,9 +103,10 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       resolveClient: (profile) => this.resolveClient(profile),
       bindPlane: (client) => this.plane.bindClient(client),
-      reactivatePlane: (client) => this.reactivatePlane(client),
+      reactivatePlane: (client, retryHistory) => this.reactivatePlane(client, retryHistory),
     });
     this.activation = new ChatActivation({
+      chatId: () => this.daemonId,
       isLocalOnly: () => this.isLocalOnly(),
       isReady: () => this.state.loadState.type === 'ready',
       getClient: () => this.loader.getClient(),
@@ -168,11 +169,11 @@ export class AcpChatController {
     return this.state.windowMessages ?? this.state.messages;
   }
 
-  private async reactivatePlane(client: AcpClientHandle): Promise<void> {
+  private async reactivatePlane(client: AcpClientHandle, retryHistory?: boolean): Promise<void> {
     // Wait for a validated initial transcript before opening the replay.
     await this.liveSub.whenTranscriptReady();
     if (this.disposed || !this.activation.isActive || this.loader.getClient() !== client) return;
-    await this.plane.reactivate(client);
+    await this.plane.reactivate(client, retryHistory);
   }
   readonly subagentHistory = new SubagentHistoryClient(
     async () => {
@@ -285,6 +286,10 @@ export class AcpChatController {
 
   public refresh(): Promise<void> {
     return this.load(true);
+  }
+
+  public retrySegmentHistory(segmentId: string): Promise<void> {
+    return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
 
   /** The user's own send (composer, Compact, review comments via `onNew`), announced once its bubble is in state. */

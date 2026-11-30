@@ -109,8 +109,8 @@ export class AcpSessionPlane {
   }
 
   /** Re-establish the live stream after a detach — cursor resume from the last settled item, not a full replay (D2, T33). */
-  async reactivate(client: AcpSessionClientPort): Promise<void> {
-    await this.attachment.reactivate(client);
+  async reactivate(client: AcpSessionClientPort, retryHistory?: boolean): Promise<void> {
+    await this.attachment.reactivate(client, retryHistory);
   }
 
   /** Drop the live stream (D2 dormancy): tells the daemon, stops listening, keeps the client bound. */
@@ -121,8 +121,8 @@ export class AcpSessionPlane {
   }
 
   /** Full re-replay of the current transcript (e.g. after a server-side wipe). */
-  async reattach(): Promise<void> {
-    await this.attachment.reattach();
+  async reattach(segmentId?: string): Promise<void> {
+    await this.attachment.reattach({ segmentId });
   }
 
   async sendPrompt(text: string, sendMeta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }> {

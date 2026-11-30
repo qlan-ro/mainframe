@@ -6,6 +6,7 @@ function host(
   over: Partial<ChatActivationHost> = {},
 ): ChatActivationHost & { reactivatePlane: ReturnType<typeof vi.fn>; detachPlane: ReturnType<typeof vi.fn> } {
   return {
+    chatId: () => 'c1',
     isLocalOnly: () => false,
     isReady: () => true,
     getClient: () => ({}) as never,

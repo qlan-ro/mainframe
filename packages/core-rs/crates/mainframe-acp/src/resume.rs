@@ -12,7 +12,9 @@ use mainframe_types::adapter::ControlRequest;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::encoder::{self, EncodedItem};
+#[cfg(test)]
+use crate::encoder;
+use crate::encoder::EncodedItem;
 use crate::gates;
 use crate::replay_previews;
 use crate::revision_log::RevisionLog;
@@ -22,6 +24,7 @@ use crate::session_state::SessionState;
 pub mod persisted;
 mod seed_copy;
 pub use seed_copy::SeedCopy;
+mod legacy;
 mod revision;
 mod windowed;
 
@@ -45,11 +48,10 @@ pub enum ReplayCursor {
     Revision { epoch: String, revision: u64 },
 }
 
-/// Shared snapshot of history, streaming overlay, and an open permission gate.
 pub use mainframe_types::resume::ResumeSnapshot;
 
 mod port;
-pub use port::{MessageReader, ResumePort, SnapshotReader, with_messages};
+pub use port::{MessageReader, ResumePort, SnapshotReader, SnapshotReply, with_messages};
 
 /// Everything besides the JSON-RPC response a `session/resume` call
 /// produces: the replay `session/update` notifications, and — when a gate
@@ -84,7 +86,7 @@ pub struct ResumeReplay {
 pub struct ResumeOptions {
     /// The connection opted into replay result previews: a full replay sends
     /// tool results older than the newest
-    /// [`replay_previews::FULL_RESULT_CONTAINERS`] containers as previews.
+    /// [`crate::replay_previews::FULL_RESULT_CONTAINERS`] containers as previews.
     pub result_previews: bool,
     pub windowed_history: bool,
     /// A windowed first replay skips seeding the revision log and hands back a
@@ -100,7 +102,6 @@ pub async fn dispatch_resume(
     dispatch_resume_with(request, port, revision_log, ResumeOptions::default()).await
 }
 
-/// [`dispatch_resume`] with the connection's negotiated [`ResumeOptions`].
 pub async fn dispatch_resume_with(
     request: JsonRpcRequest,
     port: &dyn ResumePort,
@@ -117,49 +118,7 @@ pub async fn dispatch_resume_with(
         return windowed::dispatch(id, resume, port, revision_log, options).await;
     }
 
-    let snapshot = port.resume_snapshot(&resume.session_id).await;
-    let containers = encoder::encode_containers(&snapshot.messages, snapshot.streaming);
-    let items: Vec<EncodedItem> = containers.iter().flatten().cloned().collect();
-    // Only an opted-in connection previews old results, and the set is fixed
-    // here so the replay frames and the caller's seeded diff state trim exactly
-    // the same ids.
-    let preview_ids = if options.result_previews {
-        replay_previews::preview_ids(&containers)
-    } else {
-        HashSet::new()
-    };
-    let resolved = revision::resolve(
-        &items,
-        &containers,
-        resume.replay_from.as_ref(),
-        revision_log,
-        &preview_ids,
-    );
-    let mut updates = resolved.updates;
-    updates.push(running_state(port, &resume.session_id));
-
-    let pending_permission_request = snapshot
-        .pending
-        .as_ref()
-        .map(|request| build_pending_permission_request(&resume.session_id, request));
-    let response = success_response(
-        id,
-        items.len(),
-        resolved.full_replay,
-        resolved.cursor.as_ref(),
-    );
-    (
-        response,
-        ResumeReplay {
-            updates,
-            pending_permission_request,
-            pending_gate: snapshot.pending,
-            items,
-            containers,
-            preview_ids,
-            seed_copy: None,
-        },
-    )
+    legacy::dispatch(id, resume, port, revision_log, options).await
 }
 
 fn uses_item_cursor(resume: &ResumeSessionRequest) -> bool {

@@ -243,7 +243,7 @@ export class FullReplayRetry {
         // Superseded, not failed — a detach/dispose/rebind or a newer
         // resync already took over. No backoff, no noise.
       } else {
-        console.warn('[acp-session] full re-replay failed', error);
+        console.warn('[acp-session] full re-replay failed', this.chatId());
         this.scheduleRetry();
       }
     } finally {
