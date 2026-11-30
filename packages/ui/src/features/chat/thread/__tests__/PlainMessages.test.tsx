@@ -194,6 +194,28 @@ describe('a sent message', () => {
   });
 });
 
+describe('the stand-in for the coming reply', () => {
+  it('keeps its row when the sent message is confirmed, though its own id changes with it', () => {
+    const sent = (id: string): ThreadMessageLike[] => [...make(2), { id, role: 'user', content: 'sent' }];
+    const { rerender } = render(
+      <Harness messages={sent('local:1')} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    const standIn = () => screen.getAllByTestId('row')[3]!;
+    const before = standIn();
+    const id = before.getAttribute('data-message-id');
+    rerender(
+      <Harness messages={sent('confirmed-1')} isRunning>
+        <PlainMessages components={components} />
+      </Harness>,
+    );
+    expect(screen.getAllByTestId('row')).toHaveLength(4);
+    expect(standIn().getAttribute('data-message-id')).not.toBe(id);
+    expect(standIn()).toBe(before);
+  });
+});
+
 describe('the turn status row', () => {
   it('is not drawn while the thread runs: a row under the newest message is rebuilt on every append', () => {
     const { rerender } = render(
