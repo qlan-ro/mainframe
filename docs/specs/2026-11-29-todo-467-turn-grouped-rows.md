@@ -50,7 +50,9 @@ now passes at both levels (Claude 7, Codex 8, none ignored):
    none and stamped `subagentFacts` live never set. Now both convert a child record with one
    function (`subagent_assistant_blocks`, `subagent_user_blocks`), history appends the child's
    last steps from its transcript tail, live stamps `subagentFacts` by history's rules
-   (`live_agent_facts.rs`), and the encoder sends the card with its last 3 steps (decision 2).
+   (`live_agent_facts.rs`). Turn rows carry each card with its last 3 steps
+   (`trim_subagent_steps`, decision 2); the item path keeps every step, which today's clients draw
+   a running agent and its Agent tab from.
 2. **Claude background-task reply.** Main's #1049 settled the grouping while this work was in
    flight: both paths key a reply's provider turn by its prompt's identity (`promptId`, plus the
    record uuid for a hidden prompt), live from the CLI's `--replay-user-messages` echo, history
@@ -252,7 +254,8 @@ Decisions 2, 3, 4, 9 and 10 are the owner's (29 November).
 7. **A turn may be sent partially at the top of a window** (`itemsBefore`, paging inside the turn),
    keeping the 1 MB window rule for very long turns. `reversible`
 8. **Row-level revision cursors**: a changed turn is re-sent whole on resume. `reversible`
-9. **PR shape (owner, 29 Nov).** One PR on main (#466 merged as #1028). `reversible`
+9. **PR shape (owner, 29 Nov).** Three stacked PRs on main after #466 (PR #1028): parsers, then
+   daemon rows, then the UI switch. `reversible`
 10. **The item-replay path stays (owner)** for clients without `turnRows` until mobile migrates
     (it is the same encoder, a few hundred lines). `reversible`
 
