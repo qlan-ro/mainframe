@@ -11,6 +11,7 @@ import { getHost } from '@/lib/host';
 import { parseRemoteUrl } from './pair-daemon';
 import { loopbackCanonicalHost } from './endpoint-policy';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
+import { withDaemonReadsPaused } from './daemon-read-invalidation';
 import type { DialogMode } from '@/features/daemon/pairing-shared';
 
 export interface ApplyPairingArgs {
@@ -48,11 +49,10 @@ export async function applyPairing({
   }
 
   if (target != null) {
-    await getHost().daemons.setToken(target.id, token);
-    // Swap the live token in place: the active target holds a snapshot taken
-    // when it was selected, so without this the repaired daemon keeps sending
-    // the revoked token until the app restarts.
-    await registry.retoken(target.id);
+    await withDaemonReadsPaused(target.id, async () => {
+      await getHost().daemons.setToken(target.id, token);
+      await registry.retoken(target.id);
+    });
   }
   return {};
 }

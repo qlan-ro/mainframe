@@ -1,12 +1,16 @@
 /**
  * Projects REST wrapper — lists the daemon's known projects.
  */
-import type { Project } from '@qlan-ro/mainframe-types';
-import { apiBase, authHeaders, request, requestNoContent } from './http';
+import type { DaemonTarget, Project } from '@qlan-ro/mainframe-types';
+import { apiBase, authHeaders, readFromTarget, request, requestNoContent } from './http';
 import { describeHttpFailure } from './http-failure';
 
-export const getProjects = (port: number): Promise<Project[]> =>
-  request<Project[]>('GET', `${apiBase(port)}/api/projects`);
+const PROJECTS_PATH = '/api/projects';
+
+export const getProjects = (port: number): Promise<Project[]> => request('GET', `${apiBase(port)}${PROJECTS_PATH}`);
+
+export const getProjectsFrom = (target: DaemonTarget, signal: AbortSignal): Promise<Project[]> =>
+  readFromTarget(target, PROJECTS_PATH, signal);
 
 export const removeProject = (port: number, projectId: string): Promise<void> =>
   requestNoContent('DELETE', `${apiBase(port)}/api/projects/${encodeURIComponent(projectId)}`);

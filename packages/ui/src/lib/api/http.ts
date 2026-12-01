@@ -5,7 +5,7 @@
  * accepted for call-site compatibility but ignored — the active daemon
  * target owns the base URL (local or remote tunnel).
  */
-import type { ApiResponse, ApiResponseEmpty } from '@qlan-ro/mainframe-types';
+import type { ApiResponse, ApiResponseEmpty, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '../daemon/active-daemon';
 import { markAuthFailure, clearAuthFailure } from '../daemon/auth-failure-store';
 import { describeHttpFailure } from './http-failure';
@@ -21,7 +21,10 @@ export function apiBase(_port?: number): string {
  * `createProject`, which treats 409 as success) still carry auth.
  */
 export function authHeaders(): Record<string, string> {
-  const { token } = getActiveDaemon();
+  return targetAuthHeaders(getActiveDaemon());
+}
+
+function targetAuthHeaders({ token }: DaemonTarget): Record<string, string> {
   return token !== null ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -31,8 +34,11 @@ export function authHeaders(): Record<string, string> {
  * stays byte-for-byte identical to the loopback-trusted call (no empty headers
  * object). Remote adds Authorization; a JSON body adds Content-Type.
  */
-function fetchInit(method: string, body?: unknown, signal?: AbortSignal): RequestInit {
-  const headers = { ...authHeaders(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
+function fetchInit(method: string, body?: unknown, signal?: AbortSignal, target = getActiveDaemon()): RequestInit {
+  const headers = {
+    ...targetAuthHeaders(target),
+    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+  };
   const init: RequestInit = { method };
   if (Object.keys(headers).length > 0) init.headers = headers;
   if (body !== undefined) init.body = JSON.stringify(body);
@@ -93,10 +99,9 @@ function errorDetails(raw: unknown): ApiErrorDetail[] {
  * after: switching the active daemon mid-flight would otherwise let a
  * response from the old target mark or clear the new one's marker.
  */
-async function fetchChecked(url: string, init: RequestInit): Promise<Response> {
-  const { kind, id } = getActiveDaemon();
+async function fetchChecked(url: string, init: RequestInit, { kind, id } = getActiveDaemon()): Promise<Response> {
   const res = await fetch(url, init);
-  if (kind === 'remote') {
+  if (kind === 'remote' && !init.signal?.aborted) {
     if (res.status === 401) markAuthFailure(id);
     else if (res.ok) clearAuthFailure(id);
   }
@@ -126,7 +131,15 @@ async function extractError(res: Response): Promise<ApiRequestError> {
 
 /** Fetch, unwrap the `ApiResponse<T>` envelope, and return `data`. Throws on HTTP or API error. */
 export async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const res = await fetchChecked(url, fetchInit(method, body, signal));
+  return unwrap(await fetchChecked(url, fetchInit(method, body, signal)));
+}
+
+export async function readFromTarget<T>(target: DaemonTarget, path: string, signal: AbortSignal): Promise<T> {
+  const init = fetchInit('GET', undefined, signal, target);
+  return unwrap(await fetchChecked(`${target.baseUrl}${path}`, { ...init, redirect: 'error' }, target));
+}
+
+async function unwrap<T>(res: Response): Promise<T> {
   if (!res.ok) throw await extractError(res);
   const json = (await res.json()) as ApiResponse<T>;
   if (!json.success) throw new Error(json.error);

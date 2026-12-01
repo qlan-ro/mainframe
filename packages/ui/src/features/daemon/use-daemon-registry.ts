@@ -16,6 +16,7 @@ import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { daemonOrigin, parseRemoteUrl } from './pair-daemon';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveDaemon } from './active-daemon-context';
+import { daemonReadsPaused, invalidateDaemonReads, withDaemonReadsPaused } from './daemon-read-invalidation';
 
 export interface UseDaemonRegistryResult {
   daemons: DaemonMeta[];
@@ -40,6 +41,15 @@ async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {
   const token = await getHost().daemons.getToken(meta.id);
   const { baseUrl } = parseRemoteUrl(daemonOrigin(meta));
   return { id: meta.id, kind: 'remote', label: meta.label, baseUrl, token };
+}
+
+export async function resolveDaemonReadTarget(id: string, localHost: string): Promise<DaemonTarget | null> {
+  if (daemonReadsPaused(id)) throw new Error('Environment is being updated');
+  if (id === 'local') return buildLocalTarget(Number(new URL(`http://${localHost}`).port || 80));
+  const meta = remotesSnapshot.find((entry) => entry.id === id);
+  if (!meta) return null;
+  const target = await buildRemoteTarget(meta);
+  return target.token ? target : null;
 }
 
 // The remote list is shared across ALL useDaemonRegistry consumers (mirrors the
@@ -118,11 +128,13 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
 
   const remove = useCallback(
     async (id: string): Promise<void> => {
-      await getHost().daemons.remove(id);
-      if (target.id === id) {
-        await contextSwitchTo(buildLocalTarget(localPort));
-      }
-      await reload();
+      await withDaemonReadsPaused(id, async () => {
+        await getHost().daemons.remove(id);
+        if (target.id === id) {
+          await contextSwitchTo(buildLocalTarget(localPort));
+        }
+        await reload();
+      });
     },
     [target.id, localPort, contextSwitchTo, reload],
   );
@@ -153,6 +165,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
   );
 
   const retoken = useCallback(async (id: string): Promise<void> => {
+    invalidateDaemonReads(id);
     const token = await getHost().daemons.getToken(id);
     if (token == null) {
       console.warn('[useDaemonRegistry] retoken: no stored token for', id);
