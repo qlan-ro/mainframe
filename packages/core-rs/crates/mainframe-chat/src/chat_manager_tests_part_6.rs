@@ -156,3 +156,49 @@ async fn descriptor_exhaustion_on_spawn_reaches_the_prompt_caller() {
     );
     assert!(error.never_delivered());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn concurrent_open_and_send_preserve_descriptor_exhaustion() {
+    use std::future::{Future, poll_fn};
+    use std::task::Poll;
+
+    let mut chat = test_chat("c1");
+    chat.adapter_id = "codex".into();
+    chat.vendor_session_id = Some("thread-1".into());
+    let deps = FakeDeps::with_chats(vec![chat]);
+    deps.set_project_path("/tmp");
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let session = Arc::new(mainframe_adapter_api::test_support::FakeSession {
+        adapter: Some("codex".into()),
+        spawn_errno: Some(24),
+        spawn_failure_gate: Some(gate.clone()),
+        ..Default::default()
+    });
+    deps.set_session_to_return(session.clone());
+    let manager = ChatManager::new(deps);
+    let mut open = std::pin::pin!(manager.resume_chat("c1"));
+    poll_fn(|cx| {
+        assert!(open.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    assert!(session.spawn_options.lock().unwrap().is_some());
+
+    let mut send = std::pin::pin!(manager.send_message("c1", "test prompt", None, None));
+    poll_fn(|cx| {
+        assert!(send.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    gate.add_permits(2);
+    open.await;
+    let error = send.await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Stop unused sessions and retry."),
+        "{error}"
+    );
+    assert!(error.never_delivered());
+}

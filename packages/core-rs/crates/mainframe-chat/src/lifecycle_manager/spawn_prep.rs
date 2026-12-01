@@ -66,26 +66,27 @@ impl ChatLifecycleManager {
         self.await_offload(chat_id).await;
         // A start is a use, whether or not it ends up spawning.
         self.touch(chat_id);
-        if let Some(cell) = self.get_active(chat_id) {
-            let (spawned, process) = {
-                let guard = cell.lock_recover();
-                let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
-                let process = guard.session.as_ref().and_then(|s| s.get_process_info());
-                (spawned, process)
-            };
-            if spawned {
-                if !opening && let Some(process) = process {
-                    self.shared.emit(DaemonEvent::ProcessStarted {
-                        chat_id: chat_id.to_string(),
-                        process,
-                    });
+        let notify = loop {
+            if let Some(cell) = self.get_active(chat_id) {
+                let (spawned, process) = {
+                    let guard = cell.lock_recover();
+                    let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
+                    let process = guard.session.as_ref().and_then(|s| s.get_process_info());
+                    (spawned, process)
+                };
+                if spawned {
+                    if !opening && let Some(process) = process {
+                        self.shared.emit(DaemonEvent::ProcessStarted {
+                            chat_id: chat_id.to_string(),
+                            process,
+                        });
+                    }
+                    return Ok(());
                 }
-                return Ok(());
             }
-        }
-
-        let Some(notify) = self.claim_start(chat_id).await else {
-            return Ok(());
+            if let Some(claim) = self.claim_start(chat_id).await {
+                break claim;
+            }
         };
         if opening && !self.can_resume_codex_on_open(chat_id) {
             return Ok(());

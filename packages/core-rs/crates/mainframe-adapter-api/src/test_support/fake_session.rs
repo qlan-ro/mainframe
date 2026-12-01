@@ -63,6 +63,7 @@ pub struct FakeSession {
     pub on_respond_to_permission: Option<Arc<dyn Fn() + Send + Sync>>,
     pub spawn_ok: bool,
     pub spawn_errno: Option<i32>,
+    pub spawn_failure_gate: Option<Arc<tokio::sync::Semaphore>>,
     pub spawned_after_spawn: AtomicBool,
     pub effective_permission_mode: Mutex<Option<PermissionMode>>,
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
@@ -114,7 +115,7 @@ impl AdapterSession for FakeSession {
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         *self.spawn_options.lock_recover() = options;
         if let Some(errno) = self.spawn_errno {
-            return Box::pin(async move { Err(std::io::Error::from_raw_os_error(errno).into()) });
+            return Box::pin(async move { Err(self.spawn_failure(errno).await) });
         }
         if !self.spawn_ok {
             return err("unused");

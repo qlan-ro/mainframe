@@ -150,7 +150,7 @@ async fn wait_for_group(
     child: &mut Child,
     close: &Notify,
     probe: impl Fn(u32) -> std::io::Result<bool>,
-    sweep: impl FnOnce(mainframe_runtime::process::Target, bool),
+    sweep: impl FnOnce(mainframe_runtime::process::Target),
 ) -> Option<i32> {
     use mainframe_runtime::process::Target;
     let pid = child.id()?;
@@ -160,11 +160,11 @@ async fn wait_for_group(
     let (closing, owned) = tokio::select! {
         biased;
         () = close.notified() => (true, close_group(pid, &probe, exit.as_mut()).await),
-        result = exit.as_mut() => (false, result.map(|()| true)),
+        result = exit.as_mut() => (false, result),
     };
     // waitid with WNOWAIT leaves the leader in place until after the sweep.
     match owned {
-        Ok(exited) => sweep(target, exited),
+        Ok(()) => sweep(target),
         Err(error) => {
             tracing::warn!(%error, "could not observe unreaped codex leader; using child shutdown");
             if closing {
@@ -180,22 +180,22 @@ async fn close_group(
     pid: u32,
     probe: &impl Fn(u32) -> std::io::Result<bool>,
     exit: impl std::future::Future<Output = std::io::Result<()>>,
-) -> std::io::Result<bool> {
+) -> std::io::Result<()> {
     use mainframe_runtime::process::{Signal, Target, signal};
     if probe(pid)? {
-        return Ok(true);
+        return Ok(());
     }
     if let Err(error) = signal(Target::Group(pid), Signal::Term) {
         tracing::warn!(%error, "codex group TERM failed");
     }
     match tokio::time::timeout(Duration::from_millis(800), exit).await {
-        Ok(result) => result.map(|()| true),
-        Err(_) => probe(pid),
+        Ok(result) => result,
+        Err(_) => probe(pid).map(|_| ()),
     }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn sweep_group(target: mainframe_runtime::process::Target, _exited: bool) {
+fn sweep_group(target: mainframe_runtime::process::Target) {
     use mainframe_runtime::process::{Signal, signal};
     if let Err(error) = signal(target, Signal::Kill) {
         tracing::warn!(%error, "codex process group cleanup failed");
