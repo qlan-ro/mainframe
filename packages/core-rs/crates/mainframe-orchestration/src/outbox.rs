@@ -31,8 +31,20 @@ pub struct OutboxEntry {
     /// The full message text, marker included.
     pub body: String,
     pub preview: String,
+    /// A task result the running turn could not take: it waits for idle.
     pub deferred: bool,
-    pub unconfirmed: bool,
+    /// A steer of this entry went out as this provider input and has not
+    /// settled. Such an entry is neither steered nor sent again until it does.
+    pub steer: Option<SteerAttempt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteerAttempt {
+    pub input_id: String,
+    /// The provider's receipt is still to come. Otherwise the attempt's fate
+    /// is unknown, and the provider's transcript settles it once the target
+    /// is idle.
+    pub awaiting: bool,
 }
 
 type Listener = Box<dyn Fn(&str) + Send + Sync>;
@@ -78,6 +90,19 @@ impl Outbox {
         body: String,
         preview: &str,
     ) -> String {
+        self.push_as(target, from, kind, body, preview, None)
+    }
+
+    /// [`Self::push`] for an entry whose steer has not settled yet.
+    pub(crate) fn push_as(
+        &self,
+        target: &str,
+        from: &str,
+        kind: OutboxKind,
+        body: String,
+        preview: &str,
+        steer: Option<SteerAttempt>,
+    ) -> String {
         let entry_id = format!("ob{}", self.next_id.fetch_add(1, Ordering::SeqCst) + 1);
         self.lock().push(OutboxEntry {
             entry_id: entry_id.clone(),
@@ -87,7 +112,7 @@ impl Outbox {
             body,
             preview: cap_chars(preview, PREVIEW_CHARS),
             deferred: false,
-            unconfirmed: false,
+            steer,
         });
         self.changed([target]);
         entry_id
@@ -124,19 +149,46 @@ impl Outbox {
         self.take_matching(target, |_| true)
     }
 
+    /// Every entry for `target` but the steers still unsettled.
     pub(crate) fn take_ready_for(&self, target: &str) -> Vec<OutboxEntry> {
-        self.take_matching(target, |entry| !entry.unconfirmed)
+        self.take_matching(target, |entry| entry.steer.is_none())
     }
 
     pub(crate) fn take_task_results_for(&self, target: &str) -> Vec<OutboxEntry> {
         self.take_matching(target, |entry| {
-            !entry.unconfirmed && matches!(entry.kind, OutboxKind::TaskResult { .. })
+            entry.steer.is_none() && matches!(entry.kind, OutboxKind::TaskResult { .. })
         })
     }
 
+    /// The task results a running turn may still take as a steer.
     pub(crate) fn take_steerable_results(&self, target: &str) -> Vec<OutboxEntry> {
         self.take_matching(target, |entry| {
-            !entry.deferred && matches!(entry.kind, OutboxKind::TaskResult { .. })
+            !entry.deferred
+                && entry.steer.is_none()
+                && matches!(entry.kind, OutboxKind::TaskResult { .. })
+        })
+    }
+
+    /// The unsettled steers for `target`, one per provider input.
+    pub(crate) fn steer_attempts(&self, target: &str) -> Vec<SteerAttempt> {
+        let mut attempts: Vec<SteerAttempt> = Vec::new();
+        for entry in self.lock().iter().filter(|e| e.target_chat_id == target) {
+            if let Some(attempt) = &entry.steer
+                && !attempts.iter().any(|a| a.input_id == attempt.input_id)
+            {
+                attempts.push(attempt.clone());
+            }
+        }
+        attempts
+    }
+
+    /// Takes the entries one steer carried.
+    pub(crate) fn take_attempt(&self, target: &str, input_id: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| {
+            entry
+                .steer
+                .as_ref()
+                .is_some_and(|attempt| attempt.input_id == input_id)
         })
     }
 
@@ -176,13 +228,14 @@ impl Outbox {
         self.changed(dropped.iter().map(|e| e.target_chat_id.as_str()));
     }
 
-    /// The user's cancel on a pending agent message. `None` when it is gone.
+    /// The user's cancel on a pending agent message. `None` when it is gone,
+    /// or already went out as a steer the provider may hold.
     pub(crate) fn cancel(&self, target: &str, entry_id: &str) -> Option<OutboxEntry> {
         let removed = {
             let mut entries = self.lock();
-            let index = entries
-                .iter()
-                .position(|e| e.target_chat_id == target && e.entry_id == entry_id)?;
+            let index = entries.iter().position(|e| {
+                e.target_chat_id == target && e.entry_id == entry_id && e.steer.is_none()
+            })?;
             entries.remove(index)
         };
         self.changed([target]);

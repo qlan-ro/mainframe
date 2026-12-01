@@ -18,6 +18,11 @@ impl AdapterSession for ClaudeSession {
         let now = std::time::Instant::now();
         self.quiescence.lock_recover().status(now)
     }
+
+    fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().work_status(now)
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,

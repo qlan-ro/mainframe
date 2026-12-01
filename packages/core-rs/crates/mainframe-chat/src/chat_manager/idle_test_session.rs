@@ -30,6 +30,7 @@ pub(super) struct IdleTestSession {
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
+    pub replay_ack: bool,
     pub capture_guard: bool,
     pub write_guard: Mutex<Option<WriteGuard>>,
     pub history: Mutex<Option<Result<Vec<ChatMessage>, AdapterError>>>,
@@ -38,36 +39,9 @@ pub(super) struct IdleTestSession {
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
-pub(super) fn write_through(
-    guard: &mut WriteGuard,
-    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
-) -> bool {
-    attempt_write(
-        guard,
-        quiescence,
-        mainframe_adapter_api::adapter::FirstWrite::Accepted,
-    )
-}
-
-pub(super) fn attempt_write(
-    guard: &mut WriteGuard,
-    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
-    outcome: mainframe_adapter_api::adapter::FirstWrite,
-) -> bool {
-    let mut attempted = false;
-    {
-        let _provider_lock = crate::test_support::forbid_storage();
-        guard.admit(quiescence, &mut || {
-            attempted = true;
-            outcome
-        });
-    }
-    guard.released();
-    if attempted && outcome == mainframe_adapter_api::adapter::FirstWrite::Accepted {
-        guard.committed();
-    }
-    attempted
-}
+#[path = "idle_test_write.rs"]
+mod write;
+pub(super) use write::{attempt_write, write_through};
 
 impl IdleTestSession {
     pub fn new() -> Self {
@@ -93,6 +67,7 @@ impl IdleTestSession {
             legacy: false,
             send_failure: Mutex::new(None),
             acknowledge_by_echo: false,
+            replay_ack: false,
             capture_guard: false,
             write_guard: Default::default(),
             history: Default::default(),
@@ -215,6 +190,9 @@ impl AdapterSession for IdleTestSession {
     }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         self.acknowledge_by_echo
+    }
+    fn supports_replay_ack(&self) -> bool {
+        self.replay_ack
     }
     fn supports_steer(&self) -> bool {
         self.can_steer || self.adapter_id() == "codex"

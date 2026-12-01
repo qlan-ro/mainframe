@@ -5,7 +5,7 @@ use mainframe_types::orchestration::TaskDelivery;
 use crate::errors::PortError;
 use crate::outbox::{OutboxEntry, OutboxKind, batch_body};
 use crate::policy::check_ceiling;
-use crate::ports::{ChatView, SteerOutcome};
+use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, ChatState, derive_state, wrap_agent_message};
 use crate::turn_flags::Hold;
@@ -64,6 +64,9 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        // A steer that settles here is not sent again below.
+        let idle = !chat.as_ref().is_some_and(|chat| chat.working);
+        self.settle_steers(chat_id, idle).await;
         // Its held messages do not make a chat busy, so the outbox is ignored.
         let state = chat.as_ref().map(|chat| derive_state(chat, false));
         match (chat, state) {
@@ -74,7 +77,8 @@ impl OrchestrationService {
             (Some(chat), Some(ChatState::Working))
                 if !self.is_stopping(chat_id) && !self.credentials().has_waiter(chat_id) =>
             {
-                self.deliver_running_results(&chat).await
+                self.deliver_running_results(&chat).await;
+                Flush::default()
             }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) => {
                 self.drop_held_messages(chat_id).await;
@@ -82,32 +86,6 @@ impl OrchestrationService {
             }
             _ => Flush::default(),
         }
-    }
-
-    async fn deliver_running_results(&self, target: &ChatView) -> Flush {
-        let mut entries = self.outbox.take_steerable_results(&target.id);
-        if entries.is_empty() {
-            return Flush::default();
-        }
-        self.set_delivering(Some(&target.id));
-        match self
-            .port
-            .steer_task_result(&target.id, &batch_body(&entries))
-            .await
-        {
-            SteerOutcome::Accepted => {
-                self.set_delivery(&entries, TaskDelivery::Delivered).await;
-            }
-            outcome => {
-                for entry in &mut entries {
-                    entry.deferred = true;
-                    entry.unconfirmed = matches!(outcome, SteerOutcome::Unconfirmed);
-                }
-                self.outbox.restore(entries);
-            }
-        }
-        self.set_delivering(None);
-        Flush::default()
     }
 
     async fn deliver(&self, target: &ChatView, results_only: bool) -> Flush {

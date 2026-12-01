@@ -33,6 +33,8 @@ pub struct ChatView {
     pub status: ChatStatus,
     /// The CLI is mid-turn, or holds CLI-queued prompts.
     pub working: bool,
+    /// Work outlives the CLI's turn: a background command, a sub-agent, or
+    /// provider work (a live Codex terminal) the adapter still reports.
     pub background_work: bool,
     pub queued_only: bool,
     pub pending_permission: Option<PendingPermissionView>,
@@ -155,12 +157,40 @@ pub trait TaskStore: Send + Sync {
     /// Boot: marks every unfinished task interrupted (its CLI died with the
     /// previous daemon). Returns how many.
     fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
+    /// Records (or with `None` clears) the provider input a steer of these
+    /// tasks' results went out as, before the steer is sent. Writing a
+    /// delivery other than owed clears it too.
+    fn set_steer_attempt<'a>(
+        &'a self,
+        task_ids: &'a [String],
+        input_id: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<(), PortError>>;
+    /// Every owed task's recorded steer input, as `(task_id, input_id)`.
+    fn owed_steer_attempts(&self) -> BoxFuture<'_, Result<Vec<(String, String)>, PortError>>;
 }
 
+/// How a task result's steer reached the parent's provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SteerOutcome {
-    Accepted,
+    /// The provider holds the input.
+    Consumed,
+    /// Written; the provider's receipt is still to come
+    /// ([`OrchestrationPort::steer_receipt`]).
+    AwaitingReceipt,
+    /// Never delivered: the turn cannot take a steer.
     Refused,
+    /// The write failed after it may have reached the provider.
     Unconfirmed,
+}
+
+/// Where the provider stands on a steer left awaiting its receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteerReceipt {
+    Consumed,
+    Pending,
+    /// Gone without a receipt (the provider exited, say): only its own
+    /// transcript can tell whether it read the input first.
+    Lost,
 }
 
 pub trait OrchestrationPort: Send + Sync {
@@ -195,19 +225,28 @@ pub trait OrchestrationPort: Send + Sync {
         task_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), PortError>>;
 
-    /// An error with unknown write disposition is held for inspection.
+    /// Steers task results into `chat_id`'s running turn as the provider
+    /// input `input_id`, so its receipt can be matched later.
     fn steer_task_result<'a>(
         &'a self,
         chat_id: &'a str,
         text: &'a str,
-    ) -> BoxFuture<'a, SteerOutcome> {
-        Box::pin(async move {
-            match self.steer(chat_id, text).await {
-                Ok(()) => SteerOutcome::Accepted,
-                Err(_) => SteerOutcome::Refused,
-            }
-        })
-    }
+        input_id: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome>;
+
+    /// The receipt of a steer that went out [`SteerOutcome::AwaitingReceipt`].
+    /// Reports a settled receipt once.
+    fn steer_receipt(&self, chat_id: &str, input_id: &str) -> SteerReceipt;
+
+    /// Whether the provider's own transcript of `chat_id` holds the input
+    /// `input_id` or a result of one of `task_ids`: the receipt of a steer
+    /// whose answer was lost.
+    fn provider_received<'a>(
+        &'a self,
+        chat_id: &'a str,
+        input_id: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<bool, PortError>>;
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
     -> BoxFuture<'a, Result<(), PortError>>;

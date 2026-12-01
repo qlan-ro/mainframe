@@ -47,33 +47,6 @@ async fn busy_parent_receives_task_result_once_as_a_steer() {
 }
 
 #[tokio::test]
-async fn an_unconfirmed_steer_stays_visible_without_resending() {
-    let port = FakePort::new();
-    port.add_chat("parent");
-    let (svc, _) = service_with(port.clone(), "parent");
-    svc.outbox.push(
-        "parent",
-        "child",
-        OutboxKind::TaskResult {
-            task_id: "task".into(),
-        },
-        "result".into(),
-        "Review",
-    );
-    let mut entries = svc.outbox.take_for("parent");
-    entries[0].deferred = true;
-    entries[0].unconfirmed = true;
-    svc.outbox.restore(entries);
-
-    svc.try_flush("parent").await;
-    assert!(port.lock().sent.is_empty());
-    assert_eq!(
-        svc.agent_outbox("parent")[0].delivery,
-        Some(mainframe_types::orchestration::OutboxDelivery::Stalled),
-    );
-}
-
-#[tokio::test]
 async fn refused_steer_falls_back_to_one_idle_delivery() {
     let f = fixture();
     let task = crate::test_fixture::delegated(&f).await;

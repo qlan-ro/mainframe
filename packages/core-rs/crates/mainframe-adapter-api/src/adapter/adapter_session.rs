@@ -61,6 +61,11 @@ pub trait AdapterSession: Send + Sync {
     fn turn_quiescence(&self) -> InputQuiescence {
         self.input_quiescence()
     }
+    /// Also busy for work outliving a turn (a background shell, a Codex
+    /// terminal) and its follow-up turn: a delegated task is done once quiet.
+    fn work_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
     fn native_compact(
         &self,
         _request: crate::idle_compaction::NativeCompactionRequest,

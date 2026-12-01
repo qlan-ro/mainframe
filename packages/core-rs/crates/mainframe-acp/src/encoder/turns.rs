@@ -93,6 +93,7 @@ pub(crate) fn annotate(
     span: Range<usize>,
     containers: &mut [Vec<EncodedItem>],
     cards: &TaskCards<'_>,
+    round: Option<u32>,
 ) {
     let facts: Vec<Vec<Fact>> = containers
         .iter()
@@ -100,7 +101,7 @@ pub(crate) fn annotate(
         .collect();
     let contributions: Vec<Contribution> =
         containers.iter().map(|items| contribution(items)).collect();
-    let stamps = stamps(messages, span, &facts, &contributions, cards);
+    let stamps = stamps(messages, span, &facts, &contributions, cards, round);
     for (items, container_stamps) in containers.iter_mut().zip(stamps) {
         for (item, turn) in items.iter_mut().zip(container_stamps) {
             stamp(item, turn);
@@ -111,13 +112,16 @@ pub(crate) fn annotate(
 /// The stamp each item of the turn `messages[span]` gets, from its items'
 /// role facts and its containers' contributions (one per container of the
 /// span): what `annotate` writes. The turn's own facts ride its first item;
-/// `cards` links task results to their cards.
+/// `cards` links task results to their cards. `round`, on a delegated
+/// task's transcript, is the round the turn belongs to ([`Rounds`]); a
+/// sub-agent's items take their own scope's instead (`stamp_scopes`).
 pub(crate) fn stamps(
     messages: &[DisplayMessage],
     span: Range<usize>,
     facts: &[Vec<Fact>],
     contributions: &[Contribution],
     cards: &TaskCards<'_>,
+    round: Option<u32>,
 ) -> Vec<Vec<TurnItemMeta>> {
     let Some(first) = messages.get(span.start) else {
         return Vec::new();
@@ -144,6 +148,7 @@ pub(crate) fn stamps(
                         absorbed_by: extras.absorbed_by,
                         completes: extras.completes,
                         facts: turn_facts.take(),
+                        round,
                         ..TurnItemMeta::new(id.clone(), part, role)
                     }
                 })
@@ -209,9 +214,13 @@ fn classify(
 /// Annotate a full per-container encoding of `messages`.
 pub(crate) fn annotate_all(messages: &[DisplayMessage], containers: &mut [Vec<EncodedItem>]) {
     let cards = TaskCards::of(messages);
+    let mut rounds = Rounds::of(messages);
     for span in turn_spans(messages) {
+        let round = rounds
+            .as_mut()
+            .map(|rounds| rounds.next(messages, span.clone()));
         let slice = &mut containers[span.clone()];
-        annotate(messages, span, slice, &cards);
+        annotate(messages, span, slice, &cards, round);
     }
 }
 
@@ -241,6 +250,9 @@ pub(crate) use cards::TaskCards;
 
 #[path = "turns_agent_rounds.rs"]
 mod agent_rounds;
+#[path = "turns_rounds.rs"]
+mod rounds;
+pub(crate) use rounds::{Rounds, is_delegated};
 #[path = "turns_budget.rs"]
 mod budget;
 #[path = "turns_scopes.rs"]
@@ -255,6 +267,10 @@ pub use touched::covering;
 #[path = "turns_live.rs"]
 mod live;
 pub use live::LiveTurns;
+
+#[cfg(test)]
+#[path = "turns_rounds_tests.rs"]
+mod rounds_tests;
 
 #[cfg(test)]
 #[path = "turns_tests.rs"]

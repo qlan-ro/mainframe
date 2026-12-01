@@ -20,6 +20,9 @@ impl AdapterSession for CodexSession {
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().input_quiescence()
     }
+    fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().work_quiescence()
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,

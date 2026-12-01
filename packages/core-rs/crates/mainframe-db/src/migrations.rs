@@ -228,6 +228,14 @@ const MIGRATIONS: &[Migration] = &[
         "queue_pause_reason",
         "ALTER TABLE chats ADD COLUMN queue_pause_reason TEXT"
     ),
+    // The provider input an owed task result was steered as, until the
+    // provider's receipt settles it (orchestration `steer_delivery.rs`).
+    column!(
+        38,
+        "delegated_tasks",
+        "steer_input_id",
+        "ALTER TABLE delegated_tasks ADD COLUMN steer_input_id TEXT"
+    ),
 ];
 
 pub fn migrations() -> &'static [Migration] {
