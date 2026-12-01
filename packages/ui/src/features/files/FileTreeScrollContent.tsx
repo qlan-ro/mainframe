@@ -48,6 +48,8 @@ function batchScroll(root: string, isCurrent: () => boolean) {
   };
 }
 
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+
 function rememberScroll(viewport: HTMLDivElement, content: HTMLDivElement, root: string, isCurrent: () => boolean) {
   const saved = fileTreeMemoryAt(useFileTreeMemory.getState().roots, root)?.scrollTop ?? 0;
   const batch = batchScroll(root, isCurrent);
@@ -81,13 +83,19 @@ function rememberScroll(viewport: HTMLDivElement, content: HTMLDivElement, root:
   viewport.addEventListener('scroll', save, { passive: true });
   viewport.addEventListener('wheel', stop, { passive: true });
   viewport.addEventListener('pointerdown', stop);
-  viewport.addEventListener('keydown', stop);
+  const takeOverOnKey = (event: KeyboardEvent) => {
+    const activatesRow = event.key === 'Enter' && event.target instanceof HTMLButtonElement;
+    if (!event.defaultPrevented && (SCROLL_KEYS.has(event.key) || activatesRow)) stop();
+  };
+  viewport.addEventListener('keydown', takeOverOnKey);
+  window.addEventListener('pagehide', batch.flush);
   return () => {
     stop();
     batch.flush();
     viewport.removeEventListener('scroll', save);
     viewport.removeEventListener('wheel', stop);
     viewport.removeEventListener('pointerdown', stop);
-    viewport.removeEventListener('keydown', stop);
+    viewport.removeEventListener('keydown', takeOverOnKey);
+    window.removeEventListener('pagehide', batch.flush);
   };
 }

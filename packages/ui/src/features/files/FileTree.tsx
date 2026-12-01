@@ -108,24 +108,8 @@ function useFileTreeRows(port: number, projectId: string, chatId?: string) {
   return { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal };
 }
 
-function FileTreeView({
-  port,
-  projectId,
-  chatId,
-  onCollapse,
-  base,
-  root,
-}: FileTreeProps & {
-  base?: string;
-  root?: string;
-}) {
-  const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
+function useCollapseFileTree(root: string | undefined, clearReveal: () => void) {
   const clear = useFileTreeMemory((s) => s.clear);
-  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(
-    port,
-    projectId,
-    chatId,
-  );
   const [collapseKey, setCollapseKey] = useState(0);
   const scrollReset = useRef(0);
   const collapseAll = () => {
@@ -134,6 +118,19 @@ function FileTreeView({
     if (root !== undefined) clear(root);
     setCollapseKey((key) => key + 1);
   };
+  return { collapseAll, collapseKey, scrollReset };
+}
+
+type FileTreeViewProps = FileTreeProps & { base?: string; root?: string };
+
+function FileTreeView({ port, projectId, chatId, onCollapse, base, root }: FileTreeViewProps) {
+  const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
+  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(
+    port,
+    projectId,
+    chatId,
+  );
+  const { collapseAll, collapseKey, scrollReset } = useCollapseFileTree(root, clearReveal);
 
   if (error && displayedRoots === null) {
     return <div className="px-3 py-4 text-meta/[1.45] text-muted-foreground">Couldn't load files.</div>;

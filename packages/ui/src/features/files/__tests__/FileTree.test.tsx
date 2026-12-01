@@ -76,16 +76,6 @@ describe('FileTree', () => {
     view.rerender(<FileTree port={1} projectId="p1" chatId="c" />);
     await screen.findByTestId('file-tree-row-src/c.ts');
     expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
-    view.unmount();
-
-    const persisted = localStorage.getItem('mf:file-tree-memory')!;
-    useFileTreeMemory.setState({ roots: [] });
-    localStorage.setItem('mf:file-tree-memory', persisted);
-    await useFileTreeMemory.persist.rehydrate();
-
-    render(<FileTree port={1} projectId="p1" chatId="c" />);
-    await screen.findByTestId('file-tree-row-src/c.ts');
-    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
     fireEvent.contextMenu(screen.getByText('a'));
     fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
     expect(screen.getByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
@@ -98,6 +88,33 @@ describe('FileTree', () => {
     fireEvent.click(screen.getByTestId('file-tree-refresh'));
     await screen.findByTestId('file-tree-row-README.md');
     expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);
+  });
+
+  it('restores a queued scroll offset after pagehide and storage rehydration', async () => {
+    getFileTree.mockImplementation(async (_port, _project, path) =>
+      path === '.' ? [dir('src', 'src')] : [file('a.ts', 'src/a.ts')],
+    );
+    setActiveTree('/work/a', 'a');
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const tree = <FileTree port={1} projectId="p1" chatId="a" />;
+    const view = render(tree);
+    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    const beforeScroll = localStorage.getItem('mf:file-tree-memory');
+    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
+    expect(localStorage.getItem('mf:file-tree-memory')).toBe(beforeScroll);
+    fireEvent(window, new Event('pagehide'));
+    const persisted = localStorage.getItem('mf:file-tree-memory');
+    view.unmount();
+
+    useFileTreeMemory.setState({ roots: [] });
+    if (persisted === null) localStorage.removeItem('mf:file-tree-memory');
+    else localStorage.setItem('mf:file-tree-memory', persisted);
+    await useFileTreeMemory.persist.rehydrate();
+    render(tree);
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
   });
 
   it.each([240, 400])('restores after a delayed listing with final height %i', async (height) => {
@@ -117,7 +134,8 @@ describe('FileTree', () => {
       scrollTop: 80,
     }));
     render(<FileTree port={1} projectId="p1" />);
-    await screen.findByTestId('file-tree-row-src');
+    const folder = await screen.findByTestId('file-tree-row-src');
+    fireEvent.keyDown(folder, { key: 'Tab' });
     const viewport = screen.getByTestId('sidebar-scroll');
     expect(viewport.scrollTop).toBe(0);
     scrollHeight = height;
