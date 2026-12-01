@@ -103,8 +103,20 @@ pub(crate) async fn build_history(
     };
 
     let rollout = deps.map(|d| &d.rollout);
+    let structured_prompts = crate::history_collab_resolve::spawn_prompts(&all_items);
+    let needs_briefs = all_items.iter().any(|item| {
+        matches!(
+            item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
+                && !structured_prompts.contains_key(&activity.agent_thread_id)
+        )
+    });
     let (children, dependencies) = match known_children {
-        None => load_children(temp, &child_thread_ids, &agent_meta_by_thread, rollout).await?,
+        None => {
+            let (mut children, dependencies) =
+                load_children(temp, &child_thread_ids, &agent_meta_by_thread, rollout).await?;
+            load_spawn_briefs(&mut children, needs_briefs, thread_id, deps).await;
+            (children, dependencies)
+        }
         Some(known) => {
             let missing: Vec<String> = child_thread_ids
                 .iter()
@@ -114,6 +126,7 @@ pub(crate) async fn build_history(
             let (loaded, dependencies) =
                 load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
             known.extend(loaded);
+            load_spawn_briefs(known, needs_briefs, thread_id, deps).await;
             (known.clone(), dependencies)
         }
     };
@@ -122,6 +135,30 @@ pub(crate) async fn build_history(
         state: json!(agent_meta_by_thread),
         messages: convert_turns(turns, thread_id, &children, &agent_meta_by_thread),
     })
+}
+
+async fn load_spawn_briefs(
+    children: &mut Children,
+    needed: bool,
+    thread_id: &str,
+    deps: Option<&CodexScanDeps>,
+) {
+    if !needed || children.rollout_briefs.is_some() {
+        return;
+    }
+    let ids = [thread_id.to_owned()];
+    let metadata = lookup_agent_metadata_with(&ids, deps.map(|d| &d.registry));
+    let briefs = match metadata
+        .get(thread_id)
+        .and_then(|meta| meta.rollout_path.as_deref())
+    {
+        Some(path) => {
+            crate::spawn_brief::rollout_spawn_briefs(path, thread_id, deps.map(|d| &d.rollout))
+                .await
+        }
+        None => None,
+    };
+    children.rollout_briefs = Some(briefs.unwrap_or_default());
 }
 
 /// Child thread ids to fetch and nest, from both naming routes: a
