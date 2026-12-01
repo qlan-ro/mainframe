@@ -92,7 +92,12 @@ usePortTunnelsStore.subscribe((state, prev) => {
   for (const [tabId, claim] of Object.entries(claims)) {
     if (claim === null) continue;
     const entry = state.byPort[claim.port];
-    if (entry === prev.byPort[claim.port]) continue;
+    const before = prev.byPort[claim.port];
+    if (entry === before) continue;
+    if (before?.url !== undefined && entry?.url !== undefined && before.url !== entry.url) {
+      noteClaim(tabId, { type: 'replaced', httpPort: claim.httpPort, port: claim.port });
+      continue;
+    }
     noteClaim(tabId, {
       type: 'daemon-state',
       httpPort: claim.httpPort,

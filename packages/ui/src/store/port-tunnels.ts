@@ -192,8 +192,7 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
       break;
     case 'ready': {
       const url = event.url ?? prior?.url;
-      // Never downgrade: a late duplicate `ready` must not un-verify a tunnel
-      // a `dns_verified` event already confirmed.
+      // Never downgrade: a late duplicate `ready` must not un-verify a tunnel.
       const dnsVerified = prior?.dnsVerified ?? false;
       setEntry(
         port,
@@ -202,9 +201,10 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
       break;
     }
     case 'dns_verified': {
-      // The event reports a check's outcome: a timed-out check says `false`,
-      // and is never taken for verified. (Every daemon sends the field; an
-      // event without it is read by its state's name.)
+      // A check that outlived its tunnel must not overwrite the replacement (#438).
+      if (isAboutAnotherTunnel(prior, event.url)) return;
+      // A timed-out check says `false` and is never taken for verified; an
+      // event that lacks the field is read by its state's name.
       const url = event.url ?? prior?.url;
       setEntry(port, withScheme(dnsChecked(url, event.dnsVerified !== false)));
       break;
@@ -218,6 +218,15 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
   }
 }
 
+/**
+ * A DNS outcome for `url` says nothing about an entry naming another tunnel. A
+ * URL-less entry takes it: the daemon lists a tunnel as `starting`, without a
+ * URL, until its check ends, so a seed can land after the tunnel's `ready`.
+ */
+function isAboutAnotherTunnel(prior: PortTunnelEntry | undefined, url: string | undefined): boolean {
+  return prior?.url !== undefined && url !== undefined && prior.url !== url;
+}
+
 /** A `ready` entry whose DNS check finished, resolved or not. */
 function dnsChecked(url: string | undefined, resolved: boolean): PortTunnelEntry {
   const entry: PortTunnelEntry = resolved
@@ -227,10 +236,9 @@ function dnsChecked(url: string | undefined, resolved: boolean): PortTunnelEntry
 }
 
 /**
- * Apply a DNS recheck's reply to a still-ready tunnel — the same outcome the
- * daemon broadcasts, applied directly in case that broadcast is missed. The
- * reply is about the tunnel at `url`; a port whose tunnel has since been
- * replaced keeps its own state (#438).
+ * Apply a DNS recheck's reply to a still-ready tunnel, in case the daemon's
+ * broadcast of it is missed. The reply is about the tunnel at `url`; a port
+ * whose tunnel has since been replaced keeps its own state (#438).
  */
 export function applyPortTunnelDnsCheck(port: number, url: string, resolved: boolean): void {
   const prior = usePortTunnelsStore.getState().byPort[port];

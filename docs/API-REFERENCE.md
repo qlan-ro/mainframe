@@ -764,7 +764,7 @@ adapter/provider/automation-level events) also reaches everyone.
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |
 | `worktree.offer.snapshot` | `offers: WorktreeSwitchOffer[]` |
 | `chat.trustRequired` | `projectPath` |
-| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
+| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A `dns_verified` event names the tunnel it checked in `url`, and goes out before that tunnel can be stopped or replaced; a client discards one whose `url` differs from the port's current tunnel. A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
 | `file:changed` (no `chatId`; legacy colon) | `path` |
 | `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` |
 | `subscribe:ack` | — |

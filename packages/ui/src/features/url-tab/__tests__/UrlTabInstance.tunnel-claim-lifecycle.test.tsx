@@ -232,7 +232,9 @@ describe('UrlTabInstance — a revocation that happens entirely while unmounted 
     });
 
     // Remounting must not re-adopt the foreign tunnel as if this tab still
-    // owned it; against an already-`ready` port it only joins as a consumer.
+    // owned it; against an already-`ready` port it only joins as a consumer,
+    // and the daemon answers the join with the tunnel it joined.
+    vi.mocked(startPortTunnel).mockResolvedValueOnce({ url: 'https://foreign.trycloudflare.com' });
     renderTab('http://localhost:5173/');
     await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();

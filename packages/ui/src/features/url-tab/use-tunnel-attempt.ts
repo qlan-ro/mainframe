@@ -18,7 +18,7 @@ import { startPortTunnel } from '@/lib/api/tunnel-ports';
 import { clearPortTunnelEntry, reportPortTunnelError, type PortTunnelEntry } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { settleLateTunnelClaim } from './tunnel-consumers';
-import { resolveUrlTabTarget, URL_TAB_TUNNEL_TIMEOUT_MS, type UrlTabTarget } from './resolve-url-target';
+import { isSameTunnel, resolveUrlTabTarget, URL_TAB_TUNNEL_TIMEOUT_MS, type UrlTabTarget } from './resolve-url-target';
 import type { ClaimSignal } from './tunnel-claim';
 
 interface AttemptFlags {
@@ -74,6 +74,19 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
   const isPending = active && target.kind === 'pending';
   useTunnelWatchdog(isPending, attempt, onTimedOut);
 
+  // This tab joined the tunnel its start answered with. Another tunnel on the
+  // port (the `stopped` between them can be missed) is held by others only, so
+  // a fresh attempt joins it before anything shows it (#438). Once per
+  // replacement: an answer that still names another tunnel waits out the
+  // watchdog instead of starting again.
+  const replacement = replacementOf(flags.startUrl, entry);
+  const rejoinedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (replacement === null || rejoinedForRef.current === replacement) return;
+    rejoinedForRef.current = replacement;
+    setAttempt((n) => n + 1);
+  }, [replacement]);
+
   // Every tab that shows a tunnel issues its own start, including one that
   // adopts a tunnel another tab or client opened: the daemon's answer is what
   // makes this tab a consumer, so the preview waits for it (#438).
@@ -105,6 +118,12 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
   }, [port, httpPort, daemonPort, note]);
 
   return { target, retry };
+}
+
+/** The URL of a tunnel that replaced the one this tab joined, or `null`. */
+function replacementOf(startUrl: string | null, entry: PortTunnelEntry | undefined): string | null {
+  if (startUrl === null || entry?.state !== 'ready' || entry.url === undefined) return null;
+  return isSameTunnel(entry.url, startUrl) ? null : entry.url;
 }
 
 interface AttemptFlagsBinding {

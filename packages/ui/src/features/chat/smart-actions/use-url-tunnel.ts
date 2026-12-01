@@ -77,7 +77,14 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
     // tunnels plain HTTP, whatever its entry says.
     const scheme = originScheme(href) ?? 'http';
     if (scheme === 'https' && !httpsOrigins) {
-      reportPortTunnelError(port, HTTPS_ORIGINS_UNSUPPORTED, 'client');
+      // A tunnel on the port stays usable for its HTTP links; the refusal is
+      // about this link, so it is told directly instead of through the store,
+      // which ignores an error for a live tunnel and would fail a starting one.
+      if (entry === undefined || entry.state === 'error') {
+        reportPortTunnelError(port, HTTPS_ORIGINS_UNSUPPORTED, 'client');
+      } else {
+        mfToast.error(`Couldn’t tunnel port ${port}`, { description: HTTPS_ORIGINS_UNSUPPORTED });
+      }
       return;
     }
     if (entry !== undefined && entry.state !== 'error' && tunnelScheme(entry) !== scheme) {

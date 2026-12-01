@@ -84,8 +84,12 @@ function resolveEntryTarget(input: UrlTabTunnelInput, port: number, scheme: Orig
     return { kind: 'failed', error: schemeMismatchReason(port, tunnelScheme(entry), scheme) };
   }
 
+  // The acknowledgement is for the tunnel it named: a replacement on the same
+  // port needs a join of its own before this tab may show it (#438).
   const tunnelOrigin = entry.state === 'ready' ? (entry.url ?? startUrl) : undefined;
-  if (tunnelOrigin && startUrl !== null) return { kind: 'tunnelled', url: composeTunnelUrl(tunnelOrigin, url) };
+  if (tunnelOrigin && startUrl !== null && isSameTunnel(tunnelOrigin, startUrl)) {
+    return { kind: 'tunnelled', url: composeTunnelUrl(tunnelOrigin, url) };
+  }
 
   if (timedOut) return { kind: 'failed', error: 'The tunnel did not produce a URL within 120 seconds' };
   return { kind: 'pending', port };
@@ -126,6 +130,16 @@ export function resolveUrlTabTarget(input: UrlTabTunnelInput): UrlTabTarget {
   }
 
   return resolveEntryTarget(input, local.port, scheme);
+}
+
+/** Whether two tunnel URLs name the same tunnel: the same origin. */
+export function isSameTunnel(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    /* expected: both come from the daemon; unparsable ones compare verbatim */
+    return a === b;
+  }
 }
 
 /** Append the path/query/hash of `originalUrl` onto `tunnelOrigin`; unparsable input passes through unchanged. */

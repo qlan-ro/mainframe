@@ -163,6 +163,40 @@ describe('a DNS check that timed out (#438)', () => {
   });
 });
 
+describe('a DNS event about a tunnel that has been replaced (#438)', () => {
+  const OLD = 'https://a.trycloudflare.com';
+  const NEW = 'https://b.trycloudflare.com';
+
+  it('leaves the ready replacement’s url and DNS state alone', () => {
+    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: OLD }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'stopped', label: 'port:5173' }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'starting', label: 'port:5173' }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: NEW }));
+    const generation = portTunnelGeneration();
+
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', url: OLD, dnsVerified: false }));
+
+    expect(entries()).toEqual({ 5173: { state: 'ready', url: NEW, dnsVerified: false } });
+    expect(portTunnelGeneration()).toBe(generation);
+  });
+
+  it('still applies a check to a lagging snapshot that lists its tunnel as starting', () => {
+    applyPortTunnelSnapshot([{ port: 5173, state: 'starting' }]);
+
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', url: OLD, dnsVerified: true }));
+
+    expect(entries()).toEqual({ 5173: { state: 'ready', url: OLD, dnsVerified: true } });
+  });
+
+  it('still applies the replacement’s own check', () => {
+    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: NEW }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', url: OLD, dnsVerified: true }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', url: NEW, dnsVerified: true }));
+
+    expect(entries()).toEqual({ 5173: { state: 'ready', url: NEW, dnsVerified: true } });
+  });
+});
+
 describe('applyPortTunnelSnapshot — dnsVerified flag (D11, fact 8)', () => {
   it('marks a ready entry dnsVerified: true', () => {
     applyPortTunnelSnapshot([{ port: 5173, state: 'ready', url: 'https://a.trycloudflare.com' }]);

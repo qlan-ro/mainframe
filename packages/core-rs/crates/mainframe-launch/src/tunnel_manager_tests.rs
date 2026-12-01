@@ -175,5 +175,7 @@ mod behavior;
 #[path = "tunnel_manager/shutdown_tests.rs"]
 mod shutdown;
 
+#[path = "tunnel_manager/dns_identity_tests.rs"]
+mod dns_identity_tests;
 #[path = "tunnel_manager/shutdown_gate_tests.rs"]
 mod shutdown_gate_tests;

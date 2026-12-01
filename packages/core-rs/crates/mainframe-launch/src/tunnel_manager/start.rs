@@ -209,24 +209,15 @@ impl TunnelManager {
     ) -> Result<(), TunnelStartError> {
         tokio::select! {
             dns_ok = self.wait_for_dns(url) => {
-                if let Some(mut tunnel) = self.tunnels.get_mut(label) {
-                    tunnel.ready = true;
-                    tunnel.dns_verified = Some(dns_ok);
-                }
-                if dns_ok {
+                // A check that outlived its tunnel says nothing about the
+                // replacement, which runs its own.
+                if !self.record_dns_outcome(label, url, dns_ok, scheme) {
+                    tracing::info!(label, url, "tunnel replaced during its DNS check; outcome dropped");
+                } else if dns_ok {
                     tracing::info!(label, url, "tunnel ready (DNS verified)");
                 } else {
                     tracing::warn!(label, url, "tunnel DNS verification timed out, emitting anyway");
                 }
-                self.broadcast(DaemonEvent::TunnelStatus {
-                    state: TunnelState::DnsVerified,
-                    label: label.to_string(),
-                    url: Some(url.to_string()),
-                    dns_verified: Some(dns_ok),
-                    error: None,
-                    scheme,
-                });
-
                 Ok(())
             }
             exit = process.exited() => Err(self.on_exit_before_ready(label, exit)),

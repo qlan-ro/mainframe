@@ -134,14 +134,25 @@ async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigSt
         tracing::warn!(%error, "disabling and clearing the tunnel config failed");
         return fail(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!(
-                "The tunnel stopped, but its saved configuration could not be cleared, so it will start again with the daemon: {error}"
-            ),
+            clear_failure(store.load().map(|kept| kept.enabled), &error),
         );
     }
     let mut data = Map::new();
     report_save(&mut data, saved);
     ok(Value::Object(data))
+}
+
+/// Why a clear failed: the saved config was kept, and what the kept enabled
+/// flag (`None` when it cannot be read) brings back when the daemon starts.
+fn clear_failure(kept_enabled: Option<bool>, error: &ConfigError) -> String {
+    let restart = match kept_enabled {
+        Some(true) => ", so the tunnel will start again with the daemon",
+        Some(false) => "; the tunnel stays off when the daemon starts",
+        None => "",
+    };
+    format!(
+        "The tunnel stopped, but its saved configuration could not be cleared and was kept{restart}: {error}"
+    )
 }
 
 /// Record whether the config write succeeded: `saved`, plus `saveError` when

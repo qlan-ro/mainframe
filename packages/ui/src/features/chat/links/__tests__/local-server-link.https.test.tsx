@@ -31,8 +31,15 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => fal
 vi.mock('@/features/chat/tools/chat-tool-context', () => ({ useChatId: () => 'chat-1' }));
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: vi.fn() }));
 
+import { HTTPS_ORIGINS_UNSUPPORTED } from '@qlan-ro/mainframe-types';
+import { mfToast } from '@/lib/toast';
 import { SmartLink } from '../../smart-actions/SmartLink';
-import { applyPortTunnelSnapshot, resetPortTunnels, setTunnelDaemonPort } from '@/store/port-tunnels';
+import {
+  applyPortTunnelSnapshot,
+  resetPortTunnels,
+  setTunnelDaemonPort,
+  usePortTunnelsStore,
+} from '@/store/port-tunnels';
 import { useUiPrefs } from '@/store/ui-prefs';
 
 const TUNNEL_URL = 'https://blue-sky-1234.trycloudflare.com';
@@ -108,5 +115,18 @@ describe('an HTTPS dev server, on a remote daemon (#438)', () => {
     await userEvent.click(link(HTTPS_HREF));
     expect(openExternal).not.toHaveBeenCalled();
     expect(startPortTunnel).not.toHaveBeenCalled();
+  });
+
+  it('tells the user why, and leaves the plain-HTTP tunnel on the port usable, on an older daemon', async () => {
+    const tunnel = { port: 8443, state: 'ready' as const, url: TUNNEL_URL };
+    act(() => setTunnelDaemonPort(LOCAL_DAEMON_PORT, false));
+    act(() => applyPortTunnelSnapshot([tunnel]));
+    const before = usePortTunnelsStore.getState().byPort[8443];
+    renderLink(HTTPS_HREF);
+    await userEvent.click(link(HTTPS_HREF));
+    expect(mfToast.error).toHaveBeenCalledWith('Couldn’t tunnel port 8443', {
+      description: HTTPS_ORIGINS_UNSUPPORTED,
+    });
+    expect(usePortTunnelsStore.getState().byPort[8443]).toBe(before);
   });
 });

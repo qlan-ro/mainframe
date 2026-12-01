@@ -142,6 +142,12 @@ describe('resolveUrlTabTarget — ready entry, before this tab is acknowledged (
     });
   });
 
+  it('an acknowledgement for a replaced tunnel never shows its replacement', () => {
+    const entry: PortTunnelEntry = { state: 'ready', url: 'https://b.trycloudflare.com', dnsVerified: true };
+    const target = resolveUrlTabTarget(input({ entry, startUrl: 'https://a.trycloudflare.com' }));
+    expect(target).toEqual({ kind: 'pending', port: 5173 });
+  });
+
   it('a refused join fails even though the tunnel is live', () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true };
     expect(resolveUrlTabTarget(input({ entry, startError: 'Chat not found' }))).toEqual({
