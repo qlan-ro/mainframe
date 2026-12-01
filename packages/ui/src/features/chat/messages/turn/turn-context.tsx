@@ -101,3 +101,7 @@ export function useAnswerText(): (messageId: string) => string {
     [store],
   );
 }
+
+export function useTurnModelReader() {
+  return useContext(Context)?.model;
+}

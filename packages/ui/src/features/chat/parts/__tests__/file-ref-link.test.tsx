@@ -11,6 +11,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
+const { readProjectFile } = vi.hoisted(() => ({
+  readProjectFile: vi.fn<(port: number, project: string, path: string, chat?: string) => Promise<string>>(),
+}));
+vi.mock('@/lib/api/files', () => ({ getProjectFile: readProjectFile }));
+
 const emitSurfaceIntent = vi.fn();
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (intent: unknown) => emitSurfaceIntent(intent) }));
 
@@ -137,4 +142,21 @@ describe('SmartLink — a file link in a chat tab of another worktree', () => {
     await Promise.resolve();
     expect(writeText).toHaveBeenLastCalledWith('/wt/kid/src/a.ts');
   });
+});
+
+it('reads the file only after its path preview opens', async () => {
+  readProjectFile.mockResolvedValue('export const port = 5173;');
+  useActiveBasesStore.setState({
+    tree: { daemonId: 'test', port: 4321, projectId: 'project', chatId: 'chat' },
+  });
+  const view = render(<SmartLink href="src/server.ts">src/server.ts</SmartLink>);
+  try {
+    expect(readProjectFile).not.toHaveBeenCalled();
+    fireEvent.focus(screen.getByRole('link', { name: 'src/server.ts' }));
+    expect(await screen.findByText('export const port = 5173;')).toBeVisible();
+    expect(readProjectFile).toHaveBeenCalledWith(4321, 'project', 'src/server.ts', 'chat');
+  } finally {
+    view.unmount();
+    useActiveBasesStore.setState({ tree: null });
+  }
 });

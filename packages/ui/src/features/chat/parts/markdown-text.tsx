@@ -29,6 +29,7 @@ import { INSTRUCTION_ATTR, remarkSmartActions } from '../smart-actions/remark-sm
 import { SmartActionsProvider } from '../smart-actions/smart-actions-context';
 import { useInstructionChipForToken } from '../smart-actions/use-instruction-chip';
 import { InstructionChip } from '../smart-actions/InstructionChip';
+import { FilePreviewMessage } from '../links/FilePreview';
 import { SmartLink } from '../smart-actions/SmartLink';
 import { MarkdownImage } from './MarkdownImage';
 import { urlTransform, remarkAppLinks } from './markdown-url-transform';
@@ -165,6 +166,7 @@ export const MarkdownText = (
   props: Omit<TranscriptTextPart, 'status'> & { readonly status?: TranscriptPartStatus },
 ) => {
   const text = useAuiState((s) => (s.part.type === 'text' || s.part.type === 'reasoning' ? s.part.text : ''));
+  const messageId = useAuiState((s) => s.message.id);
   const running = useAuiState((s) => s.part.status.type === 'running');
   // The part scope's identity, not its state: another part reusing this element.
   const aui = useAui();
@@ -182,7 +184,9 @@ export const MarkdownText = (
   return (
     <div data-text-part data-search-item-id={searchItemId(props)} ref={containerRef}>
       <SmartActionsProvider>
-        <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        <FilePreviewMessage.Provider value={messageId}>
+          <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        </FilePreviewMessage.Provider>
       </SmartActionsProvider>
     </div>
   );

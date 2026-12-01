@@ -176,3 +176,14 @@ Pin `@shadcn/react` exactly, as the assistant-ui set is pinned. It is sub-1.0.
 3. A new question settles near the top with the reply streaming under it (Message Scroller's anchored turn), instead of following the tail. This only matters if #455 picks `v1s`.
 4. The context control: our ring with their hover card (recommended), or their "N% context" button.
 5. Question gate: keep Skip answering the whole request (recommended).
+
+### Correction for todo #478
+
+Inline Citation fits file paths surfaced by the Markdown renderer even though the
+providers send no citation parts. Mainframe uses the same badge and preview
+pattern with the Radix Hover Card already in the UI. File previews use a
+recorded diff from the current turn when available, or read the first lines via
+the existing project file API when opened. Server links and footnote markers
+keep their existing link styling with destination and note previews respectively.
+Web links keep the address tooltip. The app makes no requests for web titles or
+favicons, and opening a server preview does not start a tunnel.
