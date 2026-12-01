@@ -178,7 +178,7 @@ it('absorbs a steered result under the launch without an opener or a new turn re
   expect(screen.getByTestId('chat-completed-task')).toHaveTextContent('Completed: Audit the docs');
 });
 
-it('suppresses the opener when the launching call is outside the history window', () => {
+it('keeps the result marker without an opener when the launching call is outside the history window', () => {
   const result = prompt(
     '<mainframe-task-result task="t1" chat="kid" status="completed">All pages read.</mainframe-task-result>',
     'r1',
@@ -191,4 +191,5 @@ it('suppresses the opener when the launching call is outside the history window'
     assistant([text('The audit is in.')], 'a3', { stamps: stamps('u2', ['answer']) }),
   ]);
   expect(screen.queryByTestId('chat-finished-opener')).toBeNull();
+  expect(screen.getByTestId('chat-task-result-t1')).toBeInTheDocument();
 });
