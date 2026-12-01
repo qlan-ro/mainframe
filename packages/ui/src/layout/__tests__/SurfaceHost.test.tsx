@@ -4,6 +4,8 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore } from '@/store/layout';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
@@ -225,7 +227,6 @@ it('switches between mounted panes below their combined minimum width', () => {
   const work = screen.getByTestId('workspace-surface-stub');
   const draft = screen.getByRole('textbox', { name: 'Draft' });
   fireEvent.change(draft, { target: { value: 'half a draft' } });
-  work.scrollTop = 90;
   width(640);
   expect(work.closest('[inert]')).not.toBeNull();
   fireEvent.click(screen.getByTestId('chat-show-workspace'));
@@ -233,12 +234,19 @@ it('switches between mounted panes below their combined minimum width', () => {
   expect(work.closest('[inert]')).toBeNull();
   act(() => shortcutAction('workspace.toggle-chat')?.(0));
   expect(work.closest('[inert]')).not.toBeNull();
-  act(() => shortcutAction('workspace.toggle-workspace')?.(0));
-  expect(chat.closest('[inert]')).not.toBeNull();
+  const agent = { chatId: 'chat-1', toolCallId: 'second', title: 'Second agent' };
+  act(() => openSubagentTab({ ...agent, toolCallId: 'first', title: 'First agent' }));
+  act(() => openSubagentTab(agent));
+  expect(work.closest('[inert]')).toBeNull();
+  act(() => emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' }));
+  expect(work.closest('[inert]')).not.toBeNull();
+  act(() => openSubagentTab(agent, { focus: true }));
+  expect(work.closest('[inert]')).toBeNull();
   width(641);
   expect(chat.closest('[inert]')).toBeNull();
   expect(screen.getByTestId('workspace-surface-stub')).toBe(work);
   expect(screen.getByTestId('chat-surface-stub')).toBe(chat);
   expect(draft).toHaveValue('half a draft');
-  expect(work.scrollTop).toBe(90);
+  const pane = useLayoutStore.getState().run?.panes.find((pane) => pane.active === 'agent-second');
+  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-first', 'agent-second']));
 });

@@ -159,6 +159,29 @@ function useSurfaceSelection() {
   return { selected, select };
 }
 
+function ChatPanel({
+  single,
+  hidden,
+  select,
+}: {
+  single: boolean;
+  hidden: boolean;
+  select: (surface: SurfaceId) => void;
+}) {
+  return (
+    <div
+      data-surface="chat"
+      inert={hidden}
+      onFocusCapture={() => select('chat')}
+      onPointerDownCapture={() => select('chat')}
+      className={cn('min-w-0 flex-1', PANEL_LAYOUT, single && SINGLE_PANE, hidden && 'invisible opacity-0')}
+    >
+      {single && <SurfaceSwitch from="chat" show={select} />}
+      <ChatSurface />
+    </div>
+  );
+}
+
 function SurfaceHostImpl() {
   const layout = useLayoutStore((s) => s.layout);
   const sessionId = useLayoutStore((s) => s.activeSessionId);
@@ -184,18 +207,7 @@ function SurfaceHostImpl() {
         style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
         className="@container relative flex min-h-0 flex-1 overflow-hidden"
       >
-        {chatLit && (
-          <div
-            data-surface="chat"
-            inert={hideChat}
-            onFocusCapture={() => select('chat')}
-            onPointerDownCapture={() => select('chat')}
-            className={cn('min-w-0 flex-1', PANEL_LAYOUT, single && SINGLE_PANE, hideChat && 'invisible opacity-0')}
-          >
-            {single && <SurfaceSwitch from="chat" show={select} />}
-            <ChatSurface />
-          </div>
-        )}
+        {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
         {beside && workspaceLit && <RestingEdge />}
         {beside && (
           <SurfDivider
