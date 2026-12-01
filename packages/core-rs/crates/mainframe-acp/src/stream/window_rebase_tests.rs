@@ -125,9 +125,9 @@ fn a_restamp_rebases_so_a_page_before_the_floor_lands_at_its_ordinals() {
 #[test]
 fn a_rebase_happens_once() {
     let mut stream = partial_stream();
-    assert!(stream.rebase_window(&canonical(), 0).is_ok());
+    assert!(stream.rebase_window(&canonical(), |_| false, 0).is_ok());
     // A second, different list is not a partial list's whole transcript any more.
-    assert!(stream.rebase_window(&tail(), 0).is_ok());
+    assert!(stream.rebase_window(&tail(), |_| false, 0).is_ok());
     assert_eq!(stream.history_floor(), Some("a"));
 }
 
@@ -152,10 +152,20 @@ fn a_transcript_newer_than_the_held_tail_resyncs() {
     let mut stream = partial_stream();
     let mut newer = canonical();
     newer.push(vec![item("unseen", "the window never held this")]);
-    let Err(frames) = stream.rebase_window(&newer, 0) else {
+    let Err(frames) = stream.rebase_window(&newer, |_| false, 0) else {
         panic!("the window is missing an item");
     };
     assert!(resyncs(&frames));
+}
+
+#[test]
+fn a_suffix_a_revision_still_to_apply_rewrites_maps() {
+    let mut stream = partial_stream();
+    let mut newer = canonical();
+    newer.push(vec![item("d", "appended by a buffered revision")]);
+    assert!(stream.rebase_window(&newer, |pos| pos == 10, 0).is_ok());
+    assert_eq!(stream.history_floor(), Some("a"));
+    assert!(!stream.rebase_pending());
 }
 
 #[test]
@@ -165,7 +175,7 @@ fn held_ids_split_across_shifts_resync() {
     // `b2` moved to its own container: the held container no longer maps by one shift.
     split[8] = vec![item("b", "second")];
     split.insert(9, vec![item("b2", "second, more")]);
-    assert!(stream.rebase_window(&split, 0).is_err());
+    assert!(stream.rebase_window(&split, |_| false, 0).is_err());
 }
 
 #[test]
@@ -174,6 +184,6 @@ fn a_stream_seeded_from_the_whole_transcript_is_never_rebased() {
     stream.seed_containers(&canonical());
     stream.seed_window("chat", &canonical(), false);
     assert!(!stream.rebase_pending());
-    assert!(stream.rebase_window(&tail(), 0).is_ok());
+    assert!(stream.rebase_window(&tail(), |_| false, 0).is_ok());
     assert_eq!(stream.history_floor(), Some("old0"));
 }

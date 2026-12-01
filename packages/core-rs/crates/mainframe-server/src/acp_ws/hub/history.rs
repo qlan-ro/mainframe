@@ -4,7 +4,9 @@ use mainframe_acp::rpc;
 use mainframe_types::acp::extensions::{HistoryPageResult, HistoryState};
 use mainframe_types::acp::jsonrpc::RequestId;
 
-use super::super::facade_conn::{FacadeConnection, SessionSlot};
+use std::collections::HashSet;
+
+use super::super::facade_conn::{FacadeConnection, SessionSlot, StreamOp};
 use super::FacadeHub;
 use super::fanout::drain_into;
 
@@ -86,9 +88,15 @@ impl FacadeHub {
         };
         // A stream still counting the partial list of a first window moves
         // onto the whole transcript before a page counted against it lands;
-        // one whose held items do not map onto it resyncs instead.
+        // one whose held items do not map onto it resyncs instead. The page's
+        // snapshot may already hold what a revision buffered behind it
+        // delivers, such as a reply's new container: the drain applies those
+        // ordinals after the page, so they are not a divergence.
         let rebased = match tail {
-            Some(tail) => stream.rebase_window(&tail, super::now_ms()),
+            Some(tail) => {
+                let rewritten = rewritten_ordinals(&buffered);
+                stream.rebase_window(&tail, |pos| rewritten.contains(&pos), super::now_ms())
+            }
             None => Ok(()),
         };
         if rebased.is_err() || stream.rebase_pending() {
@@ -137,6 +145,21 @@ impl FacadeHub {
             }),
         ));
     }
+}
+
+/// The ordinals the revisions buffered while a page was in flight rewrite.
+fn rewritten_ordinals(buffered: &SessionSlot) -> HashSet<usize> {
+    let SessionSlot::AwaitingSeed { pending } = buffered else {
+        return HashSet::new();
+    };
+    pending
+        .iter()
+        .filter_map(|op| match op {
+            StreamOp::Revision { delta, .. } => Some(delta),
+            _ => None,
+        })
+        .flat_map(|delta| delta.changes.iter().map(|(pos, _)| *pos))
+        .collect()
 }
 
 pub(super) fn resume_floor(reply: &mainframe_types::acp::jsonrpc::JsonRpcResponse) -> Option<&str> {

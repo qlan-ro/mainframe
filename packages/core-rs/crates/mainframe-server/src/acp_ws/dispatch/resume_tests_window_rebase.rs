@@ -189,6 +189,24 @@ fn retexted(message: &DisplayMessage, to: &str) -> DisplayMessage {
     serde_json::from_value(value).unwrap()
 }
 
+/// A new message after `messages`: a copy of the newest prompt as `id`.
+fn appended(messages: &[DisplayMessage], id: &str) -> DisplayMessage {
+    let mut value = serde_json::to_value(&messages[messages.len() - 2]).unwrap();
+    value["id"] = json!(id);
+    value["content"][0]["text"] = json!("a new prompt");
+    serde_json::from_value(value).unwrap()
+}
+
+type Rx = tokio::sync::mpsc::UnboundedReceiver<String>;
+
+/// A connection that negotiated and opted into windowed history.
+fn connect(ctx: &AppCtx) -> (Arc<crate::acp_ws::facade_conn::FacadeConnection>, Rx) {
+    let (_id, connection, rx) = ctx.chat.facade_hub.register("claude".into());
+    connection.mark_negotiated();
+    connection.mark_windowed_history_opted_in();
+    (connection, rx)
+}
+
 /// The item ids of the whole history's containers from the one holding `floor`.
 fn tail_ids(messages: &[DisplayMessage], floor: &str) -> Vec<String> {
     let containers = mainframe_acp::encoder::encode_containers(messages, None);

@@ -81,7 +81,7 @@ impl SessionStream {
         containers: &[Vec<EncodedItem>],
         now_ms: i64,
     ) -> Vec<ThrottledFrame> {
-        if let Err(frames) = self.rebase_window(containers, now_ms) {
+        if let Err(frames) = self.rebase_window(containers, |_| false, now_ms) {
             return frames;
         }
         let updates = self.state.restamp_held(containers);
@@ -96,14 +96,17 @@ impl SessionStream {
     /// Moves a window seeded from a partial list onto `canonical`, the whole transcript's
     /// encoding (or its tail, empty before it): the floor and every held container shift
     /// together, and held items keep their content and previews. Once only; a no-op for any
-    /// other stream. When the held ids do not map onto `canonical` (its tail diverged), the
-    /// stream blocks and the frames due, ending in a resync, are the error.
+    /// other stream. `changed` names ordinals a revision still to be applied rewrites, so a
+    /// container appended after the held tail, or a held id gone from one, is accounted for.
+    /// When the held ids do not map onto `canonical` (its tail diverged), the stream blocks
+    /// and the frames due, ending in a resync, are the error.
     pub fn rebase_window(
         &mut self,
         canonical: &[Vec<EncodedItem>],
+        changed: impl Fn(usize) -> bool,
         now_ms: i64,
     ) -> Result<(), Vec<ThrottledFrame>> {
-        self.rebase_onto(canonical, |_| false).map_err(|resync| {
+        self.rebase_onto(canonical, changed).map_err(|resync| {
             let mut frames = self.throttle.flush(now_ms);
             frames.push(ThrottledFrame::Raw(resync));
             frames

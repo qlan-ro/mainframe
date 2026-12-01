@@ -1,20 +1,22 @@
-//! A page request that races the full load, and a window whose tail the full
-//! history does not hold.
+//! A page request that races the full load or a live reply, and a window
+//! whose tail the full history does not hold.
 use super::*;
+use crate::acp_ws::facade_conn::FacadeConnection;
+use mainframe_types::acp::extensions::HistoryPageParams;
 
-/// Seeds `connection` the way a first window from adapter pages does, then
-/// loads the history in full without the re-stamp that follows a resume:
-/// the state a page request racing that load meets. `tamper` edits the
-/// window's containers first.
+/// Seeds each of `connections` the way a first window from adapter pages
+/// does, then loads the history in full without the re-stamp that follows a
+/// resume: the state a page request racing that load meets. `tamper` edits
+/// the window's containers first.
 async fn partial_attach(
     ctx: &Arc<AppCtx>,
     chat_id: &str,
-    connection: &crate::acp_ws::facade_conn::FacadeConnection,
+    connections: &[&FacadeConnection],
     tamper: impl FnOnce(&mut Vec<Vec<mainframe_acp::EncodedItem>>),
 ) -> String {
     let manager = &ctx.chat.chat_manager;
     let hub = &ctx.chat.facade_hub;
-    let options = resume_options(connection);
+    let options = resume_options(connections[0]);
     let (response, mut replay) = hub
         .adapter_window_resume(manager, &window_request(chat_id), options, None)
         .await
@@ -22,18 +24,20 @@ async fn partial_attach(
     assert!(replay.partial_list);
     manager.load_chat(chat_id).await;
     tamper(&mut replay.containers);
-    hub.begin_resume(connection, chat_id);
-    let seed = crate::acp_ws::hub::ResumeSeed {
-        containers: &replay.containers,
-        reply: &response,
-        replied: Arc::default(),
-        completed: Arc::default(),
-        redelivered_gate: None,
-        preview_ids: &replay.preview_ids,
-        subagent_preview: false,
-        partial_list: replay.partial_list,
-    };
-    hub.reset_session(connection, chat_id, seed, |_| {});
+    for connection in connections {
+        hub.begin_resume(connection, chat_id);
+        let seed = crate::acp_ws::hub::ResumeSeed {
+            containers: &replay.containers,
+            reply: &response,
+            replied: Arc::default(),
+            completed: Arc::default(),
+            redelivered_gate: None,
+            preview_ids: &replay.preview_ids,
+            subagent_preview: false,
+            partial_list: replay.partial_list,
+        };
+        hub.reset_session(connection, chat_id, seed, |_| {});
+    }
     let mainframe_types::acp::jsonrpc::JsonRpcOutcome::Result { result } = &response.outcome else {
         panic!("a result");
     };
@@ -43,10 +47,8 @@ async fn partial_attach(
 #[tokio::test]
 async fn a_page_that_races_the_full_load_rebases_before_it_is_prepended() {
     let (ctx, chat_id, _directory) = context().await;
-    let (_id, connection, mut rx) = ctx.chat.facade_hub.register("claude".into());
-    connection.mark_negotiated();
-    connection.mark_windowed_history_opted_in();
-    let floor = partial_attach(&ctx, &chat_id, &connection, |_| {}).await;
+    let (connection, mut rx) = connect(&ctx);
+    let floor = partial_attach(&ctx, &chat_id, &[&connection], |_| {}).await;
     drain(&mut rx).await;
 
     let (page, frames) = call(
@@ -93,11 +95,9 @@ async fn a_page_that_races_the_full_load_rebases_before_it_is_prepended() {
 #[tokio::test]
 async fn a_window_whose_tail_diverged_from_the_full_history_resyncs() {
     let (ctx, chat_id, _directory) = context().await;
-    let (_id, connection, mut rx) = ctx.chat.facade_hub.register("claude".into());
-    connection.mark_negotiated();
-    connection.mark_windowed_history_opted_in();
+    let (connection, mut rx) = connect(&ctx);
     // The pages ended with a reply the whole history does not hold.
-    partial_attach(&ctx, &chat_id, &connection, |containers| {
+    partial_attach(&ctx, &chat_id, &[&connection], |containers| {
         let newest = containers.last_mut().unwrap();
         let mut value = serde_json::to_value(&newest[0]).unwrap();
         // Externally tagged: the item's fields sit under its kind.
@@ -113,4 +113,89 @@ async fn a_window_whose_tail_diverged_from_the_full_history_resyncs() {
     let frames = drain(&mut rx).await;
     assert_eq!(resyncs(&frames), 1, "{frames:?}");
     manager.dispose();
+}
+
+/// The page's own reading of `messages`: a page before `floor`, and the tail
+/// its stream is rebased onto.
+fn page_from(
+    messages: &[DisplayMessage],
+    chat_id: &str,
+    floor: &str,
+) -> (
+    mainframe_acp::history_page::PreparedPage,
+    Option<Vec<Vec<mainframe_acp::EncodedItem>>>,
+) {
+    let params = HistoryPageParams {
+        session_id: chat_id.into(),
+        before: floor.into(),
+        containers: None,
+        items: None,
+        turns: Some(4),
+        until_item_id: None,
+    };
+    let page = mainframe_acp::history_page::prepare(messages, &params, Default::default());
+    (
+        page,
+        mainframe_acp::history_window::tail_from(messages, floor),
+    )
+}
+
+/// A live reply appends a container while one connection's page request is
+/// in flight. That page's snapshot already holds the container, while its
+/// connection still buffers the revision delivering it; another connection
+/// gets the revision directly. Both keep streaming, and the re-stamp that
+/// follows the full load finds both rebased.
+#[tokio::test]
+async fn a_reply_appended_during_a_page_request_maps_on_both_connections() {
+    let (ctx, chat_id, _directory) = context().await;
+    let (paging, mut paging_rx) = connect(&ctx);
+    let (live, mut live_rx) = connect(&ctx);
+    let floor = partial_attach(&ctx, &chat_id, &[&paging, &live], |_| {}).await;
+    drain(&mut paging_rx).await;
+    drain(&mut live_rx).await;
+    let hub = &ctx.chat.facade_hub;
+    let stream = hub.begin_history_page(&paging, &chat_id, &floor).unwrap();
+
+    let mut grown = snapshot(&ctx, &chat_id).await;
+    grown.push(appended(&grown, "m-new"));
+    let last = grown.len() - 1;
+    hub.on_chat_surface_event(revision(&chat_id, false, grown.clone(), &[last]));
+    // The throttle holds the second update of the burst until its tick.
+    hub.flush_connection(&live);
+    let direct = drain(&mut live_rx).await;
+    assert_eq!(resyncs(&direct), 0, "{direct:?}");
+    assert!(
+        named(&direct).iter().any(|id| id.contains("m-new")),
+        "{direct:?}"
+    );
+
+    let (page, tail) = page_from(&grown, &chat_id, &floor);
+    hub.finish_history_page(
+        &paging,
+        &chat_id,
+        Some(RequestId::Number(9)),
+        stream,
+        tail,
+        page,
+    );
+    hub.flush_connection(&paging);
+    let frames = drain(&mut paging_rx).await;
+    assert_eq!(resyncs(&frames), 0, "{frames:?}");
+    let reply = frames.iter().find(|frame| frame["id"] == json!(9)).unwrap();
+    assert!(
+        reply["result"].get("stale").is_none_or(Value::is_null),
+        "{reply}"
+    );
+    assert!(
+        named(&frames).iter().any(|id| id.contains("m-new")),
+        "{frames:?}"
+    );
+
+    ctx.chat
+        .facade_hub
+        .restamp_window(&ctx.chat.chat_manager, &chat_id)
+        .await;
+    assert_eq!(resyncs(&drain(&mut paging_rx).await), 0);
+    assert_eq!(resyncs(&drain(&mut live_rx).await), 0);
+    ctx.chat.chat_manager.dispose();
 }
