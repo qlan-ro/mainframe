@@ -24,10 +24,11 @@
       "id": "shell",
       "name": "Shell & title bar",
       "page": "shell",
-      "boards": ["Shell-TitleBar", "Shell-Window", "Shell-States", "Shell-Flow"],
+      "boards": ["Shell-TitleBar", "Shell-Window", "Shell-States", "Shell-Flow", "Chat-RequestToasts"],
       "brief": "packages/ui/.impeccable/surfaces/src-layout-titlebar-tsx.md",
       "paths": [
         "packages/ui/src/app/",
+        "packages/ui/src/features/request-toasts/",
         "packages/ui/src/layout/TitleBar",
         "packages/ui/src/layout/NavRail",
         "packages/ui/src/layout/RailUpdate",
@@ -62,6 +63,7 @@
       "brief": "packages/ui/.impeccable/surfaces/src-features-chat-composer.md",
       "paths": [
         "packages/ui/src/features/chat/composer/",
+        "packages/ui/src/features/chat/thread/ThreadFooter.tsx",
         "packages/ui/src/features/chat/orchestration/AgentOutboxChip",
         "packages/ui/src/features/chat/gates/",
         "packages/ui/src/features/chat/commands/",

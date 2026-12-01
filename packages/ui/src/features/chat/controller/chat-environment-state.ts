@@ -37,7 +37,6 @@ export interface ChatEnvironmentSlice {
   /**
    * Worktrees the agent created during this session that the chat is not bound
    * to yet, keyed by canonical worktree path — fed by `worktree.offer.*`.
-   * Drives the WorktreeSwitchBanner.
    */
   readonly worktreeOffers: Readonly<Record<string, WorktreeSwitchOffer>>;
   /**
