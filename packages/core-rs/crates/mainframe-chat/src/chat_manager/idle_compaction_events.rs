@@ -102,6 +102,7 @@ fn assert_silent_callbacks(
         total_tokens: 99_000,
         max_tokens: 200_000,
         percentage: 49.5,
+        breakdown: None,
     });
     let request = session.requests.lock_recover()[0].clone();
     sink.on_compact_with_metadata(request.metadata(Some("boundary")));

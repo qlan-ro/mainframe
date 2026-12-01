@@ -92,7 +92,7 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 2969,
+      "h": 3380,
       "page": "composer",
       "title": "Chat — composer",
       "w": 3680,
@@ -105,7 +105,7 @@
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
       "x": 0,
-      "y": 3049
+      "y": 3460
     },
     "Chat-ComposerMenus.dc.html": {
       "h": 3260,
@@ -113,7 +113,7 @@
       "title": "Chat — composer menus",
       "w": 2772,
       "x": 0,
-      "y": 3880
+      "y": 4291
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
       "h": 2818,
@@ -445,7 +445,7 @@
       "title": "Chat — composer focus and gates",
       "w": 2772,
       "x": 0,
-      "y": 7220
+      "y": 7631
     },
     "Chat-States-Failures.dc.html": {
       "h": 1040,
@@ -549,7 +549,7 @@
       "title": "Chat — steering with attachments",
       "w": 1536,
       "x": 0,
-      "y": 9540
+      "y": 9951
     },
     "Chat-States-Live.dc.html": {
       "h": 3812,

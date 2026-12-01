@@ -7,7 +7,7 @@
  *
  * Native ~90%: Root/Input own the draft + submit. The card holds, top to
  * bottom, the queue (C10), the draft's attachments and quotes, the field, and
- * the toolbar: `+`, model, permissions, context ring, Stop / Send (C4).
+ * the toolbar: `+`, model, permissions, Context button, Stop / Send (C4).
  *
  * Mounted in the thread's sticky footer, a plain div. It is deliberately not
  * `ThreadPrimitive.ViewportFooter`, whose height aui would count as "at bottom"
@@ -17,7 +17,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
 import { cn } from '@/lib/utils';
 import { ComposerToolbar, type ComposerToolbarHandle } from './config-toolbar/ComposerToolbar';
-import { ContextRing } from './config-toolbar/ContextRing';
+import { ComposerContext } from './config-toolbar/ComposerContext';
 import { ComposerCardProvider } from './composer-card-context';
 import { ComposerEditMode } from './edit/ComposerEditMode';
 import { useComposerEdit } from './edit/composer-edit-context';
@@ -184,7 +184,7 @@ function ComposerCard({
             <span className="min-w-0 flex-1" aria-hidden />
             {/* In narrow composers this group wraps onto its own row, so nothing truncates. */}
             <div className="flex shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
-              <ContextRing />
+              <ComposerContext />
               <SendControls submit={submit} />
             </div>
           </div>
