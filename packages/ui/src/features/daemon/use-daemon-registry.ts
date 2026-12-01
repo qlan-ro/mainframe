@@ -1,13 +1,3 @@
-/**
- * useDaemonRegistry — lists all known daemons (local synthetic + persisted
- * remotes) and provides mutations: add, rename, remove, switchTo, retoken.
- *
- * The synthetic "local" entry is never persisted; it is always prepended to the
- * list derived from getHost().daemons.list().  Mutations reload the remote list
- * so callers always see consistent state.
- *
- * Pattern mirrors useProjects (useState + effect keyed by port, reload on demand).
- */
 import { useEffect, useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
@@ -66,13 +56,18 @@ function subscribeRemotes(cb: () => void): () => void {
     remotesListeners.delete(cb);
   };
 }
+function publishRemotes(remotes: DaemonMeta[]): void {
+  remotesRequest++;
+  remotesSnapshot = remotes;
+  remotesListeners.forEach((listener) => listener());
+}
+
 async function loadRemotes(): Promise<void> {
   const request = ++remotesRequest;
   try {
     const remotes = await getHost().daemons.list();
     if (request !== remotesRequest) return;
-    remotesSnapshot = remotes;
-    remotesListeners.forEach((l) => l());
+    publishRemotes(remotes);
   } catch (e: unknown) {
     console.warn('[useDaemonRegistry] daemons.list failed', e);
   }
@@ -112,6 +107,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
     async (meta: DaemonMeta, token: string): Promise<void> => {
       await getHost().daemons.upsert(meta);
       await getHost().daemons.setToken(meta.id, token);
+      publishRemotes([...remotesSnapshot.filter((entry) => entry.id !== meta.id), meta]);
       await reload();
     },
     [reload],
@@ -134,6 +130,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
     async (id: string): Promise<void> => {
       await withDaemonReadsPaused(id, async () => {
         await getHost().daemons.remove(id);
+        publishRemotes(remotesSnapshot.filter((entry) => entry.id !== id));
         if (target.id === id) {
           await contextSwitchTo(buildLocalTarget(localPort));
         }
@@ -149,13 +146,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
       if (id === 'local') {
         resolved = buildLocalTarget(localPort);
       } else {
-        // Read the live module-level snapshot, NOT the `remotes` value closed
-        // over by this callback. A caller (e.g. AddRemoteDialog.handleConfirm)
-        // may hold a `switchTo` reference from a render that predates a
-        // just-finished `add()` — that callback's own remotes closure would
-        // never see the daemon add() just persisted. remotesSnapshot is
-        // updated synchronously by loadRemotes() before add()'s awaited
-        // reload() resolves, so it is always current at call time.
+        // The pairing dialog can hold this callback across an awaited add().
         const meta = remotesSnapshot.find((m) => m.id === id);
         if (meta == null) {
           console.warn('[useDaemonRegistry] switchTo: unknown id', id);

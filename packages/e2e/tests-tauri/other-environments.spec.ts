@@ -22,8 +22,7 @@ async function pairRemote(page: Page) {
   await page.getByTestId('daemon-add-device').fill('Snapshot Test');
   await page.getByTestId('daemon-add-confirm').click();
   await expect(page.getByTestId('shell-rail-daemon-label')).toHaveText('127');
-  await page.getByTestId('shell-rail-daemon').click();
-  await page.getByTestId('daemon-row-local').click();
+  await page.getByTestId('daemon-unreachable-switchlocal').click();
   await waitConnected(page, 30_000);
 }
 
