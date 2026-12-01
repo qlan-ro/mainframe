@@ -24,6 +24,8 @@ pub(super) struct IdleTestSession {
     pub started: tokio::sync::Notify,
     pub finish: tokio::sync::Notify,
     pub fail: bool,
+    pub hold_compact_boundary: bool,
+    pub can_steer: bool,
     pub force_stop: bool,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
@@ -36,9 +38,6 @@ pub(super) struct IdleTestSession {
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
-/// Runs a captured guard the way an adapter's writer does when the line comes
-/// up with `quiescence` and the pipe always has room; whether the line was
-/// written.
 pub(super) fn write_through(
     guard: &mut WriteGuard,
     quiescence: mainframe_adapter_api::adapter::InputQuiescence,
@@ -50,9 +49,6 @@ pub(super) fn write_through(
     )
 }
 
-/// Runs a captured guard whose first write attempt ends in `outcome`; whether
-/// the guard attempted the write. Like an adapter, it holds the provider
-/// lock over `admit` only, and any storage call under it panics.
 pub(super) fn attempt_write(
     guard: &mut WriteGuard,
     quiescence: mainframe_adapter_api::adapter::InputQuiescence,
@@ -91,6 +87,8 @@ impl IdleTestSession {
             started: tokio::sync::Notify::new(),
             finish: tokio::sync::Notify::new(),
             fail: false,
+            hold_compact_boundary: false,
+            can_steer: false,
             force_stop: false,
             legacy: false,
             send_failure: Mutex::new(None),
@@ -141,13 +139,19 @@ impl AdapterSession for IdleTestSession {
             }
             metadata.before_tokens = Some(20_000);
             metadata.after_tokens = Some(2_000);
+            if self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if !self.fail
                 && let Some(sink) = self.sink.lock_recover().as_ref()
             {
                 sink.on_compact_with_metadata(metadata.clone());
             }
-            self.started.notify_one();
-            self.finish.notified().await;
+            if !self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if self.fail {
                 return Err(AdapterError::Message("test failure".into()));
             }
@@ -213,7 +217,7 @@ impl AdapterSession for IdleTestSession {
         self.acknowledge_by_echo
     }
     fn supports_steer(&self) -> bool {
-        self.adapter_id() == "codex"
+        self.can_steer || self.adapter_id() == "codex"
     }
     fn steer(
         &self,
