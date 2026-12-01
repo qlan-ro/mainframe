@@ -13,7 +13,7 @@ body{margin:0}
 .checkpoint::before,.checkpoint::after{content:"";flex:1;height:1px;background:var(--border);margin-inline:4px}
 .checkpoint svg{width:16px;height:16px;flex:none}
 .checkpoint svg.size-3{width:12px;height:12px}
-.checkpoint button{border:1px solid var(--border);border-radius:6px;padding:0 8px;color:var(--foreground);background:var(--background);font:inherit}
+.checkpoint button{border:1px solid var(--border);border-radius:min(var(--radius-md,6px),10px);box-sizing:border-box;height:32px;padding:0 10px;color:var(--foreground);background:var(--background);font:inherit;font-size:14px;font-weight:500;line-height:20px;white-space:nowrap}
 </style>
 </helmet>
 <main class="bg-background text-foreground" style="padding:24px;width:720px;box-sizing:border-box;font:13px system-ui">
