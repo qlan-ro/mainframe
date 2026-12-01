@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState, createContext } from 'react';
 import type { FileTreeEntry } from '@/lib/api/files';
-import { useFileTreeMemory } from '@/store/file-tree-memory';
+import { expandedPaths, fileTreeMemoryAt, useFileTreeMemory } from '@/store/file-tree-memory';
 import { isAncestorOf } from './file-tree-utils';
 
 export const FileTreeMemoryRoot = createContext<string | undefined>(undefined);
@@ -8,7 +8,10 @@ export const FileTreeMemoryRoot = createContext<string | undefined>(undefined);
 export function useFolderExpansion(path: string) {
   const root = useContext(FileTreeMemoryRoot);
   const [localOpen, setLocalOpen] = useState(false);
-  const savedOpen = useFileTreeMemory((s) => s.roots.find(([key]) => key === root)?.[1].expanded.includes(path));
+  const savedOpen = useFileTreeMemory(({ roots }) => {
+    const tree = root === undefined ? undefined : fileTreeMemoryAt(roots, root);
+    return tree ? expandedPaths(tree.expanded).has(path) : false;
+  });
   const update = useFileTreeMemory((s) => s.update);
   const setOpen = useCallback(
     (open: boolean) => {
@@ -19,7 +22,7 @@ export function useFolderExpansion(path: string) {
       update(root, (previous) => ({
         ...previous,
         expanded: open
-          ? [...previous.expanded.filter((item) => item !== path), path].slice(-500)
+          ? [...previous.expanded.filter((item) => item !== path), path]
           : previous.expanded.filter((item) => item !== path && !isAncestorOf(path, item)),
       }));
     },
@@ -41,7 +44,10 @@ export function usePruneFileTreeListing(parent: string, entries: FileTreeEntry[]
         const child = path.slice(prefix.length).split('/')[0];
         return folders.has(prefix + child);
       });
-      return expanded.length === previous.expanded.length ? previous : { ...previous, expanded };
+      const scrollTop = parent === '.' && entries.length === 0 ? 0 : previous.scrollTop;
+      return expanded.length === previous.expanded.length && scrollTop === previous.scrollTop
+        ? previous
+        : { expanded, scrollTop };
     });
   }, [root, parent, entries, update]);
 }

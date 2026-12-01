@@ -19,7 +19,7 @@
  * transiently highlights it. The target is consumed (cleared) on mount so a
  * subsequent remount does not re-trigger the reveal.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { useLayoutStore } from '@/store/layout';
@@ -127,7 +127,9 @@ function FileTreeView({
     chatId,
   );
   const [collapseKey, setCollapseKey] = useState(0);
+  const scrollReset = useRef(0);
   const collapseAll = () => {
+    scrollReset.current++;
     clearReveal();
     if (root !== undefined) clear(root);
     setCollapseKey((key) => key + 1);
@@ -147,7 +149,7 @@ function FileTreeView({
     <div data-testid="file-tree" className="flex min-h-0 flex-1 flex-col">
       <FileTreeHeader label={base ?? projectId} refresh={refresh} collapseAll={collapseAll} onCollapse={onCollapse} />
       <SidebarScrollRegion key={collapseKey}>
-        <FileTreeScrollContent>
+        <FileTreeScrollContent scrollReset={scrollReset}>
           {sortEntries(displayedRoots).map((entry) => (
             <FileTreeNode
               key={entry.path}
