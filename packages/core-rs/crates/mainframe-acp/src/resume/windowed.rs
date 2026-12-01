@@ -251,6 +251,7 @@ fn prepare_replay(
         incremental,
         oldest_cut: Default::default(),
         item_count: super::ItemCount::Sent,
+        partial_list: false,
     }
 }
 

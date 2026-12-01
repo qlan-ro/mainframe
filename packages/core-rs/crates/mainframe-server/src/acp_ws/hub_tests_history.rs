@@ -58,7 +58,14 @@ fn a_page_reply_precedes_racing_deltas_and_connections_keep_independent_floors()
     });
     assert!(receive(&mut rx).is_empty());
     assert!(receive(&mut other_rx).is_empty());
-    hub.finish_history_page(&conn, "chat-1", Some(RequestId::Number(2)), stream, page);
+    hub.finish_history_page(
+        &conn,
+        "chat-1",
+        Some(RequestId::Number(2)),
+        stream,
+        None,
+        page,
+    );
     let frames = receive(&mut rx);
     assert_eq!(frames[0]["id"], 2);
     assert_eq!(frames[0]["result"]["floorItemId"], "message:0:top:m40");
@@ -95,7 +102,14 @@ fn a_detached_session_is_not_resurrected_by_a_page() {
         .unwrap();
     let page = mainframe_acp::history_page::prepare(&messages, &params(), Default::default());
     conn.forget_chat("chat-1");
-    hub.finish_history_page(&conn, "chat-1", Some(RequestId::Number(2)), stream, page);
+    hub.finish_history_page(
+        &conn,
+        "chat-1",
+        Some(RequestId::Number(2)),
+        stream,
+        None,
+        page,
+    );
     let frames = receive(&mut rx);
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0]["result"]["stale"], true);
@@ -148,7 +162,14 @@ fn a_binary_page_sends_frames_tied_to_its_request_id() {
         delta: full_delta(messages.clone()),
         streaming: None,
     });
-    hub.finish_history_page(&conn, "chat-1", Some(RequestId::Number(41)), stream, page);
+    hub.finish_history_page(
+        &conn,
+        "chat-1",
+        Some(RequestId::Number(41)),
+        stream,
+        None,
+        page,
+    );
 
     let frames = receive(&mut rx);
     assert_eq!(frames[0]["id"], 41);
@@ -199,7 +220,14 @@ fn an_old_client_page_stays_text_only() {
             ..Default::default()
         };
         let page = mainframe_acp::history_page::prepare(&messages, &params(), options);
-        hub.finish_history_page(&conn, "chat-1", Some(RequestId::Number(5)), stream, page);
+        hub.finish_history_page(
+            &conn,
+            "chat-1",
+            Some(RequestId::Number(5)),
+            stream,
+            None,
+            page,
+        );
         let result = &receive(&mut rx)[0]["result"];
         assert!(result.get("batchFrames").is_none());
         assert_eq!(result.get("batches").is_some(), compressed);

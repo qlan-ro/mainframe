@@ -67,6 +67,7 @@ fn prepare_replay(
             incremental: resolved.incremental,
             oldest_cut: Default::default(),
             item_count: super::replay_types::ItemCount::Snapshot,
+            partial_list: false,
         },
     )
 }

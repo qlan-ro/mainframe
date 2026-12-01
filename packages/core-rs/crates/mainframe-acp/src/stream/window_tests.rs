@@ -17,7 +17,7 @@ fn stream() -> SessionStream {
     let mut stream = SessionStream::new(0);
     let containers = vec![vec![], vec![], vec![item("held", "text")]];
     stream.seed_containers(&containers);
-    stream.seed_window("chat", &containers);
+    stream.seed_window("chat", &containers, false);
     stream
 }
 
@@ -122,7 +122,7 @@ fn nested_stream() -> SessionStream {
     let containers = vec![vec![item("parent", "parent"), held, item("tail", "tail")]];
     let mut stream = SessionStream::new(0);
     stream.seed_containers(&containers);
-    stream.seed_window("chat", &containers);
+    stream.seed_window("chat", &containers, false);
     stream.set_history_floor("held");
     stream
 }
@@ -230,7 +230,7 @@ fn four_containers() -> SessionStream {
         vec![item("d", "d")],
     ];
     stream.seed_containers(&containers);
-    stream.seed_window("chat", &containers);
+    stream.seed_window("chat", &containers, false);
     stream
 }
 

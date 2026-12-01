@@ -39,6 +39,7 @@ pub(super) fn deliver_seed(
         completed: progress.completed,
         redelivered_gate: redelivered_gate.as_deref(),
         preview_ids: &replay.preview_ids,
+        partial_list: replay.partial_list,
     };
     hub.reset_session(connection, session_id, seed, |conn| {
         let updates = std::mem::take(&mut replay.updates);

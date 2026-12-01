@@ -11,7 +11,10 @@
 //! sits before the window is stamped unlinked and shows as its own row, as
 //! the desktop shows a result whose card it has not loaded. Once the full
 //! history loads, [`FacadeHub::restamp_window`] re-sends every attached client
-//! the items whose stamp the whole history changes. Pages are never read back
+//! the items whose stamp the whole history changes. Its ordinals count the
+//! partial list, so the replay says so (`ResumeReplay::partial_list`): each
+//! stream it seeds is rebased onto the whole history by the re-stamp, or by
+//! whichever page or live revision reaches it first. Pages are never read back
 //! to find a card: an orphaned result (its launch cleared, forked away or
 //! compacted) would read every page before the first reply.
 
@@ -94,7 +97,9 @@ impl FacadeHub {
         let tail =
             PreparedHistoryTail::capture(&response, &replay)?.with_older_history(found.has_older);
         tracing::info!(chat_id, "answered the first window from adapter pages");
-        Some(tail.replay(request.id.clone(), cursor))
+        let (response, mut replay) = tail.replay(request.id.clone(), cursor);
+        replay.partial_list = true;
+        Some((response, replay))
     }
 }
 
@@ -102,8 +107,10 @@ impl FacadeHub {
     /// Behind a first window read from adapter pages, once the chat's history
     /// has loaded in full: re-sends each attached client the items whose turn
     /// stamp the whole history changes (a task result whose card sat before
-    /// the window gains its link). Only stamps move; the window's content
-    /// already matched the full history, or the load asked for a resync.
+    /// the window gains its link). The window's content already matched the
+    /// full history, or the load asked for a resync; its ordinals move with
+    /// the re-stamp (`SessionStream::restamp_held`), in order with the pages
+    /// and revisions each connection applies under its session lock.
     ///
     /// The encoding is delivered only if no live revision reached the hub
     /// since its snapshot, checked under each connection's session lock, so a

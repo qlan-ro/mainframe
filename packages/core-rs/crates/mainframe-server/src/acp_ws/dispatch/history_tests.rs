@@ -235,7 +235,14 @@ mod routing {
     }
 
     async fn run(spy: &Arc<Spy>, hub: &Arc<FacadeHub>, params: HistoryPageParams) {
-        let page = compute_page(spy.clone(), hub.clone(), params, PageOptions::default()).await;
+        let page = compute_page(
+            spy.clone(),
+            hub.clone(),
+            params,
+            PageOptions::default(),
+            false,
+        )
+        .await;
         assert!(page.is_some());
     }
 

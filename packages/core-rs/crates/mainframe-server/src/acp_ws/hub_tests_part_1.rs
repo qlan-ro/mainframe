@@ -110,6 +110,7 @@ fn seed_with_flag<'a>(
         redelivered_gate: None,
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
+        partial_list: false,
     }
 }
 

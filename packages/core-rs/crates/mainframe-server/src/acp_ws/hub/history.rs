@@ -70,7 +70,8 @@ impl FacadeHub {
         chat_id: &str,
         id: Option<RequestId>,
         mut stream: SessionStream,
-        page: PreparedPage,
+        tail: Option<Vec<Vec<mainframe_acp::EncodedItem>>>,
+        mut page: PreparedPage,
     ) {
         let mut sessions = connection.locked_sessions();
         let Some(buffered) = sessions.remove(chat_id) else {
@@ -83,13 +84,26 @@ impl FacadeHub {
             ));
             return;
         };
-        if page.result.stale != Some(true) && !page.containers.is_empty() {
+        // A stream still counting the partial list of a first window moves
+        // onto the whole transcript before a page counted against it lands;
+        // one whose held items do not map onto it resyncs instead.
+        let rebased = match tail {
+            Some(tail) => stream.rebase_window(&tail, super::now_ms()),
+            None => Ok(()),
+        };
+        if rebased.is_err() || stream.rebase_pending() {
+            page.result = HistoryPageResult {
+                stale: Some(true),
+                ..HistoryPageResult::default()
+            };
+        } else if page.result.stale != Some(true) && !page.containers.is_empty() {
             stream.prepend_history(page.start, &page.containers, page.len, page.previews);
             if let Some(floor) = page.result.history.floor_item_id.as_deref() {
                 stream.set_history_floor(floor);
             }
         }
-        let catch_up = drain_into(&mut stream, buffered, connection, None);
+        let mut catch_up = rebased.err().unwrap_or_default();
+        catch_up.extend(drain_into(&mut stream, buffered, connection, None));
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
         let mut result = page.result;
         let frames = std::mem::take(&mut result.frames);
