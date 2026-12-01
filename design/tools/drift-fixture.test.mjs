@@ -24,3 +24,21 @@ test('two fixture renders serialize to identical captures', async () => {
   assert.match(first.html, /Review the quota reset diff 4\.5/);
   assert.equal(JSON.stringify(await renderFixture()), JSON.stringify(first));
 });
+
+test('serialisation preserves the live select value', async () => {
+  const { window } = new JSDOM('<select><option selected>First</option><option>Second</option></select>', {
+    runScripts: 'outside-only',
+  });
+  try {
+    window.document.querySelector('select').value = 'Second';
+    const { html } = await window.eval('(' + serialise.toString() + ')([])');
+    const capture = new JSDOM(html);
+    try {
+      assert.equal(capture.window.document.querySelector('select').value, 'Second');
+    } finally {
+      capture.window.close();
+    }
+  } finally {
+    window.close();
+  }
+});

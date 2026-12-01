@@ -29,6 +29,7 @@ function frames(html) {
           controls: [...frame.querySelectorAll('input, textarea, select')].map((el) => [
             el.type === 'password' ? '' : el.value,
             el.checked,
+            el.localName === 'select' ? [...el.options].map((option) => option.selected) : undefined,
           ]),
           structure: [...frame.querySelectorAll('*')].map((el) => [
             el.localName,
@@ -48,8 +49,12 @@ function frames(html) {
 export function compareBoard(committed, fresh) {
   const before = frames(committed);
   const after = frames(fresh);
-  if (!before.size) return ['committed board has no capture states'];
-  if (!after.size) return ['fresh board has no capture states'];
+  if (!before.size || !after.size) {
+    return [
+      ...(!before.size ? ['committed board has no capture states'] : []),
+      ...(!after.size ? ['fresh board has no capture states'] : []),
+    ];
+  }
   return [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
     const old = before.get(id);
     const next = after.get(id);
@@ -111,10 +116,10 @@ function report(fresh, selected) {
     } else {
       const differences = [
         ...compareBoard(read(join(baseline, board + boardSuffix)), read(file)),
-        ...pixelDifferences(board, baseline, fresh),
+        ...pixelDifferences(board, process.env.DESIGN_DRIFT_BASELINE_PNGS ?? baseline, fresh),
       ];
-      if (differences.includes('fresh board has no capture states')) {
-        unchecked.push('- ' + board + ' — fresh board has no capture states');
+      for (const diff of differences.filter((entry) => entry.endsWith('board has no capture states'))) {
+        unchecked.push('- ' + board + ' — ' + diff);
       }
       if (differences.length) {
         const pictures = readdirSync(fresh).filter((name) => name.startsWith(board + '.') && name.endsWith('.png'));

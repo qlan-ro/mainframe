@@ -27,3 +27,10 @@ test('moving text between buttons is drift', () => {
 test('displayed control values can change without changing text nodes', () => {
   assert.match(compareBoard(board('<input value="old">'), board('<input value="new">')).join(), /ready.*controls/);
 });
+
+test('empty baseline and capture both appear in the coverage failures', () => {
+  assert.deepEqual(compareBoard('<p>Before</p>', '<p>After</p>'), [
+    'committed board has no capture states',
+    'fresh board has no capture states',
+  ]);
+});

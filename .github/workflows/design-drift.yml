@@ -59,6 +59,11 @@ jobs:
             bash design/canvas/capture/run.sh "$area"
             export CAPTURE_SKIP_BUILD=1
           done
+      - name: Render paired board images
+        if: steps.areas.outputs.list != ''
+        run: |
+          echo "DESIGN_DRIFT_BASELINE_PNGS=$RUNNER_TEMP/design-baseline" >> "$GITHUB_ENV"
+          node design/tools/render-drift-pngs.mjs design/canvas/project "$CAPTURE_OUTPUT" "$RUNNER_TEMP/design-baseline"
       - name: Compare with committed boards
         shell: bash
         run: node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -66,4 +71,6 @@ jobs:
         if: always() && steps.areas.outputs.list != ''
         with:
           name: design-capture
-          path: ${{ env.CAPTURE_OUTPUT }}
+          path: |
+            ${{ env.CAPTURE_OUTPUT }}
+            ${{ env.DESIGN_DRIFT_BASELINE_PNGS }}
