@@ -613,7 +613,7 @@ Scroll fades (`scroll-fade-*`) keep percentages out of every `calc()` in their m
 Exception: the HTML file preview keeps the engine's own scrollbars. It is a sandboxed frame with an opaque origin, so no thumb can be drawn for it, and hiding its bars from the outside would mean rewriting the user's document.
 
 ### Tooltips and toasts
-Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge. Toasts: the same inversion, 12.5 px, 9 px radius, centred under the header.
+Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge. Toasts: the same inversion, 12.5 px, 9 px radius. Toasts float above the layout, centred 56 px below the top edge at every viewport width.
 
 ### Motion
 Motion is functional and short:
