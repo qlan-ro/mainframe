@@ -8,6 +8,7 @@
    ════════════════════════════════════════════════════════════════════════ */
 @import './globals.css';
 @import './domain-tokens.css';
+@import 'sonner/dist/styles.css';
 
 /* Source detection roots at the entry sheet's directory (which would scan only
    styles/); the v2 sheet points at its own tree, this points at the rest. */
@@ -198,7 +199,7 @@ code {
 }
 
 /* Toasts: a themed grid card. Header row `icon | content | close`, then a
-   full-width footer for buttons. Selectors out-rank sonner's injected
+   full-width footer for buttons. Selectors out-rank Sonner's default
    `[data-sonner-toast][data-styled='true']` rules; its `--gray*` palette is
    bypassed by painting from app tokens. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
