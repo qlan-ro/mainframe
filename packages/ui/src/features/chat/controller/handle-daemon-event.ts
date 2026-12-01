@@ -15,34 +15,22 @@ export type HandleResult = { kind: 'event'; event: ChatStateEvent } | { kind: 'n
 /**
  * Maps a raw DaemonEvent to a HandleResult for the given chatId.
  *
- * `facadeAttached` (D7, finding 10) gates the `isRunning: false` arm: while
- * the facade is attached, its own `state_update idle` is the only stop
- * signal (`acp-session-plane.ts`'s settle-delayed `run.stopped`) — honoring
- * this side-band copy too would race it and could pop a part mid-reveal a
- * beat before the real stop lands. Without a live facade (a failed or
- * never-completed attach), this stays the only stop signal there is, so it
- * keeps mapping to `run.stopped`. `isRunning: true` is unaffected either
- * way: nothing else synthesizes `run.started` sooner.
+ * While attached, ACP owns run state. The side-band socket can deliver an
+ * older running snapshot after ACP has already reported idle.
  */
 export function handleDaemonEvent(event: DaemonEvent, chatId: string, facadeAttached: boolean): HandleResult {
   switch (event.type) {
     case 'chat.updated': {
-      if (event.chat.id !== chatId) return { kind: 'noop' };
-      if (event.chat.isRunning === false) {
-        if (facadeAttached) return { kind: 'noop' };
-        return { kind: 'event', event: { type: 'run.stopped' } };
-      }
-      if (event.chat.isRunning === true) {
-        // Without a facade the transcript isn't followed: the run may be older than what is loaded.
-        return { kind: 'event', event: { type: 'run.started', ...(!facadeAttached && { replayed: true }) } };
-      }
+      if (event.chat.id !== chatId || facadeAttached) return { kind: 'noop' };
+      if (event.chat.isRunning === false) return { kind: 'event', event: { type: 'run.stopped' } };
+      if (event.chat.isRunning === true) return { kind: 'event', event: { type: 'run.started', replayed: true } };
       return { kind: 'noop' };
     }
 
     // A spawned CLI is not a turn in flight. Restarts that carry no turn — a
     // worktree switch, a config change — would otherwise strand the thread on
     // "running" forever, since no result event is ever coming. Real runs arrive
-    // as `chat.updated` with isRunning, plus the optimistic dispatch on send.
+    // from ACP, with side-band snapshots as a fallback before attach.
     case 'process.started':
       return { kind: 'noop' };
 

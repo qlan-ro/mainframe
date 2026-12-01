@@ -24,6 +24,7 @@ vi.mock('@/lib/toast', () => ({
   mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
+import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage, interruptCodex, getChat, interruptChat } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { forgetSent, noteQueued } from '../../composer/queue/sent-order';
@@ -125,6 +126,24 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
     expect(acpClient.cancelCalls).toHaveLength(0);
   });
 
+  it('settles a stale Codex turn on NothingToStop without stacking toasts', async () => {
+    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
+    vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'nothingToStop' });
+    const { ctrl, acpClient } = makeController();
+    await ctrl.load();
+    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+
+    try {
+      await ctrl.cancel();
+      await ctrl.cancel();
+
+      expect(ctrl.getState().runState).toEqual({ type: 'idle' });
+      expect(mfToast.info).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'stopped' });
+    }
+  });
+
   it('shares one Codex Stop request across repeated clicks', async () => {
     vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
     const { ctrl } = makeController();
@@ -144,6 +163,7 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
 
     expect(interruptChat).toHaveBeenCalledOnce();
     expect(ctrl.getState().runState).toEqual({ type: 'idle' });
+    expect(mfToast.info).not.toHaveBeenCalled();
   });
 
   it('does not touch the queue when the chat is idle', async () => {

@@ -87,7 +87,7 @@ describe('deferred run.stopped — any run.started cancels it', () => {
     }
   });
 
-  it('a side-band chat.updated isRunning:true cancels the pending stop', async () => {
+  it('a delayed side-band running snapshot cannot cancel the ACP idle', async () => {
     vi.useFakeTimers();
     try {
       const { ctrl, acpClient, ws } = makeController();
@@ -96,7 +96,7 @@ describe('deferred run.stopped — any run.started cancels it', () => {
       ctrl.subscribeLive();
       ws.pushEvent({ type: 'chat.updated', chat: makeChat({ isRunning: true }) });
       await vi.advanceTimersByTimeAsync(50);
-      expect(ctrl.getState().runState).toEqual({ type: 'running' });
+      expect(ctrl.getState().runState).toEqual({ type: 'idle' });
     } finally {
       vi.useRealTimers();
     }

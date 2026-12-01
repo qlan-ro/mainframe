@@ -323,9 +323,12 @@ export class AcpChatController {
     useHeldQueue.getState().releaseUnsent(this.daemonId);
     const adapter = this.state.chatConfig?.adapterId;
     if (adapter === 'codex') {
+      const runState = this.state.runState;
       this.stopRequest ??= interruptCodex(this.port, this.daemonId)
         .then(({ outcome }) => {
-          if (outcome === 'nothingToStop') mfToast.info('Nothing to stop');
+          if (outcome === 'nothingToStop' && runState.type !== 'idle' && this.state.runState === runState) {
+            this.dispatch({ type: 'run.stopped' });
+          }
           if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
         })
         .finally(() => {
