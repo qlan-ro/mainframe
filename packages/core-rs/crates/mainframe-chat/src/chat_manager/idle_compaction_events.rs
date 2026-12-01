@@ -28,6 +28,9 @@ fn result() -> SessionResult {
 #[tokio::test(flavor = "multi_thread")]
 async fn idle_compaction_only_emits_display_and_keeps_real_activity() {
     let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    *deps.adapters.projector.lock_recover() = Some(Arc::new(|raw, _, categories| {
+        mainframe_display::display_pipeline::prepare_messages_for_client(raw, categories)
+    }));
     let surface = Arc::new(Surface::default());
     manager.event_handler.set_chat_surface(surface.clone());
     *deps.push.task_complete.lock_recover() = true;
@@ -99,13 +102,15 @@ fn assert_silent_callbacks(
     assert_eq!(deps.idle_markers("c").unwrap().len(), 1);
     assert!(deps.events().is_empty());
     assert!(deps.push.pushes().is_empty());
-    assert!(
-        surface
-            .0
-            .lock_recover()
-            .iter()
-            .all(|e| matches!(e, ChatSurfaceEvent::DisplayRevision { .. }))
-    );
+    let events = surface.0.lock_recover();
+    assert_eq!(events.len(), 1);
+    let ChatSurfaceEvent::DisplayRevision { delta, .. } = &events[0] else {
+        unreachable!("idle marker must emit a display revision");
+    };
+    let messages = delta.snapshot.materialize();
+    let marker = mainframe_acp::history_window::find_item(&messages, "boundary")
+        .expect("live projection must retain the boundary item ID");
+    assert_eq!(messages[marker].id, request.id);
 }
 
 #[tokio::test(flavor = "multi_thread")]

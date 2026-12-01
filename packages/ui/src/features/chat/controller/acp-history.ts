@@ -1,6 +1,5 @@
 import { noteScrollTrace } from '../thread/scroll-trace-events';
 import type {
-  HistoryPageParams,
   HistoryPageResult,
   HistorySearchResult,
   HistoryState,
@@ -9,6 +8,7 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
+import { pageLiveHistory } from './acp-history-page';
 import { AroundWindow, type AroundResult, type AroundStep, type DetachedHistory } from './acp-history-around';
 
 export type { DetachedHistory } from './acp-history-around';
@@ -47,7 +47,8 @@ export class AcpHistory {
   private state: HistoryLoadState = { hasMore: false, loading: false };
   private generation = 0;
   private inFlight: Promise<boolean> | null = null;
-  private loadingSide: 'before' | 'after' | 'live' = 'before';
+  private aroundLoading: 'before' | 'after' | undefined;
+  private aroundError: string | undefined;
   private readonly around: AroundWindow;
 
   constructor(private readonly host: HistoryHost) {
@@ -57,15 +58,19 @@ export class AcpHistory {
       active: () => host.active(),
       generation: () => this.generation,
       begin: (side) => {
-        this.loadingSide = side;
-        this.update({ ...this.state, loading: true, error: undefined });
+        this.aroundLoading = side;
+        this.aroundError = undefined;
+        this.host.changed(this.view());
       },
       fail: (generation, error) => {
-        if (generation === this.generation)
-          this.update({ ...this.state, error: error instanceof Error ? error.message : 'Could not load messages' });
+        if (generation !== this.generation) return;
+        this.aroundError = error instanceof Error ? error.message : 'Could not load messages';
+        this.host.changed(this.view());
       },
       end: (generation) => {
-        if (generation === this.generation && this.state.loading) this.update({ ...this.state, loading: false });
+        if (generation !== this.generation) return;
+        this.aroundLoading = undefined;
+        this.host.changed(this.view());
       },
       trimLive: () => this.trimLive(),
       show: (result, more) => {
@@ -82,7 +87,11 @@ export class AcpHistory {
   invalidate(): void {
     this.generation += 1;
     this.inFlight = null;
+    const aroundChanged = this.aroundLoading !== undefined || this.aroundError !== undefined;
+    this.aroundLoading = undefined;
+    this.aroundError = undefined;
     if (this.state.loading) this.update({ ...this.state, loading: false });
+    else if (aroundChanged) this.host.changed(this.view());
   }
 
   reset(history?: HistoryState): void {
@@ -92,21 +101,20 @@ export class AcpHistory {
     void this.around.resnapshot();
   }
 
-  /** What the transcript's boundaries read: the live window's state, or the window around a target. */
   private view(): HistoryLoadState {
     const window = this.around.state;
+    if (!window && this.aroundLoading) return { ...this.state, loading: true };
     if (!window) return this.state;
-    const { loading, error } = this.state;
     return {
       hasMore: window.hasBefore,
       floorItemId: this.state.floorItemId,
       contextItemIds: window.contextItemIds,
-      loading: loading && this.loadingSide === 'before',
-      error,
+      loading: this.aroundLoading === 'before',
+      error: this.aroundError,
       detached: {
         hasBefore: window.hasBefore,
         hasAfter: window.hasAfter,
-        loadingAfter: loading && this.loadingSide === 'after',
+        loadingAfter: this.aroundLoading === 'after',
       },
     };
   }
@@ -115,7 +123,6 @@ export class AcpHistory {
     return this.around.state !== null;
   }
 
-  /** The window may be out of date (the end of a turn, a compaction, a cleared transcript). */
   resnapshot(): void {
     void this.around.resnapshot();
   }
@@ -125,7 +132,6 @@ export class AcpHistory {
     return cursor.type === 'revision' ? { floorItemId: this.state.floorItemId, turns } : { turns };
   }
 
-  /** Changes when the history is reloaded or detached, which ends a load on its way. */
   get loadGeneration(): number {
     return this.generation;
   }
@@ -248,11 +254,6 @@ export class AcpHistory {
     return true;
   }
 
-  /**
-   * A stale page carries the daemon's own floor. When it is a later item the window holds (a trim
-   * the daemon accepted and the client did not apply), cut the window there so the retry asks `before` it.
-   * On this recovery path the rows above that item disappear from the screen and are fetched again by the retry.
-   */
   private adoptFloor(page: HistoryPageResult): void {
     const id = page.floorItemId;
     if (!id || id === this.state.floorItemId || !this.host.hasItem(id, this.state.floorItemId)) return;
@@ -269,71 +270,24 @@ export class AcpHistory {
       return untilItemId ? this.loadLive(untilItemId) : false;
     }
     if (!this.host.active() || !this.state.hasMore || !this.state.floorItemId) return false;
-    this.loadingSide = 'live';
     return this.track(this.fetch(untilItemId));
   }
 
-  /** The live window's own paging state, which a window around a target does not change. */
   get liveHistory(): HistoryState {
     return this.state;
   }
 
-  private async fetch(untilItemId?: string): Promise<boolean> {
-    const client = this.host.client();
-    if (!client.historyPage) return false;
-    const generation = this.generation;
-    const connection = client.connectionGeneration;
-    this.update({ ...this.state, loading: true, error: undefined });
-    try {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const params: HistoryPageParams = {
-          sessionId: this.host.chatId(),
-          before: this.state.floorItemId!,
-          turns: useUiPrefs.getState().historyTurns,
-          ...(untilItemId ? { untilItemId } : {}),
-        };
-        let stale = false;
-        await client.historyPage(params, (page) => {
-          if (
-            generation !== this.generation ||
-            client !== this.host.client() ||
-            connection !== client.connectionGeneration ||
-            !this.host.active()
-          )
-            return;
-          stale = page.stale === true;
-          if (stale) {
-            this.adoptFloor(page);
-            return;
-          }
-          this.host.prepend(page);
-          this.update({
-            hasMore: page.hasMore,
-            floorItemId: page.floorItemId,
-            contextItemIds: page.contextItemIds ?? this.state.contextItemIds,
-            loading: false,
-          });
-        });
-        if (
-          generation !== this.generation ||
-          client !== this.host.client() ||
-          connection !== client.connectionGeneration
-        )
-          return false;
-        if (!stale) return true;
-      }
-      this.update({ ...this.state, loading: false, error: 'Could not load earlier messages' });
-      return false;
-    } catch (error) {
-      if (generation === this.generation)
-        this.update({
-          ...this.state,
-          error: error instanceof Error ? error.message : 'Could not load earlier messages',
-        });
-      throw error;
-    } finally {
-      if (generation === this.generation && this.state.loading) this.update({ ...this.state, loading: false });
-    }
+  private fetch(untilItemId?: string): Promise<boolean> {
+    return pageLiveHistory(
+      this.host,
+      {
+        state: () => this.state,
+        generation: () => this.generation,
+        update: (state) => this.update(state),
+        adoptFloor: (page) => this.adoptFloor(page),
+      },
+      untilItemId,
+    );
   }
 
   private update(state: HistoryLoadState): void {

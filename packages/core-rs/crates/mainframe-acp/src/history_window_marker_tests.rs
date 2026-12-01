@@ -8,12 +8,12 @@ use crate::history_page::{PageOptions, prepare};
 use crate::turn_window::TurnIndex;
 
 #[test]
-fn live_marker_can_page_back() {
+fn marker_can_page_back_by_items() {
     assert_marker_pages_back("boundary", Some("boundary"), false);
 }
 
 #[test]
-fn reloaded_marker_can_page_back() {
+fn marker_can_page_back_by_turns() {
     assert_marker_pages_back("boundary", Some("boundary"), true);
 }
 
@@ -22,8 +22,8 @@ fn marker_without_provider_id_can_page_back() {
     assert_marker_pages_back("request", None, true);
 }
 
-fn assert_marker_pages_back(item_id: &str, vendor_id: Option<&str>, by_turns: bool) {
-    let messages: Vec<DisplayMessage> = serde_json::from_value(json!([
+fn messages_with_marker(vendor_id: Option<&str>) -> Vec<DisplayMessage> {
+    serde_json::from_value(json!([
         {"id":"u0","chatId":"chat","type":"user","timestamp":"now","content":[{"type":"text","text":"first"}]},
         {"id":"a0","chatId":"chat","type":"assistant","timestamp":"now","content":[{"type":"text","text":"reply"}]},
         {"id":"request","chatId":"chat","type":"system","timestamp":"now","content":[
@@ -33,7 +33,11 @@ fn assert_marker_pages_back(item_id: &str, vendor_id: Option<&str>, by_turns: bo
         {"id":"u1","chatId":"chat","type":"user","timestamp":"now","content":[{"type":"text","text":"second"}]},
         {"id":"a1","chatId":"chat","type":"assistant","timestamp":"now","content":[{"type":"text","text":"reply"}]}
     ]))
-    .unwrap();
+    .unwrap()
+}
+
+fn assert_marker_pages_back(item_id: &str, vendor_id: Option<&str>, by_turns: bool) {
+    let messages = messages_with_marker(vendor_id);
     let start = TurnIndex::new(&messages).start_before(messages.len(), 1);
     assert_eq!(start, 2);
     let floor = state(start, &encode_range(&messages, None, start, messages.len()))
@@ -55,13 +59,6 @@ fn assert_marker_pages_back(item_id: &str, vendor_id: Option<&str>, by_turns: bo
     );
     assert_ne!(page.result.stale, Some(true));
     assert_eq!(page.start, 0);
-    let ids = |containers: &[Vec<crate::EncodedItem>]| {
-        containers
-            .iter()
-            .flatten()
-            .map(|item| item.id().to_owned())
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
         ids(&page.containers),
         ids(&encode_range(&messages, None, 0, start))
@@ -84,4 +81,12 @@ fn assert_marker_pages_back(item_id: &str, vendor_id: Option<&str>, by_turns: bo
             .iter()
             .all(Vec::is_empty)
     );
+}
+
+fn ids(containers: &[Vec<crate::EncodedItem>]) -> Vec<String> {
+    containers
+        .iter()
+        .flatten()
+        .map(|item| item.id().to_owned())
+        .collect()
 }
