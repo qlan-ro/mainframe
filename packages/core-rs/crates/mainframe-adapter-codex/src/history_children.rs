@@ -13,6 +13,7 @@ use std::sync::Arc;
 #[derive(Clone, Default)]
 pub(crate) struct Children {
     pub(crate) items: HashMap<String, Vec<ThreadItem>>,
+    pub(crate) rollout_briefs: Option<HashMap<String, String>>,
     pub(crate) turns: HashMap<String, Vec<ThreadReadTurn>>,
 }
 

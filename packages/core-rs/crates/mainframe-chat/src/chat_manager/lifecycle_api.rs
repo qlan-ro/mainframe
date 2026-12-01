@@ -31,6 +31,10 @@ impl ChatManager {
         self.lifecycle.finish_resume_in_background(chat_id);
     }
 
+    pub async fn resume_idle_codex_on_open(&self, chat_id: &str) {
+        self.lifecycle.resume_idle_codex_on_open(chat_id).await;
+    }
+
     /// Trust the chat's workspace in `~/.claude.json` (path derived server-side
     /// from the chat). Backs `POST /api/chats/:id/trust-workspace`.
     pub async fn trust_workspace(&self, chat_id: &str) -> Result<(), TrustWorkspaceError> {

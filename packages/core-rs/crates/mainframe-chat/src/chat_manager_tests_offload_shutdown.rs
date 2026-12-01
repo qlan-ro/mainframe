@@ -102,6 +102,31 @@ mod codex_resume {
         );
     }
 
+    #[tokio::test]
+    async fn opening_an_offloaded_codex_chat_resumes_its_thread_without_sending() {
+        let dir = tempfile::tempdir().unwrap();
+        let capture = write_app_server(dir.path());
+        let (deps, manager, replacement) = seed_manager(dir.path(), session(dir.path()));
+        let old = FakeSession::with_activity(true, Some(long_idle()));
+        seed_active(&manager, "c1", manager.get_chat("c1").unwrap(), old.clone());
+        manager.scan_idle_sessions().await;
+        assert_eq!(old.kills(), 1);
+        assert!(!manager.shared.active_chats.contains_key("c1"));
+
+        tokio::time::timeout(Duration::from_secs(5), manager.resume_chat("c1"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            deps.created_sessions().last().unwrap().chat_id.as_deref(),
+            Some("thread-1")
+        );
+        let capture = std::fs::read_to_string(capture).unwrap();
+        assert_eq!(capture.matches(r#""method":"thread/resume""#).count(), 1);
+        assert!(!capture.contains(r#""method":"turn/start""#));
+        replacement.kill().await.unwrap();
+    }
+
     async fn time_out_close(old: &CodexSession) -> std::sync::mpsc::Sender<()> {
         let (finish_exit, exit_blocked) = std::sync::mpsc::channel();
         let reaped = Arc::new(tokio::sync::Notify::new());
@@ -182,6 +207,7 @@ while IFS= read -r line; do
   case "$line" in
     *'"method":"initialize"'*) printf '{"id":%s,"result":{"userAgent":"codex/0.155.1"}}\n' "$id" ;;
     *'"method":"thread/resume"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1"},"model":"gpt-5.5"}}\n' "$id" ;;
+    *'"method":"thread/read"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1","turns":[]}}}\n' "$id" ;;
     *'"method":"turn/start"'*) printf '{"id":%s,"result":{"turn":{"id":"turn-1","status":"in_progress"}}}\n' "$id" ;;
   esac
 done

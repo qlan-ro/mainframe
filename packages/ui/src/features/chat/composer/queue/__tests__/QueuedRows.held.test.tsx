@@ -167,6 +167,26 @@ describe('QueuedRows — held rows after a Stop', () => {
     });
   });
 
+  it('shows descriptor exhaustion recovery in the refusal toast', async () => {
+    const reason =
+      'Mainframe could not open another file or pipe. Stop unused sessions and retry. If the problem persists, restart Mainframe.';
+    sendHeld.mockRejectedValueOnce({
+      code: -32002,
+      message: reason,
+      data: { '_mainframe.dev': { reason, neverDelivered: true } },
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    hold('h1', 1);
+    renderRows();
+
+    fireEvent.click(screen.getByTestId('chat-queued-send-now'));
+    await act(async () => {});
+
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Could not send the queued message', {
+      description: reason,
+    });
+  });
+
   it('a claim left by a window that is gone runs out on its own', () => {
     vi.useFakeTimers();
     try {

@@ -2,6 +2,30 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Chat-ThreadAgentPrompts.dc.html": {
+      "h": 690,
+      "page": "transcript",
+      "title": "Chat — agent prompts",
+      "w": 1328,
+      "x": 0,
+      "y": 15077
+    },
+    "Proposal-CheckpointFork.dc.html": {
+      "h": 160,
+      "page": "proposals",
+      "title": "Fork from a transcript divider",
+      "w": 720,
+      "x": 0,
+      "y": 180
+    },
+    "Chat-Thread-Checkpoints.dc.html": {
+      "h": 300,
+      "page": "transcript",
+      "title": "Chat — transcript dividers",
+      "w": 720,
+      "x": 10100,
+      "y": 0
+    },
     "Automations-Editor.dc.html": {
       "h": 900,
       "page": "automations",
@@ -71,7 +95,7 @@
       "h": 2969,
       "page": "composer",
       "title": "Chat — composer",
-      "w": 2772,
+      "w": 3680,
       "x": 0,
       "y": 0
     },
@@ -534,6 +558,30 @@
       "w": 1792,
       "x": 0,
       "y": 11105
+    },
+    "Chat-RequestToasts.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts",
+      "w": 640,
+      "x": 3050,
+      "y": 7950
+    },
+    "Chat-RequestToastsGrouped.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts — expanded group",
+      "w": 640,
+      "x": 3730,
+      "y": 7950
+    },
+    "Settings-RequestToasts.dc.html": {
+      "h": 320,
+      "page": "settings",
+      "title": "Settings — in-app requests",
+      "w": 640,
+      "x": 9200,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -584,6 +632,8 @@
     }
   },
   "order": [
+    "Proposal-CheckpointFork.dc.html",
+    "Chat-Thread-Checkpoints.dc.html",
     "Main.dc.html",
     "Foundations-Tokens.dc.html",
     "Foundations-Behaviour.dc.html",
@@ -601,6 +651,7 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
     "Chat-States-Live.dc.html",
@@ -649,7 +700,10 @@
     "Tasks-Cards.dc.html",
     "Tasks-Types.dc.html",
     "Tasks-Details.dc.html",
-    "Tasks-Errors.dc.html"
+    "Tasks-Errors.dc.html",
+    "Chat-RequestToasts.dc.html",
+    "Chat-RequestToastsGrouped.dc.html",
+    "Settings-RequestToasts.dc.html"
   ],
   "pages": [
     {
