@@ -2,7 +2,7 @@
 
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { Minimize2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
@@ -30,7 +30,8 @@ function useContextDisclosure() {
     setOpen(value);
   };
 
-  const dismiss = () => {
+  const dismiss = (event?: Event) => {
+    event?.preventDefault();
     if (content.current?.contains(document.activeElement)) {
       restoringFocus.current = true;
       trigger.current?.focus();
@@ -67,24 +68,47 @@ function useContextDisclosure() {
 }
 
 export function ComposerContext() {
-  const reportedPercent = useContextPercent();
+  const reportedPercent = useContextPercent('raw');
   const state = useChatExtras()?.state;
   const empty = useAuiState(({ thread }) => thread.messages.length === 0);
   const draft = empty && state?.chatId?.startsWith('__LOCALID_') && state.chatConfig == null;
   const percent = reportedPercent ?? (draft ? 0 : null);
   const aui = useAui();
+  const tokenDescription = useId();
   if (percent == null) return null;
 
   const usage = state?.contextUsage;
   const tokens =
     usage == null ? undefined : `${formatTokenCount(usage.totalTokens)} / ${formatTokenCount(usage.maxTokens)} tokens`;
   const compact = () => aui.thread.append({ role: 'user', content: [{ type: 'text', text: COMPACT_COMMAND }] });
-  return <ContextCard percent={percent} tokens={tokens} compact={compact} />;
+  return (
+    <>
+      {tokens && (
+        <span id={tokenDescription} hidden>
+          {tokens}
+        </span>
+      )}
+      <ContextCard
+        percent={percent}
+        tokens={tokens}
+        descriptionId={tokens ? tokenDescription : undefined}
+        compact={compact}
+      />
+    </>
+  );
 }
 
-function ContextCard({ percent, tokens, compact }: { percent: number; tokens?: string; compact: () => void }) {
+type ContextCardProps = {
+  percent: number;
+  tokens?: string;
+  descriptionId?: string;
+  compact: () => void;
+};
+
+function ContextCard({ percent, tokens, descriptionId, compact }: ContextCardProps) {
   const { open, setVisible, trigger, content, focus, activate, dismiss, pointer } = useContextDisclosure();
   const action = useRef<HTMLButtonElement>(null);
+  const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
   const canCompact = full && matchCommandInvocation(COMPACT_COMMAND) != null;
   const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : 'text-muted-foreground!';
@@ -94,6 +118,7 @@ function ContextCard({ percent, tokens, compact }: { percent: number; tokens?: s
       <PopoverTrigger asChild>
         <Button
           ref={trigger}
+          aria-describedby={descriptionId}
           variant="outline"
           size="xs"
           data-testid="composer-context-percent"
@@ -108,7 +133,7 @@ function ContextCard({ percent, tokens, compact }: { percent: number; tokens?: s
             }
           }}
         >
-          {percent}% context
+          {displayPercent}% context
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -121,12 +146,9 @@ function ContextCard({ percent, tokens, compact }: { percent: number; tokens?: s
         {...pointer}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
-        onEscapeKeyDown={(event) => {
-          event.preventDefault();
-          dismiss();
-        }}
+        onEscapeKeyDown={dismiss}
       >
-        <ContextUsageMeter percent={percent} tokens={tokens} tone={tone} />
+        <ContextUsageMeter percent={displayPercent} tokens={tokens} tone={tone} />
         {full && <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
       </PopoverContent>
     </Popover>

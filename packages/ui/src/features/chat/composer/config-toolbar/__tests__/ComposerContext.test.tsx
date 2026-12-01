@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { publishCommands } from '../../../commands/command-registry';
 
 const append = vi.fn();
@@ -12,7 +12,10 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 
 let mockPercent: number | null = null;
-vi.mock('@/features/session-panel/use-context-percent', () => ({ useContextPercent: () => mockPercent }));
+vi.mock('@/features/session-panel/use-context-percent', () => ({
+  useContextPercent: (precision?: 'raw') =>
+    mockPercent == null || precision === 'raw' ? mockPercent : Math.round(mockPercent),
+}));
 
 let mockUsage: { totalTokens: number; maxTokens: number } | undefined;
 vi.mock('../../../runtime/chat-extras', () => ({
@@ -103,18 +106,31 @@ describe('ComposerContext (C2)', () => {
   });
 
   it('opens the labeled card on focus and closes it on Escape', () => {
-    mockUsage = { totalTokens: 80_000, maxTokens: 200_000 };
+    mockPercent = 84;
+    mockUsage = { totalTokens: 168_000, maxTokens: 200_000 };
     renderContext();
 
-    fireEvent.focus(button());
+    expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
+    act(() => button().focus());
+    expect(button()).toHaveFocus();
+    expect(button()).toHaveAccessibleDescription('168K / 200K tokens');
 
     const card = screen.getByRole('dialog', { name: 'Context usage' });
-    expect(card).toHaveTextContent('80K / 200K tokens');
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
+    expect(card).toHaveTextContent('168K / 200K tokens');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '84');
     expect(screen.queryByTestId('composer-context-compact')).toBeNull();
 
     fireEvent.keyDown(button(), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('withholds Compact conversation below 95% even when the label rounds up', () => {
+    mockPercent = 94.6;
+    renderContext();
+    act(() => button().focus());
+
+    expect(button()).toHaveAccessibleName('95% context');
+    expect(screen.queryByRole('button', { name: 'Compact conversation' })).toBeNull();
   });
 
   it('opens "Compact conversation" at 95% and sends /compact', () => {
