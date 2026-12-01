@@ -176,3 +176,9 @@ Pin `@shadcn/react` exactly, as the assistant-ui set is pinned. It is sub-1.0.
 3. A new question settles near the top with the reply streaming under it (Message Scroller's anchored turn), instead of following the tail. This only matters if #455 picks `v1s`.
 4. The context control: our ring with their hover card (recommended), or their "N% context" button.
 5. Question gate: keep Skip answering the whole request (recommended).
+
+## Correction for Todo #477
+
+Checkpoint applies to Mainframe's full-width transcript dividers. The [pinned Radix example](https://github.com/shadcn-ui/ui/blob/0e5b2e621a9ee4cf6a604bbe6c5c0d5b70561eb4/apps/v4/examples/radix/checkpoint-demo.tsx) pairs a separator Marker with centered content and an optional outline action. Mainframe uses that layout for conversation times, compaction, provider switches, and system notices and errors. Its existing icons and tooltips supply event-specific context.
+
+The study's restore limitation still applies to CLI sessions. The Proposals page sketches “Fork from here” on a divider as a separate option that would leave the original conversation intact.

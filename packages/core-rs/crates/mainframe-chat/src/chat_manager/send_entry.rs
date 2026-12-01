@@ -107,8 +107,17 @@ impl ChatManager {
             }
         };
 
-        if !self.session_is_spawned(chat_id) {
-            self.lifecycle.start_chat(chat_id).await;
+        if !self.session_is_spawned(chat_id)
+            && let Err(error) = self.lifecycle.start_chat_result(chat_id).await
+        {
+            #[cfg(unix)]
+            if let crate::lifecycle_manager::LifecycleError::Adapter(err @ AdapterError::Io(io)) =
+                &error
+                && mainframe_runtime::process::is_fd_exhaustion(io)
+            {
+                return Err(AdapterError::DeliveryRejected(err.to_string()).into());
+            }
+            self.lifecycle.emit_start_error(chat_id, &error);
         }
 
         Ok(Some((self.require_live_session(chat_id)?, handoff)))

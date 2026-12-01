@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+async-compression = { version = "0.4", features = ["tokio", "zstd"] }
 mainframe-display = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }

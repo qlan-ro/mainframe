@@ -22,6 +22,7 @@ import { ComposerCardProvider } from './composer-card-context';
 import { ComposerEditMode } from './edit/ComposerEditMode';
 import { useComposerEdit } from './edit/composer-edit-context';
 import { ComposerAddMenu } from './attachments/ComposerAddMenu';
+import { useLongTextPaste } from './attachments/use-long-text-paste';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ComposerTriggers } from './triggers/ComposerTriggers';
@@ -78,6 +79,7 @@ function ComposerCard({
     threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
   );
   const submit = useSubmitComposition();
+  const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
   const placeholder = usePlaceholder(hasLiveQuote);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -120,6 +122,7 @@ function ComposerCard({
   return (
     <ComposerTriggers textareaRef={textareaRef} lexical={chipField}>
       <ComposerPrimitive.Root
+        {...longTextPaste.handlers}
         ref={cardRef}
         data-testid="chat-composer"
         onSubmit={(e) => {
@@ -153,7 +156,7 @@ function ComposerCard({
           <QueuedRows />
           <UnsentNotices />
           {/* Pending attachment tiles — the strip owns its own empty:hidden. */}
-          <ComposerAttachments />
+          <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
 
           {/* Committed quote+prose segments + the pending live-quote pill (multi-quote composer, #280).
               Mounted above the scroll-wrapper, never inside it — that wrapper is ComposerHighlight's

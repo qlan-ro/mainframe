@@ -614,7 +614,7 @@ Exception: the HTML file preview keeps the engine's own scrollbars. It is a sand
 ### Tooltips and toasts
 Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge.
 
-Toasts are stock shadcn Sonner (`components/ui/sonner.tsx`), centred under the header, 56 px from the top: the popover surface with a hairline border, `--radius`, 13 px, the app's font, a kind icon, Sonner's close button on persistent toasts, and Sonner's action (primary) and cancel (secondary, Details) buttons. Errors, permission asks and background requests persist; the rest leave after 4.2 s. Every toast-like notice is raised through `mfToast` (`lib/toast.ts`), never by hand.
+Toasts are stock shadcn Sonner (`components/ui/sonner.tsx`), centred under the header, 56 px from the top at every viewport width: the popover surface with a hairline border, `--radius`, 13 px, the app's font, a kind icon, Sonner's close button on persistent toasts, and Sonner's action (primary) and cancel (secondary, Details) buttons. Errors, permission asks and background requests persist; the rest leave after 4.2 s. Every toast-like notice is raised through `mfToast` (`lib/toast.ts`), never by hand.
 
 ### Motion
 Motion is functional and short:

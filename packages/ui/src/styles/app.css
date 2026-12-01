@@ -8,6 +8,7 @@
    ════════════════════════════════════════════════════════════════════════ */
 @import './globals.css';
 @import './domain-tokens.css';
+@import './toasts.css';
 
 /* Source detection roots at the entry sheet's directory (which would scan only
    styles/); the v2 sheet points at its own tree, this points at the rest. */
@@ -175,19 +176,6 @@ code {
 [data-drag-region] a,
 [data-drag-region] label {
   -webkit-app-region: no-drag;
-}
-
-/* Toasts are stock shadcn Sonner (components/ui/sonner.tsx). A request toast puts its
-   buttons in a wrapping row in the description, styled as sonner's own buttons
-   ([data-button], [data-cancel]), aligned to the end like sonner's single action. Sonner
-   gives each an auto start margin, which would spread a row apart, and a fixed height,
-   which would clip a wrapped label; this out-ranks its `:first-of-type` rule. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-request-actions] [data-button] {
-  margin: 0;
-  height: auto;
-  min-height: 24px;
-  padding-block: 3px;
-  text-align: start;
 }
 
 /* The boot cover's spinner (ContentCard.tsx): on the cover from its first frame,

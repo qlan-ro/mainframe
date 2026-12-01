@@ -13,7 +13,7 @@
  *     tiles with their selector context (native message.attachments)
  *   - Plan approved → PlanApprovedMarker, when the daemon sent a clear-context
  *     `Implement the following plan:` turn (see plan-message.ts)
- *   - Agent-sent turn → AgentMessageCard, when another chat's agent wrote it
+ *   - Agent-sent turn → attributed UserBubble, when another chat's agent wrote it
  *     through the orchestration MCP server (see markers/agent-message.ts)
  *
  * Inline directives (@mention, @session, /command) render through
@@ -24,14 +24,13 @@
  * but the text itself starts with `/command`, the formatter will emit a command
  * chip — so both paths produce a chip, just at different levels.
  */
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useMemo } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Wrench, Zap } from 'lucide-react';
 import { Message, MessageContent } from '@/components/ui/message';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { withParseCache } from '../parts/markdown-parse-cache';
@@ -39,6 +38,7 @@ import { useMainframeMeta, useMessageId, useMessageSelector } from '../view-mode
 import { MessageFooter } from './MessageFooter';
 import { useIsNestedTranscript } from './nested-transcript-context';
 import { ReadMoreBubble } from './ReadMoreBubble';
+import { UserBubble } from './UserBubble';
 import { InlineImageThumbs } from './InlineImageThumbs';
 import { userMarkdownComponents } from './user-directive-renderers';
 import { visibleMessageText } from '../markers/message-markers';
@@ -57,23 +57,6 @@ import { parseAgentText } from '../markers/agent-message';
 
 // A sent message's text is settled, so its parse is kept for the next mount (`markdown-parse-cache.ts`).
 const REMARK_PLUGINS = withParseCache([remarkGfm, remarkAppLinks, remarkBreaks]);
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Bubble shell
-// ─────────────────────────────────────────────────────────────────────────────
-
-function UserBubble({ children }: { children: ReactNode }) {
-  return (
-    <Bubble variant="muted" align="end" className="mf-tr-bubble max-w-[85%]">
-      <BubbleContent
-        data-testid="chat-user-bubble"
-        className="mf-prose rounded-[14px] border-0 px-3.5 py-2 wrap-anywhere"
-      >
-        {children}
-      </BubbleContent>
-    </Bubble>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Slash (command / skill) badge — metadata-driven leading badge
@@ -150,8 +133,6 @@ function UserMessageImpl() {
   // `Implement the following plan:` — render the approved plan's marker in place
   // of the plain bubble (never a command/review turn, never queued).
   const planBody = !slashProps && !meta.reviewComment ? parsePlanUserMessage(cleanText) : null;
-  // A message another agent sent (chat_send/launch, a task prompt, task
-  // results) renders as a card naming the sender, never as the user's bubble.
   const agentText = !slashProps && !meta.reviewComment && !planBody ? parseAgentText(cleanText) : null;
 
   const body =
@@ -200,9 +181,7 @@ function UserMessageImpl() {
               <PlanApprovedMarker plan={planBody} messageId={messageId} />
             </div>
           ) : agentText ? (
-            <div data-text-part className="w-full">
-              <AgentMessageCard parsed={agentText} messageId={messageId} />
-            </div>
+            <AgentMessageCard parsed={agentText} messageId={messageId} />
           ) : (
             <>
               {body && <UserBubble>{body}</UserBubble>}
