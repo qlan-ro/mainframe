@@ -28,6 +28,7 @@ use crate::worktree_offer::WorktreeOfferRegistry;
 mod history;
 mod interrupt;
 mod load_history;
+mod release;
 mod spawn_prep;
 mod transcript_ready;
 
@@ -139,12 +140,12 @@ impl ChatLifecycleManager {
     /// Bump `chat_id`'s in-memory "last used" clock to now, if its registry
     /// cell exists; a no-op otherwise. Called on every path that counts as use
     /// (`load_chat` — including its single-flight `Skip` branch, `start_chat`,
-    /// send begin/end, history completion, and a claim-free config read) so an
-    /// unspawned cell's idle clock (`idle_scanner::idle_since`) tracks real
-    /// activity rather than the persisted chat's own age.
+    /// send begin/end, history completion, a config read) so an unspawned cell's
+    /// idle clock tracks real use; advances the release's activity generation.
     pub(crate) fn touch(&self, chat_id: &str) {
         if let Some(cell) = self.get_active(chat_id) {
             cell.lock_recover().last_used_at = now_ms();
+            self.shared.messages.lock_recover().note_activity(chat_id);
         }
     }
 
@@ -461,15 +462,6 @@ impl ChatLifecycleManager {
         Ok(new_chat.id)
     }
 
-    /// A multi-segment chat's composed history and the index its active
-    /// segment starts at; `None` for a single-segment chat, loaded from its
-    /// one session as before segments existed.
-    async fn compose_history(&self, chat_id: &str) -> Option<(Vec<ChatMessage>, usize)> {
-        let composed =
-            crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id).await?;
-        Some((composed.messages, composed.active_from))
-    }
-
     pub(crate) async fn do_generate_title(&self, chat_id: &str, content: &str) {
         // The title task is spawned, so it can outlive the chat it was
         // spawned for (#287): a bare unlogged return here was indistinguishable
@@ -636,11 +628,7 @@ impl ChatLifecycleManager {
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
         let process = session.spawn(Some(options), Some(sink)).await?;
-        info!(chat_id, "chat session started");
-        self.shared.emit(DaemonEvent::ProcessStarted {
-            chat_id: chat_id.to_string(),
-            process,
-        });
+        self.announce_spawn(chat_id, process);
         Ok(())
     }
     async fn release_archived_scope(
@@ -721,8 +709,7 @@ impl ChatLifecycleManager {
 }
 
 /// Offload/send/history single-flight claims sharing the `Guards` above. A child
-/// module so it can see the private `Guards` without
-/// widening their visibility.
+/// module so it can see the private `Guards` without widening their visibility.
 mod flight_claims;
 
 mod session_helpers;

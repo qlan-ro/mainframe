@@ -52,6 +52,10 @@ impl OrchestrationService {
             .cloned()
     }
 
+    pub(crate) fn has_tracked_tasks(&self) -> bool {
+        !self.active_children.lock_recover().is_empty()
+    }
+
     pub(crate) fn tracked_tasks(&self) -> Vec<String> {
         self.active_children
             .lock_recover()
@@ -114,7 +118,7 @@ impl OrchestrationService {
         }
         if sent.is_ok() {
             self.begin_stop(&task.child_chat_id).await;
-            self.port.interrupt(&task.child_chat_id).await;
+            let _ = /* expected */ self.port.interrupt(&task.child_chat_id).await;
         }
         Ok(task)
     }

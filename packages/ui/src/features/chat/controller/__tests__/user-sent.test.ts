@@ -12,9 +12,10 @@ vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(true),
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
   resumeQueuedMessages: vi.fn().mockResolvedValue(undefined),
+  sendHeldQueueNow: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../../lib/api/git', () => ({
   acceptWorktreeOffer: vi.fn().mockResolvedValue(undefined),
@@ -24,10 +25,20 @@ vi.mock('@/lib/toast', () => ({
   mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
-import { resumeQueuedMessages } from '../../../../lib/api/chats';
+import { resumeQueuedMessages, sendHeldQueueNow } from '../../../../lib/api/chats';
+import { uploadAttachments } from '../../../../lib/api/attachments';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { emitUserSent, onUserSent } from '../user-sent';
-import { CHAT_ID, PORT, flushMicrotasks, makeController, makeMsg, userMessageUpdate } from './acp-test-kit';
+import {
+  CHAT_ID,
+  PORT,
+  flushMicrotasks,
+  makeChat,
+  makeCompleteAttachment,
+  makeController,
+  makeMsg,
+  userMessageUpdate,
+} from './acp-test-kit';
 
 const heard = vi.fn();
 let stop: () => void = () => {};
@@ -82,10 +93,78 @@ describe('AcpChatController — the user’s own sends', () => {
     expect(heard).toHaveBeenCalledOnce();
   });
 
+  it('Send now announces as the row starts going out, before the daemon answers', async () => {
+    const { ctrl, acpClient } = makeController();
+    useHeldQueue.getState().hold(CHAT_ID, queuedRef);
+    let release: () => void = () => {};
+    vi.spyOn(acpClient, 'prompt').mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve({ stopReason: 'end_turn' }))),
+    );
+    const sent = ctrl.sendHeld('q1');
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce());
+    expect(acpClient.prompt).toHaveBeenCalledOnce();
+    release();
+    await sent;
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
   it('Resume on a paused queue', async () => {
     const { ctrl } = makeController();
     await ctrl.resumeQueue();
     expect(resumeQueuedMessages).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID);
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  it('Send now on a queue held by background work names the clicked row', async () => {
+    const { ctrl } = makeController();
+    await ctrl.sendQueueNow('m1');
+    expect(sendHeldQueueNow).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, 'm1');
+    expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe('AcpChatController — nothing went out, nothing is announced', () => {
+  it('a send into a chat whose working directory is gone', async () => {
+    const rig = makeController();
+    rig.ctrl.subscribeLive();
+    rig.ws.pushEvent({
+      type: 'chat.updated',
+      chat: makeChat({ directoryMissing: true, missingDirectoryPath: '/gone' }),
+    });
+    await rig.ctrl.sendMessage(makeMsg('hello'));
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('a send with nothing in it', async () => {
+    const { ctrl } = makeController();
+    await ctrl.sendMessage(makeMsg('   '));
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('Send now when another press already claimed the rows', async () => {
+    const { ctrl } = makeController();
+    await ctrl.sendHeld('missing-row');
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('Resume when the request fails', async () => {
+    const { ctrl } = makeController();
+    vi.mocked(resumeQueuedMessages).mockRejectedValueOnce(new Error('offline'));
+    await ctrl.resumeQueue().catch(() => {});
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('AcpChatController — Retry on a "Failed to send" bubble', () => {
+  it('re-pins like any user send', async () => {
+    const { ctrl } = makeController();
+    vi.mocked(uploadAttachments).mockRejectedValueOnce(new Error('boom'));
+    await ctrl.sendMessage(makeMsg('retry me', [makeCompleteAttachment('f.png')])).catch(() => {});
+    const failed = Object.values(ctrl.getState().pendingUserMessages)[0]!;
+    expect(failed.status).toBe('failed');
+    heard.mockClear();
+
+    await ctrl.retryMessage(failed.clientId);
     expect(heard).toHaveBeenCalledOnce();
   });
 });

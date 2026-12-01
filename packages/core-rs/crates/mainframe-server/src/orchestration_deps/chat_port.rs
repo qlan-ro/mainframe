@@ -67,7 +67,7 @@ fn permission_view(request: &ControlRequest) -> PendingPermissionView {
 /// The adapter-neutral view. `working` covers a live turn and prompts the
 /// CLI still holds in its own queue. Provenance comes off the `Chat` itself.
 fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) -> ChatView {
-    let working = chat.process_state == Some(Some(ProcessState::Working)) || queued > 0;
+    let turn_running = chat.process_state == Some(Some(ProcessState::Working));
     ChatView {
         id: chat.id,
         project_id: chat.project_id,
@@ -77,7 +77,8 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         permission_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
         plan_mode: chat.plan_mode.unwrap_or(false),
         status: chat.status,
-        working,
+        working: turn_running || queued > 0,
+        queued_only: !turn_running && queued > 0,
         pending_permission: pending,
         temporary: chat.temporary,
         automation: chat.automation_run_id.is_some(),
@@ -189,6 +190,21 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        title: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async move {
+            self.chats
+                .enqueue_task_result(chat_id, text, title, task_ids)
+                .await
+                .map_err(|err| PortError::Internal(err.to_string()))
+        })
+    }
+
     fn steer<'a>(
         &'a self,
         chat_id: &'a str,
@@ -202,8 +218,24 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.chats.interrupt_chat(chat_id).await })
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
+        Box::pin(async move {
+            if !self
+                .chats
+                .get_chat(chat_id)
+                .is_some_and(|chat| chat.adapter_id == "codex")
+            {
+                self.chats.interrupt_chat(chat_id).await;
+                return Ok(mainframe_types::adapter::InterruptOutcome::Stopped);
+            }
+            self.chats
+                .stop_chat(chat_id)
+                .await
+                .map_err(|err| PortError::Internal(err.to_string()))
+        })
     }
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {

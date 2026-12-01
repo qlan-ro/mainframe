@@ -82,6 +82,12 @@ fn branch_name_validation() {
 
 #[tokio::test]
 async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "worktree_base_enable_and_fork_routes_persist_the_selected_base",
+    ) {
+        return;
+    }
     use crate::worktree_base_tests::{project, stored_chat};
     use mainframe_types::chat::NewChat;
 

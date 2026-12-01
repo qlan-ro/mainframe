@@ -10,6 +10,7 @@ use crate::history::{
     file_change_input, is_exec_error, make_message, mcp_result_content, reasoning_text, text_block,
     thinking_block, tool_result_block, tool_use_block,
 };
+use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
     CardMap, CollabCtx, handle_collab_tool_call, handle_sub_agent_activity, resolve_open_cards,
 };
@@ -22,12 +23,16 @@ use mainframe_display::parse_unified_diff::parse_unified_diff;
     clippy::too_many_lines,
     reason = "exhaustive thread item conversion dispatch table"
 )]
-pub fn convert_thread_items(
+pub fn convert_thread_items<'a>(
     items: &[ThreadItem],
     chat_id: &str,
-    child_items_by_thread: &HashMap<String, Vec<ThreadItem>>,
+    children: impl Into<ChildSources<'a>>,
     agent_meta_by_thread: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
+    let ChildSources {
+        items: child_items_by_thread,
+        turns: child_turns,
+    } = children.into();
     let mut messages: Vec<ChatMessage> = Vec::new();
     // Stash spawnAgent prompts (keyed by child thread id) so the matching `wait`
     // item can use them as the TaskGroup card's description.
@@ -36,6 +41,7 @@ pub fn convert_thread_items(
     let ctx = CollabCtx {
         chat_id,
         child_items_by_thread,
+        child_turns,
         agent_meta_by_thread,
     };
 
@@ -123,15 +129,16 @@ pub fn convert_thread_items(
             }
             ThreadItem::UserMessage(u) => {
                 let text = user_message_text(u);
-                if text.is_empty() && u.client_id.is_none() {
+                let mut content: Vec<_> =
+                    u.content.iter().flatten().filter_map(user_image).collect();
+                if !text.is_empty() || u.client_id.is_some() {
+                    content.push(text_block(&text));
+                }
+                if content.is_empty() {
                     continue;
                 }
-                let mut message = make_message(
-                    &u.id,
-                    chat_id,
-                    ChatMessageType::User,
-                    vec![text_block(&text)],
-                );
+                let id = crate::history::prompt_id(u);
+                let mut message = make_message(id, chat_id, ChatMessageType::User, content);
                 if let Some(uuid) = &u.client_id {
                     message.metadata.get_or_insert_default().insert(
                         "providerInputUuid".into(),
@@ -204,4 +211,90 @@ fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
         })
         .or_else(|| u.text.clone())
         .unwrap_or_default()
+}
+
+fn user_image(block: &crate::item_types::UserContentBlock) -> Option<MessageContent> {
+    let image = match block.kind.as_str() {
+        "image" | "input_image" => block
+            .url
+            .as_deref()
+            .and_then(|url| url.strip_prefix("data:"))
+            .and_then(|url| url.split_once(";base64,"))
+            .filter(|(media_type, _)| media_type.starts_with("image/"))
+            .map(|(media_type, data)| crate::history::image_block(media_type, data)),
+        "localImage" => block.path.as_deref().and_then(local_user_image),
+        _ => return None,
+    };
+    Some(image.unwrap_or_else(|| text_block("[Image unavailable]")))
+}
+
+const LOCAL_IMAGE_LIMIT: u64 = 20 * 1024 * 1024;
+
+fn local_user_image(path: &str) -> Option<MessageContent> {
+    let path = std::path::Path::new(path);
+    let metadata = path.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > LOCAL_IMAGE_LIMIT {
+        return None;
+    }
+    read_local_image(path, std::fs::File::open(path).ok()?)
+}
+
+fn read_local_image(
+    path: &std::path::Path,
+    mut reader: impl std::io::Read,
+) -> Option<MessageContent> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use std::io::Read as _;
+
+    let mut bytes = Vec::with_capacity(12);
+    reader.by_ref().take(12).read_to_end(&mut bytes).ok()?;
+    let media_type = local_image_media_type(path, &bytes)?;
+    reader
+        .take(LOCAL_IMAGE_LIMIT + 1 - bytes.len() as u64)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > LOCAL_IMAGE_LIMIT {
+        return None;
+    }
+    Some(crate::history::image_block(
+        media_type,
+        &STANDARD.encode(bytes),
+    ))
+}
+
+fn local_image_media_type(path: &std::path::Path, bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => Some("image/gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "png" => Some("image/png"),
+            "jpg" | "jpeg" => Some("image/jpeg"),
+            "gif" => Some("image/gif"),
+            "webp" => Some("image/webp"),
+            _ => None,
+        },
+    }
+}
+
+#[test]
+fn extensionless_non_image_reads_only_the_header() {
+    let mut reader = std::io::Cursor::new([0; 32]);
+    assert!(read_local_image(std::path::Path::new("attachment"), &mut reader).is_none());
+    assert_eq!(reader.position(), 12);
 }

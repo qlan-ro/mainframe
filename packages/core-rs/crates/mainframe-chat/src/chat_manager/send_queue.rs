@@ -63,8 +63,10 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
     ) {
         let r = QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
+            held_by_work: None,
             message_id: message.id.clone(),
             chat_id: chat_id.to_string(),
             uuid: uuid.clone(),
@@ -95,7 +97,7 @@ impl ChatManager {
         self.shared
             .queued_refs
             .lock_recover()
-            .retain(|q| q.uuid != uuid);
+            .retain(|q| q.chat_id != chat_id || q.uuid != uuid);
         self.notify_queue_changed(chat_id);
     }
 }

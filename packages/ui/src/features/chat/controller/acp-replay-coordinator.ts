@@ -51,10 +51,11 @@ export class ReplayWindowCoordinator {
   }
 
   /** A resync superseded the oldest still-open window (never this instance's own in-flight run — `FullReplayRetry` already dedupes that case). Its staging, if any, stays reachable until its own marker arrives. */
-  abortOpenWindow(): void {
+  abortOpenWindow(): boolean {
     const front = this.fifo.front();
-    if (!front || front.status !== 'open') return;
+    if (!front || front.status !== 'open') return false;
     front.abort(new ReplayCancelledError(`[acp-session] a newer replay superseded ${this.host.getChatId()}`));
+    return true;
   }
 
   /**

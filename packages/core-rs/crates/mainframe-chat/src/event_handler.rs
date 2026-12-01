@@ -1,5 +1,6 @@
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -125,6 +126,7 @@ impl EventHandler {
         let inner: Arc<dyn SessionSink> = Arc::new(SessionSinkImpl {
             chat_id: chat_id.to_string(),
             built_for_session_id,
+            force_stopping: AtomicBool::new(false),
             messages: self.messages.clone(),
             permissions: self.permissions.clone(),
             partial_overlays: self.partial_overlays.clone(),
@@ -171,6 +173,7 @@ impl EventHandler {
 }
 
 struct SessionSinkImpl {
+    force_stopping: AtomicBool,
     chat_id: String,
     built_for_session_id: Option<String>,
     messages: Arc<Mutex<MessageCache>>,

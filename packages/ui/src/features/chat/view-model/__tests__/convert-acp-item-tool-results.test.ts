@@ -4,7 +4,7 @@
  * file under the 300-line cap.
  */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { AccumulatedItem } from '../acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 import type { ContentPart } from '../content';
@@ -78,6 +78,23 @@ describe('convertAcpItems — tool result shapes', () => {
       truncated: true,
       fullBytes: 145728,
     });
+  });
+
+  it('retains the structured question answer beside a truncated preview', () => {
+    const other = 'x'.repeat(40 * 1024);
+    const askUserQuestion = [{ question: 'Which DB?', answer: [other], choices: [], other }];
+    const metadata = { truncated: true, fullBytes: 41010, askUserQuestion };
+    const text = 'Your questions have been answered: …';
+    const result = toolResultOf({
+      kind: 'tool-call',
+      id: 'question',
+      title: 'AskUserQuestion',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text, _meta: itemMeta(metadata) } }],
+    }) as { content: string; truncated: boolean; fullBytes: number; askUserQuestion?: unknown };
+
+    expect(result).toMatchObject({ content: text, truncated: true, fullBytes: 41010 });
+    expect(result.askUserQuestion === askUserQuestion).toBe(true);
   });
 
   it('a diff entry with the fidelity payload yields the structured-patch result shape', () => {
@@ -219,7 +236,7 @@ describe('convertAcpItems — subagent nesting', () => {
     const container = convertAcpItems(items, stampFor)[0]!;
     const part = container.content[0] as ContentPart & {
       type: 'tool-call';
-      messages: readonly ThreadMessageLike[];
+      messages: readonly TranscriptMessageLike[];
     };
 
     expect(part.type).toBe('tool-call');

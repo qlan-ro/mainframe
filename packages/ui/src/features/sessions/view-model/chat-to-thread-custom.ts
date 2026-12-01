@@ -48,6 +48,7 @@ export interface SessionCustom {
    * project" section rather than a per-project or ghost section (todo #346).
    */
   noProject: boolean;
+  createdAt?: number;
   updatedAt: number;
   /** The chat this one was forked from, or absent/null for a chat with no parent (todo #343). */
   parentChatId?: string | null;
@@ -122,6 +123,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     baseBranch: chat.baseBranch,
     temporary: chat.temporary,
     noProject: chat.noProject,
+    createdAt: new Date(chat.createdAt).getTime(),
     updatedAt: new Date(chat.updatedAt).getTime(),
     parentChatId: chat.parentChatId,
     directoryMissing: chat.directoryMissing ?? false,

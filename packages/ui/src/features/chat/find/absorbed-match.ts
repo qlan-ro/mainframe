@@ -3,18 +3,18 @@
  * shown in its task's row, or a skill's text, shown in its marker. The message
  * itself draws nothing, so the match is shown where its text is.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { showActivityRow } from '@/features/session-panel/activity-source';
-import { taskResultsIn } from '../view-model/turn/task-results';
+import { taskResultsIn } from '../markers/task-results';
 
 /** Several results can come in one message; the one that holds the query, else the first. */
-function callFor(calls: readonly string[], message: ThreadMessage | undefined, query: string): string {
+function callFor(calls: readonly string[], message: TranscriptMessage | undefined, query: string): string {
   const results = message ? taskResultsIn(message) : [];
   const index = results.findIndex(({ body }) => body.toLowerCase().includes(query.toLowerCase()));
   return calls[Math.max(0, index)] ?? calls[0]!;
 }
 
-const holdsCall = (messages: readonly ThreadMessage[], toolCallId: string) =>
+const holdsCall = (messages: readonly TranscriptMessage[], toolCallId: string) =>
   messages.find((message) =>
     message.content.some((part) => part.type === 'tool-call' && part.toolCallId === toolCallId),
   );
@@ -24,7 +24,7 @@ export async function showAbsorbedMatch(
   chatId: string,
   element: HTMLElement,
   query: string,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
 ): Promise<HTMLElement | undefined> {
   const calls = element.dataset.absorbedBy?.split(' ');
   if (!calls?.length) return undefined;

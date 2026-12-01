@@ -1,6 +1,30 @@
 use super::*;
 
 impl ChatLifecycleManager {
+    pub(super) fn announce_spawn(
+        &self,
+        chat_id: &str,
+        process: mainframe_types::adapter::AdapterProcess,
+    ) {
+        info!(chat_id, "chat session started");
+        self.shared.emit(DaemonEvent::ProcessStarted {
+            chat_id: chat_id.to_owned(),
+            process,
+        });
+        if self
+            .shared
+            .deps
+            .idle_queue_list(chat_id)
+            .is_ok_and(|queue| {
+                queue.iter().any(|input| {
+                    input.task_result_title().is_some() && input.delivery.ready_to_dispatch()
+                })
+            })
+        {
+            self.shared.schedule_maintenance_drain(chat_id);
+        }
+    }
+
     pub(crate) async fn finish_closing_session(&self, chat_id: &str) -> Result<(), AdapterError> {
         let session = self
             .get_active(chat_id)

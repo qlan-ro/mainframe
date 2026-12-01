@@ -1,6 +1,10 @@
+import { noteScrollTrace } from '../thread/scroll-trace-events';
 import { AcpHistory } from './acp-history';
 import { isHeldHistoryItem } from './acp-history-items';
+import { planeWindowHost } from './acp-plane-window-host';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
+import type { WithTurnRows } from '@/lib/daemon/acp-history-client';
+import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
@@ -36,6 +40,7 @@ export class AcpSessionPlane {
   private readonly cursorTracker = new ResumeCursorTracker();
   /** Per-chat conversion cache: a frame re-converts only the container it touched, every other message keeps its identity. */
   private readonly converter = new TranscriptConverter();
+  private readonly windowConverter = new TranscriptConverter();
   /** Item ids already fed to the reconcile matcher — see `takeUnreconciledUserMessages()`. */
   private readonly reconciledUserItemIds = new Set<string>();
   readonly history: AcpHistory;
@@ -56,6 +61,9 @@ export class AcpSessionPlane {
       changed: (history) => this.host.dispatch({ type: 'history.window', history }),
       prepend: (page) => this.prependPage(page),
       hasItem: (id, floor) => isHeldHistoryItem(this.store.accumulator.itemsInOrder, id, floor),
+      ...planeWindowHost(this.store, { live: () => this.refreshMessages(), window: () => this.refreshWindow() }, () =>
+        this.host.getChatId(),
+      ),
     });
     this.attachment = new AcpSessionAttachment({
       getChatId: () => this.host.getChatId(),
@@ -80,6 +88,7 @@ export class AcpSessionPlane {
       },
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
       onSessionUpdate: (update) => this.handleUpdate(update),
+      onTurnRow: (info) => this.handleTurnRow(info),
       onPermissionRequest: (rpcId, request) => this.gates.handleGate(rpcId, request),
       onGateResolvedForSession: (requestId) => this.gates.handleGateResolved(requestId),
       beginReplay: (opts) => this.beginReplay(opts),
@@ -104,18 +113,20 @@ export class AcpSessionPlane {
   }
 
   /** Re-establish the live stream after a detach — cursor resume from the last settled item, not a full replay (D2, T33). */
-  async reactivate(client: AcpSessionClientPort): Promise<void> {
-    await this.attachment.reactivate(client);
+  async reactivate(client: AcpSessionClientPort, retryHistory?: boolean): Promise<void> {
+    await this.attachment.reactivate(client, retryHistory);
   }
 
   /** Drop the live stream (D2 dormancy): tells the daemon, stops listening, keeps the client bound. */
   detach(): void {
+    // A jump window is not kept for a chat nobody is looking at: it opens at the tail again.
+    this.history.returnToTail();
     this.attachment.detach();
   }
 
   /** Full re-replay of the current transcript (e.g. after a server-side wipe). */
-  async reattach(): Promise<void> {
-    await this.attachment.reattach();
+  async reattach(segmentId?: string): Promise<void> {
+    await this.attachment.reattach({ segmentId });
   }
 
   async sendPrompt(text: string, sendMeta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }> {
@@ -123,9 +134,13 @@ export class AcpSessionPlane {
     // The daemon attaches THIS connection on the prompt path with a fresh stream even if a reconnect elsewhere beat this attachment's own gap (re-review LOW) — reconcile first, or the live turn this send starts routes into a stale window's staging and stays invisible until the late gap catches up.
     this.attachment.syncConnectionGeneration();
     const meta = Object.keys(sendMeta).length > 0 ? { _meta: { [MAINFRAME_META_NAMESPACE]: sendMeta } } : {};
-    const response = await client.prompt(this.host.getChatId(), text, meta);
+    const chatId = this.host.getChatId();
+    const response = await client.prompt(chatId, text, meta);
     const queuedState = response._meta?.[MAINFRAME_META_NAMESPACE] as
       { position?: number; messageId?: string } | undefined;
+    if (typeof queuedState?.position === 'number' || sendMeta.steer === true) {
+      noteScrollTrace(chatId, 'send.ack', queuedState?.position ?? -1, Number(sendMeta.steer === true));
+    }
     return {
       queued: queuedState?.position != null,
       ...(typeof queuedState?.messageId === 'string' && { queuedMessageId: queuedState.messageId }),
@@ -162,14 +177,19 @@ export class AcpSessionPlane {
     return fresh;
   }
 
-  private prependPage(page: HistoryPageResult): void {
-    const items = this.store.prepend(page.updates ?? []);
+  private prependPage(page: WithTurnRows<HistoryPageResult>): void {
+    const rowsBefore = this.store.turnRows;
+    const items = this.store.prepend(page.updates ?? [], page.turnRows);
     for (const item of items) {
       if (item.kind === 'message' && item.role === 'user') this.reconciledUserItemIds.add(item.id);
     }
     if (items.length) {
-      window.dispatchEvent(new CustomEvent('mainframe:history-prepend', { detail: this.host.getChatId() }));
+      // A window around a target is not above these rows: nothing there needs holding.
+      if (!this.store.isAway)
+        window.dispatchEvent(new CustomEvent('mainframe:history-prepend', { detail: this.host.getChatId() }));
       this.refreshMessages();
+    } else if (this.store.turnRows !== rowsBefore) {
+      this.host.dispatch({ type: 'turns.updated', turnRows: this.store.turnRows });
     }
   }
 
@@ -229,6 +249,17 @@ export class AcpSessionPlane {
     this.refreshMessages();
   }
 
+  /**
+   * A turn row's info goes where its items go (todo #467): a full stage keeps
+   * it with its staged items until `replay_complete` publishes both; otherwise
+   * it changes the live book at once.
+   */
+  private handleTurnRow(info: TurnRowInfo): void {
+    const stage = this.attachment.currentReplayStage();
+    this.store.applyTurnRow(info, stage);
+    if (!stage?.full) this.host.dispatch({ type: 'turns.updated', turnRows: this.store.turnRows });
+  }
+
   /** `AcpSessionAttachmentHost.beginReplay` — a replay window opened (D4); returns that window's own stage. */
   private beginReplay(opts: { full: boolean }): ReplayStage {
     return this.store.openStage(opts.full);
@@ -242,6 +273,7 @@ export class AcpSessionPlane {
     this.cursorTracker.commitReplyCursor(stage.replyCursor);
     const items = this.store.publish(stage);
     if (!items) return;
+    // Away from the tail the transcript shows the window; coming back shows what the replay published.
     this.refreshFrom(items);
     const state = stage.pendingState;
     stage.pendingState = null;
@@ -295,9 +327,19 @@ export class AcpSessionPlane {
     this.refreshFrom(this.store.accumulator.itemsInOrder);
   }
 
+  /** The window around a jump target, converted apart from the live window so neither loses its identities; null once it is gone. */
+  private refreshWindow(): void {
+    const now = () => new Date();
+    const away = this.store.isAway;
+    const messages = away
+      ? this.windowConverter.convert(this.store.shown.itemsInOrder, (id) => this.store.firstSeenAtOf(id, now))
+      : null;
+    this.host.dispatch({ type: 'window.updated', messages, turnRows: away ? this.store.shownTurnRows : null });
+  }
+
   private refreshFrom(items: AccumulatedItem[]): void {
     const now = () => new Date();
     const messages = this.converter.convert(items, (id) => this.store.firstSeenAtOf(id, now));
-    this.host.dispatch({ type: 'transcript.updated', messages });
+    this.host.dispatch({ type: 'transcript.updated', messages, turnRows: this.store.turnRows });
   }
 }

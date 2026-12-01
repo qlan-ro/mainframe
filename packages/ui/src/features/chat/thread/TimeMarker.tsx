@@ -1,4 +1,4 @@
-import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { isPlaceholder } from '../view-model/placeholder';
 import { timeMarker } from '../view-model/time-markers';
@@ -7,8 +7,8 @@ import { timeMarker } from '../view-model/time-markers';
 export function TimeMarker({ index }: { index: number }) {
   const hasMore = useChatExtrasSelector((extras) => extras?.state.historyWindow?.hasMore === true);
   // The stand-in is dated now: after a long run it would claim a gap.
-  const label = useAuiState((s) =>
-    isPlaceholder(s.thread.messages[index]) ? null : timeMarker(s.thread.messages, index, !hasMore, new Date()),
+  const label = useThreadMessagesSelector((messages) =>
+    isPlaceholder(messages[index]) ? null : timeMarker(messages, index, !hasMore, new Date()),
   );
   if (!label) return null;
   return (

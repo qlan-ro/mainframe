@@ -7,7 +7,7 @@ impl CodexSession {
         uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
+        let Some(client) = client.filter(|client| !client.is_closing()) else {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
 
@@ -37,7 +37,10 @@ impl CodexSession {
 
         self.touch_activity();
         self.report_undeliverable(&undeliverable);
-        *self.status.lock_recover() = AdapterProcessStatus::Running;
+        let mut status = self.status.lock_recover();
+        if !client.is_closing() {
+            *status = AdapterProcessStatus::Running;
+        }
         Ok(())
     }
 
@@ -47,15 +50,10 @@ impl CodexSession {
         params: Map<String, Value>,
         uuid: Option<&str>,
     ) -> Result<(), AdapterError> {
-        let state = self.state.clone();
         let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
-        let before_write = Box::new(move || {
-            let mut state = state.lock_recover();
-            if guard.is_some_and(|check| !check()) {
-                return false;
-            }
-            state.turn_start_pending = true;
-            true
+        let before_write = Box::new(TurnStartGate {
+            state: self.state.clone(),
+            guard,
         });
         let result = client
             .request_guarded(
@@ -68,7 +66,6 @@ impl CodexSession {
             crate::jsonrpc::RpcFailure::Rejected(error) => {
                 let mut state = self.state.lock_recover();
                 state.turn_start_pending = false;
-                state.interrupt_on_start = false;
                 AdapterError::DeliveryRejected(error.0)
             }
             crate::jsonrpc::RpcFailure::NotWritten(error) => {
@@ -153,6 +150,53 @@ impl CodexSession {
                 "images not delivered"
             );
             self.sink.lock_recover().clone().on_cli_message(&notice);
+        }
+    }
+}
+
+/// The `turn/start` line on its way to stdin. The final check and the line's
+/// first nonblocking write are one step under the state lock that child and
+/// turn notifications take. A turn the server started but has not reported
+/// yet is not seen, and the rest of a line the pipe took only in part goes
+/// out once the server reads again (`QueuedWriteGuard`).
+struct TurnStartGate {
+    state: Arc<Mutex<CodexSessionState>>,
+    guard: Option<mainframe_adapter_api::adapter::QueuedWriteCheck>,
+}
+
+impl mainframe_runtime::process::WriteGate for TurnStartGate {
+    fn admit(&mut self, write: &mut dyn FnMut() -> mainframe_runtime::process::FirstWrite) {
+        use mainframe_runtime::process::FirstWrite;
+        {
+            let mut state = self.state.lock_recover();
+            let quiescence = if self
+                .guard
+                .as_ref()
+                .is_some_and(|guard| guard.waits_only_for_turn())
+            {
+                state.turn_quiescence()
+            } else {
+                state.input_quiescence()
+            };
+            let mut outcome = None;
+            match self.guard.as_mut() {
+                Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
+                None => outcome = Some(write()),
+            }
+            if outcome == Some(FirstWrite::Accepted) {
+                state.send_generation += 1;
+                state.last_provider_activity_ms = mainframe_types::time::now_ms();
+                state.turn_start_pending = true;
+            }
+        }
+        if let Some(guard) = self.guard.as_mut() {
+            guard.released();
+        }
+    }
+
+    fn committed(&mut self) {
+        if let Some(guard) = self.guard.as_mut() {
+            guard.committed();
         }
     }
 }

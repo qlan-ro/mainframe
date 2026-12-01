@@ -20,7 +20,10 @@
       "windowedHistory": true,
       "historySearch": true,
       "historyAround": true,
-      "lazyToolImages": true
+      "historyAroundDescendants": true,
+      "historyTrim": true,
+      "lazyToolImages": true,
+      "binaryHistoryFrames": true
     }
   }
 }

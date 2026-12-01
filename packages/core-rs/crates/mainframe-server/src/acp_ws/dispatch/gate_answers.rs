@@ -62,6 +62,7 @@ fn deny_response(request: &ControlRequest) -> ControlResponse {
         tool_name: Some(request.tool_name.clone()),
         behavior: ControlBehavior::Deny,
         updated_input: None,
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: None,

@@ -47,9 +47,16 @@ export function toolCallResult(item: Extract<AccumulatedItem, { kind: 'tool-call
       images,
     );
   }
-  if (truncation)
-    return withResultImages({ content: text, truncated: true as const, fullBytes: truncation.fullBytes }, images);
-  if (askUserQuestion) return withResultImages({ content: text, askUserQuestion }, images);
+  if (truncation || askUserQuestion) {
+    return withResultImages(
+      {
+        content: text,
+        ...(truncation ? { truncated: true, fullBytes: truncation.fullBytes } : {}),
+        ...(askUserQuestion ? { askUserQuestion } : {}),
+      },
+      images,
+    );
+  }
   if (images.length > 0) return withResultImages({ content: text }, images);
   return text;
 }

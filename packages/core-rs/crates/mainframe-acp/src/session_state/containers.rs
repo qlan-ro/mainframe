@@ -24,6 +24,18 @@ impl SessionState {
         self.containers.position(id)
     }
 
+    pub(crate) fn item_offset(&self, id: &str) -> Option<(usize, usize)> {
+        self.containers.offset(id)
+    }
+
+    /// Forgets the items of every container before `pos`: a floor moved above them, and a page
+    /// that later brings them back must replace them, not find them already held.
+    pub(crate) fn forget_before(&mut self, pos: usize) {
+        for id in self.containers.forget_before(pos) {
+            self.items.remove(&id);
+        }
+    }
+
     pub fn prepend_containers(
         &mut self,
         start: usize,
@@ -31,13 +43,14 @@ impl SessionState {
         previews: HashSet<String>,
     ) {
         self.previews.extend(previews);
+        let containers = self.shape_containers(containers);
         for item in containers.iter().flatten() {
             if !self.items.contains_key(item.id()) {
                 self.items
                     .insert(item.id().to_string(), self.previewed(item).into_owned());
             }
         }
-        self.containers.prepend(start, containers);
+        self.containers.prepend(start, &containers);
     }
 
     /// Mark `containers` as the known baseline with no updates emitted —
@@ -48,13 +61,47 @@ impl SessionState {
             return;
         }
         self.seeded = true;
-        for items in containers {
+        let containers = self.shape_containers(containers);
+        for items in containers.iter() {
             for item in items {
                 self.items
                     .insert(item.id().to_string(), self.previewed(item).into_owned());
             }
         }
-        self.containers.seed(containers);
+        self.containers.seed(&containers);
+    }
+
+    /// Moves the container index onto `containers`, a later encoding of the whole transcript, as
+    /// this state would hold it (`ContainerIndex::rebase`). Held items and previews stay as they
+    /// are; only their ordinals move. None, with nothing changed, when the held ids do not map.
+    pub(crate) fn rebase(
+        &mut self,
+        containers: &[Vec<EncodedItem>],
+        changed: impl Fn(usize) -> bool,
+    ) -> Option<isize> {
+        let containers = self.shape_containers(containers);
+        self.containers.rebase(&containers, changed)
+    }
+
+    /// Re-stamps the items this state holds whose turn stamp differs in
+    /// `containers` (a later encoding of the same transcript), leaving the
+    /// rest of each item as held: a first window built from a partial list
+    /// links only what it could see, and the full encoding links the rest.
+    /// Items it does not hold (outside the window, or steps a card cut) are
+    /// skipped, and nothing else is compared.
+    pub fn restamp_held(&mut self, containers: &[Vec<EncodedItem>]) -> Vec<SessionUpdate> {
+        let mut updates = Vec::new();
+        for item in containers.iter().flatten() {
+            let Some(held) = self.items.get(item.id()) else {
+                continue;
+            };
+            let Some(new) = crate::encoder::turns::restamped(held, item) else {
+                continue;
+            };
+            updates.extend(revise_update(held, &new));
+            self.items.insert(item.id().to_string(), new);
+        }
+        updates
     }
 
     /// Apply one container delta, returning the same `session/update`
@@ -70,13 +117,18 @@ impl SessionState {
         delta: &EncodedDelta,
         full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
     ) -> Vec<SessionUpdate> {
+        let delta = self.shape_delta(delta);
         if delta.full {
-            return self.apply_full(&delta_containers(delta));
+            return self.apply_full(&delta_containers(&delta));
         }
         if !self.seeded {
-            return self.apply_full(&full());
+            let containers = full();
+            return match self.shape_containers(&containers) {
+                std::borrow::Cow::Owned(cut) => self.apply_full(&cut),
+                std::borrow::Cow::Borrowed(_) => self.apply_full(&containers),
+            };
         }
-        self.apply_incremental(delta)
+        self.apply_incremental(&delta)
     }
 
     /// A full delta/snapshot behaves exactly like `diff` on the flattened

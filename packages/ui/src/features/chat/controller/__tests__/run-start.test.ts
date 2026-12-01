@@ -1,12 +1,12 @@
 /** Where the run in progress began, from the events the controller reduces. */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { ChatStateEvent, ChatThreadState } from '../chat-thread-state';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 
-const user = (id: string): ThreadMessageLike => ({ id, role: 'user', content: 'hi' });
-const reply = (id: string): ThreadMessageLike => ({ id, role: 'assistant', content: 'ok' });
-const transcript = (...messages: ThreadMessageLike[]): ChatStateEvent => ({ type: 'transcript.updated', messages });
+const user = (id: string): TranscriptMessageLike => ({ id, role: 'user', content: 'hi' });
+const reply = (id: string): TranscriptMessageLike => ({ id, role: 'assistant', content: 'ok' });
+const transcript = (...messages: TranscriptMessageLike[]): ChatStateEvent => ({ type: 'transcript.updated', messages });
 const ready: ChatThreadState = { ...createChatThreadState('c'), loadState: { type: 'ready' } };
 const reduce = (events: ChatStateEvent[], from = ready) => events.reduce(reduceChatThreadState, from);
 const run = (events: ChatStateEvent[], from = ready) => reduce(events, from).run;

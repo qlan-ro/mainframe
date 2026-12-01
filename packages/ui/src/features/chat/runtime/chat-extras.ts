@@ -40,15 +40,21 @@ export interface ChatRuntimeExtras {
   readonly port: number;
   readonly reconcileModelResponse: (chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>;
   readonly loadEarlier?: (untilItemId?: string) => Promise<boolean>;
+  /** Scrolling down from a window around a jump target. */
+  readonly loadLater?: () => Promise<boolean>;
+  readonly returnToTail?: () => void;
+  readonly trimToNewestPage?: () => void;
   readonly searchHistory?: (query: string) => Promise<HistorySearchResult>;
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  readonly cancelQueued: (messageId: string) => Promise<void>;
+  readonly cancelQueued: (messageId: string) => Promise<boolean>;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
   /** Resume a paused queue (C10). */
   readonly resumeQueue: () => Promise<void>;
+  /** Send the clicked head of a queue held by the provider's work now (C10). */
+  readonly sendQueueNow: (messageId: string) => Promise<void>;
   readonly editQueued: (messageId: string, content: string) => Promise<void>;
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
@@ -57,6 +63,7 @@ export interface ChatRuntimeExtras {
   readonly dropFailedMessage: (unsentId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
+  readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
   readonly acceptWorktreeOffer: (worktreePath: string) => Promise<void>;
   readonly dismissWorktreeOffer: (worktreePath: string) => Promise<void>;
   readonly clearWorktreeSwitch: () => void;
@@ -84,17 +91,22 @@ export function buildChatExtras(
     port,
     reconcileModelResponse: (chatId, request) => controller.reconcileModelResponse(chatId, request),
     loadEarlier: (target) => controller.loadEarlier(target),
+    loadLater: () => controller.loadLater(),
+    returnToTail: () => controller.returnToTail(),
+    trimToNewestPage: () => controller.trimToNewestPage(),
     searchHistory: (query) => controller.searchHistory(query),
     canSearchHistory: controller.canSearchHistory,
     cancel: () => controller.cancel(),
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     sendHeld: (messageId) => controller.sendHeld(messageId),
     resumeQueue: () => controller.resumeQueue(),
+    sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
     dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
+    retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
     acceptWorktreeOffer: (worktreePath) => controller.acceptWorktreeOffer(worktreePath),
     dismissWorktreeOffer: (worktreePath) => controller.dismissWorktreeOffer(worktreePath),
     clearWorktreeSwitch: () => controller.clearWorktreeSwitch(),
@@ -105,7 +117,7 @@ function sameExceptMessages(a: ChatThreadState, b: ChatThreadState): boolean {
   const keys = Object.keys(b) as Array<keyof ChatThreadState>;
   if (keys.length !== Object.keys(a).length) return false;
   for (const key of keys) {
-    if (key === 'messages') continue;
+    if (key === 'messages' || key === 'windowMessages') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
   return true;

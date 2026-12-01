@@ -11,6 +11,7 @@ import { ChatTabBody } from './ChatTabBody';
 import { SideChatTabBody } from './SideChatTabBody';
 import { SubagentTabBody } from './SubagentTabBody';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
+import { ComposerAutofocus } from '@/features/chat/composer/composer-autofocus';
 import { useTabBodyFocus } from './tab-focus';
 
 function Body({ tab, active }: { tab: RunTab; active: boolean }) {
@@ -20,6 +21,7 @@ function Body({ tab, active }: { tab: RunTab; active: boolean }) {
     if (!tab.toolCallId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: no agent to show</p>;
     return (
       <SubagentTabBody
+        tabId={tab.id}
         chatId={tab.chatId}
         toolCallId={tab.toolCallId}
         messageId={tab.messageId}
@@ -53,7 +55,9 @@ export function ConversationTabBody({ tab, active }: { tab: RunTab; active: bool
       )}
     >
       <ConversationVisibility.Provider value={active}>
-        <Body tab={tab} active={active} />
+        <ComposerAutofocus.Provider value={!tab.suppressComposerAutofocus}>
+          <Body tab={tab} active={active} />
+        </ComposerAutofocus.Provider>
       </ConversationVisibility.Provider>
     </div>
   );

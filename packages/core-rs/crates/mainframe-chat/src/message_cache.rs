@@ -16,6 +16,8 @@ pub struct MessageCache {
     /// Per-chat incremental-display-projection state: a display projector plus
     /// its mutation journal. See `projection.rs`.
     projections: HashMap<String, projection::ProjectionSlot>,
+    /// Activity generations for the idle display release (`release.rs`).
+    release: release::ReleaseState,
     now_epoch_ms: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
@@ -271,3 +273,6 @@ mod history_timing_tests;
 mod history;
 
 mod projection;
+
+mod release;
+pub(crate) use release::ReleaseOutcome;

@@ -30,12 +30,12 @@ pub mod plan_mode_actions;
 pub mod pr_detection;
 pub mod resolve_executable;
 pub mod title;
+pub mod transcript_lookup;
 pub mod version;
-
 pub use adapter::{
     Adapter, AdapterSession, CollectedHistoryFiles, ContextFiles, FORK_CUT_NOT_FOUND_REASON,
-    ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, ImageInput, LoadedSkill, SessionSink,
-    StopBackgroundTaskResult,
+    ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, HistoryPage, HistoryPageFuture,
+    ImageInput, LoadedSkill, SessionSink, StopBackgroundTaskResult, WindowRequest,
 };
 pub use mainframe_types::adapter::{ControlRequest, ControlResponse};
 pub use plan_mode_actions::{

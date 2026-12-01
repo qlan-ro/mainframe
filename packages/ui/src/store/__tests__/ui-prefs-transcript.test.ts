@@ -2,13 +2,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'mf:ui-prefs';
-// The v9 persisted shape. Older versions are written without the two v9 fields.
 const savedPreferences = {
   sidebarVisible: false,
   sidebarWidth: 320,
   sidebarView: 'tasks' as const,
   dontWarnOnTuningChange: true,
   enterWhileRunning: 'queue' as const,
+  chipComposer: false,
+  historyTurns: 10,
+  plainTranscript: false,
   activityStripCollapsed: false,
   sessionPanelOpen: true,
   sessionPanelSections: { plan: true, context: false },
@@ -17,9 +19,16 @@ const savedPreferences = {
   transcriptWidth: 900,
 };
 
-/** What a v7/v8 install had on disk: no v9 fields, and the removed confirm flag. */
+/** What a v7/v8 install had on disk: no v9 fields, no chip setting, and the removed confirm flag. */
 const legacyPreferences = (() => {
-  const { enterWhileRunning: _a, activityStripCollapsed: _b, ...rest } = savedPreferences;
+  const {
+    enterWhileRunning: _a,
+    activityStripCollapsed: _b,
+    chipComposer: _c,
+    historyTurns: _d,
+    plainTranscript: _e,
+    ...rest
+  } = savedPreferences;
   return { ...rest, dontConfirmProviderSwitch: true };
 })();
 
@@ -90,6 +99,7 @@ it.each([7, 8].flatMap((version) => invalidValues.map((value) => ({ version, val
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
+      showRunningSteps: true,
       finishedWork: 'fold',
       openLinksIn: 'workspace',
     });

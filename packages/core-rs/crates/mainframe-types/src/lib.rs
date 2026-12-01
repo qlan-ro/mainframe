@@ -51,6 +51,8 @@ pub mod serde_util;
 pub mod settings;
 pub mod settings_kv;
 pub mod setup_advisor;
+pub mod shared_slice;
+pub mod shared_str;
 pub mod skill;
 pub mod suggestion;
 pub mod tags;
@@ -58,6 +60,7 @@ pub mod time;
 pub mod validation;
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
 pub mod task_progress;
+pub mod task_result;
 pub mod transcript;
 pub mod worktree_offer;
 

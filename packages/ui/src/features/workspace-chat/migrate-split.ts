@@ -23,6 +23,6 @@ export function migrateSplitPair(pair: readonly [string, string], items: readonl
   const [left, right] = chats;
   if (left == null || right == null || left.chatId === right.chatId) return;
   const { addSessionTab } = useLayoutStore.getState();
-  addSessionTab(left.chatId, chatTab(right));
-  addSessionTab(right.chatId, chatTab(left));
+  addSessionTab(left.chatId, { ...chatTab(right), suppressComposerAutofocus: true });
+  addSessionTab(right.chatId, { ...chatTab(left), suppressComposerAutofocus: true });
 }

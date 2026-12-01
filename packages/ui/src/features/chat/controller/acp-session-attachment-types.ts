@@ -33,7 +33,10 @@ import type {
   RetryStatusListener,
   SessionUpdateListener,
   TranscriptClearedListener,
+  SnapshotRejectedListener,
+  TurnRowListener,
 } from '../../../lib/daemon/acp-notification-router';
+import type { TurnRowInfo } from '../../../lib/daemon/acp-turn-rows';
 import type { CapabilitiesListener } from '../../../lib/daemon/acp-capability-state';
 import type { GapListener, ReplayCursor } from '../../../lib/daemon/acp-client';
 import type { ReplayStage } from './acp-replay-stage';
@@ -41,6 +44,8 @@ import type { ChatStateEvent } from './chat-thread-state';
 
 /** The `AcpFacadeClient` surface the plane needs — narrowed so a test double doesn't reimplement the whole client. */
 export interface AcpSessionClientPort {
+  historyTrim?: import('@/lib/daemon/acp-client').AcpFacadeClient['historyTrim'];
+  historyAround?: import('@/lib/daemon/acp-client').AcpFacadeClient['historyAround'];
   subagentHistoryPage?: import('@/lib/daemon/acp-client').AcpFacadeClient['subagentHistoryPage'];
   onCapabilitiesChanged?(listener: CapabilitiesListener): () => void;
   onSessionUpdate(listener: SessionUpdateListener): () => void;
@@ -56,6 +61,10 @@ export interface AcpSessionClientPort {
   onReplayComplete?(listener: ReplayCompleteListener): () => void;
   /** Advances the durable revision cursor outside a resume round trip (todo #377) — absent on a daemon that predates the capability. */
   onCursor?(listener: CursorListener): () => void;
+  /** `_mainframe.dev/turn_update` and each `turn_rows` row (todo #467) — absent on a client that never opts into turn rows. */
+  onTurnRow?(listener: TurnRowListener): () => void;
+  /** A `turn_rows` snapshot message could not be read (todo #467) — absent on a client that never opts into turn rows. */
+  onSnapshotRejected?(listener: SnapshotRejectedListener): () => void;
   onGap(listener: GapListener): () => void;
   prompt(sessionId: string, text: string, extra?: Pick<PromptRequest, '_meta'>): Promise<PromptResponse>;
   cancel(sessionId: string): void;
@@ -64,10 +73,11 @@ export interface AcpSessionClientPort {
     cwd: string,
     replayFrom?: ReplayCursor,
     window?: HistoryWindow,
+    historyRetry?: true | string,
   ): Promise<ResumeSessionResponse>;
   historyPage?(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown>;
   subagentHistoryExport?(sessionId: string, agentId: string): Promise<string>;
-  historySearch?(sessionId: string, query: string, agentId?: string): Promise<HistorySearchResult>;
+  historySearch?(sessionId: string, query: string): Promise<HistorySearchResult>;
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void;
   /** Drop this session's live stream on the daemon (D2 dormancy) — `_mainframe.dev/session_detach`. */
   detach(sessionId: string): void;
@@ -95,6 +105,8 @@ export interface AcpSessionAttachmentHost {
   resetAccumulator(): void;
   hasAccumulatedItems(): boolean;
   onSessionUpdate(update: SessionUpdate): void;
+  /** What the daemon says of a turn beside its items (todo #467), routed like the items: to the open full stage, else live. */
+  onTurnRow(info: TurnRowInfo): void;
   onPermissionRequest(rpcId: JsonRpcRequestId, request: RequestPermissionRequest): void;
   onGateResolvedForSession(requestId: string): void;
   /** A replay window opened — returns that window's own stage: an off-screen accumulator (full) or a placeholder marking the visible accumulator replaying (cursor). */

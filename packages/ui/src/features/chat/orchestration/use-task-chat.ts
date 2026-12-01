@@ -12,7 +12,7 @@
  * read its background tasks.
  */
 import { useEffect, useMemo } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
@@ -26,7 +26,7 @@ import { TurnCache } from '../view-model/turn/turn-cache';
 import { latestMessages } from './task-chat-window';
 
 export interface TaskChatView {
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   hiddenCount: number;
   loadState: LoadState;
   /** The calls of the child's that wait on a request. */

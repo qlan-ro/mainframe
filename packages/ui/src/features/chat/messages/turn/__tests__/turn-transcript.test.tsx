@@ -1,9 +1,22 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
-import { TurnFixture, assistant, bash, failed, running, system, text, tool, user } from './fixtures';
+import {
+  TurnFixture,
+  assistant,
+  bash,
+  failed,
+  prompt,
+  running,
+  stamp,
+  stamps,
+  system,
+  text,
+  tool,
+  user,
+} from './fixtures';
 
 const { renderToolRow } = vi.hoisted(() => ({ renderToolRow: vi.fn() }));
 vi.mock('../ToolRow', async (importOriginal) => {
@@ -24,7 +37,9 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 const header = () =>
-  screen.getByRole('button', { name: /^((Finished|Running|Stopped|Ended on an error|Still going): )?Work(ed|ing)/ });
+  screen.getByRole('button', {
+    name: /^((Finished|Running|Stopped|Ended on an error|Still going): )?(Work(ed|ing)|Thinking|Writing)/,
+  });
 const isOpen = () => header().getAttribute('aria-expanded') === 'true';
 const row = (id: string) => screen.queryByTestId(`chat-row-${id}`);
 
@@ -49,8 +64,10 @@ afterEach(() => {
 describe('the work row', () => {
   it('folds an ended turn under one row and keeps its answer', () => {
     show([
-      user('Hi'),
-      assistant([bash('b', 'ls'), text('Looking'), tool(), text('All done')], 'a', { timing: 134_000 }),
+      prompt('Hi', 'user', { facts: { durationMs: 134_000 } }),
+      assistant([bash('b', 'ls'), text('Looking'), tool(), text('All done')], 'a', {
+        stamps: stamps('user', ['work', 'work', 'work', 'answer']),
+      }),
     ]);
     expect(header()).toHaveAccessibleName('Worked for 2m 14s, read 1 file, ran 1 command');
     expect(isOpen()).toBe(false);
@@ -81,10 +98,20 @@ describe('the work row', () => {
   it('is open while the turn runs and folds once it ends', async () => {
     const step = bash('b', 'ls');
     const view = show([user('Hi'), assistant([step], 'a', { running: true })]);
-    expect(header()).toHaveAccessibleName(/^Running: Working/);
+    expect(header()).toHaveAccessibleName(/^Running: Thinking/);
     expect(row('b')).toBeVisible();
     view.update([user('Hi'), assistant([step, text('Done')], 'a')]);
     await waitFor(() => expect(isOpen()).toBe(false));
+  });
+
+  it.each([
+    ['Working', 'a call runs', [bash('b', 'ls', running)]],
+    ['Thinking', 'its calls are over and the model is waited on', [bash('b', 'ls')]],
+    ['Writing', 'its text streams', [bash('b', 'ls'), text('So far')]],
+  ] as const)('says %s while %s', (word, _when, parts) => {
+    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true });
+    expect(header()).toHaveAccessibleName(new RegExp(`^Running: ${word}, ran 1 command`));
+    expect(header().parentElement).toHaveTextContent(new RegExp(`^${word}`));
   });
 
   it('stays open when the setting keeps finished work open', () => {
@@ -95,12 +122,12 @@ describe('the work row', () => {
 
   it('draws one row for a turn a compaction splits, and none for a plain reply', () => {
     show([
-      user('Hi'),
-      assistant([bash('one', 'ls')], 'a1'),
-      system('s', { isCompacted: true }),
-      assistant([bash('two', 'pwd'), text('Done')], 'a2'),
-      user('Thanks', 'u2'),
-      assistant([text('Welcome')], 'a3'),
+      prompt('Hi'),
+      assistant([bash('one', 'ls')], 'a1', { stamps: stamps('user', ['work']) }),
+      system('s', { isCompacted: true, turn: stamp('user', 'marker') }),
+      assistant([bash('two', 'pwd'), text('Done')], 'a2', { stamps: stamps('user', ['work', 'answer']) }),
+      prompt('Thanks', 'u2'),
+      assistant([text('Welcome')], 'a3', { stamps: stamps('u2', ['answer']) }),
     ]);
     expect(screen.getAllByTestId(/^chat-work-header-/)).toHaveLength(1);
     fireEvent.click(header());
@@ -113,7 +140,10 @@ describe('the work row', () => {
     ['failed', 'Ended on an error', 'error'],
     ['completed', 'Finished', 'finished'],
   ] as const)('says how a %s turn ended', (state, word, at) => {
-    show([user('Hi'), assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state } })]);
+    show([
+      prompt('Hi', 'user', { facts: { end: at } }),
+      assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state } }),
+    ]);
     expect(header()).toHaveAccessibleName(new RegExp(`^${word}:`));
     expect(header().parentElement).toHaveAttribute('data-work-state', at);
   });
@@ -204,7 +234,12 @@ describe('a manual choice', () => {
     const view = show([user('Hi'), assistant([bash('b', 'ls'), text('Done')])]);
     fireEvent.click(header());
     fireEvent.click(header());
-    view.update([user('Hi'), assistant([bash('b', 'ls', failed), text('Done')])]);
+    view.update([
+      user('Hi'),
+      assistant([bash('b', 'ls', failed), text('Done')], 'message', {
+        stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
+      }),
+    ]);
     await act(async () => {});
     expect(isOpen()).toBe(false);
     expect(screen.getByRole('button', { name: '1 failed: show the failed step' })).toBeVisible();
@@ -238,17 +273,22 @@ describe('copying a reply', () => {
 
   it('takes the whole answer when it spans messages', async () => {
     show([
-      user('Hi'),
-      assistant([bash('b', 'ls'), text('First 🛠️ half.')], 'a1'),
-      system('s', { isCompacted: true }),
-      assistant([text('Second half é.')], 'a2'),
+      prompt('Hi'),
+      assistant([bash('b', 'ls'), text('First 🛠️ half.')], 'a1', { stamps: stamps('user', ['work', 'answer']) }),
+      system('s', { isCompacted: true, turn: stamp('user', 'marker') }),
+      assistant([text('Second half é.')], 'a2', { stamps: stamps('user', ['answer']) }),
     ]);
     expect(await copyReply()).toBe('First 🛠️ half.\n\nSecond half é.');
     await waitFor(() => expect(lastCopy()).toHaveAttribute('data-copied', 'true'));
   });
 
   it('leaves out the lines between steps', async () => {
-    show([user('Hi'), assistant([text('Looking'), bash('b', 'ls'), text('Done')], 'a1')]);
+    show([
+      prompt('Hi'),
+      assistant([text('Looking'), bash('b', 'ls'), text('Done')], 'a1', {
+        stamps: stamps('user', ['work', 'work', 'answer']),
+      }),
+    ]);
     expect(await copyReply()).toBe('Done');
   });
 
@@ -279,7 +319,12 @@ describe('failures', () => {
   });
 
   it('counts an unresolved failure in the header and opens the turn on it', async () => {
-    show([user('Hi'), assistant([bash('bad', 'vitest', failed), text('Hm')])]);
+    show([
+      prompt('Hi'),
+      assistant([bash('bad', 'vitest', failed), text('Hm')], 'message', {
+        stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
+      }),
+    ]);
     const count = screen.getByRole('button', { name: '1 failed: show the failed step' });
     expect(count).toHaveAttribute('data-retried', 'false');
     fireEvent.click(count);
@@ -290,13 +335,35 @@ describe('failures', () => {
   });
 
   it('reads a retried failure in grey and leaves its row closed', async () => {
-    show([user('Hi'), assistant([bash('bad', 'vitest', failed), bash('good', 'vitest'), text('ok')])]);
+    show([
+      prompt('Hi'),
+      assistant([bash('bad', 'vitest', failed), bash('good', 'vitest'), text('ok')], 'message', {
+        stamps: [stamp('user', 'work', { outcome: 'retried' }), stamp('user', 'work'), stamp('user', 'answer')],
+      }),
+    ]);
     expect(screen.getByRole('button', { name: '1 failed, retried: show the step' })).toHaveAttribute(
       'data-retried',
       'true',
     );
     fireEvent.click(header());
+    // The failed call is a step of its run: the run's row counts it and stays closed.
+    expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'closed');
+    expect(screen.getByTestId('chat-step-group-bad-receipt')).toHaveTextContent('2 steps · 1 failed');
+    fireEvent.click(screen.getByTestId('chat-step-group-bad-toggle'));
     expect(screen.getByTestId('chat-row-bad-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens the run a failed step is in when its count is clicked', async () => {
+    show([
+      prompt('Hi'),
+      assistant([bash('bad', 'vitest', failed), bash('good', 'ls'), bash('more', 'pwd'), text('Hm')], 'message', {
+        stamps: [stamp('user', 'work', { outcome: 'failed' }), ...stamps('user', ['work', 'work', 'answer'])],
+      }),
+    ]);
+    expect(screen.queryByTestId('chat-row-bad-toggle')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^1 failed/ }));
+    await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
+    expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'open');
   });
 });
 
@@ -308,33 +375,140 @@ it('draws a picture made between steps as a row', () => {
   expect(screen.getByTestId('chat-image-pic-1')).toHaveTextContent('Generated image');
 });
 
-describe('explored runs', () => {
+describe('runs of calls', () => {
   const read = (n: number) => tool({ toolCallId: `r${n}`, args: { file_path: `/src/${n}.ts` } });
-  it('folds four or more reads and searches into one row, naming their calls', () => {
+  it('folds reads and searches in a row into one row, naming their calls', () => {
     show([
       user('Hi'),
-      assistant([
-        read(1),
-        read(2),
-        read(3),
-        tool({ toolCallId: 'g', toolName: 'Grep', args: { pattern: 'x' } }),
-        text('ok'),
-      ]),
+      assistant([read(1), read(2), tool({ toolCallId: 'g', toolName: 'Grep', args: { pattern: 'x' } }), text('ok')]),
     ]);
     fireEvent.click(header());
-    const group = screen.getByTestId('chat-explore-r1');
-    expect(group).toHaveAttribute('data-activity-group', 'r1 r2 r3 g');
+    const group = screen.getByTestId('chat-step-group-r1');
+    expect(group).toHaveAttribute('data-activity-group', 'r1 r2 g');
     expect(group).toHaveTextContent('Explored');
-    expect(group).toHaveTextContent('3 files, 1 search');
+    expect(group).toHaveTextContent('2 files, 1 search');
+    expect(group).toHaveTextContent('3 steps');
     expect(row('r1')).toBeNull();
-    fireEvent.click(screen.getByTestId('chat-explore-r1-toggle'));
+    fireEvent.click(screen.getByTestId('chat-step-group-r1-toggle'));
     expect(row('r1')).toBeVisible();
   });
 
-  it('lists a shorter run as rows', () => {
-    show([user('Hi'), assistant([read(1), read(2), read(3), text('ok')])]);
+  it('folds calls of any kind in a row, and says what they did', () => {
+    show([user('Hi'), assistant([read(1), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(row('r3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(row('r1')).toBeNull();
+    expect(row('b')).toBeNull();
+  });
+
+  it('folds the calls of a turn that still works as they come, and says what the latest one does', () => {
+    const turn = (calls: Parameters<typeof assistant>[0], live = true) => [
+      user('Hi'),
+      assistant(calls, 'a', live ? { running: true } : undefined),
+    ];
+    const described = { args: { command: 'pnpm lint', description: 'Check the code style' } };
+    const view = show(turn([bash('b1', 'pnpm build', running)]), { isRunning: true });
+    expect(row('b1')).toBeVisible();
+    view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', running)]), { isRunning: true });
+    const group = screen.getByTestId('chat-step-group-b1');
+    // No description: a command can be long or cryptic, so the row counts.
+    expect(screen.getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+    expect(group).toHaveTextContent('2 steps');
+    expect(row('b1')).toBeNull();
+    expect(row('b2')).toBeNull();
+    const three = [bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', described)];
+    view.update(turn([...three.slice(0, 2), bash('b3', 'pnpm lint', { ...described, ...running })]), {
+      isRunning: true,
+    });
+    expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
+    expect(screen.getByRole('button', { name: 'Check the code style' })).toBeVisible();
+    expect(group).toHaveTextContent('3 steps');
+    // A call on a file needs no description: its row words read well.
+    const reading = tool({ toolCallId: 'r', args: { file_path: '/src/main.ts' }, ...running });
+    view.update(turn([...three, reading]), { isRunning: true });
+    expect(screen.getByRole('button', { name: /^Reading .*main\.ts$/ })).toBeVisible();
+    // Text follows the run: no call joins it any more, so it says what they all did.
+    view.update(turn([...three, text('All green.')]), { isRunning: true });
+    expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();
+  });
+
+  /** The plain list, folding a running turn's calls as they come. */
+  const plain = {
+    owned: true,
+    viewportElement: { current: null },
+    isFollowing: () => true,
+    beginInteraction: () => () => undefined,
+  };
+  const twoMessages = [
+    user('Hi'),
+    assistant([read(1)], 'a1'),
+    assistant([bash('b', 'pnpm test', running)], 'a2', { running: true }),
+  ];
+
+  it('carries a run across the messages of a turn: a call in the next message joins the row', () => {
+    useUiPrefs.setState({ showRunningSteps: false });
+    const props = { isRunning: true, scroll: plain };
+    const view = show([user('Hi'), assistant([read(1)], 'a1', { running: true })], props);
+    expect(row('r1')).toBeVisible();
+    // The next call arrives as a message of its own, with nothing between the two.
+    view.update(twoMessages, props);
+    const group = screen.getByTestId('chat-step-group-r1');
+    expect(group).toHaveTextContent('2 steps');
+    expect(group).toHaveAttribute('data-activity-group', 'r1 b');
+    expect(row('r1')).toBeNull();
+    expect(row('b')).toBeNull();
+    // The second message draws nothing of its own, and the row is the first message's.
+    const [first, second] = screen.getAllByTestId('chat-assistant-message');
+    expect(first).toContainElement(group);
+    expect(within(second!).getByTestId('chat-message-menu-trigger')).toBeEmptyDOMElement();
+  });
+
+  it('keeps a run inside its message on the virtualized list, which mounts a call’s own message for a jump', () => {
+    show(twoMessages, { isRunning: true });
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    expect(screen.queryByTestId('chat-step-group-r1')).toBeNull();
+  });
+
+  it('ends a run at what is drawn between two messages: prose, or a message steered into the turn', () => {
+    show(
+      [
+        user('Hi'),
+        assistant([read(1), text('Now the tests.')], 'a1'),
+        assistant([bash('b', 'pnpm test'), text('ok')], 'a2'),
+      ],
+      { scroll: plain },
+    );
+    fireEvent.click(header());
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    cleanup();
+
+    show(
+      [
+        prompt('Hi'),
+        assistant([read(1)], 'a1', { stamps: stamps('user', ['work']) }),
+        prompt('Also lint', 'steer', { turn: 'user', part: 1 }, { steered: true }),
+        assistant([bash('b', 'pnpm test'), text('ok')], 'a2', {
+          stamps: stamps('user', ['work', 'answer'], { part: 1 }),
+        }),
+      ],
+      { scroll: plain },
+    );
+    fireEvent.click(header());
+    expect(row('r1')).toBeVisible();
+    expect(row('b')).toBeVisible();
+    expect(screen.queryByTestId('chat-step-group-r1')).toBeNull();
+  });
+
+  it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {
+    show([user('Hi'), assistant([read(1), read(2), text('Now the tests.'), bash('b', 'pnpm test'), text('ok')])]);
+    fireEvent.click(header());
+    expect(screen.getByTestId('chat-step-group-r1')).toHaveTextContent('2 steps');
+    expect(row('b')).toBeVisible();
   });
 });
 

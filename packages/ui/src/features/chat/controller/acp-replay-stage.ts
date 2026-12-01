@@ -16,6 +16,7 @@
  */
 import type { RevisionCursor, SessionUpdate } from '@qlan-ro/mainframe-types';
 import type { AcpItemAccumulator } from '../view-model/acp-item-accumulator';
+import { TurnRowBook } from './turn-row-book';
 
 export type ReplayStageStatus = 'open' | 'published' | 'discarded';
 
@@ -37,6 +38,8 @@ export class ReplayStage {
    * legacy daemon or a reply that carried no cursor meta.
    */
   replyCursor: RevisionCursor | null = null;
+  /** A full stage's own turn rows (todo #467): what its snapshot's rows say of each turn, published or discarded with its items. Unused by a cursor stage, whose rows and `turn_update`s apply to the visible book. */
+  readonly turnRows = new TurnRowBook();
 
   constructor(
     readonly full: boolean,

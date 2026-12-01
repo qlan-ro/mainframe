@@ -10,9 +10,10 @@ import {
  * SubagentTabBody — a sub-agent in a workspace tab (W8): title, kind, status,
  * Stop while live, brief, steps and result, read from the parent's transcript.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
-import type { BackgroundTask, HistoryPageResult } from '@qlan-ro/mainframe-types';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { BackgroundTask, HistoryAroundResult, HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -31,8 +32,13 @@ interface Call {
 const { controller, world } = vi.hoisted(() => ({
   controller: {
     load: vi.fn(async () => undefined),
-    loadEarlier: vi.fn(async () => true),
-    subagentHistory: { page: vi.fn(async (): Promise<HistoryPageResult> => ({ hasMore: false, updates: [] })) },
+    loadEarlierLive: vi.fn(async () => true),
+    historyGeneration: 0,
+    subagentHistory: {
+      page: vi.fn(async (): Promise<HistoryPageResult> => ({ hasMore: false, updates: [] })),
+      /** Null: a daemon that cannot answer `history_around`, so the tab pages the parent as before. */
+      around: vi.fn(async (): Promise<HistoryAroundResult | null> => null),
+    },
     isHistoryContext: vi.fn(() => false),
     subscribeLive: vi.fn(() => vi.fn()),
     holdActive: vi.fn(() => vi.fn()),
@@ -122,7 +128,7 @@ vi.mock('@/features/chat/messages/turn/AgentSteps', async (original) => {
   };
 });
 
-function StubSteps({ messages: steps }: { messages: readonly ThreadMessage[] }) {
+function StubSteps({ messages: steps }: { messages: readonly TranscriptMessage[] }) {
   const { openFile } = useOpenFile();
   return (
     <button type="button" data-testid="steps" data-chat={useChatId()} onClick={() => openFile('src/step.ts')}>
@@ -165,10 +171,20 @@ import {
 } from '@/features/chat/messages/turn/subagent-history-store';
 import { useLayoutStore } from '@/store/layout';
 import { resetStops } from '@/features/session-panel/use-stop';
+import { shortcutAction, useShortcutAction } from '@/features/shortcuts/action-store';
+import { WorkspaceTabPill } from '@/layout/WorkspaceTabPill';
+import type { RunPane, RunTab } from '@/store/run-pane';
 
 const body = (active = true, chatId = 'parent') => (
   <TooltipProvider>
-    <SubagentTabBody chatId={chatId} toolCallId="call-1" messageId="m-1" title="reviewer" active={active} />
+    <SubagentTabBody
+      tabId="agent-tab"
+      chatId={chatId}
+      toolCallId="call-1"
+      messageId="m-1"
+      title="reviewer"
+      active={active}
+    />
   </TooltipProvider>
 );
 async function show(call: Call | null, active = true, chatId = 'parent') {
@@ -228,7 +244,7 @@ beforeEach(() => {
   world.stop.mockClear();
   world.list.mockClear();
   __resetSideChatRegistryForTests();
-  controller.loadEarlier.mockClear().mockResolvedValue(true);
+  controller.loadEarlierLive.mockClear().mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -270,6 +286,52 @@ describe('what it shows', () => {
   });
 });
 
+describe('Find', () => {
+  it('opens no chat’s Find from inside the tab, and leaves the chat’s Find working outside it', async () => {
+    const chatFind = vi.fn();
+    // The chat column's Find, registered as the focused chat thread registers it.
+    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    await show({ args: ARGS, result: 'ok' });
+    act(() => screen.getByRole('region', { name: 'Review the diff' }).focus());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).not.toHaveBeenCalled();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    act(() => (document.activeElement as HTMLElement).blur());
+    act(() => shortcutAction('chat.find')?.(0));
+    expect(chatFind).toHaveBeenCalledTimes(1);
+    chat.unmount();
+  });
+
+  it('opens no chat’s Find while the tab’s own pill holds the focus', async () => {
+    const original = useLayoutStore.getState();
+    const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'reviewer' };
+    const pane: RunPane = { id: 'pane-1', tabs: [tab], active: tab.id };
+    useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [pane] } });
+    const chatFind = vi.fn();
+    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    try {
+      await show({ args: ARGS, result: 'ok' });
+      // The title bar holds the pill, outside the tab's body.
+      render(
+        <TooltipProvider>
+          <WorkspaceTabPill pane={pane} tab={tab} configs={[]} scopeStatuses={{}} onStop={vi.fn()} />
+        </TooltipProvider>,
+      );
+      const pill = screen.getByTestId('workspace-tab-agent-tab');
+      fireEvent.click(pill);
+      act(() => pill.focus());
+      expect(document.activeElement).toBe(pill);
+      act(() => shortcutAction('chat.find')?.(0));
+      expect(chatFind).not.toHaveBeenCalled();
+      expect(screen.queryByRole('searchbox')).toBeNull();
+    } finally {
+      chat.unmount();
+      useLayoutStore.setState(original);
+    }
+  });
+});
+
 describe('status', () => {
   it.each([
     ['running', { args: ARGS }, true],
@@ -294,6 +356,29 @@ describe('status', () => {
     world.permissions = { req: { request: { toolUseId: 't-2' } } };
     await show({ args: ARGS, messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
     expect(status()).toBe('needs you');
+  });
+
+  it('opens the resumed agent sidechain and waits for its report', async () => {
+    controller.subagentHistory.page.mockClear().mockResolvedValueOnce({
+      hasMore: false,
+      updates: [
+        {
+          sessionUpdate: 'agent_message',
+          messageId: 'resumed-step',
+          content: [{ type: 'text', text: 'Resumed step' }],
+        },
+      ],
+    });
+    world.tasks = [bg({ summary: 'Provisional' })];
+    const result = JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' });
+    const view = await show({ args: {}, result });
+    expect(controller.subagentHistory.page).toHaveBeenCalledWith('agent-fixture', undefined);
+    expect(screen.getByTestId('steps')).toHaveTextContent('resumed-step');
+    expect(status()).toBe('running');
+    expect(screen.queryByTestId(RESULT)).toBeNull();
+    world.tasks = [bg({ status: 'completed', summary: 'Final report' })];
+    await event(view);
+    expect(screen.getByTestId(RESULT)).toHaveTextContent('Final report');
   });
 
   it('keeps live steps when a restored background agent needs permission', async () => {
@@ -595,7 +680,7 @@ describe('a call outside the loaded history', () => {
   it('loads the history that holds it', async () => {
     world.hasMore = true;
     await show(null);
-    expect(controller.loadEarlier).toHaveBeenCalledWith('call-1');
+    expect(controller.loadEarlierLive).toHaveBeenCalledWith('call-1');
     expect(screen.getByRole('status')).toHaveTextContent('Loading the sub-agent…');
   });
 
@@ -606,7 +691,7 @@ describe('a call outside the loaded history', () => {
 
   it('says why it could not be loaded', async () => {
     world.hasMore = true;
-    controller.loadEarlier.mockRejectedValue(new Error('daemon is away'));
+    controller.loadEarlierLive.mockRejectedValue(new Error('daemon is away'));
     await show(null);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('daemon is away'));
   });
@@ -667,6 +752,7 @@ it('offers Retry after eviction and chat-tab close while saved steps remain moun
       <HistoricalAgentSteps {...props} nativeAgentId="native-inner" />
       <SubagentTabBody
         {...props}
+        tabId="agent-nested"
         title="Saved nested agent"
         active
         savedNestedCall={{
@@ -694,9 +780,11 @@ it('offers Retry after eviction and chat-tab close while saved steps remain moun
   expect(screen.getByTestId('workspace-agent-status-nested')).toHaveTextContent(/failed/i);
   expect(screen.getByTestId('workspace-agent-brief-nested')).toHaveTextContent('Investigate the inner failure.');
   expect(screen.getByTestId('workspace-agent-result-nested')).toHaveTextContent('The inner task failed.');
-  expect(controller.loadEarlier).not.toHaveBeenCalled();
+  expect(controller.loadEarlierLive).not.toHaveBeenCalled();
   expect(screen.getAllByTestId('steps').map((steps) => steps.textContent)).toEqual(['nested-step', 'nested-step']);
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(screen.getByTestId('workspace-agent-export')).toBeVisible();
+  expect(screen.queryByTestId('workspace-agent-find')).toBeNull();
 
   await act(async () => {
     for (let index = 0; index < 64; index++) {
@@ -751,7 +839,14 @@ it('does not request any history when loading a layout with a legacy nested agen
     <TooltipProvider>
       {restored?.panes.flatMap(({ tabs }) =>
         tabs.map((tab) => (
-          <SubagentTabBody key={tab.id} chatId={tab.chatId!} toolCallId={tab.toolCallId!} title={tab.title} active />
+          <SubagentTabBody
+            key={tab.id}
+            tabId={tab.id}
+            chatId={tab.chatId!}
+            toolCallId={tab.toolCallId!}
+            title={tab.title}
+            active
+          />
         )),
       )}
     </TooltipProvider>,
@@ -759,5 +854,5 @@ it('does not request any history when loading a layout with a legacy nested agen
   await act(async () => undefined);
   expect(screen.queryByTestId('workspace-agent-nested')).toBeNull();
   expect(controller.subagentHistory.page).not.toHaveBeenCalled();
-  expect(controller.loadEarlier).not.toHaveBeenCalled();
+  expect(controller.loadEarlierLive).not.toHaveBeenCalled();
 });

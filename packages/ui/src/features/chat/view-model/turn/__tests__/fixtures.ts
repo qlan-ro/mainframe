@@ -1,5 +1,5 @@
 import type { ThreadMessage } from '@assistant-ui/react';
-import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
+import type { TranscriptPresentation, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { ToolPart, TurnScope } from '../types';
 
 export function tool(overrides: Partial<ToolPart> = {}): ToolPart {
@@ -72,3 +72,20 @@ export const scope = (overrides: Partial<TurnScope> = {}): TurnScope => ({
   pendingToolIds: new Set(),
   ...overrides,
 });
+
+/** A turn stamp as the daemon sends it on an item (todo #467): turn `turn`, part 0 unless `more` says. */
+export const stamp = (turn: string, role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({
+  id: `turn:${turn}`,
+  part: 0,
+  role,
+  ...more,
+});
+/** A message's meta for its parts' stamps, in part order; the first part's is the message's own. */
+export const stamped = (stamps: readonly TurnItemMeta[], custom: object = {}) => ({
+  ...custom,
+  turn: stamps[0],
+  partTurns: stamps,
+});
+/** A prompt the daemon stamped: it opens turn `turn` (part 0), or goes on in it at `more.part`. */
+export const prompt = (id: string, turn: string, more: Partial<TurnItemMeta> = {}, value = 'hi', custom: object = {}) =>
+  user(id, value, { ...custom, turn: stamp(turn, 'prompt', more) });

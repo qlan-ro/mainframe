@@ -156,6 +156,50 @@ it('shows a background command as running and its output in its row', async () =
   await act(async () => {});
 });
 
+it('keeps a command that still runs in the background out of a folded run', async () => {
+  vi.mocked(listBackgroundTasks).mockResolvedValue([
+    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
+  ] as never);
+  const command = bash('cmd', 'pnpm dev', {
+    args: { command: 'pnpm dev', run_in_background: true },
+    result: 'Started bg',
+  });
+  render(
+    <TurnFixture
+      rootId={`cw-${roots}`}
+      messages={[user('Hi'), assistant([bash('build', 'pnpm build'), command, text('Started')])]}
+      extras={extrasWith({ bg: { id: 'bg', kind: 'bash', description: 'x', startedAt: 1 } })}
+    />,
+  );
+  fireEvent.click(header());
+  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running/));
+  expect(screen.getByTestId('chat-row-build')).toBeVisible();
+  expect(screen.queryByTestId('chat-step-group-build')).toBeNull();
+  await act(async () => {});
+});
+
+it('folds a command in progress into its run though the running work lists it', async () => {
+  vi.mocked(listBackgroundTasks).mockResolvedValue([
+    { id: 'fg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
+  ] as never);
+  const waiting = bash('cmd', 'sleep 60', {
+    ...running,
+    args: { command: 'sleep 60', description: 'Wait for the check' },
+  });
+  render(
+    <TurnFixture
+      rootId={`cw-${roots}`}
+      messages={[user('Hi'), assistant([bash('build', 'pnpm build'), waiting], 'a', { running: true })]}
+      extras={extrasWith({ fg: { id: 'fg', kind: 'bash', description: 'x', startedAt: 1 } })}
+      isRunning
+    />,
+  );
+  await act(async () => {});
+  expect(screen.getByTestId('chat-step-group-build')).toHaveTextContent('2 steps');
+  expect(screen.getByRole('button', { name: 'Wait for the check' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByTestId('chat-row-cmd')).toBeNull();
+});
+
 it('reads the output of a finished command the CLI moved to the background itself', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'completed', startedAt: 1 },

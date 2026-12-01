@@ -106,6 +106,12 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
 }
 
 fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    dispatch_event(session, event, sink);
+    crate::live_agent_facts::observe(session, event, sink);
+    crate::quiescence::observe(session, event, sink);
+}
+
+fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session
         .cache_evidence
         .lock_recover()
@@ -158,11 +164,12 @@ fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) 
 
 #[cfg(test)]
 #[path = "events_tests_support.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[path = "event_system.rs"]
 mod event_system;
 use event_system::*;
+pub(crate) use event_system::{handle_synthetic_task_notification, reported_permission_mode};
 #[path = "event_control.rs"]
 mod event_control;
 pub(crate) use event_control::handle_control_response_event;

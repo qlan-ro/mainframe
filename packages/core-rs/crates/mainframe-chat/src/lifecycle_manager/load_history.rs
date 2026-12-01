@@ -45,7 +45,9 @@ impl ChatLifecycleManager {
         ready.track(self.get_active(chat_id));
         let (chat, effective_path) = prepared?;
         // Compose earlier segments even when the active session has no transcript.
-        let composed = self.compose_history(chat_id).await;
+        let composed = crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id)
+            .await
+            .map(|result| result.map(|history| (history.messages, history.active_from)));
         let canonical = composed.is_none();
         let own_id = chat.vendor_session_id.clone();
         // A pending fork snapshot can resume before the new session writes its own transcript.
@@ -56,13 +58,13 @@ impl ChatLifecycleManager {
         )
         .map(|pending| pending.fork_source);
         if own_id.is_none() && fork_source.is_none() {
-            return composed.map(|history| self.restore_snapshot(chat_id, Some(history), false));
+            return composed.map(|history| self.restore_snapshot(chat_id, history.ok(), false));
         }
 
         let session = self.create_restore_session(&chat, effective_path, fork_source)?;
 
         let history = match composed {
-            Some(history) => Some(history),
+            Some(history) => history.ok(),
             None => history::load_session_history(chat_id, session.as_ref(), &self.shared).await,
         };
         let mut restored = self.restore_snapshot(chat_id, history, canonical);
@@ -99,15 +101,23 @@ impl ChatLifecycleManager {
         canonical: bool,
     ) -> RestoredHistory {
         let cold = self.shared.messages.lock_recover().get(chat_id).is_none();
+        let window = self.shared.history_cache.take_window(chat_id);
+        let mut window_held = false;
         let (scan_history, cache_reloaded) = match history {
             Some((messages, active_from)) => {
                 let (messages, changed) =
                     self.restore_loaded_history(chat_id, messages, active_from);
+                // A window read from pages carries no permission gate. When the
+                // full history restores one, the client must replay to see it.
+                let gated = self.shared.permissions.lock_recover().has_pending(chat_id);
+                if let Some(window) = window.as_deref().filter(|_| changed && !gated) {
+                    window_held = self.window_held(chat_id, window, &messages);
+                }
                 (canonical.then_some(messages), changed)
             }
             None => (None, false),
         };
-        let served = self.shared.history_cache.consume_served(chat_id);
+        let served = self.shared.history_cache.consume_served(chat_id) || window_held;
         if cache_reloaded && !(cold && served) {
             chat_surface::notify(
                 self.chat_surface.get(),
@@ -121,6 +131,22 @@ impl ChatLifecycleManager {
             changed: cache_reloaded,
             files: None,
         }
+    }
+
+    /// Whether the client's paged first window is the tail of the history that
+    /// just loaded in full, so nothing needs replaying.
+    fn window_held(
+        &self,
+        chat_id: &str,
+        window: &[crate::window_marker::Mark],
+        full: &[ChatMessage],
+    ) -> bool {
+        let categories = self.shared.deps.get_tool_categories(chat_id);
+        let display =
+            self.shared
+                .deps
+                .prepare_messages_for_client(chat_id, full, categories.as_ref());
+        crate::window_marker::matches_tail(window, &display)
     }
 
     fn restore_loaded_history(

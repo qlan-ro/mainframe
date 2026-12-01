@@ -8,12 +8,12 @@ import { MessageRenderBoundary } from './MessageRenderBoundary';
 import { UserMessage } from './UserMessage';
 import { AssistantMessage } from './AssistantMessage';
 import { SystemMessage } from './SystemMessage';
-import { useAuiState } from '@assistant-ui/react';
 import type { ReactNode } from 'react';
 import { DisclosureScope } from '@/components/ui/disclosure-state';
+import { useMessageId } from '../view-model/message-data';
 
 function MessageScope({ children }: { children: ReactNode }) {
-  const id = useAuiState((state) => state.message.id);
+  const id = useMessageId();
   return <DisclosureScope id={id}>{children}</DisclosureScope>;
 }
 

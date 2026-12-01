@@ -1,17 +1,18 @@
 /**
- * `ChatThreadState` → the native `ThreadMessage[]` / `ExportedMessageRepository`
- * assistant-ui consumes, with identity preserved across projections.
+ * `ChatThreadState` → the normalized `TranscriptMessage[]` the transcript reads
+ * (and, through the bridge, the repository assistant-ui's store imports), with
+ * identity preserved across projections.
  *
- * assistant-ui memoizes per message and per part on object identity
- * (`thread-message-client.js`): a message whose `ThreadMessage` object is the
- * same as last time costs nothing, and a tool-call part whose object is the
- * same keeps its card mounted untouched. `fromThreadMessageLike` builds fresh
+ * The turn model and the rows memoize per message and per part on object
+ * identity (`TurnCache`), and so does assistant-ui's store: a message whose
+ * object is the same as last time costs nothing, and a tool-call part whose
+ * object is the same keeps its card untouched. Normalization builds fresh
  * objects on every call, so projecting the whole state anew on each frame —
  * the previous shape — re-rendered every text part and every tool card in
  * the transcript for each streamed chunk. This projector keeps three caches:
- *  - like → normalized `ThreadMessage` (a `WeakMap`, so an unchanged
- *    converted message — `TranscriptConverter` keeps those stable — maps to
- *    one native object for its lifetime);
+ *  - like → normalized message (a `WeakMap`, so an unchanged converted
+ *    message — `TranscriptConverter` keeps those stable — maps to one
+ *    normalized object for its lifetime);
  *  - like → its status-stamped variant (`project-messages.ts`'s running /
  *    complete stamps), so stamping doesn't defeat the first cache;
  *  - the previous projection by id, so a message that DID change (the
@@ -22,34 +23,40 @@
  * `project-messages.ts`'s one-shot `projectChatThreadRepository` stays for
  * callers that project a state once.
  */
-import type { ExportedMessageRepository, ThreadMessage, ThreadMessageLike } from '@assistant-ui/react';
-import { normalizeNativeMessage } from '../view-model/normalize-native-messages';
+import { normalizeMessage, toAuiRepository } from '../view-model/aui-bridge';
+import type {
+  TranscriptMessage,
+  TranscriptMessageLike,
+  TranscriptToolCallPart,
+} from '../view-model/transcript-message';
 import type { ChatThreadState } from './chat-thread-state';
 import { StatusStampCache, projectTrailingMessages, stampServerStatuses } from './project-messages';
 
 interface Projected {
-  readonly like: ThreadMessageLike;
-  readonly message: ThreadMessage;
+  readonly like: TranscriptMessageLike;
+  readonly message: TranscriptMessage;
 }
-
-type ToolCallPart = Extract<ThreadMessage['content'][number], { type: 'tool-call' }>;
 
 function toolCallsById<T extends { type: string }>(parts: readonly T[] | string): Map<string, T> {
   const byId = new Map<string, T>();
   if (typeof parts === 'string') return byId;
   for (const part of parts) {
-    if (part.type === 'tool-call') byId.set((part as unknown as ToolCallPart).toolCallId, part);
+    if (part.type === 'tool-call') byId.set((part as unknown as TranscriptToolCallPart).toolCallId, part);
   }
   return byId;
 }
 
 /**
  * Swap each tool-call part of `message` for the previous projection's native
- * part when the part's SOURCE object is unchanged — `fromThreadMessageLike`
+ * part when the part's SOURCE object is unchanged — normalization (the bridge)
  * spreads tool-call parts into new objects every time, which would otherwise
  * re-render every tool card of a streaming message on every chunk.
  */
-function reuseToolCallParts(previous: Projected, like: ThreadMessageLike, message: ThreadMessage): ThreadMessage {
+function reuseToolCallParts(
+  previous: Projected,
+  like: TranscriptMessageLike,
+  message: TranscriptMessage,
+): TranscriptMessage {
   if (message.role !== 'assistant' || previous.message.role !== 'assistant') return message;
   const sourceBefore = toolCallsById(previous.like.content);
   const sourceNow = toolCallsById(like.content);
@@ -68,12 +75,15 @@ function reuseToolCallParts(previous: Projected, like: ThreadMessageLike, messag
 
 export class TranscriptProjector {
   private readonly stamps = new StatusStampCache();
-  private readonly native = new WeakMap<ThreadMessageLike, ThreadMessage>();
+  private readonly native = new WeakMap<TranscriptMessageLike, TranscriptMessage>();
   private previous = new Map<string, Projected>();
 
-  /** The native message list — the `ExternalThread({ messages })` shape the workspace tabs feed. */
-  projectMessages(state: ChatThreadState): ThreadMessage[] {
-    const likes = stampServerStatuses(state.messages, state, this.stamps);
+  /** The normalized message list — what the transcript reads, and the `ExternalThread({ messages })` workspace tabs feed. */
+  projectMessages(
+    state: ChatThreadState,
+    messages: readonly TranscriptMessageLike[] = state.messages,
+  ): TranscriptMessage[] {
+    const likes = stampServerStatuses(messages, state, this.stamps);
     const next = new Map<string, Projected>();
     const server = likes.map((like) => {
       const message = this.normalize(like);
@@ -82,25 +92,20 @@ export class TranscriptProjector {
     });
     this.previous = next;
     const serverIds = new Set(server.map((message) => message.id));
-    const trailing = projectTrailingMessages(state, serverIds).map((like) => normalizeNativeMessage(like));
+    const trailing = projectTrailingMessages(state, serverIds).map((like) => normalizeMessage(like));
     return [...server, ...trailing];
   }
 
   /** The pre-built repository `useExternalStoreRuntime` imports — a linear parent chain in list order. */
-  projectRepository(state: ChatThreadState): ExportedMessageRepository {
-    const messages = this.projectMessages(state);
-    return {
-      messages: messages.map((message, index) => ({
-        parentId: index > 0 ? messages[index - 1]!.id : null,
-        message,
-      })),
-    };
+  projectRepository(state: ChatThreadState): ReturnType<typeof toAuiRepository> {
+    // The main transcript shows the window around a jump target while there is one.
+    return toAuiRepository(this.projectMessages(state, state.windowMessages ?? state.messages));
   }
 
-  private normalize(like: ThreadMessageLike): ThreadMessage {
+  private normalize(like: TranscriptMessageLike): TranscriptMessage {
     const cached = this.native.get(like);
     if (cached) return cached;
-    let message = normalizeNativeMessage(like);
+    let message = normalizeMessage(like);
     const previous = this.previous.get(message.id);
     if (previous) message = reuseToolCallParts(previous, like, message);
     this.native.set(like, message);

@@ -5,7 +5,7 @@ import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, failed, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, failed, stamp, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -32,24 +32,62 @@ it('keeps six different failures closed after later successes and still counts a
   render(
     <TurnFixture
       rootId="moved-on"
-      messages={[user('Hi'), assistant([...failures, bash('one', 'ls'), bash('two', 'pwd')])]}
+      messages={[
+        user('Hi'),
+        assistant([...failures, bash('one', 'ls'), bash('two', 'pwd')], 'message', {
+          stamps: [
+            ...failures.map(() => stamp('hi', 'work', { outcome: 'failed' })),
+            stamp('hi', 'work'),
+            stamp('hi', 'work'),
+          ],
+        }),
+      ]}
     />,
   );
   expect(screen.getByRole('button', { name: '6 failed: show the failed step' })).toBeVisible();
+  // They are steps of one run with the calls that came after: its row counts them and stays closed.
+  const run = screen.getByTestId('chat-step-group-bad-0');
+  expect(run).toHaveAttribute('data-state', 'closed');
+  expect(within(run).getByTestId('chat-step-group-bad-0-receipt')).toHaveTextContent('8 steps · 6 failed');
+  fireEvent.click(screen.getByTestId('chat-step-group-bad-0-toggle'));
   for (const failure of failures) expect(row(failure.toolCallId)).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('opens only the last of two consecutive failures', () => {
+it('opens only the last of two consecutive failures, and the run that holds them', () => {
   const steps = [bash('first', 'ls', failed), bash('last', 'pwd', failed)];
   render(<TurnFixture rootId="two-failures" messages={[user('Hi'), assistant(steps)]} />);
+  expect(screen.getByTestId('chat-step-group-first')).toHaveAttribute('data-state', 'open');
   expect(row('first')).toHaveAttribute('aria-expanded', 'false');
   expect(row('last')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('keeps a failed run the viewer closed closed when an older page puts a call in front of it', () => {
+  const plain = {
+    owned: true,
+    viewportElement: { current: null },
+    isFollowing: () => true,
+    beginInteraction: () => () => undefined,
+  };
+  const props = { rootId: 'run-prepend', scroll: plain };
+  const tail = assistant([bash('ok', 'ls'), bash('bad', 'pwd', failed)], 'tail');
+  const view = render(<TurnFixture {...props} messages={[tail]} />);
+  // The turn ended on the failure, so its run opened by itself; the viewer closes it.
+  expect(screen.getByTestId('chat-step-group-ok')).toHaveAttribute('data-state', 'open');
+  fireEvent.click(screen.getByTestId('chat-step-group-ok-toggle'));
+  expect(screen.getByTestId('chat-step-group-ok')).toHaveAttribute('data-state', 'closed');
+
+  // An older page brings the message before it: its call is now the run's first.
+  view.rerender(<TurnFixture {...props} messages={[user('Hi'), assistant([bash('older', 'pwd')], 'older'), tail]} />);
+  const run = screen.getByTestId('chat-step-group-older');
+  expect(within(run).getByTestId('chat-step-group-older-receipt')).toHaveTextContent('3 steps · 1 failed');
+  expect(run).toHaveAttribute('data-state', 'closed');
 });
 
 it('preserves manual open and close choices when the live turn ends', () => {
   const steps = [bash('manual', 'ls', failed), bash('closed', 'pwd', failed), bash('last', 'git status', failed)];
   const messages = [user('Hi'), assistant(steps)];
   const view = render(<TurnFixture rootId="manual" messages={messages} isRunning />);
+  fireEvent.click(screen.getByTestId('chat-step-group-manual-toggle'));
   expect(row('last')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(row('manual'));
   fireEvent.click(row('last'));
@@ -158,7 +196,12 @@ it.each([
 
 it('keeps a launch acknowledgment in the retry count and opens the earlier failure after cancellation', () => {
   const failedLaunch = { ...delegatedLaunch(), ...failed, toolCallId: 'failed-task' };
-  const messages = [user('Hi'), assistant([failedLaunch, delegatedLaunch()]), taskResult('cancelled')];
+  const stamps = [stamp('hi', 'work', { outcome: 'retried' }), stamp('hi', 'work')];
+  const messages = [
+    user('Hi'),
+    assistant([failedLaunch, delegatedLaunch()], 'message', { stamps }),
+    taskResult('cancelled'),
+  ];
   render(<TurnFixture rootId="retry-launch" messages={messages} />);
   expect(header()).toHaveAccessibleName(/1 failed, retried/);
   expect(within(screen.getAllByTestId('chat-tool-delegate-task-card')[0]!).getByRole('button')).toHaveAttribute(

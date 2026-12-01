@@ -1,3 +1,4 @@
+import { resumedAgentId } from '../subagent-facts';
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
 import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
@@ -31,7 +32,7 @@ export function commandSummary(part: ToolPart) {
 }
 
 export function agentName(part: ToolPart): string {
-  if (part.toolName === 'CollabAgent') return 'Codex agent';
+  if (part.toolName === 'CollabAgent') return displayText(record(part.args)?.agentName) || 'Codex agent';
   return displayText(record(part.args)?.subagent_type) || 'Agent';
 }
 
@@ -80,34 +81,6 @@ export function toolTarget(part: ToolPart): ToolTarget {
 }
 
 /**
- * Arguments that don't change what a command or an agent does. Any other call is
- * compared whole: what `timeout` or `description` mean to a tool we don't know,
- * nobody says.
- */
-const INCIDENTAL: ReadonlySet<string> = new Set(['description', 'timeout', 'run_in_background']);
-const labelled = (part: ToolPart) => ['shell', 'subagent'].includes(toolKind(part.toolName));
-
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  const fields = record(value);
-  if (!fields) return value;
-  return Object.keys(fields)
-    .sort()
-    .map((key) => [key, canonical(fields[key])]);
-}
-
-/**
- * The call itself: what "retried" compares (T1b). Two calls are the same only
- * when they ask for the same thing, so another edit of the same file, or another
- * workflow, never passes for a retry. A call that names nothing matches no other.
- */
-export function retryKey(part: ToolPart): string {
-  const args = Object.entries(record(part.args) ?? {}).filter(([key]) => !labelled(part) || !INCIDENTAL.has(key));
-  if (!args.length) return JSON.stringify([part.toolName, part.toolCallId]);
-  return JSON.stringify([part.toolName, canonical(Object.fromEntries(args))]);
-}
-
-/**
  * The CLI's own words for a command it moved to the background by itself: the
  * call carries no `run_in_background` then.
  */
@@ -129,7 +102,9 @@ export const agentLaunched = (result: string): boolean =>
 export function launchedOnly(part: ToolPart): boolean {
   const kind = toolKind(part.toolName);
   if (kind === 'shell') return runsInBackground(part);
-  return kind === 'subagent' && agentLaunched(resolveResultText(part.result).text);
+  return (
+    kind === 'subagent' && (Boolean(resumedAgentId(part.result)) || agentLaunched(resolveResultText(part.result).text))
+  );
 }
 
 /** The exit code a command reported. A call that did not fail exited 0; a failed one states its code or stays unknown. */
@@ -154,3 +129,12 @@ export function createsFile(part: ToolPart): boolean {
 }
 
 export const argText = (part: ToolPart, key: string): string => text(record(part.args)?.[key]);
+
+/**
+ * What a call says it is for ("Print the trace around the two events"), as a row's words: its first word leads,
+ * the rest follows. Undefined when the call gives no description.
+ */
+export function describedWords(part: ToolPart): { verb: string; target: string } | undefined {
+  const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
+  return first ? { verb: first, target: rest.join(' ') } : undefined;
+}

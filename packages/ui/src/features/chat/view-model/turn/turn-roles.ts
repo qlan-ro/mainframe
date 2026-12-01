@@ -1,12 +1,11 @@
-/** Splits a turn's units into steps, markers and the answer, and reads how its steps went. Pure. */
+/** Reads how a turn's steps went. Pure. */
 import { callFacts, isBackgroundLaunch } from '@/features/workspace-chat/agent-status';
 import { parseDelegateResult } from '../../orchestration/delegate-result';
 import { resolveResultText } from '../../tools/shared/result';
 import { parseWorkflowLaunch } from '../../workflow/workflow-progress';
 import { isChildWork, isMarkerTool, toolKind } from './tool-kind';
 import { settledStatus, wasCancelled } from './tool-status';
-import { launchedOnly, retryKey } from './tool-values';
-import { isMarkerUnit, isTextUnit } from './turn-units';
+import { launchedOnly } from './tool-values';
 import type { ToolPart, Turn, TurnChild, TurnUnit } from './types';
 
 const isTool = (part: TurnUnit['part']): part is ToolPart => part.type === 'tool-call';
@@ -17,35 +16,24 @@ export function workTools(units: readonly TurnUnit[]): ToolPart[] {
 }
 
 /**
- * The answer: while the turn runs, the text after its last step; once it has
- * ended, its last run of text, whatever the agent still did after it. Markers
- * are not steps and never turn text into one.
+ * The turn's failed steps as the daemon stamps them (`outcome`): failed, or retried
+ * when a later step making the same call succeeded. `settledSteps` reads the steps'
+ * own status, which a live child's can change.
  */
-export function answerUnits(units: readonly TurnUnit[], running: boolean): ReadonlySet<TurnUnit> {
-  const visible = units.filter((unit) => !isMarkerUnit(unit));
-  let end = visible.length - 1;
-  if (!running) while (end >= 0 && !isTextUnit(visible[end]!)) end--;
-  const answer = new Set<TurnUnit>();
-  while (end >= 0 && isTextUnit(visible[end]!)) answer.add(visible[end--]!);
-  // A turn that only called image tools, say, has no text to answer with.
-  return [...answer].some((unit) => unit.part.type === 'text') || running ? answer : new Set();
-}
-
-/**
- * A failed step is retried when a later step made the same call and it succeeded
- * (T1b). One that only started in the background proves nothing.
- */
-export function failedSteps(tools: readonly ToolPart[], pending: ReadonlySet<string>, live: boolean) {
-  const recovered = new Set<string>();
+export function failedSteps(work: readonly TurnUnit[], pending: ReadonlySet<string>, live: boolean) {
   const failed: string[] = [];
   const retried: string[] = [];
   const settledSteps: Turn['settledSteps'][number][] = [];
+  for (const { part, stamp } of work) {
+    if (!isTool(part) || isMarkerTool(part.toolName)) continue;
+    if (stamp?.outcome === 'failed') failed.push(part.toolCallId);
+    else if (stamp?.outcome === 'retried') retried.push(part.toolCallId);
+  }
+  const tools = workTools(work);
   for (let index = tools.length - 1; index >= 0; index--) {
     const tool = tools[index]!;
     const status = settledStatus(tool, pending, live);
     const succeeded = status === 'success' && !launchedOnly(tool);
-    if (succeeded) recovered.add(retryKey(tool));
-    else if (status === 'failed') (recovered.has(retryKey(tool)) ? retried : failed).unshift(tool.toolCallId);
     if (succeeded || status === 'failed' || isChildWork(tool.toolName)) {
       settledSteps.push({
         id: tool.toolCallId,

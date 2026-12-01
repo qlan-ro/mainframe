@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useComposerSegments } from '../../composer/segments/segment-store';
 import { quoteSource, selectedMessageId } from '../../thread/quote-source';
-import { TurnFixture, assistant, bash, text, tool, user } from '../turn/__tests__/fixtures';
+import { TurnFixture, assistant, bash, prompt, stamps, text, tool, user } from '../turn/__tests__/fixtures';
 
 vi.mock('../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('../../runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'thread-1' }));
@@ -14,9 +14,9 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 const messages = [
-  user('What broke?', 'u1'),
-  assistant([bash('b', 'ls'), text('Let me look.')], 'a1'),
-  assistant([bash('c', 'pwd'), text('The reset broke.')], 'a2'),
+  prompt('What broke?', 'u1'),
+  assistant([bash('b', 'ls'), text('Let me look.')], 'a1', { stamps: stamps('u1', ['work', 'work']) }),
+  assistant([bash('c', 'pwd'), text('The reset broke.')], 'a2', { stamps: stamps('u1', ['work', 'answer']) }),
 ];
 const liveQuote = () => useComposerSegments.getState().byThread['thread-1']?.liveQuote;
 

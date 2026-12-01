@@ -53,6 +53,7 @@ fn page_params(messages: &[DisplayMessage]) -> HistoryPageParams {
         before: ids[0].clone(),
         containers: Some(40),
         items: None,
+        turns: None,
         until_item_id: None,
     }
 }
@@ -63,6 +64,7 @@ fn around_params(messages: &[DisplayMessage]) -> HistoryAroundParams {
         item_id: messages[messages.len() / 2].id.clone(),
         before: Some(40),
         after: Some(40),
+        include_descendants: None,
     }
 }
 

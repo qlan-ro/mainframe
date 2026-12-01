@@ -17,7 +17,6 @@
 mod common;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use common::Recorder;
@@ -73,14 +72,12 @@ fn write_fake_app_server(
     thread_start_extra: &str,
 ) -> std::path::PathBuf {
     let fake = dir.join("codex");
-    fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &fake,
-        fake_app_server_script(capture_path, thread_start_extra),
+        &fake_app_server_script(capture_path, thread_start_extra),
     )
     .unwrap();
-    let mut perms = fs::metadata(&fake).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&fake, perms).unwrap();
+
     fake
 }
 

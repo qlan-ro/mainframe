@@ -4,13 +4,13 @@
  * to keep that file under the 300-line cap.
  */
 import { describe, it, expect } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 
-function textMessage(id: string, role: ThreadMessageLike['role'], text: string): ThreadMessageLike {
-  return { id, role, content: [{ type: 'text', text }] } as ThreadMessageLike;
+function textMessage(id: string, role: TranscriptMessageLike['role'], text: string): TranscriptMessageLike {
+  return { id, role, content: [{ type: 'text', text }] } as TranscriptMessageLike;
 }
 
 function queuedRef(overrides: Partial<QueuedMessageRef> = {}): QueuedMessageRef {
@@ -63,6 +63,11 @@ describe('projectChatThreadMessages — steered turns (D1, C9, C10)', () => {
       expect(m.role).toBe('user');
       expect(m.metadata?.custom?.mainframe).toMatchObject({ queued: true, steered: true });
     }
+  });
+
+  it('shows a placeholder for an attachment-only steer restored from the queue snapshot', () => {
+    const state = stateWithQueued([queuedRef({ content: '', steered: true, attachmentIds: ['att-1'] })]);
+    expect(projectChatThreadMessages(state)[0]?.attachments).toMatchObject([{ id: 'att-1', name: 'Attachment' }]);
   });
 
   it('a steered row mixed with a plain queued one projects only the steered one', () => {
@@ -128,4 +133,21 @@ describe('pending sends behind a running turn', () => {
 
     expect(projectChatThreadMessages(state)[0]?.metadata?.custom?.mainframe).not.toHaveProperty('steered');
   });
+});
+
+it('projects one steer when the queue snapshot arrives before the prompt response', () => {
+  const state = reduceChatThreadState(stateWithQueued([queuedRef({ steered: true, attachmentIds: ['att-1'] })]), {
+    type: 'local.message.queued',
+    pending: {
+      clientId: 'local-send',
+      chatId: 'chat-1',
+      text: 'queued text',
+      createdAt: 1,
+      status: 'pending',
+      sendMeta: { steer: true },
+      steerAttachmentIds: ['att-1'],
+    },
+  });
+
+  expect(projectChatThreadMessages(state).map((message) => message.id)).toEqual(['m1']);
 });

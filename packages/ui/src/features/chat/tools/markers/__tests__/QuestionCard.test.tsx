@@ -25,12 +25,12 @@ const within = (scope: Partial<TranscriptScope>, card: ReactNode) => (
   </TranscriptScopeProvider>
 );
 
-it('records each question, the chosen answers and the note', () => {
+it.each([true, false])('records structured answers and the note (live=%s)', (live) => {
   const askUserQuestion = [
     { question: 'Which window first?', answer: ['Weekly', 'Daily'], notes: 'in that order' },
     { question: 'Ship today?', answer: ['Yes'] },
   ];
-  render(<QuestionCard part={part({ content: '', askUserQuestion })} />);
+  render(within({ live }, <QuestionCard part={part({ content: '', askUserQuestion })} />));
   expect(screen.getByRole('group', { name: 'Question, answered: Which window first?' })).toBeVisible();
   expect(screen.getAllByTestId('chat-ask-header').map((el) => el.textContent)).toEqual([
     'Reset order · answered',
@@ -83,8 +83,50 @@ it.each<[string, Partial<TranscriptScope>, string]>([
   expect(screen.getAllByTestId('chat-ask-header')[0]!.textContent).toBe(text);
 });
 
-it('keeps what came back when no answer was recorded', () => {
+it('hides unrecognized raw replies', () => {
   render(<QuestionCard part={part('The user dismissed the question.')} />);
   expect(screen.getAllByTestId('chat-ask-header')[0]).toHaveTextContent('not answered');
-  expect(screen.getByTestId('chat-ask-reply')).toHaveTextContent('dismissed');
+  expect(screen.queryByTestId('chat-ask-reply')).toBeNull();
+});
+
+it.each([true, false])('recovers cached answers and skips (live=%s)', (live) => {
+  const draw = (content: string) => within({ live }, <QuestionCard part={part({ content, askUserQuestion: [] })} />);
+  const view = render(
+    draw('The user answered: "Which window first?"="Try a custom window, please". Read the answers carefully.'),
+  );
+  expect(screen.getByTestId('chat-ask-answer')).toHaveTextContent('Try a custom window, please');
+  expect(screen.queryByTestId('chat-ask-reply')).toBeNull();
+
+  view.rerender(draw('User skipped the question'));
+  expect(screen.getAllByTestId('chat-ask-header')[0]).toHaveTextContent('Skipped');
+  expect(screen.queryByTestId('chat-ask-reply')).toBeNull();
+});
+
+it('prefers native result answers over input answers and recovered text', () => {
+  const call = part({
+    content: 'The user answered: "Which window first?"="Weekly".',
+    askUserQuestion: [{ question: 'Which window first?', answer: ['Weekly'] }],
+    answers: { 'Which window first?': 'Weekly, with a custom start' },
+  });
+  render(<QuestionCard part={{ ...call, args: { ...call.args, answers: { 'Which window first?': 'Daily' } } }} />);
+  expect(screen.getByTestId('chat-ask-answer')).toHaveTextContent('Weekly, with a custom start');
+});
+
+it('shows a neutral status when a reply cannot be anchored', () => {
+  render(<QuestionCard part={part('The user answered: "Unknown?"="Example".')} />);
+  expect(screen.getAllByTestId('chat-ask-header')[0]).toHaveTextContent('Answered');
+  expect(screen.queryByTestId('chat-ask-answer')).toBeNull();
+  expect(screen.queryByText('Example', { exact: false })).toBeNull();
+});
+
+it.each([true, false])('renders the entire Other answer as one chip (live=%s)', (live) => {
+  const call = part({
+    content: 'The user answered: "Color?"="Blue, with a matte finish".',
+    askUserQuestion: [
+      { question: 'Color?', answer: ['Blue, with a matte finish'], choices: [], other: 'Blue, with a matte finish' },
+    ],
+  });
+  const args = { questions: [{ question: 'Color?', multiSelect: true, options: [{ label: 'Blue' }] }] };
+  render(within({ live }, <QuestionCard part={{ ...call, args }} />));
+  expect(screen.getByTestId('chat-ask-answer')).toHaveTextContent('Written by you: Blue, with a matte finish');
 });

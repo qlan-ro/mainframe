@@ -1,3 +1,4 @@
+import { traceChatDispatch } from './trace-chat-dispatch';
 import { SubagentHistoryClient } from './subagent-history-client';
 import type { AppendMessage } from '@assistant-ui/react';
 import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-types';
@@ -5,11 +6,12 @@ import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-plane';
 import {
-  cancelQueuedMessage,
   editQueuedMessage,
   getChat,
   interruptChat,
+  interruptCodex,
   resumeQueuedMessages,
+  sendHeldQueueNow,
 } from '../../../lib/api/chats';
 import { emitUserSent } from './user-sent';
 import {
@@ -31,11 +33,13 @@ import {
   sendHeldMessages,
   type ChatActionHost,
 } from './chat-actions';
+import { removeQueuedMessage } from './remove-queued';
 import { matchQueued } from '../composer/queue/sent-order';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
 import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import { ChatActivation } from './chat-activation';
+import { mfToast } from '../../../lib/toast';
 import { ChatLiveSubscription } from './chat-live-subscription';
 
 /** What the controller needs from a facade client: the plane's port plus the connect handshake. */
@@ -47,6 +51,7 @@ export class AcpChatController {
   private readonly plane: AcpSessionPlane;
   private readonly loader: ChatPlaneLoader;
   private disposed = false;
+  private stopRequest: Promise<void> | null = null;
   private readonly targetId = getActiveDaemon().id;
   /** Bumped by each config broadcast, each applied response and the start of each re-read: the latest wins. */
   private configVersion = 0;
@@ -87,6 +92,7 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       load: () => this.load(),
       sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
+      announceUserSend: () => this.announceUserSend(),
     };
     this.loader = new ChatPlaneLoader({
       getPort: () => this.port,
@@ -98,9 +104,10 @@ export class AcpChatController {
       dispatch: (event) => this.dispatch(event),
       resolveClient: (profile) => this.resolveClient(profile),
       bindPlane: (client) => this.plane.bindClient(client),
-      reactivatePlane: (client) => this.reactivatePlane(client),
+      reactivatePlane: (client, retryHistory) => this.reactivatePlane(client, retryHistory),
     });
     this.activation = new ChatActivation({
+      chatId: () => this.daemonId,
       isLocalOnly: () => this.isLocalOnly(),
       isReady: () => this.state.loadState.type === 'ready',
       getClient: () => this.loader.getClient(),
@@ -133,11 +140,41 @@ export class AcpChatController {
     return this.plane.history.load(untilItemId);
   }
 
-  private async reactivatePlane(client: AcpClientHandle): Promise<void> {
+  /** Scrolling down from a window around a jump target: the next items, and at its end the live tail. */
+  loadLater(): Promise<boolean> {
+    return this.plane.history.loadLater();
+  }
+
+  /** Leaves a window around a jump target for the live tail. */
+  returnToTail(): void {
+    this.plane.history.returnToTail();
+  }
+
+  /** The reader is back at the tail: cut the window back to its newest page (when the daemon can follow). */
+  trimToNewestPage(): void {
+    void this.plane.history.trim();
+  }
+
+  /** Pages the live window, whatever window the reader is in: export and the sub-agent fallback need it, not a jump window. */
+  loadEarlierLive(untilItemId?: string): Promise<boolean> {
+    return this.plane.history.loadLive(untilItemId);
+  }
+
+  /** The live window's paging state, which a window around a jump target leaves alone. */
+  get liveHistory() {
+    return this.plane.history.liveHistory;
+  }
+
+  /** What the transcript list shows: the window around a jump target while there is one, else the live window. */
+  get shownMessages() {
+    return this.state.windowMessages ?? this.state.messages;
+  }
+
+  private async reactivatePlane(client: AcpClientHandle, retryHistory?: boolean): Promise<void> {
     // Wait for a validated initial transcript before opening the replay.
     await this.liveSub.whenTranscriptReady();
     if (this.disposed || !this.activation.isActive || this.loader.getClient() !== client) return;
-    await this.plane.reactivate(client);
+    await this.plane.reactivate(client, retryHistory);
   }
   readonly subagentHistory = new SubagentHistoryClient(
     async () => {
@@ -205,6 +242,10 @@ export class AcpChatController {
   public setActive(active: boolean): void {
     this.activation.setActive(active);
   }
+  /** Another view (the main thread, a workspace tab, a task row) still has this chat attached or subscribed. */
+  public isInUse(): boolean {
+    return this.activation.isActive || this.liveSub.isSubscribed;
+  }
   public holdActive(): () => void {
     return this.activation.hold();
   }
@@ -248,15 +289,18 @@ export class AcpChatController {
     return this.load(true);
   }
 
+  public retrySegmentHistory(segmentId: string): Promise<void> {
+    return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
+  }
+
   /** The user's own send (composer, Compact, review comments via `onNew`), announced once its bubble is in state. */
   public sendMessage(message: AppendMessage): Promise<void> {
-    const sent = sendChatMessage(this.actionHost, message);
-    this.announceUserSend();
-    return sent;
+    return sendChatMessage(this.actionHost, message);
   }
 
   /** Tells this chat's transcript the user sent something (`user-sent.ts`). */
   private announceUserSend(): void {
+    this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);
   }
 
@@ -278,13 +322,23 @@ export class AcpChatController {
     // Before the guard: "Send now" can be under way before its turn shows.
     useHeldQueue.getState().releaseUnsent(this.daemonId);
     const adapter = this.state.chatConfig?.adapterId;
-    const daemonQueue = adapter === 'claude' || adapter === 'codex';
+    if (adapter === 'codex') {
+      this.stopRequest ??= interruptCodex(this.port, this.daemonId)
+        .then(({ outcome }) => {
+          if (outcome === 'nothingToStop') mfToast.info('Nothing to stop');
+          if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
+        })
+        .finally(() => {
+          this.stopRequest = null;
+        });
+      return this.stopRequest;
+    }
     if (this.state.runState.type !== 'running') {
-      if (daemonQueue) await interruptChat(this.port, this.daemonId);
+      if (adapter === 'claude') await interruptChat(this.port, this.daemonId);
       return;
     }
     this.dispatch({ type: 'run.cancelling' });
-    if (!daemonQueue) await holdQueuedMessages(this.actionHost);
+    if (adapter !== 'claude') await holdQueuedMessages(this.actionHost);
     try {
       this.plane.cancel();
     } catch (error) {
@@ -304,20 +358,24 @@ export class AcpChatController {
 
   /** Send a message a Stop held back, and line up the ones behind it. */
   public sendHeld(messageId: string): Promise<void> {
-    const sent = sendHeldMessages(this.actionHost, messageId);
-    this.announceUserSend();
-    return sent;
+    return sendHeldMessages(this.actionHost, messageId);
   }
 
   /** Resume a paused queue: the daemon sends the oldest held prompt as the next turn. */
-  public resumeQueue(): Promise<void> {
-    const resumed = resumeQueuedMessages(this.port, this.daemonId);
+  public async resumeQueue(): Promise<void> {
+    await resumeQueuedMessages(this.port, this.daemonId);
     this.announceUserSend();
-    return resumed;
   }
 
-  public async cancelQueued(messageId: string): Promise<void> {
-    await cancelQueuedMessage(this.port, this.daemonId, messageId);
+  /** Send now on a queue held by the provider's work: the clicked head may enter work still running. */
+  public async sendQueueNow(messageId: string): Promise<void> {
+    await sendHeldQueueNow(this.port, this.daemonId, messageId);
+    this.announceUserSend();
+  }
+
+  /** Remove a queued row; when it could not be taken back, tells the user whether it was sent or may have been. */
+  public cancelQueued(messageId: string): Promise<boolean> {
+    return removeQueuedMessage(this.actionHost, messageId);
   }
 
   public async editQueued(messageId: string, content: string): Promise<void> {
@@ -380,7 +438,12 @@ export class AcpChatController {
   /** Single dispatch choke point. `run.started` (any source) and `run.failed` both cancel the plane's deferred `run.stopped` (D7 finding 10) — a failure inside the settle delay must not be clobbered by the stale deferred idle. */
   private dispatch(event: ChatStateEvent): void {
     if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
+    // A window around a jump target is a snapshot: these events may have outdated it.
+    if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {
+      this.plane.history.resnapshot();
+    }
     const nextState = reduceChatThreadState(this.state, event);
+    traceChatDispatch(this.daemonId, event, this.state, nextState);
     if (nextState === this.state) return;
     this.state = nextState;
     for (const listener of this.listeners) listener();

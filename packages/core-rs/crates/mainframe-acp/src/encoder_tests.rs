@@ -26,12 +26,12 @@ mod streaming_tests;
 #[path = "encoder_tests_tool_call_tests.rs"]
 mod tool_call_tests;
 
-use std::collections::HashMap;
-
 use mainframe_types::display::{
     DisplayContent, DisplayMessageType, DisplayNode, ToolCallResult, ToolCategory,
 };
+use std::collections::HashMap;
 
+use super::unstamped::{encode, encode_containers, encode_revision};
 use super::*;
 
 fn dmsg(id: &str, r#type: DisplayMessageType, content: Vec<DisplayContent>) -> DisplayMessage {
@@ -62,7 +62,7 @@ fn thinking(s: &str) -> DisplayContent {
 fn image(data: &str, media_type: &str) -> DisplayContent {
     DisplayContent::Leaf(LeafContent::Image {
         media_type: media_type.to_string(),
-        data: data.to_string(),
+        data: data.into(),
         parent_tool_use_id: None,
     })
 }
@@ -85,7 +85,7 @@ fn text_block(s: &str) -> ContentBlock {
 
 fn image_block(data: &str, mime_type: &str) -> ContentBlock {
     ContentBlock::Image {
-        data: data.to_string(),
+        data: data.into(),
         mime_type: mime_type.to_string(),
         uri: None,
         meta: None,

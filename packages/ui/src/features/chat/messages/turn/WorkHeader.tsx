@@ -13,6 +13,7 @@ import { Spinner } from './RowGlyph';
 import { useRevealStep } from './reveal-step';
 import { useTurnActions, useTurnSelector } from './turn-context';
 import { useRowAnchor } from './use-row-anchor';
+import { useWorkPhase } from './use-work-phase';
 
 export const workId = (turnKey: string) => `chat-work-${encodeURIComponent(turnKey)}`;
 
@@ -43,17 +44,17 @@ const STATE_WORDS: Record<PartState, string> = {
   neutral: '',
 };
 
-function title(turn: Turn): string {
-  // The turn status row is the one live clock, so a running turn states no time.
+/** `phase`: what a running turn does now (`use-work-phase.ts`). A running turn states no time. */
+function title(turn: Turn, phase: string): string {
   if (turn.needsYou) return STATE_WORDS['needs-you'];
-  if (turn.running) return 'Working';
+  if (turn.running) return phase;
   return turn.durationMs === undefined ? 'Worked' : `Worked for ${formatTurnDuration(turn.durationMs)}`;
 }
 
 /** The row's name: its state, unless the visible title says it or nothing does. */
-function named(turn: Turn, state: PartState): string {
+function named(turn: Turn, state: PartState, shown: string): string {
   const word = state === 'going' && turn.running ? 'Running' : STATE_WORDS[state];
-  return !word || word === title(turn) ? title(turn) : `${word}: ${title(turn)}`;
+  return !word || word === shown ? shown : `${word}: ${shown}`;
 }
 
 /** Steps that failed, and delegated tasks whose work did. */
@@ -142,9 +143,10 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const { rowRef, beforeToggle } = useRowAnchor(open);
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn, live);
+  const heading = title(turn, useWorkPhase(turn.running && !turn.needsYou));
   const counts = childCounts(turn.children, live);
   const failed = failedSteps(turn, live);
-  const name = [named(turn, state), turn.summary, counts && countsText(counts), failedText(turn, failed)];
+  const name = [named(turn, state, heading), turn.summary, counts && countsText(counts), failedText(turn, failed)];
   return (
     <div
       ref={rowRef}
@@ -164,7 +166,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
       <span className="pointer-events-none relative grid size-4 shrink-0 place-items-center">
         <EndGlyph state={state} />
       </span>
-      <span className="pointer-events-none relative shrink-0 font-medium text-(--mf-tr-ink)">{title(turn)}</span>
+      <span className="pointer-events-none relative shrink-0 font-medium text-(--mf-tr-ink)">{heading}</span>
       <span className="pointer-events-none relative min-w-0 flex-1 truncate text-(--mf-tr-muted)">{turn.summary}</span>
       <AgentsCount turn={turn} live={live} />
       <FailedCount turn={turn} failed={failed} />

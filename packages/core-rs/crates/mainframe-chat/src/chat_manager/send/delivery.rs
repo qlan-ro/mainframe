@@ -10,6 +10,7 @@ pub(super) struct SteerMessage<'a> {
     pub(super) message_uuid: String,
     pub(super) is_queued: bool,
     pub(super) text: String,
+    pub(super) images: Vec<ImageInput>,
 }
 
 impl ChatManager {
@@ -62,6 +63,7 @@ impl ChatManager {
             message_uuid,
             is_queued,
             text,
+            images,
         } = pending;
         // Claude's steer is also a queued send when replay-ack
         // applies (`queued_message_metadata`): the running
@@ -75,7 +77,10 @@ impl ChatManager {
                 attachment_ids,
             );
         }
-        if let Err(err) = session.steer(text, Some(message_uuid.clone())).await {
+        if let Err(err) = session
+            .steer(text, images, Some(message_uuid.clone()))
+            .await
+        {
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
             }

@@ -8,6 +8,9 @@ pub struct PreparedHistoryTail {
     containers: Vec<Vec<EncodedItem>>,
     preview_ids: HashSet<String>,
     history: HistoryState,
+    /// [`ResumeReplay::oldest_cut`] of the replay this tail was taken from.
+    #[serde(default)]
+    oldest_cut: crate::turn_rows::EdgeCut,
 }
 
 impl PreparedHistoryTail {
@@ -46,7 +49,17 @@ impl PreparedHistoryTail {
             containers,
             preview_ids: replay.preview_ids.clone(),
             history,
+            oldest_cut: replay.oldest_cut.clone(),
         })
+    }
+
+    /// Mark that turns older than this window exist beyond what built it. A
+    /// window built from the newest pages alone cannot see them in its own
+    /// list, so its `has_more` would otherwise read false at the list's start.
+    #[must_use]
+    pub fn with_older_history(mut self, has_older: bool) -> Self {
+        self.history.has_more |= has_older;
+        self
     }
 
     pub fn replay(
@@ -72,7 +85,16 @@ impl PreparedHistoryTail {
                 preview_ids: self.preview_ids,
                 pending_gate: None,
                 pending_permission_request: None,
+                seed_copy: None,
+                incremental: false,
+                oldest_cut: self.oldest_cut,
+                item_count: super::ItemCount::Sent,
+                partial_list: false,
             },
         )
     }
 }
+
+#[cfg(test)]
+#[path = "persisted_tests.rs"]
+mod tests;

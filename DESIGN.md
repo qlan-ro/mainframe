@@ -434,6 +434,8 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 
 **The Provider Dot Rule.** Provider brand colours appear only as small dots beside a name. They never tint text, fills or borders.
 
+**The First Frame Rule.** The window is the ground from its first frame: `ground` in light, `ground-dark` in dark, in the native window colour, the page background and the stored theme before any script of the bundle runs. Nothing white flashes, and nothing guessed is painted while the last chat is restored: the app holds the frame (rail, a covered card) and then shows the restored chat once. The cover is opaque, never `visibility:hidden`: the composer keeps its focus underneath.
+
 ### Tokens in code
 Built so far in the base theme of `packages/ui`, each with a light and a dark value and a Tailwind mapping:
 
@@ -485,7 +487,7 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 
 The window is a set of fixed columns that line up from the title bar to the composer.
 
-- **Title bar** (48 px): traffic lights and the usage capsule (224 × 28) on the left, then session tabs, then (when open) workspace tabs, and search plus the Chat / Workspace switch on the far right. Small separators (1 × 16 px, `hair2`) split it into segments that sit exactly above the column edges below: one above the sidebar's right edge and one above the workspace panel's left edge. That gives two segments, or three with the workspace open.
+- **Title bar** (48 px): traffic lights and the 28 px tall usage capsule (fills the open sidebar segment, 224 px wide when collapsed) on the left, then session tabs, then (when open) workspace tabs, and search plus the Chat / Workspace switch on the far right. Small separators (1 × 16 px, `hair2`) split it into segments that sit exactly above the column edges below: one above the sidebar's right edge and one above the workspace panel's left edge. That gives two segments, or three with the workspace open.
 - **Rail and sidebar**: an icon rail (56 px, its own column with a hairline) and a session list (260 px), 316 px in total. The sidebar collapses with ⌘B. The pane beside the rail clips its contents at a 10 px top-left corner. Its 1 px top and left border follows the curve, with the ground visible outside it.
 - **Main pane**: a 44 px session header (title left, side-chat and panel toggles right). The transcript scrolls across the whole pane, so its scrollbar sits at the pane edge. The reading column and the composer share one centred width (`--cw`, default 740 px) with at least 24 px gutters. The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
@@ -597,12 +599,12 @@ A `card` surface with 10 px radius, the float shadow and 4 px padding. Items hav
 - **Links:** one style, Blue Ink with an underline; a raw URL or a file path is in mono, with no glyph.
 - **Changed lines:** ink on the tint; colour only in the +/− column. The workspace terminal fills its pane with the workspace surface, uses secondary ink for text and cursor, and keeps 10 px vertical and 14 px horizontal padding. Open terminals follow theme changes in place.
 - **Dividers:** hairlines with a centred 12 px `meta` label ("Context compacted").
-- **Code blocks:** 8 px radius on the `code` tint.
+- **Code blocks:** 8 px radius on the `code` tint. Markdown code blocks are shadcn's Code Block (`components/ui/code-block.tsx`): a 30 px header with the language in `meta` and a labelled Copy, over the tinted, numbered body in one hairline frame. Tool output moves onto the same component.
 
 ### Scrollbars
 Overlay thumbs only, never a track or a gutter, whatever the engine or the macOS scroll bar setting. Native scrollbars are hidden. A 6 px thumb (ink at 26 %, 3 px radius, inset 2 px, at least 24 px long) fades in while a region scrolls or is hovered, widens to 8 px (ink at 42 %) under the pointer, can be dragged, and fades out about a second after. Content keeps its full width, so the transcript's text edges stay aligned with the composer. `prefers-reduced-motion` removes the fade.
 
-One manager draws the thumb for every scroll container in the app, portals included (`packages/ui/src/lib/overlay-scrollbars`, mounted once in `App.tsx`): a container only needs `overflow: auto`. `data-scrollbar="none"` opts a strip out where a thumb would cover it (session tabs, workspace tabs, the project strip, attachments); those fade at the edge instead. The terminal uses xterm's own overlay bar, set to the same size and colours in a 10 px lane.
+One manager draws the thumb for every scroll container in the app, portals included (`packages/ui/src/lib/overlay-scrollbars`, mounted once in `App.tsx`): a container only needs `overflow: auto`. `data-scrollbar="none"` opts a strip out where a thumb would cover it (session tabs, workspace tabs, the project strip, attachments); those fade at the edge instead. The transcript is opted out too: its thumb jumped and resized whenever older messages were added above, which read as broken scrolling. The terminal uses xterm's own overlay bar, set to the same size and colours in a 10 px lane.
 
 A resize strip on a scroller's edge carries `data-edge-handle` (the sidebar's rail). The thumb shows over it and leaves it the outermost 2 px.
 
@@ -619,7 +621,7 @@ Motion is functional and short:
 - **Menus, rows and toasts entering:** a 4 px rise over 0.14–0.22 s on `cubic-bezier(.16,1,.3,1)`.
 - **Workspace panel slide:** 0.32 s on `cubic-bezier(.22,1,.36,1)`.
 - **Disclosure chevrons:** rotate over 0.15 s.
-- **Spinners:** 0.8 s linear.
+- **Spinners:** 0.8 s linear. A loading indicator that is not a row's status is shadcn's Spinner (`components/ui/spinner.tsx`): a 14 to 24 px Loader2 in `meta` ink, still under `prefers-reduced-motion`. Its label sits beside it in 12 px `meta`. One that waits on a load shows only if the load outlasts 200 ms and then stays at least 300 ms, so a fast load never flashes it (`use-delayed-visible.ts`).
 - **Group-header actions:** fade over 0.12 s.
 - **Jump highlight:** the transcript row a jump lands on is tinted with the accent at 16 % and fades over 2.2 s. With reduced motion it is a still 12 % tint for the same time.
 

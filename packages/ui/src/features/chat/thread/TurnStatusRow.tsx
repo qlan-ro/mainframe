@@ -2,17 +2,20 @@
  * The turn status row: the transcript's last line while a turn runs, as in the
  * Claude and Codex desktop apps. It reports the phase, how long the turn has run,
  * and live background work, and it outlives the turn while background tasks run.
- * It never names a tool: the step's own row does.
+ * It never names a tool: the step's own row does. Only the legacy list draws it
+ * (`VirtualMessages.tsx`); the plain list has none (`PlainMessages.tsx` says why).
  *
  * `chat-thread-running` exists only while the turn runs (e2e waits read its
  * removal as the turn's end).
  */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
 import { runningCount } from '@/features/session-panel/activity-view';
+import { useTurnStalled } from '../runtime/use-turn-stalled';
 import { useChatExtras } from '../runtime/chat-extras';
 import { formatElapsedSeconds } from '../format-duration';
 import { Spinner } from '../messages/turn/RowGlyph';
@@ -43,7 +46,7 @@ function usePhase() {
     awaitingInput: Object.keys(permissions ?? {}).length > 0,
     reconnecting: retryLabel !== null,
   };
-  const phase = useAuiState((s) => turnPhase(inputs, s.thread.messages, pending));
+  const phase = useThreadMessagesSelector((messages) => turnPhase(inputs, messages, pending));
   // A phase shows for at least a second, so tool gaps don't flicker Working/Thinking. The reconnect
   // phase carries its numbers as text: a new count under the same identity replaces the label at once.
   return useStableLabel({ identity: phase, text: phase === 'Reconnecting' ? (retryLabel ?? phase) : phase });
@@ -79,8 +82,10 @@ function Elapsed({ seconds }: { seconds: number }) {
 }
 
 function RunningStatus() {
-  const phase = usePhase();
-  const attention = phase === 'Needs your input';
+  const runningPhase = usePhase();
+  const stalled = useTurnStalled();
+  const phase = stalled ? 'No activity from Codex for 10 min' : runningPhase;
+  const attention = stalled || phase === 'Needs your input';
   // The shown text decides: the label (and its test id) outlives the retry by at most the phase dwell.
   const reconnecting = isReconnectText(phase);
   const chatId = useChatExtras()?.state.chatId ?? '';

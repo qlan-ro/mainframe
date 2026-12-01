@@ -35,10 +35,15 @@ pub fn build_user_payload(
     payload
 }
 
-/// The text payload with `priority: "next"`, which the CLI drains at the
+/// The user payload with `priority: "next"`, which the CLI drains at the
 /// next tool boundary of the running turn.
-pub(crate) fn build_steer_payload(chat_id: &str, message: &str, uuid: Option<&str>) -> Value {
-    let mut payload = build_user_payload(chat_id, message, &[], uuid);
+pub(crate) fn build_steer_payload(
+    chat_id: &str,
+    message: &str,
+    images: &[ImageInput],
+    uuid: Option<&str>,
+) -> Value {
+    let mut payload = build_user_payload(chat_id, message, images, uuid);
     payload["priority"] = Value::String("next".to_string());
     payload
 }

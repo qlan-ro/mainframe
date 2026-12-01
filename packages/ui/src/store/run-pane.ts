@@ -1,4 +1,4 @@
-import type { ToolCallMessagePart } from '@assistant-ui/react';
+import type { TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
 
 /**
  * store/run-pane.ts — the workspace surface's multi-pane model.
@@ -38,9 +38,10 @@ export interface RunTab {
   chatId?: string;
   /** `chat` tabs only. */
   role?: ChatTabRole;
+  suppressComposerAutofocus?: true;
   /** `agent` tabs only: the sub-agent's tool call, and the message it is in once that is known. */
   toolCallId?: string;
-  savedNestedCall?: ToolCallMessagePart;
+  savedNestedCall?: TranscriptToolCallPart;
   messageId?: string;
   /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
   mode?: TabMode;
@@ -142,7 +143,7 @@ export function addRunTab(run: RunState | null, tab: RunTab, paneId?: string): R
     const pane = base.panes.find((p) => p.tabs.some(matcher));
     if (pane) {
       const existing = pane.tabs.find(matcher)!;
-      return activateRunTab(base, pane.id, existing.id);
+      return activateRunTab(base, pane.id, existing.id, tab.suppressComposerAutofocus);
     }
   }
   let idx: number;
@@ -160,11 +161,25 @@ export function addRunTab(run: RunState | null, tab: RunTab, paneId?: string): R
 }
 
 /** Focus a tab in a pane. */
-export function activateRunTab(run: RunState, paneId: string, tabId: string): RunState {
-  return {
-    ...run,
-    panes: run.panes.map((p) => (p.id === paneId ? { ...p, active: tabId } : p)),
-  };
+export function activateRunTab(
+  run: RunState,
+  paneId: string,
+  tabId: string,
+  preserveComposerSuppression = false,
+): RunState {
+  const panes = run.panes.map((pane) => {
+    if (pane.id !== paneId) return pane;
+    const tabs = preserveComposerSuppression
+      ? pane.tabs
+      : pane.tabs.map((tab) => {
+          if (tab.id !== tabId || !tab.suppressComposerAutofocus) return tab;
+          const opened = { ...tab };
+          delete opened.suppressComposerAutofocus;
+          return opened;
+        });
+    return { ...pane, tabs, active: tabId };
+  });
+  return { ...run, panes };
 }
 
 /**

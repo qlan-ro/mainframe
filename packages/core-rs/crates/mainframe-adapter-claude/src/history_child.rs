@@ -132,10 +132,20 @@ fn parse(path: String, stamp: Stamp) -> Result<ChildEntry, AdapterError> {
         if !is_strict_true(entry.get("isMeta"))
             && !is_strict_true(entry.get("isCompactSummary"))
             && matches!(entry["type"].as_str(), Some("assistant" | "user"))
-            && let Some(message) = convert_history_entry(&entry, "", &mut seen_api)
-            && seen.insert(message.id.clone())
+            && let Some(mut message) = convert_history_entry(&entry, "", &mut seen_api)
         {
-            rows.push(message);
+            if let Some(uuid) = entry["uuid"].as_str().filter(|id| !id.is_empty()) {
+                message.id = uuid.into();
+                if message.r#type == ChatMessageType::Assistant {
+                    message.metadata.get_or_insert_default().insert(
+                        mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                        Value::String(uuid.into()),
+                    );
+                }
+            }
+            if seen.insert(message.id.clone()) {
+                rows.push(message);
+            }
         }
     })?;
     facts.apply_child(&mut rows, &agents);

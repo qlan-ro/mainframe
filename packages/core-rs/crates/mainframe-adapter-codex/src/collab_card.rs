@@ -79,6 +79,7 @@ pub(crate) fn open_card(
     let ids = [child_thread_id.to_string()];
     let meta_by_thread = lookup_agent_metadata_with(&ids, state.registry_deps.as_ref());
     let title = card_title(meta_by_thread.get(child_thread_id), agent_path);
+    let name = crate::collab_identity::agent_name(meta_by_thread.get(child_thread_id));
     if let Some(name) = agent_path
         .and_then(|path| path.rsplit('/').next())
         .filter(|name| !name.is_empty())
@@ -103,12 +104,14 @@ pub(crate) fn open_card(
             last_message: None,
         },
     );
+    crate::child_work::adopt(child_thread_id, state);
     sink.on_message(
         vec![collab_agent_tool_use(
             &card_id,
             &prompt_text,
             &description,
             &title,
+            name.as_deref(),
         )],
         vendor_metadata(&card_id),
     );

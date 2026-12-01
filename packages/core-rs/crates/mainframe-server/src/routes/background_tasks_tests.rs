@@ -160,3 +160,20 @@ async fn output_at_the_limit_is_whole() {
     assert_eq!(truncated, None);
     assert_eq!(text, "abcd");
 }
+
+#[tokio::test]
+async fn kill_refuses_recovered_task_with_conflict() {
+    let ctx = AppCtx::test_ctx();
+    let id = seed_task_no_output(&ctx, "fixture");
+    let mut task = ctx.core.background_tasks.get("fixture", &id).unwrap();
+    task.recovered = Some(true);
+    ctx.core.background_tasks.adopt("c1", task);
+
+    let response = kill(State(ctx), Path(("c1".into(), id))).await;
+    let (status, body) = read(response).await.unwrap();
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error"],
+        "recovered background tasks cannot be stopped"
+    );
+}

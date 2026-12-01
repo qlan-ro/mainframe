@@ -16,6 +16,7 @@ use crate::encoder::{EncodedItem, ItemRole};
 use crate::replay_previews::preview_item;
 
 mod containers;
+mod subagent_shape;
 mod tool_patch;
 pub(crate) mod updates;
 use tool_patch::tool_call_patch;
@@ -44,6 +45,8 @@ pub struct SessionState {
     seeded: bool,
     items_compared: u64,
     previews: HashSet<String>,
+    /// Cut sub-agent cards to their last steps (`subagent_shape.rs`).
+    subagent_preview: bool,
 }
 
 impl SessionState {

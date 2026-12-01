@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_adapter_api::{HistoryPageFuture, WindowRequest, adapter::QueuedWriteCheck};
 use tracing::Instrument as _;
 impl AdapterSession for CodexSession {
     fn supports_native_compaction(&self) -> bool {
@@ -12,6 +13,12 @@ impl AdapterSession for CodexSession {
     }
     fn ready_for_input(&self) -> bool {
         self.state.lock_recover().maintenance.ready()
+    }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().turn_quiescence()
+    }
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().input_quiescence()
     }
     fn native_compact(
         &self,
@@ -42,18 +49,18 @@ impl AdapterSession for CodexSession {
             .as_ref()
             .is_some_and(|client| !client.is_closing())
     }
-
     fn is_closing(&self) -> bool {
         self.client
             .lock_recover()
             .as_ref()
             .is_some_and(|client| client.is_closing())
     }
-
     fn last_activity_at(&self) -> Option<i64> {
         Some(self.last_activity_ms.load(Ordering::SeqCst))
     }
-
+    fn turn_is_stalled(&self, now_ms: i64) -> bool {
+        self.stalled_at(now_ms)
+    }
     fn try_reserve_idle_close(&self, idle_before: i64) -> bool {
         let intake = self.idle_intake.lock_recover().clone();
         intake.reserve(|| {
@@ -61,7 +68,6 @@ impl AdapterSession for CodexSession {
                 && !self.blocks_idle_offload()
         })
     }
-
     fn blocks_idle_offload(&self) -> bool {
         self.config.lock_recover().no_persistence
             || self
@@ -71,7 +77,6 @@ impl AdapterSession for CodexSession {
                 .is_some_and(|handler| handler.has_pending())
             || self.state.lock_recover().blocks_idle_offload()
     }
-
     fn get_process_info(&self) -> Option<AdapterProcess> {
         if !self.is_spawned() {
             return None;
@@ -92,7 +97,6 @@ impl AdapterSession for CodexSession {
             model: self.config.lock_recover().model.clone(),
         })
     }
-
     fn spawn(
         &self,
         options: Option<SessionSpawnOptions>,
@@ -112,8 +116,7 @@ impl AdapterSession for CodexSession {
                 .instrument(self.span.clone()),
         )
     }
-
-    fn guard_queued_write(&self, uuid: String, check: Box<dyn FnOnce() -> bool + Send>) -> bool {
+    fn guard_queued_write(&self, uuid: String, check: QueuedWriteCheck) -> bool {
         self.queued_write_guards.lock_recover().insert(uuid, check);
         true
     }
@@ -126,11 +129,11 @@ impl AdapterSession for CodexSession {
     fn steer(
         &self,
         message: String,
-        _uuid: Option<String>,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(self.steer_inner(message).instrument(self.span.clone()))
+        self.steer_future(message, images, uuid)
     }
-
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))
     }
@@ -140,26 +143,20 @@ impl AdapterSession for CodexSession {
     }
 
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((self.interrupt_inner()).instrument(self.span.clone()))
+        Box::pin(async { self.interrupt_with_outcome().await.map(|_| ()) })
+    }
+
+    fn interrupt_with_outcome(
+        &self,
+    ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
+        Box::pin(self.interrupt_inner().instrument(self.span.clone()))
     }
 
     fn respond_to_permission(
         &self,
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin(
-            (async move {
-                let intake = self.idle_intake.lock_recover().clone();
-                let Some(_intake) = intake.enter() else {
-                    return Ok(());
-                };
-                if let Some(approval) = self.approval_handler.lock_recover().as_ref() {
-                    approval.resolve(&response).map_err(AdapterError::from)?;
-                }
-                Ok(())
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin((async move { self.respond_inner(&response) }).instrument(self.span.clone()))
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
@@ -245,6 +242,13 @@ impl AdapterSession for CodexSession {
         Box::pin((self.load_history_inner()).instrument(self.span.clone()))
     }
 
+    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
+        self.history_window_future(req)
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        self.will_page_future()
+    }
+
     fn history_dependencies(&self) -> Option<Vec<mainframe_adapter_api::HistoryDependency>> {
         self.history_dependencies.lock_recover().clone()
     }
@@ -287,14 +291,6 @@ impl AdapterSession for CodexSession {
         &self,
         _task_id: String,
     ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>> {
-        Box::pin(
-            (async {
-                Ok(StopBackgroundTaskResult {
-                    ok: false,
-                    error: Some("unsupported".to_string()),
-                })
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin(super::history::unsupported_stop().instrument(self.span.clone()))
     }
 }

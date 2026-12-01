@@ -25,21 +25,26 @@ pub(super) fn initialize(message: &mut ChatMessage) {
         .get("presentationStreaming")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let entries = message
-        .content
-        .iter()
-        .enumerate()
-        .filter(|(_, block)| matches_parent(block, presentation.parent_tool_use_id.as_deref()))
-        .map(|(index, _)| DisplayPresentationSource {
-            identity: PresentationSourceIdentity {
-                source_message_id: message.id.clone(),
-                source_block_index: index,
-                presentation: presentation.clone(),
-                streaming: Some(streaming),
-            },
-            path: vec![index],
-        })
-        .collect();
+    let mut entries = sources(Some(meta))
+        .map(|existing| existing.sources)
+        .unwrap_or_default();
+    entries.extend(
+        message
+            .content
+            .iter()
+            .enumerate()
+            .filter(|(_, block)| matches_parent(block, presentation.parent_tool_use_id.as_deref()))
+            .map(|(index, _)| DisplayPresentationSource {
+                identity: PresentationSourceIdentity {
+                    source_message_id: message.id.clone(),
+                    user_record: None,
+                    source_block_index: index,
+                    presentation: presentation.clone(),
+                    streaming: Some(streaming),
+                },
+                path: vec![index],
+            }),
+    );
     store(meta, entries);
 }
 
@@ -57,13 +62,16 @@ pub(super) fn store(meta: &mut HashMap<String, Value>, sources: Vec<DisplayPrese
 }
 
 pub(super) fn append(previous: &mut ChatMessage, next: &ChatMessage) {
-    let turn_group = mainframe_types::transcript_presentation::TURN_GROUP_KEY;
-    if let Some(group) = next.metadata.as_ref().and_then(|m| m.get(turn_group)) {
-        previous
-            .metadata
-            .get_or_insert_default()
-            .entry(turn_group.into())
-            .or_insert_with(|| group.clone());
+    if let Some(meta) = &next.metadata {
+        for key in [TURN_GROUP_KEY, HIDDEN_PROMPT_EVENT_KEY] {
+            if let Some(value) = meta.get(key) {
+                previous
+                    .metadata
+                    .get_or_insert_default()
+                    .entry(key.into())
+                    .or_insert_with(|| value.clone());
+            }
+        }
     }
     merge_subagent_facts(previous, next);
     let Some(mut next_sources) = sources(next.metadata.as_ref()) else {

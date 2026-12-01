@@ -33,6 +33,7 @@ pub struct ChatView {
     pub status: ChatStatus,
     /// The CLI is mid-turn, or holds CLI-queued prompts.
     pub working: bool,
+    pub queued_only: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
@@ -178,10 +179,21 @@ pub trait OrchestrationPort: Send + Sync {
     fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Folds `text` into the running turn at the next tool boundary.
+    /// Queues a result for the next turn boundary.
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        title: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>>;
+
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
     -> BoxFuture<'a, Result<(), PortError>>;
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>>;
     /// The daemon event stream. Waiters subscribe before reading state so no
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;

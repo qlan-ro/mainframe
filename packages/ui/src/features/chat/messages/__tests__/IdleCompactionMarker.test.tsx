@@ -11,7 +11,10 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (value: unknown) => unknown) => selector({ message: { id: state.id } }),
   MessagePrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div>, Parts: () => null },
 }));
-vi.mock('../../view-model/message-meta', () => ({ useMainframeMeta: () => state.meta }));
+vi.mock('../../view-model/message-data', async (original) => ({
+  ...(await original<typeof import('../../view-model/message-data')>()),
+  useMainframeMeta: () => state.meta,
+}));
 vi.mock('../../tools/cards/SkillLoadedCard', () => ({ SkillLoadedCard: () => null }));
 vi.mock('../ProviderSwitchMarker', () => ({ ProviderSwitchMarker: () => null }));
 

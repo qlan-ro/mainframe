@@ -1,10 +1,12 @@
 'use client';
 
 import { AlertTriangleIcon, Minimize2Icon, ZapIcon } from 'lucide-react';
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { MessagePrimitive } from '@assistant-ui/react';
+import { Button } from '@/components/ui/button';
+import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
 import type { LoadedSkill } from '../view-model/turn/types';
@@ -58,14 +60,39 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
   );
 }
 
+function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
+  const extras = useChatExtras();
+  return (
+    <Marker variant="separator" className="my-1.5 text-fail">
+      <MarkerIcon>
+        <AlertTriangleIcon />
+      </MarkerIcon>
+      <MarkerContent className="break-words">Couldn’t load segment history. {text}</MarkerContent>
+      {extras && (
+        <Button variant="outline" size="sm" onClick={() => void extras.retrySegmentHistory(segmentId)}>
+          Retry
+        </Button>
+      )}
+    </Marker>
+  );
+}
+
 export function SystemMessage() {
-  const messageId = useAuiState((s) => s.message.id);
+  const messageId = useMessageId();
   const { isCompacted, compaction, skillLoaded, providerSwitch } = useMainframeMeta();
 
   let body = (
     <MessagePrimitive.Parts components={{ Text: ({ text }) => (text ? <SystemTextMarker text={text} /> : null) }} />
   );
-  if (providerSwitch) body = <ProviderSwitchMarker marker={providerSwitch} />;
+  const segmentLoadErrorPrefix = 'segment-load-error-';
+  if (messageId.startsWith(segmentLoadErrorPrefix)) {
+    const segmentId = messageId.slice(segmentLoadErrorPrefix.length);
+    body = (
+      <MessagePrimitive.Parts
+        components={{ Text: ({ text }) => <SegmentLoadError text={text} segmentId={segmentId} /> }}
+      />
+    );
+  } else if (providerSwitch) body = <ProviderSwitchMarker marker={providerSwitch} />;
   else if (compaction?.origin === 'idle') body = <IdleCompactionMarker messageId={messageId} compaction={compaction} />;
   else if (isCompacted) body = <CompactionPill />;
   else if (skillLoaded) {
@@ -73,7 +100,7 @@ export function SystemMessage() {
   }
 
   return (
-    <MessagePrimitive.Root data-testid="chat-system-message" className="py-0.5">
+    <MessagePrimitive.Root data-testid="chat-system-message" data-message-id={messageId} className="py-0.5">
       {body}
     </MessagePrimitive.Root>
   );

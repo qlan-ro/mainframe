@@ -17,6 +17,7 @@ import {
   HistoryPageParamsSchema,
   HistoryPageResultSchema,
   HistoryAroundParamsSchema,
+  HistoryTrimParamsSchema,
   HistoryAroundResultSchema,
   HistorySearchParamsSchema,
   HistorySearchResultSchema,
@@ -57,6 +58,7 @@ import {
 } from '../acp/session.js';
 import { RequestPermissionRequestSchema, RequestPermissionResponseSchema } from '../acp/permission.js';
 import { UpdateSessionNotificationSchema } from '../acp/update.js';
+import { TurnRowsParamsSchema, TurnUpdateParamsSchema } from '../acp/extensions-turns.js';
 
 function fixturesDir(): string {
   return fileURLToPath(
@@ -73,9 +75,10 @@ function readFixture(name: string): Record<string, unknown> {
 
 /** Filename prefix → Zod schema. Mirrors `acp_golden_fixtures.rs`'s dispatch table. */
 function schemaFor(name: string): z.ZodType {
-  if (name === 'history-window.json') return HistoryWindowSchema;
+  if (name === 'history-window.json' || name === 'history-window.turns.json') return HistoryWindowSchema;
   if (name === 'history-state.json') return HistoryStateSchema;
-  if (name === 'history-page.params.json') return HistoryPageParamsSchema;
+  if (name === 'history-page.params.json' || name === 'history-page-turns.params.json') return HistoryPageParamsSchema;
+  if (name === 'history-trim.params.json') return HistoryTrimParamsSchema;
   if (name.startsWith('history-page.')) return HistoryPageResultSchema;
   if (name === 'history-around.params.json') return HistoryAroundParamsSchema;
   if (name.startsWith('history-around.')) return HistoryAroundResultSchema;
@@ -103,6 +106,8 @@ function schemaFor(name: string): z.ZodType {
   if (name === 'gate-resolved.params.json') return GateResolvedParamsSchema;
   if (name === 'cursor.notification.json') return JsonRpcNotificationSchema;
   if (name === 'cursor.params.json') return CursorParamsSchema;
+  if (name === 'turn-rows.params.json') return TurnRowsParamsSchema;
+  if (name === 'turn-update.params.json') return TurnUpdateParamsSchema;
   if (name.startsWith('extensions.capabilities')) return MainframeCapabilitiesSchema;
   if (name.startsWith('extensions.usage-meta')) return UsageMetaSchema;
   if (name.startsWith('extensions.retry-marker')) return RetryMarkerSchema;
@@ -171,7 +176,10 @@ function branchFit(branch: JsonSchemaNode, value: Record<string, unknown>): numb
 
 /** The best-matching object-shaped branch, or `undefined` if every branch is open (`z.unknown()`, a bare `null` arm) and the key set is unconstrained by construction. */
 function branchFor(branches: JsonSchemaNode[], value: Record<string, unknown>): JsonSchemaNode | undefined {
-  const candidates = branches.filter((branch) => branch.properties);
+  // A nested tagged union (`update.ts`'s `state_update` family) contributes its own branches.
+  const flatten = (nodes: JsonSchemaNode[]): JsonSchemaNode[] =>
+    nodes.flatMap((node) => ((node.oneOf ?? node.anyOf) ? flatten((node.oneOf ?? node.anyOf)!) : [node]));
+  const candidates = flatten(branches).filter((branch) => branch.properties);
   if (candidates.length === 0) return undefined;
   const [best] = candidates.map((branch) => [branch, branchFit(branch, value)] as const).sort(([, a], [, b]) => b - a);
   return best?.[0];

@@ -22,12 +22,13 @@ import type { HistoryLoadState } from './acp-history';
  *    worktree offers) — side-band `/` WS events, reduced in
  *    `chat-environment-state.ts`
  */
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import type { ControlRequest, PermissionOption, PromptSendMeta, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEvent } from './chat-environment-state';
 import type { LocalMessageEvent } from './chat-reconcile';
 import type { LocalAttachmentPreview } from './local-attachments';
 import type { RunInProgress, RunStart } from './run-start';
+import type { TurnRows } from './turn-row-book';
 
 // ---------------------------------------------------------------------------
 // State shape
@@ -46,6 +47,7 @@ export interface PendingUserMessage {
   sendMeta?: PromptSendMeta;
   /** Sent behind a running turn: it becomes a queue row, so it never shows as a sent bubble first. */
   queueing?: boolean;
+  steerAttachmentIds?: readonly string[];
   /** The composer's attachment bytes, previewed while the send is in flight. */
   attachments?: LocalAttachmentPreview[];
   /** A draft's first message: its copy in `unsent-store.ts`. */
@@ -96,8 +98,18 @@ export interface ChatThreadState extends ChatEnvironmentSlice {
   readonly runState: RunState;
   /** Forgotten when the session goes idle: nothing is kept of how a run ended. */
   readonly run: RunInProgress | null;
-  /** The converted transcript, projected as-is into the message repository. */
-  readonly messages: readonly ThreadMessageLike[];
+  /** The converted live transcript: what export, the session panel, gates and sub-agent tabs read. */
+  readonly messages: readonly TranscriptMessageLike[];
+  /**
+   * While the reader is in a window around a jump target (`history_around`), that window. Only the
+   * main transcript list shows it (the runtime it feeds projects it); everything else reads
+   * `messages`, which keeps taking every live update.
+   */
+  readonly windowMessages: readonly TranscriptMessageLike[] | null;
+  /** What the daemon says of each turn `messages` holds (todo #467): its state, and the facts and cuts of a turn a window cut. */
+  readonly turnRows: TurnRows;
+  /** The same for `windowMessages`, while a window around a target shows. */
+  readonly windowTurnRows: TurnRows | null;
   readonly interactions: {
     readonly permissions: Readonly<Record<string, ChatPermissionEntry>>;
     readonly queued: Readonly<Record<string, QueuedMessageRef>>;
@@ -133,7 +145,9 @@ export type ChatStateEvent =
   | { type: 'history.refresh.refused' }
   | { type: 'history.ready' }
   | { type: 'history.failed'; error: unknown }
-  | { type: 'transcript.updated'; messages: readonly ThreadMessageLike[] }
+  | { type: 'transcript.updated'; messages: readonly TranscriptMessageLike[]; turnRows?: TurnRows }
+  | { type: 'window.updated'; messages: readonly TranscriptMessageLike[] | null; turnRows?: TurnRows | null }
+  | { type: 'turns.updated'; turnRows: TurnRows }
   | { type: 'transcript.cleared' }
   | ({ type: 'run.started' } & RunStart)
   | { type: 'run.cancelling' }
@@ -170,6 +184,9 @@ export function createChatThreadState(chatId: string): ChatThreadState {
     runState: { type: 'idle' },
     run: null,
     messages: [],
+    windowMessages: null,
+    turnRows: new Map(),
+    windowTurnRows: null,
     interactions: {
       permissions: {} as Readonly<Record<string, ChatPermissionEntry>>,
       queued: {} as Readonly<Record<string, QueuedMessageRef>>,

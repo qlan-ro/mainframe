@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::acp_ws::dispatch::handle_inbound;
 use crate::{AppCtx, Db};
 
-async fn chat_with_history() -> (tempfile::TempDir, Arc<AppCtx>, String) {
+pub(super) async fn chat_with_history() -> (tempfile::TempDir, Arc<AppCtx>, String) {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("session.jsonl");
     let contents: String = (0..100)
@@ -61,8 +61,21 @@ async fn chat_with_history() -> (tempfile::TempDir, Arc<AppCtx>, String) {
 }
 
 async fn call(ctx: &Arc<AppCtx>, method: &str, params: Value) -> Value {
+    call_with(ctx, method, params, |_| {}).await.0
+}
+
+/// The reply plus every binary frame the call produced, for a connection
+/// `setup` has configured.
+pub(super) async fn call_with(
+    ctx: &Arc<AppCtx>,
+    method: &str,
+    params: Value,
+    setup: impl FnOnce(&crate::acp_ws::facade_conn::FacadeConnection),
+) -> (Value, Vec<Vec<u8>>) {
     let (_, conn, mut rx) = ctx.chat.facade_hub.register("claude".into());
     conn.mark_negotiated();
+    setup(&conn);
+    let mut binary = conn.take_binary_frames().unwrap();
     let daemon = mainframe_acp::DaemonInfo {
         version: "test".into(),
         heartbeat_interval_ms: 15000,
@@ -73,7 +86,8 @@ async fn call(ctx: &Arc<AppCtx>, method: &str, params: Value) -> Value {
         .await
         .unwrap()
         .unwrap();
-    serde_json::from_str(&reply).unwrap()
+    let frames = std::iter::from_fn(|| binary.try_recv().ok()).collect();
+    (serde_json::from_str(&reply).unwrap(), frames)
 }
 
 #[tokio::test]
@@ -118,6 +132,28 @@ async fn history_around_and_search_are_routed_and_answered() {
         &ctx,
         "_mainframe.dev/history_around",
         json!({"sessionId":chat}),
+    )
+    .await;
+    assert!(bad["error"].is_object());
+}
+
+#[tokio::test]
+async fn history_trim_needs_the_windowed_history_opt_in_and_answers_stale_for_a_session_that_is_not_live()
+ {
+    let (_keep, ctx, chat) = chat_with_history().await;
+    let params = json!({"sessionId":chat,"floorItemId":"m50"});
+    let refused = call(&ctx, "_mainframe.dev/history_trim", params.clone()).await;
+    assert_eq!(refused["error"]["code"], -32601, "{refused}");
+    let (answered, _) = call_with(&ctx, "_mainframe.dev/history_trim", params, |conn| {
+        conn.mark_windowed_history_opted_in();
+    })
+    .await;
+    assert_eq!(answered["result"]["stale"], true, "{answered}");
+    let (bad, _) = call_with(
+        &ctx,
+        "_mainframe.dev/history_trim",
+        json!({"sessionId":chat}),
+        |conn| conn.mark_windowed_history_opted_in(),
     )
     .await;
     assert!(bad["error"].is_object());
@@ -184,6 +220,7 @@ mod routing {
             before: "message:0:top:m50".into(),
             containers: Some(10),
             items: None,
+            turns: None,
             until_item_id: until.map(str::to_owned),
         }
     }
@@ -198,7 +235,14 @@ mod routing {
     }
 
     async fn run(spy: &Arc<Spy>, hub: &Arc<FacadeHub>, params: HistoryPageParams) {
-        let page = compute_page(spy.clone(), hub.clone(), params, PageOptions::default()).await;
+        let page = compute_page(
+            spy.clone(),
+            hub.clone(),
+            params,
+            PageOptions::default(),
+            false,
+        )
+        .await;
         assert!(page.is_some());
     }
 

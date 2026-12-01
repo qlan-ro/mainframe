@@ -1,33 +1,6 @@
-/**
- * Client-side mirror of the daemon's per-session diff engine
- * (`mainframe-acp::session_state`, todo #350 plan task 13): applies a stream
- * of `SessionUpdate` notifications into stable-id-addressed items, the same
- * way the server accumulates them before diffing. Patch-field semantics
- * match the wire grammar exactly (`tool-call.ts`'s module doc): a field
- * *absent* from the JSON leaves the current value unchanged, `null` clears
- * it, a value replaces it. JSON can't carry a literal `undefined`, so after
- * `JSON.parse` those three states are exactly `undefined` / `null` / value —
- * no separate presence check is needed.
- *
- * Message/thought items hold an ordered `ContentBlock` list (spec Decision
- * 22). A chunk appends to it, coalescing text into a trailing text block —
- * lossless because the encoder never emits adjacent text blocks — while an
- * upsert replaces the whole list.
- *
- * **Strict creation (D3 client half, long-chat-and-streaming plan task U1).**
- * `{ strictCreation: true }` — set when the daemon advertises
- * `itemCreationMarkers` — makes the accumulator refuse to fabricate an item
- * from a patch. Only a frame carrying `_meta["_mainframe.dev"].created ===
- * true` (`ITEM_CREATED_META_KEY`) may create an unknown id; any other frame
- * for an unknown id is left unapplied and reported as `needs-replay`, so the
- * caller can fall back to a bounded resync instead of rendering a
- * half-formed item under the wrong id. Legacy mode (the default, for daemons
- * that predate the capability) keeps today's create-from-any-frame
- * behavior. Every item also records its `origin` — `'replay'` while the
- * accumulator's `replaying` flag is set at creation time, `'live'`
- * otherwise, and unset in legacy mode — carried unchanged across later
- * patches.
- */
+// ACP patches distinguish omitted fields (keep), null (clear), and values (replace).
+// With itemCreationMarkers enabled, a patch without a creation marker cannot introduce an item.
+import { mergeOrderedRecords } from './merge-ordered-records';
 import type {
   ContentBlock,
   SessionState as AcpTurnState,
@@ -51,6 +24,9 @@ import {
   type AccumulatorItemOrigin,
   type AcpItemAccumulatorOptions,
   type ApplyOutcome,
+  emptyToolCall,
+  patchedToolCall,
+  updateTarget,
 } from './accumulated-item';
 
 export type {
@@ -64,13 +40,16 @@ export type {
   ApplyOutcome,
 } from './accumulated-item';
 
+/** Trimmed ids remembered so late updates to them are dropped. */
+const DROPPED_CAP = 2000;
+
 export class AcpItemAccumulator {
   private readonly items = new Map<string, AccumulatedItem>();
   private order: string[] = [];
+  private readonly dropped = new Set<string>();
   private turnState: AcpTurnState | null = null;
   private usage: UsageUpdate | null = null;
   private readonly strictCreation: boolean;
-  /** True while frames applied here belong to a resume/full replay (D4 staging), stamped onto newly created items as `origin`. */
   private replaying = false;
 
   constructor(options: AcpItemAccumulatorOptions = {}) {
@@ -89,26 +68,88 @@ export class AcpItemAccumulator {
     return this.usage;
   }
 
-  /** Set by the caller (U2's transcript store/window) before applying frames from a staged or visible replay target. */
   setReplaying(value: boolean): void {
     this.replaying = value;
   }
 
-  prepend(updates: SessionUpdate[]): AccumulatedItem[] {
+  private page(updates: SessionUpdate[]): AcpItemAccumulator {
     const page = new AcpItemAccumulator({ strictCreation: this.strictCreation });
     page.setReplaying(true);
     for (const update of updates) {
       if (page.apply(update).kind === 'needs-replay') throw new Error('Incomplete history page');
     }
+    return page;
+  }
+
+  private adopt(page: AcpItemAccumulator): AccumulatedItem[] {
     const incoming = page.itemsInOrder.filter((item) => !this.items.has(item.id));
-    for (const item of incoming) this.items.set(item.id, item);
+    for (const item of incoming) {
+      this.items.set(item.id, item);
+      this.dropped.delete(item.id);
+    }
+    return incoming;
+  }
+
+  prepend(updates: SessionUpdate[]): AccumulatedItem[] {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
     const pageIds = page.itemsInOrder.map((item) => item.id);
     const shared = new Set(pageIds);
     this.order = pageIds.concat(this.order.filter((id) => !shared.has(id)));
     return incoming;
   }
 
+  append(updates: SessionUpdate[], refresh = false): AccumulatedItem[] {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
+    if (refresh) {
+      const records = page.itemsInOrder;
+      this.order = mergeOrderedRecords(this.itemsInOrder, records).map(({ id }) => id);
+      for (const item of records) this.items.set(item.id, item);
+    } else {
+      for (const item of incoming) this.order.push(item.id);
+    }
+    return incoming;
+  }
+
+  insertBefore(before: string, updates: SessionUpdate[]): { floor?: string; overlaps: boolean } {
+    const page = this.page(updates);
+    const incoming = this.adopt(page);
+    const anchor = this.items.get(before)!;
+    this.order = mergeOrderedRecords(this.itemsInOrder, [...page.itemsInOrder, anchor]).map(({ id }) => id);
+    return { floor: page.order[0], overlaps: incoming.length < page.order.length };
+  }
+
+  has(id: string): boolean {
+    return this.items.has(id);
+  }
+
+  trimBefore(id: string): string[] {
+    const at = this.order.indexOf(id);
+    if (at <= 0) return [];
+    const gone = this.order.splice(0, at);
+    for (const goneId of gone) {
+      this.items.delete(goneId);
+      this.dropped.add(goneId);
+    }
+    for (const old of this.dropped) {
+      if (this.dropped.size <= DROPPED_CAP) break;
+      this.dropped.delete(old);
+    }
+    return gone;
+  }
+
+  // Trimmed history can be paged back in, so these IDs never enter the dropped set.
+  trimFrom(id: string): string[] {
+    const at = this.order.indexOf(id);
+    if (at < 0) return [];
+    const gone = this.order.splice(at);
+    for (const goneId of gone) this.items.delete(goneId);
+    return gone;
+  }
+
   reset(): void {
+    this.dropped.clear();
     this.items.clear();
     this.order.length = 0;
     this.turnState = null;
@@ -116,6 +157,8 @@ export class AcpItemAccumulator {
   }
 
   apply(update: SessionUpdate): ApplyOutcome {
+    const target = updateTarget(update);
+    if (target !== undefined && this.dropped.has(target)) return IGNORED;
     switch (update.sessionUpdate) {
       case 'user_message_chunk':
         return this.applyChunk(update.messageId, 'user', false, update.content, update._meta);
@@ -230,19 +273,7 @@ export class AcpItemAccumulator {
     const prior = this.items.get(id);
     const priorToolCall = prior?.kind === 'tool-call' ? prior : undefined;
     const origin = existed ? priorToolCall?.origin : this.originForCreate();
-    const item: AccumulatedToolCallItem = {
-      kind: 'tool-call',
-      id,
-      title: patchField(priorToolCall?.title, update.title),
-      toolKind: patchField(priorToolCall?.toolKind, update.kind),
-      status: patchField(priorToolCall?.status, update.status),
-      content: patchField(priorToolCall?.content, update.content) ?? [],
-      locations: patchField(priorToolCall?.locations, update.locations),
-      rawInput: patchField(priorToolCall?.rawInput, update.rawInput),
-      rawOutput: patchField(priorToolCall?.rawOutput, update.rawOutput),
-      meta: patchField(priorToolCall?.meta, update._meta),
-      origin,
-    };
+    const item = patchedToolCall(id, priorToolCall, update, origin);
     this.items.set(id, item);
     return existed ? APPLIED : APPLIED_CREATED;
   }
@@ -257,16 +288,8 @@ export class AcpItemAccumulator {
     const priorToolCall = prior?.kind === 'tool-call' ? prior : undefined;
     const origin = existed ? priorToolCall?.origin : this.originForCreate();
     const item: AccumulatedToolCallItem = {
-      kind: 'tool-call',
-      id,
-      title: priorToolCall?.title,
-      toolKind: priorToolCall?.toolKind,
-      status: priorToolCall?.status,
+      ...emptyToolCall(id, priorToolCall),
       content: [...(priorToolCall?.content ?? []), content],
-      locations: priorToolCall?.locations,
-      rawInput: priorToolCall?.rawInput,
-      rawOutput: priorToolCall?.rawOutput,
-      meta: priorToolCall?.meta,
       origin,
     };
     this.items.set(id, item);

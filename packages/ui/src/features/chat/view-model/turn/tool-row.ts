@@ -2,7 +2,7 @@
  * The row grammar every tool shares (T1, T1a): verb, target, where, receipt.
  * Pure; `ToolRow` adds the glyph, the live clock and the body.
  */
-import type { ToolCallTiming } from '@assistant-ui/react';
+import type { ToolTiming } from '@/features/chat/view-model/transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { resolveResultText, resultImages } from '../../tools/shared/result';
 import { toolKind, type ToolKind } from './tool-kind';
@@ -10,6 +10,7 @@ import {
   agentName,
   commandSummary,
   createsFile,
+  describedWords,
   exitCode,
   lineCount,
   nonBlankLines,
@@ -29,7 +30,7 @@ export interface ToolRowFacts extends ToolTarget {
   /** "8 lines", "exit 0", "declined"; the row appends the duration. */
   readonly receipt?: string;
   readonly diff?: DiffStats;
-  readonly timing?: ToolCallTiming;
+  readonly timing?: ToolTiming;
   readonly reportedDurationMs?: number;
 }
 
@@ -145,7 +146,7 @@ function diffStats(part: ToolPart, kind: ToolKind, status: ToolStatus): DiffStat
 const nonnegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
-function suppliedTiming(value: unknown): ToolCallTiming | undefined {
+function suppliedTiming(value: unknown): ToolTiming | undefined {
   const data = record(value);
   if (!data || !nonnegative(data.startedAt)) return undefined;
   if (data.completedAt === undefined) return { startedAt: data.startedAt };
@@ -159,11 +160,16 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus): ToolRowFacts {
   // Codex names what a command read, searched or listed; its row says so.
   const spoken = summary && status !== 'failed' ? summary.kind : kind;
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
+  // A command that says what it is for is named by that, not by its command line, which the row's body shows.
+  // Not where the viewer decides on it: an approval is given to the command itself.
+  const decided = status === 'awaiting-approval' || status === 'declined';
+  const described = kind === 'shell' && !summary && !decided ? describedWords(part) : undefined;
   return {
     kind,
     status,
     ...toolTarget(part),
-    verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
+    ...(described && { target: described.target, mono: false }),
+    verb: described?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status)),
     ...(kind === 'subagent' && { strong: true }),
     receipt: receipt(part, kind, status),
     diff: diffStats(part, kind, status),

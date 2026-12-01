@@ -13,6 +13,8 @@ type LifecycleEvent = Extract<
       | 'history.ready'
       | 'history.failed'
       | 'transcript.updated'
+      | 'window.updated'
+      | 'turns.updated'
       | 'transcript.cleared'
       | 'run.started'
       | 'run.cancelling'
@@ -36,11 +38,19 @@ function reduceLifecycle(state: ChatThreadState, event: LifecycleEvent): ChatThr
     case 'history.failed':
       return { ...state, loadState: { type: 'error', error: event.error } };
     case 'transcript.updated':
-      return { ...state, messages: event.messages };
-    case 'transcript.cleared':
-      return state.messages.length === 0 && state.retry === null
+      return { ...state, messages: event.messages, turnRows: event.turnRows ?? state.turnRows };
+    case 'window.updated': {
+      const turnRows = event.turnRows === undefined ? state.windowTurnRows : event.turnRows;
+      return state.windowMessages === event.messages && state.windowTurnRows === turnRows
         ? state
-        : { ...state, messages: [], run: null, retry: null };
+        : { ...state, windowMessages: event.messages, windowTurnRows: turnRows };
+    }
+    case 'turns.updated':
+      return state.turnRows === event.turnRows ? state : { ...state, turnRows: event.turnRows };
+    case 'transcript.cleared':
+      return state.messages.length === 0 && state.retry === null && state.turnRows.size === 0
+        ? state
+        : { ...state, messages: [], turnRows: new Map(), run: null, retry: null };
     case 'run.started': {
       // A later start frame without a time (a local send, a reconnect) keeps the known start of the same run.
       const known = state.runState.type === 'running' ? state.runState.startedAtMs : undefined;
@@ -113,6 +123,7 @@ function reduceInteraction(state: ChatThreadState, event: InteractionEvent): Cha
 function reduceDelegated(state: ChatThreadState, event: LocalMessageEvent | EnvironmentEvent): ChatThreadState {
   switch (event.type) {
     case 'local.message.queued':
+    case 'local.steer.uploaded':
     case 'local.message.reconciled':
     case 'local.message.failed':
     case 'local.message.attachments_restored':
@@ -156,6 +167,8 @@ export function reduceChatThreadState(state: ChatThreadState, event: ChatStateEv
     case 'history.ready':
     case 'history.failed':
     case 'transcript.updated':
+    case 'window.updated':
+    case 'turns.updated':
     case 'transcript.cleared':
     case 'run.started':
     case 'run.cancelling':

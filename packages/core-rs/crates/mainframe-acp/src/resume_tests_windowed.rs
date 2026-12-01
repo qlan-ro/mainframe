@@ -41,6 +41,7 @@ async fn window(
         ResumeOptions {
             windowed_history: true,
             result_previews: true,
+            ..Default::default()
         },
     )
     .await
@@ -125,6 +126,7 @@ fn pages_are_contiguous_load_through_is_unbounded_and_unknown_targets_are_stale(
         before: "message:0:top:m460".into(),
         containers: Some(1),
         items: None,
+        turns: None,
         until_item_id: Some("message:0:top:m128".into()),
     };
     let page = crate::history_page::prepare(
@@ -240,7 +242,9 @@ async fn tool_floor_lookup_encodes_only_the_held_window() {
     )
     .await;
     assert_eq!(meta(reply)["history"]["floorItemId"], "thought:0:top:m80");
-    encoder::ENCODED_CONTAINERS.with(|count| assert_eq!(count.get(), 40));
+    // The held window, plus the containers of the turns at its edges: a
+    // turn's roles need all of it (#467).
+    encoder::ENCODED_CONTAINERS.with(|count| assert_eq!(count.get(), 50));
 }
 
 #[tokio::test]
@@ -282,3 +286,9 @@ async fn reconnect_keeps_changed_older_results_previewed() {
 
 #[path = "resume_tests_item_window.rs"]
 mod item_window;
+
+#[path = "resume_tests_turns.rs"]
+mod turns;
+
+#[path = "resume_tests_turn_edges.rs"]
+mod turn_edges;

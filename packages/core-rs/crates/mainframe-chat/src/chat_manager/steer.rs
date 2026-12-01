@@ -9,6 +9,15 @@ impl ChatManager {
     /// safe boundary. Fails when the chat has no live, working session or its
     /// adapter cannot steer; the caller then queues instead.
     pub async fn steer_message(&self, chat_id: &str, content: &str) -> Result<(), SendError> {
+        self.steer_with_attachments(chat_id, content, None).await
+    }
+
+    pub async fn steer_with_attachments(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+    ) -> Result<(), SendError> {
         // The same gates an ordinary send passes: it must not race an offload, reach
         // a session that is being interrupted, or jump maintenance's queue.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
@@ -29,9 +38,16 @@ impl ChatManager {
         if !working {
             return Err(SendError::NoActiveTurn(chat_id.to_string()));
         }
+        self.send_plain_text(
+            &post,
+            &session,
+            chat_id,
+            content,
+            attachment_ids,
+            Delivery::Steer,
+        )
+        .await?;
         info!(chat_id, "steer message sent");
-        self.send_plain_text(&post, &session, chat_id, content, None, Delivery::Steer)
-            .await
-            .map(|_| ())
+        Ok(())
     }
 }

@@ -151,3 +151,6 @@ async fn disposing_an_already_completed_turn_does_not_revoke_success() {
         assert_eq!(sink.messages.lock().unwrap().len(), 1);
     }
 }
+
+#[path = "stop_tests.rs"]
+mod stop_tests;

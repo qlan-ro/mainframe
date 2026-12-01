@@ -96,7 +96,7 @@ impl OrchestrationService {
         // Stopped before the sweep, so the child cannot delegate behind it.
         self.begin_stop(&child).await;
         let mut cancelled = self.cancel_delegated(child.clone(), reason).await;
-        self.port.interrupt(&child).await;
+        let _ = /* expected */ self.port.interrupt(&child).await;
         if recorded {
             cancelled.push(task.id);
         }

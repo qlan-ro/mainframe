@@ -1,8 +1,43 @@
 use super::*;
 pub struct ActiveTask {
+    pub(crate) completed: bool,
     pub task_type: String,
     pub command: Option<String>,
+    pub(crate) original_parent: Option<String>,
+    pub(crate) tool_use_id: Option<String>,
 }
+pub(crate) fn child_call<'a>(
+    tasks: &'a HashMap<String, ActiveTask>,
+    event: &Value,
+    parent: &'a str,
+) -> &'a str {
+    // Claude child envelopes have no round ID when an agent and original parent are reused.
+    event
+        .get("agent_id")
+        .and_then(Value::as_str)
+        .and_then(|id| tasks.get(id))
+        .filter(|task| task.original_parent.as_deref() == Some(parent))
+        .and_then(|task| task.tool_use_id.as_deref())
+        .unwrap_or(parent)
+}
+
+/// A child record's blocks under `parent`, with the record's identity and
+/// role when stdout names it: the launch round's as a resumed round's, so a
+/// child's prompt and the task results handed to it read as its user records
+/// (#467).
+pub(crate) fn emit_child(
+    sink: &dyn mainframe_adapter_api::SessionSink,
+    event: &Value,
+    parent: &str,
+    blocks: Vec<mainframe_types::chat::MessageContent>,
+) {
+    if let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
+        sink.on_subagent_record(parent, uuid, event["type"] == "user", blocks);
+    } else {
+        sink.on_subagent_child(parent, blocks);
+    }
+}
+
 pub(super) struct SharedSurface {
     pub(super) pid: AtomicU32,
     pub(super) status: AtomicU8,
@@ -32,6 +67,7 @@ pub(super) fn u8_to_status(v: u8) -> AdapterProcessStatus {
 pub(super) use mainframe_types::time::now_ms;
 pub struct ClaudeSessionState {
     pub(crate) presentation: crate::transcript_presentation::ClaudePresentation,
+    pub(crate) agent_facts: crate::live_agent_facts::LiveAgentFacts,
     pub chat_id: String,
     pub mainframe_chat_id: String,
     pub real_project_path: String,
@@ -45,4 +81,37 @@ pub struct ClaudeSessionState {
     pub task_events: ClaudeTaskEvents,
     pub partial: crate::partial_stream::PartialMessageState,
     pub seen_api_message_ids: std::collections::HashSet<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn resumed_child_targets_current_call_while_task_is_active() {
+        let mut tasks = HashMap::from([(
+            "agent".into(),
+            ActiveTask {
+                completed: false,
+                task_type: "local_agent".into(),
+                command: None,
+                original_parent: Some("launch".into()),
+                tool_use_id: Some("resume".into()),
+            },
+        )]);
+        for kind in ["assistant", "user"] {
+            let child = json!({"type": kind, "agent_id": "agent", "parent_tool_use_id": "launch"});
+            assert_eq!(child_call(&tasks, &child, "launch"), "resume");
+        }
+        assert_eq!(
+            child_call(&tasks, &json!({"agent_id": "other"}), "other-call"),
+            "other-call"
+        );
+        tasks.remove("agent");
+        assert_eq!(
+            child_call(&tasks, &json!({"agent_id": "agent"}), "launch"),
+            "launch"
+        );
+    }
 }

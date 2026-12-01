@@ -3,7 +3,7 @@
  * messages, turns and slices a chunk did not touch keep their objects, so the
  * rows that read them do not re-render.
  */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { messageUnits } from './turn-units';
 import type { MessageSlice, Turn, TurnScope, TurnUnit } from './types';
 
@@ -11,8 +11,11 @@ const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a
 
 function sameSlice(a: MessageSlice, b: MessageSlice): boolean {
   return (
+    a.turnKey === b.turnKey &&
+    a.hiddenPromptEvent === b.hiddenPromptEvent &&
     a.header === b.header &&
     a.footer === b.footer &&
+    a.follows === b.follows &&
     same(a.work, b.work) &&
     same(a.markers, b.markers) &&
     same(a.answer, b.answer)
@@ -62,13 +65,13 @@ interface Built {
   readonly slices: readonly MessageSlice[];
 }
 interface CachedTurn extends Built {
-  readonly messages: readonly ThreadMessage[];
+  readonly messages: readonly TranscriptMessage[];
   readonly units: readonly (readonly TurnUnit[])[];
   /** Whatever else the turn is built from. */
   readonly state: string;
 }
 interface CachedUnits {
-  readonly message: ThreadMessage;
+  readonly message: TranscriptMessage;
   readonly units: readonly TurnUnit[];
 }
 
@@ -90,7 +93,7 @@ export class TurnCache {
     this.seenTurns.clear();
   }
 
-  units(message: ThreadMessage, scope: TurnScope): readonly TurnUnit[] {
+  units(message: TranscriptMessage, scope: TurnScope): readonly TurnUnit[] {
     this.seenMessages.add(message.id);
     const previous = this.messages.get(message.id);
     if (
@@ -116,7 +119,7 @@ export class TurnCache {
 
   turn(
     key: string,
-    messages: readonly ThreadMessage[],
+    messages: readonly TranscriptMessage[],
     units: readonly (readonly TurnUnit[])[],
     state: string,
     build: () => Built,
@@ -147,6 +150,7 @@ export class TurnCache {
 /** `messageUnits` copies each part to stamp its status, so compare what the part is made of. */
 function samePart(a: TurnUnit, b: TurnUnit): boolean {
   if (a.presentation?.state !== b.presentation?.state || a.part.status?.type !== b.part.status?.type) return false;
+  if (a.stamp !== b.stamp && JSON.stringify(a.stamp) !== JSON.stringify(b.stamp)) return false;
   const left = a.part as unknown as Record<string, unknown>;
   const right = b.part as unknown as Record<string, unknown>;
   const keys = new Set([...Object.keys(left), ...Object.keys(right)]);

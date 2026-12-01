@@ -91,6 +91,8 @@ impl TranscriptPresentation {
 #[serde(rename_all = "camelCase")]
 pub struct PresentationSourceIdentity {
     pub source_message_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_record: Option<bool>,
     pub source_block_index: usize,
     pub presentation: TranscriptPresentation,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -189,6 +191,58 @@ pub(crate) fn deserialize_sources<'de, D: serde::Deserializer<'de>>(
                 })
         });
     Ok(parsed)
+}
+
+/// Record `count` blocks about to be appended to `message` as one child
+/// record (`uuid`) of a resumed sub-agent round under `parent` (#1054): the
+/// live stream does this as each record arrives, and history for each record
+/// of a resumed round it reads back, so both encode the same. `false` when
+/// the record is already there.
+pub fn record_child_sources(
+    message: &mut crate::chat::ChatMessage,
+    parent: &str,
+    uuid: &str,
+    is_user: bool,
+    count: usize,
+) -> bool {
+    let value = message
+        .metadata
+        .get_or_insert_default()
+        .entry(PRESENTATION_SOURCES_KEY.into())
+        .or_insert_with(|| serde_json::json!({"version":1,"sources":[]}));
+    let Some(sources) = value["sources"].as_array_mut() else {
+        return true;
+    };
+    if sources
+        .iter()
+        .any(|source| source["sourceMessageId"] == uuid)
+    {
+        return false;
+    }
+    let presentation = TranscriptPresentation {
+        version: 1,
+        provider: "claude".into(),
+        turn_id: uuid.into(),
+        parent_tool_use_id: Some(parent.into()),
+        phase: None,
+        state: PresentationState::Unknown,
+        final_eligible: false,
+        timing: None,
+    };
+    sources.extend((0..count).filter_map(|index| {
+        serde_json::to_value(DisplayPresentationSource {
+            identity: PresentationSourceIdentity {
+                source_message_id: uuid.into(),
+                user_record: Some(is_user),
+                source_block_index: index,
+                presentation: presentation.clone(),
+                streaming: None,
+            },
+            path: vec![message.content.len() + index],
+        })
+        .ok()
+    }));
+    true
 }
 
 #[cfg(test)]

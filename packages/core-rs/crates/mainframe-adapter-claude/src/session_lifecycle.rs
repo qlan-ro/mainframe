@@ -1,7 +1,9 @@
 use super::*;
 impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
+        *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
         state.presentation.invalidate(sink);
@@ -40,14 +42,20 @@ impl ClaudeSession {
 
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
-        let task_ids: Vec<String> = { self.state().active_tasks.keys().cloned().collect() };
+        let task_ids: Vec<String> = self
+            .state()
+            .active_tasks
+            .iter()
+            .filter(|(_, task)| !task.completed)
+            .map(|(id, _)| id.clone())
+            .collect();
         for task_id in &task_ids {
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
             );
         }
-        self.state().active_tasks.clear();
+        self.state().active_tasks.retain(|_, task| task.completed);
         let state = self.state.clone();
         let child_for_timer = child.clone();
         let session_id = self.id.clone();
@@ -118,6 +126,40 @@ impl ClaudeSession {
     }
     pub async fn load_history(&self) -> Result<Vec<ChatMessage>, AdapterError> {
         let (messages, files) = self.read_history(true).await?;
+        *self.history_files.lock_recover() = Some(files);
+        Ok(messages)
+    }
+    /// The newest whole turns of the history, read from the end of the main
+    /// transcript, or `None` when the cut cannot be settled from the tail.
+    pub async fn load_history_window(
+        &self,
+        req: mainframe_adapter_api::WindowRequest<'_>,
+    ) -> Result<Option<mainframe_adapter_api::HistoryPage>, AdapterError> {
+        let Some((id, _, discovered)) = self.discover_history().await else {
+            return Ok(None);
+        };
+        crate::history::load_history_window(&id, &discovered, req).await
+    }
+    /// Whether [`load_history_window`](Self::load_history_window) would read
+    /// from the end at all: one complete main transcript long enough for it.
+    pub async fn will_page_history(&self) -> bool {
+        match self.discover_history().await {
+            Some((_, _, discovered)) => crate::history::history_window_eligible(&discovered).await,
+            None => false,
+        }
+    }
+    /// [`load_history`](Self::load_history) with a capped parse budget, for a
+    /// refresh nobody is waiting on.
+    pub async fn load_history_background(&self) -> Result<Vec<ChatMessage>, AdapterError> {
+        let (messages, files) = match self.discover_history().await {
+            Some((id, base, found)) => {
+                crate::history::history_worker::load_discovered_history_as(
+                    true, &id, &found, &base, true,
+                )
+                .await?
+            }
+            None => Default::default(),
+        };
         *self.history_files.lock_recover() = Some(files);
         Ok(messages)
     }

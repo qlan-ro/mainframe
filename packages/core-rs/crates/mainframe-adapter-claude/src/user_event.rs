@@ -36,6 +36,7 @@ fn is_interrupt_marker(trimmed: &str) -> bool {
 pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     crate::transcript_presentation::observe_user(session, event, sink);
     if crate::history::history_prompt_groups::notification_summary(event).is_some() {
+        crate::events::handle_synthetic_task_notification(session, event);
         return;
     }
     if event.get("isCompactSummary").and_then(Value::as_bool) == Some(true) {
@@ -60,7 +61,8 @@ pub(crate) fn handle_user_event(session: &ClaudeSession, event: &Value, sink: &d
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        handle_subagent_user_event(event, &project_path, st, parent, message, sink);
+        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
+        handle_subagent_user_event(event, &project_path, st, &parent, sink);
         return;
     }
     if let Some(text) = content.and_then(Value::as_str) {
@@ -75,6 +77,7 @@ mod content;
 #[path = "user_event_tools.rs"]
 mod tools;
 use content::*;
+pub(crate) use tools::subagent_user_blocks;
 use tools::*;
 
 fn report_replay(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink, is_replay: bool) {

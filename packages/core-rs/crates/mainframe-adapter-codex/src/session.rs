@@ -79,7 +79,8 @@ pub struct CodexScanDeps {
     pub rollout: RolloutReaderDeps,
 }
 
-type QueuedWriteGuards = std::collections::HashMap<String, Box<dyn FnOnce() -> bool + Send>>;
+type QueuedWriteGuards =
+    std::collections::HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>;
 
 pub struct CodexSession {
     span: tracing::Span,
@@ -167,6 +168,9 @@ pub(crate) fn de<T: DeserializeOwned>(v: Value) -> Result<T, AdapterError> {
     serde_json::from_value(v).map_err(AdapterError::from)
 }
 
+#[path = "session_turn_health.rs"]
+mod turn_health;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +220,8 @@ mod adapter;
 mod compaction;
 #[path = "session_history.rs"]
 mod history;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[path = "session_prompt.rs"]

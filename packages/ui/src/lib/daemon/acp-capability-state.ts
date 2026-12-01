@@ -1,6 +1,8 @@
+import { canInflateBinaryFrames } from './acp-binary-frame';
 import {
   MAINFRAME_META_NAMESPACE,
   PINNED_PROTOCOL_VERSION,
+  TURN_ROWS_OPT_IN_KEY,
   type InitializeRequest,
   MainframeCapabilitiesSchema,
   type InitializeResponse,
@@ -43,6 +45,10 @@ export function initializeRequest(info: { name: string; version: string }): Init
         compressedReplay: true,
         windowedHistory: true,
         lazyToolImages: true,
+        // Replays and history as turn rows, each turn's state stamped by the daemon (todo #467).
+        [TURN_ROWS_OPT_IN_KEY]: true,
+        // Large history responses as binary frames, only where the platform can inflate them.
+        ...(canInflateBinaryFrames() && { binaryHistoryFrames: true }),
       },
     },
   };

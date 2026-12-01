@@ -7,7 +7,7 @@ import {
   type ThreadMessage,
   type ToolCallMessagePart,
 } from '@assistant-ui/react';
-import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
+import type { TranscriptPresentation, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TranscriptScrollProvider, type TranscriptScrollController } from '../../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider } from '../transcript-scope';
@@ -39,7 +39,13 @@ export const text = (value: string) => ({ type: 'text', text: value }) as const;
 export function assistant(
   content: ThreadAssistantMessage['content'],
   id = 'message',
-  options: { running?: boolean; presentation?: Partial<TranscriptPresentation>; custom?: object; timing?: number } = {},
+  options: {
+    running?: boolean;
+    presentation?: Partial<TranscriptPresentation>;
+    custom?: object;
+    /** The daemon's turn stamp of each part, in order (todo #467). */
+    stamps?: readonly TurnItemMeta[];
+  } = {},
 ): ThreadAssistantMessage {
   const presentation = options.presentation && {
     version: 1,
@@ -65,13 +71,36 @@ export function assistant(
       unstable_annotations: [],
       unstable_data: [],
       steps: [],
-      custom: { mainframe: { ...(partSources && { partSources }), ...options.custom } },
-      ...(options.timing !== undefined && {
-        timing: { streamStartTime: 0, totalStreamTime: options.timing, totalChunks: 0, toolCallCount: 0 },
-      }),
+      custom: {
+        mainframe: {
+          ...(partSources && { partSources }),
+          ...(options.stamps && { turn: options.stamps[0], partTurns: options.stamps }),
+          ...options.custom,
+        },
+      },
     },
   } as ThreadAssistantMessage;
 }
+/** A turn stamp as the daemon sends it on an item: turn `turn`, part 0 unless `more` says. */
+export const stamp = (turn: string, role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({
+  id: `turn:${turn}`,
+  part: 0,
+  role,
+  ...more,
+});
+/** Stamps for a message's parts in turn `turn`: each role in order, the same `more` on each. */
+export const stamps = (turn: string, roles: readonly TurnItemMeta['role'][], more: Partial<TurnItemMeta> = {}) =>
+  roles.map((role) => stamp(turn, role, more));
+/** A prompt the daemon stamped: it opens turn `id` (part 0), or goes on in `turn` at `more.part`. */
+export const prompt = (
+  value: string,
+  id = 'user',
+  more: Partial<TurnItemMeta> & { turn?: string } = {},
+  custom = {},
+) => {
+  const { turn = id, ...rest } = more;
+  return user(value, id, { ...custom, turn: stamp(turn, 'prompt', rest) });
+};
 export const user = (value: string, id = 'user', custom: object = {}): ThreadMessage =>
   ({
     id,

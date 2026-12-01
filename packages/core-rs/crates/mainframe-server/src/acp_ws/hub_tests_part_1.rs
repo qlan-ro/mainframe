@@ -6,6 +6,8 @@ mod awaiting_seed_tests;
 mod gate_tests;
 #[path = "hub_tests_notification_tests.rs"]
 mod notification_tests;
+#[path = "hub_tests_release_tests.rs"]
+mod release_tests;
 #[path = "hub_tests_resume_race_tests.rs"]
 mod resume_race_tests;
 #[path = "hub_tests_revision_cursor_tests.rs"]
@@ -107,6 +109,8 @@ fn seed_with_flag<'a>(
         completed: Arc::new(AtomicBool::new(false)),
         redelivered_gate: None,
         preview_ids: &NO_PREVIEWS,
+        subagent_preview: false,
+        partial_list: false,
     }
 }
 

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) fn convert_turns(
     turns: &[ThreadReadTurn],
     thread: &str,
-    children: &HashMap<String, Vec<ThreadItem>>,
+    children: &crate::history_load::Children,
     agents: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
     let items: Vec<_> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
@@ -21,7 +21,7 @@ pub(crate) fn convert_turns(
             turn.items
                 .iter()
                 .filter_map(|item| match item {
-                    ThreadItem::UserMessage(user) => Some(user.id.as_str()),
+                    ThreadItem::UserMessage(user) => Some(crate::history::prompt_id(user)),
                     _ => None,
                 })
                 .skip(1)
@@ -34,7 +34,9 @@ pub(crate) fn convert_turns(
                 .get_or_insert_default()
                 .insert("steered".into(), serde_json::Value::Bool(true));
         }
-        if message.r#type != ChatMessageType::Assistant {
+        // A child's step was stamped from its own thread's turns as its card
+        // emitted it; the parent's turns never reach it.
+        if message.r#type != ChatMessageType::Assistant || card_of(message).is_some() {
             continue;
         }
         if let Some(Some(context)) = membership.get(&message.id)
@@ -48,7 +50,36 @@ pub(crate) fn convert_turns(
     }
     messages
 }
-fn membership(
+/// Stamp a child's step with its own thread's turn, under the card that shows
+/// it, as live stamps it (#467). `steps` is that one child's membership.
+pub(crate) fn stamp_child_step(
+    message: &mut ChatMessage,
+    steps: &HashMap<String, Option<TranscriptPresentation>>,
+    card: &str,
+) {
+    if message.r#type != ChatMessageType::Assistant {
+        return;
+    }
+    let Some(Some(context)) = steps.get(&message.id) else {
+        return;
+    };
+    let mut context = context.clone();
+    context.parent_tool_use_id = Some(card.to_string());
+    if let Ok(value) = serde_json::to_value(context) {
+        message
+            .metadata
+            .get_or_insert_default()
+            .insert(PRESENTATION_CONTEXT_KEY.into(), value);
+    }
+}
+/// The card a child's step sits under: its blocks' `parentToolUseId`.
+fn card_of(message: &ChatMessage) -> Option<String> {
+    message.content.iter().find_map(|block| {
+        let value = serde_json::to_value(block).ok()?;
+        Some(value.get("parentToolUseId")?.as_str()?.to_string())
+    })
+}
+pub(crate) fn membership(
     turns: &[ThreadReadTurn],
     thread: &str,
 ) -> HashMap<String, Option<TranscriptPresentation>> {
@@ -95,6 +126,11 @@ fn source_ids(item: &ThreadItem, value: &serde_json::Value) -> Vec<String> {
             .filter(|id| !id.is_empty())
             .map(|id| vec![id.to_string()])
             .unwrap_or_default(),
+        // A started sub-agent opens its card under the activity's id, live and
+        // on reload, so the card carries the turn it opened in (#467).
+        ThreadItem::SubAgentActivity(a) if a.kind == "started" && !a.id.is_empty() => {
+            vec![a.id.clone()]
+        }
         _ => Vec::new(),
     }
 }

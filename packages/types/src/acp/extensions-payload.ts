@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { ToolCallTimingSchema } from '../tool-call-timing.js';
 import { CommandExecutionMetadataSchema } from '../command-execution.js';
 import { ProviderSwitchMarkerSchema } from '../segment.js';
+import { TurnItemMetaSchema } from './extensions-turns.js';
 
 /**
  * The CLI's own context-occupancy percentage riding a `usage_update`'s
@@ -164,6 +165,10 @@ export const ItemMetaSchema = z
      */
     streaming: z.boolean().optional(),
     presentationSources: PresentationSourcesSchema.optional().catch(undefined),
+    /** Set on a sub-agent card whose earlier steps a turn row left out (#467). */
+    subagentEarlierSteps: z.boolean().optional(),
+    /** Where the item sits in its turn (#467). */
+    turn: TurnItemMetaSchema.optional().catch(undefined),
   })
   .loose();
 export type ItemMeta = z.infer<typeof ItemMetaSchema>;
@@ -178,7 +183,7 @@ export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
-    /** Fold the prompt into the running turn; the daemon queues it when it can't. */
+    /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
     steer: z.boolean().optional(),
   })
   .loose();

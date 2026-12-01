@@ -6,12 +6,20 @@ use crate::adapter::ControlRequest;
 use crate::chat::DiffHunk;
 use crate::claude_workflow::ClaudeWorkflowRun;
 use crate::content::{LeafContent, ToolResultImage};
+use crate::shared_slice::SharedSlice;
+use crate::shared_str::SharedStr;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AskUserQuestionAnswer {
     pub question: String,
-    pub answer: Vec<String>,
+    pub answer: Vec<SharedStr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<SharedStr>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other: Option<SharedStr>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_index: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -24,11 +32,11 @@ pub struct ToolCallResult {
     pub content: String,
     pub is_error: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub structured_patch: Option<Vec<DiffHunk>>,
+    pub structured_patch: Option<SharedSlice<DiffHunk>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub original_file: Option<String>,
+    pub original_file: Option<SharedStr>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub modified_file: Option<String>,
+    pub modified_file: Option<SharedStr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub truncated: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

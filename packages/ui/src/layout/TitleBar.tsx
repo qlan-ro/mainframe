@@ -24,7 +24,10 @@ import { Hint } from '@/components/ui/hint';
 import { useSidebar } from '@/components/ui/sidebar';
 import { USAGE_CAPSULE_WIDTH, UsageCapsule } from '@/features/quota/UsageCapsule';
 import { SessionTabs } from '@/features/session-tabs/SessionTabs';
+import { isTauriRuntime } from '@/lib/host/detect';
+import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { cn } from '@/lib/utils';
+import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { isSurfaceLit, useLayoutStore } from '@/store/layout';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useColumnEdges } from './column-edges';
@@ -35,33 +38,28 @@ import { SidebarLeftGlyph } from './surface-icons';
 
 /** The native traffic-light cluster: 3 buttons + gaps + the 20px inset, ≈72–80px. */
 const TRAFFIC_LIGHTS_WIDTH = 80;
-/** Between the usage capsule and the separator that follows it. */
-const CAPSULE_GAP = 12;
-const MIN_CAPSULE_WIDTH = 160;
+const CAPSULE_INSET = 4;
 
-/**
- * Lights, capsule and the first separator. While the sidebar is open the
- * segment ends on the sidebar's hairline and the capsule takes what is left. The
- * minimum only holds while the sidebar slides open: at rest even the narrowest
- * sidebar ends past it.
- */
-function SidebarSegment({ open, separator }: { open: boolean; separator: boolean }) {
+function SidebarSegment({ separator, lightsWidth }: { separator: boolean; lightsWidth: number }) {
   const edge = useColumnEdges((s) => s.content);
-  const aligned = open && edge != null;
+  const aligned = edge != null;
+  const minWidth = lightsWidth + 2 * CAPSULE_INSET + 1;
+  const showSeparator = separator && (!aligned || edge >= minWidth);
   return (
     <div
       data-testid="title-bar-sidebar-segment"
-      data-collapsed={open ? undefined : ''}
+      data-collapsed={aligned ? undefined : ''}
       className="flex h-full shrink-0 items-center"
-      style={
-        aligned ? { width: edge, minWidth: TRAFFIC_LIGHTS_WIDTH + MIN_CAPSULE_WIDTH + CAPSULE_GAP + 1 } : undefined
-      }
+      style={aligned ? { width: Math.max(minWidth, edge) } : undefined}
     >
-      <div aria-hidden className="shrink-0" style={{ width: TRAFFIC_LIGHTS_WIDTH }} />
-      <div className={cn('flex min-w-0', aligned && 'flex-1')} style={{ paddingRight: aligned ? 0 : CAPSULE_GAP }}>
-        <UsageCapsule width={aligned ? `min(100%, ${USAGE_CAPSULE_WIDTH}px)` : USAGE_CAPSULE_WIDTH} />
+      <div aria-hidden className="shrink-0" style={{ width: lightsWidth }} />
+      <div
+        className={cn('flex min-w-0', aligned && 'flex-1 overflow-clip py-1')}
+        style={{ paddingInline: CAPSULE_INSET }}
+      >
+        <UsageCapsule width={aligned ? '100%' : USAGE_CAPSULE_WIDTH} />
       </div>
-      {separator ? (
+      {showSeparator ? (
         <TitleBarSeparator testId="title-bar-separator-sidebar" />
       ) : (
         <span aria-hidden className="w-px shrink-0" />
@@ -77,7 +75,16 @@ function SidebarSegment({ open, separator }: { open: boolean; separator: boolean
  * Children arrive as elements so an edge moving under a drag re-renders this
  * frame and nothing inside it.
  */
-function TrailingSegment({ workspaceLit, children }: { workspaceLit: boolean; children: ReactNode }) {
+function TrailingSegment({
+  workspaceLit,
+  hidden,
+  children,
+}: {
+  workspaceLit: boolean;
+  /** Mounted and laid out, not painted: the boot hold. */
+  hidden: boolean;
+  children: ReactNode;
+}) {
   const edge = useColumnEdges((s) => s.workspace);
   const aligned = workspaceLit && edge != null;
   return (
@@ -85,6 +92,7 @@ function TrailingSegment({ workspaceLit, children }: { workspaceLit: boolean; ch
       data-testid="title-bar-trailing"
       className={cn(
         'flex h-full items-center pr-3',
+        hidden && 'invisible',
         // Over a narrow panel the gaps inside tighten, so the tabs get the room.
         aligned && '@container/trailing',
         aligned || !workspaceLit ? 'shrink-0' : 'max-w-1/2 min-w-0 flex-initial',
@@ -98,19 +106,32 @@ function TrailingSegment({ workspaceLit, children }: { workspaceLit: boolean; ch
 
 export function TitleBar() {
   const { open, setOpen } = useSidebar();
+  const showSidebar = useColumnEdges((s) => !open && s.content == null);
+  const uiScale = useTheme((s) => s.uiScale);
+  // Native window decorations are measured in logical points, independent of webview zoom.
+  const zoom = isTauriRuntime() ? UI_SCALE_FACTORS[uiScale] : 1;
   // Outside Chats the bar is bare window chrome (Codex-style): the tabs, the
   // chat actions belong to the chat surface.
   const chats = useUiPrefs((s) => s.sidebarView) === 'chats';
   const workspaceLit = useLayoutStore((s) => isSurfaceLit(s.layout, 'workspace'));
+  // Until the last chat is back the tabs and the chat actions would show a layout built for a draft.
+  const restoring = useBootRestoring();
 
+  // With Tao's y inset of 26 pt, the native center is (26 + 14) - (9 + 7) = 24 pt from the top.
   return (
-    <div data-testid="title-bar" data-drag-region className="flex h-12 shrink-0 items-center bg-sidebar">
-      <SidebarSegment open={open} separator={chats} />
+    <div
+      data-testid="title-bar"
+      data-drag-region
+      data-boot-restoring={restoring ? '' : undefined}
+      style={{ height: 48 / zoom }}
+      className={cn('flex shrink-0 items-center bg-sidebar', restoring && '[&_[data-boot-held]]:invisible')}
+    >
+      <SidebarSegment separator={chats} lightsWidth={TRAFFIC_LIGHTS_WIDTH / zoom} />
 
       {/* No padding of its own: it would hold 4px when the columns leave this segment none. */}
       <div data-testid="title-bar-chat-column" className="h-full min-w-0 flex-1 overflow-hidden">
         <div className="flex h-full min-w-0 items-center gap-2 pl-1">
-          {!open && (
+          {showSidebar && (
             <Hint label="Show sidebar">
               <Button
                 data-testid="show-sidebar-button"
@@ -124,12 +145,16 @@ export function TitleBar() {
               </Button>
             </Hint>
           )}
-          {chats && <SessionTabs />}
+          {chats && (
+            <div data-boot-held className="contents">
+              <SessionTabs />
+            </div>
+          )}
         </div>
       </div>
 
       {chats && (
-        <TrailingSegment workspaceLit={workspaceLit}>
+        <TrailingSegment workspaceLit={workspaceLit} hidden={restoring}>
           {workspaceLit && (
             <>
               <TitleBarSeparator testId="title-bar-separator-workspace" />

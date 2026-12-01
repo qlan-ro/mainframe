@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
 import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages, projectChatThreadRepository } from '../project-messages';
 
-const assistant = (id = 'old'): ThreadMessageLike => ({ id, role: 'assistant', content: [{ type: 'text', text: id }] });
-const user = (id = 'echo'): ThreadMessageLike => ({ id, role: 'user', content: [{ type: 'text', text: id }] });
-function stateFor(messages: ThreadMessageLike[], phase: 'running' | 'cancelling' | 'idle' = 'running') {
+const assistant = (id = 'old'): TranscriptMessageLike => ({
+  id,
+  role: 'assistant',
+  content: [{ type: 'text', text: id }],
+});
+const user = (id = 'echo'): TranscriptMessageLike => ({ id, role: 'user', content: [{ type: 'text', text: id }] });
+function stateFor(messages: TranscriptMessageLike[], phase: 'running' | 'cancelling' | 'idle' = 'running') {
   let state = createChatThreadState('chat');
   state = reduceChatThreadState(state, { type: 'capabilities.updated', authoritativeItemStreaming: true });
   state = reduceChatThreadState(state, { type: 'transcript.updated', messages });
@@ -56,7 +60,7 @@ it.each([
   { type: 'complete' as const, reason: 'stop' as const },
   { type: 'incomplete' as const, reason: 'cancelled' as const },
 ])('preserves explicit assistant status %j behind a later user acknowledgment', (status) => {
-  const explicit: ThreadMessageLike = { ...assistant('new'), status };
+  const explicit: TranscriptMessageLike = { ...assistant('new'), status };
   const projected = projectChatThreadMessages(stateFor([assistant(), explicit, user()]));
   expect(projected[0]!.status?.type).toBe('complete');
   expect(projected[1]).toBe(explicit);
@@ -64,7 +68,7 @@ it.each([
   expect(projected[2]).not.toHaveProperty('status');
 });
 it('does not assign status when the transcript has only user and system messages', () => {
-  const messages: ThreadMessageLike[] = [user(), { id: 'system', role: 'system', content: 'notice' }];
+  const messages: TranscriptMessageLike[] = [user(), { id: 'system', role: 'system', content: 'notice' }];
   expect(projectChatThreadMessages(stateFor(messages))).toEqual(messages);
   expect(projectChatThreadMessages(stateFor([]))).toEqual([]);
 });

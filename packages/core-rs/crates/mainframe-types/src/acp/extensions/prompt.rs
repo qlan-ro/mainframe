@@ -52,12 +52,9 @@ pub struct PromptSendMeta {
 }
 
 impl PromptSendMeta {
-    /// Only plain text can join a running turn: a steer carries no command and
-    /// no attachments, so those prompts queue.
+    /// Slash commands have their own delivery path.
     pub fn wants_steer(&self) -> bool {
-        self.steer == Some(true)
-            && self.command.is_none()
-            && self.attachment_ids.as_ref().is_none_or(Vec::is_empty)
+        self.steer == Some(true) && self.command.is_none()
     }
 }
 
@@ -66,14 +63,12 @@ mod tests {
     use super::PromptSendMeta;
 
     #[test]
-    fn only_plain_text_can_join_a_running_turn() {
+    fn steering_accepts_attachments_but_not_commands() {
         let steer = |value| serde_json::from_value::<PromptSendMeta>(value).unwrap();
         assert!(steer(serde_json::json!({ "steer": true })).wants_steer());
         assert!(steer(serde_json::json!({ "steer": true, "attachmentIds": [] })).wants_steer());
         assert!(!steer(serde_json::json!({})).wants_steer());
-        assert!(
-            !steer(serde_json::json!({ "steer": true, "attachmentIds": ["a1"] })).wants_steer()
-        );
+        assert!(steer(serde_json::json!({ "steer": true, "attachmentIds": ["a1"] })).wants_steer());
         assert!(
             !steer(serde_json::json!({ "steer": true, "command": { "name": "x", "source": "y" } }))
                 .wants_steer()

@@ -73,14 +73,15 @@ vi.mock('@/components/ui/assistant-ui/attachment', () => ({
 }));
 
 // ---------------------------------------------------------------------------
-// Mock ../../view-model/message-meta
+// Mock ../../view-model/message-data
 // ---------------------------------------------------------------------------
 
 // The path is relative to the TEST file — one level up from __tests__/ then
 // into view-model/.
 let __meta: MainframeMessageMeta = {};
 
-vi.mock('../../view-model/message-meta', () => ({
+vi.mock('../../view-model/message-data', async (original) => ({
+  ...(await original<typeof import('../../view-model/message-data')>()),
   useMainframeMeta: () => __meta,
 }));
 

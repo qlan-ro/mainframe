@@ -1,4 +1,4 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { parseDelegateResult } from '@/features/chat/orchestration/delegate-result';
 import { isErrorResult, resolveResultText } from '@/features/chat/tools/shared';
@@ -63,9 +63,9 @@ function resultRecord(value: unknown): Record<string, unknown> {
  * Tool refs per message. A settled message keeps its identity while the tail
  * streams, so a chunk re-scans only the message that moved, not the transcript.
  */
-const toolsByMessage = new WeakMap<ThreadMessage, readonly ToolRef[]>();
+const toolsByMessage = new WeakMap<TranscriptMessage, readonly ToolRef[]>();
 
-function messageTools(message: ThreadMessage): readonly ToolRef[] {
+function messageTools(message: TranscriptMessage): readonly ToolRef[] {
   const cached = toolsByMessage.get(message);
   if (cached) return cached;
   const tools: ToolRef[] = [];
@@ -85,7 +85,7 @@ function messageTools(message: ThreadMessage): readonly ToolRef[] {
   return tools;
 }
 
-export function transcriptTools(messages: readonly ThreadMessage[]): ToolRef[] {
+export function transcriptTools(messages: readonly TranscriptMessage[]): ToolRef[] {
   return messages.flatMap((message) => (message.role === 'assistant' ? messageTools(message) : []));
 }
 
@@ -122,7 +122,12 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
     const title = kind === 'workflow' ? task.workflowName || task.description : task.description || command;
     const detail =
       kind === 'subagent'
-        ? [tool?.toolName === 'CollabAgent' ? 'Codex agent' : string(args.subagent_type) || 'Agent', string(args.model)]
+        ? [
+            tool?.toolName === 'CollabAgent'
+              ? string(args.agentName) || 'Codex agent'
+              : string(args.subagent_type) || 'Agent',
+            string(args.model),
+          ]
             .filter(Boolean)
             .join(' · ')
         : kind === 'monitor'
@@ -189,7 +194,7 @@ export function delegatedEntries(rows: readonly DelegatedTaskRow[], tools: reado
         .filter(Boolean)
         .join(' · '),
       state,
-      startedAt: tool?.createdAt ?? row.updatedAt,
+      startedAt: tool?.createdAt ?? row.createdAt ?? row.updatedAt,
       endedAt: isOngoing(state) ? undefined : row.updatedAt,
       prompt: string(tool?.args.task) || undefined,
       source,
@@ -253,7 +258,7 @@ export function scheduledEntries(tools: readonly ToolRef[]): ActivityEntry[] {
   return [...rows.values()];
 }
 
-function containsToolCall(messages: readonly ThreadMessage[] | undefined, ids: ReadonlySet<string>): boolean {
+function containsToolCall(messages: readonly TranscriptMessage[] | undefined, ids: ReadonlySet<string>): boolean {
   return (messages ?? []).some((message) =>
     message.content.some(
       (part) => part.type === 'tool-call' && (ids.has(part.toolCallId) || containsToolCall(part.messages, ids)),
@@ -263,7 +268,7 @@ function containsToolCall(messages: readonly ThreadMessage[] | undefined, ids: R
 
 /** The tool calls that started an agent now waiting on one of these requests. */
 export function agentsAwaiting(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   pendingToolIds: ReadonlySet<string>,
 ): ReadonlySet<string> {
   const awaiting = new Set<string>();
@@ -323,7 +328,7 @@ export function findToolCall(
  */
 export function anchorEntries(
   entries: ActivityEntry[],
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   hasMore = false,
 ): ActivityEntry[] {
   const assistants = messages.filter((message) => message.role === 'assistant');

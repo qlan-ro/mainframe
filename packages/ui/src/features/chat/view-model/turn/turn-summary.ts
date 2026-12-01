@@ -1,7 +1,7 @@
 /** "read 2 files, searched 1 pattern": what a turn's steps did, in the order of weight. Pure. */
 import { normalizedPath } from './file-summary';
-import { toolKind } from './tool-kind';
-import { commandSummary, mcpName } from './tool-values';
+import { EXPLORE_KINDS, toolKind, type ToolKind } from './tool-kind';
+import { commandSummary, describedWords, mcpName } from './tool-values';
 import type { ToolPart } from './types';
 import { displayText, record } from './values';
 
@@ -104,4 +104,58 @@ export function exploreSummary(parts: readonly ToolPart[]): string {
   return [files ? plural(files, 'file') : '', searches ? plural(searches, 'search', 'searches') : '']
     .filter(Boolean)
     .join(', ');
+}
+
+export interface GroupLabel {
+  readonly verb: string;
+  readonly target: string;
+  /** What the calls all are: reads and searches together, or one kind of call. Left out for a mix. */
+  readonly kind?: ToolKind | 'explore';
+}
+
+const GOING: Record<string, string> = {
+  Explored: 'Exploring',
+  Edited: 'Editing',
+  Read: 'Reading',
+  Searched: 'Searching',
+  Listed: 'Listing',
+  Ran: 'Running',
+  Fetched: 'Fetching',
+  Generated: 'Generating',
+  Published: 'Publishing',
+  Called: 'Calling',
+};
+
+/**
+ * What a folded run of calls says: "Explored 5 files, 2 searches" for reads and searches, else the words of the
+ * turn's own summary, "Edited 2 files, ran 3 commands". `going`: one of them is still in progress, so the row leads
+ * with "Running", "Exploring".
+ */
+export function groupLabel(parts: readonly ToolPart[], going = false): GroupLabel {
+  const kinds = new Set(parts.map((part) => toolKind(part.toolName)));
+  const explores = [...kinds].every((kind) => EXPLORE_KINDS.has(kind));
+  const summary = explores ? `Explored ${exploreSummary(parts)}` : turnSummary(parts) || phrases.tool(parts.length);
+  const [first = '', ...rest] = summary.split(' ');
+  const done = first.charAt(0).toUpperCase() + first.slice(1);
+  const [kind] = kinds;
+  return {
+    verb: going ? (GOING[done] ?? done) : done,
+    target: rest.join(' '),
+    ...(explores ? { kind: 'explore' as const } : kinds.size === 1 && kind && { kind }),
+  };
+}
+
+const FILE_KINDS: ReadonlySet<ToolKind> = new Set(['read', 'edit', 'write']);
+
+/**
+ * What a run says while the work may still add to it: what its latest call does. The call's own description when
+ * it gives one ("Print the trace around the two events"), and for a call on a file the words of its row ("Reading",
+ * "src/main.ts"). Other rows' words can be long or cryptic (a whole command, a pattern), so those runs keep their
+ * counted summary.
+ */
+export function latestLabel(part: ToolPart, row: { verb: string; target: string }): GroupLabel | undefined {
+  const kind = toolKind(part.toolName);
+  const described = describedWords(part);
+  if (described) return { ...described, kind };
+  return FILE_KINDS.has(kind) && row.target ? { verb: row.verb, target: row.target, kind } : undefined;
 }

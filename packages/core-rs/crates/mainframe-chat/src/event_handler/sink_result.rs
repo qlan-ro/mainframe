@@ -11,7 +11,9 @@ impl SessionSinkImpl {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
-        self.shared.active_queue_echoes.remove(&self.chat_id);
+        self.shared
+            .active_queue_echoes
+            .remove_if(&self.chat_id, |_, echo| !echo.task_result);
         self.retire_fork();
         let cost = data.total_cost_usd.unwrap_or(0.0);
         let totals = self.result_totals(&cell, &data);
@@ -157,10 +159,12 @@ impl SessionSinkImpl {
         update
     }
     fn result_reason(&self, data: &SessionResult) -> (ChatUpdatedReason, bool, bool) {
+        let force_stopping = self.force_stopping.swap(false, Ordering::Relaxed);
         let was_interrupted = self
             .permissions
             .lock_recover()
             .clear_interrupted(&self.chat_id)
+            || force_stopping
             || data.subtype.as_deref() == Some("interrupted");
         self.permissions.lock_recover().clear(&self.chat_id);
 

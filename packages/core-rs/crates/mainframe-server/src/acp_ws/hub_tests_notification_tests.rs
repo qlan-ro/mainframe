@@ -73,8 +73,10 @@ async fn queue_changes_notify_attached_connections_with_the_full_snapshot() {
     hub.on_chat_surface_event(ChatSurfaceEvent::QueueChanged {
         chat_id: "chat-1".to_string(),
         refs: vec![mainframe_types::chat::QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
+            held_by_work: None,
             message_id: "m1".to_string(),
             chat_id: "chat-1".to_string(),
             uuid: "u1".to_string(),

@@ -11,6 +11,7 @@ import { AcpSessionCapabilities } from './acp-session-capabilities';
 import { FullReplayRetry, type FullReplayTrigger } from './acp-full-replay';
 import { ReplayCancelledError } from './acp-replay-window';
 import { ReplayWindowCoordinator } from './acp-replay-coordinator';
+import { SnapshotRejectionRecovery } from './acp-snapshot-rejection';
 import { wireAcpSessionListeners } from './acp-session-listeners';
 import type { ApplyOutcome } from '../view-model/acp-item-accumulator';
 import type { ReplayStage } from './acp-replay-stage';
@@ -59,6 +60,13 @@ export class AcpSessionAttachment {
     { hasOpenWindow: () => this.replay.hasOpenWindow(), abortOpenWindow: () => this.replay.abortOpenWindow() },
   );
 
+  /** A snapshot message that could not be read (todo #467): aborts its replay, retries a bounded number of times. */
+  private readonly rejection = new SnapshotRejectionRecovery({
+    getChatId: () => this.host.getChatId(),
+    abortOpenReplay: () => this.replay.abortOpenWindow(),
+    resume: () => void this.resumeFromGap(),
+  });
+
   constructor(private readonly host: AcpSessionAttachmentHost) {}
 
   get currentClient(): AcpSessionClientPort | null {
@@ -97,22 +105,24 @@ export class AcpSessionAttachment {
     await this.resume({ type: 'start' });
   }
 
-  /**
-   * Re-establish the live stream after a `detach()` (D2 switch-back): a
-   * first-ever activation (never `attach()`ed before) still needs the full
-   * replay `attach()` gives; a genuine switch-back resumes from the last
-   * settled item instead, so the daemon pushes only what changed while
-   * dormant — no full replay.
-   */
-  async reactivate(client: AcpSessionClientPort): Promise<void> {
+  /** Resume the live stream after a view switches back to this chat. */
+  async reactivate(client: AcpSessionClientPort, retryHistory = false): Promise<void> {
     this.bindClient(client);
-    if (this.subscribed) return;
-    if (!this.replay.hasAttached) {
-      await this.attach(client);
-      return;
-    }
+    if (this.subscribed && !retryHistory) return;
     this.subscribeIfNeeded();
-    await this.resume(this.host.nextReplayFrom(client.mainframeCapabilities ?? null));
+    const generation = this.generation;
+    const cursor = this.replay.hasAttached
+      ? this.host.nextReplayFrom(client.mainframeCapabilities ?? null)
+      : ({ type: 'start' } as const);
+    try {
+      await this.resume(retryHistory ? { type: 'start' } : cursor, { historyRetry: retryHistory ? true : undefined });
+    } catch (error) {
+      if (!(error instanceof ReplayCancelledError) && this.generation === generation) {
+        this.detach();
+        this.host.dispatch({ type: 'history.failed', error });
+      }
+      throw error;
+    }
   }
 
   /** Drop this session's live stream (D2 dormancy) — tells the daemon, stops listening, keeps `client` bound for prompt/cancel/reply. */
@@ -136,14 +146,21 @@ export class AcpSessionAttachment {
    * before the round trip. `trigger` carries through to `resume()`'s
    * backoff-reset decision (findings 3, 6, `acp-full-replay.ts`).
    */
-  async reattach(opts: { wipe?: boolean; trigger?: FullReplayTrigger } = {}): Promise<void> {
+  async reattach(opts: { wipe?: boolean; trigger?: FullReplayTrigger; segmentId?: string } = {}): Promise<void> {
     if (!this.subscribed) return;
     const wipe = opts.wipe ?? true;
     if (!this.stagedReplaySupported()) {
       this.host.resetSettledCursor();
       this.host.resetAccumulator();
     }
-    await this.resume({ type: 'start' }, { bypassGuard: wipe, suppressBackoffReset: opts.trigger === 'needs-replay' });
+    await this.resume(
+      { type: 'start' },
+      {
+        bypassGuard: wipe,
+        suppressBackoffReset: opts.trigger === 'needs-replay',
+        historyRetry: opts.segmentId,
+      },
+    );
   }
 
   /**
@@ -163,8 +180,8 @@ export class AcpSessionAttachment {
     const cursor = this.host.nextReplayFrom(this.requireClient().mainframeCapabilities ?? null);
     try {
       await this.resume(cursor);
-    } catch (error) {
-      console.warn('[acp-session] resume-on-gap failed — a later gap/close will retry', error);
+    } catch {
+      console.warn('[acp-session] resume-on-gap failed', this.host.getChatId());
     }
   }
 
@@ -225,6 +242,7 @@ export class AcpSessionAttachment {
   private cancelAllReplays(): void {
     this.host.invalidateHistory?.();
     this.fullReplay.cancel();
+    this.rejection.cancel();
     this.replay.cancelAll();
   }
 
@@ -239,6 +257,7 @@ export class AcpSessionAttachment {
         replay: this.replay,
         syncConnectionGeneration: () => this.syncConnectionGeneration(),
         isResumeOrReplayPending: () => this.resumePendingCount > 0 || this.replay.hasOpenWindow(),
+        recoverReplay: () => this.rejection.reject(),
       }),
       client.onGap(() => void this.resumeFromGap()),
     );
@@ -251,7 +270,7 @@ export class AcpSessionAttachment {
 
   private async resume(
     cursor: ReplayCursor,
-    opts: { bypassGuard?: boolean; suppressBackoffReset?: boolean } = {},
+    opts: { bypassGuard?: boolean; suppressBackoffReset?: boolean; historyRetry?: true | string } = {},
   ): Promise<void> {
     const client = this.requireClient();
     this.host.invalidateHistory?.();
@@ -260,9 +279,12 @@ export class AcpSessionAttachment {
     this.resumePendingCount += 1;
     try {
       const window = client.mainframeCapabilities?.windowedHistory ? this.host.historyWindow?.(cursor) : undefined;
-      const response = window
-        ? await client.resume(this.host.getChatId(), '', cursor, window)
-        : await client.resume(this.host.getChatId(), '', cursor);
+      const response =
+        opts.historyRetry !== undefined
+          ? await client.resume(this.host.getChatId(), '', cursor, window, opts.historyRetry)
+          : window
+            ? await client.resume(this.host.getChatId(), '', cursor, window)
+            : await client.resume(this.host.getChatId(), '', cursor);
       if (requestGeneration !== this.generation) {
         throw new ReplayCancelledError(
           `[acp-session] ${this.host.getChatId()} moved on before the resume reply arrived`,
@@ -285,6 +307,7 @@ export class AcpSessionAttachment {
       // finding 3), and not a needs-replay-triggered run (closing fine
       // isn't proof the id it was chasing is now known, finding 6).
       this.host.setHistory?.(meta.success ? meta.data.history : undefined);
+      this.rejection.replayPublished();
       if (!opts.suppressBackoffReset) this.fullReplay.reset();
     } finally {
       this.resumePendingCount -= 1;

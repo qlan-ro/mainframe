@@ -28,6 +28,7 @@ export function ModelMenuRow({ option, active, inactive, onSelect }: ModelMenuRo
       data-testid={`composer-model-select-option-${option.id}`}
       aria-label={active ? `${option.label}, selected` : option.label}
       aria-disabled={inactive || undefined}
+      title={option.label}
       className="items-start aria-disabled:opacity-50"
       onPointerMove={(event) => {
         if (inactive) event.preventDefault();
@@ -53,8 +54,8 @@ export function ModelMenuRow({ option, active, inactive, onSelect }: ModelMenuRo
       }}
     >
       <span className="min-w-0 flex-1">
-        <span className="block font-medium">{option.label}</span>
-        {desc && <span className="block text-meta/[1.35] font-normal text-muted-foreground">{desc}</span>}
+        <span className="block truncate font-medium">{option.label}</span>
+        {desc && <span className="block text-meta/[1.35] font-normal wrap-anywhere text-muted-foreground">{desc}</span>}
       </span>
       {active && (
         <span className="flex h-5 shrink-0 items-center">

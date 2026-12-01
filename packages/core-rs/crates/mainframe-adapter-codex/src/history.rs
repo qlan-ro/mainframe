@@ -21,6 +21,7 @@ pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 pub(crate) fn vendor_metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
         hidden_prompt_event: None,
+        turn_group: None,
         model: None,
         usage: None,
         vendor_id: Some(id.to_string()),
@@ -126,7 +127,7 @@ pub(crate) fn thinking_block(text: &str) -> MessageContent {
 pub(crate) fn image_block(media_type: &str, data: &str) -> MessageContent {
     MessageContent::Leaf(LeafContent::Image {
         media_type: media_type.to_string(),
-        data: data.to_string(),
+        data: data.into(),
         parent_tool_use_id: None,
     })
 }
@@ -156,7 +157,8 @@ pub(crate) fn tool_result_block(
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
-        structured_patch,
+        // One shared allocation for every later copy of the hunks.
+        structured_patch: structured_patch.map(mainframe_types::shared_slice::SharedSlice::from),
         original_file: None,
         modified_file: None,
         images: Vec::new(),
@@ -169,11 +171,15 @@ pub(crate) fn collab_agent_tool_use(
     prompt: &str,
     description: &str,
     subagent_type: &str,
+    agent_name: Option<&str>,
 ) -> MessageContent {
     let mut input = HashMap::new();
     input.insert("prompt".to_string(), json!(prompt));
     input.insert("description".to_string(), json!(description));
     input.insert("subagent_type".to_string(), json!(subagent_type));
+    if let Some(name) = agent_name {
+        input.insert("agentName".to_string(), json!(name));
+    }
     tool_use_block(id, "CollabAgent", input)
 }
 
@@ -269,4 +275,14 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
         // A segment divider is chat-level; it never belongs to a subagent.
         divider @ MessageContent::Node(N::ProviderSwitch { .. }) => divider,
     }
+}
+
+/// The id a prompt keeps on reload: the daemon sends its own message id as
+/// `clientUserMessageId` and the app-server echoes it as `clientId` (verified
+/// on Codex 0.170.0), so the prompt keeps its live id (#467).
+pub(crate) fn prompt_id(user: &crate::item_types::UserMessageItem) -> &str {
+    user.client_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(&user.id)
 }

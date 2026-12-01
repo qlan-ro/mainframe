@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+chrono = { workspace = true }
 mainframe-runtime = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
@@ -20,6 +21,12 @@ mainframe-types = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["param"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.15"
 
 [dev-dependencies]
 mainframe-runtime = { workspace = true, features = ["test-support"] }

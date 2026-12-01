@@ -77,7 +77,7 @@ export function ThoughtRow({ unit }: { unit: TurnUnit }) {
     >
       <TextMessagePartProvider text={part.text} isRunning={running}>
         <p className="text-sm wrap-break-word whitespace-pre-wrap text-muted-foreground">
-          <ReasoningText {...part} />
+          <ReasoningText />
         </p>
       </TextMessagePartProvider>
     </RowDisclosure>

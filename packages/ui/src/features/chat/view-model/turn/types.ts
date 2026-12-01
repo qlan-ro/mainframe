@@ -4,11 +4,11 @@
  * and its final text (`answer`). Rows render per message, so a long turn stays
  * virtualized and a streamed chunk re-renders only the message it touched.
  */
-import type { MessagePartState, ThreadMessage } from '@assistant-ui/react';
-import type { TaskStatus, TranscriptPresentation } from '@qlan-ro/mainframe-types';
+import type { TaskStatus, TranscriptPresentation, TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
+import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
-export type ToolPart = Extract<MessagePartState, { type: 'tool-call' }>;
+export type ToolPart = ToolCallPartState;
 export type ToolStatus = 'running' | 'success' | 'failed' | 'stopped' | 'declined' | 'awaiting-approval' | 'unknown';
 export type DiffStats = { added: number; removed: number };
 
@@ -21,6 +21,8 @@ export interface TurnScope {
   readonly runAfter?: string | null;
   /** Whether these messages' work can still be going. Left out: yes. */
   readonly live?: boolean;
+  /** The daemon's turn rows of a chat's own transcript, by turn id: the facts of a turn whose first item a window cut. */
+  readonly rows?: ReadonlyMap<string, { readonly facts?: TurnFacts }>;
 }
 
 /** One visible part of one message. */
@@ -28,10 +30,12 @@ export interface TurnUnit {
   readonly key: string;
   readonly messageId: string;
   readonly index: number;
-  readonly part: MessagePartState;
+  readonly part: TranscriptPartState;
   readonly presentation?: TranscriptPresentation;
   /** The daemon's transcript item, when the part carries one. */
   readonly itemId?: string;
+  /** The daemon's turn stamp of the item the part came from (todo #467). */
+  readonly stamp?: TurnItemMeta;
 }
 
 /** How a part of a turn stands. `neutral`: nothing says how it ended. */
@@ -102,6 +106,11 @@ export interface MessageSlice {
   readonly header: boolean;
   /** The message that carries the turn's footer. */
   readonly footer: boolean;
+  /**
+   * Its message comes directly after the turn's previous one and nothing is drawn between them (no other message,
+   * no event line, no time marker, no new part): a run of calls goes on from that message into this one.
+   */
+  readonly follows: boolean;
 }
 
 export interface LoadedSkill {
@@ -125,4 +134,4 @@ export interface TurnModel {
   readonly runningKey?: string;
 }
 
-export type TranscriptMessages = readonly ThreadMessage[];
+export type TranscriptMessages = readonly TranscriptMessage[];

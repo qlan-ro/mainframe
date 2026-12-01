@@ -1,4 +1,5 @@
 use mainframe_adapter_api::SessionSink;
+use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::transcript_presentation::{
     PresentationPhase, PresentationState, PresentationTiming, PresentationUpdate,
@@ -7,19 +8,27 @@ use mainframe_types::transcript_presentation::{
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+use crate::history::history_prompt_groups::{
+    PromptIdentity, continues_prompt, notification_summary,
+};
+
+struct UserPrompt {
+    identity: PromptIdentity,
+    event: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct ClaudePresentation {
     epoch: Option<Epoch>,
     closed: HashSet<String>,
     blocked: bool,
-    pending_prompt_event: Option<String>,
+    prompt: Option<UserPrompt>,
 }
 struct Epoch {
     session: String,
     context: TranscriptPresentation,
     sources: HashMap<String, Vec<String>>,
     terminal: Option<String>,
-    prompt_event: Option<String>,
 }
 
 pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -44,9 +53,7 @@ impl ClaudePresentation {
             return None;
         }
         if self.epoch.is_none() {
-            let mut epoch = Epoch::new(session, id, self.blocked);
-            epoch.prompt_event = self.pending_prompt_event.take();
-            self.epoch = Some(epoch);
+            self.epoch = Some(Epoch::new(session, id, self.blocked));
         }
         if self.epoch.as_ref().is_some_and(|e| e.session != session) {
             self.invalidate(sink);
@@ -69,13 +76,18 @@ impl ClaudePresentation {
         Some(epoch.context.clone())
     }
 
-    pub(crate) fn prompt_event(&self) -> Option<String> {
-        self.epoch.as_ref()?.prompt_event.clone()
+    pub(crate) fn stamp_prompt(&self, metadata: &mut MessageMetadata) {
+        if let (Some(epoch), Some(prompt)) = (&self.epoch, &self.prompt) {
+            metadata.hidden_prompt_event.clone_from(&prompt.event);
+            metadata.turn_group = Some(prompt.identity.group_key(&epoch.session));
+        }
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {
         self.blocked = true;
-        self.pending_prompt_event = None;
+        if self.epoch.is_none() {
+            self.prompt = None;
+        }
         if let Some(epoch) = &mut self.epoch {
             epoch.context.state = PresentationState::Invalid;
             sink.on_presentation_update(PresentationUpdate {
@@ -86,7 +98,7 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn finish(&mut self, event: &Value, sink: &dyn SessionSink) {
-        self.pending_prompt_event = None;
+        self.prompt = None;
         let Some(mut epoch) = self.epoch.take() else {
             self.blocked = false;
             return;
@@ -135,7 +147,6 @@ impl Epoch {
             session: session.to_string(),
             sources: HashMap::new(),
             terminal: None,
-            prompt_event: None,
             context: TranscriptPresentation {
                 version: 1,
                 provider: "claude".to_string(),
@@ -162,28 +173,20 @@ pub(crate) fn observe_user(
     if text(event, "parent_tool_use_id").is_some() {
         return;
     }
-    let tool_only = event
-        .get("message")
-        .and_then(|m| m.get("content"))
-        .and_then(Value::as_array)
-        .is_some_and(|blocks| {
-            !blocks.is_empty()
-                && blocks
-                    .iter()
-                    .all(|b| text(b, "type") == Some("tool_result"))
-        });
+    let continuation = continues_prompt(event);
     let replay = ["isReplay", "is_replay"]
         .iter()
         .any(|key| event.get(key).and_then(Value::as_bool) == Some(true));
     let mut state = session.state.lock_recover();
-    if !tool_only && !replay {
-        state.presentation.pending_prompt_event = if state.presentation.epoch.is_none() {
-            crate::history::history_prompt_groups::notification_summary(event)
-        } else {
-            None
-        };
-    }
-    if replay || (!tool_only && state.presentation.epoch.is_some()) {
+    if replay || (!continuation && state.presentation.epoch.is_some()) {
         state.presentation.invalidate(sink);
+    }
+    if !continuation {
+        let summary = notification_summary(event);
+        state.presentation.prompt =
+            PromptIdentity::from_entry(event, summary.is_some()).map(|identity| UserPrompt {
+                identity,
+                event: summary.filter(|_| !replay),
+            });
     }
 }

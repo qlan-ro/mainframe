@@ -50,6 +50,20 @@ fn tag_block(block: &Value, parent_tool_use_id: &str) -> Value {
     }
     b
 }
+/// A sub-agent's assistant record as the blocks the parent's transcript
+/// holds, tagged with the launching call: one conversion for the live stream
+/// and for history's preview of a child (`history_agent_preview.rs`).
+pub(crate) fn subagent_assistant_blocks(
+    content: &[Value],
+    parent_tool_use_id: &str,
+) -> Vec<MessageContent> {
+    let tagged: Vec<Value> = content
+        .iter()
+        .map(|b| tag_block(b, parent_tool_use_id))
+        .collect();
+    blocks_to_message_content(&tagged)
+}
+
 fn scan_attention_requests(content: &[Value], sink: &dyn SessionSink) {
     for block in content {
         if block.get("type").and_then(Value::as_str) != Some("tool_use") {
@@ -100,10 +114,10 @@ pub(crate) fn handle_assistant_event(
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let tagged: Vec<Value> = content.iter().map(|b| tag_block(b, parent)).collect();
-        let blocks = blocks_to_message_content(&tagged);
+        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
+        let blocks = subagent_assistant_blocks(content, &parent);
         drop(guard);
-        sink.on_subagent_child(parent, blocks);
+        crate::session::emit_child(sink, event, &parent, blocks);
         return;
     }
     st.partial.clear_block();
@@ -118,9 +132,9 @@ pub(crate) fn handle_assistant_event(
         st.presentation.invalidate(sink);
     }
     let context = presentation_context(st, event, api_message_id, &metadata, message, sink);
-    metadata.hidden_prompt_event = context
-        .as_ref()
-        .and_then(|_| st.presentation.prompt_event());
+    if context.is_some() {
+        st.presentation.stamp_prompt(&mut metadata);
+    }
     let blocks = blocks_to_message_content(content);
     drop(guard);
     emit_message(blocks, metadata, context, sink);
@@ -155,6 +169,7 @@ fn message_metadata(
     };
     MessageMetadata {
         hidden_prompt_event: None,
+        turn_group: None,
         model: message
             .and_then(|m| m.get("model"))
             .and_then(Value::as_str)

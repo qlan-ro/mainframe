@@ -3,6 +3,8 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
 mod support;
 use mainframe_types::{
     chat::NewChat,
@@ -146,6 +148,12 @@ async fn start_alias_launch(
 
 #[tokio::test]
 async fn delete_route_stops_unbound_alias_launch_before_removing_and_emitting() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "delete_route_stops_unbound_alias_launch_before_removing_and_emitting",
+    ) {
+        return;
+    }
     let Fixture {
         server,
         repo,

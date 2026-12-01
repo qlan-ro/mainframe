@@ -58,10 +58,7 @@ function CapsuleRow({ item, now }: { item: CapsuleItemVm; now: number }) {
       data-testid={`usage-capsule-item-${item.key}`}
       className="flex h-5 items-center gap-[6px] text-meta/[1.45] whitespace-nowrap text-ink-secondary tabular-nums"
     >
-      <span
-        className="flex min-w-0 flex-1 items-center gap-[7px] truncate-fade"
-        title={`${item.providerLabel} ${item.name}`}
-      >
+      <span className="flex min-w-0 items-center gap-[7px] truncate-fade" title={`${item.providerLabel} ${item.name}`}>
         <span className="shrink-0">{item.providerLabel}</span>
         <span aria-hidden className="size-0.75 shrink-0 rounded-full bg-muted-foreground" />
         <span className="shrink-0 text-muted-foreground">{item.name === 'Weekly' ? 'Week' : item.name}</span>
@@ -69,14 +66,14 @@ function CapsuleRow({ item, now }: { item: CapsuleItemVm; now: number }) {
       <Progress
         value={item.usedPercent}
         className={cn(
-          'h-1 w-8 shrink-0 bg-[color-mix(in_srgb,var(--foreground)_16%,transparent)]',
+          'h-1 min-w-8 flex-1 bg-[color-mix(in_srgb,var(--foreground)_16%,transparent)]',
           QUOTA_BAR_FILL[item.severity],
         )}
       />
       <span className={cn('shrink-0 font-semibold', QUOTA_PERCENT_TEXT[item.severity])}>
         {formatUsedPercent(item.usedPercent)}%
       </span>
-      <span className="ml-auto shrink-0 text-muted-foreground">{formatRelativeReset(item.resetsAt, now) ?? '—'}</span>
+      <span className="shrink-0 text-muted-foreground">{formatRelativeReset(item.resetsAt, now) ?? '—'}</span>
     </span>
   );
 }
@@ -105,6 +102,7 @@ export function UsageCapsule({ now, width = USAGE_CAPSULE_WIDTH }: { now?: numbe
   const ticking = useNow();
   const effectiveNow = now ?? ticking;
   const byId = useQuotaStore((s) => s.byId);
+  const seeded = useQuotaStore((s) => s.seeded);
   const items = useMemo(() => deriveCapsuleItems(byId, effectiveNow), [byId, effectiveNow]);
   const pinnedIndex = pinnedCapsuleIndex(items);
 
@@ -127,7 +125,7 @@ export function UsageCapsule({ now, width = USAGE_CAPSULE_WIDTH }: { now?: numbe
           type="button"
           data-testid="usage-capsule"
           data-pinned={pinnedIndex == null ? undefined : ''}
-          aria-label={capsuleAriaLabel(items[shown], effectiveNow)}
+          aria-label={seeded || items.length > 0 ? capsuleAriaLabel(items[shown], effectiveNow) : 'Usage: loading'}
           aria-haspopup="dialog"
           aria-expanded={hover.open}
           onClick={hover.togglePin}
@@ -142,7 +140,10 @@ export function UsageCapsule({ now, width = USAGE_CAPSULE_WIDTH }: { now?: numbe
         >
           <span className="block h-5 min-w-0 flex-1 overflow-hidden">
             {items.length === 0 ? (
-              <span className="flex h-5 items-center text-xs text-muted-foreground italic">quota unknown</span>
+              // Before the first seed answers nothing is known to be unknown: draw the empty chip.
+              seeded && (
+                <span className="flex h-5 items-center text-xs text-muted-foreground italic">quota unknown</span>
+              )
             ) : (
               <span
                 className="flex flex-col transition-transform duration-320 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"

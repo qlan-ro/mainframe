@@ -1,11 +1,19 @@
 import { NotSentError } from './not-sent-error';
 import {
+  requestHistoryAround,
   requestHistoryPage,
+  requestHistoryTrim,
   requestHistorySearch,
   requestSubagentExport,
   type SubagentPageParams,
 } from './acp-history-client';
-import type { HistoryPageParams, HistoryPageResult, HistoryWindow } from '@qlan-ro/mainframe-types';
+import type {
+  HistoryAroundParams,
+  HistoryTrimParams,
+  HistoryPageParams,
+  HistoryPageResult,
+  HistoryWindow,
+} from '@qlan-ro/mainframe-types';
 import {
   type CancelSessionNotification,
   InitializeResponseSchema,
@@ -42,7 +50,9 @@ import {
   type ResyncListener,
   type RetryStatusListener,
   type SessionUpdateListener,
+  type SnapshotRejectedListener,
   type TranscriptClearedListener,
+  type TurnRowListener,
 } from './acp-notification-router';
 import { RpcConnection, type AcpSocketFactory } from './acp-rpc-connection';
 /** `mainframe_acp::resume::ReplayCursor`'s wire shape (todo #377 added the `revision` variant) — single-canonical-type in `@qlan-ro/mainframe-types`, re-exported for existing `from './acp-client'` imports. */
@@ -178,15 +188,21 @@ export class AcpFacadeClient {
     cwd: string,
     replayFrom?: ReplayCursor,
     window?: HistoryWindow,
+    historyRetry?: true | string,
   ): Promise<ResumeSessionResponse> {
     const request: ResumeSessionRequest = { sessionId, cwd, ...(replayFrom !== undefined ? { replayFrom } : {}) };
-    if (
+    const windowed =
       this.mainframeCapabilities?.windowedHistory &&
       this.mainframeCapabilities.revisionCursors &&
       this.mainframeCapabilities.replayComplete &&
-      this.mainframeCapabilities.itemCreationMarkers
-    ) {
-      request._meta = { [MAINFRAME_META_NAMESPACE]: { window: window ?? { containers: 40 } } };
+      this.mainframeCapabilities.itemCreationMarkers;
+    if (windowed || historyRetry !== undefined) {
+      request._meta = {
+        [MAINFRAME_META_NAMESPACE]: {
+          ...(windowed ? { window: window ?? { containers: 40 } } : {}),
+          ...(historyRetry !== undefined ? { historyRetry } : {}),
+        },
+      };
     }
     const result = await this.requireConnection().sendRequest('session/resume', request);
     return ResumeSessionResponseSchema.parse(result);
@@ -196,12 +212,20 @@ export class AcpFacadeClient {
     return requestHistoryPage(this.requireConnection(), params, apply);
   }
 
+  historyTrim(params: HistoryTrimParams) {
+    return requestHistoryTrim(this.requireConnection(), params);
+  }
+
+  historyAround(params: HistoryAroundParams) {
+    return requestHistoryAround(this.requireConnection(), params);
+  }
+
   subagentHistoryPage(params: SubagentPageParams, apply: (page: HistoryPageResult) => void) {
     return requestHistoryPage(this.requireConnection(), params, apply);
   }
 
-  historySearch(sessionId: string, query: string, agentId?: string) {
-    return requestHistorySearch(this.requireConnection(), sessionId, query, agentId);
+  historySearch(sessionId: string, query: string) {
+    return requestHistorySearch(this.requireConnection(), sessionId, query);
   }
 
   subagentHistoryExport(sessionId: string, agentId: string) {
@@ -253,6 +277,16 @@ export class AcpFacadeClient {
 
   onCursor(listener: CursorListener): () => void {
     return this.router.onCursor(listener);
+  }
+
+  /** `_mainframe.dev/turn_update` and each `_mainframe.dev/turn_rows` row (todo #467). */
+  onTurnRow(listener: TurnRowListener): () => void {
+    return this.router.onTurnRow(listener);
+  }
+
+  /** A `turn_rows` snapshot message could not be read: the session cancels its replay and resumes (todo #467). */
+  onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
+    return this.router.onSnapshotRejected(listener);
   }
 
   onGap(listener: GapListener): () => void {

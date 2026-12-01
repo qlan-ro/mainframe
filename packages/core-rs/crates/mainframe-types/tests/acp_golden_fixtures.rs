@@ -26,10 +26,11 @@ use serde_json::{Value, json};
 use mainframe_types::acp::extensions::{
     CompactionParams, CursorParams, GateResolvedParams, HeartbeatParams, HistoryAroundParams,
     HistoryAroundResult, HistoryPageParams, HistoryPageResult, HistorySearchParams,
-    HistorySearchResult, HistoryState, HistoryWindow, ItemMeta, MainframeCapabilities,
-    PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams, ReplayCompleteParams,
-    ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer, SessionDetachParams,
-    StructuredDiff, TranscriptClearedParams, TruncationMarker, UsageMeta,
+    HistorySearchResult, HistoryState, HistoryTrimParams, HistoryWindow, ItemMeta,
+    MainframeCapabilities, PromptSendMeta, QueueStateParams, QueuedPromptState, ReplayBatchParams,
+    ReplayCompleteParams, ResyncParams, RetryMarker, RetryStatusParams, RichPermissionAnswer,
+    SessionDetachParams, StructuredDiff, TranscriptClearedParams, TruncationMarker, TurnRowsParams,
+    TurnUpdateParams, UsageMeta,
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 use mainframe_types::acp::permission::{RequestPermissionRequest, RequestPermissionResponse};
@@ -98,35 +99,40 @@ fn read_fixture(path: &Path) -> Value {
         .unwrap()
 }
 
+/// The `_mainframe.dev/*` notification fixtures, by name before `.notification.json`.
+const NOTIFICATIONS: &[&str] = &[
+    "queue-state",
+    "transcript-cleared",
+    "session-detach",
+    "resync",
+    "replay-complete",
+    "replay-batch",
+    "compaction",
+    "retry-status",
+    "heartbeat",
+    "gate-resolved",
+    "cursor",
+];
+
 /// Filename prefix → vendored type. One arm per frame kind;
 /// order matters where one prefix is a substring of another (`session-new.`
 /// vs `session-update.`), so longer/more-specific prefixes are checked first.
 fn roundtrip_by_name(name: &str, body: &Value) -> Result<(), String> {
-    if name == "queue-state.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
-    }
     if name == "queue-state.params.json" {
         return roundtrip_as::<QueueStateParams>(body);
-    }
-    if name == "transcript-cleared.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
     }
     if name == "transcript-cleared.params.json" {
         return roundtrip_as::<TranscriptClearedParams>(body);
     }
-    if name == "session-detach.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
-    }
     if name == "session-detach.params.json" {
         return roundtrip_as::<SessionDetachParams>(body);
-    }
-    if name == "resync.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
     }
     if name == "resync.params.json" {
         return roundtrip_as::<ResyncParams>(body);
     }
-    if name == "replay-complete.notification.json" || name == "replay-batch.notification.json" {
+    if let Some(kind) = name.strip_suffix(".notification.json")
+        && NOTIFICATIONS.contains(&kind)
+    {
         return roundtrip_as::<JsonRpcNotification>(body);
     }
     if name == "replay-batch.params.json" {
@@ -135,43 +141,34 @@ fn roundtrip_by_name(name: &str, body: &Value) -> Result<(), String> {
     if name.starts_with("replay-complete.params") {
         return roundtrip_as::<ReplayCompleteParams>(body);
     }
-    if name == "compaction.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
-    }
     if name == "compaction.params.json" {
         return roundtrip_as::<CompactionParams>(body);
-    }
-    if name == "retry-status.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
     }
     if name == "retry-status.params.json" {
         return roundtrip_as::<RetryStatusParams>(body);
     }
-    if name == "heartbeat.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
-    }
     if name == "heartbeat.params.json" {
         return roundtrip_as::<HeartbeatParams>(body);
-    }
-    if name == "gate-resolved.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
     }
     if name == "gate-resolved.params.json" {
         return roundtrip_as::<GateResolvedParams>(body);
     }
-    if name == "cursor.notification.json" {
-        return roundtrip_as::<JsonRpcNotification>(body);
-    }
     if name == "cursor.params.json" {
         return roundtrip_as::<CursorParams>(body);
     }
-    if name == "history-window.json" {
+    if name == "turn-rows.params.json" {
+        return roundtrip_as::<TurnRowsParams>(body);
+    }
+    if name == "turn-update.params.json" {
+        return roundtrip_as::<TurnUpdateParams>(body);
+    }
+    if name == "history-window.json" || name == "history-window.turns.json" {
         return roundtrip_as::<HistoryWindow>(body);
     }
     if name == "history-state.json" {
         return roundtrip_as::<HistoryState>(body);
     }
-    if name == "history-page.params.json" {
+    if name == "history-page.params.json" || name == "history-page-turns.params.json" {
         return roundtrip_as::<HistoryPageParams>(body);
     }
     if name.starts_with("history-page.") {
@@ -182,6 +179,9 @@ fn roundtrip_by_name(name: &str, body: &Value) -> Result<(), String> {
     }
     if name.starts_with("history-around.") {
         return roundtrip_as::<HistoryAroundResult>(body);
+    }
+    if name == "history-trim.params.json" {
+        return roundtrip_as::<HistoryTrimParams>(body);
     }
     if name == "history-search.params.json" {
         return roundtrip_as::<HistorySearchParams>(body);

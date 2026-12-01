@@ -1,30 +1,28 @@
 /** A message's visible parts as units; identity is kept per message (`TurnCache`). */
-import type { MessagePartState, ThreadMessage } from '@assistant-ui/react';
-import { toMessagePartStatus } from '@assistant-ui/core/internal';
 import { searchItemId } from '../../find/search-item';
-import type { MainframeMessageMeta } from '../message-meta';
+import { partStatusOf } from '../aui-bridge';
+import { messageMeta, type TranscriptMessage, type TranscriptPartState } from '../transcript-message';
 import { sourceIdentity } from '../transcript-presentation';
 import { isMarkerTool } from './tool-kind';
 import type { TurnScope, TurnUnit } from './types';
 
-export const messageMeta = (message: ThreadMessage): MainframeMessageMeta | undefined =>
-  message.metadata?.custom?.mainframe as MainframeMessageMeta | undefined;
+export { messageMeta };
 
-const isBlank = (part: MessagePartState) => (part.type === 'text' || part.type === 'reasoning') && !part.text.trim();
+const isBlank = (part: TranscriptPartState) => (part.type === 'text' || part.type === 'reasoning') && !part.text.trim();
 
 /** Stable while the part is the same one: a tool call by its id, text by its item, else by its place. */
-function identity(part: MessagePartState, message: ThreadMessage, index: number): string {
+function identity(part: TranscriptPartState, message: TranscriptMessage, index: number): string {
   if (part.type === 'tool-call') return `tool:${part.toolCallId}`;
   const source = messageMeta(message)?.partSources?.[index]?.[0];
   return source ? sourceIdentity(source) : `${part.type}:${index}`;
 }
 
-export function messageUnits(message: ThreadMessage, scope: TurnScope): readonly TurnUnit[] {
+export function messageUnits(message: TranscriptMessage, scope: TurnScope): readonly TurnUnit[] {
   if (message.role !== 'assistant') return [];
   const meta = messageMeta(message);
   if (meta?.errorText) return [];
   return message.content.flatMap((original, index) => {
-    const part = { ...original, status: toMessagePartStatus(message, index, original) } as MessagePartState;
+    const part = { ...original, status: partStatusOf(message, index, original) } as TranscriptPartState;
     if (isBlank(part)) return [];
     return [
       {
@@ -34,6 +32,7 @@ export function messageUnits(message: ThreadMessage, scope: TurnScope): readonly
         part,
         presentation: meta?.partSources?.[index]?.[0]?.presentation,
         itemId: searchItemId(part as Parameters<typeof searchItemId>[0]),
+        stamp: meta?.partTurns?.[index],
       },
     ];
   });

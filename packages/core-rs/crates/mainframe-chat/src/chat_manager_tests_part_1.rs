@@ -26,6 +26,8 @@ mod fork_sweep;
 mod fork_title;
 #[path = "chat_manager_tests_history_eviction.rs"]
 mod history_eviction;
+#[path = "chat_manager_tests_history_memory.rs"]
+mod history_memory;
 #[path = "chat_manager_tests_history_snapshot.rs"]
 mod history_snapshot;
 #[path = "chat_manager_tests_offload.rs"]
@@ -188,11 +190,13 @@ impl AdapterSession for RecSession {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         _uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         if let Some(msg) = self.steer_err.lock().unwrap().clone() {
             return Box::pin(async move { Err(AdapterError::Message(msg)) });
         }
+        self.images_calls.lock().unwrap().push(images.len());
         self.steer_calls.lock().unwrap().push(message);
         ok()
     }

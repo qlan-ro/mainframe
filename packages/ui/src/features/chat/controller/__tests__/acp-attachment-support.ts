@@ -67,6 +67,7 @@ export function makeHost(overrides: { hasAccumulatedItems?: () => boolean } = {}
     resetAccumulator,
     hasAccumulatedItems: overrides.hasAccumulatedItems ?? (() => state.hasItems),
     onSessionUpdate: vi.fn(),
+    onTurnRow: vi.fn(),
     onPermissionRequest: vi.fn(),
     onGateResolvedForSession: vi.fn(),
     beginReplay,

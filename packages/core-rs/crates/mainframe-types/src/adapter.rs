@@ -1,43 +1,14 @@
-//! Data types only. The `Adapter` / `AdapterSession` / `SessionSink` *trait*
-//! interfaces live in `mainframe-adapter-api`; this module holds the serde DTOs
-//! they exchange plus the pure effort-clamp logic.
-
+//! Adapter data types. Trait interfaces live in `mainframe-adapter-api`.
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
-
 mod control_update;
-
+mod interrupt_outcome;
+mod message_metadata;
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
-
-/// Token usage sub-object. Fields are snake_case on the wire (they mirror the
-/// CLI's own usage payload) — no camelCase rename.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MessageUsage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_creation_input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_read_input_tokens: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MessageMetadata {
-    #[serde(skip)]
-    pub hidden_prompt_event: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub usage: Option<MessageUsage>,
-    /// The adapter's stable message ID, used internally as the chat message ID.
-    /// When absent, the sink mints an ID.
-    #[serde(skip)]
-    pub vendor_id: Option<String>,
-}
+pub use interrupt_outcome::InterruptOutcome;
+pub use message_metadata::{MessageMetadata, MessageUsage};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionResult {
@@ -208,6 +179,8 @@ pub struct ControlResponse {
     pub behavior: ControlBehavior,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_input: Option<std::collections::HashMap<String, serde_json::Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub question_answers: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_permissions: Option<Vec<ControlUpdate>>,
     #[serde(skip_serializing_if = "Option::is_none")]
