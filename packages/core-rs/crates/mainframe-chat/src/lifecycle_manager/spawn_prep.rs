@@ -10,7 +10,9 @@ use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
 
 use mainframe_types::chat::Chat;
+use mainframe_types::events::DaemonEvent;
 use mainframe_types::http_status::NotFound;
+use tracing::warn;
 
 use crate::chat_cwd::chat_cwd;
 use crate::no_persistence;
@@ -25,6 +27,99 @@ pub(super) struct SpawnPlan {
 }
 
 impl ChatLifecycleManager {
+    pub async fn start_chat(&self, chat_id: &str) {
+        if let Err(error) = self.start_chat_result(chat_id).await {
+            self.emit_start_error(chat_id, &error);
+        }
+    }
+
+    pub(crate) async fn start_chat_result(&self, chat_id: &str) -> Result<(), LifecycleError> {
+        self.start_chat_with_mode(chat_id, false).await
+    }
+
+    pub(crate) async fn resume_idle_codex_on_open(&self, chat_id: &str) {
+        if self.can_resume_codex_on_open(chat_id)
+            && let Err(error) = self.start_chat_with_mode(chat_id, true).await
+        {
+            self.emit_start_error(chat_id, &error);
+        }
+    }
+
+    fn can_resume_codex_on_open(&self, chat_id: &str) -> bool {
+        self.chat_or_db(chat_id).is_some_and(|chat| {
+            chat.adapter_id == "codex"
+                && chat.status == mainframe_types::chat::ChatStatus::Active
+                && chat.process_state != Some(Some(mainframe_types::chat::ProcessState::Working))
+                && chat.vendor_session_id.is_some()
+                && !chat.vendor_session_ephemeral
+                && chat.transcript_missing != Some(true)
+        }) && !self.shared.permissions.lock_recover().has_pending(chat_id)
+    }
+
+    async fn start_chat_with_mode(
+        &self,
+        chat_id: &str,
+        opening: bool,
+    ) -> Result<(), LifecycleError> {
+        // See `load_chat`'s matching wait: a start racing an offload must not
+        // read the registry mid-teardown.
+        self.await_offload(chat_id).await;
+        // A start is a use, whether or not it ends up spawning.
+        self.touch(chat_id);
+        let notify = loop {
+            if let Some(cell) = self.get_active(chat_id) {
+                let (spawned, process) = {
+                    let guard = cell.lock_recover();
+                    let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
+                    let process = guard.session.as_ref().and_then(|s| s.get_process_info());
+                    (spawned, process)
+                };
+                if spawned {
+                    if !opening && let Some(process) = process {
+                        self.shared.emit(DaemonEvent::ProcessStarted {
+                            chat_id: chat_id.to_string(),
+                            process,
+                        });
+                    }
+                    return Ok(());
+                }
+            }
+            if let Some(claim) = self.claim_start(chat_id).await {
+                break claim;
+            }
+        };
+        if opening && !self.can_resume_codex_on_open(chat_id) {
+            return Ok(());
+        }
+        let result = self.do_start_chat(chat_id, opening).await;
+        drop(notify);
+        result.inspect_err(|error| warn!(?error, chat_id, "startChat failed"))
+    }
+
+    pub(super) async fn spawn_and_announce(
+        &self,
+        chat_id: &str,
+        session: Arc<dyn mainframe_adapter_api::AdapterSession>,
+        options: mainframe_types::adapter::SessionSpawnOptions,
+        sink: Arc<dyn mainframe_adapter_api::SessionSink>,
+        opening: bool,
+    ) -> Result<(), LifecycleError> {
+        let process = if opening {
+            session.spawn_on_open(options, sink).await?
+        } else {
+            session.spawn(Some(options), Some(sink)).await?
+        };
+        self.announce_spawn(chat_id, process);
+        Ok(())
+    }
+
+    pub(crate) fn emit_start_error(&self, chat_id: &str, error: &LifecycleError) {
+        self.shared.emit(DaemonEvent::Error {
+            chat_id: Some(chat_id.to_string()),
+            error: error.to_string(),
+        });
+    }
+
     /// Resolves `chat`'s effective spawn cwd (a non-project chat's scratch
     /// directory is ensured to exist, created lazily on first use and
     /// recreated if deleted since) and the no-persistence decision.
