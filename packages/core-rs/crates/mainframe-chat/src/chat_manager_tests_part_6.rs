@@ -106,14 +106,16 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
     let mgr = ChatManager::new(deps.clone());
     let session = RecSession::new("c1", false, true);
     *session.send_err.lock().unwrap() = Some("session t1 is archived".to_string());
-    seed_active(&mgr, "c1", working_chat("c1", Some("t"), false), session.clone());
+    seed_active(
+        &mgr,
+        "c1",
+        working_chat("c1", Some("t"), false),
+        session.clone(),
+    );
 
     let err = mgr.send_message("c1", "continue", None, None).await;
 
-    assert_eq!(
-        err.unwrap_err().to_string(),
-        "session t1 is archived"
-    );
+    assert_eq!(err.unwrap_err().to_string(), "session t1 is archived");
     let chat = mgr.get_active("c1").unwrap().lock().unwrap().chat.clone();
     assert_eq!(chat.process_state, Some(Some(ProcessState::Idle)));
     let last_patch = deps
@@ -130,4 +132,27 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
         mgr.get_messages("c1").await.is_empty(),
         "a refused send must not leave the undelivered message in the transcript"
     );
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[tokio::test]
+async fn descriptor_exhaustion_on_spawn_reaches_the_prompt_caller() {
+    let chat = test_chat("c1");
+    let deps = FakeDeps::with_chats(vec![chat]);
+    deps.set_project_path("/tmp");
+    deps.set_session_to_return(Arc::new(mainframe_adapter_api::test_support::FakeSession {
+        spawn_errno: Some(24),
+        ..Default::default()
+    }));
+    let manager = ChatManager::new(deps);
+    let error = manager
+        .send_message("c1", "test prompt", None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Stop unused sessions and retry.")
+    );
+    assert!(error.never_delivered());
 }

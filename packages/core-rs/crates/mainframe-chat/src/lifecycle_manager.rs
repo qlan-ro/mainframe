@@ -272,44 +272,6 @@ impl ChatLifecycleManager {
         }
     }
 
-    pub async fn start_chat(&self, chat_id: &str) {
-        // See `load_chat`'s matching wait: a start racing an offload must not
-        // read the registry mid-teardown.
-        self.await_offload(chat_id).await;
-        // A start is a use, whether or not it ends up spawning.
-        self.touch(chat_id);
-        if let Some(cell) = self.get_active(chat_id) {
-            let (spawned, process) = {
-                let guard = cell.lock_recover();
-                let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
-                let process = guard.session.as_ref().and_then(|s| s.get_process_info());
-                (spawned, process)
-            };
-            if spawned {
-                if let Some(process) = process {
-                    self.shared.emit(DaemonEvent::ProcessStarted {
-                        chat_id: chat_id.to_string(),
-                        process,
-                    });
-                }
-                return;
-            }
-        }
-
-        let Some(notify) = self.claim_start(chat_id).await else {
-            return;
-        };
-        let result = self.do_start_chat(chat_id).await;
-        drop(notify);
-        if let Err(err) = result {
-            warn!(error = ?err, chat_id, "startChat failed");
-            self.shared.emit(DaemonEvent::Error {
-                chat_id: Some(chat_id.to_string()),
-                error: err.to_string(),
-            });
-        }
-    }
-
     /// Wait for any in-flight interrupt to finish (process exit).
     pub(crate) async fn wait_for_interrupt(&self, chat_id: &str) {
         let n = self.guards.lock_recover().interrupting.get(chat_id);

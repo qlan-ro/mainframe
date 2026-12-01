@@ -150,7 +150,7 @@ async fn wait_for_group(
     child: &mut Child,
     close: &Notify,
     probe: impl Fn(u32) -> std::io::Result<bool>,
-    sweep: impl FnOnce(mainframe_runtime::process::Target),
+    sweep: impl FnOnce(mainframe_runtime::process::Target, bool),
 ) -> Option<i32> {
     use mainframe_runtime::process::Target;
     let pid = child.id()?;
@@ -160,11 +160,11 @@ async fn wait_for_group(
     let (closing, owned) = tokio::select! {
         biased;
         () = close.notified() => (true, close_group(pid, &probe, exit.as_mut()).await),
-        result = exit.as_mut() => (false, result),
+        result = exit.as_mut() => (false, result.map(|()| true)),
     };
     // waitid with WNOWAIT leaves the leader in place until after the sweep.
     match owned {
-        Ok(()) => sweep(target),
+        Ok(exited) => sweep(target, exited),
         Err(error) => {
             tracing::warn!(%error, "could not observe unreaped codex leader; using child shutdown");
             if closing {
@@ -180,25 +180,33 @@ async fn close_group(
     pid: u32,
     probe: &impl Fn(u32) -> std::io::Result<bool>,
     exit: impl std::future::Future<Output = std::io::Result<()>>,
-) -> std::io::Result<()> {
+) -> std::io::Result<bool> {
     use mainframe_runtime::process::{Signal, Target, signal};
     if probe(pid)? {
-        return Ok(());
+        return Ok(true);
     }
     if let Err(error) = signal(Target::Group(pid), Signal::Term) {
         tracing::warn!(%error, "codex group TERM failed");
     }
     match tokio::time::timeout(Duration::from_millis(800), exit).await {
-        Ok(result) => result,
-        Err(_) => probe(pid).map(|_| ()),
+        Ok(result) => result.map(|()| true),
+        Err(_) => probe(pid),
     }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn sweep_group(target: mainframe_runtime::process::Target) {
+fn sweep_group(target: mainframe_runtime::process::Target, exited: bool) {
     use mainframe_runtime::process::{Signal, signal};
     if let Err(error) = signal(target, Signal::Kill) {
-        tracing::warn!(%error, "codex process group cleanup failed");
+        if cfg!(target_os = "macos")
+            && exited
+            && error.kind() == std::io::ErrorKind::PermissionDenied
+        {
+            // Darwin returns EPERM for a group containing only its unreaped leader.
+            tracing::debug!(%error, "codex process group cleanup found no signalable member");
+        } else {
+            tracing::warn!(%error, "codex process group cleanup failed");
+        }
     }
 }
 

@@ -61,11 +61,8 @@ pub struct FakeSession {
     /// lets a test land a concurrent mutation (e.g. a cancel) "during" the CLI
     /// round-trip an `.await` on this call represents.
     pub on_respond_to_permission: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// When `true`, `spawn` succeeds (and `is_spawned` flips true after it) —
-    /// otherwise `spawn` errors with `"unused"`, today's default for every
-    /// caller that never actually spawns. Lets a resume test observe a real
-    /// post-spawn `send_message` instead of failing at `require_live_session`.
     pub spawn_ok: bool,
+    pub spawn_errno: Option<i32>,
     pub spawned_after_spawn: AtomicBool,
     pub effective_permission_mode: Mutex<Option<PermissionMode>>,
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
@@ -116,6 +113,9 @@ impl AdapterSession for FakeSession {
         _sink: Option<Arc<dyn SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         *self.spawn_options.lock_recover() = options;
+        if let Some(errno) = self.spawn_errno {
+            return Box::pin(async move { Err(std::io::Error::from_raw_os_error(errno).into()) });
+        }
         if !self.spawn_ok {
             return err("unused");
         }

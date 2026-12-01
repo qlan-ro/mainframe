@@ -52,15 +52,21 @@ async fn leader_only_group_is_swept_before_the_leader_is_reaped() {
     let mut swept = false;
     let code = tokio::time::timeout(
         Duration::from_secs(5),
-        wait_for_group(&mut child, &close, child_exited_unreaped, |target| {
-            assert_eq!(target, Target::Group(pid));
-            assert!(
-                child_exited_unreaped(pid).unwrap(),
-                "sweep must see the unreaped leader"
-            );
-            sweep_group(target);
-            swept = true;
-        }),
+        wait_for_group(
+            &mut child,
+            &close,
+            child_exited_unreaped,
+            |target, exited| {
+                assert_eq!(target, Target::Group(pid));
+                assert!(
+                    child_exited_unreaped(pid).unwrap(),
+                    "sweep must see the unreaped leader"
+                );
+                assert!(exited);
+                sweep_group(target, exited);
+                swept = true;
+            },
+        ),
     )
     .await
     .unwrap();
@@ -82,7 +88,7 @@ async fn failed_exit_observer_still_honors_a_later_close() {
                     failed.notify_one();
                     Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
                 },
-                |_| panic!("failed probe must never sweep a numeric group"),
+                |_, _| panic!("failed probe must never sweep a numeric group"),
             ),
             async {
                 failed.notified().await;
@@ -107,7 +113,7 @@ async fn failed_close_probe_does_not_consume_the_shutdown_request() {
             &mut child,
             &close,
             |_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-            |_| panic!("failed probe must never sweep a numeric group"),
+            |_, _| panic!("failed probe must never sweep a numeric group"),
         ),
     )
     .await
