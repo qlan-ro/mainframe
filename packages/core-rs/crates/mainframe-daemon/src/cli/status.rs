@@ -3,91 +3,59 @@
 //! Prints the running daemon's health (status/version/port/tunnel/data dir) and
 //! the list of paired devices.
 
-use serde_json::Value;
+use mainframe_types::device::Device;
 
-use super::connect_failure_message;
+use super::CliError;
+use super::daemon_client::{DaemonClient, Health};
 
-/// Runs `mainframe status`.
-pub async fn run_status() {
-    let config = match mainframe_runtime::config::get_config() {
-        Ok(config) => config,
-        Err(err) => {
-            eprintln!("Cannot read config: {err}");
-            std::process::exit(1);
-        }
-    };
-    let base_url = format!("http://127.0.0.1:{}", config.port);
-    let client = match mainframe_runtime::http::client() {
-        Ok(client) => client,
-        Err(_) => {
-            eprintln!("{}", connect_failure_message(&base_url));
-            std::process::exit(1);
-        }
-    };
-
-    let health: Value = match client.get(format!("{base_url}/health")).send().await {
-        Ok(res) => res.json().await.unwrap_or(Value::Null),
-        Err(_) => {
-            eprintln!("{}", connect_failure_message(&base_url));
-            std::process::exit(1);
-        }
-    };
-
+pub(super) async fn run() -> Result<(), CliError> {
+    let config = mainframe_runtime::config::get_config()?;
+    let client = DaemonClient::new(config.port)?;
+    let health = client.health().await?;
     println!(
         "{}",
         format_status_report(&health, config.port, &config.data_dir)
     );
 
-    match client
-        .get(format!("{base_url}/api/auth/devices"))
-        .send()
-        .await
-    {
-        Ok(res) => {
-            let body: Value = res.json().await.unwrap_or(Value::Null);
-            let devices = body
-                .get("data")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            println!("{}", format_devices(&devices));
-        }
-        Err(_) => println!("\n  Could not fetch device list."),
+    match fetch_devices(&client).await {
+        Ok(devices) => println!("{}", format_devices(&devices)),
+        Err(err) => println!("\n  Could not fetch the device list: {err}"),
     }
-
     println!();
-    std::process::exit(0);
+    Ok(())
 }
 
-/// The `mainframe status` health block — the `Mainframe Daemon` status/version/port/
-/// tunnel/data-dir summary printed above the device list.
-fn format_status_report(health: &Value, port: u16, data_dir: &str) -> String {
-    let status = health.get("status").and_then(Value::as_str).unwrap_or("?");
-    let version = health
-        .get("version")
-        .and_then(Value::as_str)
-        .unwrap_or("unknown");
-    let tunnel = health
-        .get("tunnelUrl")
-        .and_then(Value::as_str)
-        .unwrap_or("not active");
+async fn fetch_devices(client: &DaemonClient) -> Result<Vec<Device>, CliError> {
+    client
+        .api("Device list", client.get("/api/auth/devices"))
+        .await
+}
 
+/// The health block printed above the device list.
+fn format_status_report(health: &Health, port: u16, data_dir: &str) -> String {
+    let Health {
+        status,
+        version,
+        tunnel_url,
+    } = health;
+    let tunnel = tunnel_url.as_deref().unwrap_or("not active");
     format!(
         "\n  Mainframe Daemon\n  Status:     {status}\n  Version:    {version}\n  Port:       {port}\n  Tunnel:     {tunnel}\n  Data dir:   {data_dir}"
     )
 }
 
-/// The `mainframe status` paired-device list, printed after the health block.
-fn format_devices(devices: &[Value]) -> String {
+/// The paired-device list printed after the health block.
+fn format_devices(devices: &[Device]) -> String {
     if devices.is_empty() {
         return "\n  Paired devices: none".to_string();
     }
     let mut lines = vec!["\n  Paired devices:".to_string()];
-    for d in devices {
-        let name = d.get("deviceName").and_then(Value::as_str).unwrap_or("?");
-        let id = d.get("deviceId").and_then(Value::as_str).unwrap_or("?");
-        let seen = d.get("lastSeen").and_then(Value::as_str).unwrap_or("never");
-        lines.push(format!("    - {name} ({id}) — last seen: {seen}"));
+    for device in devices {
+        let seen = device.last_seen.as_deref().unwrap_or("never");
+        lines.push(format!(
+            "    - {} ({}) — last seen: {seen}",
+            device.device_name, device.device_id
+        ));
     }
     lines.join("\n")
 }

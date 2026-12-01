@@ -6,6 +6,8 @@ use reqwest::StatusCode;
 pub(crate) enum UpdateError {
     #[error("Unknown argument: {0}")]
     UnknownArgument(String),
+    #[error("{0} needs a value")]
+    MissingValue(String),
     #[error(
         "Could not locate a standalone install to update. This looks like a dev or \
          non-standalone build. Re-run the install script instead:\n  curl -fsSL \
@@ -61,6 +63,8 @@ pub(crate) enum UpdateError {
         #[source]
         source: std::io::Error,
     },
+    #[error("The downloaded archive does not contain a standalone install (bin/mainframe-daemon).")]
+    NotStandaloneArchive,
     #[error("Failed to run tar: {0}")]
     TarSpawn(#[source] std::io::Error),
     #[error("tar exited with status {0}")]
