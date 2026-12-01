@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { hasAuthFailure, clearAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { applyPairing } from '../daemon/apply-pairing';
 import { useDaemonRegistry } from '../daemon/use-daemon-registry';
 import { OtherEnvironments } from './OtherEnvironments';
 
@@ -173,4 +175,76 @@ it('keeps the previous snapshot on failure and uses the actual local origin whil
   await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   expect(await within(local).findByText('Unavailable · showing previous snapshot')).toBeTruthy();
   expect(within(local).getByText('Review notes')).toBeTruthy();
+});
+
+it('ignores a registry list captured before another consumer removes Studio', async () => {
+  await pair('studio', 'example-studio');
+  render(<OtherEnvironments />);
+  await screen.findByRole('button', { name: 'Other environments' });
+  const captured = await host.daemons.list();
+  let resolve!: (value: typeof captured) => void;
+  const pending = new Promise<typeof captured>((done) => {
+    resolve = done;
+  });
+  const list = vi.spyOn(host.daemons, 'list').mockReturnValueOnce(pending);
+  try {
+    const registry = renderHook(useDaemonRegistry);
+    await act(() => registry.result.current.remove('studio'));
+    expect(screen.queryByRole('button', { name: 'Other environments' })).toBeNull();
+    await act(async () => resolve(captured));
+    expect(registry.result.current.daemons.map(({ id }) => id)).toEqual(['local']);
+    expect(screen.queryByRole('button', { name: 'Other environments' })).toBeNull();
+  } finally {
+    list.mockRestore();
+  }
+});
+
+it('leaves Studio loaded when the active credential changes', async () => {
+  await pair('studio', 'example-studio');
+  fetchMock.mockImplementation(async (url) => ok(String(url).endsWith('/projects') ? [project] : [session]));
+  render(<OtherEnvironments />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Other environments' }));
+  await screen.findByText('Review notes');
+  const original = getActiveDaemon();
+  try {
+    await act(async () => setActiveDaemon({ ...original, token: 'example-updated' }));
+    expect(screen.getByText('Review notes')).toBeTruthy();
+    expect(screen.queryByText(/Unavailable/)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => setActiveDaemon(original));
+  }
+});
+
+it('keeps the Studio snapshot if storing its replacement credential fails', async () => {
+  await pair('studio', 'example-studio');
+  await pair('laptop', 'example-laptop');
+  fetchMock.mockImplementation(async (url) => ok(String(url).endsWith('/projects') ? [project] : [session]));
+  const registry = renderHook(useDaemonRegistry);
+  render(<OtherEnvironments />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Other environments' }));
+  const studio = within(screen.getByRole('region', { name: 'studio' }));
+  const laptop = within(screen.getByRole('region', { name: 'laptop' }));
+  await studio.findByText('Review notes');
+  await laptop.findByText('Review notes');
+  const write = vi.spyOn(host.daemons, 'setToken').mockRejectedValueOnce(new Error('Keyring unavailable'));
+  try {
+    await act(async () => {
+      await expect(
+        applyPairing({
+          mode: 'repair',
+          target: registry.result.current.daemons.find(({ id }) => id === 'studio'),
+          targetUrl: 'https://studio.example.test',
+          device: 'test',
+          token: 'example-updated',
+          registry: registry.result.current,
+        }),
+      ).rejects.toThrow('Keyring unavailable');
+    });
+    expect(studio.getByText('Review notes')).toBeTruthy();
+    expect(laptop.getByText('Review notes')).toBeTruthy();
+    expect(laptop.queryByText(/Unavailable/)).toBeNull();
+  } finally {
+    write.mockRestore();
+  }
 });

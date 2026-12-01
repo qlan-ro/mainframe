@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { listChatsFrom } from '@/lib/api/chats';
 import { getProjectsFrom } from '@/lib/api/projects';
 import { ApiRequestError } from '@/lib/api/http';
-import { subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resolveDaemonReadTarget } from '../daemon/use-daemon-registry';
 import { subscribeDaemonReadInvalidation } from '../daemon/daemon-read-invalidation';
 
@@ -35,18 +35,22 @@ export function useEnvironmentSnapshot(id: string, host: string, open: boolean, 
   const [state, setState] = useState<State & { refresh: number }>({ status: 'loading', refresh: -1 });
   useLayoutEffect(() => {
     const controller = new AbortController();
-    const invalidate = () => {
+    const active = getActiveDaemon();
+    const unsubscribe = subscribeDaemonReadInvalidation((changed) => {
+      if (id !== changed) return;
+      controller.abort();
+      setState((previous) => ({ ...previous, status: 'unavailable', refresh }));
+    });
+    const unsubscribeActive = subscribeActiveDaemon((next) => {
+      if (next.id === active.id && next.baseUrl === active.baseUrl) return;
       controller.abort();
       setState({ status: 'unavailable', refresh });
-    };
-    const unsubscribe = subscribeDaemonReadInvalidation((changed) => {
-      if (id === changed) invalidate();
     });
-    const unsubscribeActive = subscribeActiveDaemon(invalidate);
     if (open) {
       void readSnapshot(id, host, controller.signal).then(
         (result) => {
-          if (!controller.signal.aborted) setState({ ...result, refresh });
+          if (controller.signal.aborted) return;
+          setState((previous) => ({ ...previous, ...result, refresh }));
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;

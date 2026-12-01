@@ -58,6 +58,7 @@ export async function resolveDaemonReadTarget(id: string, localHost: string): Pr
 // immediately, without waiting for a reload/remount. Per-component useState made
 // each call site independent, so a paired daemon stayed invisible until reload.
 let remotesSnapshot: DaemonMeta[] = [];
+let remotesRequest = 0;
 const remotesListeners = new Set<() => void>();
 function subscribeRemotes(cb: () => void): () => void {
   remotesListeners.add(cb);
@@ -66,8 +67,11 @@ function subscribeRemotes(cb: () => void): () => void {
   };
 }
 async function loadRemotes(): Promise<void> {
+  const request = ++remotesRequest;
   try {
-    remotesSnapshot = await getHost().daemons.list();
+    const remotes = await getHost().daemons.list();
+    if (request !== remotesRequest) return;
+    remotesSnapshot = remotes;
     remotesListeners.forEach((l) => l());
   } catch (e: unknown) {
     console.warn('[useDaemonRegistry] daemons.list failed', e);
