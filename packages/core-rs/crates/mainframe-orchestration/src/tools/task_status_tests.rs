@@ -203,3 +203,23 @@ async fn cancelling_a_task_that_just_finished_keeps_its_delivery() {
         "a child that is done may be in a turn its user started"
     );
 }
+
+#[tokio::test]
+async fn status_that_discovers_completion_claims_it_before_a_steer() {
+    let f = fixture();
+    f.port.lock().steer_fails = false;
+    let task = crate::test_fixture::delegated(&f).await;
+    f.port
+        .update(&task.child_chat_id, |chat| chat.working = false);
+
+    let read = run_status(&f.svc, &f.ctx, json!({ "taskId": task.id }))
+        .await
+        .unwrap();
+    assert_eq!(read["status"], "completed");
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Acknowledged
+    );
+    assert!(f.port.lock().steered.is_empty());
+    assert!(f.svc.outbox.list_for("parent").is_empty());
+}

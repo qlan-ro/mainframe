@@ -42,6 +42,17 @@ impl OrchestrationService {
     pub(crate) async fn acknowledge(
         &self,
         ctx: &CallCtx,
+        task: DelegatedTask,
+    ) -> Result<DelegatedTask, ToolError> {
+        let _flush = self.flush_lock.lock().await;
+        let _task = self.task_lock.lock().await;
+        let task = self.find_task(&task.id).await?;
+        self.acknowledge_locked(ctx, task).await
+    }
+
+    pub(crate) async fn acknowledge_locked(
+        &self,
+        ctx: &CallCtx,
         mut task: DelegatedTask,
     ) -> Result<DelegatedTask, ToolError> {
         // With nobody left to read the reply, the message still has to come.
@@ -51,10 +62,10 @@ impl OrchestrationService {
         if !task.status.is_terminal() || task.delivery != TaskDelivery::Owed {
             return Ok(task);
         }
-        self.outbox.drop_task(&task.id);
         task.delivery = TaskDelivery::Acknowledged;
         task.updated_at = now();
         self.save(&task).await?;
+        self.outbox.drop_task(&task.id);
         Ok(task)
     }
 

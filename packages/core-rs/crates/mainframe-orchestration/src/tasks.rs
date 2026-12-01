@@ -164,6 +164,23 @@ impl OrchestrationService {
         Ok(task)
     }
 
+    pub(crate) async fn advance_for_read(
+        &self,
+        ctx: &crate::calls::CallCtx,
+        task_id: &str,
+    ) -> Result<DelegatedTask, ToolError> {
+        let flush = self.flush_lock.lock().await;
+        let guard = self.task_lock.lock().await;
+        let task = self.advance_locked(&guard, task_id, false).await?;
+        let task = self.acknowledge_locked(ctx, task).await?;
+        drop(guard);
+        drop(flush);
+        if task.delivery == TaskDelivery::Owed {
+            self.try_flush(&task.parent_chat_id).await;
+        }
+        Ok(task)
+    }
+
     async fn advance_locked(
         &self,
         guard: &TaskGuard<'_>,

@@ -1,5 +1,3 @@
-//! In-memory `OrchestrationPort` for the tool tests.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +20,7 @@ pub struct FakeState {
     pub projects: HashSet<String>,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
+    pub steer_attempts: usize,
     pub steered: Vec<(String, String)>,
     pub interrupted: Vec<String>,
     pub ignore_interrupt: bool,
@@ -249,6 +248,7 @@ impl OrchestrationPort for FakePort {
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             let mut state = self.lock();
+            state.steer_attempts += 1;
             if state.steer_fails {
                 return Err(PortError::Internal("steer refused".into()));
             }

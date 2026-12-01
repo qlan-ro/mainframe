@@ -72,3 +72,27 @@ async fn an_unconfirmed_steer_stays_visible_without_resending() {
         Some(mainframe_types::orchestration::OutboxDelivery::Stalled),
     );
 }
+
+#[tokio::test]
+async fn refused_steer_falls_back_to_one_idle_delivery() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    crate::test_fixture::finish(&f, &task.child_chat_id, "result").await;
+    assert_eq!(f.port.lock().steer_attempts, 1);
+    assert_eq!(f.tasks.find(&task.id).unwrap().delivery, TaskDelivery::Owed);
+
+    f.port.lock().steer_fails = false;
+    f.svc.try_flush("parent").await;
+    assert_eq!(f.port.lock().steer_attempts, 1);
+
+    f.port.update("parent", |chat| chat.working = false);
+    f.svc.try_flush("parent").await;
+    f.svc.try_flush("parent").await;
+    let port = f.port.lock();
+    assert_eq!(port.steer_attempts, 1);
+    assert_eq!(port.sent.iter().filter(|(id, _)| id == "parent").count(), 1);
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Delivered
+    );
+}

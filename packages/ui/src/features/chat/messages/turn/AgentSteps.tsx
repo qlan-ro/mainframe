@@ -146,6 +146,7 @@ interface NestedView {
   /** The steps a message of the agent's contributes. */
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
+  readonly beforePreview?: ReadonlySet<string>;
 }
 function nestedView(nested: Nested, ownAnswer: boolean, promptId?: string, limit?: number) {
   const hidden = new Set([...nested.absorbed, ...(promptId ? [promptId] : [])]);
@@ -156,8 +157,15 @@ function nestedView(nested: Nested, ownAnswer: boolean, promptId?: string, limit
   const visible = steps.flatMap(([id, units]) => (hidden.has(id) ? [] : units));
   if (visible.length <= limit) return { view: { steps: new Map(steps), hidden }, hasEarlier: false };
   const latest = new Set(visible.slice(-limit));
-  const shown = steps.map(([id, units]) => [id, units.filter((unit) => latest.has(unit))] as const);
-  return { view: { steps: new Map(shown), hidden }, hasEarlier: true };
+  const beforePreview = new Set<string>();
+  let reachedPreview = false;
+  const shown = steps.map(([id, units]) => {
+    const kept = units.filter((unit) => latest.has(unit));
+    reachedPreview ||= kept.length > 0;
+    if (!reachedPreview) beforePreview.add(id);
+    return [id, kept] as const;
+  });
+  return { view: { steps: new Map(shown), hidden, beforePreview }, hasEarlier: true };
 }
 
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
@@ -165,7 +173,7 @@ const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 function useShown(): { id: string; view: NestedView; shown: boolean } {
   const id = useMessageId();
   const view = useContext(View);
-  return { id, view, shown: !view.hidden.has(id) };
+  return { id, view, shown: !view.hidden.has(id) && !view.beforePreview?.has(id) };
 }
 
 function NestedUser() {
@@ -178,6 +186,7 @@ function NestedAssistant() {
   const { id, view } = useShown();
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   const { record, shown } = useNestedSlice(id);
+  if (view.beforePreview?.has(id)) return null;
   return (
     <MessageRenderBoundary>
       {record}

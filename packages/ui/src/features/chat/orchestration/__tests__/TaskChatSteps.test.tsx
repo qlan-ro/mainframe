@@ -1,15 +1,22 @@
 import { TurnFixture } from '../../messages/turn/__tests__/fixtures';
 import { assistant, bash, failed, user } from '../../messages/turn/__tests__/fixtures';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { Profiler, useSyncExternalStore, type ReactNode } from 'react';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TaskChatView } from '../use-task-chat';
 
 const view = vi.fn<() => TaskChatView>();
-vi.mock('../use-task-chat', () => ({ useTaskChat: () => view() }));
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+vi.mock('../use-task-chat', () => ({ useTaskChat: () => useSyncExternalStore(subscribe, view) }));
 vi.mock('../../messages/turn/AgentSteps', async (original) => {
   const { AgentSteps } = await original<typeof import('../../messages/turn/AgentSteps')>();
   return {
@@ -143,4 +150,45 @@ it('shows only three live steps and reveals prior steps on request', async () =>
   await userEvent.click(screen.getByRole('button', { name: 'Earlier steps' }));
   expect(page).toHaveBeenCalledOnce();
   expect(screen.getByTestId('chat-row-one-toggle')).toBeInTheDocument();
+});
+
+it('commits child stream updates without rendering the parent again', () => {
+  const parentRendered = vi.fn();
+  const childCommitted = vi.fn();
+  const initial: TaskChatView = {
+    messages: [assistant([bash('cmd', 'ls')], 'command')],
+    hiddenCount: 0,
+    loadState: { type: 'ready' },
+    pendingToolIds: new Set(),
+    state: createChatThreadState('kid'),
+    world: { runs: false, tasks: null, live: true },
+  };
+  view.mockReturnValue(initial);
+  function Parent() {
+    parentRendered();
+    return (
+      <TurnFixture rootId="delegated-stream" messages={[]}>
+        <TooltipProvider>
+          <Profiler id="child" onRender={childCommitted}>
+            <TaskChatSteps chatId="kid" taskId="task_kid" messageId="parent" toolCallId="tu-1" outcome="going" />
+          </Profiler>
+        </TooltipProvider>
+      </TurnFixture>
+    );
+  }
+  render(<Parent />);
+  const parentBefore = parentRendered.mock.calls.length;
+  const childBefore = childCommitted.mock.calls.length;
+  for (let frame = 1; frame <= 8; frame++) {
+    act(() => {
+      view.mockReturnValue({
+        ...initial,
+        messages: [...initial.messages, assistant([{ type: 'text', text: `stream frame ${frame}` }], 'stream')],
+      });
+      listeners.forEach((listen) => listen());
+    });
+  }
+  expect(screen.getByText('stream frame 8')).toBeInTheDocument();
+  expect(parentRendered).toHaveBeenCalledTimes(parentBefore);
+  expect(childCommitted.mock.calls.length - childBefore).toBeGreaterThanOrEqual(8);
 });

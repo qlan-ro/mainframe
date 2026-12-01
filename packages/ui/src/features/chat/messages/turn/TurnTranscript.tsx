@@ -69,7 +69,8 @@ function UserSlice() {
   // still shows what came back, and Find goes there through the absorbed message's place.
   const delivered = useMessageSelector(isDeliveredResult);
   const steered = useMessageSelector((message) => messageMeta(message)?.steered === true);
-  if (delivered && (!steered || !calls))
+  if (delivered && steered) return calls ? <Absorbed calls={calls} /> : null;
+  if (delivered)
     return (
       <>
         {calls && <Absorbed calls={calls} />}
