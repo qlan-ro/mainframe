@@ -177,6 +177,14 @@ impl SessionSinkImpl {
                     serde_json::Value::String(event),
                 );
             }
+            if !m.ended_tasks.is_empty()
+                && let Ok(ended) = serde_json::to_value(&m.ended_tasks)
+            {
+                meta.insert(
+                    mainframe_types::transcript_presentation::ENDED_TASKS_KEY.into(),
+                    ended,
+                );
+            }
             if let Some(model) = m.model {
                 meta.insert("model".to_string(), serde_json::Value::String(model));
             }

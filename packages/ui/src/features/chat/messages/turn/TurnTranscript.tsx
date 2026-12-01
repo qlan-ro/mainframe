@@ -15,6 +15,7 @@ import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
+import { TaskResultOpener, isDeliveredResult } from './LateResults';
 import { TurnSlice } from './TurnSlice';
 import { useTranscriptScope } from './transcript-scope';
 import { TurnProvider, useTurnSelector, type TurnContextValue } from './turn-context';
@@ -64,6 +65,16 @@ function Absorbed({ calls }: { calls: readonly string[] }) {
 
 function UserSlice() {
   const calls = useAbsorbed();
+  // A delivered result opens the turn it wakes: never drawn as the viewer's message. Its task's row, when loaded,
+  // still shows what came back, and Find goes there through the absorbed message's place.
+  const delivered = useMessageSelector(isDeliveredResult);
+  if (delivered)
+    return (
+      <>
+        {calls && <Absorbed calls={calls} />}
+        <TaskResultOpener />
+      </>
+    );
   return calls ? <Absorbed calls={calls} /> : <boundedMessageComponents.UserMessage />;
 }
 function SystemSlice() {

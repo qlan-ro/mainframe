@@ -22,6 +22,8 @@ import { KIND_ICONS, STATUS_WORDS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useBackgroundStart } from './use-background-start';
 import { useFailedOpen } from './use-failed-open';
+import { useLateEnd } from './LateResults';
+import type { CompletionStatus } from '@qlan-ro/mainframe-types';
 
 export interface ToolRowProps {
   unit: TurnUnit;
@@ -96,11 +98,28 @@ function Receipt({ facts, duration }: { facts: ToolRowFacts; duration?: string }
   return <>{receiptText(facts.receipt, timed ? duration : undefined)}</>;
 }
 
+const LATE_STATUS = { completed: 'success', failed: 'failed', stopped: 'stopped' } as const;
+const LATE_RECEIPT: Record<CompletionStatus, string> = {
+  completed: 'finished in the background',
+  failed: 'failed in the background',
+  stopped: 'stopped in the background',
+};
+
+/** A command that went on in the background after its call returned, as its end says it ended. */
+function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
+  return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
+}
+
 function StandardRow({ unit, part, turnKey }: ToolRowProps) {
   const call = useToolFacts({ unit, part });
   const startedAt = useBackgroundStart(part.toolCallId);
+  const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
-    startedAt === undefined ? call : { ...call, status: 'running', verb: 'Running', timing: { startedAt } };
+    startedAt !== undefined
+      ? { ...call, status: 'running', verb: 'Running', timing: { startedAt } }
+      : end
+        ? lateEnded(call, end)
+        : call;
   const { status, kind } = facts;
   const duration = useStepDuration({ ...facts, running: status === 'running' });
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);

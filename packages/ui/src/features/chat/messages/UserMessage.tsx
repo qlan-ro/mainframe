@@ -183,6 +183,8 @@ function UserMessageImpl() {
     <MessagePrimitive.Root
       data-testid="chat-user-message"
       data-message-id={messageId}
+      // A prompt waiting its turn: no turn of its own yet (`newestTurnWork` in the e2e helpers skips it).
+      data-queued={meta.queued ? '' : undefined}
       data-search-item-id={messageId}
       data-tr-message
       className="pt-1 pb-1"

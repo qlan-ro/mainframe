@@ -22,7 +22,9 @@
 //! - a tool result in the window answers a call before it, or a task update
 //!   without a subject names a task its window never created (the display
 //!   fills the subject from the creating call);
-//! - an assistant message's prompt group could not be resolved from the tail;
+//! - an assistant message's prompt group could not be resolved from the tail,
+//!   or a notification that woke or reached its turn names a launch the tail
+//!   never saw (the end would lose its call, kind or label);
 //! - the file is shorter than [`MIN_FILE`], holds too few prompts, or needs
 //!   more than a third of itself (at most [`MAX_READ`]) for the window, where
 //!   the full read is as cheap.
@@ -239,7 +241,8 @@ fn settle(
     while kept > 0 && is_compaction_marker(&load.messages[kept - 1]) {
         kept -= 1;
     }
-    if load.prompt_groups.chains_leave_records(kept) {
+    if load.prompt_groups.chains_leave_records(kept) || load.prompt_groups.ends_leave_launches(kept)
+    {
         return None;
     }
     let agent_ids = std::mem::take(&mut load.agent_id_to_parent_tool_use_id);

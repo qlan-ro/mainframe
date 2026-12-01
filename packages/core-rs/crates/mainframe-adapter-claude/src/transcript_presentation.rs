@@ -8,21 +8,41 @@ use mainframe_types::transcript_presentation::{
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+use crate::history::history_prompt_groups::ends::{self, NotifiedEnd, Work};
 use crate::history::history_prompt_groups::{
     PromptIdentity, continues_prompt, notification_summary,
 };
+use mainframe_types::acp::extensions::TurnCompletion;
 
 struct UserPrompt {
     identity: PromptIdentity,
     event: Option<String>,
+    end: Option<TurnCompletion>,
 }
 
+/// The provider turn in progress and what its messages are stamped with.
+///
+/// The wake (`prompt`: the turn group and the event that woke it) and the
+/// ends notifications report (`ended`) are kept apart: a notification that
+/// comes while a turn runs ends work at once, under its launch, but the turn
+/// goes on through its result and the notification wakes the turn after
+/// (`queued`).
 #[derive(Default)]
 pub(crate) struct ClaudePresentation {
     epoch: Option<Epoch>,
     closed: HashSet<String>,
     blocked: bool,
     prompt: Option<UserPrompt>,
+    /// A notification that came while a turn ran: the wake of the turn after.
+    queued: Option<UserPrompt>,
+    /// What notifications that came while this turn ran said ended.
+    ended: Vec<TurnCompletion>,
+    /// A visible prompt was sent and its turn has not ended.
+    awaiting: bool,
+    /// Each background launch's work, by call (`ends::launched_work`).
+    work: HashMap<String, Work>,
+    /// The call each task id names, as the CLI's `task_started` said.
+    tasks: HashMap<String, String>,
 }
 struct Epoch {
     session: String,
@@ -55,6 +75,7 @@ impl ClaudePresentation {
         if self.epoch.is_none() {
             self.epoch = Some(Epoch::new(session, id, self.blocked));
         }
+        self.awaiting = false;
         if self.epoch.as_ref().is_some_and(|e| e.session != session) {
             self.invalidate(sink);
             return None;
@@ -77,10 +98,32 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn stamp_prompt(&self, metadata: &mut MessageMetadata) {
-        if let (Some(epoch), Some(prompt)) = (&self.epoch, &self.prompt) {
+        let Some(epoch) = &self.epoch else {
+            return;
+        };
+        let wake = self.prompt.as_ref();
+        if let Some(prompt) = wake {
             metadata.hidden_prompt_event.clone_from(&prompt.event);
             metadata.turn_group = Some(prompt.identity.group_key(&epoch.session));
         }
+        let woke = wake.and_then(|prompt| prompt.end.clone());
+        metadata.ended_tasks = ends::once_each(woke.into_iter().chain(self.ended.iter().cloned()));
+    }
+
+    /// A turn is in progress: its output has begun, or its visible prompt was sent.
+    fn in_turn(&self) -> bool {
+        self.epoch.is_some() || self.awaiting
+    }
+
+    /// The CLI started `task` for `call` (`task_started`): its notifications may name only the task.
+    pub(crate) fn task_started(&mut self, task: &str, call: &str) {
+        self.tasks.insert(task.to_string(), call.to_string());
+    }
+
+    /// Remember the background launches among an assistant message's blocks.
+    pub(crate) fn observe_launches(&mut self, blocks: &[Value]) {
+        self.work
+            .extend(blocks.iter().filter_map(ends::launched_work));
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {
@@ -98,7 +141,10 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn finish(&mut self, event: &Value, sink: &dyn SessionSink) {
-        self.prompt = None;
+        // A notification that came while the turn ran wakes the next one.
+        self.prompt = self.queued.take();
+        self.ended.clear();
+        self.awaiting = false;
         let Some(mut epoch) = self.epoch.take() else {
             self.blocked = false;
             return;
@@ -178,15 +224,60 @@ pub(crate) fn observe_user(
         .iter()
         .any(|key| event.get(key).and_then(Value::as_bool) == Some(true));
     let mut state = session.state.lock_recover();
+    let summary = notification_summary(event);
+    let end = if replay {
+        None
+    } else {
+        ends::notified_end(event).and_then(|end| live_end(&state, &end))
+    };
+    if !continuation && !replay && summary.is_some() && state.presentation.in_turn() {
+        let presentation = &mut state.presentation;
+        presentation.ended.extend(end.clone());
+        presentation.queued = PromptIdentity::from_entry(event, true).map(|identity| UserPrompt {
+            identity,
+            event: summary,
+            end,
+        });
+        return;
+    }
     if replay || (!continuation && state.presentation.epoch.is_some()) {
         state.presentation.invalidate(sink);
     }
     if !continuation {
-        let summary = notification_summary(event);
+        state.presentation.awaiting |= summary.is_none() && visible_prompt(event);
         state.presentation.prompt =
             PromptIdentity::from_entry(event, summary.is_some()).map(|identity| UserPrompt {
                 identity,
                 event: summary.filter(|_| !replay),
+                end,
             });
     }
+}
+
+/// A prompt the viewer sent: not a resume, a compaction summary or other
+/// synthetic input.
+fn visible_prompt(event: &Value) -> bool {
+    ![
+        "isMeta",
+        "is_meta",
+        "isSynthetic",
+        "is_synthetic",
+        "isCompactSummary",
+    ]
+    .iter()
+    .any(|key| event.get(key).and_then(Value::as_bool) == Some(true))
+}
+
+/// A notification's end on its launching call: a task id resolves through
+/// the CLI's `task_started`, kept for the session's life (the task's own entry
+/// goes when the task ends, which can be before the notification comes).
+fn live_end(
+    state: &crate::session::ClaudeSessionState,
+    end: &NotifiedEnd,
+) -> Option<TurnCompletion> {
+    let presentation = &state.presentation;
+    end.resolve(
+        |task| presentation.tasks.get(task).cloned(),
+        &presentation.work,
+    )
 }

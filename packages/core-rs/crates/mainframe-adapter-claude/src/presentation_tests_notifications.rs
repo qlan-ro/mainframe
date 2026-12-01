@@ -35,7 +35,8 @@ async fn notification_replies_match_reloaded_history() {
     assert_notification_parity(
         vec![
             notification("first", Some("first")),
-            answer("working"),
+            assistant("working", "working", json!("end_turn")),
+            result(),
             notification("second", Some("first")),
             answer("reply"),
         ],

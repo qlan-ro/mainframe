@@ -54,6 +54,11 @@ pub(crate) fn on_sub_agent_activity(
                 state,
             );
         }
+        SubAgentKind::Completed => {
+            if let Some(card) = state.sub_agent_cards.get(&item.agent_thread_id) {
+                sink.on_subagent_facts(&card.card_id, crate::collab_protocol::completion_facts());
+            }
+        }
         SubAgentKind::Interacted | SubAgentKind::Unknown => tracing::debug!(
             kind = %item.kind,
             "subAgentActivity ping has no card effect"

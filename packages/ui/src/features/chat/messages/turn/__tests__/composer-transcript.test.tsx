@@ -102,7 +102,8 @@ it('keeps finished work, a pending gate, held input and two live agents distinct
         </div>
       </RunThread>,
     );
-    expect(states()).toEqual(['finished', 'needs-you']);
+    // The turn that waits on the viewer runs on: no record yet.
+    expect(states()).toEqual(['finished', 'running']);
     expect(screen.getByTestId('chat-thread-gate-slot')).toHaveAttribute('data-chat-gate');
     expect(screen.getAllByText('Run checks later')).toHaveLength(1);
     expect(within(screen.getByTestId('chat-composer-queue')).getByText('Run checks later')).toBeInTheDocument();

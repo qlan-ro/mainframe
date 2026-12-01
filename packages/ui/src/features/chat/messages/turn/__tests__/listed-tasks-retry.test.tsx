@@ -37,10 +37,11 @@ async function show(rootId: string) {
   await act(() => vi.advanceTimersByTimeAsync(0));
 }
 
-it('folds the turns it held open once the list answers', async () => {
+// A turn is over once its model stopped: an agent the list cannot place yet holds no turn open.
+it('asks again when the list could not be read, with the turn folded all along', async () => {
   vi.mocked(listBackgroundTasks).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(placed);
   await show('retry-failed');
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(isOpen()).toBe(false);
   expect(listBackgroundTasks).toHaveBeenCalledTimes(2);
@@ -49,7 +50,7 @@ it('folds the turns it held open once the list answers', async () => {
 it('asks once more when the list does not name a running agent yet', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValueOnce([]).mockResolvedValue(placed);
   await show('retry-missing');
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(isOpen()).toBe(false);
   await act(() => vi.advanceTimersByTimeAsync(120_000));

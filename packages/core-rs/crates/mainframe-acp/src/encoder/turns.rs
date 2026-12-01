@@ -1,11 +1,12 @@
 //! Where each item sits in its turn (#467): `ItemMeta.turn = {id, part, role}`.
 //!
-//! A turn is `turn_window`'s: the span from a visible user prompt to the next,
-//! led by the compaction or provider-switch markers just before its prompt;
-//! containers before the first prompt form a leading turn. Within a turn a
-//! *part* starts at each provider turn the agent began by itself (a new
-//! `turnGroup`, or a new top-level presentation turn) and at each steered
-//! prompt (#526) or delivered task result. Roles are structural, so live, replay and history agree:
+//! A turn is `turn_window`'s: the span from a prompt to the next (a visible
+//! user prompt, a delivered task result, or the first reply to a hidden prompt:
+//! each a provider turn of its own), led by the compaction or provider-switch
+//! markers just before it; containers before the first prompt form a leading
+//! turn. Within a turn a *part* starts at each provider turn the agent began by
+//! itself (a new `turnGroup`, or a new top-level presentation turn) and at each
+//! steered prompt (#526). Roles are structural, so live, replay and history agree:
 //!
 //! - `prompt`: the visible prompt, steered prompts and delivered task results;
 //! - `marker`: system containers, marker items (skill loads, compaction,
@@ -25,22 +26,18 @@ use std::ops::Range;
 
 use mainframe_types::acp::extensions::{TurnItemMeta, TurnRole};
 use mainframe_types::display::{DisplayMessage, DisplayMessageType};
-use mainframe_types::transcript_presentation::TURN_GROUP_KEY;
-use serde_json::Value;
 
 use super::EncodedItem;
-use crate::turn_window::{
-    UserContainer, is_lead_marker, is_turn_start, turn_starts, user_container,
-};
+use crate::turn_window::{is_lead_marker, is_turn_start, turn_starts};
 
 /// The id of the transcript's last turn, as `turn_spans` cuts it, reading
 /// only that turn: scan back to the last prompt, then over the markers that
 /// lead it.
 pub fn last_turn_id(messages: &[DisplayMessage]) -> Option<String> {
-    let first = match messages.iter().rposition(is_turn_start) {
+    let first = match (0..messages.len()).rposition(|index| is_turn_start(messages, index)) {
         Some(mut first) => {
             while first > 0
-                && !is_turn_start(&messages[first - 1])
+                && !is_turn_start(messages, first - 1)
                 && is_lead_marker(&messages[first - 1])
             {
                 first -= 1;
@@ -82,27 +79,6 @@ pub fn turn_spans(messages: &[DisplayMessage]) -> Vec<Range<usize>> {
         spans.push(last..messages.len());
     }
     spans
-}
-
-/// The provider turn an assistant container belongs to, when known.
-fn group(message: &DisplayMessage) -> Option<String> {
-    let meta = message.metadata.as_ref()?;
-    if let Some(group) = meta.get(TURN_GROUP_KEY).and_then(Value::as_str) {
-        return Some(group.to_string());
-    }
-    meta.get("presentationSources")?
-        .get("sources")?
-        .as_array()?
-        .iter()
-        .map(|source| &source["presentation"])
-        .find(|p| p.get("parentToolUseId").is_none_or(Value::is_null))
-        .and_then(|p| {
-            Some(format!(
-                "{}:{}",
-                p["provider"].as_str()?,
-                p["turnId"].as_str()?
-            ))
-        })
 }
 
 /// Positions `(container, item)` of a part's own steps and prose, in order;
@@ -166,6 +142,7 @@ pub(crate) fn stamps(
                         outcome: extras.outcome,
                         child: extras.child,
                         absorbed_by: extras.absorbed_by,
+                        completes: extras.completes,
                         facts: turn_facts.take(),
                         ..TurnItemMeta::new(id.clone(), part, role)
                     }
@@ -182,30 +159,6 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
-}
-
-/// Whether `message` (at `offset` in its turn) begins a new part: a steered
-/// prompt, a delivered task result, or a reply from a provider turn other than the open one.
-fn starts_part(message: &DisplayMessage, offset: usize, open_group: &mut Option<String>) -> bool {
-    match message.r#type {
-        DisplayMessageType::User => match user_container(message) {
-            Some(UserContainer::TaskResult) => {
-                *open_group = None;
-                true
-            }
-            Some(UserContainer::Steered) => offset > 0,
-            _ => false,
-        },
-        DisplayMessageType::Assistant => match group(message) {
-            Some(key) => {
-                let changed = open_group.as_ref().is_some_and(|open| *open != key);
-                *open_group = Some(key);
-                changed
-            }
-            None => false,
-        },
-        _ => false,
-    }
 }
 
 /// Each item's part and provisional role, and each part's own steps.
@@ -268,6 +221,10 @@ mod facts;
 use facts::ns;
 pub use facts::restamped;
 pub(crate) use facts::{Fact, budget_fact, fact, scope_fact, stamp, stamp_of};
+
+#[path = "turns_parts.rs"]
+mod parts;
+use parts::starts_part;
 
 #[path = "turns_answers.rs"]
 mod answers;

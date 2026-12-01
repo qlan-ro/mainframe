@@ -4,7 +4,6 @@ import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '../../view-model/turn/types';
 import { cn } from '@/lib/utils';
-import { Marker, MarkerContent } from '@/components/ui/marker';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
@@ -15,58 +14,63 @@ import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
+import { completedRows, endedIn, openerOf } from './slice-late-results';
+import type { Step } from '../../view-model/turn/group-steps';
+
+/**
+ * A step's entries: the answer's text, an event marker, or (while the turn is open) the step and its late ends. A
+ * finished turn's steps sit under its record; a running turn has none, so its steps start on the column's edge, with
+ * its text and its progress indicator.
+ */
+function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: string, running: boolean): ReactNode[] {
+  const unit = step.type === 'single' ? step.unit : step.units[0]!;
+  if (slice.answer.includes(unit))
+    return [
+      <div key={unit.key} className="min-w-0">
+        <TextUnit unit={unit} />
+      </div>,
+    ];
+  if (slice.markers.includes(unit) && unit.part.type === 'tool-call')
+    return [
+      <div key={unit.key} className="min-w-0 py-[3px]">
+        <EventMarker unit={unit} part={unit.part} />
+      </div>,
+    ];
+  if (!open) return [];
+  return [
+    <div
+      key={step.key}
+      id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
+      data-work-turn={slice.turnKey}
+      className={cn('min-w-0', !running && 'pl-5.5')}
+    >
+      {unit.part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />}
+    </div>,
+    ...completedRows(step, ended, slice.turnKey),
+  ];
+}
 
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
-  const open = useTurnSelector((state) => state.open(slice.turnKey), true);
+  // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
+  const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
+  const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
   // began in an earlier message has taken this one's (`use-slice-steps.ts`).
   const steps = useSliceSteps(slice);
+  const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
-  if (slice.hiddenPromptEvent)
-    entries.push(
-      <Marker key="hidden-prompt" variant="separator" className="mf-tr-divider">
-        <MarkerContent>{slice.hiddenPromptEvent}</MarkerContent>
-      </Marker>,
-    );
-  if (slice.header && turn) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) {
-    const unit = step.type === 'single' ? step.unit : step.units[0]!;
-    if (slice.answer.includes(unit)) {
-      entries.push(
-        <div key={unit.key} className="min-w-0">
-          <TextUnit unit={unit} />
-        </div>,
-      );
-    } else if (slice.markers.includes(unit) && unit.part.type === 'tool-call') {
-      entries.push(
-        <div key={unit.key} className="min-w-0 py-[3px]">
-          <EventMarker unit={unit} part={unit.part} />
-        </div>,
-      );
-    } else if (open) {
-      entries.push(
-        <div
-          key={step.key}
-          id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
-          data-work-turn={slice.turnKey}
-          className="min-w-0 pl-5.5"
-        >
-          {unit.part.type === 'text' ? (
-            <TextUnit unit={unit} step />
-          ) : (
-            <StepEntry step={step} turnKey={slice.turnKey} />
-          )}
-        </div>,
-      );
-    }
-  }
+  const opener = openerOf(slice);
+  if (opener) entries.push(opener);
+  if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
+  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running));
   return entries;
 }
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
+  const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
   const owned = useTranscriptScroll()?.owned === true;
@@ -86,6 +90,8 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
                 : undefined
       }
       data-tr-message
+      // Where the turn's record goes once it is over.
+      data-running-turn={running && slice.header ? slice.turnKey : undefined}
       // Never empty for real on the virtualized list, which can't measure a zero-height row. The plain list can: a
       // message whose calls a run before it took draws nothing, and a row of them must not add up to a gap.
       className={cn(

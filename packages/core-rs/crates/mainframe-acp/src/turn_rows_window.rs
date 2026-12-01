@@ -37,9 +37,9 @@ pub struct Edges {
 /// Whether the turn `span` is the leading one: no prompt opens it.
 fn leading(messages: &[DisplayMessage], span: &Range<usize>) -> bool {
     span.start == 0
-        && !messages[span.clone()]
-            .iter()
-            .any(turn_window::is_turn_start)
+        && !span
+            .clone()
+            .any(|index| turn_window::is_turn_start(messages, index))
 }
 
 fn encode(messages: &[DisplayMessage], span: Range<usize>, trimmed: bool) -> Vec<Vec<EncodedItem>> {

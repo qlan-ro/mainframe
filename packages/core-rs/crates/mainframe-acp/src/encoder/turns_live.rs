@@ -54,7 +54,7 @@ impl LiveTurns {
                 .map(|items| items.iter().filter_map(stamp_of).collect())
                 .collect(),
             prompts: (0..messages.len())
-                .filter(|&i| is_turn_start(&messages[i]))
+                .filter(|&i| is_turn_start(messages, i))
                 .collect(),
             leads: messages.iter().map(is_lead_marker).collect(),
             cards: Vec::new(),
@@ -145,7 +145,7 @@ impl LiveTurns {
         let mut fresh: BTreeMap<usize, Vec<EncodedItem>> = BTreeMap::new();
         for ordinal in changed.into_iter().filter(|&o| o < len) {
             let items = encode(ordinal);
-            let (bounds, cards) = self.learn(&messages[ordinal], ordinal, &items);
+            let (bounds, cards) = self.learn(messages, ordinal, &items);
             moved |= bounds;
             recard |= cards;
             fresh.insert(ordinal, items);
@@ -176,16 +176,17 @@ impl LiveTurns {
         out
     }
 
-    /// Keep what the stamps read of container `ordinal`, now `message`
+    /// Keep what the stamps read of container `ordinal` of `messages`, now
     /// encoded as `items`; say whether its turn boundaries or its task cards
     /// changed.
     fn learn(
         &mut self,
-        message: &DisplayMessage,
+        messages: &[DisplayMessage],
         ordinal: usize,
         items: &[EncodedItem],
     ) -> (bool, bool) {
-        let (prompt, lead) = (is_turn_start(message), is_lead_marker(message));
+        let message = &messages[ordinal];
+        let (prompt, lead) = (is_turn_start(messages, ordinal), is_lead_marker(message));
         let moved = prompt != self.prompts.contains(&ordinal) || lead != self.leads[ordinal];
         if prompt {
             self.prompts.insert(ordinal);
