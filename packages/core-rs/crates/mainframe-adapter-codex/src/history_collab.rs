@@ -21,11 +21,16 @@ use crate::types::ThreadReadTurn;
 pub struct ChildSources<'a> {
     pub(crate) items: &'a HashMap<String, Vec<ThreadItem>>,
     pub(crate) turns: Option<&'a HashMap<String, Vec<ThreadReadTurn>>>,
+    pub(crate) rollout_briefs: Option<&'a HashMap<String, String>>,
 }
 
 impl<'a> From<&'a HashMap<String, Vec<ThreadItem>>> for ChildSources<'a> {
     fn from(items: &'a HashMap<String, Vec<ThreadItem>>) -> Self {
-        Self { items, turns: None }
+        Self {
+            items,
+            turns: None,
+            rollout_briefs: None,
+        }
     }
 }
 
@@ -34,6 +39,7 @@ impl<'a> From<&'a crate::history_load::Children> for ChildSources<'a> {
         Self {
             items: &children.items,
             turns: Some(&children.turns),
+            rollout_briefs: children.rollout_briefs.as_ref(),
         }
     }
 }
@@ -65,7 +71,11 @@ pub(crate) fn emit_sub_agent_card(
 ) {
     let title = card_title(agent_meta_by_thread.get(child_thread_id), agent_path);
     let name = crate::collab_identity::agent_name(agent_meta_by_thread.get(child_thread_id));
-    let prompt_text = prompt.unwrap_or_default().to_string();
+    let prompt_text = prompt
+        .filter(|prompt| !prompt.trim().is_empty())
+        .map(str::to_owned)
+        .or_else(|| first_child_input(children.items.get(child_thread_id)?))
+        .unwrap_or_default();
     let description = card_task_line(Some(prompt_text.as_str()).filter(|p| !p.is_empty()), &title);
 
     messages.push(make_message(
@@ -105,6 +115,13 @@ pub(crate) fn emit_sub_agent_card(
         crate::presentation_history::stamp_child_step(&mut message, &steps, card_id);
         messages.push(message);
     }
+}
+
+fn first_child_input(items: &[ThreadItem]) -> Option<String> {
+    items.iter().find_map(|item| match item {
+        ThreadItem::UserMessage(user) => Some(crate::history_convert::user_message_text(user)),
+        _ => None,
+    })
 }
 
 /// Closes a card with its `tool_result`.

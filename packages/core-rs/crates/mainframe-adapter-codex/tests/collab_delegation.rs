@@ -185,3 +185,38 @@ fn sub_agent_token_usage_does_not_reach_the_parent_result() {
         "the parent result must not carry the sub-agent's own token usage"
     );
 }
+
+#[test]
+fn raw_spawn_call_supplies_the_brief_on_activity_start() {
+    use mainframe_adapter_codex::event_mapper::handle_notification;
+
+    let rec = Recorder::new();
+    let (_registry_dir, deps) = temp_registry(&[]);
+    let mut state = CodexSessionState {
+        thread_id: Some("parent".into()),
+        registry_deps: Some(deps),
+        ..CodexSessionState::default()
+    };
+    let sink = rec.sink();
+    handle_notification(
+        "rawResponseItem/completed",
+        &json!({"threadId":"parent","turnId":"turn","item":{
+            "type":"function_call","namespace":"collaboration","name":"spawn_agent",
+            "call_id":"spawn","arguments": json!({"message":"Compute the sum."}).to_string()
+        }}),
+        &sink,
+        &mut state,
+    );
+    handle_notification(
+        "item/completed",
+        &json!({"threadId":"parent","turnId":"turn","item":{
+            "type":"subAgentActivity","id":"spawn","kind":"started",
+            "agentThreadId":"child","agentPath":"/root/arithmetic"
+        }}),
+        &sink,
+        &mut state,
+    );
+    let cards = collab_tool_use_blocks(&rec);
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0]["input"]["prompt"], "Compute the sum.");
+}
