@@ -572,6 +572,10 @@ A 16 px gauge beside Send, with the percentage in 12 px tabular 500 weight. An u
 - **Confirm dialog:** a 300 px card with 12 px radius and the float shadow, title at 14 px 600, body in `ink2`, buttons right-aligned.
 - **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
 
+### Trace
+
+Use Trace for compact status rows and expandable groups such as the session panel's Plan. Keep warning rows on `warning`, stopped rows on `muted-foreground`, and failed rows on `fail`, including on hover. Give statuses spoken labels and use a solid 2 px inset Focus Blue outline on keyboard-focused disclosures.
+
 ### Inputs / Fields
 - **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). Gate text fields and "Other…" use a `hair2` outline on `card`.
 - **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. Menu search lines its container instead.
