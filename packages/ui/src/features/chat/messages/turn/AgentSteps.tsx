@@ -180,9 +180,9 @@ function NestedAssistant() {
 }
 const components = { UserMessage: NestedUser, AssistantMessage: NestedAssistant, SystemMessage: NestedSystem };
 
-function usePromptView({ messages, prompt, bare }: AgentStepsProps, nested: Nested, own: boolean) {
+function usePromptView({ messages, prompt, bare, startsLate }: AgentStepsProps, nested: Nested, own: boolean) {
   return useMemo(() => {
-    const first = bare && !prompt ? undefined : promptMessage(messages, prompt);
+    const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
     const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
     const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
     const steps = [...nested.units].map(
@@ -191,7 +191,7 @@ function usePromptView({ messages, prompt, bare }: AgentStepsProps, nested: Nest
     const hidden = new Set(nested.absorbed);
     if (first && !attributedPromptId) hidden.add(first.id);
     return { asked, view: { steps: new Map(steps), hidden, attributedPromptId } };
-  }, [messages, prompt, bare, nested, own]);
+  }, [messages, prompt, bare, startsLate, nested, own]);
 }
 
 function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
