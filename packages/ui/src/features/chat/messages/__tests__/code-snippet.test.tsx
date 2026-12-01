@@ -32,17 +32,20 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     expect(screen.getByTestId('chat-user-snippet-expand-a')).toHaveTextContent('Show all 12 lines');
   });
 
-  it('clamps the scroll container to the 7-line collapsed height (7 x 18px) before expanding', () => {
+  it('clamps the scroll container to the seven-line preview before expanding', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea.style.maxHeight).toBe('126px');
+    expect(scrollArea).toHaveClass('max-h-[7lh]', 'overflow-y-hidden');
+    expect(scrollArea).not.toHaveClass('max-h-[240px]');
   });
 
   it('expands to the 240px scroll cap and flips the toggle to "Collapse"', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea.style.maxHeight).toBe('240px');
+    expect(scrollArea).toHaveClass('max-h-[240px]');
+    expect(scrollArea).not.toHaveClass('max-h-[7lh]');
+    expect(scrollArea).not.toHaveClass('overflow-y-hidden');
     const toggle = screen.getByTestId('chat-user-snippet-expand-a');
     expect(toggle).toHaveTextContent('Collapse');
   });
@@ -62,9 +65,11 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
 
     fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
     const toggleAfterCollapse = screen.getByTestId('chat-user-snippet-expand-a');
+    expect(toggleAfterCollapse).toBe(toggle);
     expect(toggleAfterCollapse).toHaveTextContent('Show all 12 lines');
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea.style.maxHeight).toBe('126px');
+    expect(scrollArea).toHaveClass('max-h-[7lh]', 'overflow-y-hidden');
+    expect(scrollArea).not.toHaveClass('max-h-[240px]');
   });
 });
 
