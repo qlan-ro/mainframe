@@ -35,11 +35,11 @@ describe('AgentMessageCard', () => {
       />,
     );
     const card = screen.getByTestId('chat-agent-message-card-m4');
-    expect(card).toHaveTextContent('Task from Fix the login flow');
+    expect(card).toHaveTextContent('From Fix the login flow');
     expect(card).not.toHaveTextContent('parent_1');
   });
 
-  it('is full width rather than end-aligned like the user bubble', () => {
+  it('uses the shared user bubble for a send', () => {
     render(
       <AgentMessageCard
         messageId="m5"
@@ -47,8 +47,26 @@ describe('AgentMessageCard', () => {
       />,
     );
     const card = screen.getByTestId('chat-agent-message-card-m5');
-    expect(card).toHaveClass('w-full');
-    expect(card).not.toHaveClass('self-end');
+    expect(card).toHaveAttribute('data-align', 'end');
+    expect(card).toHaveClass('max-w-[85%]');
+    expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From Fix the login flow');
+    expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Hi');
+  });
+
+  it('clamps a long task prompt and expands it on demand', () => {
+    render(
+      <AgentMessageCard
+        messageId="m6"
+        parsed={{
+          type: 'agent-message',
+          message: { fromChatId: 'parent_1', kind: 'task', body: 'Review it. '.repeat(60) },
+        }}
+      />,
+    );
+    const toggle = screen.getByRole('button', { name: 'Read more' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('renders a dropped-send notice without attributing it to a sender', () => {
@@ -66,7 +84,8 @@ describe('AgentMessageCard', () => {
     expect(card).toHaveTextContent('Your queued message to chat_2 was not delivered.');
     // Unlike the other kinds, the header never attributes the notice to
     // `fromChatId` as a speaker (it's the target chat it was headed to).
-    expect(card.querySelector('.font-mono')).toBeNull();
+    expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
+    expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });
 
   it('keeps each task result whose row is not loaded as a line that opens on it', () => {

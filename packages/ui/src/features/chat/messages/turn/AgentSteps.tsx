@@ -77,10 +77,12 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   resultRound?: 'initial' | 'resume';
 }
 
+function rawUserText(message: TranscriptMessage): string {
+  return visibleMessageText(message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
+}
+
 function userText(message: TranscriptMessage): string {
-  const text = visibleMessageText(
-    message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
-  );
+  const text = rawUserText(message);
   return parseAgentMessage(text)?.body ?? text;
 }
 
@@ -144,6 +146,7 @@ interface NestedView {
   /** The steps a message of the agent's contributes. */
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
+  readonly attributedPromptId?: string;
 }
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
@@ -154,7 +157,10 @@ function useShown(): { id: string; view: NestedView; shown: boolean } {
 }
 
 function NestedUser() {
-  return useShown().shown ? <boundedMessageComponents.UserMessage /> : null;
+  const { id, view, shown } = useShown();
+  if (!shown) return null;
+  const message = <boundedMessageComponents.UserMessage />;
+  return id === view.attributedPromptId ? <div data-testid="chat-agent-prompt">{message}</div> : message;
 }
 function NestedSystem() {
   return useShown().shown ? <boundedMessageComponents.SystemMessage /> : null;
@@ -200,7 +206,8 @@ function Steps({
     () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),
     [messages, prompt, bare],
   );
-  const asked = prompt || (first ? userText(first) : '');
+  const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
+  const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
   const { text, own, delivered, label } = bare
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
@@ -208,8 +215,10 @@ function Steps({
     const steps = [...nested.units].map(
       ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
     );
-    return { steps: new Map(steps), hidden: new Set([...nested.absorbed, ...(first ? [first.id] : [])]) };
-  }, [nested, own, first]);
+    const hidden = new Set(nested.absorbed);
+    if (first && !attributedPromptId) hidden.add(first.id);
+    return { steps: new Map(steps), hidden, attributedPromptId };
+  }, [nested, own, first, attributedPromptId]);
   return (
     <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
       {asked && !bare && (
