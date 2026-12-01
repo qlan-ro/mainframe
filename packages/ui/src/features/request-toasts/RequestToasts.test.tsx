@@ -99,8 +99,11 @@ describe('request toast sync', () => {
     source.items = [session('background')];
     controller('background', request('tool'));
   });
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    // Sonner removes a dismissed toast on a 200 ms timer; let it fire while the
+    // DOM still exists, or it lands after the environment is torn down.
+    await new Promise((resolve) => setTimeout(resolve, 250));
     vi.restoreAllMocks();
     source.controllers.clear();
     useRequestToastPreferences.persist.clearStorage();
