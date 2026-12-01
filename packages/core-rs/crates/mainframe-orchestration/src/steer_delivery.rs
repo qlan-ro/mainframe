@@ -13,7 +13,9 @@
 //!   previous daemon sent before it died (`reconcile_tasks` restores those).
 //!
 //! A steer the provider never got falls back to the idle delivery, and one it
-//! got is recorded delivered, so the result reaches the parent once.
+//! got is recorded delivered, so the result reaches the parent once. A
+//! transcript that cannot be read keeps the steer stalled, and is read again
+//! on a backoff (`steer_backoff`), never on the outbox updates it causes.
 
 use mainframe_types::orchestration::TaskDelivery;
 
@@ -91,7 +93,9 @@ impl OrchestrationService {
 
     /// Settles what can be settled of `target`'s unconfirmed steers. `idle`:
     /// the provider's transcript is final for them (no turn can still read
-    /// one).
+    /// one). An unsettled steer stays in the outbox throughout, and is only
+    /// changed in place: each change reaches the event loop, which flushes
+    /// again.
     pub(crate) async fn settle_steers(&self, target: &str, idle: bool) {
         for attempt in self.outbox.steer_attempts(target) {
             let receipt = if attempt.awaiting {
@@ -105,61 +109,67 @@ impl OrchestrationService {
                     let entries = self.outbox.take_attempt(target, &attempt.input_id);
                     self.set_delivery(&entries, TaskDelivery::Delivered).await;
                 }
-                SteerReceipt::Lost if idle => self.reconcile_attempt(target, &attempt).await,
-                SteerReceipt::Lost => self.mark_unconfirmed(target, &attempt),
-            }
-        }
-    }
-
-    /// The provider's transcript decides a steer that lost its receipt.
-    async fn reconcile_attempt(&self, target: &str, attempt: &SteerAttempt) {
-        let mut entries = self.outbox.take_attempt(target, &attempt.input_id);
-        let tasks = task_ids(&entries);
-        match self
-            .port
-            .provider_received(target, &attempt.input_id, &tasks)
-            .await
-        {
-            Ok(true) => {
-                tracing::info!(
-                    chat_id = target,
-                    input_id = attempt.input_id,
-                    "steer found in the provider transcript"
-                );
-                self.set_delivery(&entries, TaskDelivery::Delivered).await;
-            }
-            Ok(false) => {
-                tracing::info!(
-                    chat_id = target,
-                    input_id = attempt.input_id,
-                    "steer never reached the provider; delivering at idle"
-                );
-                self.clear_attempt(&tasks).await;
-                for entry in &mut entries {
-                    entry.steer = None;
-                }
-                self.defer(entries);
-            }
-            Err(err) => {
-                tracing::warn!(chat_id = target, error = %err, "failed to read the provider transcript; keeping the steer unconfirmed");
-                for entry in &mut entries {
-                    if let Some(steer) = &mut entry.steer {
-                        steer.awaiting = false;
+                SteerReceipt::Lost => {
+                    self.outbox.mark_unconfirmed(target, &attempt.input_id);
+                    if idle && self.steer_backoff.due(&attempt.input_id) {
+                        self.reconcile_attempt(target, &attempt.input_id).await;
                     }
                 }
-                self.outbox.restore(entries);
             }
         }
     }
 
-    fn mark_unconfirmed(&self, target: &str, attempt: &SteerAttempt) {
-        let mut entries = self.outbox.take_attempt(target, &attempt.input_id);
+    /// The provider's transcript decides a steer that lost its receipt. A
+    /// read that fails leaves the steer stalled until its backoff runs out.
+    async fn reconcile_attempt(&self, target: &str, input_id: &str) {
+        let tasks = self.outbox.attempt_tasks(target, input_id);
+        let received = self.port.provider_received(target, input_id, &tasks).await;
+        if let Err(err) = &received {
+            tracing::warn!(chat_id = target, error = %err, "failed to read the provider transcript; keeping the steer unconfirmed");
+            self.steer_backoff.failed(target, input_id);
+            return;
+        }
+        self.steer_backoff.forget(input_id);
+        let mut entries = self.outbox.take_attempt(target, input_id);
+        if matches!(received, Ok(true)) {
+            tracing::info!(
+                chat_id = target,
+                input_id,
+                "steer found in the provider transcript"
+            );
+            self.set_delivery(&entries, TaskDelivery::Delivered).await;
+            return;
+        }
+        tracing::info!(
+            chat_id = target,
+            input_id,
+            "steer never reached the provider; delivering at idle"
+        );
+        self.clear_attempt(&task_ids(&entries)).await;
         for entry in &mut entries {
-            if let Some(steer) = &mut entry.steer {
-                steer.awaiting = false;
+            entry.steer = None;
+        }
+        self.defer(entries);
+    }
+
+    /// Flushes each target whose failed transcript read may be retried.
+    pub(crate) async fn retry_stalled_steers(&self) {
+        let mut targets: Vec<String> = Vec::new();
+        for (target, input_id) in self.steer_backoff.expired() {
+            let unsettled = self
+                .outbox
+                .steer_attempts(&target)
+                .iter()
+                .any(|attempt| attempt.input_id == input_id);
+            if !unsettled {
+                self.steer_backoff.forget(&input_id);
+            } else if !targets.contains(&target) {
+                targets.push(target);
             }
         }
-        self.outbox.restore(entries);
+        for target in targets {
+            self.try_flush(&target).await;
+        }
     }
 
     async fn clear_attempt(&self, tasks: &[String]) {
@@ -180,3 +190,7 @@ impl OrchestrationService {
 #[cfg(test)]
 #[path = "steer_delivery_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "steer_retry_tests.rs"]
+mod retry_tests;

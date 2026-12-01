@@ -6,7 +6,7 @@ use crate::test_port::FakeSteer;
 use crate::test_support::service_with_tasks;
 
 /// A delegated task whose result went out as a steer reporting `outcome`.
-async fn steered(outcome: FakeSteer) -> (Fixture, String, String) {
+pub(super) async fn steered(outcome: FakeSteer) -> (Fixture, String, String) {
     let f = fixture();
     {
         let mut port = f.port.lock();
@@ -23,7 +23,7 @@ async fn steered(outcome: FakeSteer) -> (Fixture, String, String) {
     (f, task.id, input)
 }
 
-fn parent_sends(f: &Fixture) -> Vec<String> {
+pub(super) fn parent_sends(f: &Fixture) -> Vec<String> {
     f.port
         .lock()
         .sent
@@ -33,7 +33,7 @@ fn parent_sends(f: &Fixture) -> Vec<String> {
         .collect()
 }
 
-fn delivery(f: &Fixture, task_id: &str) -> TaskDelivery {
+pub(super) fn delivery(f: &Fixture, task_id: &str) -> TaskDelivery {
     f.tasks.find(task_id).unwrap().delivery
 }
 
@@ -119,7 +119,7 @@ async fn a_lost_receipt_the_provider_transcript_holds_is_not_sent_again() {
     assert!(f.svc.outbox.list_for("parent").is_empty());
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_unreadable_transcript_keeps_the_steer_stalled_without_resending() {
     let (f, task_id, input) = steered(FakeSteer::Unconfirmed).await;
     f.port.lock().steering.transcript_fails = true;
@@ -134,9 +134,13 @@ async fn an_unreadable_transcript_keeps_the_steer_stalled_without_resending() {
     let entry = f.svc.agent_outbox("parent")[0].entry_id.clone();
     assert!(!f.svc.cancel_outbox_entry("parent", &entry).await);
 
+    // One read per backoff, however often the parent flushes.
     let failed_reads = f.port.lock().steering.reads.len();
-    assert!(failed_reads > 0);
+    assert_eq!(failed_reads, 1);
     f.port.lock().steering.transcript_fails = false;
+    f.svc.try_flush("parent").await;
+    assert_eq!(f.port.lock().steering.reads.len(), failed_reads);
+    tokio::time::advance(std::time::Duration::from_secs(5)).await;
     f.svc.try_flush("parent").await;
     assert_eq!(f.port.lock().steering.reads.len(), failed_reads + 1);
     assert_eq!(f.port.lock().steering.reads.last(), Some(&input));
@@ -145,15 +149,16 @@ async fn an_unreadable_transcript_keeps_the_steer_stalled_without_resending() {
 }
 
 /// The daemon dies with a steer unsettled; the next one reads its record.
-async fn restart_after_steer(provider_has_it: bool) -> (Fixture, String) {
+/// `transcript` sets up the provider's transcript for the steer's input.
+pub(super) async fn restart_after_steer(
+    transcript: impl FnOnce(&mut crate::test_port_steer::FakeSteering, &str),
+) -> (Fixture, String) {
     let (f, task_id, input) = steered(FakeSteer::AwaitingReceipt).await;
     let port = crate::test_support::FakePort::new();
     let mut parent = port.add_chat("parent");
     parent.working = false;
     port.put(parent);
-    if provider_has_it {
-        port.lock().steering.transcript.insert(input.clone());
-    }
+    transcript(&mut port.lock().steering, &input);
     let (svc, ctx) = service_with_tasks(port.clone(), f.tasks.clone(), "parent");
     svc.reconcile_boot().await;
     let reborn = Fixture {
@@ -174,7 +179,10 @@ async fn restart_after_steer(provider_has_it: bool) -> (Fixture, String) {
 
 #[tokio::test]
 async fn restart_settles_a_steer_the_provider_received_without_resending() {
-    let (f, task_id) = restart_after_steer(true).await;
+    let (f, task_id) = restart_after_steer(|steering, input| {
+        steering.transcript.insert(input.to_owned());
+    })
+    .await;
     assert!(parent_sends(&f).is_empty());
     assert!(f.port.lock().steered.is_empty());
     assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);
@@ -183,7 +191,7 @@ async fn restart_settles_a_steer_the_provider_received_without_resending() {
 
 #[tokio::test]
 async fn restart_delivers_once_a_steer_the_provider_never_received() {
-    let (f, task_id) = restart_after_steer(false).await;
+    let (f, task_id) = restart_after_steer(|_, _| {}).await;
     assert_eq!(parent_sends(&f).len(), 1);
     assert!(f.port.lock().steered.is_empty());
     assert_eq!(delivery(&f, &task_id), TaskDelivery::Delivered);

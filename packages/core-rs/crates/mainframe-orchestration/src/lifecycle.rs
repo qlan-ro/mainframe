@@ -105,8 +105,9 @@ impl OrchestrationService {
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 let event = tokio::select! {
-                    _ = tick.tick(), if svc.has_tracked_tasks() => {
+                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
                         svc.reconcile_tracked_tasks().await;
+                        svc.retry_stalled_steers().await;
                         continue;
                     }
                     event = rx.recv() => event,

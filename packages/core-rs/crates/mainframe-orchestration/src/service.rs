@@ -46,6 +46,8 @@ pub struct OrchestrationService {
     /// They have left the outbox while its turn has not started yet: without
     /// this it reads as idle, and a task run in it as finished.
     delivering: Mutex<Option<String>>,
+    /// Steers whose provider transcript failed to read, and when to retry.
+    pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     version: String,
     endpoint_url: String,
 }
@@ -75,6 +77,7 @@ impl OrchestrationService {
             tree_locks: KeyedMutex::default(),
             held: Mutex::new(HashMap::new()),
             delivering: Mutex::new(None),
+            steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),

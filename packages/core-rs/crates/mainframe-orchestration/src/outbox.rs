@@ -182,14 +182,38 @@ impl Outbox {
         attempts
     }
 
+    /// The tasks one steer carried, left in place.
+    pub(crate) fn attempt_tasks(&self, target: &str, input_id: &str) -> Vec<String> {
+        let entries: Vec<OutboxEntry> = self
+            .lock()
+            .iter()
+            .filter(|e| e.target_chat_id == target && carries(e, input_id))
+            .cloned()
+            .collect();
+        crate::steer_delivery::task_ids(&entries)
+    }
+
+    /// One steer's receipt is gone: its fate waits for the provider's
+    /// transcript. Tells the listener only when that changes anything.
+    pub(crate) fn mark_unconfirmed(&self, target: &str, input_id: &str) {
+        let mut changed = false;
+        for entry in self.lock().iter_mut() {
+            if entry.target_chat_id == target
+                && let Some(steer) = entry.steer.as_mut().filter(|s| s.input_id == input_id)
+                && steer.awaiting
+            {
+                steer.awaiting = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.changed([target]);
+        }
+    }
+
     /// Takes the entries one steer carried.
     pub(crate) fn take_attempt(&self, target: &str, input_id: &str) -> Vec<OutboxEntry> {
-        self.take_matching(target, |entry| {
-            entry
-                .steer
-                .as_ref()
-                .is_some_and(|attempt| attempt.input_id == input_id)
-        })
+        self.take_matching(target, |entry| carries(entry, input_id))
     }
 
     fn take_matching(
@@ -245,6 +269,13 @@ impl Outbox {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<OutboxEntry>> {
         self.entries.lock_recover()
     }
+}
+
+fn carries(entry: &OutboxEntry, input_id: &str) -> bool {
+    entry
+        .steer
+        .as_ref()
+        .is_some_and(|attempt| attempt.input_id == input_id)
 }
 
 /// One user message carrying every held entry, oldest first.

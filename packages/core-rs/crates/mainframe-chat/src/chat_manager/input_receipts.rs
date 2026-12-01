@@ -96,15 +96,23 @@ impl ChatManager {
     /// for a steer whose answer was lost (with the subprocess, or with the
     /// previous daemon). Read from the provider's files alone, never from
     /// Mainframe's own copy, which stores a message before the provider
-    /// reads it.
+    /// reads it. Every native session of a composed chat must load: one
+    /// that fails is an error, never an absent input.
     pub async fn provider_received_input(
         &self,
         chat_id: &str,
         input_id: &str,
         markers: &[String],
     ) -> Result<bool, AdapterError> {
-        let history = match compose_if_multi(self.shared.deps.as_ref(), chat_id).await {
-            Some(composed) => composed?.messages,
+        let deps = self.shared.deps.as_ref();
+        let layout = deps
+            .segment_store()
+            .and_then(|store| store.layout(chat_id))
+            .filter(mainframe_types::segment::SegmentLayout::is_multi_segment);
+        let history = match layout {
+            Some(layout) => {
+                crate::segments::native_reads::every_native_history(deps, chat_id, &layout).await?
+            }
             None => {
                 let session = self.history_session(chat_id).ok_or_else(|| {
                     AdapterError::Message(format!("no provider history for chat {chat_id}"))
