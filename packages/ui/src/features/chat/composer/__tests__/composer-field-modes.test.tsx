@@ -49,7 +49,7 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
 vi.mock('../attachments/ComposerAttachmentStrip', () => ({ ComposerAttachments: () => null }));
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => null }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
-vi.mock('../config-toolbar/ContextRing', () => ({ ContextRing: () => null }));
+vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
 vi.mock('../send/SendControls', () => ({ SendControls: () => null }));
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../segments/ComposerSegments', () => ({ ComposerSegments: () => null }));

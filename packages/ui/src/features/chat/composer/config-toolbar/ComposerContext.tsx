@@ -1,0 +1,187 @@
+'use client';
+
+import { useAui, useAuiState } from '@assistant-ui/react';
+import { Minimize2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Progress } from '@/components/ui/progress';
+import { cn } from '@/lib/utils';
+import { useContextPercent } from '@/features/session-panel/use-context-percent';
+import { formatTokenCount } from '@/features/session-panel/context-tokens';
+import { matchCommandInvocation } from '../../commands/command-registry';
+import { useChatExtras } from '../../runtime/chat-extras';
+
+const WARN_AT = 80;
+const COMPACT_AT = 95;
+const COMPACT_COMMAND = '/compact';
+
+function useContextDisclosure() {
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const restoringFocus = useRef(false);
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  const setVisible = (value: boolean) => {
+    clearTimeout(closeTimer.current);
+    setOpen(value);
+  };
+
+  const dismiss = () => {
+    if (content.current?.contains(document.activeElement)) {
+      restoringFocus.current = true;
+      trigger.current?.focus();
+      restoringFocus.current = false;
+    }
+    setVisible(false);
+  };
+
+  const pointer = {
+    onPointerEnter: (event: React.PointerEvent) => {
+      if (event.pointerType === 'mouse') setVisible(true);
+    },
+    onPointerLeave: (event: React.PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      clearTimeout(closeTimer.current);
+      closeTimer.current = setTimeout(() => {
+        if (document.activeElement !== trigger.current && !content.current?.contains(document.activeElement)) {
+          setVisible(false);
+        }
+      }, 120);
+    },
+  };
+
+  const focus = () => {
+    if (!restoringFocus.current) setVisible(true);
+  };
+
+  const activate = (event: React.MouseEvent) => {
+    event.preventDefault();
+    setVisible(true);
+  };
+
+  return { open, setVisible, trigger, content, focus, activate, dismiss, pointer };
+}
+
+export function ComposerContext() {
+  const reportedPercent = useContextPercent();
+  const state = useChatExtras()?.state;
+  const empty = useAuiState(({ thread }) => thread.messages.length === 0);
+  const draft = empty && state?.chatId?.startsWith('__LOCALID_') && state.chatConfig == null;
+  const percent = reportedPercent ?? (draft ? 0 : null);
+  const aui = useAui();
+  if (percent == null) return null;
+
+  const usage = state?.contextUsage;
+  const tokens =
+    usage == null ? undefined : `${formatTokenCount(usage.totalTokens)} / ${formatTokenCount(usage.maxTokens)} tokens`;
+  const compact = () => aui.thread.append({ role: 'user', content: [{ type: 'text', text: COMPACT_COMMAND }] });
+  return <ContextCard percent={percent} tokens={tokens} compact={compact} />;
+}
+
+function ContextCard({ percent, tokens, compact }: { percent: number; tokens?: string; compact: () => void }) {
+  const { open, setVisible, trigger, content, focus, activate, dismiss, pointer } = useContextDisclosure();
+  const action = useRef<HTMLButtonElement>(null);
+  const full = percent >= COMPACT_AT;
+  const canCompact = full && matchCommandInvocation(COMPACT_COMMAND) != null;
+  const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : 'text-muted-foreground!';
+
+  return (
+    <Popover open={open} onOpenChange={setVisible}>
+      <PopoverTrigger asChild>
+        <Button
+          ref={trigger}
+          variant="outline"
+          size="xs"
+          data-testid="composer-context-percent"
+          className={cn('px-1.5 text-meta tabular-nums focus-visible:focus-line-inset', tone)}
+          {...pointer}
+          onFocus={focus}
+          onClick={activate}
+          onKeyDown={(event) => {
+            if (event.key === 'Tab' && !event.shiftKey && open && canCompact) {
+              event.preventDefault();
+              action.current?.focus();
+            }
+          }}
+        >
+          {percent}% context
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        ref={content}
+        aria-label="Context usage"
+        side="top"
+        align="end"
+        sideOffset={6}
+        className="w-60 max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control"
+        {...pointer}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          event.preventDefault();
+          dismiss();
+        }}
+      >
+        <ContextUsageMeter percent={percent} tokens={tokens} tone={tone} />
+        {full && <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ContextUsageMeter({ percent, tokens, tone }: { percent: number; tokens?: string; tone: string }) {
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-medium">Context</span>
+        {tokens && <span className="text-muted-foreground tabular-nums">{tokens}</span>}
+      </div>
+      <Progress
+        aria-label="Context used"
+        value={Math.min(100, Math.max(0, percent))}
+        className={cn('h-1.5 bg-foreground/10 [&_[data-slot=progress-indicator]]:bg-current', tone)}
+      />
+    </>
+  );
+}
+
+function CompactContextAction({
+  action,
+  enabled,
+  dismiss,
+  compact,
+}: {
+  action: React.RefObject<HTMLButtonElement | null>;
+  enabled: boolean;
+  dismiss: () => void;
+  compact: () => void;
+}) {
+  return (
+    <div className="border-t pt-2">
+      <Button
+        ref={action}
+        data-testid="composer-context-compact"
+        className="w-full justify-start"
+        variant="ghost"
+        size="sm"
+        disabled={!enabled}
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return;
+          dismiss();
+          if (event.shiftKey) event.preventDefault();
+        }}
+        onClick={() => {
+          dismiss();
+          compact();
+        }}
+      >
+        <Minimize2 /> Compact conversation
+      </Button>
+      {!enabled && <p className="px-2 text-meta text-muted-foreground">This agent has no compact command</p>}
+    </div>
+  );
+}

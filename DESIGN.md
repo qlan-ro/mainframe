@@ -195,10 +195,10 @@ components:
     typography: "{typography.control}"
     rounded: "{rounded.panel}"
     height: "28px"
-  context-ring:
+  context-button:
     textColor: "{colors.meta}"
     typography: "{typography.label}"
-    size: "16px"
+    height: "24px"
   icon-button:
     textColor: "{colors.meta}"
     rounded: "{rounded.sm}"
@@ -407,11 +407,11 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 - **Selection** (`sel-bg`): text selection.
 
 ### Secondary
-- **Burnt Amber** (`warn`, `warn-bg`, `warn-bd`, `warn-dot`): needs you, and risky permissions. It covers the needs-you ring and label, the Auto and Unattended permission chip, the ⚡ Unattended marker, the context ring at 80–94 %, warning gate tiles, and the "Run unattended" confirm button. `warn-dot` is the brighter amber for small marks and the warning gate's outline.
+- **Burnt Amber** (`warn`, `warn-bg`, `warn-bd`, `warn-dot`): needs you, and risky permissions. It covers the needs-you ring and label, the Auto and Unattended permission chip, the ⚡ Unattended marker, the context button at 80–94 %, warning gate tiles, and the "Run unattended" confirm button. `warn-dot` is the brighter amber for small marks and the warning gate's outline.
 
 ### Tertiary
 - **Muted Rose** (`fail`): failed work, at regular weight. It covers the "N failed" counts on work rows and under Earlier, failed tool and activity rows and their ✕ glyphs, a failed queued message ("Not sent: the session stopped."), and the Error label in results. It is quieter than red on purpose: a failure is information to read later, not an alarm.
-- **Signal Red** (`crit`, `crit-bg`, `crit-bd`): criticality only: the context ring at 95 % or more and the panel's running Stop square.
+- **Signal Red** (`crit`, `crit-bg`, `crit-bd`): criticality only: the context button at 95 % or more and the panel's running Stop square.
 - **Diff Red** (`red`) and **Diff Green** (`ok`): deletions and additions in change counts and diffs, Reject and danger actions (`red`), and completion ticks (`ok`).
 
 ### Neutral
@@ -449,7 +449,7 @@ Built so far in the base theme of `packages/ui`, each with a light and a dark va
 | Meta (12 px) | `--text-meta` | `text-meta` on group labels and shared tooltips |
 | Tooltip shadow | `--shadow-tooltip` | `shadow-tooltip` |
 
-`crit` maps to `--crit` for the critical context ring. `red` maps to `--red` for deletion counts and diff text. Transcript diff text adjusts its ink on tinted rows to meet the contrast floor. The workspace terminal uses a 16-colour ANSI palette for each theme. Each colour has at least 4.5:1 contrast on the workspace surface.
+`crit` maps to `--crit` for the critical context button. `red` maps to `--red` for deletion counts and diff text. Transcript diff text adjusts its ink on tinted rows to meet the contrast floor. The workspace terminal uses a 16-colour ANSI palette for each theme. Each colour has at least 4.5:1 contrast on the workspace surface.
 
 Text in `fail` may sit on a `fail` tint of 6 % at most (`bg-fail/6`), at full strength; a stronger tint is for icons and `foreground` text. `contrast.test.ts` measures it (4.60:1 at worst in light, 4.96:1 in dark) and refuses a stronger one.
 
@@ -501,7 +501,7 @@ The window is a set of fixed columns that line up from the title bar to the comp
 
 **The 28 Pitch Rule.** Lists and toolbars use one 28 px row pitch. A new list row that is 30 or 32 px tall needs a reason (tabs and queued messages are 32 px because they hold a close or edit control).
 
-**The Nothing Disappears Rule.** Narrowing merges, shortens or iconifies a control, and never removes one. Every shortened control keeps its full meaning in its tooltip and accessible name, and the context ring and permission status stay visible at every width.
+**The Nothing Disappears Rule.** Narrowing merges, shortens or iconifies a control, and never removes one. Every shortened control keeps its full meaning in its tooltip and accessible name, and the context button and permission status stay visible at every width.
 
 ## Elevation & Depth
 
@@ -551,14 +551,14 @@ The bottom-right slot of the composer always holds the action that matters now. 
 
 While the agent runs with text typed, a Deep Blue split button shows Queue or Steer according to Settings › Chat. The chevron offers the other delivery mode. Steer adds to a running turn without interrupting it. The Stop square stays to the left. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘.").
 
-### Context ring
-A 16 px gauge beside Send, with the percentage in 12 px tabular 500 weight. An unsent draft shows 0%; an existing session waits for reported usage. It always shows a full track (ink at 26 %) so it never reads as a spinner. The arc and number are `meta` below 80 %, `warn` from 80 to 94 % and `crit` at 95 % and above.
+### Context button
+An outlined “N% context” button beside Send uses tabular figures. An unsent draft shows 0%. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. Escape dismisses it. The button and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
 
 ### Composer card
 - **Corner Style:** 16 px.
 - **Background:** `card`, with the card lift and a hairline outline. The outline becomes a solid 2 px Focus Blue line, with no halo, while the card has focus.
 - **Internal Padding:** 10 px 10 px 8 px; the field has 2 px 4 px 8 px inside that.
-- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, tinted with it at 7 %), attachment chips (40 px), the field, then the toolbar: `+`, model with a dimmed effort suffix and provider dot, permissions label (always visible, amber chip for Auto and Unattended), spacer, context ring, Send/Stop.
+- **Contents, top to bottom:** queued rows (32 px wells, edit and remove, failed rows in `fail`, tinted with it at 7 %), attachment chips (40 px), the field, then the toolbar: `+`, model with a dimmed effort suffix and provider dot, permissions label (always visible, amber chip for Auto and Unattended), spacer, context button, Send/Stop.
 - **Strips:** a top drawer (project and branch pickers before the first message, the activity strip after it), and a bare bottom row below the card (where it runs on the left, `+22 −1` changes pushed right). There is no bottom row before the first message.
 
 ### Chips
