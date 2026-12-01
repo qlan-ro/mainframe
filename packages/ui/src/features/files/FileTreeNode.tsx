@@ -15,6 +15,7 @@ import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
+import { useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-memory';
 import './file-tree.css';
 
 const ROW =
@@ -53,10 +54,11 @@ export function FileTreeNode({
   listings,
   onVerifiedRow,
 }: NodeProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useFolderExpansion(entry.path);
   const [cachedChildren, setChildren] = useState<FileTreeEntry[] | null>(null);
   const children = listings?.get(entry.path) ?? cachedChildren;
-  const [loading, setLoading] = useState(false);
+  usePruneFileTreeListing(entry.path, children);
+  const loading = useRef(false);
   const indent = 6 + depth * 14;
 
   const isRevealTarget = revealPath !== null && entry.path === revealPath;
@@ -66,24 +68,19 @@ export function FileTreeNode({
   const rowRef = useRef<HTMLButtonElement>(null);
 
   const fetchChildren = useCallback(async () => {
-    if (children !== null || loading) return;
-    setLoading(true);
+    if (children !== null || loading.current) return;
+    loading.current = true;
     try {
       setChildren(await getFileTree(port, projectId, entry.path, chatId));
     } catch (err) {
       console.warn('[FileTree] failed to load', entry.path, err);
-      setChildren([]);
     } finally {
-      setLoading(false);
+      loading.current = false;
     }
-  }, [children, loading, port, projectId, entry.path, chatId]);
+  }, [children, port, projectId, entry.path, chatId]);
 
-  const toggle = useCallback(async () => {
-    const next = !open;
-    setOpen(next);
-    if (next) {
-      await fetchChildren();
-    }
+  useEffect(() => {
+    if (open) void fetchChildren();
   }, [open, fetchChildren]);
 
   // Auto-expand ancestor directories to reach the reveal target — but only ONCE
@@ -99,10 +96,7 @@ export function FileTreeNode({
     autoExpandedRevealRef.current = reveal;
     if (open) return;
     setOpen(true);
-    fetchChildren().catch((err: unknown) => {
-      console.warn('[FileTree] reveal auto-expand failed', entry.path, err);
-    });
-  }, [isRevealAncestor, revealPath, reveal, open, fetchChildren, entry.path]);
+  }, [isRevealAncestor, revealPath, reveal, open, setOpen]);
 
   // Scroll and highlight the target row once it's mounted in the DOM.
   useEffect(() => {
@@ -158,7 +152,7 @@ export function FileTreeNode({
           data-testid={`file-tree-row-${entry.path}`}
           data-kind="directory"
           type="button"
-          onClick={toggle}
+          onClick={() => setOpen(!open)}
           style={{ paddingLeft: indent }}
           aria-expanded={open}
           className={`${ROW} hover:bg-sidebar-accent`}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FileTreeEntry } from '@/lib/api/files';
 import { setHostForTesting, resetHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
@@ -20,6 +20,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => dae
 const emitSurfaceIntent = mockEmit;
 
 import { FileTree } from '../FileTree';
+import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
 // Set up a FakeHostBridge singleton for all tests in this file.
@@ -28,7 +29,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   resetHostForTesting();
+  vi.restoreAllMocks();
+  useActiveBasesStore.setState({ bases: {} });
+  useFileTreeMemory.setState({ roots: [] });
 });
 
 const dir = (name: string, path: string): FileTreeEntry => ({ name, path, type: 'directory' });
@@ -38,6 +43,48 @@ describe('FileTree', () => {
   beforeEach(() => {
     getFileTree.mockReset();
     mockEmit.mockReset();
+  });
+
+  it('restores expansion when returning to a session root', async () => {
+    getFileTree.mockImplementation(async (_port, _project, path, chatId) =>
+      path === '.' ? [dir('src', 'src')] : [file(chatId + '.ts', 'src/' + chatId + '.ts')],
+    );
+    useActiveBasesStore.setState({ bases: { worktreePath: '/work/a' } });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const view = render(<FileTree port={1} projectId="p1" chatId="a" />);
+    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
+    act(() => useActiveBasesStore.setState({ bases: { worktreePath: '/work/b' } }));
+    view.rerender(<FileTree port={1} projectId="p1" chatId="b" />);
+    expect(await screen.findByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
+    act(() => useActiveBasesStore.setState({ bases: { worktreePath: '/work/a' } }));
+    view.rerender(<FileTree port={1} projectId="p1" chatId="c" />);
+    await screen.findByTestId('file-tree-row-src/c.ts');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
+    view.unmount();
+
+    const persisted = localStorage.getItem('mf:file-tree-memory')!;
+    useFileTreeMemory.setState({ roots: [] });
+    localStorage.setItem('mf:file-tree-memory', persisted);
+    await useFileTreeMemory.persist.rehydrate();
+
+    render(<FileTree port={1} projectId="p1" chatId="c" />);
+    await screen.findByTestId('file-tree-row-src/c.ts');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
+    fireEvent.contextMenu(screen.getByText('a'));
+    fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
+    expect(screen.getByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(0);
+    expect(useFileTreeMemory.getState().roots).toEqual([]);
+
+    fireEvent.click(screen.getByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/c.ts');
+    getFileTree.mockResolvedValueOnce([file('README.md', 'README.md')]);
+    fireEvent.click(screen.getByTestId('file-tree-refresh'));
+    await screen.findByTestId('file-tree-row-README.md');
+    expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);
   });
 
   it('renders root entries with directories before files', async () => {
