@@ -2,6 +2,14 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Chat-ThreadAgentPrompts.dc.html": {
+      "h": 690,
+      "page": "transcript",
+      "title": "Chat — agent prompts",
+      "w": 1328,
+      "x": 0,
+      "y": 15077
+    },
     "Proposal-CheckpointFork.dc.html": {
       "h": 160,
       "page": "proposals",
@@ -619,6 +627,7 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
     "Chat-States-Live.dc.html",
