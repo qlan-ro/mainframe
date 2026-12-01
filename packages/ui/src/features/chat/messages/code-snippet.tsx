@@ -1,23 +1,20 @@
 /** `L42–46` / `L42` — shared snippet helpers for review-comment cards. */
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
 
-/** Numbered mono snippet rows (line numbers from `start`) — shared with
- *  ReviewCommentCard. select-text keeps the code copyable despite the
- *  chrome-wide user-select:none; the gutter stays select-none. */
-export function SnippetLines({ lines, start }: { lines: readonly string[]; start: number }) {
+export function SnippetLines({
+  lines,
+  start,
+  ...props
+}: { lines: readonly string[]; start: number } & ComponentProps<typeof CodeBlockContent>) {
   return (
-    <>
-      {lines.map((line, i) => (
-        // 18px line-height pins the line-number gutter alignment — a fixed
-        // layout metric (matches the prototype), not a typography token.
-        <div key={i} className="flex min-h-[18px] font-mono text-xs" style={{ lineHeight: '18px' }}>
-          <span className="w-10 shrink-0 select-none pr-3 text-right text-xs text-muted-foreground">{start + i}</span>
-          <span className="flex-1 whitespace-pre pr-3 text-foreground">{line}</span>
-        </div>
+    <CodeBlockContent {...props} lineNumbers startLine={start}>
+      {lines.map((line, index) => (
+        <CodeBlockLine key={index}>{line}</CodeBlockLine>
       ))}
-    </>
+    </CodeBlockContent>
   );
 }
 
@@ -26,55 +23,33 @@ export function rangeLabel(range: { start: number; end?: number }): string {
   return range.end != null && range.end !== range.start ? `L${range.start}–${range.end}` : `L${range.start}`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SnippetBlock — collapse/expand clamp (design 7.8, UMCodeRef)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Snippets longer than this render behind a fade + "Show all N lines" expander. */
 const COLLAPSED_LINES = 7;
-/** Line height used by SnippetLines (18px) × COLLAPSED_LINES. */
-const COLLAPSED_HEIGHT_PX = COLLAPSED_LINES * 18;
-/** Scroll cap once expanded (design: max-height 240px). */
-const EXPANDED_MAX_HEIGHT_PX = 240;
 
-/**
- * Wraps SnippetLines with the design's collapse/expand behavior (UMCodeRef,
- * 11-usermessages.jsx:324-365): a long snippet (> COLLAPSED_LINES) starts
- * clamped behind a fade with a persistent full-width footer-bar toggle —
- * collapsed reads "Show all N lines" with a down chevron; expanded reads
- * "Collapse" with an up chevron and re-collapses on click. The toggle never
- * unmounts (two-way state), matching the artboard footer bar.
- *
- * `id` scopes the testids — callers that render multiple SnippetBlocks in one
- * tree (e.g. ReviewCommentCard's per-comment sections) must pass a stable,
- * per-instance id so `chat-user-snippet-scroll-${id}` /
- * `chat-user-snippet-expand-${id}` stay unique.
- */
 export function SnippetBlock({ id, lines, start }: { id: string; lines: readonly string[]; start: number }) {
   const [expanded, setExpanded] = useState(false);
   const needsClamp = lines.length > COLLAPSED_LINES;
   const collapsed = needsClamp && !expanded;
 
   return (
-    <div className="relative">
-      <div
-        data-testid={`chat-user-snippet-scroll-${id}`}
-        style={
-          collapsed ? { maxHeight: COLLAPSED_HEIGHT_PX } : expanded ? { maxHeight: EXPANDED_MAX_HEIGHT_PX } : undefined
-        }
-        className={cn(collapsed && 'overflow-hidden', expanded && 'max-h-[240px] overflow-y-auto')}
-      >
-        <SnippetLines lines={lines} start={start} />
-      </div>
-
-      {collapsed && (
-        // The ramp has to end on the snippet's own fill, so it names the token
-        // the container uses (`bg-muted`) rather than a gradient-stop utility.
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-[linear-gradient(to_bottom,transparent,var(--muted))]"
+    <CodeBlock size="sm" variant="inset">
+      <div className="relative">
+        <SnippetLines
+          data-testid={`chat-user-snippet-scroll-${id}`}
+          className={cn(
+            'group-data-[size=sm]/code-block:py-0',
+            collapsed && 'max-h-[7lh] overflow-y-hidden',
+            expanded && 'max-h-[240px]',
+          )}
+          lines={lines}
+          start={start}
         />
-      )}
+        {collapsed && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-[linear-gradient(to_bottom,transparent,var(--muted))]"
+          />
+        )}
+      </div>
 
       {needsClamp && (
         <button
@@ -87,6 +62,6 @@ export function SnippetBlock({ id, lines, start }: { id: string; lines: readonly
           {expanded ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
         </button>
       )}
-    </div>
+    </CodeBlock>
   );
 }

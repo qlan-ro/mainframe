@@ -1,5 +1,5 @@
 /** A command and what it printed. The terminal follows the theme (T1b). */
-import { ScrollRegion } from './Surface';
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
 
 /**
  * Escape sequences: OSC (a window title, a hyperlink's address) up to its BEL or
@@ -65,25 +65,21 @@ function terminalLine(line: string) {
 export function TerminalBody({ command, output }: { command?: string; output: string }) {
   const lines = output.replace(ESCAPES, '').replace(/\n$/, '').split('\n');
   return (
-    <ScrollRegion
-      label="Command output"
-      testId="chat-bash-region"
-      className="bg-mf-tr-term dark:shadow-[inset_0_0_0_1px_var(--border)]"
-    >
-      <pre data-testid="chat-bash-output" className="mf-tr-mono px-3 py-2 text-mf-tr-term-ink">
+    <CodeBlock size="sm" data-testid="chat-bash-region" className="bg-mf-tr-term">
+      <CodeBlockContent
+        role="region"
+        aria-label="Command output"
+        data-testid="chat-bash-output"
+        className="max-h-96 text-mf-tr-term-ink [&>code]:min-w-0"
+      >
         {command && (
-          <span className="block wrap-break-word whitespace-pre-wrap">
+          <CodeBlockLine className="wrap-break-word whitespace-pre-wrap">
             <span className="text-muted-foreground select-none">$ </span>
             {command}
-          </span>
+          </CodeBlockLine>
         )}
-        {output &&
-          lines.map((line, index) => (
-            <span key={index} className="block min-h-[19px] whitespace-pre">
-              {terminalLine(line)}
-            </span>
-          ))}
-      </pre>
-    </ScrollRegion>
+        {output && lines.map((line, index) => <CodeBlockLine key={index}>{line && terminalLine(line)}</CodeBlockLine>)}
+      </CodeBlockContent>
+    </CodeBlock>
   );
 }

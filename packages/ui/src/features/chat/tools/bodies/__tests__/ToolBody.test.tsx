@@ -61,10 +61,18 @@ describe('ToolBody', () => {
     expect(screen.getByText('Diff unavailable')).toBeVisible();
   });
 
+  it('renders tool code through focusable Code Block lines', () => {
+    show(part('Read', { file_path: 'a.ts' }, '     8→const a = 1;\n     9→'));
+    const frame = screen.getByTestId('read-card-code-preview');
+    expect(frame).toHaveAttribute('data-slot', 'code-block');
+    expect(frame.querySelector('pre')).toHaveAttribute('tabindex', '0');
+    expect(frame.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(2);
+  });
+
   it('numbers a read file as the CLI numbered it, its reminders apart', () => {
     const reminder = '<system-reminder>\nMind the license.\n</system-reminder>';
     show(part('Read', { file_path: 'a.ts' }, `     8→const a = 1;\n     9→\n\n${reminder}`));
-    expect(screen.getByTestId('read-card-code-preview').textContent).toBe('8const a = 1;9');
+    expect(screen.getByTestId('read-card-code-preview').textContent).toBe('8const a = 1;9\n');
     expect(screen.getByTestId('chat-read-reminder')).toHaveTextContent('Mind the license.');
     expect(screen.queryByText(/system-reminder/)).toBeNull();
   });
@@ -101,7 +109,7 @@ describe('ToolBody', () => {
       'last',
     ].join('\n');
     show(part('Bash', { command: 'x' }, output));
-    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ xokdocsplainlast');
+    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ xokdocsplain\nlast');
   });
 
   it('clamps a long file and shows the rest on request', () => {
@@ -145,18 +153,18 @@ describe('ToolBody', () => {
     'shows a written file whole, however its lines look (%j)',
     (content) => {
       show(part('Write', { file_path: 'a.tsv', content }, 'File created successfully at: a.tsv'));
-      const shown = [...screen.getByTestId('chat-write-code').children].map(
-        (line) => line.lastElementChild!.textContent,
-      );
+      const shown = [
+        ...screen.getByTestId('chat-write-code').querySelectorAll('[data-slot=code-block-line-content]'),
+      ].map((line) => (line.textContent === '\n' ? '' : line.textContent));
       expect(shown.join('\n')).toBe(content);
     },
   );
 
   it('keeps every line of a read whose file starts with a number of its own', () => {
     show(part('Read', { file_path: 'a.tsv' }, '7\tone\n12\ttwo\nplain'));
-    const shown = [...screen.getByTestId('read-card-code-preview').children].map(
-      (l) => l.lastElementChild!.textContent,
-    );
+    const shown = [
+      ...screen.getByTestId('read-card-code-preview').querySelectorAll('[data-slot=code-block-line-content]'),
+    ].map((l) => l.textContent);
     expect(shown.join('\n')).toBe('7\tone\n12\ttwo\nplain');
   });
 

@@ -6,7 +6,8 @@ import { Fragment } from 'react';
 import type { DiffHunk } from '@qlan-ro/mainframe-types';
 import { TokenLine, useShikiTokens } from '@/lib/shiki-tokens';
 import { cn } from '@/lib/utils';
-import { ShowMore, Surface, useClampedLines } from './Surface';
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
+import { ShowMore, useClampedLines } from './Surface';
 
 interface DiffLine {
   readonly kind: 'add' | 'del' | 'ctx';
@@ -32,40 +33,40 @@ function diffLines(hunks: readonly DiffHunk[]): DiffLine[] {
   });
 }
 
-const SIGNS = { add: '+', del: '−', ctx: '' } as const;
+const DIFF_VARIANT = { add: 'added', del: 'removed', ctx: 'default' } as const;
 
 function Row({ line, tokens }: { line: DiffLine; tokens?: NonNullable<ReturnType<typeof useShikiTokens>>[number] }) {
+  const spoken = line.kind === 'ctx' ? '' : line.kind === 'add' ? 'Added: ' : 'Removed: ';
   return (
-    <div
+    <CodeBlockLine
       data-diff={line.kind}
-      className={cn(
-        'flex w-max min-w-full pr-3',
-        line.kind === 'add' && 'mf-tr-add',
-        line.kind === 'del' && 'mf-tr-del',
-      )}
+      variant={DIFF_VARIANT[line.kind]}
+      lineNumber={line.number}
+      className={cn('after:content-none', line.kind === 'add' && 'mf-tr-add', line.kind === 'del' && 'mf-tr-del')}
     >
+      {spoken && <span className="sr-only">{spoken}</span>}
       <span
+        aria-hidden
         className={cn(
-          'w-10 shrink-0 pr-3 text-right tabular-nums select-none',
-          line.kind === 'ctx' && 'text-muted-foreground',
-        )}
-      >
-        {line.number}
-      </span>
-      <span
-        className={cn(
-          'w-4.5 shrink-0 text-center font-semibold select-none',
+          'inline-block w-4.5 text-center font-semibold select-none',
           line.kind === 'add' && 'text-mf-tr-ok',
           line.kind === 'del' && 'text-mf-tr-del',
         )}
       >
-        {line.kind === 'ctx' ? '' : <span className="sr-only">{line.kind === 'add' ? 'Added: ' : 'Removed: '}</span>}
-        <span aria-hidden>{SIGNS[line.kind]}</span>
+        {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}
       </span>
-      <span className="min-h-[19px] whitespace-pre">
-        {line.kind === 'ctx' && tokens ? <TokenLine tokens={tokens} addNewline={false} /> : line.text}
+      <span className="whitespace-pre">
+        {line.text ? (
+          line.kind === 'ctx' && tokens ? (
+            <TokenLine tokens={tokens} addNewline={false} />
+          ) : (
+            line.text
+          )
+        ) : (
+          '\n'
+        )}
       </span>
-    </div>
+    </CodeBlockLine>
   );
 }
 
@@ -84,20 +85,20 @@ export function DiffBody({
   const { shown, hidden, showAll } = useClampedLines(id, lines, 16);
   const tokens = useShikiTokens(shown.map((line) => line.text).join('\n'), path?.split('.').pop(), 'transcript');
   return (
-    <>
-      <Surface className="py-2" testId={testId}>
+    <CodeBlock size="sm" data-testid={testId}>
+      <CodeBlockContent>
         {shown.map((line, index) => (
           <Fragment key={index}>
             {line.gap && (
-              <div aria-hidden className="px-3 text-muted-foreground select-none">
+              <CodeBlockLine aria-hidden className="text-muted-foreground select-none">
                 ⋯
-              </div>
+              </CodeBlockLine>
             )}
             <Row line={line} tokens={tokens?.[index]} />
           </Fragment>
         ))}
-      </Surface>
+      </CodeBlockContent>
       {hidden > 0 && <ShowMore testId={`${testId}-more`} label={`Show ${hidden} more lines`} onClick={showAll} />}
-    </>
+    </CodeBlock>
   );
 }

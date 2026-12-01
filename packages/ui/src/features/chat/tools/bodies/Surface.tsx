@@ -1,3 +1,5 @@
+import { CodeBlockFooter } from '@/components/ui/code-block';
+import { Button } from '@/components/ui/button';
 /** What a row opens on: one grey surface, 8 px corners, mono 12/19 (T1). */
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -22,31 +24,6 @@ export function Surface({
         mono && 'mf-tr-mono',
         className,
       )}
-    >
-      {children}
-    </div>
-  );
-}
-
-/** A scrollable region a keyboard can reach. */
-export function ScrollRegion({
-  label,
-  testId,
-  className,
-  children,
-}: {
-  label: string;
-  testId: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      role="region"
-      aria-label={label}
-      tabIndex={0}
-      data-testid={testId}
-      className={cn('max-h-96 overflow-auto rounded-[8px] focus-visible:focus-line-inset', className)}
     >
       {children}
     </div>
@@ -112,13 +89,10 @@ export function useClampedLines<T>(id: string, lines: readonly T[], limit = PREV
 
 export function ShowMore({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }) {
   return (
-    <button
-      type="button"
-      data-testid={testId}
-      onClick={onClick}
-      className="mf-tr-meta mt-1 -ml-1.5 inline-flex h-6 items-center rounded-md px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:focus-line-inset"
-    >
-      {label}
-    </button>
+    <CodeBlockFooter>
+      <Button type="button" variant="ghost" size="xs" data-testid={testId} onClick={onClick}>
+        {label}
+      </Button>
+    </CodeBlockFooter>
   );
 }

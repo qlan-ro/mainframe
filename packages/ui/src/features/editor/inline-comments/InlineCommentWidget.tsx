@@ -28,6 +28,7 @@
 import { useEffect, useRef } from 'react';
 import { Send, Sparkles, X } from 'lucide-react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
+import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Textarea } from '@/components/ui/textarea';
@@ -116,7 +117,13 @@ export function InlineCommentWidget({
             data-testid="editor-comment-widget-snippet"
             className="max-h-30 overflow-auto border-b border-border bg-muted py-1"
           >
-            <SnippetLines lines={lineContent.split('\n')} start={lineNumber ?? 1} />
+            <CodeBlock size="sm" variant="inset">
+              <SnippetLines
+                className="group-data-[size=sm]/code-block:py-0"
+                lines={lineContent.split('\n')}
+                start={lineNumber ?? 1}
+              />
+            </CodeBlock>
           </div>
         )}
 

@@ -18,6 +18,7 @@ const codeBlockVariants = cva(
       variant: {
         default: 'border border-input text-foreground dark:bg-input/30',
         destructive: 'border border-destructive/30 text-destructive dark:border-destructive/40',
+        inset: 'text-foreground',
       },
     },
     defaultVariants: {
@@ -192,9 +193,10 @@ const codeBlockLineVariants = cva(
 function CodeBlockLine({
   className,
   variant = 'default',
+  lineNumber,
   children,
   ...props
-}: React.ComponentProps<'span'> & VariantProps<typeof codeBlockLineVariants>) {
+}: React.ComponentProps<'span'> & VariantProps<typeof codeBlockLineVariants> & { lineNumber?: number | null }) {
   // An empty line holds a newline so copying a selection keeps blank lines.
   const empty =
     children === undefined ||
@@ -206,10 +208,15 @@ function CodeBlockLine({
     <span
       data-slot="code-block-line"
       data-variant={variant}
-      className={cn(codeBlockLineVariants({ variant }), className)}
+      className={cn(codeBlockLineVariants({ variant }), lineNumber !== undefined && 'flex', className)}
       {...props}
     >
-      <span data-slot="code-block-line-content" className="min-w-0">
+      {lineNumber !== undefined && (
+        <span className="w-7 shrink-0 pr-3 text-right text-muted-foreground tabular-nums select-none">
+          {lineNumber}
+        </span>
+      )}
+      <span data-slot="code-block-line-content" className={cn('min-w-0', lineNumber !== undefined && 'flex')}>
         {empty ? '\n' : children}
       </span>
     </span>

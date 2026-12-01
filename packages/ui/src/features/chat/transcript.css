@@ -162,10 +162,10 @@
   color: var(--muted-foreground);
 }
 /* Changed lines keep their own ink on a tint; only the +/− column is coloured. */
-div.mf-tr-add {
+.mf-tr-add {
   background: color-mix(in srgb, var(--mf-tr-ok) 14%, transparent);
 }
-div.mf-tr-del {
+.mf-tr-del {
   background: color-mix(in srgb, var(--mf-tr-del) 14%, transparent);
 }
 
