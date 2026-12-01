@@ -34,11 +34,22 @@ export function workRows(page: Page): Locator {
 }
 
 /**
- * Opens a turn's work; a turn folds by itself once it has ended. The last one by default. A running turn has no
- * record, so this waits for the turn to end.
+ * The record of the turn the newest sent message opened: the first work row after the last message the viewer sent.
+ * A running turn has no record, and the turn before keeps its own, so `.last()` would find the previous turn's row
+ * until this one ends.
+ */
+export function newestTurnWork(page: Page): Locator {
+  return page
+    .locator('xpath=(//*[@data-testid="chat-user-message"])[last()]')
+    .locator('xpath=following::*[starts-with(@data-testid, "chat-work-toggle-")][1]');
+}
+
+/**
+ * Opens a turn's work; a turn folds by itself once it has ended. By default the turn the newest sent message opened;
+ * `index` picks a turn's record by its place. A running turn has no record, so this waits for the turn to end.
  */
 export async function openWork(page: Page, index = -1): Promise<void> {
-  const toggle = index < 0 ? workRows(page).last() : workRows(page).nth(index);
+  const toggle = index < 0 ? newestTurnWork(page) : workRows(page).nth(index);
   await toggle.waitFor({ timeout: 60_000 });
   // A turn that has just ended is open for a moment more, unless something in it holds it open.
   const state = await toggle.locator('xpath=..').getAttribute('data-work-state');

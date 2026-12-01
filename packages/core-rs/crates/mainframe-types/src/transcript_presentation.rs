@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 pub const PRESENTATION_SOURCES_KEY: &str = "presentationSources";
 pub const PRESENTATION_CONTEXT_KEY: &str = "transcriptPresentation";
 pub const HIDDEN_PROMPT_EVENT_KEY: &str = "hiddenPromptEvent";
-/// On a reply to a hidden prompt: `{toolUseId, status}` of the work it reports ended.
-pub const HIDDEN_PROMPT_TASK_KEY: &str = "hiddenPromptTask";
+/// Work a notification said ended, as `[TurnCompletion]`: on the replies of
+/// the turn it came in (a notification that came while a turn ran) or of the
+/// turn it woke.
+pub const ENDED_TASKS_KEY: &str = "endedTasks";
 /// Raw-message metadata naming the provider turn (or prompt group) a message
 /// belongs to. Display grouping never merges two assistant messages whose
 /// known keys differ, and display metadata retains the key for clients.

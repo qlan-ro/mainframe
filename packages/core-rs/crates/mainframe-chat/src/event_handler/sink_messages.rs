@@ -177,10 +177,12 @@ impl SessionSinkImpl {
                     serde_json::Value::String(event),
                 );
             }
-            if let Some(task) = m.hidden_prompt_task {
+            if !m.ended_tasks.is_empty()
+                && let Ok(ended) = serde_json::to_value(&m.ended_tasks)
+            {
                 meta.insert(
-                    mainframe_types::transcript_presentation::HIDDEN_PROMPT_TASK_KEY.into(),
-                    serde_json::json!({"toolUseId": task.tool_use_id, "status": task.status}),
+                    mainframe_types::transcript_presentation::ENDED_TASKS_KEY.into(),
+                    ended,
                 );
             }
             if let Some(model) = m.model {

@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 // Version 5 adds the sub-agent ids carried by those rows' agent facts.
 // Version 6 appends each Claude child's last steps to its launching row and
 // gives each Codex child step its own message under its card (#467).
-const FORMAT_VERSION: u32 = 6;
+// Version 7 records the work background notifications end (`endedTasks`) and
+// keeps a notification that came while a turn ran out of that turn's group.
+const FORMAT_VERSION: u32 = 7;
 
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.

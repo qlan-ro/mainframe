@@ -81,14 +81,15 @@ describe('TurnStatusRow — phase', () => {
     expect(screen.queryByText('Writing')).toBeNull();
   });
 
-  it('names a running step as its own row does', () => {
+  it('says nothing while a step runs: its own row says what it does', () => {
     fixture.thread.messages = [
       assistant([
         { type: 'tool-call', toolCallId: 'r', toolName: 'Read', args: { file_path: '/a.ts' }, argsText: '{}' },
       ]),
     ];
     render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Reading /a.ts');
+    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
+    expect(screen.queryByText(/a\.ts/)).toBeNull();
   });
 
   it('reads Waiting on you in the warning tone while a permission is pending', () => {

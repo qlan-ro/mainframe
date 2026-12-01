@@ -13,25 +13,39 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mainframe_types::adapter::HiddenPromptTask;
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::transcript_presentation::{
-    HIDDEN_PROMPT_EVENT_KEY, HIDDEN_PROMPT_TASK_KEY, TURN_GROUP_KEY,
+    ENDED_TASKS_KEY, HIDDEN_PROMPT_EVENT_KEY, TURN_GROUP_KEY,
 };
 use serde_json::Value;
 
+#[path = "history_prompt_ends.rs"]
+pub(crate) mod ends;
+use ends::{Launches, NotifiedEnd};
+pub(crate) use ends::{notification_body, notification_field, notification_summary};
+
+#[derive(Default)]
 struct Record {
     parent: Option<String>,
     /// Session-scoped prompt group, on user records with a prompt identity.
     prompt: Option<Prompt>,
+    /// A notification that came while a turn ran: no boundary of the turn it
+    /// came in, which goes on through it, but the wake of the turn after.
+    queued: Option<Prompt>,
+    /// An assistant record that ended its turn.
+    ends_turn: bool,
 }
 
 #[derive(Clone)]
 struct Prompt {
     group: String,
     event: Option<String>,
-    task: Option<HiddenPromptTask>,
+    end: Option<NotifiedEnd>,
 }
+
+/// A record's prompt group, and the ends of notifications that came while its
+/// turn ran.
+type Resolved = (Option<Prompt>, Vec<NotifiedEnd>);
 
 pub(crate) struct PromptIdentity {
     id: String,
@@ -82,65 +96,13 @@ pub(crate) fn continues_prompt(entry: &Value) -> bool {
                 .is_some())
 }
 
-pub(crate) fn notification_body(entry: &Value) -> Option<&str> {
-    let body = entry.pointer("/message/content")?;
-    let text = body.as_str().or_else(|| {
-        let blocks = body.as_array()?;
-        (blocks.len() == 1 && text_field(&blocks[0], "type") == Some("text"))
-            .then(|| text_field(&blocks[0], "text"))
-            .flatten()
-    })?;
-    text.trim()
-        .strip_prefix("<task-notification>")?
-        .strip_suffix("</task-notification>")
-}
-
-pub(crate) fn notification_field<'a>(payload: &'a str, open: &str, close: &str) -> Option<&'a str> {
-    let (_, contents) = payload.split_once(open)?;
-    let (value, _) = contents.split_once(close)?;
-    Some(value.trim()).filter(|s| !s.is_empty())
-}
-
-pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
-    let payload = notification_body(entry)?;
-    let field = |open, close| notification_field(payload, open, close);
-    Some(
-        field("<summary>", "</summary>")
-            .unwrap_or(match field("<status>", "</status>") {
-                Some("failed") => "Background task failed",
-                Some("stopped" | "cancelled") => "Background task stopped",
-                Some("completed") => "Background task finished",
-                _ => "Background task update",
-            })
-            .to_string(),
-    )
-}
-
-/// The work a notification reports ended: the call that started it and an
-/// end status. A notification with no call or no end (a progress update)
-/// reports none.
-pub(crate) fn notification_task(entry: &Value) -> Option<HiddenPromptTask> {
-    let payload = notification_body(entry)?;
-    let field = |open, close| notification_field(payload, open, close);
-    let tool_use_id = field("<tool-use-id>", "</tool-use-id>")?;
-    let status = field("<status>", "</status>").filter(|status| {
-        matches!(
-            *status,
-            "completed" | "failed" | "stopped" | "cancelled" | "killed"
-        )
-    })?;
-    Some(HiddenPromptTask {
-        tool_use_id: tool_use_id.to_string(),
-        status: status.to_string(),
-    })
-}
-
 #[derive(Default)]
 pub(crate) struct PromptGroups {
     records: HashMap<String, Record>,
     unlinked_prompt: Option<Record>,
     /// Loaded-message index of each assistant message and its native uuid.
     tracked: Vec<(usize, String)>,
+    launches: Launches,
 }
 
 fn text_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
@@ -151,43 +113,55 @@ fn text_field<'a>(entry: &'a Value, key: &str) -> Option<&'a str> {
 }
 
 impl PromptGroups {
-    /// Index one main-transcript record, visible or not.
-    pub(crate) fn observe(&mut self, entry: &Value, session_id: &str) {
+    /// Index one main-transcript record, visible or not. `turn_running`: a
+    /// turn was in progress when it was written.
+    pub(crate) fn observe(&mut self, entry: &Value, session_id: &str, turn_running: bool) {
         let uuid = text_field(entry, "uuid");
         if uuid.is_some_and(|uuid| self.records.contains_key(uuid)) {
             return;
         }
+        self.launches.observe(entry);
         let kind = text_field(entry, "type");
         let parent = text_field(entry, "parentUuid");
-        let mut prompt = None;
+        let mut record = Record {
+            parent: parent.map(str::to_string),
+            ..Record::default()
+        };
         if kind == Some("user") && !continues_prompt(entry) {
             if entry["isSidechain"] != true {
                 self.unlinked_prompt = None;
             }
             let event = notification_summary(entry);
-            let task = notification_task(entry);
             let session = text_field(entry, "sessionId").unwrap_or(session_id);
-            prompt = PromptIdentity::from_entry(entry, event.is_some()).map(|identity| Prompt {
+            let notified = event.is_some();
+            let prompt = PromptIdentity::from_entry(entry, notified).map(|identity| Prompt {
                 group: identity.group_key(session),
                 event,
-                task,
+                end: ends::notified_end(entry),
             });
+            if notified && turn_running {
+                record.queued = prompt;
+            } else {
+                record.prompt = prompt;
+            }
         }
         if kind == Some("result") {
             self.unlinked_prompt = None;
         }
         if kind == Some("assistant") && entry["isSidechain"] != true {
             // Replies can link directly to the parent of a UUID-less prompt.
-            prompt = self
+            record.prompt = self
                 .unlinked_prompt
                 .as_ref()
-                .filter(|record| record.parent.as_deref() == parent)
-                .and_then(|record| record.prompt.clone());
+                .filter(|unlinked| unlinked.parent.as_deref() == parent)
+                .and_then(|unlinked| unlinked.prompt.clone());
+            record.ends_turn = matches!(
+                entry
+                    .pointer("/message/stop_reason")
+                    .and_then(Value::as_str),
+                Some("end_turn" | "stop_sequence" | "max_tokens")
+            );
         }
-        let record = Record {
-            parent: parent.map(str::to_string),
-            prompt,
-        };
         if let Some(uuid) = uuid {
             self.records.insert(uuid.to_string(), record);
         } else if kind == Some("user") && record.prompt.is_some() && entry["isSidechain"] != true {
@@ -202,13 +176,14 @@ impl PromptGroups {
         }
     }
 
-    /// Stamp each tracked message whose prompt group resolves.
+    /// Stamp each tracked message whose prompt group resolves: its group, the
+    /// event that woke its turn, and the work notifications said ended, the
+    /// wake's own and those that came while its turn ran.
     pub(crate) fn apply(self, messages: &mut [ChatMessage]) {
-        let mut memo: HashMap<String, Option<Prompt>> = HashMap::new();
+        let mut memo: HashMap<(String, bool), Resolved> = HashMap::new();
         for (index, uuid) in &self.tracked {
-            let (Some(group), Some(message)) =
-                (self.resolve(uuid, &mut memo), messages.get_mut(*index))
-            else {
+            let (group, ended) = self.resolve(uuid, &mut memo);
+            let (Some(group), Some(message)) = (group, messages.get_mut(*index)) else {
                 continue;
             };
             let meta = message.metadata.get_or_insert_default();
@@ -216,11 +191,17 @@ impl PromptGroups {
             if let Some(event) = group.event {
                 meta.insert(HIDDEN_PROMPT_EVENT_KEY.into(), Value::String(event));
             }
-            if let Some(task) = group.task {
-                meta.insert(
-                    HIDDEN_PROMPT_TASK_KEY.into(),
-                    serde_json::json!({"toolUseId": task.tool_use_id, "status": task.status}),
-                );
+            let ended = ends::once_each(
+                group
+                    .end
+                    .iter()
+                    .chain(&ended)
+                    .filter_map(|end| self.launches.resolve(end)),
+            );
+            if !ended.is_empty()
+                && let Ok(ended) = serde_json::to_value(ended)
+            {
+                meta.insert(ENDED_TASKS_KEY.into(), ended);
             }
         }
     }
@@ -249,31 +230,62 @@ impl PromptGroups {
             })
     }
 
-    fn resolve(&self, uuid: &str, memo: &mut HashMap<String, Option<Prompt>>) -> Option<Prompt> {
-        let mut path: Vec<&str> = Vec::new();
-        let mut visited: HashSet<&str> = HashSet::new();
-        let mut cursor = Some(uuid);
-        let group = loop {
-            let Some(current) = cursor else { break None };
-            if let Some(known) = memo.get(current) {
+    /// `uuid`'s prompt group: its nearest prompt along `parentUuid`, or the
+    /// wake a notification queued while an earlier turn ran (a turn ended
+    /// between them). Notifications that came while its own turn ran add their
+    /// ends.
+    fn resolve(&self, uuid: &str, memo: &mut HashMap<(String, bool), Resolved>) -> Resolved {
+        let Some(record) = self.records.get(uuid) else {
+            return (None, Vec::new());
+        };
+        if let Some(prompt) = &record.prompt {
+            return (Some(prompt.clone()), Vec::new());
+        }
+        let mut visited = HashSet::from([uuid]);
+        self.above(record.parent.as_deref(), false, &mut visited, memo)
+    }
+
+    /// [`Self::resolve`] from `cursor` up; `ended`: a record between the start
+    /// and `cursor` ended its turn, so a queued wake there is this record's.
+    fn above<'a>(
+        &'a self,
+        mut cursor: Option<&'a str>,
+        mut ended: bool,
+        visited: &mut HashSet<&'a str>,
+        memo: &mut HashMap<(String, bool), Resolved>,
+    ) -> Resolved {
+        let mut path: Vec<(&str, bool, Option<NotifiedEnd>)> = Vec::new();
+        let mut found = loop {
+            let Some(current) = cursor else {
+                break (None, Vec::new());
+            };
+            if let Some(known) = memo.get(&(current.to_string(), ended)) {
                 break known.clone();
             }
             let Some(record) = self.records.get(current) else {
-                break None;
+                break (None, Vec::new());
             };
             if !visited.insert(current) {
-                break None;
+                break (None, Vec::new());
             }
-            path.push(current);
             if let Some(prompt) = &record.prompt {
-                break Some(prompt.clone());
+                break (Some(prompt.clone()), Vec::new());
             }
+            match &record.queued {
+                Some(wake) if ended => break (Some(wake.clone()), Vec::new()),
+                Some(wake) => path.push((current, ended, wake.end.clone())),
+                None => path.push((current, ended, None)),
+            }
+            ended |= record.ends_turn;
             cursor = record.parent.as_deref();
         };
-        for node in path {
-            memo.insert(node.to_string(), group.clone());
+        for (node, ended, end) in path.into_iter().rev() {
+            if let Some(end) = end {
+                found.1.insert(0, end);
+            }
+            memo.insert((node.to_string(), ended), found.clone());
         }
-        group
+        found
     }
 }
 

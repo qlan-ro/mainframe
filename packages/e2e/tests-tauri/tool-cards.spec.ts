@@ -713,8 +713,8 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
 
   test('a long run of calls is one row, which opens on its steps', async () => {
     const { page } = app;
-    // The run that holds the four reads, among the turn's runs.
-    const group = page.locator('[data-activity-group]').filter({ hasText: '4 files' });
+    // The run that holds the four reads, among the turn's runs: it says what it did, with no count (T1h).
+    const group = page.locator('[data-activity-group]').filter({ hasText: /^Done: Read files$/ });
     await openRow(group);
     await expect(group.locator('[data-tool="Read"]')).toHaveCount(4);
   });

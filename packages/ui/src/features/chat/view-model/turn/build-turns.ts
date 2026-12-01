@@ -216,6 +216,8 @@ export function buildTurns(
     turns.set(draft.key, built.turn);
     for (const slice of built.slices) slices.set(slice.messageId, slice);
   }
+  const completions = completionsOf(messages, drafts, cache);
+  cache.previous = completions;
   cache.finish();
   const { absorbedBy, skills } = absorption(messages);
   return {
@@ -225,7 +227,7 @@ export function buildTurns(
     absorbedBy,
     taskResults: taskResultStatuses(messages),
     skills,
-    completions: completionsOf(messages, drafts),
+    completions,
     runningKey: inProgress(drafts, last, standing, turns),
   };
 }

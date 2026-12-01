@@ -7,7 +7,7 @@ import { createChatThreadState } from '../../../controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, running, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, running, text, tool, user, chatWork, openAgentWork } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -36,7 +36,7 @@ function extrasWith(backgroundTasks: Record<string, object>) {
   return buildChatExtras({} as AcpChatController, 31415, { ...state, backgroundTasks } as typeof state);
 }
 const background = { bg: { id: 'bg', kind: 'agent', description: 'x', startedAt: 1 } };
-const header = () => screen.getByTestId(/^chat-work-toggle-/);
+const header = () => chatWork()[0]!;
 const isOpen = () => header().getAttribute('aria-expanded') === 'true';
 let roots = 0;
 
@@ -110,10 +110,11 @@ it('names several agents, and several still going, in the plural', async () => {
   const messages = (over: object) => [user('Hi'), assistant([agent(over), agent({ ...over, ...other })], 'a')];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages({})} isRunning={false} />);
   expect(screen.getByRole('button', { name: '2 agents: show them' })).toBeVisible();
-  // While they run the turn runs, and a running turn has no record to count them on.
+  // While they run the turn runs, and a running turn has no record to count them on. Their own cards say they run,
+  // so the status line repeats nothing.
   view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages(running)} isRunning />);
   await waitFor(() => expect(screen.queryByRole('button', { name: /^2 agents/ })).toBeNull());
-  expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Waiting on 2 agents');
+  expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
 });
 
 it('opens the turn on its agent', async () => {
@@ -128,6 +129,7 @@ it('shows an agent’s prompt, its steps as rows and its answer', () => {
   render(<TurnFixture rootId={`cw-${roots}`} messages={[user('Hi'), assistant([agent(), text('Done')])]} />);
   fireEvent.click(header());
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
+  openAgentWork();
   expect(screen.getByTestId('chat-agent-prompt')).toHaveTextContent('Review it');
   expect(screen.getByTestId('chat-row-inner')).toHaveTextContent('git diff');
   expect(screen.getByTestId('chat-agent-result')).toHaveTextContent('Looks right.');
@@ -145,6 +147,7 @@ it('keeps the same call in two agents apart', () => {
   fireEvent.click(header());
   fireEvent.click(screen.getByTestId('chat-row-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
+  openAgentWork();
   const [first, second] = screen.getAllByTestId('chat-row-same-toggle');
   fireEvent.click(first!);
   expect(first).toHaveAttribute('aria-expanded', 'true');
@@ -214,8 +217,9 @@ it('folds a command in progress into its run though the running work lists it', 
     />,
   );
   await act(async () => {});
-  expect(screen.getByTestId('chat-step-group-build')).toHaveTextContent('2 steps');
-  expect(screen.getByRole('button', { name: 'Wait for the check' })).toHaveAttribute('aria-expanded', 'false');
+  // The run's row is live with the call in progress: its present tense and its command, never its description.
+  expect(screen.getByTestId('chat-step-group-build-toggle')).toHaveAccessibleName('Running sleep 60');
+  expect(screen.getByTestId('chat-step-group-build-toggle')).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByTestId('chat-row-cmd')).toBeNull();
 });
 

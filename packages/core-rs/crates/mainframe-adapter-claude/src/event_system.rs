@@ -76,6 +76,9 @@ fn handle_task_started(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
         .unwrap_or("")
         .to_string();
     let tool_use_id = event["tool_use_id"].as_str().map(str::to_owned);
+    if let Some(call) = &tool_use_id {
+        st.presentation.task_started(&task_id, call);
+    }
     let original_parent = st
         .active_tasks
         .get(&task_id)

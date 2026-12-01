@@ -28,7 +28,9 @@ import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
 import { NestedSkills } from './turn-context';
+import { NestedProgress, NestedTurnsProvider, useNestedSlice } from './nested-turns';
 import { roundEnd } from './subagent-result-round';
+import { bareView, normal, resultView } from './agent-result-view';
 
 export function Block({
   label,
@@ -74,8 +76,6 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   startsLate?: boolean;
   resultRound?: 'initial' | 'resume';
 }
-
-const normal = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 function userText(message: TranscriptMessage): string {
   const text = visibleMessageText(
@@ -162,57 +162,15 @@ function NestedSystem() {
 function NestedAssistant() {
   const { id, view } = useShown();
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
+  const { record, shown } = useNestedSlice(id);
   return (
     <MessageRenderBoundary>
-      {failed ? <AssistantMessage /> : <StepList units={view.steps.get(id) ?? []} />}
+      {record}
+      {failed ? <AssistantMessage /> : shown && <StepList units={view.steps.get(id) ?? []} />}
     </MessageRenderBoundary>
   );
 }
 const components = { UserMessage: NestedUser, AssistantMessage: NestedAssistant, SystemMessage: NestedSystem };
-
-/** Whether the agent's own last words say all that was delivered: it is their end, block for block. */
-function saysAll(own: readonly string[], delivered: string): boolean {
-  return own.some((_, start) => normal(own.slice(start).join('\n\n')) === delivered);
-}
-
-interface ResultView {
-  readonly text: string;
-  /** The text is the transcript's own, so it leaves the steps. */
-  readonly own: boolean;
-  /** The text is what was delivered. */
-  readonly delivered: boolean;
-  readonly label: string;
-}
-
-/**
- * What the Result block says. What was delivered is never hidden: the agent's
- * own words replace it only when they say all of it, and leave the steps only
- * when the block repeats them from its start.
- */
-function resultView(outcome: AgentOutcome, answer: readonly string[], result: string): ResultView {
-  const label = outcome === 'failed' ? 'Error' : 'Result';
-  const text = answer.join('\n\n');
-  const [own, delivered] = [normal(text), normal(result)];
-  if (outcome === 'done' && own) {
-    if (!delivered || saysAll(answer, delivered)) return { text, own: true, delivered: false, label };
-    return { text: result, own: delivered.startsWith(`${own} `), delivered: true, label };
-  }
-  // Going again after it once finished: what it brought back then stays readable.
-  if (outcome === 'going')
-    return {
-      text: saysAll(answer, delivered) ? '' : result,
-      own: false,
-      delivered: true,
-      label: 'Earlier result',
-    };
-  return { text: result, own: false, delivered: true, label };
-}
-
-/** The steps of a tab that shows the call's own text itself (W8): only words that text repeats whole leave them. */
-function bareView(answer: readonly string[], result: string): ResultView {
-  const own = normal(answer.join('\n\n'));
-  return { text: '', own: own !== '' && own === normal(result), delivered: true, label: '' };
-}
 
 function Steps({
   messages,
@@ -264,9 +222,12 @@ function Steps({
         <NestedSkills.Provider value={nested.skills}>
           <ReadonlyThreadProvider messages={auiMessages}>
             <NestedFailedOpen.Provider value={disclosure}>
-              <ThreadPrimitive.Messages components={components} />
+              <NestedTurnsProvider model={model} liveChildren={children}>
+                <ThreadPrimitive.Messages components={components} />
+              </NestedTurnsProvider>
             </NestedFailedOpen.Provider>
           </ReadonlyThreadProvider>
+          {isRunning && <NestedProgress messages={messages} model={model} pendingToolIds={scope.pendingToolIds} />}
         </NestedSkills.Provider>
       </View.Provider>
       {rest.after}

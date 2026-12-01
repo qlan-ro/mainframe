@@ -7,7 +7,7 @@
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::extensions::{CompletionStatus, TurnCompletion};
-use mainframe_types::transcript_presentation::HIDDEN_PROMPT_TASK_KEY;
+use mainframe_types::transcript_presentation::ENDED_TASKS_KEY;
 use serde_json::{Map, Value};
 
 use super::super::super::{EncodedItem, ItemRole};
@@ -22,7 +22,8 @@ pub const COMPLETION_FACT: &str = "completion";
 pub(crate) struct Ends {
     /// Delivered task results: the task and how it ended (a prompt container).
     pub tasks: Vec<(String, CompletionStatus)>,
-    /// Calls a hidden prompt reports ended (a reply container).
+    /// Calls a notification reports ended (a reply container): of the turn it
+    /// came in, or of the turn it woke.
     pub calls: Vec<TurnCompletion>,
     /// Item → the end its own call carries (a Codex card).
     pub items: Vec<(usize, TurnCompletion)>,
@@ -44,9 +45,7 @@ pub(crate) fn read(items: &[EncodedItem]) -> Ends {
         .iter()
         .find_map(|item| ns(item)?.get("messageMeta"))
         .and_then(Value::as_object);
-    if let Some(end) = meta.and_then(hidden_prompt_end) {
-        ends.calls.push(end);
-    }
+    ends.calls = meta.map(ended_tasks).unwrap_or_default();
     for (index, item) in items.iter().enumerate() {
         let EncodedItem::ToolCall { id, .. } = item else {
             continue;
@@ -67,7 +66,7 @@ pub(crate) fn read(items: &[EncodedItem]) -> Ends {
             .and_then(CompletionStatus::parse);
         if let Some(status) = status {
             let call = call.to_string();
-            ends.items.push((index, TurnCompletion { call, status }));
+            ends.items.push((index, TurnCompletion::new(call, status)));
         }
     }
     ends
@@ -80,15 +79,14 @@ fn delivered(content: &[ContentBlock]) -> Vec<(String, CompletionStatus)> {
         .collect()
 }
 
-fn hidden_prompt_end(meta: &Map<String, Value>) -> Option<TurnCompletion> {
-    let task = meta.get(HIDDEN_PROMPT_TASK_KEY)?;
-    let call = task
-        .get("toolUseId")?
-        .as_str()
-        .filter(|id| !id.is_empty())?;
-    let status = CompletionStatus::parse(task.get("status")?.as_str()?)?;
-    Some(TurnCompletion {
-        call: call.to_string(),
-        status,
-    })
+/// The work a notification said ended (`endedTasks`), each with a call.
+fn ended_tasks(meta: &Map<String, Value>) -> Vec<TurnCompletion> {
+    let Some(Value::Array(ended)) = meta.get(ENDED_TASKS_KEY) else {
+        return Vec::new();
+    };
+    ended
+        .iter()
+        .filter_map(|end| serde_json::from_value::<TurnCompletion>(end.clone()).ok())
+        .filter(|end| !end.call.is_empty())
+        .collect()
 }

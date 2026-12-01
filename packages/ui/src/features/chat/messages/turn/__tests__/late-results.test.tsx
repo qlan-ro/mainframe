@@ -126,3 +126,17 @@ it('names the work by the hidden prompt’s words when its launching turn is not
   show([woken('elsewhere', 'completed', 'Agent "Survey" finished')]);
   expect(screen.getByTestId('chat-finished-elsewhere')).toHaveTextContent('Agent finished: Agent "Survey" finished');
 });
+
+it('names a command whose launching turn is not loaded as a command, by the label its end carries, before and after the turn loads', () => {
+  const woke = assistant([text('The server is up.')], 'h1', {
+    custom: { hiddenPromptEvent: 'Background command "pnpm dev" completed' },
+    stamps: stamps('h1', ['answer'], {
+      completes: [{ call: 'srv', status: 'completed', kind: 'command', label: 'Start the dev server' }],
+    }),
+  });
+  const view = show([woke]);
+  expect(screen.getByTestId('chat-finished-srv')).toHaveTextContent('Command finished: Start the dev server');
+  // The launching turn pages in: the line reads the same.
+  view.rerender(<TurnFixture rootId={`late-${roots}`} messages={[...launched(server), woke]} isRunning={false} />);
+  expect(screen.getByTestId('chat-finished-srv')).toHaveTextContent('Command finished: Start the dev server');
+});

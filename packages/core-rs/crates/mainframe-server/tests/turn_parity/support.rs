@@ -252,9 +252,14 @@ pub fn remap(
         .collect()
 }
 
-/// Claude's history synthesizes no provider presentation, so a turn whose
-/// live presentation completed reads its duration and end only live. The
-/// reply's turn is such a turn; everything else of it agrees.
+/// A turn whose live presentation completed reads its duration and end only
+/// live: they come from the stream's `result` (`duration_ms`, success), which
+/// a Claude transcript never records. Headless transcripts write no
+/// `turn_duration` record either, record timestamps measure something other
+/// than `duration_ms`, and an `end_turn` record alone does not prove the turn
+/// succeeded (`presentation_history.rs`), so history cannot rebuild them. A
+/// background reply's turn is such a turn (its prompt is not replayed, so its
+/// epoch stays valid); everything else of it agrees.
 pub fn without_presented_facts(mut turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<EncodedItem>> {
     for item in turns.iter_mut().flatten() {
         if let Some(turn) = meta_mut(item)

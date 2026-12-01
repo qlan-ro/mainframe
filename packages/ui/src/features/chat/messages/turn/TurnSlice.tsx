@@ -4,7 +4,6 @@ import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '../../view-model/turn/types';
 import { cn } from '@/lib/utils';
-import { Marker, MarkerContent } from '@/components/ui/marker';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
@@ -15,24 +14,41 @@ import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
-import { CompletedRow, FinishedOpener } from './LateResults';
+import { completedRows, endedIn, openerOf } from './slice-late-results';
 import type { Step } from '../../view-model/turn/group-steps';
-import type { TurnModel } from '../../view-model/turn/types';
 
-/** The calls of a slice's work whose work ended after their turn, as one string: a row re-renders only when it moves. */
-function endedIn(model: TurnModel, slice: MessageSlice): string {
-  if (!model.completions.size) return '';
-  return slice.work
-    .flatMap(({ part }) =>
-      part.type === 'tool-call' && model.completions.has(part.toolCallId) ? [part.toolCallId] : [],
-    )
-    .join(' ');
+/**
+ * A step's entries: the answer's text, an event marker, or (while the turn is open) the step and its late ends. A
+ * finished turn's steps sit under its record; a running turn has none, so its steps start on the column's edge, with
+ * its text and its progress indicator.
+ */
+function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: string, running: boolean): ReactNode[] {
+  const unit = step.type === 'single' ? step.unit : step.units[0]!;
+  if (slice.answer.includes(unit))
+    return [
+      <div key={unit.key} className="min-w-0">
+        <TextUnit unit={unit} />
+      </div>,
+    ];
+  if (slice.markers.includes(unit) && unit.part.type === 'tool-call')
+    return [
+      <div key={unit.key} className="min-w-0 py-[3px]">
+        <EventMarker unit={unit} part={unit.part} />
+      </div>,
+    ];
+  if (!open) return [];
+  return [
+    <div
+      key={step.key}
+      id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
+      data-work-turn={slice.turnKey}
+      className={cn('min-w-0', !running && 'pl-5.5')}
+    >
+      {unit.part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />}
+    </div>,
+    ...completedRows(step, ended, slice.turnKey),
+  ];
 }
-
-const stepCalls = (step: Step): string[] =>
-  (step.type === 'single' ? [step.unit] : step.units).flatMap(({ part }) =>
-    part.type === 'tool-call' ? [part.toolCallId] : [],
-  );
 
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
@@ -45,56 +61,10 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const ended = useTurnSelector(({ model }) => endedIn(model, slice), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
-  // What woke the agent for this turn: the work that ended, by name, or the hidden prompt's own words.
-  if (slice.opens)
-    entries.push(<FinishedOpener key="hidden-prompt" ends={slice.opens} fallback={slice.hiddenPromptEvent} />);
-  else if (slice.hiddenPromptEvent)
-    entries.push(
-      <Marker key="hidden-prompt" variant="separator" className="mf-tr-divider">
-        <MarkerContent>{slice.hiddenPromptEvent}</MarkerContent>
-      </Marker>,
-    );
+  const opener = openerOf(slice);
+  if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) {
-    const unit = step.type === 'single' ? step.unit : step.units[0]!;
-    if (slice.answer.includes(unit)) {
-      entries.push(
-        <div key={unit.key} className="min-w-0">
-          <TextUnit unit={unit} />
-        </div>,
-      );
-    } else if (slice.markers.includes(unit) && unit.part.type === 'tool-call') {
-      entries.push(
-        <div key={unit.key} className="min-w-0 py-[3px]">
-          <EventMarker unit={unit} part={unit.part} />
-        </div>,
-      );
-    } else if (open) {
-      entries.push(
-        <div
-          key={step.key}
-          id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
-          data-work-turn={slice.turnKey}
-          className="min-w-0 pl-5.5"
-        >
-          {unit.part.type === 'text' ? (
-            <TextUnit unit={unit} step />
-          ) : (
-            <StepEntry step={step} turnKey={slice.turnKey} />
-          )}
-        </div>,
-      );
-      // Work the step started that ended after the turn: its row stays with the step that started it.
-      if (ended)
-        for (const call of stepCalls(step))
-          if (ended.split(' ').includes(call))
-            entries.push(
-              <div key={`completed:${call}`} data-work-turn={slice.turnKey} className="min-w-0 pl-5.5">
-                <CompletedRow call={call} />
-              </div>,
-            );
-    }
-  }
+  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running));
   return entries;
 }
 

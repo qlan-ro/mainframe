@@ -529,6 +529,43 @@ describe('work that outlived its turn', () => {
     expect(model.slices.get('h1')!.opens).toEqual([{ call: 'agent', status: 'failed' }]);
   });
 
+  it('keeps a turn a notification came in whole: no opener, the end under its launch', () => {
+    const command = call(
+      'Bash',
+      { command: 'npm run dev', run_in_background: true },
+      { toolCallId: 'bg', result: 'Command running in background with ID: task-2' },
+    );
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [command], stamped([work('u1')])),
+      // The reply after the notification goes on in the same turn and carries the end, with no hidden prompt.
+      assistant(
+        'a2',
+        [text('It is up.')],
+        stamped([answer('u1', { completes: [{ call: 'bg', status: 'completed' }] })]),
+      ),
+    ]);
+    expect(model.turns.size).toBe(1);
+    expect(model.slices.get('a2')!.opens).toBeUndefined();
+    expect(model.slices.get('a2')!.turnKey).toBe(model.slices.get('a1')!.turnKey);
+    expect(model.completions.get('bg')).toMatchObject({
+      status: 'completed',
+      turnKey: model.slices.get('a1')!.turnKey,
+    });
+  });
+
+  it('keeps the completions map while a streamed update changes none of its ends', () => {
+    const cache = new TurnCache();
+    const base = [
+      prompt('u1', 'u1'),
+      assistant('a1', [agent, text('Started')], stamped([work('u1'), answer('u1')])),
+      prompt('r1', 'r1', { completes: [{ call: 'agent', status: 'completed' }] }),
+    ];
+    const first = build([...base, assistant('a2', [text('In')], stamped([answer('r1')]))], {}, cache);
+    const next = build([...base, assistant('a2', [text('In, and')], stamped([answer('r1')]))], {}, cache);
+    expect(next.completions).toBe(first.completions);
+  });
+
   it('opens a turn at a delivered result', () => {
     const model = build([
       prompt('u1', 'u1'),

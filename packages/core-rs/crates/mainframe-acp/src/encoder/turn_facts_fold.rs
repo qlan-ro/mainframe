@@ -53,8 +53,28 @@ pub(crate) struct Read {
 /// to their cards through `cards` (the whole encoded list's). `now_ms` bounds
 /// the timestamps a timing may carry.
 pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms: u64) -> Read {
-    let mut items: BTreeMap<(usize, usize), Extras> = BTreeMap::new();
-    let mut absorbed: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    let (mut items, absorbed) = collect(contributions, cards);
+    mark_outcomes(contributions, &mut items);
+    let completes = mark_ends(contributions, cards, &mut items);
+    let facts = turn_facts(contributions, now_ms);
+    Read {
+        items,
+        absorbed,
+        completes,
+        facts: (!facts.is_empty()).then_some(facts),
+    }
+}
+
+/// Extras by `(container, item)`.
+type ItemExtras = BTreeMap<(usize, usize), Extras>;
+/// Calls that show a container, by container.
+type Absorbed = BTreeMap<usize, Vec<String>>;
+
+/// Each item's child kind, and the calls that show a container: a skill's
+/// loaded text by its newest unclaimed call, a delivered result by its cards.
+fn collect(contributions: &[Contribution], cards: &TaskCards<'_>) -> (ItemExtras, Absorbed) {
+    let mut items = ItemExtras::new();
+    let mut absorbed = Absorbed::new();
     // Each skill's calls no loaded text has claimed yet, newest last.
     let mut skills: HashMap<&str, Vec<&str>> = HashMap::new();
     for (offset, contribution) in contributions.iter().enumerate() {
@@ -88,15 +108,7 @@ pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms
             _ => {}
         }
     }
-    mark_outcomes(contributions, &mut items);
-    let completes = mark_ends(contributions, cards, &mut items);
-    let facts = turn_facts(contributions, now_ms);
-    Read {
-        items,
-        absorbed,
-        completes,
-        facts: (!facts.is_empty()).then_some(facts),
-    }
+    (items, absorbed)
 }
 
 /// The ends each container carries: a delivered task's by the card that
@@ -112,10 +124,7 @@ fn mark_ends(
         let ends = &contribution.ends;
         let tasks = ends.tasks.iter().filter_map(|(task, status)| {
             let call = cards.get(task)?.clone();
-            Some(TurnCompletion {
-                call,
-                status: *status,
-            })
+            Some(TurnCompletion::new(call, *status))
         });
         let all: Vec<TurnCompletion> = tasks.chain(ends.calls.iter().cloned()).collect();
         if !all.is_empty() {

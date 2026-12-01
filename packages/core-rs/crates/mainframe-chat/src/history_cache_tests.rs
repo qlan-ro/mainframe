@@ -288,3 +288,6 @@ async fn a_snapshot_hit_hands_the_session_the_files_its_miss_collected() {
     );
     assert_eq!(hit.peek_history_files(), Some(files));
 }
+
+#[path = "history_cache_upgrade_tests.rs"]
+mod upgrade;

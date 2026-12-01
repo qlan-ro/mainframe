@@ -123,6 +123,7 @@ pub(crate) fn handle_assistant_event(
     st.partial.clear_block();
 
     tools::scan_tools(session, st, content, sink);
+    st.presentation.observe_launches(content);
     let api_message_id = message
         .and_then(|m| m.get("id"))
         .and_then(Value::as_str)
@@ -169,7 +170,7 @@ fn message_metadata(
     };
     MessageMetadata {
         hidden_prompt_event: None,
-        hidden_prompt_task: None,
+        ended_tasks: Vec::new(),
         turn_group: None,
         model: message
             .and_then(|m| m.get("model"))

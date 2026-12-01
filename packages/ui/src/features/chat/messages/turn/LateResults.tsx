@@ -91,11 +91,15 @@ interface OpenerProps {
   children?: ReactNode;
 }
 
-/** One end the opening line names. */
+/**
+ * One end the opening line names. With its launching call loaded, the call's own row decides what the work was and
+ * what it is called; without it (outside the loaded window), the end's stamp says, so the line reads the same before
+ * and after the call loads.
+ */
 function Opener({ end, fallback, children }: OpenerProps) {
   const part = useTurnSelector(({ model }) => model.completions.get(end.call)?.part, undefined);
-  const title = useWorkTitle(part) ?? fallback;
-  const command = isCommand(part);
+  const title = useWorkTitle(part) ?? end.label ?? fallback;
+  const command = part ? isCommand(part) : end.kind === 'command';
   const icon = command ? SquareTerminal : part && toolKind(part.toolName) === 'delegate' ? ListChecks : Bot;
   return (
     <MarkerPill

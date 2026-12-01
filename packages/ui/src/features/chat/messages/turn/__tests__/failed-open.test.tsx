@@ -48,7 +48,7 @@ it('keeps six different failures closed after later successes and still counts a
   // They are steps of one run with the calls that came after: its row counts them and stays closed.
   const run = screen.getByTestId('chat-step-group-bad-0');
   expect(run).toHaveAttribute('data-state', 'closed');
-  expect(within(run).getByTestId('chat-step-group-bad-0-receipt')).toHaveTextContent('8 steps · 6 failed');
+  expect(within(run).getByTestId('chat-step-group-bad-0-receipt')).toHaveTextContent(/^6 failed$/);
   fireEvent.click(screen.getByTestId('chat-step-group-bad-0-toggle'));
   for (const failure of failures) expect(row(failure.toolCallId)).toHaveAttribute('aria-expanded', 'false');
 });
@@ -79,7 +79,7 @@ it('keeps a failed run the viewer closed closed when an older page puts a call i
   // An older page brings the message before it: its call is now the run's first.
   view.rerender(<TurnFixture {...props} messages={[user('Hi'), assistant([bash('older', 'pwd')], 'older'), tail]} />);
   const run = screen.getByTestId('chat-step-group-older');
-  expect(within(run).getByTestId('chat-step-group-older-receipt')).toHaveTextContent('3 steps · 1 failed');
+  expect(within(run).getByTestId('chat-step-group-older-receipt')).toHaveTextContent(/^1 failed$/);
   expect(run).toHaveAttribute('data-state', 'closed');
 });
 

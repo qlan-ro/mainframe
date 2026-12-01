@@ -20,7 +20,7 @@ fn delivered(task: &str, status: &str) -> DisplayMessage {
 /// A reply to a hidden prompt: what woke the agent, and the call it reports ended.
 fn woken(id: &str, call: &str, status: &str) -> DisplayMessage {
     let meta = json!({"turnGroup": "hidden-1", "hiddenPromptEvent": "Background task finished",
-        "hiddenPromptTask": {"toolUseId": call, "status": status}});
+        "endedTasks": [{"call": call, "status": status}]});
     message(id, "assistant", json!([text("It finished.")]), meta)
 }
 
@@ -32,10 +32,7 @@ fn stamps_of(messages: &[DisplayMessage]) -> Vec<Vec<TurnItemMeta>> {
 }
 
 fn ended(call: &str, status: CompletionStatus) -> Option<Vec<TurnCompletion>> {
-    Some(vec![TurnCompletion {
-        call: call.to_string(),
-        status,
-    }])
+    Some(vec![TurnCompletion::new(call, status)])
 }
 
 #[test]

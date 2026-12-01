@@ -31,8 +31,22 @@ export type TurnFacts = z.infer<typeof TurnFactsSchema>;
 export const CompletionStatusSchema = z.enum(['completed', 'failed', 'stopped']);
 export type CompletionStatus = z.infer<typeof CompletionStatusSchema>;
 
-/** One piece of work a late result ended, by the call that started it. */
-export const TurnCompletionSchema = z.object({ call: z.string(), status: CompletionStatusSchema }).loose();
+/** What the work was: an agent's (a sub-agent, a delegated task, a workflow) or a background command's. */
+export const CompletionKindSchema = z.enum(['agent', 'command']);
+export type CompletionKind = z.infer<typeof CompletionKindSchema>;
+
+/**
+ * One piece of work a late result ended, by the call that started it. `kind` and `label` say what the work was as its
+ * launch named it, so a turn the end woke names it before (or without) its launching call loading.
+ */
+export const TurnCompletionSchema = z
+  .object({
+    call: z.string(),
+    status: CompletionStatusSchema,
+    kind: CompletionKindSchema.optional().catch(undefined),
+    label: z.string().optional().catch(undefined),
+  })
+  .loose();
 export type TurnCompletion = z.infer<typeof TurnCompletionSchema>;
 
 /**

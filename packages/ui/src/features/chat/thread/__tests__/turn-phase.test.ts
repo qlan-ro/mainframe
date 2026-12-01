@@ -27,46 +27,53 @@ const command = (id: string) => call(id, 'Bash', { command: `sleep ${id}` });
 const words = (phase: ReturnType<typeof turnPhase>) => (phase.kind === 'label' ? phase.text : phase.kind);
 
 describe('turnPhase', () => {
-  it('says Thinking from the send until a step or text comes back, and after each finished step', () => {
-    expect(words(turnPhase(idle, [message('user')], new Set()))).toBe('Thinking');
-    expect(words(turnPhase(idle, [message('assistant', [read('done')])], new Set()))).toBe('Thinking');
-    expect(words(turnPhase(idle, [message('assistant', [{ type: 'reasoning', text: 'hm' }])], new Set()))).toBe(
-      'Thinking',
-    );
+  const sent = message('user', [{ type: 'text', text: 'Go' }], { id: 'u' });
+  const reply = (content: unknown[]) => [sent, message('assistant', content, { id: 'a' })];
+
+  it('says Thinking at once after the send, before anything comes back', () => {
+    expect(turnPhase(idle, [sent], new Set())).toEqual({ kind: 'label', identity: 'Thinking', text: 'Thinking' });
+    expect(words(turnPhase(idle, reply([]), new Set()))).toBe('Thinking');
+  });
+
+  it('is quiet once something came back and nothing shows activity: Thinking waits its second', () => {
+    expect(turnPhase(idle, reply([read('done')]), new Set())).toEqual({ kind: 'quiet' });
+    expect(turnPhase(idle, reply([{ type: 'reasoning', text: 'hm' }]), new Set())).toEqual({ kind: 'quiet' });
   });
 
   it('hides while the text streams, and never says Writing', () => {
-    expect(turnPhase(idle, [message('assistant', [{ type: 'text', text: 'Hi' }])], new Set())).toEqual({
+    expect(turnPhase(idle, reply([{ type: 'text', text: 'Hi' }]), new Set())).toEqual({ kind: 'hidden' });
+  });
+
+  it('hides while any row runs, never repeating its words', () => {
+    expect(turnPhase(idle, reply([read()]), new Set())).toEqual({ kind: 'hidden' });
+    expect(turnPhase(idle, reply([{ type: 'text', text: 'Hi' }, command('5')]), new Set())).toEqual({ kind: 'hidden' });
+    expect(turnPhase(idle, reply([agent('a1')]), new Set())).toEqual({ kind: 'hidden' });
+    // A row of the turn's earlier message that still runs counts too.
+    const earlier = message('assistant', [command('9')], { id: 'a0' });
+    expect(turnPhase(idle, [sent, earlier, message('assistant', [read('done')], { id: 'a' })], new Set())).toEqual({
       kind: 'hidden',
     });
-    // Text that came before a step that now runs does not hide it.
-    expect(words(turnPhase(idle, [message('assistant', [{ type: 'text', text: 'Hi' }, read()])], new Set()))).toBe(
-      'Reading /src/app.ts',
-    );
   });
 
-  it("names a running step by its own row's words", () => {
-    expect(words(turnPhase(idle, [message('assistant', [read()])], new Set()))).toBe('Reading /src/app.ts');
-    expect(words(turnPhase(idle, [message('assistant', [command('5')])], new Set()))).toBe('Running sleep 5');
+  it('hides while a returned call’s row shows its work going on: a background command, a live agent', () => {
+    const rows = { has: (id: string) => id === 'r' };
+    expect(turnPhase({ ...idle, runningRows: rows }, reply([read('done')]), new Set())).toEqual({ kind: 'hidden' });
   });
 
-  it('counts what the turn waits on inside itself, never naming it', () => {
-    expect(words(turnPhase(idle, [message('assistant', [agent('a1')])], new Set()))).toBe('Waiting on 1 agent');
-    expect(words(turnPhase(idle, [message('assistant', [agent('a1'), agent('a2'), command('3')])], new Set()))).toBe(
-      'Waiting on 2 agents, 1 command',
-    );
-    expect(words(turnPhase(idle, [message('assistant', [command('1'), command('2')])], new Set()))).toBe(
-      'Waiting on 2 commands',
+  it('counts waited-on work no loaded row shows, never naming it', () => {
+    const unseen = { agents: 1, commands: 2 };
+    expect(words(turnPhase({ ...idle, unseen }, reply([read('done')]), new Set()))).toBe(
+      'Waiting on 1 agent, 2 commands',
     );
     expect(waitingLabel(0, 1)).toBe('Waiting on 1 command');
   });
 
   it('treats a step waiting for approval as not running', () => {
-    expect(words(turnPhase(idle, [message('assistant', [read()])], new Set(['r'])))).toBe('Thinking');
+    expect(turnPhase(idle, reply([read()]), new Set(['r']))).toEqual({ kind: 'quiet' });
   });
 
   it('ranks stopping, then a request for the viewer, then compaction, then a reconnect above the stream', () => {
-    const working = [message('assistant', [read()])];
+    const working = reply([read()]);
     const all = { stopping: true, compacting: true, awaitingInput: true, reconnecting: 'Reconnecting (2/5)…' };
     expect(words(turnPhase(all, working, new Set()))).toBe('Stopping');
     expect(turnPhase({ ...all, stopping: false }, working, new Set())).toEqual({ kind: 'needs-you' });
@@ -78,9 +85,7 @@ describe('turnPhase', () => {
 
   it('ignores queued prompts when reading the phase', () => {
     const queued = message('user', [], { id: 'q', metadata: { custom: { mainframe: { queued: true } } } });
-    expect(turnPhase(idle, [message('assistant', [{ type: 'text', text: 'Hi' }]), queued], new Set())).toEqual({
-      kind: 'hidden',
-    });
+    expect(turnPhase(idle, [...reply([{ type: 'text', text: 'Hi' }]), queued], new Set())).toEqual({ kind: 'hidden' });
   });
 });
 

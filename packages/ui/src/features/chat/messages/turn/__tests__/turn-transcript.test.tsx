@@ -108,8 +108,8 @@ describe('the work row', () => {
   });
 
   it.each([
-    ['Running ls', 'label', 'a call runs', [bash('b', 'ls', running)]],
-    ['Thinking', 'label', 'its calls are over and the model is waited on', [bash('b', 'ls')]],
+    ['', 'hidden', 'a call runs (its row says so)', [bash('b', 'ls', running)]],
+    ['', 'hidden', 'its calls are over, for the quiet gap’s first second', [bash('b', 'ls')]],
     ['', 'hidden', 'its text streams', [bash('b', 'ls'), text('So far')]],
   ] as const)('says “%s” (%s) at the bottom of the running turn while %s', (word, phase, _when, parts) => {
     show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true, scroll: plainList() });
@@ -356,7 +356,7 @@ describe('failures', () => {
     fireEvent.click(header());
     // The failed call is a step of its run: the run's row counts it and stays closed.
     expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'closed');
-    expect(screen.getByTestId('chat-step-group-bad-receipt')).toHaveTextContent('2 steps · 1 failed');
+    expect(screen.getByTestId('chat-step-group-bad-receipt')).toHaveTextContent(/^1 failed$/);
     fireEvent.click(screen.getByTestId('chat-step-group-bad-toggle'));
     expect(screen.getByTestId('chat-row-bad-toggle')).toHaveAttribute('aria-expanded', 'false');
   });
@@ -393,9 +393,8 @@ describe('runs of calls', () => {
     fireEvent.click(header());
     const group = screen.getByTestId('chat-step-group-r1');
     expect(group).toHaveAttribute('data-activity-group', 'r1 r2 g');
-    expect(group).toHaveTextContent('Explored');
-    expect(group).toHaveTextContent('2 files, 1 search');
-    expect(group).toHaveTextContent('3 steps');
+    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Read files');
+    expect(group).not.toHaveTextContent(/steps/);
     expect(row('r1')).toBeNull();
     fireEvent.click(screen.getByTestId('chat-step-group-r1-toggle'));
     expect(row('r1')).toBeVisible();
@@ -404,10 +403,7 @@ describe('runs of calls', () => {
   it('folds calls of any kind in a row, and says what they did', () => {
     show([user('Hi'), assistant([read(1), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(screen.getByRole('button', { name: 'Read 1 file, ran 1 command' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    expect(screen.getByRole('button', { name: 'Read files, ran a command' })).toHaveAttribute('aria-expanded', 'false');
     expect(row('r1')).toBeNull();
     expect(row('b')).toBeNull();
   });
@@ -422,9 +418,10 @@ describe('runs of calls', () => {
     expect(row('b1')).toBeVisible();
     view.update(turn([bash('b1', 'pnpm build'), bash('b2', 'pnpm test', running)]), { isRunning: true });
     const group = screen.getByTestId('chat-step-group-b1');
-    // No description: a command can be long or cryptic, so the row counts.
-    expect(screen.getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
-    expect(group).toHaveTextContent('2 steps');
+    // A call joins the run at once and the row is live: the running call's present tense and its target.
+    expect(screen.getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
+    expect(group).not.toHaveTextContent(/steps/);
+    expect(within(group).getByText('Running')).toHaveClass('shimmer');
     expect(row('b1')).toBeNull();
     expect(row('b2')).toBeNull();
     const three = [bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', described)];
@@ -432,15 +429,19 @@ describe('runs of calls', () => {
       isRunning: true,
     });
     expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
-    expect(screen.getByRole('button', { name: 'Check the code style' })).toBeVisible();
-    expect(group).toHaveTextContent('3 steps');
-    // A call on a file needs no description: its row words read well.
+    // Its own words, not a description: never a step's label repeated.
+    expect(screen.getByRole('button', { name: 'Running pnpm lint' })).toBeVisible();
+    // Its call is over and nothing else runs yet: the row settles to what they did.
+    view.update(turn(three), { isRunning: true });
+    expect(screen.getByRole('button', { name: 'Ran commands' })).toBeVisible();
+    // A new call joins the settled run and makes it live again, in the same row.
     const reading = tool({ toolCallId: 'r', args: { file_path: '/src/main.ts' }, ...running });
     view.update(turn([...three, reading]), { isRunning: true });
     expect(screen.getByRole('button', { name: /^Reading .*main\.ts$/ })).toBeVisible();
-    // Text follows the run: no call joins it any more, so it says what they all did.
+    // Text follows the run: the call is over, so it settles to what they all did, sweeping no more.
     view.update(turn([...three, text('All green.')]), { isRunning: true });
-    expect(screen.getByRole('button', { name: 'Ran 3 commands' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ran commands' })).toBeVisible();
+    expect(within(group).getByText('Ran commands')).not.toHaveClass('shimmer');
   });
 
   /** The plain list, folding a running turn's calls as they come. */
@@ -464,7 +465,7 @@ describe('runs of calls', () => {
     // The next call arrives as a message of its own, with nothing between the two.
     view.update(twoMessages, props);
     const group = screen.getByTestId('chat-step-group-r1');
-    expect(group).toHaveTextContent('2 steps');
+    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Running pnpm test');
     expect(group).toHaveAttribute('data-activity-group', 'r1 b');
     expect(row('r1')).toBeNull();
     expect(row('b')).toBeNull();
@@ -515,7 +516,7 @@ describe('runs of calls', () => {
   it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {
     show([user('Hi'), assistant([read(1), read(2), text('Now the tests.'), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(screen.getByTestId('chat-step-group-r1')).toHaveTextContent('2 steps');
+    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Read files');
     expect(row('b')).toBeVisible();
   });
 });

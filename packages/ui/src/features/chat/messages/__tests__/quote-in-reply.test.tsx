@@ -4,7 +4,17 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useComposerSegments } from '../../composer/segments/segment-store';
 import { quoteSource, selectedMessageId } from '../../thread/quote-source';
-import { TurnFixture, assistant, bash, prompt, stamps, text, tool, user } from '../turn/__tests__/fixtures';
+import {
+  TurnFixture,
+  assistant,
+  bash,
+  prompt,
+  stamps,
+  text,
+  tool,
+  user,
+  openAgentWork,
+} from '../turn/__tests__/fixtures';
 
 vi.mock('../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('../../runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'thread-1' }));
@@ -80,6 +90,7 @@ it('a selection in an agent’s step or prompt is of the message that started it
   render(<TurnFixture rootId="quote-agent" messages={nested} />);
   fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
+  openAgentWork();
   expect(sourceOf(screen.getByTestId('chat-row-i'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-prompt'))).toBe('n2');
   expect(sourceOf(screen.getByTestId('chat-agent-result'))).toBe('n2');

@@ -37,6 +37,13 @@ export interface RowDisclosureProps {
   defaultOpen?: boolean;
   /** Child steps get a guide line; a body is indented under the verb. */
   steps?: boolean;
+  /**
+   * A group's header (`GroupRow`): the label takes its own width and the chevron follows it, shown on hover or while
+   * open, in place of the row's far-right chevron. The whole row still opens it.
+   */
+  inlineChevron?: boolean;
+  /** The label sweeps while the work it names runs (stock `shimmer`, still under reduced motion). */
+  shimmer?: boolean;
   filePath?: string;
   /** The tool the row stands for. */
   tool?: string;
@@ -71,7 +78,14 @@ function RowLine(props: RowDisclosureProps & { open: boolean; toggle: () => void
       {props.icon}
       <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2">
         {props.statusWord && <span className="sr-only">{props.statusWord}: </span>}
-        <span className={cn('shrink-0 whitespace-nowrap', props.strong && 'font-medium text-foreground')}>
+        <span
+          className={cn(
+            'whitespace-nowrap',
+            props.inlineChevron ? 'min-w-0 truncate' : 'shrink-0',
+            props.strong && 'font-medium text-foreground',
+            props.shimmer && 'shimmer',
+          )}
+        >
           {props.verb}
         </span>
         {target && (
@@ -79,14 +93,24 @@ function RowLine(props: RowDisclosureProps & { open: boolean; toggle: () => void
             className={cn(
               'min-w-0 truncate',
               props.mono ? 'mf-tr-mono translate-y-[0.5px] text-foreground' : 'text-muted-foreground',
+              props.shimmer && 'shimmer',
             )}
           >
             {target}
           </span>
         )}
         {where && <span className="max-w-[40%] shrink-0 truncate text-(--mf-tr-muted)">{where}</span>}
+        {props.inlineChevron && receipt && (
+          <span
+            data-testid={`${props.testId}-receipt`}
+            className={cn('mf-tr-meta shrink-0', props.tone && TONES[props.tone])}
+          >
+            {receipt}
+          </span>
+        )}
+        {props.inlineChevron && expandable && <InlineChevron open={open} />}
         <span className="min-w-1 flex-1" />
-        {receipt && (
+        {!props.inlineChevron && receipt && (
           <span
             data-testid={`${props.testId}-receipt`}
             className={cn(
@@ -99,7 +123,7 @@ function RowLine(props: RowDisclosureProps & { open: boolean; toggle: () => void
         )}
       </span>
       {props.actions && <span className="relative -mx-1 -my-1 flex shrink-0 items-center">{props.actions}</span>}
-      {expandable ? (
+      {props.inlineChevron ? null : expandable ? (
         <ChevronRight
           aria-hidden
           className={cn(
@@ -111,6 +135,20 @@ function RowLine(props: RowDisclosureProps & { open: boolean; toggle: () => void
         (props.trailing ?? <span aria-hidden className="size-3 shrink-0" />)
       )}
     </div>
+  );
+}
+
+/** A group header's chevron, right after its label: shown while the row is hovered or open. */
+function InlineChevron({ open }: { open: boolean }) {
+  return (
+    <ChevronRight
+      aria-hidden
+      data-testid="row-inline-chevron"
+      className={cn(
+        'size-3 shrink-0 text-muted-foreground transition-[transform,opacity] duration-150 motion-reduce:transition-none',
+        open ? 'rotate-90 opacity-100' : 'opacity-0 group-hover/row:opacity-100',
+      )}
+    />
   );
 }
 

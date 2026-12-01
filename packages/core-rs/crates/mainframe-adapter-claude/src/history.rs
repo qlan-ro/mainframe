@@ -220,10 +220,10 @@ impl HistoryLoad {
         self.messages.push(msg);
     }
     fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {
-        self.prompt_groups.observe(entry, session_id);
-        if entry.get("type").and_then(Value::as_str) == Some("result") {
-            self.turn_running = false;
-        }
+        self.prompt_groups
+            .observe(entry, session_id, self.turn_running);
+        // A `result` ends the turn.
+        self.turn_running &= entry.get("type").and_then(Value::as_str) != Some("result");
     }
 
     fn classify_turn_entry(&mut self, entry: &Value, message: &mut ChatMessage) {

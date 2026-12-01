@@ -2,12 +2,19 @@ use super::*;
 
 #[tokio::test]
 async fn old_encoded_tail_format_forces_history_reconstruction() {
+    // 1: an early format; 5: the turn boundaries before late results opened turns.
+    for old in [1, 5] {
+        reopens_an_older_tail(old).await;
+    }
+}
+
+async fn reopens_an_older_tail(old: u32) {
     let fixture = fixture().await;
     persist(&fixture).await;
     let store = fixture.ctx.chat.facade_hub.history_tails.as_ref().unwrap();
     let mut manifest = store.manifest(&fixture.chat_id).await.unwrap();
     assert_eq!(manifest.version, store::FORMAT_VERSION);
-    manifest.version = 1;
+    manifest.version = old;
     let path = fixture
         .directory
         .path()

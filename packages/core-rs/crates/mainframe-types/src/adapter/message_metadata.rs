@@ -16,22 +16,16 @@ pub struct MessageUsage {
     pub cache_read_input_tokens: Option<i64>,
 }
 
-/// The work a hidden prompt (a background task's notification) reports ended:
-/// the call that started it and the notification's status word.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HiddenPromptTask {
-    pub tool_use_id: String,
-    pub status: String,
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MessageMetadata {
     #[serde(skip)]
     pub hidden_prompt_event: Option<String>,
-    /// On a reply to a hidden prompt: the work it reports ended
-    /// (`hiddenPromptTask` metadata).
+    /// Work that outlived its turn and that a notification said ended, by the
+    /// call that started it (`endedTasks` metadata). Apart from the wake
+    /// (`hidden_prompt_event`, `turn_group`): a notification that came while a
+    /// turn ran ends work without opening a turn.
     #[serde(skip)]
-    pub hidden_prompt_task: Option<HiddenPromptTask>,
+    pub ended_tasks: Vec<crate::acp::extensions::TurnCompletion>,
     /// The provider turn (one part of a Mainframe turn) this message belongs
     /// to, keyed as history keys it, so live and reloaded transcripts split
     /// at the same places (`turnGroup` metadata).

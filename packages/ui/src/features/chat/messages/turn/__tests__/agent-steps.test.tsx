@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useUiPrefs } from '@/store/ui-prefs';
 import {
   TurnFixture,
   assistant,
@@ -37,7 +38,11 @@ vi.mock('../../../orchestration/TaskChatSteps', async () => {
 });
 
 let roots = 0;
-beforeEach(() => roots++);
+// What an agent's transcript holds: its finished turns stay open (`nested-turns.test.tsx` covers their records).
+beforeEach(() => {
+  roots++;
+  useUiPrefs.setState({ finishedWork: 'open' });
+});
 
 function show(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
   return render(
@@ -195,11 +200,11 @@ it('folds the calls of an agent that still works, with the one in progress, and 
     prompt: PROMPT,
     outcome: 'going',
   });
-  expect(agent().getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
   expect(agent().queryByTestId('chat-row-b2')).toBeNull();
   view.unmount();
   show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')], { prompt: PROMPT });
-  expect(agent().getByRole('button', { name: 'Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().getByRole('button', { name: 'Ran commands' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('keeps what it brought back before while it works again', () => {
