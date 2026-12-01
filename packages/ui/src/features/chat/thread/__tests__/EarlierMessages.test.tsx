@@ -93,6 +93,29 @@ it('loads once per upward gesture and ignores content clicks and programmatic sc
   expect(f.load).toHaveBeenCalledTimes(2);
 });
 
+it('does not load another page while a landed page still waits for its position', () => {
+  let landing = true;
+  const controller = {
+    viewportElement: { current: viewport },
+    isFollowing: () => false,
+    beginInteraction: () => () => undefined,
+    landing: () => landing,
+  };
+  render(
+    <TranscriptScrollProvider value={controller}>
+      <EarlierMessages />
+    </TranscriptScrollProvider>,
+  );
+  // The rows are in and the position is still the old one: the top of the new page.
+  viewport.scrollTop = 0;
+  fireEvent.wheel(viewport, { deltaY: -100 });
+  fireEvent.scroll(viewport);
+  expect(f.load).not.toHaveBeenCalled();
+  landing = false;
+  fireEvent.scroll(viewport);
+  expect(f.load).toHaveBeenCalledTimes(1);
+});
+
 it.each([false, true])('finishes virtual prepend anchoring while the tail grows (pinned=%s)', (pinned) => {
   const list = document.createElement('div');
   list.dataset.testid = 'chat-message-list';
