@@ -20,9 +20,9 @@ use rusqlite::types::Value as SqlValue;
 use serde::Serialize;
 
 use crate::PluginError;
-use crate::attachment_context::FsAttachmentContext;
-use crate::db_context::{PluginDatabaseContext, Row};
+use crate::db_context::Row;
 use crate::github_port::GitHubIssues;
+use crate::project_storage::ProjectStorage;
 use crate::services::build_chat_service;
 use crate::ui_context::create_plugin_ui_context;
 
@@ -168,6 +168,8 @@ pub struct PluginContext {
     pub ui: Arc<dyn PluginUi>,
     pub chats: Arc<dyn ChatService>,
     pub github: Arc<dyn GitHubIssues>,
+    /// The project storage selection (todos and documents per project).
+    pub projects: Arc<ProjectStorage>,
     on_unload: Mutex<Vec<UnloadFn>>,
 }
 
@@ -193,6 +195,8 @@ pub struct PluginContextDeps {
     /// The GitHub Issues port, exposed only when `http:outbound` is declared
     /// (D2). `None` when the daemon's automations engine failed to start.
     pub github: Option<Arc<dyn GitHubIssues>>,
+    /// `<data dir>/projects`, the root of project documents (`storage` only).
+    pub projects_dir: PathBuf,
 }
 
 /// `buildPluginContext(deps)`.
@@ -200,21 +204,11 @@ pub fn build_plugin_context(deps: PluginContextDeps) -> Result<Arc<PluginContext
     let caps = &deps.manifest.capabilities;
     let has = |cap: PluginCapability| caps.contains(&cap);
 
-    let db: Arc<dyn PluginDatabase> = if has(PluginCapability::Storage) {
-        Arc::new(PluginDatabaseContext::open(
-            &deps.plugin_dir.join("data.db"),
-        )?)
-    } else {
-        Arc::new(guards::GuardDb)
-    };
-
-    let attachments: Arc<dyn PluginAttachments> = if has(PluginCapability::Storage) {
-        Arc::new(FsAttachmentContext::new(
-            deps.plugin_dir.join("attachments"),
-        ))
-    } else {
-        Arc::new(guards::GuardAttachments)
-    };
+    let storage::Storage {
+        db,
+        attachments,
+        projects,
+    } = storage::build(&deps, has(PluginCapability::Storage))?;
 
     let ui: Arc<dyn PluginUi> =
         if has(PluginCapability::UiPanels) || has(PluginCapability::UiNotifications) {
@@ -246,6 +240,7 @@ pub fn build_plugin_context(deps: PluginContextDeps) -> Result<Arc<PluginContext
         manifest: deps.manifest,
         db,
         attachments,
+        projects,
         ui,
         chats,
         github,
@@ -253,88 +248,7 @@ pub fn build_plugin_context(deps: PluginContextDeps) -> Result<Arc<PluginContext
     }))
 }
 
-mod guards {
-    use super::*;
-
-    fn cap_err(cap: &str) -> PluginError {
-        PluginError::CapabilityRequired(cap.to_string())
-    }
-
-    pub struct GuardDb;
-    impl PluginDatabase for GuardDb {
-        fn actor(&self) -> Result<&crate::db_context::PluginSqlite, PluginError> {
-            Err(cap_err("storage"))
-        }
-        fn run_migration(&self, _sql: String) -> BoxFuture<'_, Result<(), PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn execute(
-            &self,
-            _sql: String,
-            _p: Vec<SqlValue>,
-        ) -> BoxFuture<'_, Result<(), PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn query_all(
-            &self,
-            _sql: String,
-            _p: Vec<SqlValue>,
-        ) -> BoxFuture<'_, Result<Vec<Row>, PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn query_one(
-            &self,
-            _sql: String,
-            _p: Vec<SqlValue>,
-        ) -> BoxFuture<'_, Result<Option<Row>, PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-    }
-
-    pub struct GuardAttachments;
-    impl PluginAttachments for GuardAttachments {
-        fn save(
-            &self,
-            _e: &str,
-            _f: AttachmentUpload,
-        ) -> BoxFuture<'_, Result<PluginAttachmentMeta, PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn get(
-            &self,
-            _e: &str,
-            _id: &str,
-        ) -> BoxFuture<'_, Result<Option<AttachmentData>, PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn list(&self, _e: &str) -> BoxFuture<'_, Result<Vec<PluginAttachmentMeta>, PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-        fn delete(&self, _e: &str, _id: &str) -> BoxFuture<'_, Result<(), PluginError>> {
-            Box::pin(async { Err(cap_err("storage")) })
-        }
-    }
-
-    /// UI without `ui:panels`/`ui:notifications`. The TS throwing Proxy has no
-    /// sync-fallible analogue here (these methods return no Result), so calls are
-    /// logged and dropped — the one deviation from the throwing guard, on an
-    /// untested misconfiguration path.
-    pub struct NoopUi;
-    impl PluginUi for NoopUi {
-        fn add_panel(&self, _zone: UiZone, _label: &str, _icon: Option<&str>) -> String {
-            tracing::error!("plugin ui used without 'ui:panels' or 'ui:notifications' capability");
-            String::new()
-        }
-        fn remove_panel(&self, _id: Option<&str>) {}
-        fn add_action(&self, _id: &str, _label: &str, _shortcut: &str, _icon: Option<&str>) {}
-        fn remove_action(&self, _id: &str) {}
-        fn notify(&self, _options: NotifyOptions) -> BoxFuture<'_, ()> {
-            Box::pin(async {})
-        }
-    }
-
-    pub use crate::github_port_guard::GuardGitHub;
-}
-
+mod guards;
 mod notification;
+mod storage;
 use notification::notification_gate;

@@ -142,7 +142,7 @@ Claude-specific project layout and transcript relocation (including sidechains) 
 | `mainframe-acp` | The ACP v2 chat-facade protocol: JSON-RPC framing, the `initialize` handshake, and the `_mainframe.dev` extension namespace. `mainframe-server` owns the `/acp/{profile}` socket shell. |
 | `mainframe-adapter-api` | The `Adapter` trait (behavioral half of the `AgentAdapter` concept — see [Adapter system](#adapter-system-agentadapter)), the `AdapterRegistry`, and executable resolution. |
 | `mainframe-services` | Cross-cutting daemon services that don't fit one domain crate: workspace/worktree helpers, attachment storage, push notifications, custom commands, file watching, provider settings. |
-| `mainframe-plugins` | The builtin plugin registry and the capability-gated `PluginContext` (db/attachments/ui/events/config access). The `todos` builtin supplies routes and storage; Claude and Codex also publish plugin manifests, while their native adapter crates are registered separately. Dynamic third-party JS plugin loading from the old Node daemon was **deliberately dropped** (the manifest/capability model is kept so a future WASM loader could restore it). |
+| `mainframe-plugins` | The builtin plugin registry and the capability-gated `PluginContext` (db/attachments/ui/events/config access, plus the per-project storage selection for todos and documents). The `todos` builtin supplies routes and storage; Claude and Codex also publish plugin manifests, while their native adapter crates are registered separately. Dynamic third-party JS plugin loading from the old Node daemon was **deliberately dropped** (the manifest/capability model is kept so a future WASM loader could restore it). |
 | `mainframe-adapter-claude` | The Claude CLI integration: spawns `claude` with `stream-json` I/O, parses assistant/tool/result events, handles `control_request` permission prompts, reads JSONL session history for resume. |
 | `mainframe-adapter-codex` | The Codex CLI integration: spawns Codex's app-server and speaks its JSON-RPC framing, including approval handling and rollout-file history. |
 | `mainframe-adapter-mock` | A fixture-replay adapter with no real CLI — used by the E2E suite and local demos to produce deterministic adapter output. |
@@ -282,6 +282,11 @@ and foreign keys are enabled on open (`mainframe-db`). The core schema starts wi
 directory. Builtin plugins each get an isolated SQLite file at
 `<dataDir>/plugins/{pluginId}/data.db` for capability isolation; host data is
 accessed through the plugin's capability ports.
+Project storage (`mainframe-plugins::project_storage`) selects one backend per
+project for both todos and work documents. Local is the only backend: todo
+routes go through the `TodoStore` over the todos plugin's `data.db`, and new
+Markdown documents live under `<dataDir>/projects/{projectId}/docs/` behind the
+revision-checked `ProjectDocumentStore`.
 
 Chat message history is **not** duplicated into SQLite — each CLI adapter
 owns its own transcript on disk (Claude's `~/.claude/` JSONL, Codex's own

@@ -25,6 +25,8 @@ mainframe-runtime = { workspace = true }
 mainframe-services = { workspace = true }
 mainframe-adapter-api = { workspace = true }
 mainframe-git = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

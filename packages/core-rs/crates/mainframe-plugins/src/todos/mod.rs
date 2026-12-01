@@ -3,21 +3,24 @@
 //! sub-router, and panel/action registration on activate.
 //!
 //! The sub-router is an axum `Router<Arc<PluginContext>>`; handlers read the
-//! capability surfaces off the shared context. `activate` runs migrations,
+//! capability surfaces off the shared context and reach todos and attachments
+//! through the `TodoStore` the context's project storage selects. `activate` runs migrations,
 //! registers the panels/action, and returns the finalized sub-router the
 //! manager mounts under `/todos`.
 
 mod attachments;
 pub(crate) mod input;
 pub(crate) mod migrations;
-mod repo;
 mod respond;
 mod routes;
+pub(crate) mod store;
 pub(crate) mod types;
 
 #[cfg(test)]
 #[path = "../todos_tests.rs"]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tests_existing_db;
 #[cfg(test)]
 mod tests_mutations;
 #[cfg(test)]

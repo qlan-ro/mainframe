@@ -1,5 +1,5 @@
-//! Attachment handlers: a thin HTTP layer over the context's
-//! `PluginAttachments` capability, keyed by todo id.
+//! Attachment handlers: a thin HTTP layer over the owning `TodoStore`'s
+//! attachments, keyed by todo id.
 
 use std::sync::Arc;
 
@@ -8,7 +8,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
-use super::repo;
 use super::respond::{bad_request, json_response, not_found, server_error};
 use crate::context::{AttachmentUpload, PluginContext};
 
@@ -16,7 +15,7 @@ pub(super) async fn list_attachments(
     State(ctx): State<Arc<PluginContext>>,
     Path(id): Path<String>,
 ) -> Response {
-    match ctx.attachments.list(&id).await {
+    match ctx.projects.todos_for_todo(&id).list_attachments(&id).await {
         Ok(metas) => json_response(StatusCode::OK, json!({ "attachments": metas })),
         Err(err) => server_error(err),
     }
@@ -27,15 +26,16 @@ pub(super) async fn post_attachment(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    match repo::exists(&ctx, &id).await {
-        Ok(true) => {}
-        Ok(false) => return not_found(),
+    let store = ctx.projects.todos_for_todo(&id);
+    match store.get(&id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return not_found(),
         Err(err) => return server_error(err),
     }
     let Some(upload) = parse_upload(&body) else {
         return bad_request("Invalid input");
     };
-    match ctx.attachments.save(&id, upload).await {
+    match store.save_attachment(&id, upload).await {
         Ok(meta) => json_response(StatusCode::CREATED, json!({ "attachment": meta })),
         Err(err) => server_error(err),
     }
@@ -70,7 +70,12 @@ pub(super) async fn get_attachment(
     State(ctx): State<Arc<PluginContext>>,
     Path((id, attachment_id)): Path<(String, String)>,
 ) -> Response {
-    match ctx.attachments.get(&id, &attachment_id).await {
+    match ctx
+        .projects
+        .todos_for_todo(&id)
+        .get_attachment(&id, &attachment_id)
+        .await
+    {
         Ok(Some(result)) => json_response(
             StatusCode::OK,
             serde_json::to_value(result).unwrap_or(Value::Null),
@@ -84,7 +89,12 @@ pub(super) async fn delete_attachment(
     State(ctx): State<Arc<PluginContext>>,
     Path((id, attachment_id)): Path<(String, String)>,
 ) -> Response {
-    match ctx.attachments.delete(&id, &attachment_id).await {
+    match ctx
+        .projects
+        .todos_for_todo(&id)
+        .delete_attachment(&id, &attachment_id)
+        .await
+    {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => server_error(err),
     }

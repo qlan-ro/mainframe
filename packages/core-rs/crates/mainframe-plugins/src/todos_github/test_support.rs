@@ -68,6 +68,7 @@ pub(crate) async fn setup(github: Arc<dyn GitHubIssues>) -> Harness {
         host_db: host,
         emit: Arc::new(|_| {}),
         github: Some(github),
+        projects_dir: dir.path().join("projects"),
     })
     .unwrap();
     let _router = todos::activate(Arc::clone(&ctx)).await.unwrap();

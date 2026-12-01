@@ -108,6 +108,7 @@ impl AppCtxBuilder {
                         let _ = tx.send(event);
                     }),
                     github: None,
+                    projects_dir: core.data_dir.join("projects"),
                 },
             ))
         });

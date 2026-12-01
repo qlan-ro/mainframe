@@ -99,6 +99,7 @@ pub(super) fn build_context(
         host_db: host as Arc<dyn PluginHostDb>,
         emit,
         github: None,
+        projects_dir: plugin_dir.join("projects"),
     })
     .unwrap();
     (ctx, events)

@@ -24,6 +24,9 @@ use crate::context::{
 };
 use crate::github_port::GitHubIssues;
 
+mod summary;
+use summary::{action_summary, panel_summary};
+
 /// Tracks panel/action registrations per plugin (the `panelEvents`/`actionEvents`
 /// maps), kept outside the loaded-plugin entries so the tracking emit sink does
 /// not form a reference cycle back through `PluginContext`.
@@ -99,39 +102,6 @@ impl Tracker {
     }
 }
 
-fn panel_summary(event: &DaemonEvent) -> Option<Value> {
-    if let DaemonEvent::PluginPanelRegistered {
-        panel_id,
-        zone,
-        label,
-        icon,
-        ..
-    } = event
-    {
-        Some(json!({ "panelId": panel_id, "zone": zone, "label": label, "icon": icon }))
-    } else {
-        None
-    }
-}
-
-fn action_summary(event: &DaemonEvent) -> Option<Value> {
-    if let DaemonEvent::PluginActionRegistered {
-        plugin_id,
-        action_id,
-        label,
-        shortcut,
-        icon,
-    } = event
-    {
-        Some(json!({
-            "id": action_id, "pluginId": plugin_id,
-            "label": label, "shortcut": shortcut, "icon": icon,
-        }))
-    } else {
-        None
-    }
-}
-
 struct LoadedPlugin {
     manifest: PluginManifest,
     ctx: Arc<PluginContext>,
@@ -152,6 +122,8 @@ pub struct PluginManagerDeps {
     /// did not start — `build_plugin_context` answers that case with the
     /// engine-unavailable guard rather than treating it as a fatal error.
     pub github: Option<Arc<dyn GitHubIssues>>,
+    /// `<data dir>/projects`, handed to every plugin context.
+    pub projects_dir: PathBuf,
 }
 
 pub struct PluginManager {
@@ -159,6 +131,7 @@ pub struct PluginManager {
     emit: EmitSink,
     host_db: Arc<dyn PluginHostDb>,
     github: Option<Arc<dyn GitHubIssues>>,
+    projects_dir: PathBuf,
 }
 
 impl PluginManager {
@@ -171,6 +144,7 @@ impl PluginManager {
             emit: deps.emit,
             host_db: deps.host_db,
             github: deps.github,
+            projects_dir: deps.projects_dir,
         }
     }
 
@@ -201,6 +175,7 @@ impl PluginManager {
             host_db: Arc::clone(&self.host_db),
             emit,
             github: self.github.clone(),
+            projects_dir: self.projects_dir.clone(),
         })?;
         let router = activate(Arc::clone(&ctx)).await?;
         let id = manifest.id.clone();
