@@ -8,6 +8,7 @@ import { Activity, Binoculars, Bot, Clock3, LocateFixed, Square, SquareTerminal,
 import type { LucideIcon } from 'lucide-react';
 import { RouteIcon } from '@/components/ui/glyphs';
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
+import type { ViewAgent } from '@/features/chat/workflow/workflow-agent-view';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -207,8 +208,11 @@ export interface ActivityRowProps {
   loading?: boolean;
   /** The row is going away with the focus in it. */
   onFocusLost?: (id: string) => void;
+  /** A workflow's: opens one of its agents in the workspace Agent tab (R13). */
+  onOpenAgent?: (agent: ViewAgent) => void;
 }
 
+const ignoreAgent = () => undefined;
 const STOPPING: ActivityStatus = { tone: 'plain', text: 'stopping' };
 const LOADING: ActivityStatus = { tone: 'running', text: 'loading' };
 
@@ -227,6 +231,7 @@ export function ActivityRow({
   stopping = false,
   loading = false,
   onFocusLost,
+  onOpenAgent = ignoreAgent,
 }: ActivityRowProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -276,6 +281,7 @@ export function ActivityRow({
           onStop={onStop}
           stopping={stopping}
           onFocusLost={onControlLost}
+          onOpenAgent={onOpenAgent}
         />
       )}
     </div>

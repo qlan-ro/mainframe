@@ -31,6 +31,8 @@ export interface ClaudeWorkflowAgent {
   durationMs: number;
   error?: string;
   resultPreview?: string;
+  /** The CLI's preview of what the agent was asked; the full prompt is the first record of its transcript. */
+  promptPreview?: string;
   lastToolName?: string;
   lastToolSummary?: string;
   /** ms epoch. */
@@ -52,4 +54,23 @@ export interface ClaudeWorkflowRun {
   terminalAt?: number;
   phases: ClaudeWorkflowPhase[];
   agents: ClaudeWorkflowAgent[];
+}
+
+/**
+ * What the CLI saved for one workflow agent beside the run record, under
+ * `<session>/subagents/workflows/<runId>/`: `saved` (its transcript is there),
+ * `agentFileMissing` (the run's directory is, its transcript isn't),
+ * `runFilesMissing` (the run has no directory).
+ */
+export type ClaudeWorkflowAgentFilesState = 'saved' | 'agentFileMissing' | 'runFilesMissing';
+
+/** A workflow agent's saved facts, read on demand for its Agent tab. */
+export interface ClaudeWorkflowAgentFiles {
+  files: ClaudeWorkflowAgentFilesState;
+  /** The first record of the agent's transcript, when it is the prompt. */
+  prompt?: string;
+  /** The run's journal recorded the agent's start. */
+  started: boolean;
+  /** The journal's result: text, or the structured value the workflow asked for. Absent until it finishes, and after a crash. */
+  result?: unknown;
 }

@@ -76,6 +76,10 @@ pub struct ClaudeWorkflowAgent {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result_preview: Option<String>,
+    /// The CLI's preview of what the agent was asked; the full prompt is the
+    /// first record of its own transcript ([`ClaudeWorkflowAgentFiles`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_preview: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_tool_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,6 +110,38 @@ pub struct ClaudeWorkflowRun {
     pub terminal_at: Option<i64>,
     pub phases: Vec<ClaudeWorkflowPhase>,
     pub agents: Vec<ClaudeWorkflowAgent>,
+}
+
+/// What the CLI saved for one workflow agent beside the run record:
+/// `<session>/subagents/workflows/<runId>/` holds `journal.jsonl` and the
+/// agent's `agent-<agentId>.jsonl` transcript.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClaudeWorkflowAgentFilesState {
+    /// The agent's transcript is on disk.
+    Saved,
+    /// The run's directory exists, the agent's transcript does not.
+    AgentFileMissing,
+    /// The run has no directory: a CLI from before these files, or one that
+    /// never got to write them.
+    RunFilesMissing,
+}
+
+/// A workflow agent's saved facts, read on demand for its Agent tab.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClaudeWorkflowAgentFiles {
+    pub files: ClaudeWorkflowAgentFilesState,
+    /// The first record of the agent's transcript, when it is the prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    /// The run's journal recorded the agent's start.
+    pub started: bool,
+    /// The run's journal recorded the agent's result: text, or the structured
+    /// value the workflow asked for. Absent until the agent finishes, and
+    /// after a crash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<serde_json::Value>,
 }
 
 impl ClaudeWorkflowRun {

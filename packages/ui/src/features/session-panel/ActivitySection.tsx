@@ -14,7 +14,7 @@ import { ActivityRow } from './ActivityRow';
 import { CommandOutputDialog } from './CommandOutputDialog';
 import { PanelEmpty, PanelRow, PanelSection } from './PanelSection';
 import { usePanelControl, type PanelColumnId } from './panel-control-store';
-import { useActivityActions } from './use-activity-actions';
+import { useActivityActions, useOpenWorkflowAgent } from './use-activity-actions';
 import { useActivityEntries } from './use-activity-entries';
 import { useActivityJump, type ActivityJumps } from './use-activity-jump';
 import { useFocusLoss, useRowFocus } from './use-row-focus';
@@ -33,11 +33,13 @@ interface EntryScope {
 function Entry({ row, scope }: { row: ActivityEntry; scope: EntryScope }) {
   const run = useWorkflowRun(row.kind === 'workflow' ? row.task?.id : undefined);
   const { readOutput, ...actions } = useActivityActions(row, scope);
+  const openAgent = useOpenWorkflowAgent(scope.chatId, scope.columnId);
   return (
     <ActivityRow
       row={row}
       now={scope.now}
       run={run}
+      onOpenAgent={run && ((agent) => openAgent(run, agent))}
       onOutput={readOutput && (() => scope.showOutput(row, readOutput))}
       loading={scope.jumps.loadingId === row.id}
       onFocusLost={scope.onFocusLost}
@@ -102,9 +104,7 @@ function EarlierHeader({
       aria-expanded={open}
       onClick={onToggle}
       smallIcon
-      icon={
-        <ChevronRight className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-      }
+      icon={<ChevronRight className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />}
       label="Earlier"
       value={
         <>
