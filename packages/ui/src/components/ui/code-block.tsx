@@ -160,7 +160,7 @@ function CodeBlockContent({
     >
       <code
         data-slot="code-block-code"
-        className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
+        className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] has-data-[explicit-number]:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
       >
         {lineNumbers && typeof children === 'string'
           ? children
@@ -174,7 +174,7 @@ function CodeBlockContent({
 }
 
 const codeBlockLineVariants = cva(
-  "relative -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
+  "relative col-span-full -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
   {
     variants: {
       variant: {
@@ -208,13 +208,16 @@ function CodeBlockLine({
     <span
       data-slot="code-block-line"
       data-variant={variant}
-      className={cn(codeBlockLineVariants({ variant }), lineNumber !== undefined && 'flex', className)}
+      data-explicit-number={lineNumber !== undefined || undefined}
+      className={cn(
+        codeBlockLineVariants({ variant }),
+        lineNumber !== undefined && 'grid grid-cols-subgrid before:content-none',
+        className,
+      )}
       {...props}
     >
       {lineNumber !== undefined && (
-        <span className="w-7 shrink-0 pr-3 text-right text-muted-foreground tabular-nums select-none">
-          {lineNumber}
-        </span>
+        <span className="min-w-7 pr-3 text-right text-muted-foreground tabular-nums select-none">{lineNumber}</span>
       )}
       <span data-slot="code-block-line-content" className={cn('min-w-0', lineNumber !== undefined && 'flex')}>
         {empty ? '\n' : children}
