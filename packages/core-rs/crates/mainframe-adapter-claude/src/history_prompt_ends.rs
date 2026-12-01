@@ -176,6 +176,14 @@ impl Launches {
     pub(crate) fn resolve(&self, end: &NotifiedEnd) -> Option<TurnCompletion> {
         end.resolve(|task| self.tasks.get(task).cloned(), &self.work)
     }
+
+    /// Whether the launch `end` names was seen: its call, and that call's work.
+    pub(crate) fn knows(&self, end: &NotifiedEnd) -> bool {
+        end.call
+            .as_ref()
+            .or_else(|| end.task.as_ref().and_then(|task| self.tasks.get(task)))
+            .is_some_and(|call| self.work.contains_key(call))
+    }
 }
 
 /// `ends`, once per call: the first a call is named with wins.

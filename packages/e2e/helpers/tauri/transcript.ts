@@ -33,15 +33,19 @@ export function workRows(page: Page): Locator {
   return page.locator('[data-testid^="chat-work-toggle-"]');
 }
 
+const USER = '*[@data-testid="chat-user-message"]';
+/** The newest prompt the viewer sent: a queued one waits its turn and opens none yet. */
+const SENT = `(//${USER}[not(@data-queued)])[last()]`;
+
 /**
- * The record of the turn the newest sent message opened: the first work row after the last message the viewer sent.
- * A running turn has no record, and the turn before keeps its own, so `.last()` would find the previous turn's row
- * until this one ends.
+ * The record of the turn the newest sent message opened: the first work row after it and before the next prompt of
+ * any kind. A running turn has no record, and the turn before keeps its own, so `.last()` would find the previous
+ * turn's row until this one ends; a queued prompt below the turn opens nothing yet.
  */
 export function newestTurnWork(page: Page): Locator {
-  return page
-    .locator('xpath=(//*[@data-testid="chat-user-message"])[last()]')
-    .locator('xpath=following::*[starts-with(@data-testid, "chat-work-toggle-")][1]');
+  return page.locator(
+    `xpath=(//*[starts-with(@data-testid, "chat-work-toggle-")][count(preceding::${USER}) = count(${SENT}/preceding::${USER}) + 1])[1]`,
+  );
 }
 
 /**

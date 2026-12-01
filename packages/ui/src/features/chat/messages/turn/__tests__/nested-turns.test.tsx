@@ -9,8 +9,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { buildChatExtras } from '../../../runtime/chat-extras';
+import { createChatThreadState } from '../../../controller/chat-thread-state';
+import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { TurnFixture, assistant, bash, prompt, running, stamp, text, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
+import { AgentWorldProvider, type AgentWorld } from '../agent-world';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -26,20 +30,28 @@ beforeEach(() => {
 
 const PROMPT = 'Review the diff';
 
-function show(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
+const NO_WORLD: AgentWorld = { runs: false, tasks: null, live: false };
+
+function show(
+  messages: readonly ThreadMessage[],
+  props: Partial<AgentStepsProps> = {},
+  { extras, world = NO_WORLD }: { extras?: unknown; world?: AgentWorld } = {},
+) {
   return render(
-    <TurnFixture rootId={`nested-${roots}`} messages={[user('Go'), assistant([text('Host')], 'host')]}>
+    <TurnFixture rootId={`nested-${roots}`} messages={[user('Go'), assistant([text('Host')], 'host')]} extras={extras}>
       <TooltipProvider>
-        <div data-testid="agent">
-          <AgentSteps
-            messages={messages}
-            messageId="host"
-            toolCallId="agent"
-            prompt={PROMPT}
-            outcome="done"
-            {...props}
-          />
-        </div>
+        <AgentWorldProvider value={world}>
+          <div data-testid="agent">
+            <AgentSteps
+              messages={messages}
+              messageId="host"
+              toolCallId="agent"
+              prompt={PROMPT}
+              outcome="done"
+              {...props}
+            />
+          </div>
+        </AgentWorldProvider>
       </TooltipProvider>
     </TurnFixture>,
   );
@@ -112,4 +124,25 @@ it('keeps a running agent’s turn open between its steps, with no record, and s
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('keeps a running agent’s indicator hidden while a command it started and that returned still runs', async () => {
+  // The command's row shows its clock: Thinking under it would say the same twice.
+  const task = { id: 'b1', kind: 'command', toolUseId: 'srv', status: 'running', startedAt: 1 };
+  const world = { runs: true, tasks: [task], live: true } as unknown as AgentWorld;
+  const state = createChatThreadState('chat-fixture');
+  const backgroundTasks = { b1: { id: 'b1', kind: 'command', description: 'Start the dev server', startedAt: 1 } };
+  const extras = buildChatExtras({} as AcpChatController, 31415, { ...state, backgroundTasks } as typeof state);
+  const server = bash('srv', 'pnpm dev', {
+    args: { command: 'pnpm dev', description: 'Start the dev server', run_in_background: true },
+    result: 'Command running in background with ID: b1',
+  });
+  show(
+    [prompt(PROMPT, 'p'), assistant([server], 'a', { stamps: [stamp('p', 'work', facts)] })],
+    { outcome: 'going' },
+    { extras, world },
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1200)));
+  expect(agent().getByTestId('chat-agent-progress')).toHaveAttribute('data-phase', 'hidden');
+  expect(agent().queryByTestId('chat-agent-progress-text')).toBeNull();
 });

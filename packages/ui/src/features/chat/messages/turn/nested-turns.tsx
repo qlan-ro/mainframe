@@ -12,7 +12,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
 import type { TurnModel } from '../../view-model/turn/types';
 import { turnPhase } from '../../thread/turn-phase';
-import type { LiveChildren } from './live-children';
+import { runningRows, type LiveChildren } from './live-children';
 import { ProgressLine } from './TurnProgress';
 import { TurnProvider, type TurnContextValue } from './turn-context';
 import { lastFailure } from './use-failed-open';
@@ -92,18 +92,24 @@ export function useNestedSlice(messageId: string): { record?: ReactNode; shown: 
   return { record, shown: value.open(slice.turnKey) };
 }
 
-/** The agent's running turn's progress indicator, under its steps. */
+/**
+ * The agent's running turn's progress indicator, under its steps. A returned call whose work its row still shows going
+ * (a live agent's card, a background command's clock: `liveChildren`) counts as shown, as on the chat's own indicator.
+ */
 export function NestedProgress({
   messages,
   model,
+  liveChildren,
   pendingToolIds,
 }: {
   messages: readonly TranscriptMessage[];
   model: TurnModel;
+  liveChildren: LiveChildren;
   pendingToolIds: ReadonlySet<string>;
 }) {
   const needsYou = model.runningKey !== undefined && model.turns.get(model.runningKey)?.needsYou === true;
-  const inputs = { stopping: false, compacting: false, awaitingInput: needsYou, reconnecting: null };
+  const rows = runningRows(liveChildren);
+  const inputs = { stopping: false, compacting: false, awaitingInput: needsYou, reconnecting: null, runningRows: rows };
   const phase = useHeldPhase(encodePhase(turnPhase(inputs, messages, pendingToolIds)));
   return <ProgressLine phase={phase} testId="chat-agent-progress" />;
 }

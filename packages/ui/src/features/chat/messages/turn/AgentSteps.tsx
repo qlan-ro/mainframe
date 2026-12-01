@@ -227,7 +227,14 @@ function Steps({
               </NestedTurnsProvider>
             </NestedFailedOpen.Provider>
           </ReadonlyThreadProvider>
-          {isRunning && <NestedProgress messages={messages} model={model} pendingToolIds={scope.pendingToolIds} />}
+          {isRunning && (
+            <NestedProgress
+              messages={messages}
+              model={model}
+              liveChildren={children}
+              pendingToolIds={scope.pendingToolIds}
+            />
+          )}
         </NestedSkills.Provider>
       </View.Provider>
       {rest.after}

@@ -23,6 +23,8 @@ use serde_json::Value;
 pub(crate) mod ends;
 use ends::{Launches, NotifiedEnd};
 pub(crate) use ends::{notification_body, notification_field, notification_summary};
+#[path = "history_prompt_cut.rs"]
+mod cut;
 
 #[derive(Default)]
 struct Record {
@@ -204,30 +206,6 @@ impl PromptGroups {
                 meta.insert(ENDED_TASKS_KEY.into(), ended);
             }
         }
-    }
-
-    /// Whether a message tracked at index `from` or later has an ancestor
-    /// chain that names a record this read never saw. Read from the end of a
-    /// file, such a chain may reach its prompt before where the read began, so
-    /// the group the full read finds cannot be told.
-    pub(crate) fn chains_leave_records(&self, from: usize) -> bool {
-        self.tracked
-            .iter()
-            .filter(|(index, _)| *index >= from)
-            .any(|(_, uuid)| {
-                let mut visited: HashSet<&str> = HashSet::new();
-                let mut cursor = Some(uuid.as_str());
-                while let Some(current) = cursor {
-                    let Some(record) = self.records.get(current) else {
-                        return true;
-                    };
-                    if record.prompt.is_some() || !visited.insert(current) {
-                        return false;
-                    }
-                    cursor = record.parent.as_deref();
-                }
-                false
-            })
     }
 
     /// `uuid`'s prompt group: its nearest prompt along `parentUuid`, or the

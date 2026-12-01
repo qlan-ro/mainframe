@@ -9,18 +9,17 @@ import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
 import { CompletedRow, FinishedOpener } from './LateResults';
 
 /**
- * The calls of a slice's work whose work ended after their turn, as one string, so a row re-renders only when it
- * moves. Reads only the ends that name this slice's turn.
+ * The calls of the steps a slice draws whose work ended after their turn, as one string, so a row re-renders only when
+ * it moves. A run of calls the slice draws can take in later messages' calls (`groupTurnSteps`), so the lookup goes by
+ * the drawn steps, not the slice's own work. Reads only the ends that name this slice's turn.
  */
-export function endedIn(model: TurnModel, slice: MessageSlice): string {
+export function endedIn(model: TurnModel, turnKey: string, steps: readonly Step[]): string {
   if (!model.completions.size) return '';
   const calls: string[] = [];
-  for (const [call, { turnKey }] of model.completions)
-    if (
-      turnKey === slice.turnKey &&
-      slice.work.some(({ part }) => part.type === 'tool-call' && part.toolCallId === call)
-    )
-      calls.push(call);
+  for (const step of steps)
+    for (const { part } of step.type === 'single' ? [step.unit] : step.units)
+      if (part.type === 'tool-call' && model.completions.get(part.toolCallId)?.turnKey === turnKey)
+        calls.push(part.toolCallId);
   return calls.join(' ');
 }
 

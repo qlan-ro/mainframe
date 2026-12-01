@@ -5,7 +5,7 @@ import { HIDDEN, QUIET, QUIET_MS, THINKING, turnPhase, type TurnPhase } from '..
 import { useStableLabel } from '../../thread/use-stable-label';
 import type { TranscriptMessage } from '../../view-model/transcript-message';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
-import { NO_CHILDREN, type LiveChildren } from './live-children';
+import { NO_CHILDREN, runningRows, type LiveChildren } from './live-children';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 
@@ -18,16 +18,6 @@ function decode(value: string): TurnPhase {
   if (kind === 'label') return { kind, identity, text };
   if (kind === 'quiet') return QUIET;
   return kind === 'needs-you' ? { kind } : HIDDEN;
-}
-
-/** Rows that show work going on though their call returned: a background command's clock, a live agent's card. */
-function runningRows(children: LiveChildren) {
-  return {
-    has: (call: string) =>
-      children.background.has(call) ||
-      children.byCall.get(call) === 'running' ||
-      children.byCall.get(call) === 'queued',
-  };
 }
 
 /**

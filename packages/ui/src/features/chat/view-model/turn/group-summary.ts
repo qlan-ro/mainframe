@@ -79,7 +79,11 @@ export interface GroupSummary {
 export function groupSummary(parts: readonly ToolPart[]): GroupSummary {
   const entries = parts.map(entryOf).filter((entry): entry is Entry => entry !== undefined);
   const byCategory = new Map<Category, Entry[]>();
-  for (const entry of entries) byCategory.set(entry.category, [...(byCategory.get(entry.category) ?? []), entry]);
+  for (const entry of entries) {
+    const bucket = byCategory.get(entry.category);
+    if (bucket) bucket.push(entry);
+    else byCategory.set(entry.category, [entry]);
+  }
   const present = ORDER.filter((category) => byCategory.has(category));
   const phrases = present.flatMap((category) => phrase(category, byCategory.get(category)!));
   if (!phrases.length) return { label: many(parts.length, 'Called a tool', 'Called tools') };

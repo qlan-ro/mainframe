@@ -38,38 +38,73 @@ const sameEnd = (a: TurnCompletion, b: TurnCompletion): boolean =>
 export const sameCompletes = (a?: readonly TurnCompletion[], b?: readonly TurnCompletion[]): boolean =>
   (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((end, index) => sameEnd(end, b![index]!));
 
+/** One linking of ends to their launches: what it was read from, and what it found. */
+export interface Linked {
+  /** Each loaded message's ends that has any, in message order (`completes`). */
+  readonly ends: readonly (readonly TurnCompletion[])[];
+  /** Each draft's calls by id, in turn order (`launches`). */
+  readonly launches: readonly ReadonlyMap<string, ToolPart>[];
+  readonly result: ReadonlyMap<string, Completion>;
+}
+
 /** What the completions are read from, kept across rebuilds by the turn cache (`turn-cache.ts`). */
 export interface CompletionSources {
   /** A message's ends (`completesOf`), the same array while its metadata is. */
   completes(message: TranscriptMessage): readonly TurnCompletion[];
-  /** A draft's calls by id, the same map while its turn is. */
+  /** A draft's calls by id, the same map while its calls are the same parts. */
   launches(draft: Draft): ReadonlyMap<string, ToolPart>;
-  /** The last completions read, kept when nothing in them changed. */
-  readonly previous: ReadonlyMap<string, Completion>;
+  /** The last linking, kept while its ends and launches are the same objects. */
+  readonly linked?: Linked;
 }
+
+const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((value, i) => value === b[i]);
 
 const sameCompletion = (a: Completion | undefined, b: Completion): boolean =>
   a !== undefined && a.status === b.status && a.part === b.part && a.turnKey === b.turnKey;
 
+/** Each ended call's end, the latest given, with its call and turn from the first draft that launched it. */
+function link(
+  ends: readonly (readonly TurnCompletion[])[],
+  drafts: readonly Draft[],
+  launches: readonly ReadonlyMap<string, ToolPart>[],
+): Map<string, Completion> {
+  const statuses = new Map<string, CompletionStatus>();
+  for (const list of ends) for (const { call, status } of list) statuses.set(call, status);
+  const next = new Map<string, Completion>();
+  for (const [call, status] of statuses) next.set(call, { status });
+  let open = next.size;
+  for (const [index, calls] of launches.entries()) {
+    if (!open) break;
+    for (const [call, { status, part }] of next)
+      if (!part && calls.has(call)) {
+        next.set(call, { status, part: calls.get(call)!, turnKey: drafts[index]!.key });
+        open--;
+      }
+  }
+  return next;
+}
+
 /**
- * Each ended call's end, the latest a loaded message says, with the call itself when it is loaded. The previous map
- * when nothing in it changed, so its readers re-render only when an end does.
+ * Each ended call's end, the latest a loaded message says, with the call itself when it is loaded. A streamed chunk
+ * that changes no end and no launch hands back the last linking without reading the turns again; one whose result
+ * says the same keeps the previous map, so its readers re-render only when an end does.
  */
 export function completionsOf(
   messages: readonly TranscriptMessage[],
   drafts: readonly Draft[],
   sources: CompletionSources,
-): ReadonlyMap<string, Completion> {
-  const ends = new Map<string, CompletionStatus>();
-  for (const message of messages) for (const { call, status } of sources.completes(message)) ends.set(call, status);
-  if (!ends.size) return NONE;
-  const next = new Map<string, Completion>();
-  for (const [call, status] of ends) {
-    const draft = drafts.find((candidate) => sources.launches(candidate).has(call));
-    const part = draft && sources.launches(draft).get(call);
-    next.set(call, part ? { status, part, turnKey: draft.key } : { status });
+): Linked {
+  const ends: (readonly TurnCompletion[])[] = [];
+  for (const message of messages) {
+    const list = sources.completes(message);
+    if (list.length) ends.push(list);
   }
-  const { previous } = sources;
+  if (!ends.length) return { ends, launches: [], result: NONE };
+  const launches = drafts.map((draft) => sources.launches(draft));
+  const { linked } = sources;
+  if (linked && same(linked.ends, ends) && same(linked.launches, launches)) return linked;
+  const next = link(ends, drafts, launches);
+  const previous = linked?.result ?? NONE;
   const kept = previous.size === next.size && [...next].every(([call, end]) => sameCompletion(previous.get(call), end));
-  return kept ? previous : next;
+  return { ends, launches, result: kept ? previous : next };
 }

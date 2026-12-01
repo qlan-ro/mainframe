@@ -58,7 +58,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
   // began in an earlier message has taken this one's (`use-slice-steps.ts`).
   const steps = useSliceSteps(slice);
-  const ended = useTurnSelector(({ model }) => endedIn(model, slice), '');
+  const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   const opener = openerOf(slice);

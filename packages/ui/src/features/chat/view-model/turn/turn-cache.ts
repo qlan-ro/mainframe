@@ -6,7 +6,7 @@
 import type { TurnCompletion } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { messageUnits } from './turn-units';
-import { completesOf, sameCompletes, type Completion, type CompletionSources } from './completions';
+import { completesOf, sameCompletes, type CompletionSources, type Linked } from './completions';
 import type { Draft } from './turn-drafts';
 import type { MessageSlice, ToolPart, Turn, TurnScope, TurnUnit } from './types';
 
@@ -75,6 +75,8 @@ interface CachedTurn extends Built {
   readonly state: string;
   /** Its calls by id, read once there is a late result to link (`launches`). */
   calls?: ReadonlyMap<string, ToolPart>;
+  /** The calls of the entry it replaced, handed back while every call is the same part. */
+  readonly priorCalls?: ReadonlyMap<string, ToolPart>;
 }
 interface CachedEnds {
   readonly metadata: TranscriptMessage['metadata'];
@@ -93,8 +95,8 @@ export class TurnCache implements CompletionSources {
   private seenMessages = new Set<string>();
   private seenTurns = new Set<string>();
   private seenEnds = new Set<string>();
-  /** The model's last completions (`completionsOf`). */
-  previous: ReadonlyMap<string, Completion> = new Map();
+  /** The model's last linking of ends to launches (`completionsOf`). */
+  linked?: Linked;
 
   begin(scope: TurnScope): void {
     const key = JSON.stringify([scope.rootThreadId, scope.ancestors, [...scope.pendingToolIds].sort()]);
@@ -118,13 +120,22 @@ export class TurnCache implements CompletionSources {
     return ends;
   }
 
-  /** Read after `turn` ran for every draft of this build: a draft's entry holds its units, kept or rebuilt. */
+  /**
+   * Read after `turn` ran for every draft of this build: a draft's entry holds its units, kept or rebuilt. A rebuilt
+   * turn whose calls are the parts it had (only its text grew) hands back the map it had, so a linking keyed on it
+   * holds (`completionsOf`).
+   */
   launches(draft: Draft): ReadonlyMap<string, ToolPart> {
     const turn = this.turns.get(draft.key);
     if (turn?.calls) return turn.calls;
-    const calls = new Map<string, ToolPart>();
-    for (const units of draft.units)
-      for (const { part } of units) if (part.type === 'tool-call') calls.set(part.toolCallId, part);
+    let calls: ReadonlyMap<string, ToolPart> = new Map(
+      draft.units.flatMap((units) =>
+        units.flatMap(({ part }) => (part.type === 'tool-call' ? [[part.toolCallId, part] as const] : [])),
+      ),
+    );
+    const prior = turn?.priorCalls;
+    if (prior && prior.size === calls.size && [...calls].every(([call, part]) => prior.get(call) === part))
+      calls = prior;
     if (turn) turn.calls = calls;
     return calls;
   }
@@ -173,7 +184,7 @@ export class TurnCache implements CompletionSources {
         return prior && sameSlice(prior, slice) ? prior : slice;
       }),
     };
-    this.turns.set(key, { ...kept, messages, units, state });
+    this.turns.set(key, { ...kept, messages, units, state, priorCalls: previous?.calls ?? previous?.priorCalls });
     return kept;
   }
 

@@ -206,3 +206,13 @@ export function childCounts(children: readonly TurnChild[], live: LiveChildren):
     needsYou: children.filter((child) => live.byCall.get(child.toolCallId) === 'needs-you').length,
   };
 }
+
+/** Rows that show work going on though their call returned: a background command's clock, a live agent's card. */
+export function runningRows(children: LiveChildren): { has(toolCallId: string): boolean } {
+  return {
+    has: (call) =>
+      children.background.has(call) ||
+      children.byCall.get(call) === 'running' ||
+      children.byCall.get(call) === 'queued',
+  };
+}

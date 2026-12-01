@@ -8,7 +8,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, prompt, stamps, text, tool } from './fixtures';
+import { TurnFixture, assistant, bash, plainList, prompt, stamps, text, tool } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -139,4 +139,23 @@ it('names a command whose launching turn is not loaded as a command, by the labe
   // The launching turn pages in: the line reads the same.
   view.rerender(<TurnFixture rootId={`late-${roots}`} messages={[...launched(server), woke]} isRunning={false} />);
   expect(screen.getByTestId('chat-finished-srv')).toHaveTextContent('Command finished: Start the dev server');
+});
+
+it('lands the Completed row when the launch joined a run of calls that began in an earlier message', () => {
+  // The settled command joins the calls before it, a run the first message draws (`groupTurnSteps`).
+  render(
+    <TurnFixture
+      rootId={`late-${roots}`}
+      scroll={plainList()}
+      isRunning={false}
+      messages={[
+        prompt('Go', 'u1', { facts: { end: 'finished' } }),
+        assistant([bash('ls', 'ls'), bash('cat', 'cat a.ts')], 'a1', { stamps: stamps('u1', ['work', 'work']) }),
+        assistant([server, text('Started it.')], 'a2', { stamps: stamps('u1', ['work', 'answer']) }),
+        woken('srv', 'completed'),
+      ]}
+    />,
+  );
+  fireEvent.click(records()[0]!);
+  expect(screen.getByTestId('chat-completed-srv')).toHaveTextContent('Completed: Start the dev server');
 });

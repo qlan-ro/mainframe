@@ -216,8 +216,8 @@ export function buildTurns(
     turns.set(draft.key, built.turn);
     for (const slice of built.slices) slices.set(slice.messageId, slice);
   }
-  const completions = completionsOf(messages, drafts, cache);
-  cache.previous = completions;
+  cache.linked = completionsOf(messages, drafts, cache);
+  const completions = cache.linked.result;
   cache.finish();
   const { absorbedBy, skills } = absorption(messages);
   return {
