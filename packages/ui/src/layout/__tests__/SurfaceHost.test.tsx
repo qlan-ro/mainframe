@@ -22,9 +22,6 @@ vi.mock('../surfaces/WorkspaceSurface', () => ({
     <div data-testid="workspace-surface-stub" data-leaving={leaving} />
   ),
 }));
-vi.mock('@/store/intent-subscriber', () => ({
-  subscribeToFileIntents: () => () => {},
-}));
 vi.mock('@/store/terminal-intent-subscriber', () => ({
   subscribeToTerminalIntents: () => () => {},
 }));
@@ -195,7 +192,7 @@ describe('SurfaceHost — slide (W4)', () => {
   });
 });
 
-it('switches between mounted panes below their combined minimum width', () => {
+function observeWidth() {
   const observers: ResizeObserverCallback[] = [];
   vi.stubGlobal(
     'ResizeObserver',
@@ -207,13 +204,13 @@ it('switches between mounted panes below their combined minimum width', () => {
       disconnect() {}
     },
   );
-  const width = (value: number) =>
+  return (value: number) =>
     act(() =>
       observers.forEach((resize) =>
         resize(
           [
             {
-              target: chat.parentElement?.parentElement,
+              target: screen.getByTestId('chat-surface-stub').parentElement?.parentElement,
               contentRect: { width: value },
             } as unknown as ResizeObserverEntry,
           ],
@@ -221,6 +218,10 @@ it('switches between mounted panes below their combined minimum width', () => {
         ),
       ),
     );
+}
+
+it('switches between mounted panes below their combined minimum width', () => {
+  const width = observeWidth();
   place(['chat', 'workspace']);
   render(<SurfaceHost />);
   const chat = screen.getByTestId('chat-surface-stub');
@@ -249,4 +250,16 @@ it('switches between mounted panes below their combined minimum width', () => {
   expect(draft).toHaveValue('half a draft');
   const pane = useLayoutStore.getState().run?.panes.find((pane) => pane.active === 'agent-second');
   expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-first', 'agent-second']));
+});
+
+it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reopens the selected tab', (type) => {
+  const width = observeWidth();
+  render(<SurfaceHost />);
+  width(640);
+  act(() => emitSurfaceIntent({ type, path: 'README.md' }));
+  expect(workspace()?.closest('[inert]')).toBeNull();
+  fireEvent.click(screen.getByTestId('workspace-show-chat'));
+  expect(workspace()?.closest('[inert]')).not.toBeNull();
+  act(() => emitSurfaceIntent({ type, path: 'README.md' }));
+  expect(workspace()?.closest('[inert]')).toBeNull();
 });
