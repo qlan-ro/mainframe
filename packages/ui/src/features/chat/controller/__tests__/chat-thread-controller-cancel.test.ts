@@ -28,10 +28,14 @@ import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage, interruptCodex, getChat, interruptChat } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { forgetSent, noteQueued } from '../../composer/queue/sent-order';
-import { CHAT_ID, makeChat, makeController } from './acp-test-kit';
+import { CHAT_ID, makeChat, makeController, makeMsg } from './acp-test-kit';
+import { deferred } from './acp-attachment-support';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getChat)
+    .mockReset()
+    .mockResolvedValue(null as never);
   localStorage.clear();
   useHeldQueue.setState({ byChat: {} });
   forgetSent(CHAT_ID);
@@ -142,6 +146,40 @@ describe('AcpChatController.cancel — queued messages (C10)', () => {
     } finally {
       vi.mocked(interruptCodex).mockResolvedValue({ outcome: 'stopped' });
     }
+  });
+
+  it.each([false, true])('handles a snapshot during Stop with newer send=%s', async (newerSend) => {
+    vi.mocked(getChat).mockResolvedValueOnce(makeChat({ adapterId: 'codex' }));
+    const response = deferred<Awaited<ReturnType<typeof interruptCodex>>>();
+    vi.mocked(interruptCodex).mockReturnValueOnce(response.promise);
+    const { ctrl, ws } = makeController();
+    await ctrl.load();
+    ctrl.subscribeLive();
+    ctrl.setActive(false);
+    const snapshot = { type: 'chat.updated' as const, chat: makeChat({ adapterId: 'codex', isRunning: true }) };
+    ws.pushEvent(snapshot);
+
+    const stop = ctrl.cancel();
+    if (newerSend) await ctrl.sendMessage(makeMsg('new turn'));
+    ws.pushEvent(snapshot);
+    response.resolve({ outcome: 'nothingToStop' });
+    await stop;
+
+    expect(ctrl.getState().runState.type).toBe(newerSend ? 'running' : 'idle');
+  });
+
+  it('settles after a Claude ACP cancel when the daemon is already idle', async () => {
+    vi.mocked(getChat)
+      .mockResolvedValueOnce(makeChat())
+      .mockResolvedValueOnce(makeChat({ isRunning: false }));
+    const { ctrl, acpClient } = makeController();
+    await ctrl.load();
+    acpClient.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' });
+
+    await ctrl.cancel();
+
+    expect(acpClient.cancelCalls).toEqual([CHAT_ID]);
+    expect(ctrl.getState().runState).toEqual({ type: 'idle' });
   });
 
   it('shares one Codex Stop request across repeated clicks', async () => {

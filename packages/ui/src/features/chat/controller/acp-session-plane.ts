@@ -48,6 +48,11 @@ export class AcpSessionPlane {
   private readonly gates: AcpGateTracker;
   private readonly runStop: RunStopSettle;
 
+  private pendingRunState: {
+    update: Extract<SessionUpdate, { sessionUpdate: 'state_update' }>;
+    replayed: boolean;
+  } | null = null;
+
   constructor(private readonly host: AcpSessionPlaneHost) {
     this.runStop = new RunStopSettle({ dispatch: (event) => this.host.dispatch(event) });
     this.gates = new AcpGateTracker({
@@ -87,6 +92,14 @@ export class AcpSessionPlane {
         // messages were reconciled once already (R3.3).
       },
       hasAccumulatedItems: () => this.store.accumulator.itemsInOrder.length > 0,
+      onResumeStarted: () => {
+        this.pendingRunState = null;
+      },
+      onSubscriptionConfirmed: () => {
+        const pending = this.pendingRunState;
+        this.pendingRunState = null;
+        if (pending) this.dispatchRunState(pending.update, pending.replayed);
+      },
       onSessionUpdate: (update) => this.handleUpdate(update),
       onTurnRow: (info) => this.handleTurnRow(info),
       onPermissionRequest: (rpcId, request) => this.gates.handleGate(rpcId, request),
@@ -107,9 +120,9 @@ export class AcpSessionPlane {
     this.attachment.bindClient(client);
   }
 
-  /** True while this session's facade subscription is live (D7, finding 9/10) — the side-band `isRunning:false` backstop is gated on this. */
+  /** ACP owns run state only after the current subscription has finished replaying. */
   get isAttached(): boolean {
-    return this.attachment.isSubscribed;
+    return this.attachment.hasLiveSubscription;
   }
 
   /** Re-establish the live stream after a detach — cursor resume from the last settled item, not a full replay (D2, T33). */
@@ -308,6 +321,17 @@ export class AcpSessionPlane {
     items: AccumulatedItem[],
     replayed: boolean,
   ): void {
+    if (update.state === 'idle' && items.length > 0) {
+      this.cursorTracker.recordSettledItem(items[items.length - 1]!.id);
+    }
+    if (!this.attachment.hasLiveSubscription) {
+      this.pendingRunState = { update, replayed };
+      return;
+    }
+    this.dispatchRunState(update, replayed);
+  }
+
+  private dispatchRunState(update: Extract<SessionUpdate, { sessionUpdate: 'state_update' }>, replayed: boolean): void {
     if (update.state === 'running') {
       this.runStop.cancel();
       const startedAtMs = update._meta?.['_mainframe.dev']?.startedAtMs;
@@ -315,12 +339,7 @@ export class AcpSessionPlane {
       this.host.dispatch({ type: 'run.started', ...start });
       return;
     }
-    if (update.state === 'idle') {
-      // The settled cursor is computed immediately — the `run.stopped`
-      // dispatch itself waits out the settle delay (D7, finding 10).
-      if (items.length > 0) this.cursorTracker.recordSettledItem(items[items.length - 1]!.id);
-      this.runStop.scheduleStop();
-    }
+    if (update.state === 'idle') this.runStop.scheduleStop();
   }
 
   private refreshMessages(): void {

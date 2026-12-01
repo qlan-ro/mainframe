@@ -44,6 +44,7 @@ import type { ChatStateEvent } from './chat-thread-state';
 
 /** The `AcpFacadeClient` surface the plane needs — narrowed so a test double doesn't reimplement the whole client. */
 export interface AcpSessionClientPort {
+  readonly connected?: boolean;
   historyTrim?: import('@/lib/daemon/acp-client').AcpFacadeClient['historyTrim'];
   historyAround?: import('@/lib/daemon/acp-client').AcpFacadeClient['historyAround'];
   subagentHistoryPage?: import('@/lib/daemon/acp-client').AcpFacadeClient['subagentHistoryPage'];
@@ -88,6 +89,8 @@ export interface AcpSessionClientPort {
 }
 
 export interface AcpSessionAttachmentHost {
+  onResumeStarted?(): void;
+  onSubscriptionConfirmed?(): void;
   getChatId(): string;
   dispatch(event: ChatStateEvent): void;
   isDisposed(): boolean;

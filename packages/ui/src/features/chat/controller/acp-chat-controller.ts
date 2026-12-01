@@ -5,14 +5,7 @@ import type { Chat, ControlResponse, PromptRemedy } from '@qlan-ro/mainframe-typ
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { getAcpFacadeClient } from '../../../lib/daemon/acp-clients';
 import type { AcpSessionClientPort } from './acp-session-plane';
-import {
-  editQueuedMessage,
-  getChat,
-  interruptChat,
-  interruptCodex,
-  resumeQueuedMessages,
-  sendHeldQueueNow,
-} from '../../../lib/api/chats';
+import { editQueuedMessage, getChat, resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api/chats';
 import { emitUserSent } from './user-sent';
 import {
   createChatThreadState,
@@ -27,7 +20,6 @@ import {
   dismissWorktreeOffer,
   dropFailedMessage,
   markAttachmentsRestoredForFailure,
-  holdQueuedMessages,
   retryChatMessage,
   sendChatMessage,
   sendHeldMessages,
@@ -35,11 +27,10 @@ import {
 } from './chat-actions';
 import { removeQueuedMessage } from './remove-queued';
 import { matchQueued } from '../composer/queue/sent-order';
-import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { ChatPlaneLoader } from './chat-plane-loader';
 import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import { ChatActivation } from './chat-activation';
-import { mfToast } from '../../../lib/toast';
+import { ChatStop } from './chat-stop';
 import { ChatLiveSubscription } from './chat-live-subscription';
 
 /** What the controller needs from a facade client: the plane's port plus the connect handshake. */
@@ -51,7 +42,7 @@ export class AcpChatController {
   private readonly plane: AcpSessionPlane;
   private readonly loader: ChatPlaneLoader;
   private disposed = false;
-  private stopRequest: Promise<void> | null = null;
+  private readonly stop: ChatStop;
   private readonly targetId = getActiveDaemon().id;
   /** Bumped by each config broadcast, each applied response and the start of each re-read: the latest wins. */
   private configVersion = 0;
@@ -94,6 +85,7 @@ export class AcpChatController {
       sendPrompt: (text, meta) => this.plane.sendPrompt(text, meta),
       announceUserSend: () => this.announceUserSend(),
     };
+    this.stop = new ChatStop(this.actionHost, () => this.plane.cancel());
     this.loader = new ChatPlaneLoader({
       getPort: () => this.port,
       getDaemonId: () => this.daemonId,
@@ -318,36 +310,8 @@ export class AcpChatController {
     dropFailedMessage(this.actionHost, unsentId);
   }
 
-  public async cancel(): Promise<void> {
-    // Before the guard: "Send now" can be under way before its turn shows.
-    useHeldQueue.getState().releaseUnsent(this.daemonId);
-    const adapter = this.state.chatConfig?.adapterId;
-    if (adapter === 'codex') {
-      const runState = this.state.runState;
-      this.stopRequest ??= interruptCodex(this.port, this.daemonId)
-        .then(({ outcome }) => {
-          if (outcome === 'nothingToStop' && runState.type !== 'idle' && this.state.runState === runState) {
-            this.dispatch({ type: 'run.stopped' });
-          }
-          if (outcome === 'forceStopped') mfToast.info('Stopped the unresponsive provider process');
-        })
-        .finally(() => {
-          this.stopRequest = null;
-        });
-      return this.stopRequest;
-    }
-    if (this.state.runState.type !== 'running') {
-      if (adapter === 'claude') await interruptChat(this.port, this.daemonId);
-      return;
-    }
-    this.dispatch({ type: 'run.cancelling' });
-    if (adapter !== 'claude') await holdQueuedMessages(this.actionHost);
-    try {
-      this.plane.cancel();
-    } catch (error) {
-      this.dispatch({ type: 'run.failed', error });
-      throw error;
-    }
+  public cancel(): Promise<void> {
+    return this.stop.cancel();
   }
 
   /**
@@ -440,6 +404,7 @@ export class AcpChatController {
 
   /** Single dispatch choke point. `run.started` (any source) and `run.failed` both cancel the plane's deferred `run.stopped` (D7 finding 10) — a failure inside the settle delay must not be clobbered by the stale deferred idle. */
   private dispatch(event: ChatStateEvent): void {
+    this.stop.observe(event);
     if (event.type === 'run.started' || event.type === 'run.failed') this.plane.cancelPendingStop();
     // A window around a jump target is a snapshot: these events may have outdated it.
     if (event.type === 'run.stopped' || event.type === 'compact.done' || event.type === 'transcript.cleared') {

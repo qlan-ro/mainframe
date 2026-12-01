@@ -51,6 +51,7 @@ export const PORT = 9999;
 
 export interface FakeAcpClient extends AcpClientHandle {
   readonly promptCalls: Array<{ sessionId: string; text: string; extra?: Pick<PromptRequest, '_meta'> }>;
+  connected: boolean;
   readonly resumeCalls: Array<{ sessionId: string; cursor: ReplayCursor | undefined }>;
   readonly cancelCalls: string[];
   readonly respondCalls: Array<{ id: JsonRpcRequestId; response: RequestPermissionResponse }>;
@@ -112,6 +113,7 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
 
   const client: FakeAcpClient = {
     promptCalls: [],
+    connected: true,
     resumeCalls: [],
     cancelCalls: [],
     respondCalls: [],

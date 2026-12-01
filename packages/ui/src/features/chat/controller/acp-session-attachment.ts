@@ -36,6 +36,7 @@ export class AcpSessionAttachment {
   });
   private readonly unsubscribe: Array<() => void> = [];
   private subscribed = false;
+  private confirmedConnectionGeneration: number | null = null;
   /** Bumped on every (re)subscribe, `detach()`, `dispose()`, and a genuine client rebind — `resume()` captures it before its round trip and treats a mismatch on return as "this attachment moved on; drop the reply." */
   private generation = 0;
   /** The client's `connectionGeneration` last observed when (re)wiring listeners — tells a live-socket gap (unchanged) apart from a reconnect (bumped); only the latter invalidates a queued window outright (finding 1). */
@@ -73,8 +74,14 @@ export class AcpSessionAttachment {
     return this.client;
   }
 
-  get isSubscribed(): boolean {
-    return this.subscribed;
+  get hasLiveSubscription(): boolean {
+    return (
+      this.subscribed &&
+      this.resumePendingCount === 0 &&
+      this.client !== null &&
+      this.client.connected !== false &&
+      this.confirmedConnectionGeneration === this.client.connectionGeneration
+    );
   }
 
   get canPageHistory(): boolean {
@@ -92,6 +99,7 @@ export class AcpSessionAttachment {
       this.cancelAllReplays();
     }
     this.host.invalidateHistory?.();
+    this.confirmedConnectionGeneration = null;
     this.client = client;
     this.capabilities.bind(client);
     this.generation += 1;
@@ -132,6 +140,7 @@ export class AcpSessionAttachment {
     this.client?.detach(this.host.getChatId());
     this.detachListeners();
     this.subscribed = false;
+    this.confirmedConnectionGeneration = null;
     this.generation += 1;
   }
 
@@ -223,6 +232,7 @@ export class AcpSessionAttachment {
     this.cancelAllReplays();
     this.detachListeners();
     this.subscribed = false;
+    this.confirmedConnectionGeneration = null;
     this.client = null;
     this.generation += 1;
   }
@@ -276,6 +286,8 @@ export class AcpSessionAttachment {
     this.host.invalidateHistory?.();
     const requestGeneration = this.generation;
     const requestConnectionGeneration = client.connectionGeneration;
+    if (this.resumePendingCount === 0) this.host.onResumeStarted?.();
+    this.confirmedConnectionGeneration = null;
     this.resumePendingCount += 1;
     try {
       const window = client.mainframeCapabilities?.windowedHistory ? this.host.historyWindow?.(cursor) : undefined;
@@ -307,10 +319,14 @@ export class AcpSessionAttachment {
       // finding 3), and not a needs-replay-triggered run (closing fine
       // isn't proof the id it was chasing is now known, finding 6).
       this.host.setHistory?.(meta.success ? meta.data.history : undefined);
+      if (requestGeneration === this.generation && requestConnectionGeneration === client.connectionGeneration) {
+        this.confirmedConnectionGeneration = requestConnectionGeneration;
+      }
       this.rejection.replayPublished();
       if (!opts.suppressBackoffReset) this.fullReplay.reset();
     } finally {
       this.resumePendingCount -= 1;
+      if (this.hasLiveSubscription) this.host.onSubscriptionConfirmed?.();
     }
   }
 }
