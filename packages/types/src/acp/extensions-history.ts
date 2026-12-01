@@ -140,6 +140,8 @@ export const SubagentHistoryParamsSchema = z
   .object({
     sessionId: z.string(),
     agentId: z.string(),
+    /** Names a Claude workflow run: `agentId` is one of its agents, whose transcript sits in the run's own directory. */
+    workflowRunId: z.string().optional(),
   })
   .loose();
 export type SubagentHistoryParams = z.infer<typeof SubagentHistoryParamsSchema>;

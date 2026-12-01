@@ -12,7 +12,7 @@
  * `components/ui/assistant-ui/attachment.tsx`.
  */
 import { useEffect, useRef } from 'react';
-import { AttachmentPrimitive, ComposerPrimitive, useAuiState } from '@assistant-ui/react';
+import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { formatBytes } from '@/features/viewers/viewer-status';
 import { fileExtMeta } from '../../messages/file-ext-colors';
@@ -22,10 +22,44 @@ import { DraftContentTiles } from '../draft-content/DraftContentTiles';
 import { DraftTile, ExtensionLead, RemoveTileButton, ThumbLead } from '../draft-content/DraftTile';
 import { useImageSize } from '../draft-content/use-image-size';
 
-function ComposerAttachmentTile() {
+import { PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
+import { PastedTextPreview } from '../../messages/PastedTextPreview';
+import type { InsertPasteAsText } from './use-long-text-paste';
+
+function ComposerPastedTextPreview({ file, insertAsText }: { file: File; insertAsText?: InsertPasteAsText }) {
+  const { attachment } = useAui();
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <PastedTextPreview
+      name={file.name}
+      load={() => file.text()}
+      onInsert={
+        insertAsText &&
+        ((text) => {
+          const input = trigger.current?.closest('form')?.querySelector<HTMLElement>('[data-mf-composer-input]');
+          insertAsText(file, text, async () => {
+            await attachment.remove();
+            input?.focus();
+          });
+        })
+      }
+    >
+      <button
+        type="button"
+        ref={trigger}
+        data-testid="composer-attachment-preview"
+        aria-label={`Preview ${file.name}`}
+        className="absolute inset-0 z-10 rounded-[9px] focus-visible:focus-line-inset"
+      />
+    </PastedTextPreview>
+  );
+}
+
+function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
   const type = useAuiState((s) => s.attachment.type);
   const name = useAuiState((s) => s.attachment.name);
-  const bytes = useAuiState((s) => s.attachment.file?.size);
+  const file = useAuiState((s) => s.attachment.file);
+  const bytes = file?.size;
   const src = useAttachmentSrc();
   const isImage = type === 'image';
   const dimensions = useImageSize(isImage ? src : undefined);
@@ -46,6 +80,7 @@ function ComposerAttachmentTile() {
         </AttachmentPrimitive.Remove>
       }
     >
+      {file?.type === PASTED_TEXT_MEDIA_TYPE && <ComposerPastedTextPreview file={file} insertAsText={insertAsText} />}
       {isImage && (
         <AttachmentPreviewDialog>
           <button
@@ -82,7 +117,7 @@ function useFocusFieldOnAdd() {
  * empty strip costs no space. Past four rows it
  * scrolls, with the fifth showing.
  */
-export function ComposerAttachments() {
+export function ComposerAttachments({ insertAsText }: { insertAsText?: InsertPasteAsText }) {
   const ref = useFocusFieldOnAdd();
   return (
     <div
@@ -90,7 +125,9 @@ export function ComposerAttachments() {
       data-testid="composer-attachments"
       className="mb-2 flex max-h-53 flex-wrap gap-2 overflow-y-auto empty:hidden"
     >
-      <ComposerPrimitive.Attachments>{() => <ComposerAttachmentTile />}</ComposerPrimitive.Attachments>
+      <ComposerPrimitive.Attachments>
+        {() => <ComposerAttachmentTile insertAsText={insertAsText} />}
+      </ComposerPrimitive.Attachments>
       <DraftContentTiles />
     </div>
   );

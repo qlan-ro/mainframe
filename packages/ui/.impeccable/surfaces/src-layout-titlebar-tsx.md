@@ -26,6 +26,8 @@ FIRST VIEWPORT: traffic lights and usage capsule | session tabs | workspace tabs
 FORM: seed: none (pinned) "The shell matches today's app" (S1).
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
+Toasts are fixed at the top centre, 56 px below the window edge, so they clear the title bar without shifting the shell.
+
 ## Memorable moment
 Opening the workspace adds a third segment whose separator lands exactly on the panel's edge.
 

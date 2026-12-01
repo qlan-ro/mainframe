@@ -135,3 +135,36 @@ fn suggestions_that_are_not_a_list_grant_nothing() {
     assert_eq!(read.len(), 1);
     assert!(!read[0].grantable());
 }
+
+/// The recorded CLI 2.1.318 response reaches the sink with its breakdown
+/// beside the totals the meter already used.
+#[test]
+fn a_context_usage_response_carries_its_breakdown_to_the_sink() {
+    let s = session();
+    let sink = RecordingSink::default();
+    let event: Value =
+        serde_json::from_str(include_str!("__fixtures__/get-context-usage-response.json")).unwrap();
+    handle_control_response_event(&s, &event, &sink);
+    let usage = &sink.r().context_usage[0];
+    assert_eq!((usage.total_tokens, usage.max_tokens), (44_449, 1_000_000));
+    let ids: Vec<&str> = usage
+        .breakdown
+        .as_deref()
+        .unwrap()
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "system_prompt",
+            "system_tools",
+            "custom_agents",
+            "memory_files",
+            "skills",
+            "messages",
+            "autocompact_buffer",
+            "free_space"
+        ]
+    );
+}

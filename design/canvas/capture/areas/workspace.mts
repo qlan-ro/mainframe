@@ -244,7 +244,7 @@ const area: CaptureArea = {
       ],
     },
     {
-      board: 'Workspace-Agent',
+      board: 'Workspace-Chats',
       launch: { recordingKey: 'mcp-delegate-stop' },
       before: stubUsage,
       seed: async (ctx) => {
@@ -285,7 +285,7 @@ const area: CaptureArea = {
       ],
     },
     {
-      board: 'Workspace-Agent',
+      board: 'Workspace-Chats',
       launch: { recordingKey: 'mcp-delegate' },
       before: stubUsage,
       seed: async (ctx) => {

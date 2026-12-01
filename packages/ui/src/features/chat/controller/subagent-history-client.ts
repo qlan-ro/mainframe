@@ -14,10 +14,11 @@ export class SubagentHistoryClient {
     return client;
   }
 
-  async export(agentId: string) {
+  /** `workflowRunId` names the Claude workflow run `agentId` belongs to. */
+  async export(agentId: string, workflowRunId?: string) {
     const client = await this.connect();
     if (!client.subagentHistoryExport) throw new Error('Sub-agent export is unavailable');
-    return client.subagentHistoryExport(this.sessionId(), agentId);
+    return client.subagentHistoryExport(this.sessionId(), agentId, workflowRunId);
   }
 
   /**
@@ -38,12 +39,19 @@ export class SubagentHistoryClient {
     });
   }
 
-  async page(agentId: string, before?: string, untilItemId?: string) {
+  async page(agentId: string, before?: string, untilItemId?: string, workflowRunId?: string) {
     const client = await this.connect();
     const request = client.subagentHistoryPage?.bind(client);
     if (!request) throw new Error('Sub-agent history is unavailable');
+    const params = {
+      sessionId: this.sessionId(),
+      agentId,
+      before,
+      untilItemId,
+      ...(workflowRunId && { workflowRunId }),
+    };
     return new Promise<HistoryPageResult>((resolve, reject) => {
-      void request({ sessionId: this.sessionId(), agentId, before, untilItemId }, resolve).catch(reject);
+      void request(params, resolve).catch(reject);
     });
   }
 }

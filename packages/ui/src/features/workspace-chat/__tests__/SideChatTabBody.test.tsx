@@ -30,7 +30,10 @@ const discardChat = vi.fn(async (..._args: unknown[]) => undefined);
 vi.mock('@/lib/api/chats', () => ({ discardChat: (...args: unknown[]) => discardChat(...args) }));
 const toastError = vi.fn();
 vi.mock('@/lib/toast', () => ({ mfToast: { error: (message: string) => toastError(message) } }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: () => ({}) },
 }));

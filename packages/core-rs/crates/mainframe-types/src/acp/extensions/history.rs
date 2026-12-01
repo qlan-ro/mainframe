@@ -192,6 +192,10 @@ pub struct SubagentHistoryPageParams {
     pub before: Option<String>,
     pub containers: Option<i64>,
     pub until_item_id: Option<String>,
+    /// Names a Claude workflow run: `agent_id` is then one of its agents,
+    /// whose transcript sits under the run's own directory.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -199,6 +203,9 @@ pub struct SubagentHistoryPageParams {
 pub struct SubagentHistoryParams {
     pub session_id: String,
     pub agent_id: String,
+    /// As on [`SubagentHistoryPageParams::workflow_run_id`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
