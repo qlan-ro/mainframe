@@ -3,14 +3,20 @@
 //! in case.
 #![cfg(unix)]
 
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::local::{Anchor, Probe};
 use super::{
     DocumentError, DocumentPath, LocalDocumentStore, ProjectDocumentStore, ProjectDocuments,
-    Revision, WriteCondition, dir_name, local::Probe,
+    Revision, WriteCondition, dir_name,
 };
+
+/// A file name that is not UTF-8, which Linux volumes accept.
+const NON_UTF8: &[u8] = b"do\xffcs";
 
 fn doc(path: &str) -> DocumentPath {
     DocumentPath::parse(path).unwrap()
@@ -91,6 +97,32 @@ async fn a_symlinked_document_root_is_refused() {
     let root = dir.path().join("docs");
     symlink(&outside, &root).unwrap();
 
+    assert_sealed(&LocalDocumentStore::writable(&root), &outside).await;
+    assert_sealed(&LocalDocumentStore::read_only(&root), &outside).await;
+}
+
+#[test]
+fn a_root_name_that_is_not_utf8_is_still_checked() {
+    let name = OsStr::from_bytes(NON_UTF8);
+    let anchor = Anchor::of_root(&Path::new("/data").join(name));
+    assert_eq!(anchor.base, Path::new("/data"));
+    assert_eq!(anchor.below, [name]);
+
+    let relative = Anchor::of_root(Path::new("docs"));
+    assert_eq!(relative.base, Path::new("."));
+    assert_eq!(relative.below, [OsStr::new("docs")]);
+}
+
+#[tokio::test]
+async fn a_symlinked_root_whose_name_is_not_utf8_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = outside(dir.path());
+    let root = dir.path().join(OsStr::from_bytes(NON_UTF8));
+    // APFS refuses such names, so only volumes that accept them can test this.
+    if let Err(err) = symlink(&outside, &root) {
+        eprintln!("skipped: the volume refuses names that are not UTF-8 ({err})");
+        return;
+    }
     assert_sealed(&LocalDocumentStore::writable(&root), &outside).await;
     assert_sealed(&LocalDocumentStore::read_only(&root), &outside).await;
 }

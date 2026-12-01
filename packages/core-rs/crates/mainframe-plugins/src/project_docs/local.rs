@@ -15,6 +15,7 @@
 //! daemon are not covered: the revision check cannot stop a process that
 //! edits the files directly.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -29,44 +30,51 @@ use super::{
 
 /// Where a store's root is: the trusted directory `base`, then `below`, the
 /// directories from `base` down to the root, opened without following links.
+/// Segments stay `OsString`s so a name that is not UTF-8 is still checked.
 #[derive(Debug, Clone)]
 pub(super) struct Anchor {
     pub base: PathBuf,
-    pub below: Vec<String>,
+    pub below: Vec<OsString>,
 }
 
 impl Anchor {
-    /// `root` itself is untrusted; only the directory it sits in is.
-    fn of_root(root: &Path) -> Self {
-        match (
-            root.parent(),
-            root.file_name().and_then(|name| name.to_str()),
-        ) {
-            (Some(parent), Some(name)) => Self {
-                base: parent.to_path_buf(),
-                below: vec![name.to_string()],
-            },
-            // `/` or a non-UTF-8 name: no untrusted segment to check.
-            _ => Self {
+    /// `root` itself is untrusted; only the directory it sits in is. A root
+    /// with no final name (`/`, or a path ending in `..`) has no untrusted
+    /// segment: the directory it names is reached through trusted ones.
+    pub(super) fn of_root(root: &Path) -> Self {
+        let Some(name) = root.file_name() else {
+            return Self {
                 base: root.to_path_buf(),
                 below: Vec::new(),
-            },
+            };
+        };
+        let base = match root.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+            _ => PathBuf::from("."),
+        };
+        Self {
+            base,
+            below: vec![name.to_os_string()],
         }
     }
 
     /// The anchor's segments as a display path, for errors.
     pub fn label(&self) -> String {
-        self.below.join("/")
+        let segments = self.below.iter().map(|name| name.to_string_lossy());
+        segments.collect::<Vec<_>>().join("/")
     }
 }
 
 /// Test hook: called with the document path once the walk holds its parent
 /// directory (reads and writes), and with a directory's relative path once a
-/// listing has opened it. Production builds carry nothing.
+/// listing has opened it. It can also fail the directory sync that follows a
+/// published write. Production builds carry nothing.
 #[derive(Clone, Default)]
 pub(crate) struct Probe {
     #[cfg(test)]
     hook: Option<ProbeHook>,
+    #[cfg(test)]
+    fail_dir_sync: bool,
 }
 
 #[cfg(test)]
@@ -77,7 +85,28 @@ impl Probe {
     pub(crate) fn new(hook: impl Fn(&str) + Send + Sync + 'static) -> Self {
         Self {
             hook: Some(Arc::new(hook)),
+            ..Self::default()
         }
+    }
+
+    /// A probe whose directory syncs fail, as on a disk error after the
+    /// new bytes were linked or renamed into place.
+    #[cfg(test)]
+    pub(crate) fn failing_dir_sync() -> Self {
+        Self {
+            fail_dir_sync: true,
+            ..Self::default()
+        }
+    }
+
+    /// Flushes `dir`'s entries to disk.
+    #[cfg(unix)]
+    pub(super) fn sync_dir(&self, dir: impl std::os::fd::AsFd) -> std::io::Result<()> {
+        #[cfg(test)]
+        if self.fail_dir_sync {
+            return Err(std::io::Error::other("injected directory sync failure"));
+        }
+        rustix::fs::fsync(dir).map_err(std::io::Error::from)
     }
 
     pub(super) fn hit(&self, _at: &str) {
@@ -98,8 +127,11 @@ pub struct LocalDocumentStore {
 
 impl LocalDocumentStore {
     /// A store that creates `root` on its first write. Only `root`'s parent
-    /// is trusted; `root` must not be a symlink.
-    pub fn writable(root: impl Into<PathBuf>) -> Self {
+    /// is trusted; `root` must not be a symlink. Test-only: its write lock is
+    /// its own, so production writers get their stores from
+    /// `ProjectDocuments`, which shares one lock per project.
+    #[cfg(test)]
+    pub(crate) fn writable(root: impl Into<PathBuf>) -> Self {
         Self::new(Anchor::of_root(&root.into()), true)
     }
 
@@ -113,7 +145,7 @@ impl LocalDocumentStore {
     pub(super) fn project(projects_dir: PathBuf, dir_name: String, probe: Probe) -> Self {
         let anchor = Anchor {
             base: projects_dir,
-            below: vec![dir_name, "docs".to_string()],
+            below: vec![dir_name.into(), "docs".into()],
         };
         Self {
             probe,

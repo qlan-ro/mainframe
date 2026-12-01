@@ -7,6 +7,7 @@ use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::local::Probe;
 use super::{
     DocumentError, DocumentPath, LocalDocumentStore, ProjectDocumentStore, Revision, WriteCondition,
 };
@@ -102,6 +103,48 @@ async fn a_stale_revision_is_rejected_and_the_document_kept() {
         Err(DocumentError::Conflict { current: None })
     ));
     assert_eq!(store.read(&path).await.unwrap().content, "two");
+}
+
+#[tokio::test]
+async fn a_failed_directory_sync_reports_the_published_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, unsynced) = (store(dir.path()), store(dir.path()));
+    let unsynced = unsynced.with_probe(Probe::failing_dir_sync());
+    let path = doc("spec.md");
+    let base = store
+        .write(&path, "one", &WriteCondition::Absent)
+        .await
+        .unwrap();
+
+    let replaced = unsynced
+        .write(&path, "two", &WriteCondition::Matches(base.clone()))
+        .await;
+    let Err(DocumentError::Unsynced { revision, .. }) = replaced else {
+        panic!("{replaced:?}");
+    };
+    assert_eq!(revision, Revision::of(b"two"));
+    assert_eq!(store.read(&path).await.unwrap().content, "two");
+    // A retry on the old revision conflicts; the reported one reconciles.
+    let retry = store
+        .write(&path, "two", &WriteCondition::Matches(base))
+        .await;
+    assert!(
+        matches!(&retry, Err(DocumentError::Conflict { current: Some(current) }) if *current == revision),
+        "{retry:?}"
+    );
+    store
+        .write(&path, "three", &WriteCondition::Matches(revision))
+        .await
+        .unwrap();
+
+    let created = unsynced
+        .write(&doc("new.md"), "new", &WriteCondition::Absent)
+        .await;
+    assert!(
+        matches!(&created, Err(DocumentError::Unsynced { revision, .. }) if *revision == Revision::of(b"new")),
+        "{created:?}"
+    );
+    assert_eq!(store.read(&doc("new.md")).await.unwrap().content, "new");
 }
 
 #[tokio::test]

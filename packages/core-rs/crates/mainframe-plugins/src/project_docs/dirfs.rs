@@ -3,6 +3,7 @@
 //! it, with `O_NOFOLLOW`, and every write acts on the parent directory's
 //! handle (`linkat`, `renameat`, `unlinkat`), so no step re-resolves a path.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::{AsFd, OwnedFd};
@@ -26,7 +27,7 @@ const FILE_FLAGS: OFlags = OFlags::RDONLY
 /// Why an `openat` without following found no directory or file: a symlink,
 /// or something of the wrong type. Linux answers a symlink under
 /// `O_DIRECTORY | O_NOFOLLOW` with `ENOTDIR` rather than `ELOOP`.
-fn refused(dir: impl AsFd, name: &str, label: &str) -> DocumentError {
+fn refused(dir: impl AsFd, name: &OsStr, label: &str) -> DocumentError {
     match rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(stat) if FileType::from_raw_mode(stat.st_mode) == FileType::Symlink => {
             DocumentError::Symlink(label.to_string())
@@ -39,7 +40,7 @@ fn refused(dir: impl AsFd, name: &str, label: &str) -> DocumentError {
 /// when it does not exist and `create` is off.
 fn open_dir(
     dir: impl AsFd,
-    name: &str,
+    name: &OsStr,
     create: bool,
     label: &str,
 ) -> Result<Option<OwnedFd>, DocumentError> {
@@ -95,7 +96,7 @@ fn open_parent(
     let segments = document.segments().collect::<Vec<_>>();
     let mut dir = root;
     for name in &segments[..segments.len().saturating_sub(1)] {
-        match open_dir(&dir, name, create, document.as_str())? {
+        match open_dir(&dir, OsStr::new(name), create, document.as_str())? {
             Some(next) => dir = next,
             None => return Ok(None),
         }
@@ -110,7 +111,7 @@ fn read_file(dir: impl AsFd, name: &str, label: &str) -> Result<Option<Vec<u8>>,
     let fd = match rustix::fs::openat(dir, name, FILE_FLAGS, Mode::empty()) {
         Ok(fd) => fd,
         Err(Errno::NOENT) => return Ok(None),
-        Err(Errno::LOOP) => return Err(refused(dir, name, label)),
+        Err(Errno::LOOP) => return Err(refused(dir, OsStr::new(name), label)),
         Err(err) => return Err(io::Error::from(err).into()),
     };
     let mut file = File::from(fd);
@@ -203,7 +204,7 @@ fn collect(
             )
         };
         if kind == FileType::Directory {
-            match open_dir(dir, &name, false, &relative) {
+            match open_dir(dir, OsStr::new(&name), false, &relative) {
                 Ok(Some(sub)) => collect(&sub, &relative, out, probe)?,
                 Ok(None) => {}
                 Err(err) if skipped(&err) => {}
@@ -260,8 +261,12 @@ pub(super) fn write(
     });
     remove_temp(&dir, &temp);
     placed?;
-    rustix::fs::fsync(&dir).map_err(io::Error::from)?;
-    Ok(Revision::of(content.as_bytes()))
+    let revision = Revision::of(content.as_bytes());
+    // The new bytes are published; only their durability is in doubt now.
+    match probe.sync_dir(&dir) {
+        Ok(()) => Ok(revision),
+        Err(source) => Err(DocumentError::Unsynced { revision, source }),
+    }
 }
 
 /// Writes and flushes the new bytes to a fresh temporary file in `dir`.

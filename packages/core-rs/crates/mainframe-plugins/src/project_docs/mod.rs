@@ -106,6 +106,16 @@ pub enum DocumentError {
     /// The store serves existing documents in place and accepts no writes.
     #[error("document store is read-only")]
     ReadOnly,
+    /// The write was published, so readers already see `revision`, but the
+    /// directory sync after it failed and the change may not survive a
+    /// crash. Treat `revision` as current: a retry on the previous revision
+    /// conflicts.
+    #[error("document written at {revision} but not synced to disk")]
+    Unsynced {
+        revision: Revision,
+        #[source]
+        source: std::io::Error,
+    },
     /// The context has no document storage (its plugin lacks `storage`), or
     /// the platform has no handle-relative filesystem calls.
     #[error("project document storage is unavailable")]
@@ -123,7 +133,8 @@ pub trait ProjectDocumentStore: Send + Sync {
     fn read<'a>(&'a self, path: &'a DocumentPath) -> DocumentResult<'a, Document>;
     /// Writes `content` when `condition` holds and returns the new revision.
     /// The replacement is atomic: readers see the old or the new document,
-    /// never a partial one.
+    /// never a partial one. `Unsynced` means the new document is in place
+    /// but may not be durable; it carries the new revision.
     fn write<'a>(
         &'a self,
         path: &'a DocumentPath,
