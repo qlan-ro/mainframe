@@ -6,7 +6,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, failed, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, failed, running, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -20,7 +20,8 @@ beforeEach(() => {
   useUiPrefs.setState({ finishedWork: 'open' });
 });
 
-const read = (id: string) => tool({ toolCallId: id, args: { file_path: `/src/${id}.ts` } });
+const read = (id: string, overrides = {}) =>
+  tool({ toolCallId: id, args: { file_path: `/src/${id}.ts` }, ...overrides });
 const mcp = (id: string) => tool({ toolCallId: id, toolName: 'mcp__linear__get_issue', args: { id } });
 const show = (calls: Parameters<typeof assistant>[0]) =>
   render(<TurnFixture rootId={`group-${roots}`} messages={[user('Hi'), assistant([...calls, text('Done.')], 'a')]} />);
@@ -37,11 +38,32 @@ it('counts what the run did by kind on one Trace line, with Trace’s chevron ri
   expect(line.nextElementSibling!.querySelector('.lucide-chevron-right')).not.toBeNull();
 });
 
-it('says how many of its calls failed, in the fail tone', () => {
+it('says how many of its calls failed, in the fail tone, and announces the failure', () => {
   show([bash('b', 'node --version'), bash('c', 'pnpm --version', failed)]);
   const toggle = screen.getByTestId('chat-step-group-b-toggle');
-  expect(toggle).toHaveAccessibleName('Done: Ran 2 commands, 1 failed');
+  expect(toggle).toHaveAccessibleName('Failed: Ran 2 commands, 1 failed');
   expect(toggle.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'error');
+});
+
+it('keeps a failure’s tone while a later call runs, sweeping and saying it runs, then settles as failed', () => {
+  const turn = (calls: Parameters<typeof assistant>[0], live: boolean) => (
+    <TurnFixture
+      rootId={`group-${roots}`}
+      messages={[user('Hi'), assistant(calls, 'a', live ? { running: true } : undefined)]}
+      isRunning={live}
+    />
+  );
+  const lint = bash('b', 'pnpm lint', failed);
+  const view = render(turn([lint, read('r1', running)], true));
+  const toggle = screen.getByTestId('chat-step-group-b-toggle');
+  const line = toggle.querySelector('[data-slot="trace-line"]')!;
+  expect(toggle).toHaveAccessibleName(/^Running: Reading .*r1\.ts\s*1 failed$/);
+  expect(line).toHaveAttribute('data-status', 'error');
+  expect(line.querySelector('[data-slot="trace-title"]')).toHaveClass('shimmer');
+  view.rerender(turn([lint, read('r1'), text('Done.')], false));
+  expect(toggle).toHaveAccessibleName('Failed: Read 1 file, ran 1 command, 1 failed');
+  expect(line).toHaveAttribute('data-status', 'error');
+  expect(line.querySelector('[data-slot="trace-title"]')).not.toHaveClass('shimmer');
 });
 
 it('opens from its trigger, listing its steps under Trace’s guide line', () => {
@@ -57,7 +79,9 @@ it('opens from its trigger, listing its steps under Trace’s guide line', () =>
 
 it('folds repeated calls of one integration tool inside the run, with their own count', () => {
   show([mcp('m1'), mcp('m2'), mcp('m3'), bash('b', 'ls')]);
-  expect(screen.getByTestId('chat-step-group-m1-toggle')).toHaveAccessibleName('Done: Ran 1 command, called Linear');
+  expect(screen.getByTestId('chat-step-group-m1-toggle')).toHaveAccessibleName(
+    'Done: Ran 1 command, called Linear 3 times',
+  );
   fireEvent.click(screen.getByTestId('chat-step-group-m1-toggle'));
   const repeated = screen.getByTestId('chat-step-repeat-m1');
   expect(screen.getByTestId('chat-step-repeat-m1-receipt')).toHaveTextContent('3 calls');

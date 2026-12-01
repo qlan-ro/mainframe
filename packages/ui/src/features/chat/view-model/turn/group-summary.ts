@@ -1,7 +1,7 @@
 /**
  * What a folded run of calls says (`GroupRow`), as shadcn Trace's Whole Turn does: per-kind counts in the order of
- * weight, then its failures ("Ran 2 commands, 1 failed", "Edited 2 files, read 1 file"). A file counts once however
- * often it was touched, and a command that only read or searched counts as what it did. Pure.
+ * weight, then its failures ("Ran 2 commands, 1 failed", "Edited 2 files, called Linear 2 times"). A file counts once
+ * however often it was touched, and a command that only read or searched counts as what it did. Pure.
  */
 import { normalizedPath } from './file-summary';
 import { toolKind, type ToolKind } from './tool-kind';
@@ -91,9 +91,10 @@ export function groupSummary(parts: readonly ToolPart[], failed = 0): GroupSumma
   const servers = [...tallies.keys()].filter((key) => key.startsWith('mcp:'));
   const keys = [...ORDER.filter((key) => tallies.has(key)), ...servers];
   const texts = keys.map((key) => {
-    if (key.startsWith('mcp:')) return `called ${key.slice(4)}`;
     const tally = tallies.get(key)!;
-    return phrases[key as Category](tally.targets.size + tally.anonymous);
+    const count = tally.targets.size + tally.anonymous;
+    if (key.startsWith('mcp:')) return `called ${key.slice(4)}${count === 1 ? '' : ` ${plural(count, 'time')}`}`;
+    return phrases[key as Category](count);
   });
   const shown =
     texts.length > MAX_PARTS + 1 ? [...texts.slice(0, MAX_PARTS), `${texts.length - MAX_PARTS} more`] : texts;

@@ -444,7 +444,7 @@ describe('runs of calls', () => {
     // A new call joins the settled run and makes it live again, in the same row.
     const reading = tool({ toolCallId: 'r', args: { file_path: '/src/main.ts' }, ...running });
     view.update(turn([...three, reading]), { isRunning: true });
-    expect(screen.getByRole('button', { name: /^Reading .*main\.ts$/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /^Running: Reading .*main\.ts$/ })).toBeVisible();
     // Text follows the run: the call is over, so it settles to what they all did, sweeping no more.
     view.update(turn([...three, text('All green.')]), { isRunning: true });
     expect(screen.getByRole('button', { name: 'Done: Ran 3 commands' })).toBeVisible();

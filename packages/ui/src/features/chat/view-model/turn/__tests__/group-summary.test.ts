@@ -48,3 +48,13 @@ it('folds a long tail, and counts tools it has no word for', () => {
     kind: 'unknown',
   });
 });
+
+it('counts the calls to each integration server, so repeated calls read apart from one', () => {
+  const issue = () => call('mcp__linear__get_issue', {});
+  expect(groupSummary([issue(), bash('ls'), issue(), call('mcp__github__get_issue', {})])).toEqual({
+    label: 'Ran 1 command, called Linear 2 times, called Github',
+    kind: 'shell',
+  });
+  expect(groupSummary([issue(), issue()]).label).toBe('Called Linear 2 times');
+  expect(groupSummary([issue()]).label).toBe('Called Linear');
+});

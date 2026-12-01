@@ -2,8 +2,8 @@
  * A folded run of calls (`group-steps.ts`): Trace's summary level in the Whole Turn. Settled, it counts what the calls
  * did by kind, then its failures ("Ran 2 commands, 1 failed"; `group-summary.ts`), with the first kind's icon, in the
  * fail tone when one failed. While one of its calls runs it is live: that call's icon and its present-tense words with
- * its target ("Running pnpm test"), sweeping; it settles back once the call ends, and a new call joining it makes it
- * live again. Its rows sit under Trace's guide line.
+ * its target ("Running pnpm test"), sweeping, still in the fail tone once one failed; it settles back once the call
+ * ends, and a new call joining it makes it live again. Its rows sit under Trace's guide line.
  */
 import type { ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
@@ -15,7 +15,7 @@ import type { GroupStep } from '../../view-model/turn/group-steps';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
 import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
-import { KIND_ICONS, type RowIcon } from './tool-icons';
+import { KIND_ICONS, STATUS_WORDS, type RowIcon } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useRunFailedOpen } from './use-failed-open';
 
@@ -89,9 +89,11 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       earlierKeys={step.units.slice(1).map((unit) => `group:${unit.key}`)}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
       name={going ? `${label} ${live.target}`.trim() : label}
-      // A live row's present tense says it runs.
-      statusWord={going ? '' : 'Done'}
-      status={going ? 'running' : failed ? 'error' : undefined}
+      // Spoken once where the live verb says it already ("Running pnpm test").
+      statusWord={STATUS_WORDS[going ? 'running' : failed ? 'failed' : 'success']}
+      // A failure keeps its tone while a later call runs; the sweep says it runs.
+      status={failed ? 'error' : going ? 'running' : undefined}
+      sweep={going && failed > 0}
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={label}
       target={going ? live.target : undefined}
