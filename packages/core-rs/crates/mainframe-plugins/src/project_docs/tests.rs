@@ -1,6 +1,7 @@
 //! Local document store: round trip, revision checks, atomic replacement,
-//! path and symlink containment, and project isolation through the storage
-//! selection.
+//! path validation, and project isolation through the storage selection.
+//! Filesystem containment is in `tests_containment`.
+#![cfg(unix)]
 
 use std::io::Read as _;
 use std::path::Path;
@@ -189,41 +190,6 @@ fn paths_that_could_leave_the_root_are_rejected() {
     assert_eq!(doc("plans/2026/x.md").as_str(), "plans/2026/x.md");
 }
 
-#[cfg(unix)]
-#[tokio::test]
-async fn symlinks_inside_the_root_are_never_followed() {
-    use std::os::unix::fs::symlink;
-    let dir = tempfile::tempdir().unwrap();
-    let outside = dir.path().join("outside");
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(outside.join("secret.md"), "secret").unwrap();
-    let root = dir.path().join("docs");
-    std::fs::create_dir_all(&root).unwrap();
-    symlink(outside.join("secret.md"), root.join("link.md")).unwrap();
-    symlink(&outside, root.join("linked")).unwrap();
-    let store = LocalDocumentStore::writable(&root);
-
-    for path in [doc("link.md"), doc("linked/secret.md")] {
-        let read = store.read(&path).await;
-        assert!(matches!(read, Err(DocumentError::Symlink(_))), "{read:?}");
-        let current = Revision::of(b"secret");
-        for condition in [WriteCondition::Absent, WriteCondition::Matches(current)] {
-            let write = store.write(&path, "pwned", &condition).await;
-            assert!(matches!(write, Err(DocumentError::Symlink(_))), "{write:?}");
-        }
-    }
-    let created = store
-        .write(&doc("linked/new.md"), "x", &WriteCondition::Absent)
-        .await;
-    assert!(matches!(created, Err(DocumentError::Symlink(_))));
-    assert!(store.list().await.unwrap().is_empty());
-    assert_eq!(
-        std::fs::read_to_string(outside.join("secret.md")).unwrap(),
-        "secret"
-    );
-    assert!(!outside.join("new.md").exists());
-}
-
 #[tokio::test]
 async fn non_utf8_documents_are_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -248,16 +214,10 @@ async fn each_project_sees_only_its_own_documents() {
     ));
     assert!(p2.list().await.unwrap().is_empty());
     assert_eq!(p1.list().await.unwrap().len(), 1);
-    assert!(Arc::ptr_eq(&p1, &h.ctx.projects.documents("p1").unwrap()));
-    for project in ["", "..", "../p1", "p1/docs", "p1\\x"] {
-        assert!(
-            matches!(
-                h.ctx.projects.documents(project),
-                Err(DocumentError::InvalidProject(_))
-            ),
-            "{project:?}"
-        );
-    }
+    assert!(matches!(
+        h.ctx.projects.documents("../p1"),
+        Err(DocumentError::InvalidProject(_))
+    ));
 }
 
 #[tokio::test]

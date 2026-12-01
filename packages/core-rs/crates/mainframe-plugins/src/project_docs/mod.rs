@@ -5,13 +5,21 @@
 //! revision it was based on (or that the document must not exist yet), and a
 //! write based on anything else fails with `Conflict` carrying the current
 //! revision, so parallel editors fail cleanly and retry from the latest
-//! version. The local implementation lives in `local`.
+//! version. The local implementation lives in `local`, and `registry` holds
+//! the daemon's one store per project.
 
+#[cfg(unix)]
+mod dirfs;
 mod local;
 mod path;
+mod registry;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_concurrency;
+#[cfg(test)]
+mod tests_containment;
 
 use std::fmt;
 
@@ -20,6 +28,9 @@ use sha2::{Digest, Sha256};
 
 pub use local::LocalDocumentStore;
 pub use path::DocumentPath;
+pub use registry::ProjectDocuments;
+#[cfg(test)]
+use registry::dir_name;
 
 /// The content hash a document had when it was read or written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -95,7 +106,8 @@ pub enum DocumentError {
     /// The store serves existing documents in place and accepts no writes.
     #[error("document store is read-only")]
     ReadOnly,
-    /// The context has no document storage (its plugin lacks `storage`).
+    /// The context has no document storage (its plugin lacks `storage`), or
+    /// the platform has no handle-relative filesystem calls.
     #[error("project document storage is unavailable")]
     Unavailable,
     #[error(transparent)]

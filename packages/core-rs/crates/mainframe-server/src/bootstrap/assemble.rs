@@ -160,7 +160,9 @@ async fn plugins(
         host_db: Arc::new(DaemonPluginHostDb::new(bound.db.clone())),
         emit,
         github,
-        projects_dir: bound.input.paths.data_dir.join("projects"),
+        project_documents: Arc::new(mainframe_plugins::project_docs::ProjectDocuments::new(
+            bound.input.paths.data_dir.join("projects"),
+        )),
     }));
     if let Err(err) =
         builtin_plugins::load_builtin_plugins(&manager, &bound.input.paths.data_dir).await

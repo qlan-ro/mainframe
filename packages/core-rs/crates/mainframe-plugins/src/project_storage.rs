@@ -3,17 +3,31 @@
 //!
 //! Each project has exactly one backend for both resource types. Local is the
 //! only backend and the default for every project: todos in the todos plugin's
-//! SQLite database, new documents under `<data dir>/projects/<id>/docs/`.
-//! Existing Markdown stays where it lives and can be served read-only in place
-//! through `existing_documents`.
+//! SQLite database, new documents under the daemon's `ProjectDocuments`
+//! (`<data dir>/projects/`). Existing Markdown stays where it lives and can be
+//! served read-only in place through `existing_documents`.
+//!
+//! # Before adding a remote backend (GitHub Issues, Notion)
+//!
+//! The store traits can wrap remote calls, but routing cannot yet reach them:
+//!
+//! - The routes keyed by todo id alone (patch, move, delete, start-session,
+//!   attachments) go through `todos_for_todo`, which answers every id with the local
+//!   store. A todo created through a remote store would be looked up in
+//!   SQLite on its next id-only request. Each stable Mainframe todo id first
+//!   needs a record of its owning project and the provider's record for it,
+//!   and `todos_for_todo` must resolve the id through that record.
+//! - The GitHub sync (`todos_github`) stamps and re-reads rows in SQLite
+//!   directly. Its sync stamps must be limited to projects whose backend is
+//!   local, so a remote project's todos are never stamped or re-synced from
+//!   SQLite.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
-use dashmap::DashMap;
-use mainframe_types::ids::is_safe_identifier;
-
-use crate::project_docs::{DocumentError, LocalDocumentStore, ProjectDocumentStore};
+use crate::project_docs::{
+    DocumentError, LocalDocumentStore, ProjectDocumentStore, ProjectDocuments,
+};
 use crate::todos::store::TodoStore;
 
 /// Where a project's todos and documents live.
@@ -24,18 +38,18 @@ pub enum ProjectBackend {
 
 pub struct ProjectStorage {
     local_todos: Arc<dyn TodoStore>,
-    /// `<data dir>/projects`; `None` when the context has no storage.
-    projects_dir: Option<PathBuf>,
-    /// One store per project, so its write lock covers every writer.
-    documents: DashMap<String, Arc<LocalDocumentStore>>,
+    /// The daemon's project documents; `None` when the context has no storage.
+    documents: Option<Arc<ProjectDocuments>>,
 }
 
 impl ProjectStorage {
-    pub(crate) fn local(local_todos: Arc<dyn TodoStore>, projects_dir: Option<PathBuf>) -> Self {
+    pub(crate) fn local(
+        local_todos: Arc<dyn TodoStore>,
+        documents: Option<Arc<ProjectDocuments>>,
+    ) -> Self {
         Self {
             local_todos,
-            projects_dir,
-            documents: DashMap::new(),
+            documents,
         }
     }
 
@@ -55,7 +69,8 @@ impl ProjectStorage {
     /// The todo store that owns todo `id`, for the routes keyed by todo id
     /// alone. Todo ids are allocated by the local store, which therefore
     /// knows every id, and it answers an unknown id the way the routes expect
-    /// (no row, a no-op delete).
+    /// (no row, a no-op delete). A remote backend needs the id resolution
+    /// described in the module docs first.
     pub(crate) fn todos_for_todo(&self, _id: &str) -> Arc<dyn TodoStore> {
         Arc::clone(&self.local_todos)
     }
@@ -65,34 +80,22 @@ impl ProjectStorage {
         &self,
         project_id: &str,
     ) -> Result<Arc<dyn ProjectDocumentStore>, DocumentError> {
-        if !is_safe_identifier(project_id) {
-            return Err(DocumentError::InvalidProject(project_id.to_string()));
-        }
-        let projects_dir = self
-            .projects_dir
-            .as_ref()
-            .ok_or(DocumentError::Unavailable)?;
+        let documents = self.documents.as_ref().ok_or(DocumentError::Unavailable)?;
         match self.backend(project_id) {
             ProjectBackend::Local => {
-                let store = self
-                    .documents
-                    .entry(project_id.to_string())
-                    .or_insert_with(|| {
-                        let root = projects_dir.join(project_id).join("docs");
-                        Arc::new(LocalDocumentStore::writable(root))
-                    });
-                Ok(Arc::clone(store.value()) as Arc<dyn ProjectDocumentStore>)
+                Ok(documents.store(project_id)? as Arc<dyn ProjectDocumentStore>)
             }
         }
     }
 
     /// Existing Markdown under `root` (such as a checkout's `docs/plans`),
-    /// readable in place and never written.
+    /// readable in place and never written. `root` must be absolute and not
+    /// a symlink.
     pub fn existing_documents(
         &self,
         root: &Path,
     ) -> Result<Arc<dyn ProjectDocumentStore>, DocumentError> {
-        if self.projects_dir.is_none() {
+        if self.documents.is_none() {
             return Err(DocumentError::Unavailable);
         }
         if !root.is_absolute() {

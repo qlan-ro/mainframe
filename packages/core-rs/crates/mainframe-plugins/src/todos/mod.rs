@@ -26,7 +26,7 @@ mod tests_mutations;
 #[cfg(test)]
 mod tests_sessions;
 #[cfg(test)]
-mod tests_support;
+pub(crate) mod tests_support;
 
 use std::sync::Arc;
 

@@ -1,62 +1,150 @@
 //! Markdown files under one root directory.
 //!
-//! Containment: a `DocumentPath` has only plain segments, and resolving it
-//! walks the root one segment at a time with `symlink_metadata`, refusing any
-//! symlink, so a document can never name a file outside the root. A file is
-//! read only if the inode opened is the one the walk inspected.
+//! Containment: a store trusts only the directory its root sits in. The root
+//! itself, every directory below it and the document are opened relative to
+//! the directory handle above them without following symlinks, and every
+//! later step (the read, the temporary file, the link or rename) acts on those
+//! handles rather than on a path looked up again. A symlink anywhere from the
+//! root down is refused, and a directory renamed or replaced mid-operation
+//! cannot redirect it: the operation finishes in the directory it opened.
+//! The filesystem work lives in `dirfs`.
 //!
-//! Writes hold the store's lock across the revision check and the replace, and
-//! go through a temporary dot-file in the target's directory: a create links it
-//! into place (failing if the document appeared meanwhile), a replace renames
-//! it over the old file. Either way readers see a whole document.
+//! Writes hold the project's lock across the revision check and the replace.
+//! The lock guard moves into the blocking job, so a caller that stops waiting
+//! does not release it before the replace finishes. Writers outside the
+//! daemon are not covered: the revision check cannot stop a process that
+//! edits the files directly.
 
-use std::fs::{self, File, Metadata, OpenOptions};
-use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use tokio::sync::Mutex;
 
+#[cfg(unix)]
+use super::dirfs;
 use super::{
     Document, DocumentEntry, DocumentError, DocumentPath, DocumentResult, ProjectDocumentStore,
     Revision, WriteCondition,
 };
 
-/// Documents under `root`, writable or served read-only in place.
+/// Where a store's root is: the trusted directory `base`, then `below`, the
+/// directories from `base` down to the root, opened without following links.
+#[derive(Debug, Clone)]
+pub(super) struct Anchor {
+    pub base: PathBuf,
+    pub below: Vec<String>,
+}
+
+impl Anchor {
+    /// `root` itself is untrusted; only the directory it sits in is.
+    fn of_root(root: &Path) -> Self {
+        match (
+            root.parent(),
+            root.file_name().and_then(|name| name.to_str()),
+        ) {
+            (Some(parent), Some(name)) => Self {
+                base: parent.to_path_buf(),
+                below: vec![name.to_string()],
+            },
+            // `/` or a non-UTF-8 name: no untrusted segment to check.
+            _ => Self {
+                base: root.to_path_buf(),
+                below: Vec::new(),
+            },
+        }
+    }
+
+    /// The anchor's segments as a display path, for errors.
+    pub fn label(&self) -> String {
+        self.below.join("/")
+    }
+}
+
+/// Test hook: called with the document path once the walk holds its parent
+/// directory (reads and writes), and with a directory's relative path once a
+/// listing has opened it. Production builds carry nothing.
+#[derive(Clone, Default)]
+pub(crate) struct Probe {
+    #[cfg(test)]
+    hook: Option<ProbeHook>,
+}
+
+#[cfg(test)]
+type ProbeHook = Arc<dyn Fn(&str) + Send + Sync>;
+
+impl Probe {
+    #[cfg(test)]
+    pub(crate) fn new(hook: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self {
+            hook: Some(Arc::new(hook)),
+        }
+    }
+
+    pub(super) fn hit(&self, _at: &str) {
+        #[cfg(test)]
+        if let Some(hook) = &self.hook {
+            hook(_at);
+        }
+    }
+}
+
+/// Documents under one root, writable or served read-only in place.
 pub struct LocalDocumentStore {
-    root: PathBuf,
+    anchor: Anchor,
     writable: bool,
-    write_lock: Mutex<()>,
+    write_lock: Arc<Mutex<()>>,
+    probe: Probe,
 }
 
 impl LocalDocumentStore {
-    /// A store that creates `root` on its first write.
+    /// A store that creates `root` on its first write. Only `root`'s parent
+    /// is trusted; `root` must not be a symlink.
     pub fn writable(root: impl Into<PathBuf>) -> Self {
-        Self::new(root.into(), true)
+        Self::new(Anchor::of_root(&root.into()), true)
     }
 
-    /// A store over existing Markdown that rejects writes.
+    /// A store over existing Markdown that rejects writes. Only `root`'s
+    /// parent is trusted; `root` must not be a symlink.
     pub fn read_only(root: impl Into<PathBuf>) -> Self {
-        Self::new(root.into(), false)
+        Self::new(Anchor::of_root(&root.into()), false)
     }
 
-    fn new(root: PathBuf, writable: bool) -> Self {
+    /// The writable store of a project directory below `projects_dir`.
+    pub(super) fn project(projects_dir: PathBuf, dir_name: String, probe: Probe) -> Self {
+        let anchor = Anchor {
+            base: projects_dir,
+            below: vec![dir_name, "docs".to_string()],
+        };
         Self {
-            root,
-            writable,
-            write_lock: Mutex::new(()),
+            probe,
+            ..Self::new(anchor, true)
         }
+    }
+
+    fn new(anchor: Anchor, writable: bool) -> Self {
+        Self {
+            anchor,
+            writable,
+            write_lock: Arc::new(Mutex::new(())),
+            probe: Probe::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_probe(self, probe: Probe) -> Self {
+        Self { probe, ..self }
     }
 }
 
 impl ProjectDocumentStore for LocalDocumentStore {
     fn list(&self) -> DocumentResult<'_, Vec<DocumentEntry>> {
-        let root = self.root.clone();
-        Box::pin(blocking(move || list(&root)))
+        let (anchor, probe) = (self.anchor.clone(), self.probe.clone());
+        Box::pin(blocking(move || dirfs::list(&anchor, &probe)))
     }
 
     fn read<'a>(&'a self, path: &'a DocumentPath) -> DocumentResult<'a, Document> {
-        let (root, path) = (self.root.clone(), path.clone());
-        Box::pin(blocking(move || read(&root, &path)))
+        let (anchor, probe, path) = (self.anchor.clone(), self.probe.clone(), path.clone());
+        Box::pin(blocking(move || dirfs::read(&anchor, &path, &probe)))
     }
 
     fn write<'a>(
@@ -69,10 +157,15 @@ impl ProjectDocumentStore for LocalDocumentStore {
             if !self.writable {
                 return Err(DocumentError::ReadOnly);
             }
-            let _guard = self.write_lock.lock().await;
-            let (root, path) = (self.root.clone(), path.clone());
+            let guard = Arc::clone(&self.write_lock).lock_owned().await;
+            let (anchor, probe, path) = (self.anchor.clone(), self.probe.clone(), path.clone());
             let (content, condition) = (content.to_string(), condition.clone());
-            blocking(move || write(&root, &path, &content, &condition)).await
+            blocking(move || {
+                // Held until the replace is done, even if the caller is gone.
+                let _guard = guard;
+                dirfs::write(&anchor, &path, &content, &condition, &probe)
+            })
+            .await
         })
     }
 }
@@ -82,217 +175,33 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, DocumentError> {
     tokio::task::spawn_blocking(work)
         .await
-        .map_err(|err| DocumentError::Io(io::Error::other(err)))?
+        .map_err(|err| DocumentError::Io(std::io::Error::other(err)))?
 }
 
-enum Node {
-    Missing,
-    Dir,
-    File(Metadata),
-}
-
-fn node(path: &Path, document: &DocumentPath) -> Result<Node, DocumentError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            Err(DocumentError::Symlink(document.to_string()))
-        }
-        Ok(meta) if meta.is_dir() => Ok(Node::Dir),
-        Ok(meta) if meta.is_file() => Ok(Node::File(meta)),
-        Ok(_) => Err(DocumentError::InvalidPath(document.to_string())),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Node::Missing),
-        Err(err) => Err(err.into()),
-    }
-}
-
-/// The canonical root, or `None` while it does not exist.
-fn existing_root(root: &Path) -> Result<Option<PathBuf>, DocumentError> {
-    match fs::canonicalize(root) {
-        Ok(path) => Ok(Some(path)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.into()),
-    }
-}
-
-/// The document's file below `root` and its metadata when it exists. Walks
-/// without following symlinks; `create_dirs` makes missing directories.
-fn resolve(
-    root: &Path,
-    document: &DocumentPath,
-    create_dirs: bool,
-) -> Result<(PathBuf, Option<Metadata>), DocumentError> {
-    let invalid = || DocumentError::InvalidPath(document.to_string());
-    let segments = document.segments().collect::<Vec<_>>();
-    let Some((name, parents)) = segments.split_last() else {
-        return Err(invalid());
-    };
-    let mut dir = root.to_path_buf();
-    for segment in parents {
-        dir.push(segment);
-        match node(&dir, document)? {
-            Node::Dir => {}
-            Node::Missing if create_dirs => match fs::create_dir(&dir) {
-                Ok(()) => {}
-                // expected: a concurrent writer made it; re-check what it is
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
-                    if !matches!(node(&dir, document)?, Node::Dir) {
-                        return Err(invalid());
-                    }
-                }
-                Err(err) => return Err(err.into()),
-            },
-            Node::Missing => return Err(DocumentError::NotFound),
-            Node::File(_) => return Err(invalid()),
-        }
-    }
-    let file = dir.join(name);
-    match node(&file, document)? {
-        Node::File(meta) => Ok((file, Some(meta))),
-        Node::Missing => Ok((file, None)),
-        Node::Dir => Err(invalid()),
-    }
-}
-
-/// Reads `path`, refusing it if the file opened is not the one `expected`
-/// describes (the path was swapped, for a symlink or otherwise, after the walk).
-fn read_checked(
-    path: &Path,
-    expected: &Metadata,
-    document: &DocumentPath,
-) -> Result<Vec<u8>, DocumentError> {
-    let mut file = File::open(path)?;
-    if !same_file(&file.metadata()?, expected) {
-        return Err(DocumentError::Symlink(document.to_string()));
-    }
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
-#[cfg(unix)]
-fn same_file(opened: &Metadata, expected: &Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    opened.dev() == expected.dev() && opened.ino() == expected.ino()
-}
-
+/// Without handle-relative, no-follow filesystem calls the containment above
+/// cannot be guaranteed, so other platforms have no local documents.
 #[cfg(not(unix))]
-fn same_file(opened: &Metadata, _expected: &Metadata) -> bool {
-    opened.is_file()
-}
-
-fn read(root: &Path, document: &DocumentPath) -> Result<Document, DocumentError> {
-    let Some(root) = existing_root(root)? else {
-        return Err(DocumentError::NotFound);
+mod dirfs {
+    use super::{Anchor, Probe};
+    use crate::project_docs::{
+        Document, DocumentEntry, DocumentError, DocumentPath, Revision, WriteCondition,
     };
-    let (file, Some(meta)) = resolve(&root, document, false)? else {
-        return Err(DocumentError::NotFound);
-    };
-    let bytes = read_checked(&file, &meta, document)?;
-    let revision = Revision::of(&bytes);
-    let content = String::from_utf8(bytes).map_err(|_| DocumentError::NotText)?;
-    Ok(Document {
-        path: document.clone(),
-        revision,
-        content,
-    })
-}
 
-fn list(root: &Path) -> Result<Vec<DocumentEntry>, DocumentError> {
-    let Some(root) = existing_root(root)? else {
-        return Ok(Vec::new());
-    };
-    let mut entries = Vec::new();
-    collect(&root, "", &mut entries)?;
-    entries.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(entries)
-}
-
-/// Depth-first walk that never follows symlinks (`DirEntry::file_type` does
-/// not) and skips dot-files and names that are not document paths.
-fn collect(dir: &Path, prefix: &str, out: &mut Vec<DocumentEntry>) -> Result<(), DocumentError> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
-            continue;
-        };
-        if name.starts_with('.') {
-            continue;
-        }
-        let relative = if prefix.is_empty() {
-            name
-        } else {
-            format!("{prefix}/{name}")
-        };
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            collect(&entry.path(), &relative, out)?;
-        } else if kind.is_file()
-            && let Ok(path) = DocumentPath::parse(&relative)
-        {
-            let bytes = fs::read(entry.path())?;
-            out.push(DocumentEntry {
-                path,
-                revision: Revision::of(&bytes),
-                size_bytes: bytes.len() as u64,
-            });
-        }
+    pub fn list(_: &Anchor, _: &Probe) -> Result<Vec<DocumentEntry>, DocumentError> {
+        Err(DocumentError::Unavailable)
     }
-    Ok(())
-}
 
-fn write(
-    root: &Path,
-    document: &DocumentPath,
-    content: &str,
-    condition: &WriteCondition,
-) -> Result<Revision, DocumentError> {
-    fs::create_dir_all(root)?;
-    let root = fs::canonicalize(root)?;
-    let (file, meta) = resolve(&root, document, true)?;
-    let current = match &meta {
-        Some(meta) => Some(Revision::of(&read_checked(&file, meta, document)?)),
-        None => None,
-    };
-    let holds = match condition {
-        WriteCondition::Absent => current.is_none(),
-        WriteCondition::Matches(expected) => current.as_ref() == Some(expected),
-    };
-    if !holds {
-        return Err(DocumentError::Conflict { current });
+    pub fn read(_: &Anchor, _: &DocumentPath, _: &Probe) -> Result<Document, DocumentError> {
+        Err(DocumentError::Unavailable)
     }
-    let parent = file
-        .parent()
-        .ok_or_else(|| DocumentError::InvalidPath(document.to_string()))?;
-    let temp = parent.join(format!(".{}.tmp", nanoid::nanoid!()));
-    let placed = stage(&temp, content.as_bytes()).and_then(|()| match condition {
-        WriteCondition::Absent => fs::hard_link(&temp, &file).map_err(|err| {
-            if err.kind() == io::ErrorKind::AlreadyExists {
-                DocumentError::Conflict { current: None }
-            } else {
-                err.into()
-            }
-        }),
-        WriteCondition::Matches(_) => fs::rename(&temp, &file).map_err(Into::into),
-    });
-    remove_temp(&temp);
-    placed?;
-    File::open(parent)?.sync_all()?;
-    Ok(Revision::of(content.as_bytes()))
-}
 
-/// Writes and flushes the new bytes to a fresh temporary file.
-fn stage(temp: &Path, bytes: &[u8]) -> Result<(), DocumentError> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(())
-}
-
-/// After a rename the temporary name is gone; after a link or a failure it
-/// still names the staged bytes.
-fn remove_temp(temp: &Path) {
-    match fs::remove_file(temp) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => tracing::warn!(error = %err, "could not remove a temporary document file"),
+    pub fn write(
+        _: &Anchor,
+        _: &DocumentPath,
+        _: &str,
+        _: &WriteCondition,
+        _: &Probe,
+    ) -> Result<Revision, DocumentError> {
+        Err(DocumentError::Unavailable)
     }
 }

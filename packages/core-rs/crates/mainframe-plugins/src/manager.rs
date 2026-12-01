@@ -23,6 +23,7 @@ use crate::context::{
     EmitSink, PluginContext, PluginContextDeps, PluginHostDb, build_plugin_context,
 };
 use crate::github_port::GitHubIssues;
+use crate::project_docs::ProjectDocuments;
 
 mod summary;
 use summary::{action_summary, panel_summary};
@@ -122,8 +123,9 @@ pub struct PluginManagerDeps {
     /// did not start — `build_plugin_context` answers that case with the
     /// engine-unavailable guard rather than treating it as a fatal error.
     pub github: Option<Arc<dyn GitHubIssues>>,
-    /// `<data dir>/projects`, handed to every plugin context.
-    pub projects_dir: PathBuf,
+    /// The daemon's project documents (`<data dir>/projects`), shared by
+    /// every plugin context.
+    pub project_documents: Arc<ProjectDocuments>,
 }
 
 pub struct PluginManager {
@@ -131,7 +133,7 @@ pub struct PluginManager {
     emit: EmitSink,
     host_db: Arc<dyn PluginHostDb>,
     github: Option<Arc<dyn GitHubIssues>>,
-    projects_dir: PathBuf,
+    project_documents: Arc<ProjectDocuments>,
 }
 
 impl PluginManager {
@@ -144,7 +146,7 @@ impl PluginManager {
             emit: deps.emit,
             host_db: deps.host_db,
             github: deps.github,
-            projects_dir: deps.projects_dir,
+            project_documents: deps.project_documents,
         }
     }
 
@@ -175,7 +177,7 @@ impl PluginManager {
             host_db: Arc::clone(&self.host_db),
             emit,
             github: self.github.clone(),
-            projects_dir: self.projects_dir.clone(),
+            project_documents: Arc::clone(&self.project_documents),
         })?;
         let router = activate(Arc::clone(&ctx)).await?;
         let id = manifest.id.clone();

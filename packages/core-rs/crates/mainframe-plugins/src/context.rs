@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::PluginError;
 use crate::db_context::Row;
 use crate::github_port::GitHubIssues;
+use crate::project_docs::ProjectDocuments;
 use crate::project_storage::ProjectStorage;
 use crate::services::build_chat_service;
 use crate::ui_context::create_plugin_ui_context;
@@ -195,8 +196,9 @@ pub struct PluginContextDeps {
     /// The GitHub Issues port, exposed only when `http:outbound` is declared
     /// (D2). `None` when the daemon's automations engine failed to start.
     pub github: Option<Arc<dyn GitHubIssues>>,
-    /// `<data dir>/projects`, the root of project documents (`storage` only).
-    pub projects_dir: PathBuf,
+    /// The daemon's project documents, shared by every context so one lock
+    /// per project covers every writer (`storage` only).
+    pub project_documents: Arc<ProjectDocuments>,
 }
 
 /// `buildPluginContext(deps)`.

@@ -128,7 +128,7 @@ fn deps(caps: Vec<PluginCapability>, github: Option<Arc<dyn GitHubIssues>>) -> P
         host_db: Arc::new(NullHostDb),
         emit,
         github,
-        projects_dir: PathBuf::new(),
+        project_documents: Arc::new(crate::project_docs::ProjectDocuments::new(PathBuf::new())),
     }
 }
 

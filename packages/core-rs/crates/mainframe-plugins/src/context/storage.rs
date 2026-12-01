@@ -19,7 +19,8 @@ pub(super) struct Storage {
 
 /// The real surfaces when `declared`, otherwise guards that reject every call
 /// with `CapabilityRequired("storage")`. Projects default to local storage:
-/// todos in this plugin's database, documents under `deps.projects_dir`.
+/// todos in this plugin's database, documents in the daemon's shared
+/// `deps.project_documents`.
 pub(super) fn build(deps: &PluginContextDeps, declared: bool) -> Result<Storage, PluginError> {
     let (db, attachments): (Arc<dyn PluginDatabase>, Arc<dyn PluginAttachments>) = if declared {
         (
@@ -37,8 +38,8 @@ pub(super) fn build(deps: &PluginContextDeps, declared: bool) -> Result<Storage,
         )
     };
     let todos = SqliteTodoStore::new(Arc::clone(&db), Arc::clone(&attachments));
-    let projects_dir = declared.then(|| deps.projects_dir.clone());
-    let projects = Arc::new(ProjectStorage::local(Arc::new(todos), projects_dir));
+    let documents = declared.then(|| Arc::clone(&deps.project_documents));
+    let projects = Arc::new(ProjectStorage::local(Arc::new(todos), documents));
     Ok(Storage {
         db,
         attachments,

@@ -285,8 +285,14 @@ accessed through the plugin's capability ports.
 Project storage (`mainframe-plugins::project_storage`) selects one backend per
 project for both todos and work documents. Local is the only backend: todo
 routes go through the `TodoStore` over the todos plugin's `data.db`, and new
-Markdown documents live under `<dataDir>/projects/{projectId}/docs/` behind the
-revision-checked `ProjectDocumentStore`.
+Markdown documents live under `<dataDir>/projects/{projectDir}/docs/` behind the
+revision-checked `ProjectDocumentStore`. `{projectDir}` spells the project id
+so that ids differing only in case stay apart on case-insensitive volumes.
+Everything below `<dataDir>/projects` is opened through directory handles
+without following symlinks, and one daemon-wide store per project serialises
+its writes. A remote backend (GitHub Issues, Notion) first needs todo ids
+resolved to their owning project and provider record, and the GitHub sync
+stamps limited to local projects; the module docs list the details.
 
 Chat message history is **not** duplicated into SQLite — each CLI adapter
 owns its own transcript on disk (Claude's `~/.claude/` JSONL, Codex's own
