@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Turn navigator proposal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0 }
+.board { box-sizing: border-box; width: 1680px; height: 1450px; padding: 40px; background: #f0f0f3; color: #25252a; font: 14px/1.5 system-ui, sans-serif }
+.board h1 { margin: 0 0 8px; font-size: 32px }
+.board h2 { margin: 0 0 8px; font-size: 15px }
+.frames { display: grid; grid-template-columns: repeat(2, 780px); gap: 24px 32px }
+.window { --bg: white; --fg: #333; --muted: #676767; --border: #e5e5e5; --fail: #c64a4a; --bubble: #edf5fd; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 12px; overflow: hidden }
+.loading .window, .narrow .window { --bg: #1e1e1e; --fg: #e5e5e5; --muted: #a9a9a9; --border: #3a3a3a; --fail: #df7070; --bubble: #283447 }
+.narrow { width: 640px }
+.window header { padding: 12px 18px; border-bottom: 1px solid var(--border); font-weight: 600 }
+.window small { display: inline-block; font-weight: 400; color: var(--muted); margin-left: 10px }
+.thread { position: relative; height: 270px; display: grid; place-items: center }
+.messages { width: min(460px, 85%); display: grid; gap: 16px }
+.messages p { margin: 0 }
+.prompt { justify-self: end; border-radius: 12px; padding: 8px 12px; background: var(--bubble) }
+.window footer { margin: 0 18px 14px; padding: 8px 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 10px }
+.rail { --pitch: 10px; position: absolute; top: 15px; right: 15px; width: 8px; height: 240px; background: repeating-linear-gradient(to bottom, var(--muted) 0 1px, transparent 1px var(--pitch)) }
+.left .rail { left: 15px; right: auto }
+.loading .rail { --pitch: 3px }
+.rail i { position: absolute; left: 0; height: 2px; border-radius: 2px }
+.rail .current { top: calc(12 * var(--pitch)); width: 14px; left: -3px; background: #0a84ff }
+.rail .failure { top: calc(18 * var(--pitch)); width: 8px; background: var(--fail) }
+.rail .target { top: 165px; width: 14px; left: -3px; background: #0a84ff88 }
+.rail .scrub { left: 13px; top: 56%; width: 3px; height: 21%; background: var(--muted) }
+.rail aside { position: absolute; top: 104px; right: 16px; width: max-content; max-width: 240px; padding: 7px 10px; border-radius: 7px; background: var(--fg); color: var(--bg); font-size: 12px }
+.rail aside small { display: block; margin: 0; color: inherit; opacity: .8 }
+.status { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted) }
+.spinner { width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: #0a84ff; border-radius: 50% }
+.notes { padding: 16px; border: 1px solid #d5d5db; border-radius: 12px; align-self: start }
+.notes ul { padding-left: 18px; margin: 0 }
+.notes li + li { margin-top: 8px }
+</style>
+</helmet>
+<main class="board">
+<h1>Turn navigator</h1>
+<p>Jump to a user turn from the transcript edge. <kbd>⌥↑</kbd> and <kbd>⌥↓</kbd> jump to the previous or next turn.</p>
+<div class="frames">
+<section class="right">
+<h2>Right rail · light · hover and current turn</h2>
+<div class="window">
+<header>Workspace review <small>24 turns</small></header>
+<div class="thread"><div class="messages"><div class="prompt">Compare the empty states</div><p>The settings view can use the same empty state as the workspace.</p></div><div class="rail"><i class="current"></i><i class="failure"></i><aside>Compare the empty states<small>Turn 13 · 10:42</small></aside></div></div>
+<footer>Message…</footer>
+</div>
+</section>
+<section class="loading">
+<h2>Right rail · dark · loading an older turn</h2>
+<div class="window">
+<header>Workspace review <small>384 turns</small></header>
+<div class="thread"><div class="messages"><div class="status" role="status"><i class="spinner"></i>Loading turn 296 of 384…</div></div><div class="rail"><i class="current"></i><i class="failure"></i><i class="target"></i><i class="scrub"></i></div></div>
+<footer>Message…</footer>
+</div>
+</section>
+<section class="left">
+<h2>Left rail · placement alternative</h2>
+<div class="window">
+<header>Workspace review <small>24 turns</small></header>
+<div class="thread"><div class="messages"><div class="prompt">Compare the empty states</div><p>The settings view can use the same empty state as the workspace.</p></div><div class="rail"><i class="current"></i><i class="failure"></i></div></div>
+<footer>Message…</footer>
+</div>
+</section>
+<section class="short">
+<h2>Short chat · 8 turns</h2>
+<div class="window">
+<header>Workspace review <small>8 turns</small></header>
+<div class="thread"><div class="messages"><div class="prompt">Compare the empty states</div><p>The settings view can use the same empty state as the workspace.</p></div></div>
+<footer>Message…</footer>
+</div>
+</section>
+<section class="narrow">
+<h2>Narrow transcript · 640 px</h2>
+<div class="window">
+<header>Workspace review <small>24 turns</small></header>
+<div class="thread"><div class="messages"><div class="prompt">Compare the empty states</div><p>The settings view can use the same empty state as the workspace.</p></div></div>
+<footer>Message…</footer>
+</div>
+</section>
+<section class="notes">
+<h2>Behavior and dependencies</h2>
+<ul>
+<li>The rail appears at 9 turns and at transcript widths of 720 px or more. The right edge keeps the left gutter clear for turn content.</li>
+<li>Use one tick per user turn. Blue follows the turn in view, muted red marks a failure, and hover shows the first line and time.</li>
+<li>Compress to a 3 px pitch in long chats. When the rail runs out of space, the scrubber moves through the outline.</li>
+<li>Keep the current marker while a jump loads. Move it when the requested turn comes into view.</li>
+<li>The daemon outline supplies turn IDs, labels, timestamps and failure markers for the whole chat. Scroll owner #461 handles jump and visibility. The bounded window #462 uses <code>history_around</code> (#989) for unloaded turns.</li>
+</ul>
+</section>
+</div>
+</main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1680,"height":1450}}'>
+class Component extends DCLogic {}
+</script>
+</body>
+</html>
