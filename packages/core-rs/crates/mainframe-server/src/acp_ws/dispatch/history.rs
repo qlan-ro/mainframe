@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use tracing::error;
 
 use super::super::facade_conn::FacadeConnection;
+use crate::acp_ws::hub::PageRebase;
 use crate::ctx::AppCtx;
 use mainframe_acp::history_page::{PreparedPage, prepare, prepare_chat};
 use mainframe_acp::history_window::tail_from;
@@ -268,11 +269,13 @@ async fn page(
     let options = rows::page_options(connection);
     let hub_for_work = Arc::clone(&ctx.chat.facade_hub);
     let rebase = stream.rebase_pending();
+    let reader = Arc::clone(&port);
     let result = tokio::spawn(compute_page(port, hub_for_work, params, options, rebase)).await;
     match result {
         Ok(Some((mut page, tail))) => {
             rows::pack_page(hub, &chat_id, &mut page.result, options);
-            hub.finish_history_page(connection, &chat_id, request.id, stream, tail, page);
+            let rebase = tail.map(|tail| PageRebase::read(tail, reader.as_ref(), &chat_id));
+            hub.finish_history_page(connection, &chat_id, request.id, stream, rebase, page);
         }
         other => {
             error!(chat_id, error = ?other.err(), "history page failed");

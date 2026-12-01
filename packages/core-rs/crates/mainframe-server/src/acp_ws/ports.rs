@@ -168,6 +168,12 @@ impl ResumePort for ManagerPorts {
         })
     }
 
+    fn unemitted_display_ordinals(&self, session_id: &str) -> Vec<usize> {
+        self.manager.as_ref().map_or_else(Vec::new, |manager| {
+            manager.unemitted_display_ordinals(session_id)
+        })
+    }
+
     fn read_messages<'a>(
         &'a self,
         session_id: &'a str,

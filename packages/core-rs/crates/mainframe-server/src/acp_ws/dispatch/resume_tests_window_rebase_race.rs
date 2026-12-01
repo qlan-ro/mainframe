@@ -2,6 +2,7 @@
 //! whose tail the full history does not hold.
 use super::*;
 use crate::acp_ws::facade_conn::FacadeConnection;
+use crate::acp_ws::hub::PageRebase;
 use mainframe_types::acp::extensions::HistoryPageParams;
 
 /// Seeds each of `connections` the way a first window from adapter pages
@@ -116,14 +117,15 @@ async fn a_window_whose_tail_diverged_from_the_full_history_resyncs() {
 }
 
 /// The page's own reading of `messages`: a page before `floor`, and the tail
-/// its stream is rebased onto.
+/// its stream is rebased onto, with the ordinals the read left `unemitted`.
 fn page_from(
     messages: &[DisplayMessage],
     chat_id: &str,
     floor: &str,
+    unemitted: &[usize],
 ) -> (
     mainframe_acp::history_page::PreparedPage,
-    Option<Vec<Vec<mainframe_acp::EncodedItem>>>,
+    Option<PageRebase>,
 ) {
     let params = HistoryPageParams {
         session_id: chat_id.into(),
@@ -134,10 +136,11 @@ fn page_from(
         until_item_id: None,
     };
     let page = mainframe_acp::history_page::prepare(messages, &params, Default::default());
-    (
-        page,
-        mainframe_acp::history_window::tail_from(messages, floor),
-    )
+    let rebase = mainframe_acp::history_window::tail_from(messages, floor).map(|tail| PageRebase {
+        tail,
+        unemitted: unemitted.iter().copied().collect(),
+    });
+    (page, rebase)
 }
 
 /// A live reply appends a container while one connection's page request is
@@ -169,13 +172,13 @@ async fn a_reply_appended_during_a_page_request_maps_on_both_connections() {
         "{direct:?}"
     );
 
-    let (page, tail) = page_from(&grown, &chat_id, &floor);
+    let (page, rebase) = page_from(&grown, &chat_id, &floor, &[]);
     hub.finish_history_page(
         &paging,
         &chat_id,
         Some(RequestId::Number(9)),
         stream,
-        tail,
+        rebase,
         page,
     );
     hub.flush_connection(&paging);
@@ -197,5 +200,44 @@ async fn a_reply_appended_during_a_page_request_maps_on_both_connections() {
         .await;
     assert_eq!(resyncs(&drain(&mut paging_rx).await), 0);
     assert_eq!(resyncs(&drain(&mut live_rx).await), 0);
+    ctx.chat.chat_manager.dispose();
+}
+
+/// A live reply appends a container, and a page request reads it after the
+/// append but before the reply's emission reaches the hub: the read leaves it
+/// unemitted in the cache. The page lands first, and the emission that follows
+/// delivers the container to the rebased stream.
+#[tokio::test]
+async fn a_reply_a_page_read_before_its_emission_maps_once_emitted() {
+    let (ctx, chat_id, _directory) = context().await;
+    let (paging, mut rx) = connect(&ctx);
+    let floor = partial_attach(&ctx, &chat_id, &[&paging], |_| {}).await;
+    drain(&mut rx).await;
+    let hub = &ctx.chat.facade_hub;
+    let stream = hub.begin_history_page(&paging, &chat_id, &floor).unwrap();
+
+    let mut grown = snapshot(&ctx, &chat_id).await;
+    grown.push(appended(&grown, "m-new"));
+    let last = grown.len() - 1;
+    let (page, rebase) = page_from(&grown, &chat_id, &floor, &[last]);
+    let id = Some(RequestId::Number(9));
+    hub.finish_history_page(&paging, &chat_id, id, stream, rebase, page);
+    hub.flush_connection(&paging);
+    let landed = drain(&mut rx).await;
+    assert_eq!(resyncs(&landed), 0, "{landed:?}");
+    let reply = landed.iter().find(|frame| frame["id"] == json!(9)).unwrap();
+    assert!(
+        reply["result"].get("stale").is_none_or(Value::is_null),
+        "{reply}"
+    );
+
+    hub.on_chat_surface_event(revision(&chat_id, false, grown, &[last]));
+    hub.flush_connection(&paging);
+    let emitted = drain(&mut rx).await;
+    assert_eq!(resyncs(&emitted), 0, "{emitted:?}");
+    assert!(
+        named(&emitted).iter().any(|id| id.contains("m-new")),
+        "{emitted:?}"
+    );
     ctx.chat.chat_manager.dispose();
 }
