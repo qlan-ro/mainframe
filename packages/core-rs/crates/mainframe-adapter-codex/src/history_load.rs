@@ -103,9 +103,11 @@ pub(crate) async fn build_history(
     };
 
     let rollout = deps.map(|d| &d.rollout);
+    let structured_prompts = crate::history_collab_resolve::spawn_prompts(&all_items);
     let needs_briefs = all_items.iter().any(|item| {
         matches!(
             item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
+                && !structured_prompts.contains_key(&activity.agent_thread_id)
         )
     });
     let (children, dependencies) = match known_children {

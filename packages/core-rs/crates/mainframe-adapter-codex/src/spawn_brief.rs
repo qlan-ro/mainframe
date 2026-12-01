@@ -12,8 +12,13 @@ pub(crate) fn spawn_brief(item: &Value) -> Option<(&str, String)> {
     }
     let id = item["call_id"].as_str()?;
     let args: Value = serde_json::from_str(item["arguments"].as_str()?).ok()?;
-    // V2 requires task_name and raw items omit the call source that distinguishes plaintext.
-    if args.get("task_name").is_some() {
+    // Codex marks direct plaintext V2 calls with an explicitly empty encryption list.
+    if args.get("task_name").is_some()
+        && !(item["namespace"] == "collaboration"
+            && item["encrypted_function_args"]
+                .as_array()
+                .is_some_and(Vec::is_empty))
+    {
         return None;
     }
     let prompt = args["message"].as_str().map(str::to_owned).or_else(|| {
@@ -68,12 +73,30 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     #[test]
-    fn v2_message_has_no_plaintext_provenance_in_raw_call() {
-        let item = json!({
-            "type":"function_call","namespace":"collaboration","name":"spawn_agent",
-            "call_id":"spawn","arguments":json!({"message":"encrypted","task_name":"review"}).to_string()
-        });
-        assert!(spawn_brief(&item).is_none());
+    fn v2_spawn_requires_provider_plaintext_marker() {
+        let call = |namespace, message, marker: Option<Value>| {
+            let mut item = json!({
+                "type": "function_call", "namespace": namespace, "name": "spawn_agent",
+                "call_id": "spawn",
+                "arguments": json!({"message": message, "task_name": "review"}).to_string()
+            });
+            if let Some(marker) = marker {
+                item["encrypted_function_args"] = marker;
+            }
+            item
+        };
+        let plaintext = call("collaboration", "Read the diff.", Some(json!([])));
+        assert_eq!(
+            spawn_brief(&plaintext),
+            Some(("spawn", "Read the diff.".into()))
+        );
+        for item in [
+            call("collaboration", "ciphertext", Some(json!(["message"]))),
+            call("collaboration", "ambiguous", None),
+            call("custom", "unverified", Some(json!([]))),
+        ] {
+            assert!(spawn_brief(&item).is_none());
+        }
     }
 
     #[tokio::test]
