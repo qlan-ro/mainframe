@@ -14,7 +14,7 @@ import { mfToast } from '@/lib/toast';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 
 export const FILE_SIZE_LIMIT_MB = 5;
-const MAX_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
+export const MAX_ATTACHMENT_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
 
 // assistant-ui's fileMatchesAccept treats only the literal '*' as a universal
 // wildcard; the MIME-style '*/*' rejects every file.
@@ -57,7 +57,7 @@ export function createAttachmentAdapter(): AttachmentAdapter {
   return {
     accept: ACCEPT_ALL,
     async add({ file }) {
-      if (file.size > MAX_SIZE) {
+      if (file.size > MAX_ATTACHMENT_SIZE) {
         const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
         mfToast.error(message);
         throw new Error(message);
