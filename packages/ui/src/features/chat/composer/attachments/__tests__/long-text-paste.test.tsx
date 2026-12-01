@@ -6,14 +6,14 @@ const addAttachment = vi.fn<(file: File) => Promise<void>>();
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({
-    composer: { addAttachment },
+    composer: { addAttachment, getState: () => ({ text: 'Existing draft' }) },
     thread: { getState: () => ({ capabilities: { attachments: true } }) },
   }),
 }));
 
 function Field({ segment = false }: { segment?: boolean }) {
   return (
-    <form {...useLongTextPaste()}>
+    <form {...useLongTextPaste().handlers}>
       <textarea
         aria-label="Draft"
         data-mf-composer-input={segment ? undefined : ''}
@@ -66,4 +66,24 @@ describe('long text paste', () => {
     expect(fireEvent.paste(field, { clipboardData: clipboard(601) })).toBe(false);
     expect(addAttachment).toHaveBeenCalledTimes(1);
   });
+});
+
+it('converts only the plain flavor of a browser clipboard', () => {
+  render(<Field />);
+  fireEvent.paste(screen.getByRole('textbox'), {
+    clipboardData: {
+      files: [],
+      types: ['text/plain', 'text/html'],
+      getData: (type: string) => (type === 'text/plain' ? 'x'.repeat(601) : '<a href="/example">link</a>'),
+    },
+  });
+  const file = addAttachment.mock.calls[0]?.[0];
+  expect(file?.size).toBe(601);
+  expect(file?.type).toBe('application/vnd.mainframe.pasted-text');
+});
+
+it('rejects a 15 MB paste before constructing an attachment', () => {
+  render(<Field />);
+  expect(fireEvent.paste(screen.getByRole('textbox'), { clipboardData: clipboard(15 * 1024 * 1024) })).toBe(false);
+  expect(addAttachment).not.toHaveBeenCalled();
 });

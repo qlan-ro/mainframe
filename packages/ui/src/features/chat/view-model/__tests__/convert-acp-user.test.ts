@@ -75,6 +75,20 @@ describe('convertUserContainer — file attachment merge/dedup', () => {
     expect((container.attachments ?? []).map((a) => a.name)).toEqual(['seed.json', 'extra.log']);
   });
 
+  it('preserves distinct stored IDs for files sharing a name', () => {
+    const name = 'pasted-text-1.txt';
+    const rawMeta = {
+      attachments: [
+        { id: 'manual', name, kind: 'file', mediaType: 'text/plain' },
+        { id: 'paste', name, kind: 'file', mediaType: 'application/vnd.mainframe.pasted-text' },
+      ],
+      attachedFiles: [{ name }],
+    };
+
+    const container = convertUserContainer([], rawMeta, BASE);
+    expect(container.attachments?.map((attachment) => attachment.id)).toEqual(['manual', 'paste']);
+  });
+
   it('silently drops malformed attachment entries (null, missing name, wrong-typed name, unknown kind)', () => {
     const rawMeta = {
       attachments: [

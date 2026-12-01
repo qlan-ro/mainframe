@@ -93,7 +93,11 @@ it('can be removed', () => {
 });
 
 it('can remove a pasted-text tile through the attachment primitive', () => {
-  tile({ name: 'pasted-text-1.txt', type: 'document', file: new File(['text'], 'pasted-text-1.txt') });
+  tile({
+    name: 'pasted-text-1.txt',
+    type: 'document',
+    file: new File(['text'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' }),
+  });
   expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
   expect(remove).toHaveBeenCalledOnce();
@@ -106,4 +110,13 @@ it('is the same size whatever it holds', () => {
   expect(long).toBe(short);
   expect(short).toContain('w-43');
   expect(short).toContain('h-10');
+});
+
+it('does not preview a manual upload with a generated-looking name', () => {
+  tile({
+    name: 'pasted-text-1.txt',
+    type: 'document',
+    file: new File(['text'], 'pasted-text-1.txt', { type: 'text/plain' }),
+  });
+  expect(screen.queryByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeNull();
 });

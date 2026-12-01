@@ -40,9 +40,9 @@ export function PastedTextPreview({
   function changeOpen(next: boolean) {
     const current = ++request.current;
     setOpen(next);
-    if (!next) return;
     setText(undefined);
     setFailed(false);
+    if (!next) return;
     void load().then(
       (value) => {
         if (request.current === current) setText(value);
@@ -70,7 +70,7 @@ export function PastedTextPreview({
             className="justify-self-start"
             data-testid="pasted-text-insert"
             onClick={() => {
-              setOpen(false);
+              changeOpen(false);
               onInsert(text);
             }}
           >

@@ -49,6 +49,7 @@ export function coerceUserMeta(metadata: unknown): MainframeMessageMeta {
       if (typeof e.name !== 'string' || (e.kind !== 'image' && e.kind !== 'file')) return [];
       return [
         {
+          ...(typeof e.id === 'string' && { id: e.id }),
           name: e.name,
           kind: e.kind,
           ...(typeof e.sizeBytes === 'number' && { sizeBytes: e.sizeBytes }),
@@ -83,26 +84,20 @@ function findCaptureRows(blocks: readonly ContentBlock[]): CaptureRow[] | null {
 
 /** Merge daemon previews (kind==='file') with replay-parsed attachedFiles, deduped by name. */
 function fileAttachmentsFrom(mf: Record<string, unknown>, rawMeta: unknown): NativeAttachment[] {
-  const previews = (mf.attachmentPreviews ?? []) as ReadonlyArray<{
-    name: string;
-    kind: string;
-    mediaType?: string;
-  }>;
-  const mediaTypeByName = new Map(previews.map((p) => [p.name, p.mediaType]));
+  const previews = (mf.attachmentPreviews ?? []) as NonNullable<MainframeMessageMeta['attachmentPreviews']>;
+  const files = [...new Map(previews.filter((p) => p.kind === 'file').map((p) => [p.id ?? p.name, p])).values()];
   const raw = rawMeta as Record<string, unknown> | undefined;
   const replayFiles = Array.isArray(raw?.attachedFiles)
     ? (raw.attachedFiles as Array<{ name?: unknown }>).flatMap((f) => (typeof f?.name === 'string' ? [f.name] : []))
     : [];
-  const fileNames = [...previews.filter((p) => p.kind === 'file').map((p) => p.name), ...replayFiles].filter(
-    (name, i, arr) => arr.indexOf(name) === i,
-  );
-  return fileNames.map((name) => ({
-    id: name,
-    type: 'file' as const,
-    name,
-    contentType: mediaTypeByName.get(name) ?? 'application/octet-stream',
-    content: [] as AttachmentImagePart[],
-    status: { type: 'complete' as const },
+  const fallback = [...new Set(replayFiles)].filter((name) => !files.some((p) => p.name === name));
+  return [...files, ...fallback.map((name) => ({ name, id: undefined, mediaType: undefined }))].map((file) => ({
+    id: file.id ?? file.name,
+    type: 'file',
+    name: file.name,
+    contentType: file.mediaType ?? 'application/octet-stream',
+    content: [],
+    status: { type: 'complete' },
   }));
 }
 
