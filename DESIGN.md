@@ -552,7 +552,7 @@ The bottom-right slot of the composer always holds the action that matters now. 
 While the agent runs with text typed, a Deep Blue split button shows Queue or Steer according to Settings › Chat. The chevron offers the other delivery mode. Steer adds to a running turn without interrupting it. The Stop square stays to the left. Stop never confirms, and its tooltip names what it stops ("Stop the turn and 3 sub-agents ⌘.").
 
 ### Context button
-An outlined “N% context” button beside Send uses tabular figures. An unsent draft shows 0%. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. Escape dismisses it. The button and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
+An outlined “N% context” button beside Send uses tabular figures. An unsent draft shows 0%. Hover or focus opens the Context card with a progress bar and the reported used and limit tokens. When the agent reports what fills the window (Claude Code's `/context`), the bar splits into slices and a row per slice lists its tokens and share of the window: used slices from the left, Messages at the full tone and the fixed overhead graded lighter, the auto-compact buffer hatched at the right end, free space as the track. An agent without a breakdown (Codex) keeps the plain bar. Escape dismisses it. The button and bar are `meta` below 80%, `warn` at 80–94%, and `crit` at 95% or higher. At 95% or higher the card includes “Compact conversation”.
 
 ### Composer card
 - **Corner Style:** 16 px.

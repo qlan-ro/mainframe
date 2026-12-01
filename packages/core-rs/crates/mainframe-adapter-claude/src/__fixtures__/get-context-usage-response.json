@@ -1,0 +1,97 @@
+{
+  "type": "control_response",
+  "response": {
+    "subtype": "success",
+    "request_id": "ctx-2",
+    "response": {
+      "categories": [
+        {
+          "id": "system_prompt",
+          "name": "System prompt",
+          "tokens": 2733,
+          "color": "promptBorder",
+          "kind": "used"
+        },
+        {
+          "id": "system_tools",
+          "name": "System tools",
+          "tokens": 13225,
+          "color": "inactive",
+          "kind": "used"
+        },
+        {
+          "id": "system_tools_deferred",
+          "name": "System tools (deferred)",
+          "tokens": 20959,
+          "color": "inactive",
+          "isDeferred": true,
+          "kind": "deferred"
+        },
+        {
+          "id": "custom_agents",
+          "name": "Custom agents",
+          "tokens": 3176,
+          "color": "permission",
+          "kind": "used"
+        },
+        {
+          "id": "memory_files",
+          "name": "Memory files",
+          "tokens": 1592,
+          "color": "claude",
+          "kind": "used"
+        },
+        {
+          "id": "skills",
+          "name": "Skills",
+          "tokens": 9966,
+          "color": "warning",
+          "kind": "used"
+        },
+        {
+          "id": "messages",
+          "name": "Messages",
+          "tokens": 13757,
+          "color": "purple_FOR_SUBAGENTS_ONLY",
+          "kind": "used"
+        },
+        {
+          "id": "autocompact_buffer",
+          "name": "Autocompact buffer",
+          "tokens": 33000,
+          "color": "inactive",
+          "kind": "buffer"
+        },
+        {
+          "id": "free_space",
+          "name": "Free space",
+          "tokens": 922551,
+          "color": "promptBorder",
+          "kind": "free"
+        }
+      ],
+      "totalTokens": 44449,
+      "maxTokens": 1000000,
+      "rawMaxTokens": 1000000,
+      "autocompactSource": "model-default",
+      "percentage": 4,
+      "gridRows": [],
+      "model": "claude-sonnet-5-5",
+      "memoryFiles": [],
+      "mcpTools": [],
+      "mcpInstructions": [],
+      "agents": [],
+      "slashCommands": null,
+      "skills": null,
+      "autoCompactThreshold": 967000,
+      "isAutoCompactEnabled": true,
+      "messageBreakdown": null,
+      "apiUsage": {
+        "input_tokens": 2,
+        "output_tokens": 4,
+        "cache_creation_input_tokens": 20305,
+        "cache_read_input_tokens": 24142
+      }
+    }
+  }
+}

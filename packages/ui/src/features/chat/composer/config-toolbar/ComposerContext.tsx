@@ -8,9 +8,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 import { useContextPercent } from '@/features/session-panel/use-context-percent';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { formatTokenCount } from '@/features/session-panel/context-tokens';
 import { matchCommandInvocation } from '../../commands/command-registry';
 import { useChatExtras } from '../../runtime/chat-extras';
+import { ContextBreakdownView } from './ContextBreakdownView';
+import { useContextBreakdown } from './use-context-breakdown';
 
 const WARN_AT = 80;
 const COMPACT_AT = 95;
@@ -74,6 +77,7 @@ export function ComposerContext() {
   const draft = empty && state?.chatId?.startsWith('__LOCALID_') && state.chatConfig == null;
   const percent = reportedPercent ?? (draft ? 0 : null);
   const aui = useAui();
+  const port = useKnownDaemonPort();
   const tokenDescription = useId();
   if (percent == null) return null;
 
@@ -93,6 +97,7 @@ export function ComposerContext() {
         tokens={tokens}
         descriptionId={tokens ? tokenDescription : undefined}
         compact={compact}
+        source={{ port, chatId: state?.chatId?.startsWith('__LOCALID_') ? undefined : state?.chatId, totals: usage }}
       />
     </>
   );
@@ -103,10 +108,19 @@ type ContextCardProps = {
   tokens?: string;
   descriptionId?: string;
   compact: () => void;
+  /** Where the breakdown comes from: fetched when the card opens, once a turn. */
+  source: BreakdownSource;
 };
 
-function ContextCard({ percent, tokens, descriptionId, compact }: ContextCardProps) {
+type BreakdownSource = {
+  port: number | null;
+  chatId: string | undefined;
+  totals: { totalTokens: number; maxTokens: number } | null | undefined;
+};
+
+function ContextCard({ percent, tokens, descriptionId, compact, source }: ContextCardProps) {
   const { open, setVisible, trigger, content, focus, activate, dismiss, pointer } = useContextDisclosure();
+  const breakdown = useContextBreakdown(open, source.port, source.chatId, source.totals);
   const action = useRef<HTMLButtonElement>(null);
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
@@ -142,31 +156,41 @@ function ContextCard({ percent, tokens, descriptionId, compact }: ContextCardPro
         side="top"
         align="end"
         sideOffset={6}
-        className="w-60 max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control"
+        className={cn(
+          'max-w-(--radix-popover-content-available-width) gap-2.5 p-3 text-control',
+          breakdown ? 'w-72' : 'w-60',
+        )}
         {...pointer}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onEscapeKeyDown={dismiss}
       >
-        <ContextUsageMeter percent={displayPercent} tokens={tokens} tone={tone} />
+        <ContextUsageMeter percent={displayPercent} tokens={tokens} tone={tone}>
+          {breakdown && <ContextBreakdownView breakdown={breakdown} percent={displayPercent} tone={tone} />}
+        </ContextUsageMeter>
         {full && <CompactContextAction action={action} enabled={canCompact} dismiss={dismiss} compact={compact} />}
       </PopoverContent>
     </Popover>
   );
 }
 
-function ContextUsageMeter({ percent, tokens, tone }: { percent: number; tokens?: string; tone: string }) {
+type MeterProps = { percent: number; tokens?: string; tone: string; children?: React.ReactNode };
+
+/** The header row, then the breakdown when there is one, else a plain bar. */
+function ContextUsageMeter({ percent, tokens, tone, children }: MeterProps) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">Context</span>
         {tokens && <span className="text-muted-foreground tabular-nums">{tokens}</span>}
       </div>
-      <Progress
-        aria-label="Context used"
-        value={Math.min(100, Math.max(0, percent))}
-        className={cn('h-1.5 bg-foreground/10 [&_[data-slot=progress-indicator]]:bg-current', tone)}
-      />
+      {children ?? (
+        <Progress
+          aria-label="Context used"
+          value={Math.min(100, Math.max(0, percent))}
+          className={cn('h-1.5 bg-foreground/10 [&_[data-slot=progress-indicator]]:bg-current', tone)}
+        />
+      )}
     </>
   );
 }

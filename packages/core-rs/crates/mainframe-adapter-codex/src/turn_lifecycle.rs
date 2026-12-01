@@ -220,6 +220,8 @@ pub(crate) fn handle_token_usage(
         percentage: usage.input_tokens as f64 / max_tokens as f64 * 100.0,
         total_tokens: usage.input_tokens,
         max_tokens,
+        // app-server reports token types, not what fills the window.
+        breakdown: None,
     });
 }
 
