@@ -130,7 +130,12 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
       style={{ visibility: visible ? 'visible' : 'hidden' }}
     >
       <PreviewToolbar
-        seedUrl={port !== null ? `http://localhost:${port}` : null}
+        // The address the preview really loads: localhost on a local daemon,
+        // the tunnel on a remote one. Open in browser reads it until the
+        // webview reports its first navigation, so it must never be the remote
+        // machine's localhost (#438). Null while a remote tunnel is pending —
+        // the toolbar's actions wait for it.
+        seedUrl={resolvedUrl}
         status={status}
         device={device}
         onDeviceChange={setDevice}
