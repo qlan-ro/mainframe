@@ -42,7 +42,7 @@
   "mainframe-server/src/routes/chats.rs": 385,
   "mainframe-server/src/routes/files.rs": 591,
   "mainframe-server/src/routes/git_write.rs": 413,
-  "mainframe-server/src/websocket.rs": 383,
+  "mainframe-server/src/websocket.rs": 378,
   "mainframe-server/tests/chat_fork.rs": 332,
   "mainframe-server/tests/routes_auth.rs": 540,
   "mainframe-server/tests/routes_settings.rs": 550,

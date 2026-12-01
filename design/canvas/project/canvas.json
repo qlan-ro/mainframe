@@ -558,6 +558,30 @@
       "w": 1792,
       "x": 0,
       "y": 11105
+    },
+    "Chat-RequestToasts.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts",
+      "w": 640,
+      "x": 3050,
+      "y": 7950
+    },
+    "Chat-RequestToastsGrouped.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts — expanded group",
+      "w": 640,
+      "x": 3730,
+      "y": 7950
+    },
+    "Settings-RequestToasts.dc.html": {
+      "h": 320,
+      "page": "settings",
+      "title": "Settings — in-app requests",
+      "w": 640,
+      "x": 9200,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -676,7 +700,10 @@
     "Tasks-Cards.dc.html",
     "Tasks-Types.dc.html",
     "Tasks-Details.dc.html",
-    "Tasks-Errors.dc.html"
+    "Tasks-Errors.dc.html",
+    "Chat-RequestToasts.dc.html",
+    "Chat-RequestToastsGrouped.dc.html",
+    "Settings-RequestToasts.dc.html"
   ],
   "pages": [
     {
