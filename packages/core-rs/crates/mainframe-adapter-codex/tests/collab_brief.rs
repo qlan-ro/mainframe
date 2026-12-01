@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 #[test]
 #[expect(clippy::unwrap_used, reason = "Test fixtures and assertions")]
-fn reopened_card_prefers_spawn_prompt_then_first_child_input() {
-    for (spawn_prompt, expected) in [(Some("Spawn brief"), "Spawn brief"), (None, "First input")] {
+fn reopened_card_prefers_spawn_prompt_and_rejects_unverified_child_input() {
+    for (spawn_prompt, expected) in [(Some("Spawn brief"), "Spawn brief"), (None, "")] {
         let parent: Vec<ThreadItem> = serde_json::from_value(json!([
             {"id":"spawn","type":"subAgentActivity","kind":"started","agentThreadId":"child"},
             {"id":"spawn","type":"collabAgentToolCall","tool":"spawnAgent","status":"completed",

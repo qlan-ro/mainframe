@@ -201,8 +201,8 @@ fn raw_spawn_call_supplies_the_brief_on_activity_start() {
     handle_notification(
         "rawResponseItem/completed",
         &json!({"threadId":"parent","turnId":"turn","item":{
-            "type":"function_call","namespace":"collaboration","name":"spawn_agent",
-            "call_id":"spawn","arguments": json!({"message":"Compute the sum."}).to_string()
+            "type":"function_call","namespace":"agents","name":"spawn_agent",
+            "call_id":"spawn","arguments": json!({"items":[{"type":"text","text":"Compute the sum."}]}).to_string()
         }}),
         &sink,
         &mut state,

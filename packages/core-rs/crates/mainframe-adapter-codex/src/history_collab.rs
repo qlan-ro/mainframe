@@ -73,10 +73,8 @@ pub(crate) fn emit_sub_agent_card(
     let name = crate::collab_identity::agent_name(agent_meta_by_thread.get(child_thread_id));
     let prompt_text = prompt
         .filter(|prompt| !prompt.trim().is_empty())
-        .map(str::to_owned)
-        .or_else(|| first_child_input(children.items.get(child_thread_id)?))
         .unwrap_or_default();
-    let description = card_task_line(Some(prompt_text.as_str()).filter(|p| !p.is_empty()), &title);
+    let description = card_task_line(Some(prompt_text).filter(|p| !p.is_empty()), &title);
 
     messages.push(make_message(
         card_id,
@@ -84,7 +82,7 @@ pub(crate) fn emit_sub_agent_card(
         ChatMessageType::Assistant,
         vec![collab_agent_tool_use(
             card_id,
-            &prompt_text,
+            prompt_text,
             &description,
             &title,
             name.as_deref(),
@@ -115,13 +113,6 @@ pub(crate) fn emit_sub_agent_card(
         crate::presentation_history::stamp_child_step(&mut message, &steps, card_id);
         messages.push(message);
     }
-}
-
-fn first_child_input(items: &[ThreadItem]) -> Option<String> {
-    items.iter().find_map(|item| match item {
-        ThreadItem::UserMessage(user) => Some(crate::history_convert::user_message_text(user)),
-        _ => None,
-    })
 }
 
 /// Closes a card with its `tool_result`.
