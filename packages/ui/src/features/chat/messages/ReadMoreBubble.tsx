@@ -9,6 +9,7 @@
  *
  * Keep-ours per the assistant-ui inventory (there is no native truncation gate).
  */
+import { LONG_TEXT_THRESHOLD } from '../pasted-text';
 import type { ReactNode } from 'react';
 import { ReadMore } from '@/components/ui/read-more';
 import { extractText } from '../parts/extract-text';
@@ -16,6 +17,7 @@ import { extractText } from '../parts/extract-text';
 export interface ReadMoreBubbleProps {
   children: ReactNode;
   className?: string;
+  measureText?: string;
 }
 
 /**
@@ -25,11 +27,11 @@ export interface ReadMoreBubbleProps {
  * bubble's OWN fill, which is why that fill has a token (`--bubble-tinted`):
  * the background token would resolve to the thread and leave a visible seam.
  */
-export function ReadMoreBubble({ children, className }: ReadMoreBubbleProps) {
+export function ReadMoreBubble({ children, className, measureText = extractText(children) }: ReadMoreBubbleProps) {
   return (
     <ReadMore
-      measureText={extractText(children)}
-      threshold={600}
+      measureText={measureText}
+      threshold={LONG_TEXT_THRESHOLD}
       clampLines={4}
       fadeColor="var(--mf-bubble-fill, var(--bubble-tinted))"
       fadeOffsetClass="bottom-6"

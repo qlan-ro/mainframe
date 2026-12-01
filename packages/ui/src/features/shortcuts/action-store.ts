@@ -4,10 +4,8 @@
  * mounted stays inert — that is what keeps the chat-scoped chords (find,
  * splits, focus-composer, surface toggles) working exactly as they do today.
  *
- * Registrations are a STACK per id, not a single slot: while the surface is
- * split two ChatThreads mount and both claim `chat.find`, so a cleanup that
- * cleared the id outright would kill the chord for the surviving thread. The
- * newest owner answers; unmounting removes only its own entry.
+ * Each registration removes itself on unmount. An accepting scoped handler
+ * takes precedence over the newest unscoped handler.
  */
 import { useEffect, useRef } from 'react';
 import type { ShortcutAction } from './shortcut-types';
