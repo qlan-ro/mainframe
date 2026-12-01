@@ -14,7 +14,7 @@
  *  - Mock `./edit/composer-edit-context` to return { editing: null, cancelEdit: vi.fn() }
  *    (edit mode is inactive in all cases tested here).
  *  - Mock the card's children at their module seams (toolbar, strips, queue rows,
- *    context ring, send controls, add menu, attachment strip) so their hooks
+ *    Context button, send controls, add menu, attachment strip) so their hooks
  *    don't run; each has its own suite. The toolbar stub exposes the
  *    `cyclePermission` handle ⇧⇥ drives.
  *  - All assertions use hardcoded expected values.
