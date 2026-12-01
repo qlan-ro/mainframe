@@ -553,11 +553,13 @@ tunnel, kept in its own file).
 |---|---|---|---|
 | `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified }` |
 | `GET /api/tunnel/config` | Whether a tunnel token is configured, and the last known URL | — | `{ hasToken, url }` |
-| `POST /api/tunnel/start` | Start the daemon tunnel | Optional config overrides | `ok_empty` |
-| `POST /api/tunnel/stop` | Stop the daemon tunnel | — | `ok_empty` |
-| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | Port tunnel list |
-| `POST /api/tunnel/ports/start` | Start a quick tunnel for a local port | `{ port, chatId }` | Tunnel info |
-| `POST /api/tunnel/ports/stop` | Stop a quick tunnel | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url }` | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
+| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig }` | `{ saved, saveError? }`; 500 when `clearConfig` is set and the clear fails (the tunnel is already stopped) |
+| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | `{ tunnels: [{ port, url, state, scheme, dnsVerified }], daemonPort, httpsOrigins: true }`; `dnsVerified` is `false` after a timed-out DNS check, `null` while starting |
+| `POST /api/tunnel/ports/start` | Start (or join) a quick tunnel for a local port | `{ port, chatId, consumerId?, scheme? }`: `scheme` is `http` (default) or `https`; a `consumerId` holds the tunnel until released, none pins it until a stop | `{ url, port, scheme }`; 409 when the port is already tunnelled over the other scheme |
+| `POST /api/tunnel/ports/stop` | Stop a quick tunnel for every consumer | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/ports/release` | One consumer stops showing the tunnel; it stops when no consumer or pin is left | `{ port, consumerId }` | `{ released, stopped }` |
+| `POST /api/tunnel/ports/verify` | Re-check a ready tunnel's DNS and broadcast the outcome | `{ port }` | `{ dnsVerified }`; 404 without a ready tunnel |
 
 ### Automations v2
 
@@ -762,7 +764,7 @@ adapter/provider/automation-level events) also reaches everyone.
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |
 | `worktree.offer.snapshot` | `offers: WorktreeSwitchOffer[]` |
 | `chat.trustRequired` | `projectPath` |
-| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?` |
+| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
 | `file:changed` (no `chatId`; legacy colon) | `path` |
 | `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` |
 | `subscribe:ack` | — |
