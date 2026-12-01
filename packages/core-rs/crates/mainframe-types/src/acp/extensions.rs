@@ -8,6 +8,7 @@ mod prompt;
 mod replay;
 mod retry;
 mod turn;
+mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
@@ -20,6 +21,7 @@ pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
 pub use turn::*;
+pub use turn_completion::*;
 
 /// The `_meta` key every extension value below is namespaced under.
 pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";

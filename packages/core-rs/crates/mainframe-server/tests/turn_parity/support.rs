@@ -70,7 +70,7 @@ pub fn codex_categories() -> ToolCategories {
 mod live_chat;
 pub use live_chat::LiveChat;
 
-fn meta_mut(item: &mut EncodedItem) -> &mut Option<Value> {
+pub fn meta_mut(item: &mut EncodedItem) -> &mut Option<Value> {
     match item {
         EncodedItem::Message { meta, .. }
         | EncodedItem::Thought { meta, .. }
@@ -250,4 +250,21 @@ pub fn remap(
             m
         })
         .collect()
+}
+
+/// Claude's history synthesizes no provider presentation, so a turn whose
+/// live presentation completed reads its duration and end only live. The
+/// reply's turn is such a turn; everything else of it agrees.
+pub fn without_presented_facts(mut turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<EncodedItem>> {
+    for item in turns.iter_mut().flatten() {
+        if let Some(turn) = meta_mut(item)
+            .as_mut()
+            .and_then(|meta| meta.get_mut("_mainframe.dev"))
+            .and_then(|ns| ns.get_mut("turn"))
+            .and_then(Value::as_object_mut)
+        {
+            turn.remove("facts");
+        }
+    }
+    turns
 }

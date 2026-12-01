@@ -507,3 +507,45 @@ describe('identity across streamed chunks', () => {
     expect(retried.slices.get('a1')!.work[0]).not.toBe(failed.slices.get('a1')!.work[0]);
   });
 });
+
+describe('work that outlived its turn', () => {
+  const agent = call('Task', { description: 'Review' }, { toolCallId: 'agent', result: 'Async agent launched' });
+
+  it('places an end on the launching call’s turn, though a turn of the viewer’s came between', () => {
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [agent, text('Started')], stamped([work('u1'), answer('u1')])),
+      prompt('u2', 'u2'),
+      assistant('a2', [text('4')], stamped([answer('u2')])),
+      assistant('h1', [text('Done')], {
+        hiddenPromptEvent: 'Background task finished',
+        ...stamped([answer('h1', { completes: [{ call: 'agent', status: 'failed' }] })]),
+      }),
+    ]);
+    expect([...model.turns.keys()]).toHaveLength(3);
+    const end = model.completions.get('agent')!;
+    expect(end.status).toBe('failed');
+    expect(end.turnKey).toBe(model.slices.get('a1')!.turnKey);
+    expect(model.slices.get('h1')!.opens).toEqual([{ call: 'agent', status: 'failed' }]);
+  });
+
+  it('opens a turn at a delivered result', () => {
+    const model = build([
+      prompt('u1', 'u1'),
+      assistant('a1', [text('Started')], stamped([answer('u1')])),
+      prompt('r1', 'r1', { completes: [{ call: 'task', status: 'completed' }] }),
+      assistant('a2', [text('In.')], stamped([answer('r1')])),
+    ]);
+    expect(model.turns.size).toBe(2);
+    expect(model.completions.get('task')).toEqual({ status: 'completed' });
+  });
+
+  it('keeps a sub-agent’s round in one draft when a result is delivered to it', () => {
+    const model = build([
+      assistant('s1', [bash('ls')], stamped([work('p', { round: 0 })])),
+      prompt('r1', 'r1', { turn: 'r1', round: 0 }),
+      assistant('s2', [text('Got it')], stamped([answer('r1', { round: 0 })])),
+    ]);
+    expect(model.turns.size).toBe(1);
+  });
+});

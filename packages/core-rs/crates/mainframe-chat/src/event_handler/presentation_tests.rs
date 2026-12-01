@@ -42,6 +42,7 @@ fn text(value: &str) -> Vec<MessageContent> {
 fn metadata(id: &str) -> Option<MessageMetadata> {
     Some(MessageMetadata {
         hidden_prompt_event: None,
+        hidden_prompt_task: None,
         turn_group: None,
         model: None,
         usage: None,

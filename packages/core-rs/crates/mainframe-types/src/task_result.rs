@@ -1,6 +1,14 @@
 /// The tasks whose results a message is made of: every block a
 /// `<mainframe-task-result task="…" chat="…" status="…">…</…>`, or none.
 pub fn task_results(text: &str) -> Vec<String> {
+    task_result_statuses(text)
+        .into_iter()
+        .map(|(task, _)| task)
+        .collect()
+}
+
+/// [`task_results`], with the status each result carries.
+pub fn task_result_statuses(text: &str) -> Vec<(String, String)> {
     let mut rest = text.trim_matches(is_js_whitespace);
     if !rest.starts_with("<mainframe-task-result ") {
         return Vec::new();
@@ -16,8 +24,8 @@ pub fn task_results(text: &str) -> Vec<String> {
     tasks
 }
 
-/// Take one result block off the front of `rest`.
-fn one_result(rest: &mut &str) -> Option<String> {
+/// Take one result block off the front of `rest`: its task and status.
+fn one_result(rest: &mut &str) -> Option<(String, String)> {
     const CLOSE: &str = "</mainframe-task-result>";
     let open = rest.strip_prefix("<mainframe-task-result task=\"")?;
     let (task, after) = open.split_once('"')?;
@@ -38,7 +46,7 @@ fn one_result(rest: &mut &str) -> Option<String> {
     }
     let end = after.find(CLOSE)?;
     *rest = &after[end + CLOSE.len()..];
-    Some(task.to_string())
+    Some((task.to_string(), status.to_string()))
 }
 
 // ECMAScript WhiteSpace and LineTerminator characters used by String.prototype.trim.

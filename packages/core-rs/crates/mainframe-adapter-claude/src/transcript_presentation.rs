@@ -9,12 +9,13 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
 use crate::history::history_prompt_groups::{
-    PromptIdentity, continues_prompt, notification_summary,
+    PromptIdentity, continues_prompt, notification_summary, notification_task,
 };
 
 struct UserPrompt {
     identity: PromptIdentity,
     event: Option<String>,
+    task: Option<mainframe_types::adapter::HiddenPromptTask>,
 }
 
 #[derive(Default)]
@@ -79,6 +80,7 @@ impl ClaudePresentation {
     pub(crate) fn stamp_prompt(&self, metadata: &mut MessageMetadata) {
         if let (Some(epoch), Some(prompt)) = (&self.epoch, &self.prompt) {
             metadata.hidden_prompt_event.clone_from(&prompt.event);
+            metadata.hidden_prompt_task.clone_from(&prompt.task);
             metadata.turn_group = Some(prompt.identity.group_key(&epoch.session));
         }
     }
@@ -183,10 +185,12 @@ pub(crate) fn observe_user(
     }
     if !continuation {
         let summary = notification_summary(event);
+        let task = notification_task(event).filter(|_| !replay);
         state.presentation.prompt =
             PromptIdentity::from_entry(event, summary.is_some()).map(|identity| UserPrompt {
                 identity,
                 event: summary.filter(|_| !replay),
+                task,
             });
     }
 }

@@ -13,8 +13,11 @@
 
 use std::collections::{HashMap, HashSet};
 
+use mainframe_types::adapter::HiddenPromptTask;
 use mainframe_types::chat::ChatMessage;
-use mainframe_types::transcript_presentation::{HIDDEN_PROMPT_EVENT_KEY, TURN_GROUP_KEY};
+use mainframe_types::transcript_presentation::{
+    HIDDEN_PROMPT_EVENT_KEY, HIDDEN_PROMPT_TASK_KEY, TURN_GROUP_KEY,
+};
 use serde_json::Value;
 
 struct Record {
@@ -27,6 +30,7 @@ struct Record {
 struct Prompt {
     group: String,
     event: Option<String>,
+    task: Option<HiddenPromptTask>,
 }
 
 pub(crate) struct PromptIdentity {
@@ -112,6 +116,25 @@ pub(crate) fn notification_summary(entry: &Value) -> Option<String> {
     )
 }
 
+/// The work a notification reports ended: the call that started it and an
+/// end status. A notification with no call or no end (a progress update)
+/// reports none.
+pub(crate) fn notification_task(entry: &Value) -> Option<HiddenPromptTask> {
+    let payload = notification_body(entry)?;
+    let field = |open, close| notification_field(payload, open, close);
+    let tool_use_id = field("<tool-use-id>", "</tool-use-id>")?;
+    let status = field("<status>", "</status>").filter(|status| {
+        matches!(
+            *status,
+            "completed" | "failed" | "stopped" | "cancelled" | "killed"
+        )
+    })?;
+    Some(HiddenPromptTask {
+        tool_use_id: tool_use_id.to_string(),
+        status: status.to_string(),
+    })
+}
+
 #[derive(Default)]
 pub(crate) struct PromptGroups {
     records: HashMap<String, Record>,
@@ -142,10 +165,12 @@ impl PromptGroups {
                 self.unlinked_prompt = None;
             }
             let event = notification_summary(entry);
+            let task = notification_task(entry);
             let session = text_field(entry, "sessionId").unwrap_or(session_id);
             prompt = PromptIdentity::from_entry(entry, event.is_some()).map(|identity| Prompt {
                 group: identity.group_key(session),
                 event,
+                task,
             });
         }
         if kind == Some("result") {
@@ -190,6 +215,12 @@ impl PromptGroups {
             meta.insert(TURN_GROUP_KEY.into(), Value::String(group.group));
             if let Some(event) = group.event {
                 meta.insert(HIDDEN_PROMPT_EVENT_KEY.into(), Value::String(event));
+            }
+            if let Some(task) = group.task {
+                meta.insert(
+                    HIDDEN_PROMPT_TASK_KEY.into(),
+                    serde_json::json!({"toolUseId": task.tool_use_id, "status": task.status}),
+                );
             }
         }
     }

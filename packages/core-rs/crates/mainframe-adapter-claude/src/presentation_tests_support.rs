@@ -12,6 +12,7 @@ pub(super) struct RecordingSink {
     pub(super) messages: Mutex<Vec<(Vec<MessageContent>, String, TranscriptPresentation)>>,
     pub(super) prompt_events: Mutex<Vec<Option<String>>>,
     pub(super) prompt_groups: Mutex<Vec<Option<String>>>,
+    pub(super) prompt_tasks: Mutex<Vec<Option<mainframe_types::adapter::HiddenPromptTask>>>,
     pub(super) updates: Mutex<Vec<PresentationUpdate>>,
 }
 impl SessionSink for RecordingSink {
@@ -44,6 +45,10 @@ impl SessionSink for RecordingSink {
     ) {
         let metadata = metadata.unwrap();
         self.prompt_groups.lock().unwrap().push(metadata.turn_group);
+        self.prompt_tasks
+            .lock()
+            .unwrap()
+            .push(metadata.hidden_prompt_task);
         self.prompt_events
             .lock()
             .unwrap()

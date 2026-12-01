@@ -70,7 +70,37 @@ pub(crate) fn handle_sub_agent_activity(
             ctx.chat_id,
             cards,
         ),
+        SubAgentKind::Completed => {
+            if let Some(card) = cards.get(&a.agent_thread_id) {
+                mark_completed(messages, &card.card_id);
+            }
+        }
         SubAgentKind::Interacted | SubAgentKind::Unknown => {}
+    }
+}
+
+/// Codex reported the child completed: the card's message says so in its
+/// `subagentFacts`, as the live path's `on_subagent_facts` writes them.
+fn mark_completed(messages: &mut [ChatMessage], card_id: &str) {
+    use mainframe_types::chat::{MessageContent, MessageContentNode};
+    let holds = |message: &ChatMessage| {
+        message.content.iter().any(|block| {
+            matches!(block, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == card_id)
+        })
+    };
+    let Some(message) = messages.iter_mut().rev().find(|message| holds(message)) else {
+        return;
+    };
+    let facts = message
+        .metadata
+        .get_or_insert_default()
+        .entry("subagentFacts".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(facts) = facts.as_object_mut() {
+        facts.insert(
+            card_id.to_string(),
+            crate::collab_protocol::completion_facts(),
+        );
     }
 }
 

@@ -169,6 +169,7 @@ fn message_metadata(
     };
     MessageMetadata {
         hidden_prompt_event: None,
+        hidden_prompt_task: None,
         turn_group: None,
         model: message
             .and_then(|m| m.get("model"))

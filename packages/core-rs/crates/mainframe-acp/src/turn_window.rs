@@ -1,9 +1,11 @@
 //! History windows sized by whole turns.
 //!
 //! A request that sets `turns` asks for the last N turns instead of a count of
-//! containers or items. A turn is the span from one visible user message to the
-//! next. Queued prompts, steered prompts and delivered task results stay within
-//! their turn. A compaction or provider-switch marker leads the turn after it.
+//! containers or items. A turn is the span from one prompt to the next: a
+//! visible user message, a delivered task result, or the reply to a hidden
+//! prompt (a background task's notification), each of which the CLI runs as a
+//! turn of its own. Queued and steered prompts stay within their turn. A
+//! compaction or provider-switch marker leads the turn after it.
 //!
 //! One safety rule bounds the wire: when the selected turns would send more than
 //! [`MAX_WINDOW_BYTES`], whole turns drop from the top, always keeping the newest;
@@ -45,15 +47,13 @@ pub(crate) fn is_lead_marker(message: &DisplayMessage) -> bool {
 
 #[path = "turn_user_container.rs"]
 mod user;
-pub(crate) use user::{UserContainer, user_container};
-
-pub(crate) fn is_turn_start(message: &DisplayMessage) -> bool {
-    user_container(message) == Some(UserContainer::Prompt)
-}
+pub(crate) use user::{UserContainer, is_prompt, is_turn_start, user_container};
 
 /// Which containers of `messages` are turn boundaries.
 pub fn turn_starts(messages: &[DisplayMessage]) -> Vec<bool> {
-    messages.iter().map(is_turn_start).collect()
+    (0..messages.len())
+        .map(|index| is_turn_start(messages, index))
+        .collect()
 }
 
 /// Turn starts and the window rules built on them, for one transcript.

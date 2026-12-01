@@ -3,7 +3,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use mainframe_types::acp::extensions::{StepOutcome, TurnChildKind, TurnEnd, TurnFacts};
+use mainframe_types::acp::extensions::{
+    StepOutcome, TurnChildKind, TurnCompletion, TurnEnd, TurnFacts,
+};
 use mainframe_types::transcript_presentation::PresentationState;
 
 #[path = "turn_facts_timing.rs"]
@@ -19,6 +21,7 @@ pub(crate) struct Extras {
     pub outcome: Option<StepOutcome>,
     pub child: Option<TurnChildKind>,
     pub absorbed_by: Option<Vec<String>>,
+    pub completes: Option<Vec<TurnCompletion>>,
 }
 
 impl Read {
@@ -26,6 +29,9 @@ impl Read {
     pub fn take(&mut self, container: usize, item: usize) -> Extras {
         let mut extras = self.items.remove(&(container, item)).unwrap_or_default();
         extras.absorbed_by = self.absorbed.get(&container).cloned();
+        if extras.completes.is_none() {
+            extras.completes = self.completes.get(&container).cloned();
+        }
         extras
     }
 }
@@ -38,6 +44,8 @@ pub(crate) struct Read {
     items: BTreeMap<(usize, usize), Extras>,
     /// Calls that show a container, by container.
     absorbed: BTreeMap<usize, Vec<String>>,
+    /// Earlier work a container says ended, by container (`turn_facts_ends.rs`).
+    completes: BTreeMap<usize, Vec<TurnCompletion>>,
     pub facts: Option<TurnFacts>,
 }
 
@@ -81,12 +89,43 @@ pub(crate) fn read(contributions: &[Contribution], cards: &TaskCards<'_>, now_ms
         }
     }
     mark_outcomes(contributions, &mut items);
+    let completes = mark_ends(contributions, cards, &mut items);
     let facts = turn_facts(contributions, now_ms);
     Read {
         items,
         absorbed,
+        completes,
         facts: (!facts.is_empty()).then_some(facts),
     }
+}
+
+/// The ends each container carries: a delivered task's by the card that
+/// launched it (a task no card names yet has no call to land on), a hidden
+/// prompt's by its call; a call's own end on its item.
+fn mark_ends(
+    contributions: &[Contribution],
+    cards: &TaskCards<'_>,
+    items: &mut BTreeMap<(usize, usize), Extras>,
+) -> BTreeMap<usize, Vec<TurnCompletion>> {
+    let mut by_container = BTreeMap::new();
+    for (offset, contribution) in contributions.iter().enumerate() {
+        let ends = &contribution.ends;
+        let tasks = ends.tasks.iter().filter_map(|(task, status)| {
+            let call = cards.get(task)?.clone();
+            Some(TurnCompletion {
+                call,
+                status: *status,
+            })
+        });
+        let all: Vec<TurnCompletion> = tasks.chain(ends.calls.iter().cloned()).collect();
+        if !all.is_empty() {
+            by_container.insert(offset, all);
+        }
+        for (item, end) in &ends.items {
+            items.entry((offset, *item)).or_default().completes = Some(vec![end.clone()]);
+        }
+    }
+    by_container
 }
 
 /// A failed step is retried when a later step made the same call and it

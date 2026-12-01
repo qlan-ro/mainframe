@@ -1,11 +1,12 @@
 //! Where each item sits in its turn (#467): `ItemMeta.turn = {id, part, role}`.
 //!
-//! A turn is `turn_window`'s: the span from a visible user prompt to the next,
-//! led by the compaction or provider-switch markers just before its prompt;
-//! containers before the first prompt form a leading turn. Within a turn a
-//! *part* starts at each provider turn the agent began by itself (a new
-//! `turnGroup`, or a new top-level presentation turn) and at each steered
-//! prompt (#526) or delivered task result. Roles are structural, so live, replay and history agree:
+//! A turn is `turn_window`'s: the span from a prompt to the next (a visible
+//! user prompt, a delivered task result, or the first reply to a hidden prompt:
+//! each a provider turn of its own), led by the compaction or provider-switch
+//! markers just before it; containers before the first prompt form a leading
+//! turn. Within a turn a *part* starts at each provider turn the agent began by
+//! itself (a new `turnGroup`, or a new top-level presentation turn) and at each
+//! steered prompt (#526). Roles are structural, so live, replay and history agree:
 //!
 //! - `prompt`: the visible prompt, steered prompts and delivered task results;
 //! - `marker`: system containers, marker items (skill loads, compaction,
@@ -37,10 +38,10 @@ use crate::turn_window::{
 /// only that turn: scan back to the last prompt, then over the markers that
 /// lead it.
 pub fn last_turn_id(messages: &[DisplayMessage]) -> Option<String> {
-    let first = match messages.iter().rposition(is_turn_start) {
+    let first = match (0..messages.len()).rposition(|index| is_turn_start(messages, index)) {
         Some(mut first) => {
             while first > 0
-                && !is_turn_start(&messages[first - 1])
+                && !is_turn_start(messages, first - 1)
                 && is_lead_marker(&messages[first - 1])
             {
                 first -= 1;
@@ -166,6 +167,7 @@ pub(crate) fn stamps(
                         outcome: extras.outcome,
                         child: extras.child,
                         absorbed_by: extras.absorbed_by,
+                        completes: extras.completes,
                         facts: turn_facts.take(),
                         ..TurnItemMeta::new(id.clone(), part, role)
                     }
@@ -185,14 +187,11 @@ fn now_ms() -> u64 {
 }
 
 /// Whether `message` (at `offset` in its turn) begins a new part: a steered
-/// prompt, a delivered task result, or a reply from a provider turn other than the open one.
+/// prompt, or a reply from a provider turn other than the open one. A
+/// delivered task result opens a turn of its own (`turn_window::is_turn_start`).
 fn starts_part(message: &DisplayMessage, offset: usize, open_group: &mut Option<String>) -> bool {
     match message.r#type {
         DisplayMessageType::User => match user_container(message) {
-            Some(UserContainer::TaskResult) => {
-                *open_group = None;
-                true
-            }
             Some(UserContainer::Steered) => offset > 0,
             _ => false,
         },

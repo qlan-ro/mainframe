@@ -5,6 +5,7 @@
  */
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { messageUnits } from './turn-units';
+import { sameCompletes } from './completions';
 import type { MessageSlice, Turn, TurnScope, TurnUnit } from './types';
 
 const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((value, i) => value === b[i]);
@@ -13,6 +14,7 @@ function sameSlice(a: MessageSlice, b: MessageSlice): boolean {
   return (
     a.turnKey === b.turnKey &&
     a.hiddenPromptEvent === b.hiddenPromptEvent &&
+    sameCompletes(a.opens, b.opens) &&
     a.header === b.header &&
     a.footer === b.footer &&
     a.follows === b.follows &&

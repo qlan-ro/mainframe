@@ -220,3 +220,34 @@ fn explicit_live_task_prompt_labels_each_message_across_compaction() {
         ]
     );
 }
+
+#[test]
+fn a_live_notifications_reply_names_the_call_whose_work_ended() {
+    use mainframe_types::adapter::HiddenPromptTask;
+    let session = session();
+    let sink = RecordingSink::default();
+    feed(&session, &sink, assistant("first", "a1", json!("end_turn")));
+    feed(&session, &sink, result());
+    feed(
+        &session,
+        &sink,
+        json!({
+            "type": "user",
+            "session_id": "provider-session",
+            "origin": {"kind":"task-notification"},
+            "promptId": "task-prompt",
+            "message": {"content": "<task-notification><tool-use-id>toolu_bg</tool-use-id><status>failed</status><summary>Build failed</summary></task-notification>"}
+        }),
+    );
+    feed(
+        &session,
+        &sink,
+        assistant("second", "a2", json!("end_turn")),
+    );
+    feed(&session, &sink, result());
+    let ended = HiddenPromptTask {
+        tool_use_id: "toolu_bg".into(),
+        status: "failed".into(),
+    };
+    assert_eq!(*sink.prompt_tasks.lock().unwrap(), vec![None, Some(ended)]);
+}

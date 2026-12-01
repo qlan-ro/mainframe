@@ -15,6 +15,24 @@ import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
+import { CompletedRow, FinishedOpener } from './LateResults';
+import type { Step } from '../../view-model/turn/group-steps';
+import type { TurnModel } from '../../view-model/turn/types';
+
+/** The calls of a slice's work whose work ended after their turn, as one string: a row re-renders only when it moves. */
+function endedIn(model: TurnModel, slice: MessageSlice): string {
+  if (!model.completions.size) return '';
+  return slice.work
+    .flatMap(({ part }) =>
+      part.type === 'tool-call' && model.completions.has(part.toolCallId) ? [part.toolCallId] : [],
+    )
+    .join(' ');
+}
+
+const stepCalls = (step: Step): string[] =>
+  (step.type === 'single' ? [step.unit] : step.units).flatMap(({ part }) =>
+    part.type === 'tool-call' ? [part.toolCallId] : [],
+  );
 
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
@@ -24,9 +42,13 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
   // began in an earlier message has taken this one's (`use-slice-steps.ts`).
   const steps = useSliceSteps(slice);
+  const ended = useTurnSelector(({ model }) => endedIn(model, slice), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
-  if (slice.hiddenPromptEvent)
+  // What woke the agent for this turn: the work that ended, by name, or the hidden prompt's own words.
+  if (slice.opens)
+    entries.push(<FinishedOpener key="hidden-prompt" ends={slice.opens} fallback={slice.hiddenPromptEvent} />);
+  else if (slice.hiddenPromptEvent)
     entries.push(
       <Marker key="hidden-prompt" variant="separator" className="mf-tr-divider">
         <MarkerContent>{slice.hiddenPromptEvent}</MarkerContent>
@@ -62,6 +84,15 @@ function useEntries(slice: MessageSlice): ReactNode[] {
           )}
         </div>,
       );
+      // Work the step started that ended after the turn: its row stays with the step that started it.
+      if (ended)
+        for (const call of stepCalls(step))
+          if (ended.split(' ').includes(call))
+            entries.push(
+              <div key={`completed:${call}`} data-work-turn={slice.turnKey} className="min-w-0 pl-5.5">
+                <CompletedRow call={call} />
+              </div>,
+            );
     }
   }
   return entries;

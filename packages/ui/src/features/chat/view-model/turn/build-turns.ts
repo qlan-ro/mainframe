@@ -14,6 +14,7 @@ import { isOpenStep } from './tool-status';
 import type { MainframeMessageMeta } from '../message-meta';
 import { isMarkerUnit, messageMeta } from './turn-units';
 import { taskResultStatuses } from '../../markers/task-results';
+import { completesOf, completionsOf } from './completions';
 import type { LoadedSkill, MessageSlice, PartEvidence, PartState, Turn, TurnModel, TurnScope, TurnUnit } from './types';
 
 /**
@@ -120,9 +121,12 @@ function turnOf(
 function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
   const parts = draft.messages.map((message, index) => {
     const units = draft.units[index]!;
+    const hiddenPromptEvent = draft.notifications.get(message.id);
+    const opens = hiddenPromptEvent === undefined ? undefined : completesOf(message);
     return {
       messageId: message.id,
-      hiddenPromptEvent: draft.notifications.get(message.id),
+      hiddenPromptEvent,
+      ...(opens?.length && { opens }),
       work: units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit)),
       markers: units.filter(isMarkerUnit),
       answer: units.filter((unit) => answer.has(unit)),
@@ -221,6 +225,7 @@ export function buildTurns(
     absorbedBy,
     taskResults: taskResultStatuses(messages),
     skills,
+    completions: completionsOf(messages, drafts),
     runningKey: inProgress(drafts, last, standing, turns),
   };
 }

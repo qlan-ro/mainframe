@@ -141,9 +141,13 @@ fn a_sub_agents_task_result_links_to_its_own_card() {
     ]);
     let absorbed = Some(vec!["d1".to_string()]);
     assert_eq!(inline[1].absorbed_by, absorbed, "{inline:#?}");
+    // The agent's own transcript opens a turn at the delivered result, as a chat's does; the card's steps keep it a
+    // part of the agent's round. Both place it in the same round, which is how the steps are grouped.
     let read = |turn: &TurnItemMeta| TurnItemMeta {
         id: String::new(),
         facts: None,
+        part: 0,
+        completes: None,
         ..turn.clone()
     };
     let own: Vec<TurnItemMeta> = own[1..].iter().map(|(_, turn)| read(turn)).collect();

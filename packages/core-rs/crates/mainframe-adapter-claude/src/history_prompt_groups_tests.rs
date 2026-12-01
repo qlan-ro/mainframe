@@ -189,3 +189,42 @@ fn notification_uses_native_summary() {
         Some("Checks failed")
     );
 }
+
+#[test]
+fn a_notifications_reply_names_the_call_whose_work_ended() {
+    use mainframe_types::transcript_presentation::HIDDEN_PROMPT_TASK_KEY;
+    let body = |status: &str| {
+        format!(
+            "<task-notification><task-id>t1</task-id><tool-use-id>toolu_bg</tool-use-id><status>{status}</status><summary>Build finished</summary></task-notification>"
+        )
+    };
+    let notified = serde_json::json!({"type":"user","uuid":"n","sessionId":"s",
+        "message": {"content": [{"type":"text","text": body("completed")}]}});
+    let mut groups = PromptGroups::default();
+    groups.observe(&notified, "s");
+    let reply = serde_json::json!({"type":"assistant","uuid":"a","parentUuid":"n"});
+    groups.observe(&reply, "s");
+    groups.track(0, &reply);
+    let mut messages = vec![ChatMessage {
+        id: "a".into(),
+        chat_id: "c".into(),
+        r#type: ChatMessageType::Assistant,
+        content: Vec::new(),
+        timestamp: "t".into(),
+        metadata: None,
+    }];
+    groups.apply(&mut messages);
+    let task = messages[0]
+        .metadata
+        .as_ref()
+        .unwrap()
+        .get(HIDDEN_PROMPT_TASK_KEY);
+    assert_eq!(
+        task,
+        Some(&serde_json::json!({"toolUseId": "toolu_bg", "status": "completed"}))
+    );
+    // A progress update names no end.
+    let progress =
+        serde_json::json!({"message": {"content": [{"type":"text","text": body("running")}]}});
+    assert_eq!(super::notification_task(&progress), None);
+}
