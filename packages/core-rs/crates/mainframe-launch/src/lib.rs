@@ -32,8 +32,8 @@ pub use launch_manager::{LaunchError, LaunchManager, preview_tunnel_label};
 pub use launch_process_state::LaunchOutputEntry;
 pub use launch_registry::{LaunchRegistry, shutdown_launches_and_tunnels};
 pub use port_tunnel_registry::{
-    PORT_TUNNEL_LABEL_PREFIX, PortTunnelEntryInfo, PortTunnelRegistry, PortTunnelScope,
-    port_tunnel_label,
+    PORT_TUNNEL_LABEL_PREFIX, PortTunnelEntryInfo, PortTunnelRegistry, PortTunnelRelease,
+    PortTunnelRequest, PortTunnelScope, port_tunnel_label,
 };
 pub use process::{
     ChildRegistryPort, FileChildRegistry, KillFn, ManagedChildEntry, ManagedChildKind,

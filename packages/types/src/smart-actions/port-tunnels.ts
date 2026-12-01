@@ -56,6 +56,24 @@ export function parsePortTunnelLabel(label: string): number | null {
 export interface PortTunnelStartRequest {
   port: number;
   chatId: string;
+  /**
+   * Who is showing the tunnel — one client's tab. The daemon keeps the tunnel
+   * until its last consumer releases it. Omitted, the start pins the tunnel
+   * until an explicit stop (a chat chip, or an older client).
+   */
+  consumerId?: string;
+}
+
+export interface PortTunnelReleaseRequest {
+  port: number;
+  consumerId: string;
+}
+
+export interface PortTunnelReleaseResult {
+  /** The consumer held the port's tunnel and let go. */
+  released: boolean;
+  /** It was the last holder, so the daemon stopped the tunnel. */
+  stopped: boolean;
 }
 
 export interface PortTunnelStartResponse {

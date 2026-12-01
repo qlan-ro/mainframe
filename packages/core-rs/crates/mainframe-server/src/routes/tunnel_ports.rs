@@ -1,6 +1,7 @@
 //! Per-port quick tunnels for the localhost chips.
 //!
-//! Three endpoints under `/api/tunnel/ports`, driving `ctx.infra.port_tunnels`. Kept
+//! Four endpoints under `/api/tunnel/ports`, driving `ctx.infra.port_tunnels`:
+//! list, start, stop (for every consumer) and release (one consumer). Kept
 //! out of `tunnel.rs`, which owns the single `daemon`-labelled remote-access
 //! tunnel and its persisted config; these tunnels are ephemeral and per-chat.
 
@@ -12,7 +13,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_launch::{PortTunnelRegistry, PortTunnelScope};
+use mainframe_launch::{PortTunnelRegistry, PortTunnelRelease, PortTunnelRequest, PortTunnelScope};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -24,11 +25,29 @@ use crate::routes::body::parse_body;
 /// the same floor in `isTunnelEligiblePort` (`@qlan-ro/mainframe-types`).
 const MIN_PORT: u16 = 1024;
 
+/// A consumer id is a client's own handle for one of its tabs; bound it so a
+/// client cannot grow a tunnel's holder set without limit.
+const MAX_CONSUMER_ID_LEN: usize = 200;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StartBody {
     port: u16,
     chat_id: String,
+    /// Who is showing the tunnel. Optional and additive: a start without one
+    /// pins the tunnel until an explicit stop, as before consumers existed.
+    consumer_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseBody {
+    port: u16,
+    consumer_id: String,
+}
+
+fn valid_consumer_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= MAX_CONSUMER_ID_LEN && !id.chars().any(char::is_control)
 }
 
 #[derive(Deserialize)]
@@ -52,6 +71,13 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
             "Cannot tunnel the daemon's own port".into(),
         ));
     }
+    if body
+        .consumer_id
+        .as_deref()
+        .is_some_and(|id| !valid_consumer_id(id))
+    {
+        return Err(ApiError::BadRequest("Invalid consumerId".into()));
+    }
 
     let project_id = ctx.require_chat(&body.chat_id).await?.project_id;
 
@@ -59,7 +85,10 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
         project_id,
         chat_id: body.chat_id,
     };
-    match registry.start(body.port, scope).await {
+    let request = PortTunnelRequest {
+        consumer: body.consumer_id,
+    };
+    match registry.start_with(body.port, scope, request).await {
         Ok(url) => Ok(ok(json!({ "url": url, "port": body.port }))),
         Err(error) => Err(ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -77,6 +106,25 @@ async fn stop(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
     };
     registry.stop(body.port).await;
     ok_empty()
+}
+
+/// One consumer stops showing the port. The tunnel stops only when it was the
+/// last holder; `stopped` says whether it did.
+async fn release(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
+    let Some(registry) = available(&ctx) else {
+        return fail(StatusCode::BAD_REQUEST, "Tunnel not available");
+    };
+    let Some(body) = parse_body::<ReleaseBody>(&body) else {
+        return fail(StatusCode::BAD_REQUEST, "Invalid request body");
+    };
+    if !valid_consumer_id(&body.consumer_id) {
+        return fail(StatusCode::BAD_REQUEST, "Invalid consumerId");
+    }
+    let (released, stopped) = match registry.release(body.port, &body.consumer_id).await {
+        PortTunnelRelease::NotHeld => (false, false),
+        PortTunnelRelease::Released { stopped } => (true, stopped),
+    };
+    ok(json!({ "released": released, "stopped": stopped }))
 }
 
 async fn list(State(ctx): State<Arc<AppCtx>>) -> Response {
@@ -108,6 +156,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/tunnel/ports", get(list))
         .route("/api/tunnel/ports/start", post(start))
         .route("/api/tunnel/ports/stop", post(stop))
+        .route("/api/tunnel/ports/release", post(release))
 }
 
 #[cfg(test)]

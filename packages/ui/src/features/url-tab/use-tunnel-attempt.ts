@@ -50,11 +50,13 @@ export interface TunnelAttemptArgs {
   seedError: string | null;
   /** A never-activated rehydrated tab must start no tunnel and no watchdog. */
   active: boolean;
+  /** This tab's consumer id: the daemon keeps the tunnel while any consumer holds it. */
+  consumerId: string;
   note: (signal: ClaimSignal) => void;
 }
 
 export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
-  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, active, note } = args;
+  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, active, consumerId, note } = args;
   const [attempt, setAttempt] = useState(0);
   const { flags, onIssued, onStartUrl, onTimedOut } = useAttemptFlags(attempt, port, entry);
 
@@ -67,6 +69,11 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
 
   useStartRequest({
     enabled: isPending,
+    // A tab that adopted a tunnel someone else opened never needed its own
+    // start, but it must still count as a consumer, or the opener's release
+    // would stop the tunnel under it.
+    join: active && target.kind === 'tunnelled',
+    consumerId,
     port,
     httpPort,
     daemonPort,
@@ -135,6 +142,9 @@ function useTunnelWatchdog(active: boolean, attempt: number, onTimeout: () => vo
 
 interface StartRequestArgs {
   enabled: boolean;
+  /** Register this tab as a consumer of the tunnel it is already showing. */
+  join: boolean;
+  consumerId: string;
   port: number | null;
   httpPort: number;
   daemonPort: number | null;
@@ -153,7 +163,8 @@ interface StartRequestArgs {
  * caller through neither, so ownership cannot leak back in through a stale ref.
  */
 function useStartRequest(args: StartRequestArgs): void {
-  const { enabled, port, httpPort, daemonPort, chatId, entry, attempt, note, onIssued, onStartUrl } = args;
+  const { enabled, join, consumerId, port, httpPort, daemonPort, chatId, entry, attempt, note, onIssued, onStartUrl } =
+    args;
   const issuedRef = useRef<{ port: number; attempt: number } | null>(null);
   const liveRef = useRef({ port, attempt });
 
@@ -162,10 +173,19 @@ function useStartRequest(args: StartRequestArgs): void {
   }, [port, attempt]);
 
   useEffect(() => {
-    if (!enabled || port === null || daemonPort === null || !chatId) return;
+    if ((!enabled && !join) || port === null || daemonPort === null || !chatId) return;
     const issued = issuedRef.current;
     if (issued !== null && issued.port === port && issued.attempt === attempt) return;
     issuedRef.current = { port, attempt };
+
+    if (!enabled) {
+      // A join changes nothing this tab shows: the daemon answers with the
+      // tunnel already up, and a failure must not overwrite a live entry.
+      startPortTunnel(httpPort, { port, chatId, consumerId }).catch((err: unknown) => {
+        console.warn(`[url-tab] failed to join the tunnel on port ${port}`, message(err));
+      });
+      return;
+    }
 
     // Observed as the POST goes out, not a gate on sending it: the daemon's
     // registry is the single-flight point, so a start that joins another
@@ -175,7 +195,7 @@ function useStartRequest(args: StartRequestArgs): void {
     onIssued();
 
     const isLive = (): boolean => liveRef.current.port === port && liveRef.current.attempt === attempt;
-    startPortTunnel(httpPort, { port, chatId })
+    startPortTunnel(httpPort, { port, chatId, consumerId })
       .then(({ url: startUrl }) => {
         if (isLive()) onStartUrl(startUrl);
       })
@@ -187,5 +207,5 @@ function useStartRequest(args: StartRequestArgs): void {
         note({ type: 'start-rejected', httpPort, port, attempt });
         reportPortTunnelError(port, message(err), 'client');
       });
-  }, [enabled, port, daemonPort, chatId, httpPort, attempt, entry, note, onIssued, onStartUrl]);
+  }, [enabled, join, consumerId, port, daemonPort, chatId, httpPort, attempt, entry, note, onIssued, onStartUrl]);
 }

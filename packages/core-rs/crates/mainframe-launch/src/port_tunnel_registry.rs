@@ -9,6 +9,14 @@
 //! `TunnelManager::start`, which owns the lifelong stdout/stderr drain; a
 //! cloudflared child without that drain SIGPIPE-dies moments after it is ready.
 //!
+//! **Consumers.** A tunnel is shared by everything showing its port — URL
+//! tabs on any number of clients. A start may name a consumer; the tunnel then
+//! stays up until its last consumer releases it, so one client closing its tab
+//! never takes the preview away from another. A start that names no consumer
+//! (a chat chip, an older client) pins the tunnel instead: only an explicit
+//! stop ends it, as before consumers existed. `stop` ends the tunnel for every
+//! consumer.
+//!
 //! The registry mirrors state it does not own: `TunnelManager`'s exit watcher
 //! removes a label and broadcasts `stopped` when cloudflared dies, behind this
 //! map's back. Every read of a ready entry is therefore liveness-checked
@@ -24,8 +32,17 @@ use crate::tunnel_error::TunnelStartError;
 use crate::tunnel_manager::TunnelManager;
 
 #[cfg(test)]
+#[path = "port_tunnel_registry_consumer_tests.rs"]
+mod consumer_tests;
+#[cfg(test)]
 #[path = "port_tunnel_registry_tests.rs"]
 mod tests;
+
+mod holders;
+mod listing;
+mod teardown;
+
+use holders::{Cancel, Holders};
 
 /// Kept in sync with `PORT_TUNNEL_LABEL_PREFIX` in
 /// `packages/types/src/smart-actions/port-tunnels.ts`, which the UI uses to
@@ -52,17 +69,36 @@ pub struct PortTunnelEntryInfo {
     pub ready: bool,
 }
 
+/// What a start asks for beyond the port and its chat scope.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PortTunnelRequest {
+    /// Who is showing the tunnel (a client's tab). `None` pins the tunnel.
+    pub consumer: Option<String>,
+}
+
+/// The result of releasing one consumer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PortTunnelRelease {
+    /// The consumer did not hold this port's tunnel; nothing changed.
+    NotHeld,
+    /// The consumer let go. `stopped` when it was the last holder, so the
+    /// tunnel is stopped (or, mid-start, cancelled once the start resolves).
+    Released { stopped: bool },
+}
+
 type StartOutcome = Result<String, TunnelStartError>;
 type Waiters = watch::Sender<Option<StartOutcome>>;
 
 enum Entry {
     Starting {
         scope: PortTunnelScope,
+        holders: Holders,
         waiters: Waiters,
-        cancel_requested: bool,
+        cancel: Option<Cancel>,
     },
     Ready {
         scope: PortTunnelScope,
+        holders: Holders,
         url: String,
     },
 }
@@ -71,6 +107,12 @@ impl Entry {
     fn scope(&self) -> &PortTunnelScope {
         match self {
             Entry::Starting { scope, .. } | Entry::Ready { scope, .. } => scope,
+        }
+    }
+
+    fn holders_mut(&mut self) -> &mut Holders {
+        match self {
+            Entry::Starting { holders, .. } | Entry::Ready { holders, .. } => holders,
         }
     }
 }
@@ -98,11 +140,24 @@ impl PortTunnelRegistry {
         self.inner.lock_recover()
     }
 
-    /// Starts a tunnel for `port`, or joins the one already running or starting.
-    /// Exactly one `TunnelManager::start` is in flight per port at a time.
+    /// Starts a pinned tunnel for `port` (no consumer), or joins the one
+    /// already running or starting.
     pub async fn start(&self, port: u16, scope: PortTunnelScope) -> StartOutcome {
+        self.start_with(port, scope, PortTunnelRequest::default())
+            .await
+    }
+
+    /// Starts a tunnel for `port`, or joins the one already running or starting,
+    /// adding `request`'s consumer (or pin) to its holders. Exactly one
+    /// `TunnelManager::start` is in flight per port at a time.
+    pub async fn start_with(
+        &self,
+        port: u16,
+        scope: PortTunnelScope,
+        request: PortTunnelRequest,
+    ) -> StartOutcome {
         let label = port_tunnel_label(port);
-        match self.plan_start(port, &label, scope) {
+        match self.plan_start(port, &label, scope, &request) {
             StartAction::Existing(url) => Ok(url),
             StartAction::Wait(mut waiters) => await_outcome(&mut waiters).await,
             StartAction::Spawn(waiters) => {
@@ -131,14 +186,37 @@ impl PortTunnelRegistry {
         }
     }
 
-    fn plan_start(&self, port: u16, label: &str, scope: PortTunnelScope) -> StartAction {
+    fn plan_start(
+        &self,
+        port: u16,
+        label: &str,
+        scope: PortTunnelScope,
+        request: &PortTunnelRequest,
+    ) -> StartAction {
         let mut inner = self.lock();
         match inner.get_mut(&port) {
-            Some(Entry::Starting { waiters, .. }) => return StartAction::Wait(waiters.subscribe()),
-            Some(Entry::Ready { scope: owner, url }) if self.manager.get_url(label).is_some() => {
+            Some(Entry::Starting {
+                waiters,
+                holders,
+                cancel,
+                ..
+            }) => {
+                holders.add(request);
+                // A start its last consumer abandoned is wanted again.
+                if *cancel == Some(Cancel::Released) {
+                    *cancel = None;
+                }
+                return StartAction::Wait(waiters.subscribe());
+            }
+            Some(Entry::Ready {
+                scope: owner,
+                holders,
+                url,
+            }) if self.manager.get_url(label).is_some() => {
                 // Last-start-wins: a later chat takes ownership of the tunnel it
                 // just asked for, without minting a new URL.
                 *owner = scope;
+                holders.add(request);
                 return StartAction::Existing(url.clone());
             }
             _ => {}
@@ -148,8 +226,9 @@ impl PortTunnelRegistry {
             port,
             Entry::Starting {
                 scope,
+                holders: Holders::from_request(request),
                 waiters: waiters.clone(),
-                cancel_requested: false,
+                cancel: None,
             },
         );
         StartAction::Spawn(waiters)
@@ -165,95 +244,26 @@ impl PortTunnelRegistry {
                     return Err(err);
                 }
             };
-            let Some(Entry::Starting {
-                scope,
-                cancel_requested,
-                ..
-            }) = inner.get(&port)
-            else {
+            let Some(Entry::Starting { cancel, .. }) = inner.get(&port) else {
                 return Ok(url);
             };
-            if !cancel_requested {
-                let scope = scope.clone();
-                inner.insert(
-                    port,
-                    Entry::Ready {
-                        scope,
-                        url: url.clone(),
-                    },
-                );
+            if cancel.is_none() {
+                if let Some(Entry::Starting { scope, holders, .. }) = inner.remove(&port) {
+                    inner.insert(
+                        port,
+                        Entry::Ready {
+                            scope,
+                            holders,
+                            url: url.clone(),
+                        },
+                    );
+                }
                 return Ok(url);
             }
         }
         self.manager.stop(label).await;
         self.lock().remove(&port);
         Err(TunnelStartError::Cancelled)
-    }
-
-    /// Idempotent. Stopping a tunnel that is still starting is recorded as a
-    /// cancellation and applied when the shared start resolves.
-    pub async fn stop(&self, port: u16) {
-        let removed = {
-            let mut inner = self.lock();
-            if let Some(Entry::Starting {
-                cancel_requested, ..
-            }) = inner.get_mut(&port)
-            {
-                *cancel_requested = true;
-                None
-            } else {
-                inner.remove(&port)
-            }
-        };
-        if removed.is_some() {
-            self.manager.stop(&port_tunnel_label(port)).await;
-        }
-    }
-
-    /// Every tunnel owned by `project_id`, with the chat that started it. The
-    /// caller resolves those chats to paths — this crate has no db.
-    pub fn entries_for_project(&self, project_id: &str) -> Vec<(u16, String)> {
-        let mut entries: Vec<(u16, String)> = self
-            .lock()
-            .iter()
-            .filter(|(_, entry)| entry.scope().project_id == project_id)
-            .map(|(port, entry)| (*port, entry.scope().chat_id.clone()))
-            .collect();
-        entries.sort_unstable();
-        entries
-    }
-
-    /// Every live tunnel, ordered by port. Ready entries the manager has already
-    /// reaped are pruned rather than reported.
-    pub fn list(&self) -> Vec<PortTunnelEntryInfo> {
-        let mut inner = self.lock();
-        let mut live = Vec::new();
-        let mut reaped = Vec::new();
-        for (port, entry) in inner.iter() {
-            match entry {
-                Entry::Starting { .. } => live.push(PortTunnelEntryInfo {
-                    port: *port,
-                    url: None,
-                    ready: false,
-                }),
-                Entry::Ready { url, .. } => {
-                    if self.manager.get_url(&port_tunnel_label(*port)).is_some() {
-                        live.push(PortTunnelEntryInfo {
-                            port: *port,
-                            url: Some(url.clone()),
-                            ready: true,
-                        });
-                    } else {
-                        reaped.push(*port);
-                    }
-                }
-            }
-        }
-        for port in reaped {
-            inner.remove(&port);
-        }
-        live.sort_unstable_by_key(|entry| entry.port);
-        live
     }
 }
 

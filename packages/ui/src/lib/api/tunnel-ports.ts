@@ -4,7 +4,12 @@
  * Separate from `remote-access.ts`, which owns the single `daemon`-labelled
  * tunnel and its persisted config; these are ephemeral and per-chat.
  */
-import type { PortTunnelInfo, PortTunnelStartRequest, PortTunnelsList } from '@qlan-ro/mainframe-types';
+import type {
+  PortTunnelInfo,
+  PortTunnelReleaseResult,
+  PortTunnelStartRequest,
+  PortTunnelsList,
+} from '@qlan-ro/mainframe-types';
 import { apiBase, request, requestEmpty } from './http';
 
 function obj(data: unknown): Record<string, unknown> {
@@ -29,6 +34,22 @@ export async function startPortTunnel(port: number, body: PortTunnelStartRequest
 
 export function stopPortTunnel(port: number, portNum: number): Promise<void> {
   return requestEmpty('POST', `${apiBase(port)}/api/tunnel/ports/stop`, { port: portNum });
+}
+
+/**
+ * One consumer stops showing `portNum`; the daemon stops the tunnel only when
+ * no other consumer holds it. A daemon that predates consumers answers 404
+ * (an `ApiRequestError` with `status === 404`).
+ */
+export async function releasePortTunnel(
+  port: number,
+  portNum: number,
+  consumerId: string,
+): Promise<PortTunnelReleaseResult> {
+  const d = obj(
+    await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/release`, { port: portNum, consumerId }),
+  );
+  return { released: d['released'] === true, stopped: d['stopped'] === true };
 }
 
 export async function listPortTunnels(port: number, signal?: AbortSignal): Promise<PortTunnelsList> {

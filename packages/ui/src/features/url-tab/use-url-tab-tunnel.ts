@@ -21,6 +21,7 @@ import { registerUrlTunnelConsumer, releaseUrlTunnelConsumers } from './tunnel-c
 import { useTunnelClaim } from './use-tunnel-claim';
 import { useTunnelAttempt } from './use-tunnel-attempt';
 import { useDnsReload } from './use-dns-reload';
+import { tunnelConsumerId } from './tunnel-consumer-id';
 import type { UrlTabTarget } from './resolve-url-target';
 
 export interface UrlTabTunnel {
@@ -43,6 +44,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   const httpPort = useDaemonPort();
   const daemonPort = useTunnelDaemonPort();
   const seedError = usePortTunnelSeedError();
+  const consumerId = useMemo(() => tunnelConsumerId(tabId), [tabId]);
   const chatId = useActiveIdentity().chatId;
 
   // A local daemon or a non-loopback address needs no tunnel at all, so it
@@ -63,6 +65,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     entry,
     seedError,
     active,
+    consumerId,
     note,
   });
   const reloadNonce = useDnsReload({ targetKind: target.kind, dnsVerified: entry?.dnsVerified === true });

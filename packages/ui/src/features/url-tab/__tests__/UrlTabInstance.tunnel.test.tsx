@@ -20,7 +20,7 @@ import { installFakeHost, seedStores, setPortEntry, renderTab as renderUrlTab } 
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
+  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1', consumerId: expect.stringMatching(/:t1$/) }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -34,6 +34,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({
 vi.mock('@/lib/api/tunnel-ports', () => ({
   startPortTunnel: vi.fn(),
   stopPortTunnel: vi.fn(),
+  releasePortTunnel: vi.fn().mockResolvedValue({ released: true, stopped: false }),
 }));
 
 vi.mock('@/features/url-tab/tunnel-consumers', () => ({
@@ -113,7 +114,11 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
 
     expect(screen.getByTestId('url-tab-body-pending')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 5173, chatId: 'chat-1' });
+    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
+      port: 5173,
+      chatId: 'chat-1',
+      consumerId: expect.stringMatching(/:t1$/),
+    });
     expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
       port: 5173,
       started: true,
@@ -141,6 +146,26 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
 
     expect(screen.queryByTestId('url-tab-body-pending')).toBeNull();
     expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
+  });
+
+  it('adopting a ready tunnel joins it as a consumer, so its opener leaving cannot stop it (#438)', () => {
+    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
+
+    renderTab();
+
+    expect(startPortTunnel).toHaveBeenCalledTimes(1);
+    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
+      port: 5173,
+      chatId: 'chat-1',
+      consumerId: expect.stringMatching(/:t1$/),
+    });
+    // The join moves no claim: this tab did not start the tunnel.
+    expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
+      port: 5173,
+      started: false,
+      daemonHttpPort: 31415,
+    });
+    expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
   });
 
   it('reloads exactly once when DNS verifies after the tab already loaded (D11)', () => {
