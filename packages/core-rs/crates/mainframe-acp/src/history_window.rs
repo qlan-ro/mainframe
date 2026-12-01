@@ -90,6 +90,17 @@ pub fn state(start: usize, containers: &[Vec<EncodedItem>]) -> HistoryState {
     }
 }
 
+/// The containers from the one holding `item_id` to the end of `messages`, at their ordinals in
+/// the whole list and empty before it: enough for a stream still counting a partial list to
+/// rebase before a page is prepended (`SessionStream::rebase_window`). None when the item is
+/// not in the list.
+pub fn tail_from(messages: &[DisplayMessage], item_id: &str) -> Option<Vec<Vec<EncodedItem>>> {
+    let start = find_item(messages, item_id)?;
+    let mut containers = vec![Vec::new(); start];
+    containers.extend(encode_range(messages, None, start, messages.len()));
+    Some(containers)
+}
+
 pub fn find_item(messages: &[DisplayMessage], id: &str) -> Option<usize> {
     if let Some(index) = messages.iter().position(|message| message.id == id) {
         return Some(index);

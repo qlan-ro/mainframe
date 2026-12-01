@@ -31,6 +31,7 @@ mod live_turns;
 mod raw_frame_kind;
 mod revisions;
 mod row_states;
+pub(crate) use history::PageRebase;
 pub(crate) use row_states::SnapshotRows;
 mod rows;
 pub use fanout::ResumeSeed;
@@ -215,7 +216,7 @@ impl FacadeHub {
         stream.set_subagent_preview(seed.subagent_preview);
         stream.seed_containers(seed.containers);
         if connection.is_windowed_history_opted_in() {
-            stream.seed_window(chat_id, seed.containers);
+            stream.seed_window(chat_id, seed.containers, seed.partial_list);
             if let Some(floor) = history::resume_floor(seed.reply) {
                 stream.set_history_floor(floor);
             }

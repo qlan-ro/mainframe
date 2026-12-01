@@ -9,7 +9,10 @@ use serde::de::DeserializeOwned;
 use tracing::error;
 
 use super::super::facade_conn::FacadeConnection;
+use crate::acp_ws::hub::PageRebase;
 use crate::ctx::AppCtx;
+use mainframe_acp::history_page::{PreparedPage, prepare, prepare_chat};
+use mainframe_acp::history_window::tail_from;
 
 #[path = "history_rows.rs"]
 mod rows;
@@ -178,6 +181,11 @@ fn reply<T: serde::Serialize>(
     connection.send_result(id, result, reply.frames);
 }
 
+/// A page, and with `rebase` the transcript's tail from the page's floor, read
+/// from the same list: what a stream still counting a partial list is rebased
+/// onto before the page lands (`FacadeHub::finish_history_page`).
+type Computed = (PreparedPage, Option<Vec<Vec<mainframe_acp::EncodedItem>>>);
+
 /// A bounded page borrows the list under the cache lock. A load-through page
 /// (`untilItemId`) or one that must seed the revision log first is unbounded,
 /// so it works on a copy off the lock.
@@ -186,24 +194,33 @@ async fn compute_page(
     hub: Arc<crate::acp_ws::hub::FacadeHub>,
     params: HistoryPageParams,
     options: mainframe_acp::history_page::PageOptions,
-) -> Option<mainframe_acp::history_page::PreparedPage> {
+    rebase: bool,
+) -> Option<Computed> {
     if params.until_item_id.is_none() && !hub.history_seed_pending(&params.session_id) {
-        let chat_id = params.session_id.clone();
-        return mainframe_acp::history_page::prepare_chat(
-            port.as_ref(),
-            &params,
-            options,
-            |messages| hub.seed_history_snapshot(&chat_id, messages),
-        )
-        .await;
+        let mut tail = None;
+        let page = prepare_chat(port.as_ref(), &params, options, |messages| {
+            hub.seed_history_snapshot(&params.session_id, messages);
+            tail = rebase_tail(rebase, messages, &params.before);
+        })
+        .await?;
+        return Some((page, tail));
     }
     let snapshot = port.resume_snapshot(&params.session_id).await;
     tokio::task::spawn_blocking(move || {
         hub.seed_history_snapshot(&params.session_id, &snapshot.messages);
-        mainframe_acp::history_page::prepare(&snapshot.messages, &params, options)
+        let tail = rebase_tail(rebase, &snapshot.messages, &params.before);
+        (prepare(&snapshot.messages, &params, options), tail)
     })
     .await
     .ok()
+}
+
+fn rebase_tail(
+    rebase: bool,
+    messages: &[mainframe_types::display::DisplayMessage],
+    before: &str,
+) -> Option<Vec<Vec<mainframe_acp::EncodedItem>>> {
+    rebase.then(|| tail_from(messages, before)).flatten()
 }
 
 /// The client cut its window back to the newest page: raise the floor so its next page request,
@@ -251,11 +268,14 @@ async fn page(
     let chat_id = params.session_id.clone();
     let options = rows::page_options(connection);
     let hub_for_work = Arc::clone(&ctx.chat.facade_hub);
-    let result = tokio::spawn(compute_page(port, hub_for_work, params, options)).await;
+    let rebase = stream.rebase_pending();
+    let reader = Arc::clone(&port);
+    let result = tokio::spawn(compute_page(port, hub_for_work, params, options, rebase)).await;
     match result {
-        Ok(Some(mut page)) => {
+        Ok(Some((mut page, tail))) => {
             rows::pack_page(hub, &chat_id, &mut page.result, options);
-            hub.finish_history_page(connection, &chat_id, request.id, stream, page);
+            let rebase = tail.map(|tail| PageRebase::read(tail, reader.as_ref(), &chat_id));
+            hub.finish_history_page(connection, &chat_id, request.id, stream, rebase, page);
         }
         other => {
             error!(chat_id, error = ?other.err(), "history page failed");

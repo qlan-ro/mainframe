@@ -15,3 +15,6 @@ mod turn_rows;
 
 #[path = "resume_tests_window_restamp.rs"]
 mod window_restamp;
+
+#[path = "resume_tests_window_rebase.rs"]
+mod window_rebase;

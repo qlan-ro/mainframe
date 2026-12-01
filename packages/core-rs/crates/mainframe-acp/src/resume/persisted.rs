@@ -89,6 +89,7 @@ impl PreparedHistoryTail {
                 incremental: false,
                 oldest_cut: self.oldest_cut,
                 item_count: super::ItemCount::Sent,
+                partial_list: false,
             },
         )
     }

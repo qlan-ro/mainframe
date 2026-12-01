@@ -53,6 +53,7 @@ async fn a_live_re_encode_after_a_previewed_seed_emits_nothing_for_the_previewed
         redelivered_gate: None,
         preview_ids: &previews,
         subagent_preview: false,
+        partial_list: false,
     };
     hub.reset_session(&conn, "chat-1", seed, |_| {});
     drain(&mut rx);

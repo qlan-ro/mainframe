@@ -206,6 +206,7 @@ async fn a_gate_the_replay_redelivers_is_not_also_drained_from_the_buffer() {
         redelivered_gate: Some(rpc_id.as_str()),
         preview_ids: &NO_PREVIEWS,
         subagent_preview: false,
+        partial_list: false,
     };
     hub.reset_session(&conn, "chat-1", seed, |c| {
         c.deliver_gate("chat-1", &control, &frame)
