@@ -12,6 +12,15 @@ fn extract_flattens_text_blocks() {
     assert_eq!(extract_tool_result_content(Some(&c)), "A\nB");
 }
 
+/// `mcp__mainframe__html_render` (todo #437) replays as the bare reference
+/// object; the client's `parseHtmlPreviewRef` reads exactly this text.
+#[test]
+fn extract_keeps_an_html_render_reference_verbatim() {
+    let reference = r#"{"previewId":"hp_0123","title":"Chart","bytes":42}"#;
+    let c = json!([{ "type": "text", "text": reference }]);
+    assert_eq!(extract_tool_result_content(Some(&c)), reference);
+}
+
 #[test]
 fn extract_null_becomes_empty_json_string() {
     assert_eq!(extract_tool_result_content(None), "\"\"");

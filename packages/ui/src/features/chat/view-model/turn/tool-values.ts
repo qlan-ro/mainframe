@@ -71,6 +71,8 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return mono(displayText(args.name ?? args.workflow));
     case 'artifact':
       return prose(describeArtifactCall(args, resolveResultText(part.result).text).label ?? '');
+    case 'html-preview':
+      return prose(displayText(args.title) || 'HTML preview');
     case 'mcp': {
       const { server, tool } = mcpName(part.toolName);
       return mono(tool, `on ${server}`);

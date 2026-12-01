@@ -171,6 +171,7 @@ async fn owed_results_survive_a_restart_but_wake_the_parent_only_after_it_spawns
     let restarted = Arc::new(crate::service::OrchestrationService::new(
         Arc::new(port.clone()),
         Arc::new(f.tasks.clone()),
+        Arc::new(crate::test_support::FakePreviews::default()),
         "test",
         1,
     ));

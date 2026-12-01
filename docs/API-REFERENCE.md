@@ -321,6 +321,7 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `PATCH /api/chats/{id}/effort` | Set effort level | `{ effort }` | `ok_empty` |
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
+| `GET /api/chats/{id}/html-previews/{previewId}` | Fetch an HTML preview the chat published with `html_render`; 404 for any other chat | — | `HtmlPreview` (`id`, `chatId`, `title`, `html`, `bytes`, `createdAt`) |
 
 ### Chats — Commands
 

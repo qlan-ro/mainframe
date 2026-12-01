@@ -1,0 +1,68 @@
+/**
+ * One preview's life (todo #437): idle until the user runs it, then the
+ * document (through the authenticated chat API) and the window's isolation
+ * verdict, then the frame. Running again after a pause or a reopen starts
+ * over: a preview keeps no state of its own between mounts.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
+import { getHtmlPreview } from '@/lib/api/html-previews';
+import { ApiRequestError, apiBase } from '@/lib/api/http';
+import { verifyIsolation } from './isolation-probe';
+
+export type PreviewState =
+  | { readonly status: 'idle'; readonly paused?: boolean }
+  | { readonly status: 'loading' }
+  | { readonly status: 'ready'; readonly html: string; readonly scripts: boolean }
+  | { readonly status: 'unavailable'; readonly reason: 'gone' | 'isolation' | 'error'; readonly detail?: string };
+
+async function load(chatId: string, ref: HtmlPreviewRef, signal: AbortSignal): Promise<PreviewState> {
+  try {
+    const [preview, isolation] = await Promise.all([
+      getHtmlPreview(chatId, ref.previewId, signal),
+      verifyIsolation(`${apiBase()}/health`),
+    ]);
+    if (!isolation.verified) return { status: 'unavailable', reason: 'isolation', detail: isolation.reason };
+    return { status: 'ready', html: preview.html, scripts: isolation.scripts };
+  } catch (err: unknown) {
+    if (err instanceof ApiRequestError && err.status === 404) return { status: 'unavailable', reason: 'gone' };
+    return { status: 'unavailable', reason: 'error', detail: err instanceof Error ? err.message : undefined };
+  }
+}
+
+export function useHtmlPreview(chatId: string | undefined, ref: HtmlPreviewRef) {
+  const [state, setState] = useState<PreviewState>({ status: 'idle' });
+  const abort = useRef<AbortController | null>(null);
+
+  const cancel = useCallback(() => {
+    abort.current?.abort();
+    abort.current = null;
+  }, []);
+
+  useEffect(() => cancel, [cancel]);
+
+  const run = useCallback(() => {
+    if (!chatId) {
+      setState({ status: 'unavailable', reason: 'gone' });
+      return;
+    }
+    cancel();
+    const controller = new AbortController();
+    abort.current = controller;
+    setState({ status: 'loading' });
+    void load(chatId, ref, controller.signal).then((next) => {
+      if (!controller.signal.aborted) setState(next);
+    });
+  }, [cancel, chatId, ref]);
+
+  /** Unmounts the page: the user stopped it, or it left the screen. */
+  const stop = useCallback(
+    (paused = false) => {
+      cancel();
+      setState({ status: 'idle', paused });
+    },
+    [cancel],
+  );
+
+  return { state, run, stop };
+}

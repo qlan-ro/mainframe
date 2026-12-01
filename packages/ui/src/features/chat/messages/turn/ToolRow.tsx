@@ -1,4 +1,4 @@
-/** One step of a turn (T1a). Agents, delegated tasks, workflows and artifacts have rows of their own. */
+/** One step of a turn (T1a). Agents, delegated tasks, workflows, artifacts and HTML previews have rows of their own. */
 import { memo, useMemo } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
@@ -15,6 +15,7 @@ import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
+import { HtmlPreviewRow } from './HtmlPreviewRow';
 import { RowAction, RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
@@ -159,6 +160,8 @@ export const ToolRow = memo(function ToolRow(props: ToolRowProps) {
       return <WorkflowRow {...props} />;
     case 'artifact':
       return <ArtifactRow {...props} />;
+    case 'html-preview':
+      return <HtmlPreviewRow {...props} />;
     default:
       return <StandardRow {...props} />;
   }

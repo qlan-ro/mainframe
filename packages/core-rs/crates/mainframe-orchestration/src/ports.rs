@@ -4,6 +4,7 @@
 
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::orchestration::DelegatedTask;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -154,6 +155,27 @@ pub trait TaskStore: Send + Sync {
     /// Boot: marks every unfinished task interrupted (its CLI died with the
     /// previous daemon). Returns how many.
     fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
+}
+
+/// How storing an `html_render` preview ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreviewPublish {
+    Stored(HtmlPreview),
+    /// The chat already holds this preview (a retried call).
+    Existing(HtmlPreview),
+    /// Storing it would take the chat past `chat_budget` bytes.
+    OverBudget {
+        used: usize,
+    },
+}
+
+/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
+pub trait PreviewStore: Send + Sync {
+    fn publish(
+        &self,
+        preview: HtmlPreview,
+        chat_budget: usize,
+    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
 }
 
 pub trait OrchestrationPort: Send + Sync {

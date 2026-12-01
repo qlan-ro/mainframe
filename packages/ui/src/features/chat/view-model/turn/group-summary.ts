@@ -41,7 +41,14 @@ function entryOf(part: ToolPart): Entry | undefined {
   }
   if (kind === 'web-search') return { category: 'web', kind };
   if (kind === 'fetch') return { category: 'fetch', kind };
-  if (kind === 'subagent' || kind === 'delegate' || kind === 'workflow' || kind === 'artifact') return undefined;
+  if (
+    kind === 'subagent' ||
+    kind === 'delegate' ||
+    kind === 'workflow' ||
+    kind === 'artifact' ||
+    kind === 'html-preview'
+  )
+    return undefined;
   return { category: 'tool', name: part.toolName, kind };
 }
 

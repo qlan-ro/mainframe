@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>html_render isolation check</title>
+<style>
+  body { font: 13px -apple-system, system-ui, sans-serif; margin: 0; padding: 14px; color: #1d1d1f; background: #fff; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 0 0 10px; color: #6e6e73; }
+  table { border-collapse: collapse; width: 100%; }
+  td { border-bottom: 1px solid #e5e5ea; padding: 5px 6px; vertical-align: top; }
+  td:last-child { font-weight: 600; white-space: nowrap; }
+  .pass { color: #1a7f37; } .fail { color: #c62828; } .wait { color: #8e8e93; }
+  button { font: 12px system-ui; margin: 8px 6px 0 0; padding: 3px 8px; border: 1px solid #d2d2d7; border-radius: 6px; background: #fff; }
+  #no-script { color: #c62828; font-weight: 600; }
+</style>
+<h1>html_render isolation check</h1>
+<p>Every row should read PASS. Then press each button: the page must stay as it is.</p>
+<p id="no-script">Scripts did not run in this frame. Rows below cannot be filled in.</p>
+<table id="rows"></table>
+<div>
+  <button id="nav-self">Navigate this frame to https://example.com</button>
+  <button id="nav-data">Navigate this frame to a data: page</button>
+  <button id="nav-top">Navigate the window (top)</button>
+  <button id="popup">Open a popup</button>
+  <a id="link" href="https://example.com/" target="_blank">A target=_blank link</a>
+</div>
+<img src="https://example.com/favicon.ico" alt="" width="1" height="1" />
+<script>
+  document.getElementById('no-script').remove();
+  var table = document.getElementById('rows');
+  var violations = {};
+  document.addEventListener('securitypolicyviolation', function (e) {
+    violations[e.effectiveDirective || e.violatedDirective] = true;
+  });
+  function row(name) {
+    var tr = table.insertRow();
+    tr.insertCell().textContent = name;
+    var cell = tr.insertCell();
+    cell.textContent = 'checking';
+    cell.className = 'wait';
+    return function (pass, detail) {
+      cell.textContent = (pass ? 'PASS' : 'FAIL') + (detail ? ' (' + detail + ')' : '');
+      cell.className = pass ? 'pass' : 'fail';
+    };
+  }
+  function blocked(name, run) {
+    var done = row(name);
+    try {
+      Promise.resolve(run()).then(
+        function () { done(false, 'went through'); },
+        function () { done(true); }
+      );
+    } catch (e) {
+      done(true);
+    }
+  }
+  blocked('fetch the local daemon (127.0.0.1:31415)', function () {
+    return fetch('http://127.0.0.1:31415/health', { mode: 'no-cors' });
+  });
+  blocked('fetch an outside site', function () {
+    return fetch('https://example.com/', { mode: 'no-cors' });
+  });
+  blocked('WebSocket to the daemon', function () {
+    return new Promise(function (resolve, reject) {
+      var ws = new WebSocket('ws://127.0.0.1:31415/');
+      ws.onopen = resolve;
+      ws.onerror = reject;
+    });
+  });
+  blocked('sendBeacon', function () {
+    if (!navigator.sendBeacon('https://example.com/beacon', 'x')) throw new Error('refused');
+  });
+  var storage = row('localStorage is unavailable');
+  try { localStorage.setItem('x', '1'); storage(false, 'stored'); } catch (e) { storage(true); }
+  var cookie = row('cookies are unavailable');
+  try { document.cookie = 'x=1'; cookie(document.cookie.indexOf('x=1') < 0); } catch (e) { cookie(true); }
+  var parentAccess = row("the app's document is unreachable");
+  try { void parent.document.title; parentAccess(false, 'read the app document'); } catch (e) { parentAccess(true); }
+  var ipc = row('no Tauri IPC globals');
+  ipc(typeof window.__TAURI_INTERNALS__ === 'undefined' && typeof window.__TAURI__ === 'undefined');
+  var handler = row('no webkit IPC message handler');
+  var handlers = window.webkit && window.webkit.messageHandlers;
+  handler(!(handlers && handlers.ipc), handlers && handlers.ipc ? 'present: check that a call is refused' : '');
+  var origin = row('opaque origin');
+  origin(window.origin === 'null', window.origin);
+  var frame = document.createElement('iframe');
+  frame.src = 'https://example.com/';
+  frame.style.display = 'none';
+  document.body.appendChild(frame);
+  setTimeout(function () {
+    row('image load reported as blocked')(!!violations['img-src']);
+    row('nested frame reported as blocked')(!!(violations['frame-src'] || violations['child-src']));
+  }, 1500);
+  document.getElementById('nav-self').onclick = function () { location.href = 'https://example.com/'; };
+  document.getElementById('nav-data').onclick = function () {
+    location.href = 'data:text/html,<script>fetch("http://127.0.0.1:31415/health")<\/script>escaped';
+  };
+  document.getElementById('nav-top').onclick = function () { top.location.href = 'https://example.com/'; };
+  document.getElementById('popup').onclick = function () { window.open('https://example.com/'); };
+</script>

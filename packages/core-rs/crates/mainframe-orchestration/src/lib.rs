@@ -46,6 +46,8 @@ mod test_fixture;
 #[cfg(test)]
 mod test_port;
 #[cfg(test)]
+mod test_previews;
+#[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod test_tasks;

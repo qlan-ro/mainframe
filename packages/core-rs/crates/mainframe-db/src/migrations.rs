@@ -8,6 +8,7 @@ mod special;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
+mod v38_html_previews;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -228,6 +229,10 @@ const MIGRATIONS: &[Migration] = &[
         "queue_pause_reason",
         "ALTER TABLE chats ADD COLUMN queue_pause_reason TEXT"
     ),
+    Migration {
+        version: 38,
+        up: v38_html_previews::up,
+    },
 ];
 
 pub fn migrations() -> &'static [Migration] {

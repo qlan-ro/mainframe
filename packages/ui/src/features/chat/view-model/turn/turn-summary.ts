@@ -7,7 +7,8 @@ import { displayText, record } from './values';
 
 const MAX_PARTS = 3;
 
-type Category = 'edit' | 'read' | 'grep' | 'list' | 'shell' | 'fetch' | 'web' | 'image' | 'artifact' | 'tool';
+type Category =
+  'edit' | 'read' | 'grep' | 'list' | 'shell' | 'fetch' | 'web' | 'image' | 'artifact' | 'preview' | 'tool';
 const ORDER: readonly Category[] = [
   'edit',
   'read',
@@ -18,6 +19,7 @@ const ORDER: readonly Category[] = [
   'web',
   'image',
   'artifact',
+  'preview',
   'tool',
 ];
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -31,6 +33,7 @@ const phrases: Record<Category, (n: number) => string> = {
   web: (n) => `searched the web${n === 1 ? '' : ` ${plural(n, 'time')}`}`,
   image: (n) => `generated ${plural(n, 'image')}`,
   artifact: (n) => `published ${plural(n, 'artifact')}`,
+  preview: (n) => `rendered ${plural(n, 'preview')}`,
   tool: (n) => `called ${plural(n, 'tool')}`,
 };
 
@@ -64,6 +67,8 @@ function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: s
     case 'fetch':
     case 'artifact':
       return { key: kind };
+    case 'html-preview':
+      return { key: 'preview' };
     default:
       return { key: 'tool' };
   }

@@ -12,6 +12,9 @@ use serde_json::{Value, json};
 #[path = "mcp_limit_tests.rs"]
 mod limit_tests;
 
+#[path = "html_previews_tests.rs"]
+mod html_previews_tests;
+
 struct Server {
     base: String,
     ctx: Arc<AppCtx>,

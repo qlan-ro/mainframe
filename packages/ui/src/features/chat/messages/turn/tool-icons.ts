@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Ban,
   Bot,
   CircleHelp,
@@ -63,6 +64,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   delegate: BotFilled,
   workflow: Workflow,
   artifact: Layers,
+  'html-preview': AppWindow,
   mcp: Plug,
   unknown: Wrench,
 };

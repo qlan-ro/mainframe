@@ -30,6 +30,11 @@ it('leaves agents, tasks and workflows to the header', () => {
   expect(turnSummary([call('Task', {}), call('mcp__mainframe__delegate_task', {}), call('Workflow', {})])).toBe('');
 });
 
+it('counts the previews an agent rendered', () => {
+  const preview = call('mcp__mainframe__html_render', { html: '<p>x</p>' });
+  expect(turnSummary([preview, preview, bash('x')])).toBe('ran 1 command, rendered 2 previews');
+});
+
 it('counts the images an agent made', () => {
   expect(turnSummary([bash('x')], 2)).toBe('ran 1 command, generated 2 images');
   expect(turnSummary([], 1)).toBe('generated 1 image');
