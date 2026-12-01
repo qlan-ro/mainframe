@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
-import { RequestToastCard, describeGate, type RequestToast } from './RequestToastCard';
+import { RequestGroupBody, RequestToastBody, describeGate, type RequestToast } from './RequestToastBody';
 import { gateKind, groupRequests, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
-import { mfToast } from '@/lib/toast';
+import { mfToast, type MfRequestToast } from '@/lib/toast';
 import type { ReplyFn } from '../chat/gates/gate-types';
 
 type Report = (chatId: string, requests: RequestToast[]) => void;
@@ -150,52 +150,70 @@ function RequestProbe(props: ObserveProps) {
   return null;
 }
 
-function RequestStack({ requests }: { requests: readonly RequestToast[] }) {
-  const stack = useRef<HTMLElement>(null);
-  const displacedFocus = useRef<string | null>(null);
-  const rememberFocus = useCallback((key: string) => {
-    displacedFocus.current = key;
+const groupToastKey = (chatId: string) => JSON.stringify([chatId, 'group']);
+
+/**
+ * Keeps one sonner toast per request (or per session, once grouped) in step
+ * with `requests`. A request toast is persistent and owned here: it goes when
+ * its request does. When a focused request folds into its session's group,
+ * focus moves to that group's summary.
+ *
+ * Each raise after a dismissal gets a fresh sonner id: sonner merges a toast
+ * raised under an id still leaving the screen into the leaving one, which then
+ * can never be dismissed.
+ */
+function useRequestToastSync(requests: readonly RequestToast[]) {
+  const shown = useRef(new Map<string, string>());
+  const generation = useRef(0);
+  const pendingFocus = useRef<string | null>(null);
+  const claimFocus = useCallback((key: string) => {
+    if (pendingFocus.current !== key) return false;
+    pendingFocus.current = null;
+    return true;
   }, []);
-  const groups = groupRequests(requests);
 
-  useLayoutEffect(() => {
-    const key = displacedFocus.current;
-    displacedFocus.current = null;
-    if (!key || document.activeElement !== document.body) return;
-    const index = groups
-      .filter((group) => group.length > 1)
-      .findIndex((group) => group.some((item) => item.key === key));
-    if (index >= 0) stack.current?.querySelectorAll('summary')[index]?.focus();
-  });
+  useEffect(() => {
+    const raised = new Map<string, string>();
+    const foldedInto = new Map<string, string>();
+    const raise = (key: string, toast: Omit<MfRequestToast, 'id'>) => {
+      const id = shown.current.get(key) ?? `${key}#${++generation.current}`;
+      raised.set(key, id);
+      mfToast.request({ id, ...toast });
+    };
+    for (const group of groupRequests(requests)) {
+      const first = group[0]!;
+      const tone = group.some((request) => request.kind === 'gate') ? 'warning' : 'info';
+      if (group.length === 1) {
+        raise(first.key, {
+          tone,
+          title: `${first.title} · ${first.session}`,
+          body: <RequestToastBody request={first} />,
+        });
+        continue;
+      }
+      const key = groupToastKey(first.chatId);
+      for (const request of group) foldedInto.set(request.key, key);
+      raise(key, {
+        tone,
+        title: first.session,
+        body: <RequestGroupBody requests={group} claimFocus={() => claimFocus(key)} />,
+      });
+    }
+    const focused = document.activeElement?.closest('[data-request-key]')?.getAttribute('data-request-key');
+    for (const [key, id] of shown.current) {
+      if (raised.has(key)) continue;
+      if (focused === key && foldedInto.has(key)) pendingFocus.current = foldedInto.get(key)!;
+      mfToast.dismiss(id);
+    }
+    shown.current = raised;
+  }, [requests, claimFocus]);
 
-  if (!requests.length) return null;
-  return (
-    <section
-      ref={stack}
-      aria-label="Pending requests"
-      aria-live="polite"
-      data-testid="request-toast-stack"
-      className="z-10 mx-auto flex max-h-[35vh] w-full max-w-[456px] shrink-0 flex-col gap-2 overflow-auto px-2 py-2"
-    >
-      {groups.map((group) => {
-        const first = group[0]!;
-        if (group.length === 1)
-          return <RequestToastCard key={first.key} request={first} onFocusedDetach={rememberFocus} />;
-        return (
-          <details key={first.chatId} className="rounded-lg bg-tooltip p-3 text-tooltip-foreground shadow-md">
-            <summary
-              data-testid="request-toast-session-group"
-              className="cursor-pointer rounded-sm text-sm focus-visible:focus-line"
-            >
-              {first.session} · {group.length} pending requests
-            </summary>
-            {group.map((request) => (
-              <RequestToastCard key={request.key} request={request} />
-            ))}
-          </details>
-        );
-      })}
-    </section>
+  useEffect(
+    () => () => {
+      for (const id of shown.current.values()) mfToast.dismiss(id);
+      shown.current = new Map();
+    },
+    [],
   );
 }
 
@@ -235,6 +253,13 @@ export function RequestToasts({ port }: { port: number }) {
   const sessions = sessionCandidates(items, active);
   const probes = Array.from(sessions).filter(([, item]) => item.status === 'regular' && item.custom.status !== 'ended');
 
+  const requests = probes.flatMap(([id, item]) =>
+    (byChat[id] ?? []).filter(
+      (request) => request.kind === 'worktree' || (hasGateToasts && item.custom.hasPending && id !== active),
+    ),
+  );
+  useRequestToastSync(requests);
+
   return (
     <>
       {probes.map(([id, item]) => (
@@ -249,13 +274,6 @@ export function RequestToasts({ port }: { port: number }) {
           report={report}
         />
       ))}
-      <RequestStack
-        requests={probes.flatMap(([id, item]) =>
-          (byChat[id] ?? []).filter(
-            (request) => request.kind === 'worktree' || (hasGateToasts && item.custom.hasPending && id !== active),
-          ),
-        )}
-      />
     </>
   );
 }

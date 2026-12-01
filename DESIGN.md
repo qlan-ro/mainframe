@@ -355,11 +355,10 @@ components:
     rounded: "{rounded.row}"
     padding: "5px 9px"
   toast:
-    backgroundColor: "{colors.tipbg}"
-    textColor: "{colors.tipink}"
-    typography: "{typography.small}"
-    rounded: "{rounded.tab}"
-    padding: "7px 14px"
+    backgroundColor: "{colors.card}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.menu}"
+    padding: "16px"
   shortcuts-sheet:
     backgroundColor: "{colors.card}"
     rounded: "{rounded.lg}"
@@ -423,7 +422,7 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
 - **Selection and interaction fills** (`sel`, `hover`, `press`): the selected sidebar row and current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
 - **Ink scale** (`ink`, `ink2`, `meta`, `faint`): primary text (`ink`), body and control text (`ink2`), and labels, times, values and icons (`meta`, the lowest colour allowed for text). `faint` is only for the disabled Send arrow and inactive tab dots, never for text.
-- **Tooltip** (`tipbg`, `tipink`): the tooltip and toast surfaces, inverted per theme.
+- **Tooltip** (`tipbg`, `tipink`): the tooltip surface, inverted per theme. Toasts are not inverted (see Tooltips and toasts).
 - **Code tint** (`code`): inline code, code blocks, keyboard hints in menus and the gate's JSON details. Text a gate asks the user to approve uses `stored-order`: left to right, in the order it is stored, whatever its script.
 - **Provider dots** (`claude`, `codex`): 8 px dots beside a model or provider name.
 
@@ -511,7 +510,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 - **Card lift** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05)`): the composer card and its top strip. Dark: `0 1px 2px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.25)`.
 - **Float** (`box-shadow: 0 0 0 1px <hair>, 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16)`): menus, confirm dialogs, the shortcuts sheet and the floating session panel. Dark: `0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5)`.
 - **Selected tab** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.05)`): the selected session or workspace tab, a white sheet raised one step from the title bar.
-- **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (`box-shadow: 0 6px 20px rgba(0,0,0,.2)`).
+- **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (Sonner's own, `box-shadow: 0 4px 12px rgba(0,0,0,.1)`, with a hairline border).
 - **Focused composer** (`outline: 2px solid <focus>` on the card's own edge, card lift unchanged): replaces the hairline while the card has focus. No translucent halo.
 - **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending gate, in amber (`warn-dot`) for permission gates.
 - **Scrims**: the floating panel's scrim is the sheet at 40 %, and the shortcuts sheet's is `rgba(0,0,0,.32)`.
@@ -523,7 +522,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus, the usage capsule and segmented wells are 10 px. Tabs, attachment chips and toasts are 9 px. Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus, the usage capsule and segmented wells are 10 px. Tabs and attachment chips are 9 px; toasts take `--radius` (10 px). Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -613,7 +612,9 @@ Scroll fades (`scroll-fade-*`) keep percentages out of every `calc()` in their m
 Exception: the HTML file preview keeps the engine's own scrollbars. It is a sandboxed frame with an opaque origin, so no thumb can be drawn for it, and hiding its bars from the outside would mean rewriting the user's document.
 
 ### Tooltips and toasts
-Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge. Toasts: the same inversion, 12.5 px, 9 px radius, centred under the header.
+Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge.
+
+Toasts are stock shadcn Sonner (`components/ui/sonner.tsx`), centred under the header, 56 px from the top: the popover surface with a hairline border, `--radius`, 13 px, the app's font, a kind icon, Sonner's close button on persistent toasts, and Sonner's action (primary) and cancel (secondary, Details) buttons. Errors, permission asks and background requests persist; the rest leave after 4.2 s. Every toast-like notice is raised through `mfToast` (`lib/toast.ts`), never by hand.
 
 ### Motion
 Motion is functional and short:

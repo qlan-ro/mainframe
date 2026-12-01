@@ -177,92 +177,17 @@ code {
   -webkit-app-region: no-drag;
 }
 
-/* Toasts carry the tooltip's inverted palette (DESIGN.md, Tooltips and toasts). The
-   tokens what sits on one reads are re-pointed here, so its text, icons and buttons
-   follow the surface rather than the theme. */
-[data-sonner-toaster] [data-sonner-toast] {
-  --popover: var(--tooltip);
-  --popover-foreground: var(--tooltip-foreground);
-  --foreground: var(--tooltip-foreground);
-  --muted-foreground: color-mix(in srgb, var(--tooltip-foreground) 75%, var(--tooltip));
-  --sidebar-accent: color-mix(in srgb, var(--tooltip-foreground) 14%, var(--tooltip));
-  --success: #4cc38a;
-  --warning: #f0b35a;
-  --fail: #e48aa3;
-  font-family: var(--font-sans);
-}
-.dark [data-sonner-toaster] [data-sonner-toast] {
-  --success: #1d7a46;
-  --warning: #8a4b00;
-  --fail: #b04466;
-}
-
-/* Toasts: a themed grid card. Header row `icon | content | close`, then a
-   full-width footer for buttons. Selectors out-rank sonner's injected
-   `[data-sonner-toast][data-styled='true']` rules; its `--gray*` palette is
-   bypassed by painting from app tokens. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 8px;
-  row-gap: 8px;
-  padding: 12px;
-  border: 0;
-  border-radius: 9px;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
-  background: var(--popover);
-  color: var(--popover-foreground);
-}
-/* One line that reports what was done: the pill, its text alone. */
-[data-sonner-toaster]
-  [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
-    :has([data-description], [data-toast-footer], [data-toast-close])
-  ) {
-  display: block;
-  left: 0;
-  right: 0;
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-  padding: 7px 14px;
-}
-[data-sonner-toaster]
-  [data-sonner-toast]:is([data-type='success'], [data-type='info']):not(
-    :has([data-description], [data-toast-footer], [data-toast-close])
-  )
-  [data-icon] {
-  display: none;
-}
-/* Unlayered sonner rules beat Tailwind utilities, so the muted colour lives here. */
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-description] {
-  color: var(--muted-foreground);
-}
-[data-sonner-toaster] [data-sonner-toast] [data-icon] {
-  grid-column: 1;
-  grid-row: 1;
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-content] {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  gap: 2px;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-toast-close] {
-  grid-column: 3;
-  grid-row: 1;
-  margin: -4px -4px 0 0;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-toast-footer] {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-/* No icon (e.g. default type): content takes the first column. */
-[data-sonner-toaster] [data-sonner-toast]:not(:has([data-icon])) [data-content] {
-  grid-column: 1 / 3;
+/* Toasts are stock shadcn Sonner (components/ui/sonner.tsx). A request toast puts its
+   buttons in a wrapping row in the description, styled as sonner's own buttons
+   ([data-button], [data-cancel]), aligned to the end like sonner's single action. Sonner
+   gives each an auto start margin, which would spread a row apart, and a fixed height,
+   which would clip a wrapped label; this out-ranks its `:first-of-type` rule. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-request-actions] [data-button] {
+  margin: 0;
+  height: auto;
+  min-height: 24px;
+  padding-block: 3px;
+  text-align: start;
 }
 
 /* The boot cover's spinner (ContentCard.tsx): on the cover from its first frame,

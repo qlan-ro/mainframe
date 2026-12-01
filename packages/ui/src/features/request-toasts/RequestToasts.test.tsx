@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
 import { useRequestToastPreferences } from './request-toast-preferences';
@@ -8,7 +8,33 @@ import { chatControllerRegistry } from '../sessions/runtime/chat-controller-regi
 import { OffloadRelease } from '../sessions/runtime/offload-release';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
+import { Toaster } from '@/components/ui/sonner';
 import { RequestToasts } from './RequestToasts';
+
+// A plain factory, not a component: the React Compiler would memoise a wrapper's
+// children, and `rerender` would then never reach RequestToasts.
+const app = () => (
+  <>
+    <Toaster visibleToasts={5} />
+    <RequestToasts port={1} />
+  </>
+);
+
+/** Request toasts on screen: sonner keeps a dismissed toast for its exit animation, marked removed. */
+const liveToasts = () =>
+  [...document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])')].filter((toast) =>
+    toast.querySelector('[data-request-key]'),
+  );
+const expectToasts = (count: number) =>
+  waitFor(() =>
+    expect(liveToasts().map((toast) => toast.querySelector('[data-title]')?.textContent)).toHaveLength(count),
+  );
+const requestNode = (chatId: string, requestId: string) =>
+  [...document.querySelectorAll<HTMLElement>('[data-request-key]')].find(
+    (node) => node.getAttribute('data-request-key') === JSON.stringify([chatId, 'gate', requestId]),
+  )!;
+const groupToast = (title: string) =>
+  liveToasts().find((toast) => toast.querySelector('[data-title]')?.textContent === title);
 
 vi.mock('@/lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
@@ -87,7 +113,7 @@ describe('request toast sync', () => {
       const { ctrl, acpClient } = makeController(id);
       source.controllers.set(id, ctrl);
       await ctrl.load();
-      const view = render(<RequestToasts port={1} />);
+      const view = render(app());
       const raise = (requestId: string) => {
         const entry = request(requestId);
         act(() =>
@@ -104,7 +130,7 @@ describe('request toast sync', () => {
         const reply = vi.spyOn(ctrl, 'replyToPermission');
         const entry = ctrl.getState().interactions.permissions.tool!;
         const answerInSession = () => ctrl.replyToPermission(buildOptionResponse(entry, entry.options[0]!), 'yes');
-        const button = screen.getByRole('button', { name: 'Allow once' });
+        const button = await screen.findByRole('button', { name: 'Allow once' });
         await act(async () => {
           if (first === 'session') void answerInSession();
           fireEvent.click(button);
@@ -112,12 +138,12 @@ describe('request toast sync', () => {
         });
         expect(reply).toHaveBeenCalledTimes(2);
         expect(acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate-tool']);
-        expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+        await expectToasts(0);
 
         raise('withdrawn');
-        expect(screen.getByTestId('request-toast-stack')).toBeInTheDocument();
+        await expectToasts(1);
         act(() => acpClient.emitGateResolved(id, 'gate-withdrawn'));
-        expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+        await expectToasts(0);
         expect(acpClient.respondCalls).toHaveLength(1);
       } finally {
         view.unmount();
@@ -126,23 +152,25 @@ describe('request toast sync', () => {
     },
   );
 
-  it('closes on session end and hides the foreground session’s requests', () => {
-    const view = render(<RequestToasts port={1} />);
+  it('closes on session end and hides the foreground session’s requests', async () => {
+    const view = render(app());
+    await expectToasts(1);
     source.active = 'background';
-    view.rerender(<RequestToasts port={1} />);
-    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+    view.rerender(app());
+    await expectToasts(0);
+    // Back within sonner's exit animation: the toast returns and can still be dismissed.
     source.active = 'foreground';
-    view.rerender(<RequestToasts port={1} />);
-    expect(screen.getByTestId('request-toast-stack')).toBeInTheDocument();
+    view.rerender(app());
+    await expectToasts(1);
     source.items = [session('background', 'ended')];
-    view.rerender(<RequestToasts port={1} />);
-    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+    view.rerender(app());
+    await expectToasts(0);
   });
 
   it.each([
     ['Switch session', 'acceptWorktreeOffer'],
     ['Stay here', 'dismissWorktreeOffer'],
-  ] as const)('keeps an active session offer visible and handles %s', (label, action) => {
+  ] as const)('keeps an active session offer visible and handles %s', async (label, action) => {
     source.active = 'background';
     const original = source.controllers.get('background') as { getState(): object };
     const handler = vi.fn(async () => {});
@@ -153,15 +181,15 @@ describe('request toast sync', () => {
       },
     };
     source.controllers.set('background', { ...original, getState: () => state, [action]: handler });
-    const view = render(<RequestToasts port={1} />);
-    expect(screen.getByText('New worktree · background')).toBeInTheDocument();
+    const view = render(app());
+    expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
     source.active = 'foreground';
-    view.rerender(<RequestToasts port={1} />);
-    fireEvent.click(screen.getByRole('button', { name: label }));
+    view.rerender(app());
+    fireEvent.click(await screen.findByRole('button', { name: label }));
     expect(handler).toHaveBeenCalledExactlyOnceWith('/tmp/design');
   });
 
-  it('discovers a cold idle offer and shows restart progress until settlement', () => {
+  it('discovers a cold idle offer and shows restart progress until settlement', async () => {
     source.items = [{ ...session('background'), custom: { status: 'active', hasPending: false } }];
     const path = '/tmp/design';
     const offer = { branchName: 'design', worktreePath: path, detectedAt: 1 };
@@ -190,23 +218,23 @@ describe('request toast sync', () => {
       },
     });
     const emptyPermissions = {};
-    render(<RequestToasts port={1} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
-    expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
+    render(app());
+    fireEvent.click(await screen.findByRole('button', { name: 'Switch session' }));
+    expect(await screen.findByRole('button', { name: 'Stay here' })).toBeDisabled();
     act(() => {
       offers = {};
       publish();
     });
-    expect(screen.getByText('Switching worktree · background')).toBeInTheDocument();
+    expect(await screen.findByText('Switching worktree · background')).toBeInTheDocument();
     act(() => {
       switching = { phase: 'settled', worktreePath: path };
       publish();
     });
     expect(switching).toBeNull();
-    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+    await expectToasts(0);
   });
 
-  it('keeps observing offers after a mounted background probe is offloaded', () => {
+  it('keeps observing offers after a mounted background probe is offloaded', async () => {
     const chatId = 'background';
     const worktreePath = '/tmp/design';
     source.controllers.clear();
@@ -229,17 +257,17 @@ describe('request toast sync', () => {
     });
     const emit = (event: DaemonEvent) => act(() => [...listeners].forEach((listener) => listener(event)));
     const offer = { chatId, branchName: 'design', worktreePath, detectedAt: 1 };
-    const view = render(<RequestToasts port={1} />);
+    const view = render(app());
     try {
       emit({ type: 'worktree.offer.raised', chatId, offer });
-      expect(screen.getByText('New worktree · background')).toBeInTheDocument();
+      expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
       const original = chatControllerRegistry.get(chatId);
       emit({ type: 'chat.offloaded', chatId });
       expect(chatControllerRegistry.get(chatId)).not.toBe(original);
       emit({ type: 'worktree.offer.raised', chatId, offer });
-      expect(screen.getByText('New worktree · background')).toBeInTheDocument();
+      expect(await screen.findByText('New worktree · background')).toBeInTheDocument();
       emit({ type: 'worktree.offer.resolved', chatId, worktreePath, outcome: 'dismissed' });
-      expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+      await expectToasts(0);
     } finally {
       view.unmount();
       offload.dispose();
@@ -249,28 +277,29 @@ describe('request toast sync', () => {
     }
   });
 
-  it.each(["printf '%s' 'a  b'", 'אבג (abc)'])('keeps actionable command text in stored order: %s', (command) => {
+  it.each(["printf '%s' 'a  b'", 'אבג (abc)'])('keeps actionable command text in stored order: %s', async (command) => {
     const entry = request('tool');
     entry.request = { ...entry.request, toolName: 'Bash', input: { command } };
     controller('background', entry);
-    render(<RequestToasts port={1} />);
-    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
-    const text = screen.getByText(`Bash · ${command}`, { normalizer: (value) => value });
+    render(app());
+    expect(await screen.findByRole('button', { name: 'Allow once' })).toBeEnabled();
+    const text = await screen.findByText(`Bash · ${command}`, { normalizer: (value) => value });
     expect(text).toHaveAttribute('dir', 'ltr');
     expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
   });
 
-  it('moves focus to the session summary when a focused card becomes grouped', () => {
+  it('moves focus to the session summary when a focused card becomes grouped', async () => {
     source.items = [session('background'), session('other')];
     controller('background', request('a'), request('b', 2));
     const publish = controller('other', request('c', 3));
-    render(<RequestToasts port={1} />);
-    screen.getAllByRole('button', { name: 'Allow once' })[0]!.focus();
+    render(app());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(3));
+    requestNode('background', 'a').querySelector('button')!.focus();
     act(() => publish(request('c', 3), request('d', 4)));
-    expect(screen.getAllByTestId('request-toast-session-group')[0]).toHaveFocus();
+    await waitFor(() => expect(groupToast('background')?.querySelector('summary')).toHaveFocus());
   });
 
-  it('reads the canonical status when a stale local alias shares the session id', () => {
+  it('reads the canonical status when a stale local alias shares the session id', async () => {
     const current = session('background');
     source.items = [
       current,
@@ -280,18 +309,28 @@ describe('request toast sync', () => {
         custom: { ...current.custom, hasPending: false },
       },
     ];
-    render(<RequestToasts port={1} />);
-    expect(screen.getByText('Tool Request · background')).toBeInTheDocument();
+    render(app());
+    expect(await screen.findByText('Tool Request · background')).toBeInTheDocument();
   });
 
-  it('groups multiple requests by session and preserves their order', () => {
+  it('groups multiple requests by session and preserves their order', async () => {
     source.items = [session('background'), session('other')];
     controller('background', request('b', 3), request('a', 1));
     controller('other', request('d', 4), request('c', 2));
-    render(<RequestToasts port={1} />);
-    expect(screen.getAllByTestId('request-toast-session-group').map((node) => node.textContent)).toEqual([
-      'background · 2 pending requests',
-      'other · 2 pending requests',
+    render(app());
+    await waitFor(() => expect(screen.getAllByTestId('request-toast-session-group')).toHaveLength(2));
+    const groups = ['background', 'other'].map((chat) => {
+      const toast = groupToast(chat)!;
+      return {
+        summary: toast.querySelector('summary')!.textContent,
+        order: [...toast.querySelectorAll('[data-request-key]')].map(
+          (node) => JSON.parse(node.getAttribute('data-request-key')!)[2],
+        ),
+      };
+    });
+    expect(groups).toEqual([
+      { summary: '2 pending requests', order: ['a', 'b'] },
+      { summary: '2 pending requests', order: ['c', 'd'] },
     ]);
   });
 });

@@ -1,5 +1,5 @@
-import { useCallback, useId, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
 import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
@@ -112,45 +112,49 @@ export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId:
   };
 }
 
-interface RequestToastCardProps {
-  request: RequestToast;
-  onFocusedDetach?: (key: string) => void;
-}
-
-export function RequestToastCard({ request, onFocusedDetach }: RequestToastCardProps) {
-  const { key } = request;
-  const trackFocus = useCallback(
-    (node: HTMLElement | null) => {
-      if (!node || !onFocusedDetach) return;
-      return () => {
-        if (node.contains(node.ownerDocument.activeElement)) onFocusedDetach(key);
-      };
-    },
-    [key, onFocusedDetach],
-  );
-  const titleId = useId();
-
+/** A request's text and buttons, drawn in the description slot of its sonner toast. */
+export function RequestToastBody({ request, heading = false }: { request: RequestToast; heading?: boolean }) {
   return (
-    <article
-      ref={trackFocus}
-      aria-labelledby={titleId}
-      className="rounded-lg bg-tooltip p-3 text-tooltip-foreground shadow-md"
-    >
-      <h2 id={titleId} className="text-sm font-medium wrap-anywhere">
-        {request.title} · {request.session}
-      </h2>
+    <div data-request-key={request.key} className="flex flex-col gap-1.5">
+      {heading && <p className="font-medium text-popover-foreground wrap-anywhere">{request.title}</p>}
       <p
-        className={
-          request.storedOrder
-            ? 'stored-order mt-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap'
-            : 'mt-1 text-xs wrap-anywhere'
-        }
+        className={cn('wrap-anywhere', request.storedOrder && 'stored-order font-mono text-xs whitespace-pre-wrap')}
         dir={request.storedOrder ? 'ltr' : 'auto'}
       >
         {request.description}
       </p>
       <RequestToastActions request={request} />
-    </article>
+    </div>
+  );
+}
+
+/** Several requests from one session in one toast, folded behind a summary. */
+export function RequestGroupBody({
+  requests,
+  claimFocus,
+}: {
+  requests: readonly RequestToast[];
+  claimFocus: () => boolean;
+}) {
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (claimFocus()) summary.current?.focus();
+  }, [claimFocus]);
+  return (
+    <details>
+      <summary
+        ref={summary}
+        data-testid="request-toast-session-group"
+        className="cursor-pointer rounded-sm focus-visible:focus-line"
+      >
+        {requests.length} pending requests
+      </summary>
+      <div className="mt-2 flex flex-col gap-3">
+        {requests.map((request) => (
+          <RequestToastBody key={request.key} request={request} heading />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -177,20 +181,20 @@ function RequestToastActions({ request }: { request: RequestToast }) {
   }
 
   return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      {request.actions.map((action) => (
-        <Button
+    <div data-request-actions="" className="flex flex-wrap justify-end gap-1.5">
+      {request.actions.map((action, index) => (
+        <button
           key={action.id}
           type="button"
-          size="sm"
-          variant="ghost"
-          className="h-auto min-h-7 max-w-full border border-current/30 whitespace-normal wrap-anywhere hover:bg-white/15 hover:text-inherit dark:hover:bg-black/10"
+          data-button=""
+          data-cancel={index === 0 ? undefined : ''}
+          className="max-w-full disabled:cursor-not-allowed disabled:opacity-50"
           disabled={action.disabled || (answering && action.id !== 'open-session')}
           onClick={() => void invoke(action)}
           data-testid={`request-toast-${action.id}`}
         >
           {action.label}
-        </Button>
+        </button>
       ))}
     </div>
   );
