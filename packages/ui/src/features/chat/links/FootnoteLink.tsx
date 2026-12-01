@@ -1,5 +1,13 @@
 /** A footnote marker, or a note's way back: jumps inside its own reply, since every reply numbers from 1. */
-import type { AnchorHTMLAttributes, MouseEvent, ReactElement } from 'react';
+import {
+  cloneElement,
+  useLayoutEffect,
+  useState,
+  type AnchorHTMLAttributes,
+  type MouseEvent,
+  type ReactElement,
+  type RefAttributes,
+} from 'react';
 import { LinkPreview } from './LinkPreview';
 
 function findNote(anchor: HTMLElement, href: string | undefined) {
@@ -41,9 +49,40 @@ export function FootnoteLink({ href, children, ...props }: AnchorHTMLAttributes<
   );
   if (!('data-footnote-ref' in props)) return anchor;
   const label = typeof children === 'string' || typeof children === 'number' ? `Footnote ${children}` : 'Footnote';
+  return <FootnotePreview label={label} href={href} anchor={anchor} />;
+}
+
+function FootnotePreview({
+  label,
+  href,
+  anchor,
+}: {
+  label: string;
+  href?: string;
+  anchor: ReactElement<RefAttributes<HTMLAnchorElement>>;
+}) {
+  const [trigger, setTrigger] = useState<HTMLAnchorElement | null>(null);
+  const [text, setText] = useState('Footnote unavailable');
+
+  useLayoutEffect(() => {
+    const reply = trigger?.closest('.aui-md');
+    if (!trigger || !reply) return;
+    const update = () => setText(noteText(trigger, href));
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(reply, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['id'],
+    });
+    return () => observer.disconnect();
+  }, [trigger, href]);
+
   return (
-    <LinkPreview label={label} preview={(trigger) => noteText(trigger, href)}>
-      {anchor}
+    <LinkPreview label={label} preview={text}>
+      {cloneElement(anchor, { ref: setTrigger })}
     </LinkPreview>
   );
 }
