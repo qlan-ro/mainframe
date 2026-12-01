@@ -96,6 +96,9 @@ vi.mock('@assistant-ui/react', () => ({
       reset: __resetSpy,
     },
   }),
+  // The long-paste undo history listens for composer events; no test here
+  // emits them, so the subscription is a no-op.
+  useAuiEvent: () => {},
 }));
 
 // ComposerSegments reads the real segment store directly; stub the component

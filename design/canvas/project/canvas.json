@@ -2,6 +2,22 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Proposal-CheckpointFork.dc.html": {
+      "h": 160,
+      "page": "proposals",
+      "title": "Fork from a transcript divider",
+      "w": 720,
+      "x": 0,
+      "y": 180
+    },
+    "Chat-Thread-Checkpoints.dc.html": {
+      "h": 300,
+      "page": "transcript",
+      "title": "Chat — transcript dividers",
+      "w": 720,
+      "x": 10100,
+      "y": 0
+    },
     "Automations-Editor.dc.html": {
       "h": 900,
       "page": "automations",
@@ -71,7 +87,7 @@
       "h": 2969,
       "page": "composer",
       "title": "Chat — composer",
-      "w": 2772,
+      "w": 3680,
       "x": 0,
       "y": 0
     },
@@ -584,6 +600,8 @@
     }
   },
   "order": [
+    "Proposal-CheckpointFork.dc.html",
+    "Chat-Thread-Checkpoints.dc.html",
     "Main.dc.html",
     "Foundations-Tokens.dc.html",
     "Foundations-Behaviour.dc.html",

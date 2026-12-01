@@ -165,29 +165,24 @@ impl ChatOffload {
     /// skip.
     fn recheck(&self, chat_id: &str) -> Option<Option<Arc<dyn AdapterSession>>> {
         let cell = self.active_chats.get(chat_id)?.value().clone();
-        let (session, last_used_at, process_state, codex_busy) = {
+        let (session, last_used_at, process_state, codex_busy, codex) = {
             let guard = cell.lock_recover();
+            let codex = guard.chat.adapter_id == "codex";
             (
                 guard.session.clone(),
                 guard.last_used_at,
                 guard.chat.process_state,
-                guard.chat.adapter_id == "codex"
+                codex
                     && (guard.running_since_ms.is_some()
                         || guard.turn_started_at.is_some()
                         || !guard.chat.orchestration.active_child_ids.is_empty()
                         || guard.chat.orchestration.has_running_delegated_task),
+                codex,
             )
         };
-        // A turn whose tool runs silent past the idle threshold must not have
-        // its CLI killed mid-turn (finding 4): `is_spawned`/`last_activity_at`
-        // alone can't see that, since a long tool call produces no adapter
-        // activity. This still applies to a session-less cell in the rare
-        // case its persisted `process_state` is Working (e.g. a REST resume
-        // held by a pending gate) — the acceptance criteria require it.
-        if process_state == Some(Some(mainframe_types::chat::ProcessState::Working)) {
-            return None;
-        }
-        if codex_busy
+        // A long-running tool may produce no provider activity while the turn is still live.
+        if process_state == Some(Some(mainframe_types::chat::ProcessState::Working))
+            || codex_busy
             || session
                 .as_ref()
                 .is_some_and(|session| session.is_spawned() && session.blocks_idle_offload())
@@ -202,12 +197,15 @@ impl ChatOffload {
         if self.permissions.lock_recover().has_pending(chat_id) {
             return None;
         }
-        let has_queued = self
+        if self
             .queued_refs
             .lock_recover()
             .iter()
-            .any(|r| r.chat_id == chat_id);
-        if has_queued {
+            .any(|r| r.chat_id == chat_id)
+        {
+            return None;
+        }
+        if codex && self.protected_by_viewer(chat_id, &cell, idle_before) {
             return None;
         }
         if session.as_ref().is_some_and(|session| {
@@ -216,6 +214,20 @@ impl ChatOffload {
             return None;
         }
         Some(session)
+    }
+
+    fn protected_by_viewer(
+        &self,
+        chat_id: &str,
+        cell: &Mutex<crate::types::ActiveChat>,
+        idle_before: i64,
+    ) -> bool {
+        // The socket records view activity before it publishes the subscription.
+        self.lifecycle.is_viewed(chat_id)
+            || cell
+                .lock_recover()
+                .last_viewed_at
+                .is_some_and(|at| at >= idle_before)
     }
 }
 
