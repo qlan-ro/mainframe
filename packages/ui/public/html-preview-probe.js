@@ -2,8 +2,9 @@
 // (src/features/chat/tools/html-preview/isolation-probe.ts), under the same
 // sandbox and Content Security Policy a preview gets. It tries what a preview
 // must never do (a request, an image, a nested frame, storage, cookies, the
-// host's IPC) and reports to the parent what the webview stopped. A classic
-// script from the app's own origin, so the app's policy lets it run.
+// host's native IPC) and reports to the parent what the webview stopped. Then
+// it tries to navigate its own frame; the parent watches for that landing. A
+// classic script from the app's own origin, so the app's policy lets it run.
 (function () {
   var script = document.currentScript;
   var nonce = script ? script.getAttribute('data-nonce') : null;
@@ -36,10 +37,31 @@
         fetched: fetched,
         storage: storage,
         cookie: cookie,
-        hostIpc: typeof window.__TAURI_INTERNALS__ !== 'undefined' || typeof window.__TAURI__ !== 'undefined',
+        hostIpc: hostIpcReachable(),
         violations: Object.keys(violations),
       },
       '*',
+    );
+    // Last: a frame that can leave its document fails the check (the parent counts its loads).
+    try {
+      window.location.href = 'about:blank#mf-probe-navigation';
+    } catch (e) {
+      /* expected where the host denies the frame's navigation */
+    }
+  }
+
+  // Tauri's globals, and the native message channels its webviews expose:
+  // WKWebView (macOS), WebView2 (Windows) and WebKitGTK (Linux).
+  function hostIpcReachable() {
+    var webkit = window.webkit;
+    var chrome = window.chrome;
+    return (
+      typeof window.__TAURI_INTERNALS__ !== 'undefined' ||
+      typeof window.__TAURI__ !== 'undefined' ||
+      typeof window.__TAURI_IPC__ !== 'undefined' ||
+      typeof window.ipc !== 'undefined' ||
+      Boolean(webkit && webkit.messageHandlers) ||
+      Boolean(chrome && chrome.webview)
     );
   }
 

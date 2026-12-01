@@ -5,8 +5,10 @@
  * host writes ahead of it. The sandbox stops same-origin access, storage,
  * forms, popups, downloads and top navigation; the policy stops every
  * network request and nested load. Neither alone is enough (an iframe
- * sandbox does not block requests), so the frame mounts only after
- * `isolation-probe.ts` has seen this policy enforced in the running webview.
+ * sandbox does not block requests, and nothing here stops the frame's own
+ * navigation), so the frame mounts only in a build `mount-gate.ts` allows,
+ * and only after `isolation-probe.ts` has seen this policy enforced in the
+ * running webview.
  */
 
 /** Scripts, nothing else: no `allow-same-origin`, forms, popups, modals, downloads or top navigation. */

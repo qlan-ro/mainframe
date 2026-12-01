@@ -1,7 +1,9 @@
 //! `html_render`: publish a self-contained HTML document that the chat's
 //! transcript shows as an inline preview (todo #437). The preview is stored
-//! once, owned by the calling chat, and the result is a small reference the
-//! client resolves through the authenticated chat API.
+//! once, bound to the calling chat (the credential's identity) and to the
+//! provider's id for the publishing tool call (from the request's `_meta`),
+//! and the result is a small reference. The client resolves it through the
+//! authenticated chat API, naming the call whose row shows it.
 
 use mainframe_types::html_preview::{
     HtmlPreview, MAX_HTML_PREVIEW_BYTES, MAX_HTML_PREVIEW_BYTES_PER_CHAT,
@@ -26,8 +28,7 @@ pub(super) fn definition() -> ToolDef {
             this chat's transcript, for example a chart, a table or a UI mock-up the user asked \
             to see. The page runs in a sandbox with no network access: inline every script, \
             style, image (as a data: URL) and font. It cannot call Mainframe or open links. \
-            Publishing the same document again returns the same preview. Up to 256 KiB per \
-            document.",
+            Up to 256 KiB per document.",
         input_schema: object_schema(
             json!({
                 "html": {
@@ -72,12 +73,12 @@ impl Validate for Input {
     }
 }
 
-/// The same chat publishing the same document gets the same id, so a retried
-/// call finds the first attempt's row. The chat id is part of the digest:
-/// two chats never share a preview id.
-fn preview_id(chat_id: &str, title: Option<&str>, html: &str) -> String {
+/// The same call publishing the same document gets the same id, so a retried
+/// call finds the first attempt's row. The chat and the call are part of the
+/// digest: two chats, or two calls, never share a preview id.
+fn preview_id(chat_id: &str, tool_call: &str, title: Option<&str>, html: &str) -> String {
     let mut digest = Sha256::new();
-    for part in [chat_id, title.map_or("\u{0}", |t| t), html] {
+    for part in [chat_id, tool_call, title.map_or("\u{0}", |t| t), html] {
         digest.update(part.len().to_le_bytes());
         digest.update(part.as_bytes());
     }
@@ -96,14 +97,21 @@ pub(super) async fn run(
     args: Value,
 ) -> Result<Value, ToolError> {
     let input: Input = parse_args(args)?;
+    let Some(tool_call) = ctx.tool_call.clone() else {
+        return Err(ToolError::invalid(
+            "The MCP client did not name the tool call in the request's _meta \
+             (claudecode/toolUseId or callId), so the preview cannot be tied to it.",
+        ));
+    };
     let caller = svc.active_caller(ctx).await?;
     let title = input
         .title
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
     let preview = HtmlPreview {
-        id: preview_id(&caller.id, title.as_deref(), &input.html),
+        id: preview_id(&caller.id, &tool_call, title.as_deref(), &input.html),
         chat_id: caller.id,
+        tool_call_id: tool_call,
         title,
         bytes: input.html.len(),
         html: input.html,
@@ -115,6 +123,11 @@ pub(super) async fn run(
         .await?
     {
         PreviewPublish::Stored(preview) | PreviewPublish::Existing(preview) => preview,
+        PreviewPublish::CallTaken => {
+            return Err(ToolError::invalid(
+                "This tool call already published a different preview.",
+            ));
+        }
         PreviewPublish::OverBudget { used } => {
             return Err(ToolError::new(
                 ErrorCode::PreviewLimitExceeded,

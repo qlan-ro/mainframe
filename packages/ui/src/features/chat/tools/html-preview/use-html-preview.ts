@@ -16,10 +16,15 @@ export type PreviewState =
   | { readonly status: 'ready'; readonly html: string; readonly scripts: boolean }
   | { readonly status: 'unavailable'; readonly reason: 'gone' | 'isolation' | 'error'; readonly detail?: string };
 
-async function load(chatId: string, ref: HtmlPreviewRef, signal: AbortSignal): Promise<PreviewState> {
+async function load(
+  chatId: string,
+  toolCallId: string,
+  ref: HtmlPreviewRef,
+  signal: AbortSignal,
+): Promise<PreviewState> {
   try {
     const [preview, isolation] = await Promise.all([
-      getHtmlPreview(chatId, ref.previewId, signal),
+      getHtmlPreview(chatId, ref.previewId, toolCallId, signal),
       verifyIsolation(`${apiBase()}/health`),
     ]);
     if (!isolation.verified) return { status: 'unavailable', reason: 'isolation', detail: isolation.reason };
@@ -30,7 +35,7 @@ async function load(chatId: string, ref: HtmlPreviewRef, signal: AbortSignal): P
   }
 }
 
-export function useHtmlPreview(chatId: string | undefined, ref: HtmlPreviewRef) {
+export function useHtmlPreview(chatId: string | undefined, toolCallId: string, ref: HtmlPreviewRef) {
   const [state, setState] = useState<PreviewState>({ status: 'idle' });
   const abort = useRef<AbortController | null>(null);
 
@@ -50,10 +55,10 @@ export function useHtmlPreview(chatId: string | undefined, ref: HtmlPreviewRef) 
     const controller = new AbortController();
     abort.current = controller;
     setState({ status: 'loading' });
-    void load(chatId, ref, controller.signal).then((next) => {
+    void load(chatId, toolCallId, ref, controller.signal).then((next) => {
       if (!controller.signal.aborted) setState(next);
     });
-  }, [cancel, chatId, ref]);
+  }, [cancel, chatId, toolCallId, ref]);
 
   /** Unmounts the page: the user stopped it, or it left the screen. */
   const stop = useCallback(

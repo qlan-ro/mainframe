@@ -10,12 +10,13 @@ const BLOCKED: ProbeReport = {
   hostIpc: false,
   violations: ['connect-src', 'img-src', 'frame-src'],
 };
+const STAYED = { navigated: false };
 
 describe('judge', () => {
   it('passes only when every block was seen', () => {
-    expect(judge(BLOCKED)).toEqual({ verified: true, scripts: true });
-    expect(judge({ ...BLOCKED, inlineScripts: false })).toEqual({ verified: true, scripts: false });
-    expect(judge({ ...BLOCKED, violations: ['connect-src', 'img-src', 'child-src'] }).verified).toBe(true);
+    expect(judge(BLOCKED, STAYED)).toEqual({ verified: true, scripts: true });
+    expect(judge({ ...BLOCKED, inlineScripts: false }, STAYED)).toEqual({ verified: true, scripts: false });
+    expect(judge({ ...BLOCKED, violations: ['connect-src', 'img-src', 'child-src'] }, STAYED).verified).toBe(true);
   });
 
   it.each([
@@ -27,7 +28,14 @@ describe('judge', () => {
     ['cookies worked', { cookie: true }],
     ['the host IPC was there', { hostIpc: true }],
   ])('fails when %s', (_what, patch) => {
-    expect(judge({ ...BLOCKED, ...patch }).verified).toBe(false);
+    expect(judge({ ...BLOCKED, ...patch }, STAYED).verified).toBe(false);
+  });
+
+  it('fails when the frame navigated itself', () => {
+    expect(judge(BLOCKED, { navigated: true })).toEqual({
+      verified: false,
+      reason: 'the page could navigate its own frame',
+    });
   });
 });
 
@@ -58,6 +66,27 @@ describe('runProbe', () => {
     post({ type: 'mf-html-preview-probe', nonce, ...BLOCKED, fetched: true }, frame.contentWindow);
     await expect(result).resolves.toEqual({ verified: false, reason: 'a network request went out' });
     expect(document.querySelector('iframe[sandbox]')).toBeNull();
+  });
+
+  it('fails when the frame loads a second document after reporting', async () => {
+    vi.useFakeTimers();
+    const result = runProbe('http://127.0.0.1:31415/health');
+    const frame = probeFrame();
+    frame.dispatchEvent(new Event('load')); // the probe document itself
+    post({ type: 'mf-html-preview-probe', nonce: nonceOf(frame), ...BLOCKED }, frame.contentWindow);
+    frame.dispatchEvent(new Event('load')); // the probe's self-navigation landed
+    vi.advanceTimersByTime(1000);
+    await expect(result).resolves.toEqual({ verified: false, reason: 'the page could navigate its own frame' });
+  });
+
+  it('passes when the frame stays on its document through the watch', async () => {
+    vi.useFakeTimers();
+    const result = runProbe('http://127.0.0.1:31415/health');
+    const frame = probeFrame();
+    frame.dispatchEvent(new Event('load'));
+    post({ type: 'mf-html-preview-probe', nonce: nonceOf(frame), ...BLOCKED }, frame.contentWindow);
+    vi.advanceTimersByTime(1000);
+    await expect(result).resolves.toEqual({ verified: true, scripts: true });
   });
 
   it('fails closed when the probe never reports', async () => {

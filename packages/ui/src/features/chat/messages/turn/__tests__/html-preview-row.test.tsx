@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
@@ -17,12 +17,21 @@ const CODEX = `[{"text":${JSON.stringify(REFERENCE)},"type":"text"}]`;
 let roots = 0;
 beforeEach(() => {
   roots++;
+  // These tests run the page; a build may do so only with the mount gate on (see the last test).
+  vi.stubEnv('VITE_HTML_PREVIEW_MOUNT', '1');
   useUiPrefs.setState({ finishedWork: 'open' });
   api.getHtmlPreview.mockReset();
-  api.getHtmlPreview.mockResolvedValue({ id: 'hp_0123', chatId: 'chat-fixture', title: 'Counter', html: PAGE });
+  api.getHtmlPreview.mockResolvedValue({
+    id: 'hp_0123',
+    chatId: 'chat-fixture',
+    toolCallId: 'hr',
+    title: 'Counter',
+    html: PAGE,
+  });
   probe.verifyIsolation.mockReset();
   probe.verifyIsolation.mockResolvedValue({ verified: true, scripts: true });
 });
+afterEach(() => vi.unstubAllEnvs());
 
 function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
   const part = tool({
@@ -56,7 +65,8 @@ it.each([
   expect(api.getHtmlPreview).not.toHaveBeenCalled();
 
   const iframe = await run();
-  expect(api.getHtmlPreview).toHaveBeenCalledWith('chat-fixture', 'hp_0123', expect.any(AbortSignal));
+  // Resolved through this row's own call: the daemon answers only for the call that published it.
+  expect(api.getHtmlPreview).toHaveBeenCalledWith('chat-fixture', 'hp_0123', 'hr', expect.any(AbortSignal));
   expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
   expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
   expect(iframe).toHaveAttribute('title', 'Counter');
@@ -147,4 +157,16 @@ it('unmounts a page that scrolls out of view and keeps its space', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('never runs the page in a build whose renderer has not been verified', () => {
+  vi.stubEnv('VITE_HTML_PREVIEW_MOUNT', '');
+  show();
+  expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Rendered');
+  expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
+  expect(screen.getByTestId('html-preview-hr-off')).toHaveTextContent('Interactive previews are off');
+  expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
+  expect(frame()).toBeNull();
+  expect(api.getHtmlPreview).not.toHaveBeenCalled();
+  expect(probe.verifyIsolation).not.toHaveBeenCalled();
 });

@@ -91,7 +91,7 @@ pub(crate) fn call_ctx(svc: &OrchestrationService, chat_id: &str) -> CallCtx {
         .credentials()
         .resolve(token.expose())
         .unwrap_or_else(|| panic!("caller"));
-    CallCtx::begin(&caller, "n:1".into())
+    CallCtx::begin(&caller, "n:1".into()).with_tool_call(Some(format!("toolu_{chat_id}")))
 }
 
 /// Delivers a plain `chat.updated` for `chat_id` to the service.

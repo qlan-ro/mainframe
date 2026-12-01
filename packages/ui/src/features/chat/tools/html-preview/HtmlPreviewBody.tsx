@@ -6,10 +6,16 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { BodyNote } from '../bodies/Surface';
 import { HtmlPreviewFrame, PREVIEW_HEIGHT } from './HtmlPreviewFrame';
+import { previewMountEnabled } from './mount-gate';
 import { useHtmlPreview, type PreviewState } from './use-html-preview';
 
+/** Shown instead of the run control while this build may not run pages (`mount-gate.ts`). */
+const MOUNT_OFF =
+  'Interactive previews are off in this version of Mainframe. It runs an agent’s page only in a renderer ' +
+  'verified to block the page’s network, navigation and access to the app.';
+
 const UNAVAILABLE: Record<Extract<PreviewState, { status: 'unavailable' }>['reason'], string> = {
-  gone: 'This preview is no longer available. It was deleted with its chat, or it belongs to another chat.',
+  gone: 'This preview is no longer available. It was deleted with its chat, or another chat or call published it.',
   isolation: "This preview stays off: Mainframe couldn't confirm that this window blocks the page's network access.",
   error: "The preview couldn't be loaded.",
 };
@@ -44,16 +50,26 @@ function Placeholder({
   );
 }
 
-export function HtmlPreviewBody({
-  chatId,
-  reference,
-  testId,
-}: {
+interface BodyProps {
   chatId: string | undefined;
+  /** The call that published the preview: the daemon resolves it only through that call. */
+  toolCallId: string;
   reference: HtmlPreviewRef;
   testId: string;
-}) {
-  const { state, run, stop } = useHtmlPreview(chatId, reference);
+}
+
+export function HtmlPreviewBody(props: BodyProps) {
+  if (!previewMountEnabled())
+    return (
+      <div data-testid={`${props.testId}-off`}>
+        <BodyNote>{MOUNT_OFF}</BodyNote>
+      </div>
+    );
+  return <RunnablePreview {...props} />;
+}
+
+function RunnablePreview({ chatId, toolCallId, reference, testId }: BodyProps) {
+  const { state, run, stop } = useHtmlPreview(chatId, toolCallId, reference);
   const [expanded, setExpanded] = useState(false);
   const pause = useCallback(() => stop(true), [stop]);
   const height = expanded ? PREVIEW_HEIGHT.expanded : PREVIEW_HEIGHT.collapsed;

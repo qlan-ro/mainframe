@@ -1,7 +1,7 @@
 /** "read 2 files, searched 1 pattern": what a turn's steps did, in the order of weight. Pure. */
 import { normalizedPath } from './file-summary';
 import { toolKind } from './tool-kind';
-import { commandSummary, mcpName } from './tool-values';
+import { commandSummary, mcpName, publishedPreview } from './tool-values';
 import type { ToolPart } from './types';
 import { displayText, record } from './values';
 
@@ -68,7 +68,8 @@ function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: s
     case 'artifact':
       return { key: kind };
     case 'html-preview':
-      return { key: 'preview' };
+      // Only a publish that left a preview counts as one; a failed or running call is a call.
+      return publishedPreview(part) ? { key: 'preview' } : { key: 'tool' };
     default:
       return { key: 'tool' };
   }

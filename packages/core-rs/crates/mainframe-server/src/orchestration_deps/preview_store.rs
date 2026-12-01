@@ -32,6 +32,7 @@ impl PreviewStore for DbPreviewStore {
             Ok(match outcome {
                 PublishOutcome::Stored(preview) => PreviewPublish::Stored(preview),
                 PublishOutcome::Existing(preview) => PreviewPublish::Existing(preview),
+                PublishOutcome::CallTaken => PreviewPublish::CallTaken,
                 PublishOutcome::OverBudget { used } => PreviewPublish::OverBudget { used },
             })
         })

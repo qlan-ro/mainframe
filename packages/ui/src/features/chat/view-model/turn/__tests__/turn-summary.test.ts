@@ -31,8 +31,23 @@ it('leaves agents, tasks and workflows to the header', () => {
 });
 
 it('counts the previews an agent rendered', () => {
-  const preview = call('mcp__mainframe__html_render', { html: '<p>x</p>' });
+  const reference = '{"previewId":"hp_1","title":"Chart","bytes":8}';
+  const preview = call('mcp__mainframe__html_render', { html: '<p>x</p>' }, { result: reference });
   expect(turnSummary([preview, preview, bash('x')])).toBe('ran 1 command, rendered 2 previews');
+});
+
+it('counts a publish that left no preview as a call', () => {
+  const refused = call(
+    'mcp__mainframe__html_render',
+    { html: 'x'.repeat(10) },
+    { result: 'html is 300000 bytes; the limit is 262144', isError: true },
+  );
+  const forged = call(
+    'mcp__mainframe__html_render',
+    { html: '<p>x</p>' },
+    { result: '{"previewId":"hp_1","bytes":8}', isError: true },
+  );
+  expect(turnSummary([refused, forged])).toBe('called 2 tools');
 });
 
 it('counts the images an agent made', () => {

@@ -30,15 +30,19 @@ fn schema_matches_the_input_struct() {
 }
 
 #[test]
-fn ids_depend_on_chat_title_and_content() {
-    let id = preview_id("a", Some("t"), "<p>x</p>");
+fn ids_depend_on_chat_call_title_and_content() {
+    let id = preview_id("a", "c1", Some("t"), "<p>x</p>");
     assert!(id.starts_with("hp_") && id.len() == 35);
-    assert_eq!(id, preview_id("a", Some("t"), "<p>x</p>"));
-    assert_ne!(id, preview_id("b", Some("t"), "<p>x</p>"));
-    assert_ne!(id, preview_id("a", None, "<p>x</p>"));
-    assert_ne!(id, preview_id("a", Some("t"), "<p>y</p>"));
+    assert_eq!(id, preview_id("a", "c1", Some("t"), "<p>x</p>"));
+    assert_ne!(id, preview_id("b", "c1", Some("t"), "<p>x</p>"));
+    assert_ne!(id, preview_id("a", "c2", Some("t"), "<p>x</p>"));
+    assert_ne!(id, preview_id("a", "c1", None, "<p>x</p>"));
+    assert_ne!(id, preview_id("a", "c1", Some("t"), "<p>y</p>"));
     // Field boundaries are part of the digest.
-    assert_ne!(preview_id("ab", None, "c"), preview_id("a", None, "bc"));
+    assert_ne!(
+        preview_id("ab", "c", None, "d"),
+        preview_id("a", "bc", None, "d")
+    );
 }
 
 #[tokio::test]
@@ -60,6 +64,7 @@ async fn publishes_a_preview_owned_by_the_calling_chat() {
     let rows = previews.all();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].chat_id, "caller");
+    assert_eq!(rows[0].tool_call_id, "toolu_caller");
     assert_eq!(rows[0].html, "<p>hi</p>");
     assert_eq!(
         out,
@@ -101,6 +106,35 @@ async fn the_same_document_from_another_chat_gets_its_own_preview() {
 }
 
 #[tokio::test]
+async fn each_call_publishes_its_own_preview_and_an_unnamed_call_publishes_none() {
+    let previews = FakePreviews::default();
+    let (svc, ctx) = service_with_stores(
+        working_port(&["caller"]),
+        FakeTasks::default(),
+        previews.clone(),
+        "caller",
+    );
+    let args = json!({ "html": "<p>hi</p>" });
+    let first = run(&svc, &ctx, args.clone()).await.unwrap();
+    let second_call = call_ctx(&svc, "caller").with_tool_call(Some("toolu_2".into()));
+    let second = run(&svc, &second_call, args.clone()).await.unwrap();
+    assert_ne!(first["previewId"], second["previewId"]);
+    let calls: Vec<_> = previews.all().into_iter().map(|p| p.tool_call_id).collect();
+    assert_eq!(calls, ["toolu_caller", "toolu_2"]);
+
+    // A call can't publish a second, different document.
+    let other = run(&svc, &second_call, json!({ "html": "<p>other</p>" }))
+        .await
+        .unwrap_err();
+    assert_eq!(other.code, ErrorCode::InvalidRequest);
+
+    let unnamed = call_ctx(&svc, "caller").with_tool_call(None);
+    let err = run(&svc, &unnamed, args).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidRequest);
+    assert_eq!(previews.all().len(), 2);
+}
+
+#[tokio::test]
 async fn refuses_oversized_documents_and_a_full_chat_budget() {
     let previews = FakePreviews::default();
     let (svc, ctx) = service_with_stores(
@@ -118,12 +152,13 @@ async fn refuses_oversized_documents_and_a_full_chat_budget() {
 
     let page = "x".repeat(MAX_HTML_PREVIEW_BYTES);
     let fits = MAX_HTML_PREVIEW_BYTES_PER_CHAT / MAX_HTML_PREVIEW_BYTES;
+    let call = |n: String| call_ctx(&svc, "caller").with_tool_call(Some(format!("toolu_{n}")));
     for n in 0..fits {
-        run(&svc, &ctx, json!({ "html": page, "title": format!("{n}") }))
+        run(&svc, &call(n.to_string()), json!({ "html": page }))
             .await
             .unwrap();
     }
-    let err = run(&svc, &ctx, json!({ "html": page, "title": "over" }))
+    let err = run(&svc, &call("over".into()), json!({ "html": page }))
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::PreviewLimitExceeded);

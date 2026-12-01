@@ -163,6 +163,8 @@ pub enum PreviewPublish {
     Stored(HtmlPreview),
     /// The chat already holds this preview (a retried call).
     Existing(HtmlPreview),
+    /// This tool call already published a different preview.
+    CallTaken,
     /// Storing it would take the chat past `chat_budget` bytes.
     OverBudget {
         used: usize,

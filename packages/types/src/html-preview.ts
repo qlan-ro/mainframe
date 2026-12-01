@@ -2,9 +2,10 @@
  * Inline HTML previews an agent publishes with the `mainframe` MCP server's
  * `html_render` tool (todo #437). The tool's result is a small reference; the
  * document itself is fetched through the authenticated chat API
- * (`GET /api/chats/:chatId/html-previews/:previewId`) and rendered by the
- * client in its own sandbox. A client that does not know the tool shows the
- * ordinary tool row.
+ * (`GET /api/chats/:chatId/html-previews/:previewId?toolCallId=…`, naming the
+ * call whose row shows it: the daemon binds each preview to the chat and the
+ * provider tool call that published it) and rendered by the client in its own
+ * sandbox. A client that does not know the tool shows the ordinary tool row.
  */
 import { z } from 'zod';
 
@@ -30,6 +31,8 @@ export type HtmlPreviewRef = z.infer<typeof HtmlPreviewRefSchema>;
 export interface HtmlPreview {
   id: string;
   chatId: string;
+  /** The provider's id for the `html_render` call that published it. */
+  toolCallId: string;
   title: string | null;
   html: string;
   bytes: number;

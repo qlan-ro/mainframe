@@ -2,8 +2,10 @@
  * Verifies, once per window, that this webview enforces a preview's isolation
  * before any agent HTML mounts (todo #437). A hidden probe frame with the
  * preview's sandbox and policy tries a request, an image, a nested frame,
- * storage, cookies and the host's IPC, and reports what was stopped. Anything
- * short of every block, or no report at all, keeps previews off.
+ * storage, cookies and the host's native IPC, and reports what was stopped.
+ * Then it tries to navigate itself, and the parent watches for the frame
+ * loading a second document. Anything short of every block, or no report at
+ * all, keeps previews off. Runs only where `mount-gate.ts` allows mounting.
  */
 import { PREVIEW_ALLOW, PREVIEW_SANDBOX, probeDocument } from './preview-document';
 
@@ -16,14 +18,22 @@ export interface ProbeReport {
   violations: readonly string[];
 }
 
+/** What the parent saw itself, which the frame cannot report for it. */
+export interface ProbeObservation {
+  /** The frame loaded another document after the probe's own: it could navigate itself. */
+  navigated: boolean;
+}
+
 export type Isolation =
   /** `scripts`: whether the page's own inline scripts run here (the app's policy may stop them). */
   { readonly verified: true; readonly scripts: boolean } | { readonly verified: false; readonly reason: string };
 
 const PROBE_TIMEOUT_MS = 4000;
+/** How long after the report the parent watches for the frame's self-navigation to land. */
+const NAVIGATION_WINDOW_MS = 1000;
 
-/** What a report proves. Every block must be seen, the request refused and reported. */
-export function judge(report: ProbeReport): Isolation {
+/** What a report proves. Every block must be seen, the request refused and reported, and the frame kept in place. */
+export function judge(report: ProbeReport, seenByParent: ProbeObservation): Isolation {
   const seen = new Set(report.violations);
   const failures = [
     (report.fetched || !seen.has('connect-src')) && 'a network request went out',
@@ -32,6 +42,7 @@ export function judge(report: ProbeReport): Isolation {
     report.storage && 'the page could use storage',
     report.cookie && 'the page could set cookies',
     report.hostIpc && "the app's IPC was reachable",
+    seenByParent.navigated && 'the page could navigate its own frame',
   ].filter((failure): failure is string => typeof failure === 'string');
   return failures.length === 0
     ? { verified: true, scripts: report.inlineScripts }
@@ -63,8 +74,14 @@ export function runProbe(target: string, doc: Document = document): Promise<Isol
   frame.srcdoc = probeDocument({ scriptUrl, nonce, target });
   const view = doc.defaultView ?? window;
   return new Promise<Isolation>((resolve) => {
+    // Loads the frame finished. Any that land after the report, beyond the probe's own document, are a
+    // navigation the frame made.
+    let loads = 0;
+    const onLoad = () => loads++;
+    let timer = 0;
     const finish = (result: Isolation) => {
       view.removeEventListener('message', onMessage);
+      frame.removeEventListener('load', onLoad);
       view.clearTimeout(timer);
       frame.remove();
       resolve(result);
@@ -72,13 +89,17 @@ export function runProbe(target: string, doc: Document = document): Promise<Isol
     const onMessage = (event: MessageEvent) => {
       // Only this probe's frame, and only its nonce: a preview cannot answer for it.
       if (event.source !== frame.contentWindow || !isReport(event.data, nonce)) return;
-      finish(judge(event.data));
+      const report = event.data;
+      const before = loads;
+      view.removeEventListener('message', onMessage);
+      view.clearTimeout(timer);
+      // The probe tries to navigate itself once it has reported; give that time to land.
+      const navigated = () => loads > Math.max(before, 1);
+      timer = view.setTimeout(() => finish(judge(report, { navigated: navigated() })), NAVIGATION_WINDOW_MS);
     };
-    const timer = view.setTimeout(
-      () => finish({ verified: false, reason: 'the probe did not report' }),
-      PROBE_TIMEOUT_MS,
-    );
+    timer = view.setTimeout(() => finish({ verified: false, reason: 'the probe did not report' }), PROBE_TIMEOUT_MS);
     view.addEventListener('message', onMessage);
+    frame.addEventListener('load', onLoad);
     doc.body.appendChild(frame);
   });
 }
