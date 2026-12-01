@@ -46,6 +46,15 @@ impl ChatManager {
         .await
     }
 
+    /// Display ordinals a snapshot read projected ahead of the live revisions
+    /// (`MessageCache::unemitted_ordinals`); the next emission delivers them.
+    pub fn unemitted_display_ordinals(&self, chat_id: &str) -> Vec<usize> {
+        self.shared
+            .messages
+            .lock_recover()
+            .unemitted_ordinals(chat_id)
+    }
+
     pub async fn read_resume_snapshot<R>(
         &self,
         chat_id: &str,

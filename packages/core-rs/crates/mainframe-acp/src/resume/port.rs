@@ -36,6 +36,12 @@ pub trait ResumePort: Send + Sync {
         None
     }
 
+    /// Ordinals of the display list a read projected that no live revision
+    /// has delivered yet: they reach every attached stream with the next one.
+    fn unemitted_display_ordinals(&self, _session_id: &str) -> Vec<usize> {
+        Vec::new()
+    }
+
     /// Lend the chat's display list to `read` without cloning it. The default
     /// goes through `resume_snapshot`, which owns a copy; a port that holds
     /// the list should override it.

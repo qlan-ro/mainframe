@@ -43,6 +43,11 @@ pub struct ResumeReplay {
     pub oldest_cut: crate::turn_rows::EdgeCut,
     /// What the reply's `itemCount` counts.
     pub item_count: ItemCount,
+    /// The replay was encoded from a partial list (a first window read from
+    /// adapter pages), so its container ordinals count from a later start
+    /// than the whole transcript's: the seeded stream is rebased once the
+    /// history loads (`SessionStream::rebase_window`).
+    pub partial_list: bool,
 }
 
 /// What a resume reply's `_meta["_mainframe.dev"].itemCount` counts, so a
@@ -85,6 +90,7 @@ impl ResumeReplay {
             incremental: false,
             oldest_cut: Default::default(),
             item_count: ItemCount::Sent,
+            partial_list: false,
         }
     }
 }

@@ -1,10 +1,11 @@
-use mainframe_acp::SessionStream;
 use mainframe_acp::history_page::PreparedPage;
-use mainframe_acp::rpc;
+use mainframe_acp::{EncodedItem, ResumePort, SessionStream, ThrottledFrame, rpc};
 use mainframe_types::acp::extensions::{HistoryPageResult, HistoryState};
 use mainframe_types::acp::jsonrpc::RequestId;
 
-use super::super::facade_conn::{FacadeConnection, SessionSlot};
+use std::collections::HashSet;
+
+use super::super::facade_conn::{FacadeConnection, SessionSlot, StreamOp};
 use super::FacadeHub;
 use super::fanout::drain_into;
 
@@ -70,6 +71,7 @@ impl FacadeHub {
         chat_id: &str,
         id: Option<RequestId>,
         mut stream: SessionStream,
+        rebase: Option<PageRebase>,
         page: PreparedPage,
     ) {
         let mut sessions = connection.locked_sessions();
@@ -83,15 +85,9 @@ impl FacadeHub {
             ));
             return;
         };
-        if page.result.stale != Some(true) && !page.containers.is_empty() {
-            stream.prepend_history(page.start, &page.containers, page.len, page.previews);
-            if let Some(floor) = page.result.history.floor_item_id.as_deref() {
-                stream.set_history_floor(floor);
-            }
-        }
-        let catch_up = drain_into(&mut stream, buffered, connection, None);
+        let (mut result, mut catch_up) = land_page(&mut stream, &buffered, rebase, page);
+        catch_up.extend(drain_into(&mut stream, buffered, connection, None));
         sessions.insert(chat_id.to_string(), SessionSlot::Live(stream));
-        let mut result = page.result;
         let frames = std::mem::take(&mut result.frames);
         connection.send_result(id, serde_json::json!(result), frames);
         for frame in catch_up {
@@ -123,6 +119,80 @@ impl FacadeHub {
             }),
         ));
     }
+}
+
+/// What a stream still counting the partial list of a first window is rebased
+/// onto before a page counted against the whole transcript lands.
+pub(crate) struct PageRebase {
+    /// The transcript's tail from the page's floor, read with the page.
+    pub(crate) tail: Vec<Vec<EncodedItem>>,
+    /// Ordinals that read projected ahead of the revisions the hub has handled.
+    pub(crate) unemitted: HashSet<usize>,
+}
+
+impl PageRebase {
+    /// Asked after the page's read and before it lands: a revision the read
+    /// ran ahead of either buffers behind the page or arrives after it, with
+    /// the emission that carries these ordinals.
+    pub(crate) fn read(tail: Vec<Vec<EncodedItem>>, port: &dyn ResumePort, chat_id: &str) -> Self {
+        let unemitted = port
+            .unemitted_display_ordinals(chat_id)
+            .into_iter()
+            .collect();
+        Self { tail, unemitted }
+    }
+}
+
+/// Rebases a stream still counting a partial list onto the whole transcript,
+/// then prepends the page; one whose held items do not map resyncs, and the
+/// page goes stale. The page's snapshot may already hold what a revision still
+/// to reach the stream delivers, such as a reply's new container: one buffered
+/// behind the page, which the drain applies after it, or one the read
+/// projected before its emission. Those ordinals are not a divergence.
+/// Returns the page's result and the frames due before the drain's.
+fn land_page(
+    stream: &mut SessionStream,
+    buffered: &SessionSlot,
+    rebase: Option<PageRebase>,
+    mut page: PreparedPage,
+) -> (HistoryPageResult, Vec<ThrottledFrame>) {
+    let rebased = match rebase {
+        Some(PageRebase {
+            tail,
+            mut unemitted,
+        }) => {
+            unemitted.extend(rewritten_ordinals(buffered));
+            stream.rebase_window(&tail, |pos| unemitted.contains(&pos), super::now_ms())
+        }
+        None => Ok(()),
+    };
+    if rebased.is_err() || stream.rebase_pending() {
+        page.result = HistoryPageResult {
+            stale: Some(true),
+            ..HistoryPageResult::default()
+        };
+    } else if page.result.stale != Some(true) && !page.containers.is_empty() {
+        stream.prepend_history(page.start, &page.containers, page.len, page.previews);
+        if let Some(floor) = page.result.history.floor_item_id.as_deref() {
+            stream.set_history_floor(floor);
+        }
+    }
+    (page.result, rebased.err().unwrap_or_default())
+}
+
+/// The ordinals the revisions buffered while a page was in flight rewrite.
+fn rewritten_ordinals(buffered: &SessionSlot) -> HashSet<usize> {
+    let SessionSlot::AwaitingSeed { pending } = buffered else {
+        return HashSet::new();
+    };
+    pending
+        .iter()
+        .filter_map(|op| match op {
+            StreamOp::Revision { delta, .. } => Some(delta),
+            _ => None,
+        })
+        .flat_map(|delta| delta.changes.iter().map(|(pos, _)| *pos))
+        .collect()
 }
 
 pub(super) fn resume_floor(reply: &mainframe_types::acp::jsonrpc::JsonRpcResponse) -> Option<&str> {

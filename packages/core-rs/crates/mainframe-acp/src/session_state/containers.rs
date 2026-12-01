@@ -71,6 +71,18 @@ impl SessionState {
         self.containers.seed(&containers);
     }
 
+    /// Moves the container index onto `containers`, a later encoding of the whole transcript, as
+    /// this state would hold it (`ContainerIndex::rebase`). Held items and previews stay as they
+    /// are; only their ordinals move. None, with nothing changed, when the held ids do not map.
+    pub(crate) fn rebase(
+        &mut self,
+        containers: &[Vec<EncodedItem>],
+        changed: impl Fn(usize) -> bool,
+    ) -> Option<isize> {
+        let containers = self.shape_containers(containers);
+        self.containers.rebase(&containers, changed)
+    }
+
     /// Re-stamps the items this state holds whose turn stamp differs in
     /// `containers` (a later encoding of the same transcript), leaving the
     /// rest of each item as held: a first window built from a partial list
