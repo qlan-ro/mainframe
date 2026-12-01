@@ -37,7 +37,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
 import { createChatThreadState } from '../../controller/chat-thread-state';
 import { TaskChatSteps } from '../TaskChatSteps';
 
-function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
+function show(overrides: Partial<TaskChatView>, onOpen?: () => void, prompt?: string) {
   view.mockReturnValue({
     messages: [],
     hiddenCount: 0,
@@ -55,6 +55,8 @@ function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
         messageId="m-parent"
         toolCallId="tu-1"
         outcome="done"
+        prompt={prompt}
+        promptFromChatId="parent"
         onOpen={onOpen}
       />
     </TooltipProvider>
@@ -94,6 +96,18 @@ describe('TaskChatSteps', () => {
     expect(screen.getByTestId('chat-tool-delegate-task-transcript-task_kid')).toHaveTextContent('21 earlier messages');
     await userEvent.click(screen.getByTestId('chat-tool-delegate-task-open-full-task_kid'));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('attributes and clamps the recorded brief when the initial prompt has left the window', async () => {
+    const brief = 'Review the migration plan. '.repeat(30).trim();
+    show({ messages: [user('Check the latest revision too.', 'follow-up')], hiddenCount: 24 }, undefined, brief);
+    expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+    expect(screen.getByText('Check the latest revision too.')).toBeVisible();
+    const expand = screen.getByRole('button', { name: 'Read more' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(expand);
+    expect(screen.getByText(brief)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('says that the chat could not be loaded over the messages it has', () => {

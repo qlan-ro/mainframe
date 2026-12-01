@@ -10,9 +10,10 @@ section>div{display:flex;flex-direction:column;gap:20px}
 [data-slot=message],[data-slot=message-content]{display:flex;flex-direction:column;min-width:0}
 [data-slot=bubble]{display:flex;flex-direction:column;position:relative;width:fit-content;max-width:85%;min-width:0;gap:4px;align-self:flex-end;--mf-bubble-fill:var(--muted)}
 [data-slot=bubble-content]{align-self:flex-end;box-sizing:border-box;width:fit-content;max-width:100%;overflow:hidden;border-radius:14px;padding:8px 14px;background:var(--muted);overflow-wrap:anywhere}
-[data-slot=bubble]>div:first-child:has(svg){display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;padding:0 12px;color:var(--meta);font-size:11px;line-height:16px}
+[data-slot=bubble]>div:first-child:has(svg){display:flex;align-self:flex-end;align-items:center;justify-content:flex-end;gap:6px;min-width:0;padding:0 12px;color:var(--meta);font-size:11px;line-height:16px}
 svg{width:14px;height:14px;flex-shrink:0}
 p{margin:0}
+[data-slot=bubble-content]>.relative{position:relative}
 [data-clamp]+div{position:absolute;inset:auto 0 24px;height:32px;pointer-events:none}
 [data-clamp]~button{display:flex;align-items:center;gap:8px;padding:0;margin-top:5px;border:0;background:transparent;color:var(--link);font:600 11px/16px system-ui}
 [data-slot=message-content]>[data-text-part]{overflow:hidden;border:1px solid var(--rule);border-radius:12px}
