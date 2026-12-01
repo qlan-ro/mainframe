@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
@@ -24,6 +24,7 @@ export interface RequestToast {
   session: string;
   title: string;
   description: string;
+  storedOrder?: boolean;
   actions: Action[];
 }
 
@@ -67,7 +68,7 @@ function toolActions(entry: ChatPermissionEntry, reply: ReplyFn) {
   });
   const description = [name, canShowTarget ? target : 'Open the session for details.'];
   if (canShowTarget && canShowGrants && grantText) description.push(`Allow always saves ${grantText}.`);
-  return { description: description.join(' · '), actions };
+  return { description: description.join(' · '), storedOrder: canShowTarget, actions };
 }
 
 export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId: string) {
@@ -111,8 +112,49 @@ export function describeGate(entry: ChatPermissionEntry, reply: ReplyFn, chatId:
   };
 }
 
-export function RequestToastCard({ request }: { request: RequestToast }) {
+interface RequestToastCardProps {
+  request: RequestToast;
+  onFocusedDetach?: (key: string) => void;
+}
+
+export function RequestToastCard({ request, onFocusedDetach }: RequestToastCardProps) {
+  const { key } = request;
+  const trackFocus = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || !onFocusedDetach) return;
+      return () => {
+        if (node.contains(node.ownerDocument.activeElement)) onFocusedDetach(key);
+      };
+    },
+    [key, onFocusedDetach],
+  );
   const titleId = useId();
+
+  return (
+    <article
+      ref={trackFocus}
+      aria-labelledby={titleId}
+      className="rounded-lg bg-tooltip p-3 text-tooltip-foreground shadow-md"
+    >
+      <h2 id={titleId} className="text-sm font-medium wrap-anywhere">
+        {request.title} · {request.session}
+      </h2>
+      <p
+        className={
+          request.storedOrder
+            ? 'stored-order mt-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap'
+            : 'mt-1 text-xs wrap-anywhere'
+        }
+        dir={request.storedOrder ? 'ltr' : 'auto'}
+      >
+        {request.description}
+      </p>
+      <RequestToastActions request={request} />
+    </article>
+  );
+}
+
+function RequestToastActions({ request }: { request: RequestToast }) {
   const [answering, setAnswering] = useState(false);
 
   async function invoke(action: Action) {
@@ -135,29 +177,21 @@ export function RequestToastCard({ request }: { request: RequestToast }) {
   }
 
   return (
-    <article aria-labelledby={titleId} className="rounded-lg bg-tooltip p-3 text-tooltip-foreground shadow-md">
-      <h2 id={titleId} className="text-sm font-medium wrap-anywhere">
-        {request.title} · {request.session}
-      </h2>
-      <p className="mt-1 text-xs wrap-anywhere" dir="auto">
-        {request.description}
-      </p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {request.actions.map((action) => (
-          <Button
-            key={action.id}
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-auto min-h-7 max-w-full border border-current/30 whitespace-normal wrap-anywhere hover:bg-white/15 hover:text-inherit dark:hover:bg-black/10"
-            disabled={action.disabled || (answering && action.id !== 'open-session')}
-            onClick={() => void invoke(action)}
-            data-testid={`request-toast-${action.id}`}
-          >
-            {action.label}
-          </Button>
-        ))}
-      </div>
-    </article>
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      {request.actions.map((action) => (
+        <Button
+          key={action.id}
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-auto min-h-7 max-w-full border border-current/30 whitespace-normal wrap-anywhere hover:bg-white/15 hover:text-inherit dark:hover:bg-black/10"
+          disabled={action.disabled || (answering && action.id !== 'open-session')}
+          onClick={() => void invoke(action)}
+          data-testid={`request-toast-${action.id}`}
+        >
+          {action.label}
+        </Button>
+      ))}
+    </div>
   );
 }

@@ -4,6 +4,10 @@ import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
 import { useRequestToastPreferences } from './request-toast-preferences';
 import { buildOptionResponse } from '../chat/gates/build-control-response';
 import { makeController } from '../chat/controller/__tests__/acp-test-kit';
+import { chatControllerRegistry } from '../sessions/runtime/chat-controller-registry';
+import { OffloadRelease } from '../sessions/runtime/offload-release';
+import { daemonWs } from '@/lib/daemon/ws-client';
+import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { RequestToasts } from './RequestToasts';
 
 vi.mock('@/lib/api/chats', () => ({
@@ -21,9 +25,6 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (read: (state: unknown) => unknown) => read({ threadListItem: { remoteId: source.active } }),
 }));
 vi.mock('../chat/orchestration/use-session-items', () => ({ useSessionItems: () => source.items }));
-vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
-  useChatController: (id: string) => source.controllers.get(id),
-}));
 
 function session(id: string, status = 'active') {
   return { id, remoteId: id, title: id, status: 'regular', custom: { status, hasPending: true } };
@@ -54,10 +55,19 @@ function controller(id: string, ...entries: ChatPermissionEntry[]) {
     },
     getState: () => state,
   });
+  return (...next: ChatPermissionEntry[]) => {
+    state.interactions.permissions = Object.fromEntries(next.map((entry) => [entry.requestId, entry]));
+    listeners.forEach((listener) => listener());
+  };
 }
+
+const getOrCreate = chatControllerRegistry.getOrCreate.bind(chatControllerRegistry);
 
 describe('request toast sync', () => {
   beforeEach(() => {
+    vi.spyOn(chatControllerRegistry, 'getOrCreate').mockImplementation(
+      (id, port) => (source.controllers.get(id) as ReturnType<typeof getOrCreate> | undefined) ?? getOrCreate(id, port),
+    );
     useRequestToastPreferences.setState({ enabled: { tool: true } });
     source.active = 'foreground';
     source.items = [session('background')];
@@ -65,6 +75,7 @@ describe('request toast sync', () => {
   });
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     source.controllers.clear();
     useRequestToastPreferences.persist.clearStorage();
   });
@@ -193,6 +204,70 @@ describe('request toast sync', () => {
     });
     expect(switching).toBeNull();
     expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+  });
+
+  it('keeps observing offers after a mounted background probe is offloaded', () => {
+    const chatId = 'background';
+    const worktreePath = '/tmp/design';
+    source.controllers.clear();
+    useRequestToastPreferences.setState({ enabled: {} });
+    const listeners = new Set<(event: DaemonEvent) => void>();
+    const onEvent = vi.spyOn(daemonWs, 'onEvent').mockImplementation((listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    });
+    const subscribe = vi.spyOn(daemonWs, 'subscribe').mockImplementation(() => {});
+    const offload = new OffloadRelease(daemonWs, {
+      getThreadItems: () => [{ id: chatId, remoteId: chatId }],
+      getMainThreadId: () => 'foreground',
+      getTabChats: () => new Set(),
+      detachItem: vi.fn(),
+      markForStash: vi.fn(),
+      disposeController: (id) => chatControllerRegistry.dispose(id),
+    });
+    const emit = (event: DaemonEvent) => act(() => [...listeners].forEach((listener) => listener(event)));
+    const offer = { chatId, branchName: 'design', worktreePath, detectedAt: 1 };
+    const view = render(<RequestToasts port={1} />);
+    try {
+      emit({ type: 'worktree.offer.raised', chatId, offer });
+      expect(screen.getByText('New worktree · background')).toBeInTheDocument();
+      const original = chatControllerRegistry.get(chatId);
+      emit({ type: 'chat.offloaded', chatId });
+      expect(chatControllerRegistry.get(chatId)).not.toBe(original);
+      emit({ type: 'worktree.offer.raised', chatId, offer });
+      expect(screen.getByText('New worktree · background')).toBeInTheDocument();
+      emit({ type: 'worktree.offer.resolved', chatId, worktreePath, outcome: 'dismissed' });
+      expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+    } finally {
+      view.unmount();
+      offload.dispose();
+      chatControllerRegistry.disposeAll();
+      subscribe.mockRestore();
+      onEvent.mockRestore();
+    }
+  });
+
+  it.each(["printf '%s' 'a  b'", 'אבג (abc)'])('keeps actionable command text in stored order: %s', (command) => {
+    const entry = request('tool');
+    entry.request = { ...entry.request, toolName: 'Bash', input: { command } };
+    controller('background', entry);
+    render(<RequestToasts port={1} />);
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    const text = screen.getByText(`Bash · ${command}`, { normalizer: (value) => value });
+    expect(text).toHaveAttribute('dir', 'ltr');
+    expect(text).toHaveClass('stored-order', 'whitespace-pre-wrap');
+  });
+
+  it('moves focus to the session summary when a focused card becomes grouped', () => {
+    source.items = [session('background'), session('other')];
+    controller('background', request('a'), request('b', 2));
+    const publish = controller('other', request('c', 3));
+    render(<RequestToasts port={1} />);
+    screen.getAllByRole('button', { name: 'Allow once' })[0]!.focus();
+    act(() => publish(request('c', 3), request('d', 4)));
+    expect(screen.getAllByTestId('request-toast-session-group')[0]).toHaveFocus();
   });
 
   it('reads the canonical status when a stale local alias shares the session id', () => {

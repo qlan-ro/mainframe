@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AcpChatController } from '../chat/controller/acp-chat-controller';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
+import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useSessionItems } from '../chat/orchestration/use-session-items';
 import { RequestToastCard, describeGate, type RequestToast } from './RequestToastCard';
 import { gateKind, groupRequests, type GateKind } from './request-model';
@@ -100,7 +100,8 @@ function worktreeToasts(
 
 function RequestProbe(props: ObserveProps) {
   const { chatId, port, session, showGates, report, busy, enabled } = props;
-  const controller = useChatController(chatId, port);
+  const registered = useSyncExternalStore(chatControllerRegistry.subscribe, () => chatControllerRegistry.get(chatId));
+  const controller = registered ?? chatControllerRegistry.getOrCreate(chatId, port);
   const permissions = useSyncExternalStore(
     (listener) => controller.subscribeState(listener),
     () => controller.getState().interactions.permissions,
@@ -150,17 +151,36 @@ function RequestProbe(props: ObserveProps) {
 }
 
 function RequestStack({ requests }: { requests: readonly RequestToast[] }) {
+  const stack = useRef<HTMLElement>(null);
+  const displacedFocus = useRef<string | null>(null);
+  const rememberFocus = useCallback((key: string) => {
+    displacedFocus.current = key;
+  }, []);
+  const groups = groupRequests(requests);
+
+  useLayoutEffect(() => {
+    const key = displacedFocus.current;
+    displacedFocus.current = null;
+    if (!key || document.activeElement !== document.body) return;
+    const index = groups
+      .filter((group) => group.length > 1)
+      .findIndex((group) => group.some((item) => item.key === key));
+    if (index >= 0) stack.current?.querySelectorAll('summary')[index]?.focus();
+  });
+
   if (!requests.length) return null;
   return (
     <section
+      ref={stack}
       aria-label="Pending requests"
       aria-live="polite"
       data-testid="request-toast-stack"
       className="z-10 mx-auto flex max-h-[35vh] w-full max-w-[456px] shrink-0 flex-col gap-2 overflow-auto px-2 py-2"
     >
-      {groupRequests(requests).map((group) => {
+      {groups.map((group) => {
         const first = group[0]!;
-        if (group.length === 1) return <RequestToastCard key={first.key} request={first} />;
+        if (group.length === 1)
+          return <RequestToastCard key={first.key} request={first} onFocusedDetach={rememberFocus} />;
         return (
           <details key={first.chatId} className="rounded-lg bg-tooltip p-3 text-tooltip-foreground shadow-md">
             <summary

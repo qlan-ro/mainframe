@@ -543,6 +543,14 @@
       "x": 3050,
       "y": 7950
     },
+    "Chat-RequestToastsGrouped.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts — expanded group",
+      "w": 640,
+      "x": 3730,
+      "y": 7950
+    },
     "Settings-RequestToasts.dc.html": {
       "h": 320,
       "page": "settings",
@@ -667,6 +675,7 @@
     "Tasks-Details.dc.html",
     "Tasks-Errors.dc.html",
     "Chat-RequestToasts.dc.html",
+    "Chat-RequestToastsGrouped.dc.html",
     "Settings-RequestToasts.dc.html"
   ],
   "pages": [

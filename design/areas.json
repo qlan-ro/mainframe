@@ -24,7 +24,14 @@
       "id": "shell",
       "name": "Shell & title bar",
       "page": "shell",
-      "boards": ["Shell-TitleBar", "Shell-Window", "Shell-States", "Shell-Flow", "Chat-RequestToasts"],
+      "boards": [
+        "Shell-TitleBar",
+        "Shell-Window",
+        "Shell-States",
+        "Shell-Flow",
+        "Chat-RequestToasts",
+        "Chat-RequestToastsGrouped"
+      ],
       "brief": "packages/ui/.impeccable/surfaces/src-layout-titlebar-tsx.md",
       "paths": [
         "packages/ui/src/app/",
