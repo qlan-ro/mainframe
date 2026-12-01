@@ -1,0 +1,221 @@
+//! The named-tunnel routes report running and saved separately (#438): a
+//! tunnel that starts while its config write fails says so, and a clear that
+//! fails answers with an error. A stub `cloudflared` stands in for the real
+//! one and a fake store for `config.json`; no real tunnel or config is touched.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use mainframe_launch::{TunnelConfig, TunnelManager};
+use mainframe_runtime::config::{ConfigError, MainframeConfig, PartialMainframeConfig};
+use serde_json::{Value, json};
+
+use super::store::TunnelConfigStore;
+use super::*;
+
+/// A config write that fails the way a full or read-only disk does.
+fn io_error(message: &str) -> ConfigError {
+    ConfigError::Io(std::io::Error::other(message.to_string()))
+}
+
+#[derive(Default)]
+struct FakeStore {
+    save_error: Option<&'static str>,
+    clear_error: Option<&'static str>,
+    saved: Mutex<Vec<PartialMainframeConfig>>,
+    cleared: Mutex<bool>,
+}
+
+impl TunnelConfigStore for FakeStore {
+    fn load(&self) -> Option<MainframeConfig> {
+        None
+    }
+
+    fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
+        self.saved.lock().unwrap().push(partial);
+        self.save_error.map_or(Ok(()), |error| Err(io_error(error)))
+    }
+
+    fn clear_credentials(&self) -> Result<(), ConfigError> {
+        if let Some(error) = self.clear_error {
+            return Err(io_error(error));
+        }
+        *self.cleared.lock().unwrap() = true;
+        Ok(())
+    }
+}
+
+/// A ctx on a real port whose tunnel manager runs a stub that registers a
+/// named tunnel at once, with DNS that resolves at once.
+fn ctx_with_stub(dir: &std::path::Path) -> Arc<AppCtx> {
+    let script = dir.join("named-cloudflared.sh");
+    mainframe_runtime::test_support::write_shell_script(
+        &script,
+        "#!/bin/sh\necho 'Registered tunnel connection'\nsleep 100\n",
+    )
+    .unwrap();
+    let manager = TunnelManager::with_config(
+        None,
+        TunnelConfig {
+            cloudflared_bin: script.to_string_lossy().into_owned(),
+            start_timeout: Duration::from_millis(3_000),
+            ..TunnelConfig::default()
+        },
+    )
+    .with_dns_lookup(Arc::new(|_| Box::pin(async { true })));
+    let mut ctx = AppCtx::test_ctx();
+    let inner = Arc::get_mut(&mut ctx).unwrap();
+    inner.core.port = 3210;
+    inner.infra.tunnel_manager = Arc::new(manager);
+    ctx
+}
+
+async fn body_of(response: Response) -> (StatusCode, Value) {
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+const NAMED: &str = r#"{"token":"t0k3n","url":"https://tunnel.example.com"}"#;
+
+#[tokio::test]
+async fn a_tunnel_that_starts_but_cannot_be_saved_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_with_stub(dir.path());
+    let store = FakeStore {
+        save_error: Some("disk full"),
+        ..FakeStore::default()
+    };
+
+    let (status, body) =
+        body_of(start_with(&ctx, Some(serde_json::from_str(NAMED).unwrap()), &store).await).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["data"],
+        json!({
+            "url": "https://tunnel.example.com",
+            "saved": false,
+            "saveError": "config I/O error: disk full",
+        })
+    );
+    // Running, not saved: the tunnel is up, and its credentials were offered.
+    assert_eq!(
+        ctx.infra.tunnel_manager.get_url("daemon").as_deref(),
+        Some("https://tunnel.example.com")
+    );
+    {
+        let saved = store.saved.lock().unwrap();
+        assert_eq!(saved[0].tunnel_token.as_deref(), Some("t0k3n"));
+        assert_eq!(
+            saved[0].tunnel_url.as_deref(),
+            Some("https://tunnel.example.com")
+        );
+    }
+    ctx.infra.tunnel_manager.stop_all().await;
+}
+
+#[tokio::test]
+async fn a_saved_start_reports_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_with_stub(dir.path());
+    let store = FakeStore::default();
+
+    let (status, body) =
+        body_of(start_with(&ctx, Some(serde_json::from_str(NAMED).unwrap()), &store).await).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["data"],
+        json!({ "url": "https://tunnel.example.com", "saved": true })
+    );
+    ctx.infra.tunnel_manager.stop_all().await;
+}
+
+#[tokio::test]
+async fn a_clear_that_fails_answers_with_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_with_stub(dir.path());
+    let store = FakeStore {
+        clear_error: Some("read-only file system"),
+        ..FakeStore::default()
+    };
+
+    let (status, body) =
+        body_of(stop_with(&ctx, Some(json!({ "clearConfig": true })), &store).await).await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        body["error"],
+        "The tunnel stopped, but its saved configuration could not be cleared: config I/O error: read-only file system"
+    );
+    assert!(!*store.cleared.lock().unwrap());
+}
+
+#[tokio::test]
+async fn a_clear_that_succeeds_reports_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_with_stub(dir.path());
+    let store = FakeStore::default();
+
+    let (status, body) =
+        body_of(stop_with(&ctx, Some(json!({ "clearConfig": true })), &store).await).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"], json!({ "saved": true }));
+    assert!(*store.cleared.lock().unwrap());
+}
+
+#[tokio::test]
+async fn a_stop_whose_disabled_flag_cannot_be_saved_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx_with_stub(dir.path());
+    let store = FakeStore {
+        save_error: Some("disk full"),
+        ..FakeStore::default()
+    };
+
+    let (status, body) = body_of(stop_with(&ctx, None, &store).await).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["data"],
+        json!({ "saved": false, "saveError": "config I/O error: disk full" })
+    );
+}
+
+#[test]
+fn start_body_validation() {
+    assert_eq!(parse_start_body(&json!({})).unwrap(), (None, None));
+    assert_eq!(
+        parse_start_body(&json!({ "token": "t", "url": "https://x.com" })).unwrap(),
+        (Some("t".to_string()), Some("https://x.com".to_string()))
+    );
+    assert_eq!(
+        parse_start_body(&json!({ "token": "" }))
+            .unwrap_err()
+            .to_string(),
+        "Invalid token"
+    );
+    assert_eq!(
+        parse_start_body(&json!({ "url": "not-a-url" }))
+            .unwrap_err()
+            .to_string(),
+        "Invalid url"
+    );
+}
+
+#[test]
+fn stop_body_validation() {
+    assert!(!parse_stop_body(&json!({})).unwrap());
+    assert!(parse_stop_body(&json!({ "clearConfig": true })).unwrap());
+    assert_eq!(
+        parse_stop_body(&json!({ "clearConfig": "yes" }))
+            .unwrap_err()
+            .to_string(),
+        "Invalid clearConfig"
+    );
+}
