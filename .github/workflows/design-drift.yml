@@ -1,0 +1,67 @@
+name: Design drift
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Git ref used to select changed UI areas
+        default: origin/main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: vars.DESIGN_DRIFT_ENABLED == '1'
+    runs-on: ubuntu-latest
+    env:
+      TZ: UTC
+      CARGO_BUILD_JOBS: '4'
+      CARGO_INCREMENTAL: '0'
+      BASE: ${{ inputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Select areas
+        id: areas
+        run: |
+          areas=$(node design/tools/drift.mjs --areas "$BASE" | paste -sd ' ' -)
+          echo "list=$areas" >> "$GITHUB_OUTPUT"
+      - name: Install capture dependencies
+        if: steps.areas.outputs.list != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config imagemagick
+          pnpm --filter @qlan-ro/mainframe-e2e exec playwright install --with-deps chromium
+          pnpm --filter @qlan-ro/mainframe-types build
+      - run: echo "CAPTURE_OUTPUT=$RUNNER_TEMP/design-capture" >> "$GITHUB_ENV"
+      - name: Capture changed areas
+        env:
+          AREAS: ${{ steps.areas.outputs.list }}
+        run: |
+          mkdir -p "$CAPTURE_OUTPUT"
+          for area in $AREAS; do
+            bash design/canvas/capture/run.sh "$area"
+            export CAPTURE_SKIP_BUILD=1
+          done
+      - name: Compare with committed boards
+        run: node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.areas.outputs.list != ''
+        with:
+          name: design-capture
+          path: ${{ env.CAPTURE_OUTPUT }}

@@ -1,3 +1,4 @@
+import { addStaticState } from '../static-states.mts';
 // Workspace: its tabs, the chats and agents that open in it, files, viewers, run output and errors.
 // Workspace-Branch and Workspace-ReviewStates are older captures (README, Known limits).
 import { writeFileSync } from 'node:fs';
@@ -610,5 +611,10 @@ const area: CaptureArea = {
     },
   ],
 };
+
+addStaticState(area, 'Workspace-Markdown', 'Markdown preview', async ({ page }) => {
+  await openWorkspaceFiles(page, ['CLAUDE.md']);
+  await page.getByTestId('markdown-preview').waitFor();
+});
 
 export default area;

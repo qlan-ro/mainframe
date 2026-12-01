@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compareBoard } from './drift.mjs';
+
+const board = (body, state = 'ready') =>
+  '<div class="dcb-crop" data-state="' + state + '"><div class="dcb-frame">' + body + '</div></div>';
+
+test('identical captured state passes', () => {
+  assert.deepEqual(compareBoard(board('<p>Hello</p>'), board('<p>Hello</p>')), []);
+});
+test('text drift identifies the state and new text', () => {
+  assert.match(compareBoard(board('<p>Hello</p>'), board('<p>Bye</p>')).join(), /ready.*text.*Bye/);
+});
+test('structure drift can leave text unchanged', () => {
+  assert.match(compareBoard(board('<p>Hello</p>'), board('<h1>Hello</h1>')).join(), /ready.*structure/);
+});
+test('missing state is drift', () => {
+  assert.match(compareBoard(board('<p>Hello</p>'), board('<p>Hello</p>', 'other')).join(), /ready.*missing/);
+});

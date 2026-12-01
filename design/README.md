@@ -62,3 +62,17 @@ Add the proposal artboard under `canvas/project/` and register it on the Proposa
 bash design/canvas/capture/run.sh <area>          # product boards, from the running app (canvas/capture/README.md)
 python3 design/canvas/foundations/build.py        # Foundations-Tokens, from DESIGN.md
 ```
+
+## Checking board drift
+
+The Design check above validates the source and looks for board or brief edits. The separate drift check compares fresh captures against the committed boards. It checks each captured state's text, element hierarchy, and crop geometry. It compares decoded pixels when both directories contain a same-named PNG. Pixel comparison requires ImageMagick.
+
+Set `CAPTURE_OUTPUT` to an absolute directory when running `canvas/capture/run.sh` to collect boards and screenshots there. Then run:
+
+```bash
+node design/tools/drift.mjs "$CAPTURE_OUTPUT" --base origin/main
+```
+
+With `--base`, the checker selects areas whose UI files changed. Omit it when the directory contains captures for every area. The report lists changed boards and the names of their available capture images. It reports excluded boards and boards outside the selected areas under **Not checked**. The committed coverage manifest is `tools/drift-unchecked.json`. Legacy boards without capture frame markup will show added states until a fresh board is committed.
+
+The GitHub workflow is manual and optional. Once the owner approves running the daemon and Chromium on GitHub, set the repository Actions variable `DESIGN_DRIFT_ENABLED` to `1`. Dispatch **Design drift** on the branch under review and select its comparison ref. The workflow uploads the captured boards and PNGs as the `design-capture` artifact.
