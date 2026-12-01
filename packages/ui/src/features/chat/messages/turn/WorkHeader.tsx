@@ -1,42 +1,35 @@
 /**
- * A finished turn's one record (T1, T1b, T1e): how it ended, how long it took, what
- * it did, its agents and its failures. The whole row folds the turn; the two
- * counts open it on the step they count. A running turn has none: its steps show
- * as they come and its progress indicator says it runs (`TurnProgress`). The turn
- * is over when its model stops, so nothing here says that work it started still
- * runs; the composer's strip and the work's own rows do.
+ * A finished turn's one record (T1, T1b, T1i), as the turn level of shadcn Trace's Whole Turn: "Worked for 2m 4s,
+ * 1 command failed" and its chevron, in the fail tone when a step failed or the turn ended on an error, warning while it
+ * waits on the viewer, muted when stopped. How it ended is spoken before it. The trigger folds the turn; beside it, the
+ * agents it started and a press that opens it on the failed step. Its steps sit under Trace's guide line in their own
+ * messages (`TurnSlice`). A running turn has none: its steps show as they come and its progress indicator says it runs
+ * (`TurnProgress`).
  */
 import { useLayoutEffect } from 'react';
-import { Check, ChevronRight, CircleStop, CircleX, ShieldAlert } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { LocateFixed } from 'lucide-react';
+import {
+  TraceCollapsible,
+  TraceCollapsibleTrigger,
+  TraceLine,
+  TraceTitle,
+  type TraceStatus,
+} from '@/components/ui/trace';
 import { formatTurnDuration } from '../../format-step';
+import { failureText } from '../../view-model/turn/failure-text';
+import type { ToolKind } from '../../view-model/turn/tool-kind';
 import type { PartState, Turn } from '../../view-model/turn/types';
-import { NO_CHILDREN, childCounts, turnState, type ChildCounts, type LiveChildren } from './live-children';
+import { NO_CHILDREN, childCounts, turnState, type LiveChildren } from './live-children';
+import { RowAction } from './RowDisclosure';
 import { useRevealStep } from './reveal-step';
 import { useTurnActions, useTurnSelector } from './turn-context';
 import { useRowAnchor } from './use-row-anchor';
 
 export const workId = (turnKey: string) => `chat-work-${encodeURIComponent(turnKey)}`;
 
-function EndGlyph({ state }: { state: PartState }) {
-  switch (state) {
-    case 'needs-you':
-      return <ShieldAlert aria-hidden className="size-4 text-warning" />;
-    case 'stopped':
-      return <CircleStop aria-hidden className="size-4 text-muted-foreground" />;
-    case 'error':
-      return <CircleX aria-hidden className="size-4 text-fail" />;
-    case 'finished':
-      return <Check aria-hidden className="size-4 text-mf-tr-ok" />;
-    case 'going':
-    case 'neutral':
-      // Nothing says how it ended, so neither does the row.
-      return <span aria-hidden className="size-1 rounded-full bg-muted-foreground" />;
-  }
-}
-
+/** How it ended, spoken before the record: nothing where nothing says, or where the title says it already. */
 const STATE_WORDS: Record<PartState, string> = {
-  'needs-you': 'Waiting on you',
+  'needs-you': '',
   going: '',
   error: 'Ended on an error',
   stopped: 'Stopped',
@@ -44,43 +37,40 @@ const STATE_WORDS: Record<PartState, string> = {
   neutral: '',
 };
 
-function title(turn: Turn): string {
-  if (turn.needsYou) return STATE_WORDS['needs-you'];
-  return turn.durationMs === undefined ? 'Worked' : `Worked for ${formatTurnDuration(turn.durationMs)}`;
+const STATE_TONES: Partial<Record<PartState, TraceStatus>> = {
+  'needs-you': 'warn',
+  error: 'error',
+  stopped: 'stopped',
+};
+
+function title(turn: Turn, failure: string): string {
+  if (turn.needsYou) return 'Waiting on you';
+  const worked = turn.durationMs === undefined ? 'Worked' : `Worked for ${formatTurnDuration(turn.durationMs)}`;
+  return failure ? `${worked}, ${failure}` : worked;
 }
 
-/** The row's name: its state, unless the visible title says it or nothing does. */
-function named(state: PartState, shown: string): string {
+/** The record's name: how it ended, unless the title says it or nothing does, then the agents it started. */
+function recordName(state: PartState, shown: string, turn: Turn, live: LiveChildren): string {
   const word = STATE_WORDS[state];
-  return !word || word === shown ? shown : `${word}: ${shown}`;
+  const counts = childCounts(turn.children, live);
+  const needs = counts?.needsYou ? `${counts.needsYou} need${counts.needsYou === 1 ? 's' : ''} you` : '';
+  return [word ? `${word}: ${shown}` : shown, counts?.who, needs].filter(Boolean).join(', ');
 }
 
-/** Steps that failed, and delegated tasks whose work did. */
-function failedSteps(turn: Turn, live: LiveChildren): readonly string[] {
+/** Failed steps and delegated tasks whose work failed, with what each was. */
+function failures(turn: Turn, live: LiveChildren) {
   const tasks = turn.children.filter((child) => live.failed.has(child.toolCallId));
-  return [...turn.failed, ...tasks.map((child) => child.toolCallId)];
-}
-
-function failedText(turn: Turn, failed: readonly string[]): string {
-  if (failed.length) return `${failed.length} failed`;
-  return turn.retried.length ? `${turn.retried.length} failed, retried` : '';
-}
-
-/** Who the turn started, and which of them wait on the viewer; never which still run. */
-function countsText(counts: ChildCounts): string {
-  return [counts.who, counts.needsYou && `${counts.needsYou} need${counts.needsYou === 1 ? 's' : ''} you`]
-    .filter(Boolean)
-    .join(' · ');
+  const kinds = tasks.map((child): ToolKind =>
+    child.kind === 'workflow' ? 'workflow' : child.taskId || child.taskChatId ? 'delegate' : 'subagent',
+  );
+  return {
+    ids: [...turn.failed, ...tasks.map((child) => child.toolCallId)],
+    text: failureText([...turn.failedKinds, ...kinds], turn.retried.length),
+  };
 }
 
 const COUNT_CLASS =
-  'mf-tr-meta relative -mr-0.5 h-6 shrink-0 rounded-[6px] px-1.5 whitespace-nowrap text-(--mf-tr-muted) hover:bg-accent hover:text-foreground focus-visible:focus-line-inset';
-
-/** What the count lands on, after "show". */
-function shown(all: number, waiting: number): string {
-  if (waiting) return waiting === 1 ? 'the one that needs you' : 'the ones that need you';
-  return all === 1 ? 'it' : 'them';
-}
+  'mf-tr-meta relative h-6 shrink-0 rounded-md px-1.5 whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:focus-line-inset';
 
 function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   const reveal = useRevealStep(turn.key);
@@ -88,43 +78,49 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   if (!counts) return null;
   const waiting = turn.children.filter((child) => live.byCall.get(child.toolCallId) === 'needs-you');
   const first = waiting[0] ?? turn.children[0]!;
+  const needs = counts.needsYou ? `${counts.needsYou} need${counts.needsYou === 1 ? 's' : ''} you` : '';
+  const target = waiting.length
+    ? waiting.length === 1
+      ? 'the one that needs you'
+      : 'the ones that need you'
+    : turn.children.length === 1
+      ? 'it'
+      : 'them';
   return (
     <button
       type="button"
       data-testid={`chat-work-agents-${encodeURIComponent(turn.key)}`}
-      aria-label={`${countsText(counts)}: show ${shown(turn.children.length, waiting.length)}`}
+      aria-label={`${[counts.who, needs].filter(Boolean).join(' · ')}: show ${target}`}
       onClick={() => reveal(first.toolCallId, { open: false })}
       className={COUNT_CLASS}
     >
       {counts.who}
-      {counts.needsYou > 0 && (
+      {needs && (
         <>
           {' · '}
-          <span className="text-warning">
-            {counts.needsYou} need{counts.needsYou === 1 ? 's' : ''} you
-          </span>
+          <span className="text-warning">{needs}</span>
         </>
       )}
     </button>
   );
 }
 
-function FailedCount({ turn, failed }: { turn: Turn; failed: readonly string[] }) {
+/** Opens the turn on the step its record counts as failed (T1b). */
+function FailedReveal({ turn, ids, text }: { turn: Turn; ids: readonly string[]; text: string }) {
   const reveal = useRevealStep(turn.key);
-  const text = failedText(turn, failed);
   if (!text) return null;
-  const first = failed[0] ?? turn.retried[0]!;
+  const first = ids[0] ?? turn.retried[0]!;
   return (
-    <button
-      type="button"
-      data-testid={`chat-work-failed-${encodeURIComponent(turn.key)}`}
-      data-retried={failed.length === 0}
-      aria-label={`${text}: show ${failed.length ? 'the failed step' : 'the step'}`}
-      onClick={() => reveal(first, { open: true })}
-      className={cn(COUNT_CLASS, failed.length > 0 && 'text-fail hover:bg-fail/10 hover:text-fail')}
-    >
-      {text}
-    </button>
+    <span data-retried={ids.length === 0} className="contents">
+      <RowAction
+        hoverOnly
+        label={`Show ${ids.length ? 'the failed step' : 'the step'}`}
+        testId={`chat-work-failed-${encodeURIComponent(turn.key)}`}
+        onClick={() => reveal(first, { open: true })}
+      >
+        <LocateFixed />
+      </RowAction>
+    </span>
   );
 }
 
@@ -135,40 +131,33 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const { rowRef, beforeToggle } = useRowAnchor(open);
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn);
-  const heading = title(turn);
-  const counts = childCounts(turn.children, live);
-  const failed = failedSteps(turn, live);
-  const name = [named(state, heading), turn.summary, counts && countsText(counts), failedText(turn, failed)];
+  const failed = failures(turn, live);
+  const tone = failed.ids.length ? 'error' : STATE_TONES[state];
+  const shown = title(turn, failed.text);
   return (
-    <div
+    <TraceCollapsible
       ref={rowRef}
       data-testid={`chat-work-header-${encodeURIComponent(turn.key)}`}
       data-work-state={state}
-      className="relative flex min-h-7 w-full min-w-0 items-center gap-2 rounded-[7px] px-1 text-sm/[22px] text-(--mf-tr-secondary) [--muted-foreground:var(--mf-tr-muted)]"
+      open={open}
+      onOpenChange={() => toggle(turn.key)}
+      retain={false}
+      className="group/row"
     >
-      <button
-        type="button"
-        data-testid={`chat-work-toggle-${encodeURIComponent(turn.key)}`}
-        aria-label={name.filter(Boolean).join(', ')}
-        aria-expanded={open}
-        aria-controls={open ? workId(turn.key) : undefined}
-        onClick={() => toggle(turn.key)}
-        className="absolute inset-0 rounded-[7px] hover:bg-(--mf-tr-hover) focus-visible:focus-line-inset"
-      />
-      <span className="pointer-events-none relative grid size-4 shrink-0 place-items-center">
-        <EndGlyph state={state} />
-      </span>
-      <span className="pointer-events-none relative shrink-0 font-medium text-(--mf-tr-ink)">{heading}</span>
-      <span className="pointer-events-none relative min-w-0 flex-1 truncate text-(--mf-tr-muted)">{turn.summary}</span>
-      <AgentsCount turn={turn} live={live} />
-      <FailedCount turn={turn} failed={failed} />
-      <ChevronRight
-        aria-hidden
-        className={cn(
-          'pointer-events-none relative size-3 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
-          open && 'rotate-90',
-        )}
-      />
-    </div>
+      <div className="flex min-h-7 w-full min-w-0 items-center gap-1">
+        <TraceCollapsibleTrigger
+          data-testid={`chat-work-toggle-${encodeURIComponent(turn.key)}`}
+          // The steps are in their own messages, not in a content of this collapsible.
+          aria-controls={open ? workId(turn.key) : undefined}
+          aria-label={recordName(state, shown, turn, live)}
+        >
+          <TraceLine status={tone} statusLabel="">
+            <TraceTitle>{shown}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <AgentsCount turn={turn} live={live} />
+        <FailedReveal turn={turn} ids={failed.ids} text={failed.text} />
+      </div>
+    </TraceCollapsible>
   );
 }

@@ -131,10 +131,15 @@ function TraceCollapsibleTrigger({
 
 function TraceCollapsibleContent({
   inset = true,
+  animate = true,
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & { inset?: boolean }) {
+}: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & {
+  inset?: boolean;
+  /** The height animation; off where something else holds the row in place (the transcript's row anchor). */
+  animate?: boolean;
+}) {
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
@@ -142,6 +147,7 @@ function TraceCollapsibleContent({
         'min-w-0',
         !inset && className,
         inset &&
+          animate &&
           'overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] motion-safe:data-open:animate-accordion-down motion-safe:data-closed:animate-accordion-up',
       )}
       {...props}

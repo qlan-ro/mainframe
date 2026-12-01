@@ -44,11 +44,12 @@ it('keeps six different failures closed after later successes and still counts a
       ]}
     />,
   );
-  expect(screen.getByRole('button', { name: '6 failed: show the failed step' })).toBeVisible();
+  expect(header()).toHaveAccessibleName('Worked, 6 commands failed');
+  expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
   // They are steps of one run with the calls that came after: its row counts them and stays closed.
   const run = screen.getByTestId('chat-step-group-bad-0');
   expect(run).toHaveAttribute('data-state', 'closed');
-  expect(within(run).getByTestId('chat-step-group-bad-0-receipt')).toHaveTextContent(/^6 failed$/);
+  expect(within(run).getByTestId('chat-step-group-bad-0-toggle')).toHaveAccessibleName(/, 6 failed$/);
   fireEvent.click(screen.getByTestId('chat-step-group-bad-0-toggle'));
   for (const failure of failures) expect(row(failure.toolCallId)).toHaveAttribute('aria-expanded', 'false');
 });
@@ -79,7 +80,7 @@ it('keeps a failed run the viewer closed closed when an older page puts a call i
   // An older page brings the message before it: its call is now the run's first.
   view.rerender(<TurnFixture {...props} messages={[user('Hi'), assistant([bash('older', 'pwd')], 'older'), tail]} />);
   const run = screen.getByTestId('chat-step-group-older');
-  expect(within(run).getByTestId('chat-step-group-older-receipt')).toHaveTextContent(/^1 failed$/);
+  expect(within(run).getByTestId('chat-step-group-older-toggle')).toHaveAccessibleName(/, 1 failed$/);
   expect(run).toHaveAttribute('data-state', 'closed');
 });
 
@@ -129,7 +130,7 @@ it('keeps Bash closed after a later async sub-agent completes', async () => {
   ];
   const view = render(<TurnFixture rootId={'async-completion'} messages={messages} extras={extrasWith(background)} />);
   await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent('running'));
-  expect(header()).toHaveAccessibleName(/^Worked, ran 1 command, 1 agent/);
+  expect(header()).toHaveAccessibleName('Worked, 1 agent');
   expect(screen.getByTestId('chat-row-bash-toggle')).toHaveAttribute('aria-expanded', 'false');
 
   vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...task, status: 'completed' }] as never);

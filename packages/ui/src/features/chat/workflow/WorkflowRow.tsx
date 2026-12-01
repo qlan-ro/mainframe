@@ -7,7 +7,7 @@ import { PanelRight } from 'lucide-react';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNow } from '@/lib/use-now';
-import { RowDisclosure } from '../messages/turn/RowDisclosure';
+import { RowDisclosure, traceStatus } from '../messages/turn/RowDisclosure';
 import { RowGlyph } from '../messages/turn/RowGlyph';
 import { KIND_ICONS, STATUS_WORDS, type RowStatus } from '../messages/turn/tool-icons';
 import { useToolFacts, type ToolRowProps } from '../messages/turn/ToolRow';
@@ -80,7 +80,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
       target={name}
       mono
       receipt={receipt}
-      tone={status === 'failed' ? 'fail' : undefined}
+      status={traceStatus(status)}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
       press={
@@ -94,13 +94,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
           </PopoverTrigger>
         )
       }
-      trailing={
-        effective && (
-          <span aria-hidden className="pointer-events-none flex w-9 shrink-0 items-center pl-px text-(--mf-tr-muted)">
-            <PanelRight className="size-3.5" />
-          </span>
-        )
-      }
+      trailing={effective && <PanelRight />}
       defaultOpen={failedOpen || launch.error !== undefined}
     >
       {said ? <LaunchBody part={part} failed={status === 'failed'} error={launch.error} /> : undefined}

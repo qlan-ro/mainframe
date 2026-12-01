@@ -15,7 +15,7 @@ import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
 import { KIND_ICONS, STATUS_WORDS } from './tool-icons';
@@ -137,7 +137,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       mono={facts.mono}
       where={facts.where}
       receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
-      tone={status === 'failed' ? 'fail' : status === 'awaiting-approval' ? 'warn' : undefined}
+      status={traceStatus(status)}
       actions={FILE_KINDS.has(kind) ? <FileActions part={part} kind={kind} target={target} /> : undefined}
       defaultOpen={failedOpen}
       filePath={filePath}

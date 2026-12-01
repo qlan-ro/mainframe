@@ -70,7 +70,7 @@ describe('the work row', () => {
         stamps: stamps('user', ['work', 'work', 'work', 'answer']),
       }),
     ]);
-    expect(header()).toHaveAccessibleName('Worked for 2m 14s, read 1 file, ran 1 command');
+    expect(header()).toHaveAccessibleName('Worked for 2m 14s');
     expect(isOpen()).toBe(false);
     expect(row('b')).toBeNull();
     expect(screen.getByText('All done')).toBeVisible();
@@ -103,8 +103,8 @@ describe('the work row', () => {
     expect(row('b')).toBeVisible();
     view.update([user('Hi'), assistant([step, text('Done')], 'a')]);
     await waitFor(() => expect(isOpen()).toBe(false));
-    expect(header()).toHaveAccessibleName('Worked, ran 1 command');
-    expect(header().parentElement!.querySelector('.animate-spin')).toBeNull();
+    expect(header()).toHaveAccessibleName('Worked');
+    expect(header().closest('[data-work-state]')!.querySelector('.animate-spin')).toBeNull();
   });
 
   it.each([
@@ -153,14 +153,14 @@ describe('the work row', () => {
       assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state } }),
     ]);
     expect(header()).toHaveAccessibleName(new RegExp(`^${word}:`));
-    expect(header().parentElement).toHaveAttribute('data-work-state', at);
+    expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', at);
   });
 
   it('claims no end nobody told of, and shows no check', () => {
     show([user('Hi'), assistant([bash('b', 'ls'), text('Done')], 'a', { presentation: { state: 'invalid' } })]);
-    expect(header()).toHaveAccessibleName('Worked, ran 1 command');
-    expect(header().parentElement).toHaveAttribute('data-work-state', 'neutral');
-    expect(header().parentElement!.querySelector('.lucide-check')).toBeNull();
+    expect(header()).toHaveAccessibleName('Worked');
+    expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', 'neutral');
+    expect(header().closest('[data-work-state]')!.querySelector('.lucide-check')).toBeNull();
     expect(isOpen()).toBe(false);
   });
 
@@ -168,7 +168,7 @@ describe('the work row', () => {
     const lost = bash('b', 'ls', { result: undefined, providerMetadata: {} });
     const said = { presentation: { state: 'invalid' } } as const;
     show([user('Hi'), assistant([lost, text('Done')], 'a', said)]);
-    expect([header().getAttribute('aria-label'), isOpen()]).toEqual(['Worked, ran 1 command', true]);
+    expect([header().getAttribute('aria-label'), isOpen()]).toEqual(['Worked', true]);
   });
 });
 
@@ -250,7 +250,8 @@ describe('a manual choice', () => {
     ]);
     await act(async () => {});
     expect(isOpen()).toBe(false);
-    expect(screen.getByRole('button', { name: '1 failed: show the failed step' })).toBeVisible();
+    expect(header()).toHaveAccessibleName('Worked, 1 command failed');
+    expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
   });
 });
 
@@ -333,8 +334,11 @@ describe('failures', () => {
         stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
       }),
     ]);
-    const count = screen.getByRole('button', { name: '1 failed: show the failed step' });
-    expect(count).toHaveAttribute('data-retried', 'false');
+    // The record names the failure in the fail tone (Trace's Whole Turn); beside it, a press opens the turn on it.
+    expect(header()).toHaveAccessibleName('Worked, 1 command failed');
+    expect(header().querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'error');
+    const count = screen.getByRole('button', { name: 'Show the failed step' });
+    expect(count.parentElement).toHaveAttribute('data-retried', 'false');
     fireEvent.click(count);
     await waitFor(() => expect(isOpen()).toBe(true));
     // The last step failed, so its output is already visible.
@@ -349,14 +353,13 @@ describe('failures', () => {
         stamps: [stamp('user', 'work', { outcome: 'retried' }), stamp('user', 'work'), stamp('user', 'answer')],
       }),
     ]);
-    expect(screen.getByRole('button', { name: '1 failed, retried: show the step' })).toHaveAttribute(
-      'data-retried',
-      'true',
-    );
+    expect(header()).toHaveAccessibleName('Worked, 1 failed, retried');
+    expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+    expect(screen.getByRole('button', { name: 'Show the step' }).parentElement).toHaveAttribute('data-retried', 'true');
     fireEvent.click(header());
     // The failed call is a step of its run: the run's row counts it and stays closed.
     expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'closed');
-    expect(screen.getByTestId('chat-step-group-bad-receipt')).toHaveTextContent(/^1 failed$/);
+    expect(screen.getByTestId('chat-step-group-bad-toggle')).toHaveAccessibleName(/, 1 failed$/);
     fireEvent.click(screen.getByTestId('chat-step-group-bad-toggle'));
     expect(screen.getByTestId('chat-row-bad-toggle')).toHaveAttribute('aria-expanded', 'false');
   });
@@ -369,7 +372,7 @@ describe('failures', () => {
       }),
     ]);
     expect(screen.queryByTestId('chat-row-bad-toggle')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^1 failed/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the failed step' }));
     await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
     expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'open');
   });
@@ -378,7 +381,6 @@ describe('failures', () => {
 it('draws a picture made between steps as a row', () => {
   const picture = { type: 'image', image: 'data:image/png;base64,AA' } as const;
   show([user('Hi'), assistant([bash('b', 'ls'), picture, tool(), text('Done')], 'pic')]);
-  expect(header()).toHaveAccessibleName(/generated 1 image/);
   fireEvent.click(header());
   expect(screen.getByTestId('chat-image-pic-1')).toHaveTextContent('Generated image');
 });
@@ -393,7 +395,9 @@ describe('runs of calls', () => {
     fireEvent.click(header());
     const group = screen.getByTestId('chat-step-group-r1');
     expect(group).toHaveAttribute('data-activity-group', 'r1 r2 g');
-    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Read files');
+    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName(
+      'Done: Read 2 files, searched 1 pattern',
+    );
     expect(group).not.toHaveTextContent(/steps/);
     expect(row('r1')).toBeNull();
     fireEvent.click(screen.getByTestId('chat-step-group-r1-toggle'));
@@ -403,7 +407,10 @@ describe('runs of calls', () => {
   it('folds calls of any kind in a row, and says what they did', () => {
     show([user('Hi'), assistant([read(1), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(screen.getByRole('button', { name: 'Read files, ran a command' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'Done: Read 1 file, ran 1 command' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
     expect(row('r1')).toBeNull();
     expect(row('b')).toBeNull();
   });
@@ -421,7 +428,7 @@ describe('runs of calls', () => {
     // A call joins the run at once and the row is live: the running call's present tense and its target.
     expect(screen.getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
     expect(group).not.toHaveTextContent(/steps/);
-    expect(within(group).getByText('Running')).toHaveClass('shimmer');
+    expect(group.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'running');
     expect(row('b1')).toBeNull();
     expect(row('b2')).toBeNull();
     const three = [bash('b1', 'pnpm build'), bash('b2', 'pnpm test'), bash('b3', 'pnpm lint', described)];
@@ -433,15 +440,15 @@ describe('runs of calls', () => {
     expect(screen.getByRole('button', { name: 'Running pnpm lint' })).toBeVisible();
     // Its call is over and nothing else runs yet: the row settles to what they did.
     view.update(turn(three), { isRunning: true });
-    expect(screen.getByRole('button', { name: 'Ran commands' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Done: Ran 3 commands' })).toBeVisible();
     // A new call joins the settled run and makes it live again, in the same row.
     const reading = tool({ toolCallId: 'r', args: { file_path: '/src/main.ts' }, ...running });
     view.update(turn([...three, reading]), { isRunning: true });
     expect(screen.getByRole('button', { name: /^Reading .*main\.ts$/ })).toBeVisible();
     // Text follows the run: the call is over, so it settles to what they all did, sweeping no more.
     view.update(turn([...three, text('All green.')]), { isRunning: true });
-    expect(screen.getByRole('button', { name: 'Ran commands' })).toBeVisible();
-    expect(within(group).getByText('Ran commands')).not.toHaveClass('shimmer');
+    expect(screen.getByRole('button', { name: 'Done: Ran 3 commands' })).toBeVisible();
+    expect(group.querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
   });
 
   /** The plain list, folding a running turn's calls as they come. */
@@ -516,7 +523,7 @@ describe('runs of calls', () => {
   it('starts a new run after the text between calls, and leaves a call by itself as a row', () => {
     show([user('Hi'), assistant([read(1), read(2), text('Now the tests.'), bash('b', 'pnpm test'), text('ok')])]);
     fireEvent.click(header());
-    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Read files');
+    expect(screen.getByTestId('chat-step-group-r1-toggle')).toHaveAccessibleName('Done: Read 2 files');
     expect(row('b')).toBeVisible();
   });
 });

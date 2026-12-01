@@ -12,6 +12,7 @@ import type {
   TurnItemMeta,
 } from '@qlan-ro/mainframe-types';
 import type { Completion } from './completions';
+import type { ToolKind } from './tool-kind';
 import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
 import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
@@ -87,11 +88,11 @@ export interface Turn extends PartEvidence {
   readonly costUsd?: number;
   /** Where the turn ends, whichever message carries its footer. */
   readonly lastMessageId: string;
-  /** "read 2 files, searched 1 pattern": the steps, without the agents the header names itself. */
-  readonly summary: string;
   readonly hasWork: boolean;
   /** Failed steps no later step made good. */
   readonly failed: readonly string[];
+  /** What each failed step was, in `failed`'s order: the header names it ("1 command failed"). */
+  readonly failedKinds: readonly ToolKind[];
   /** Failed steps a later step of the same tool and target made good. */
   readonly retried: readonly string[];
   /** Step outcomes in reverse call order, including children whose status can change. */

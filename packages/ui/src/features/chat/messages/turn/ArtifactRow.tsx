@@ -7,7 +7,7 @@ import { ResultBlock } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { resolveResultText } from '../../tools/shared';
 import { record } from '../../view-model/turn/values';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph, Spinner } from './RowGlyph';
 import { receiptText, useToolFacts, type ToolRowProps } from './ToolRow';
 import { useStepDuration } from './StepClock';
@@ -53,7 +53,7 @@ export function ArtifactRow({ unit, part, turnKey }: ToolRowProps) {
       verb={status === 'success' ? call.verb.replace(/^Publish/, 'Published').replace(/^Create/, 'Created') : call.verb}
       target={call.label}
       receipt={receiptText(facts.receipt, duration)}
-      tone={failed ? 'fail' : undefined}
+      status={traceStatus(status)}
       actions={status === 'success' && call.url ? <OpenActions url={call.url} /> : undefined}
       defaultOpen={failedOpen}
       tool={part.toolName}

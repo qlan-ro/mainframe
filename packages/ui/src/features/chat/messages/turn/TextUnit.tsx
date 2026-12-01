@@ -5,7 +5,7 @@
  */
 import { memo } from 'react';
 import { TextMessagePartProvider } from '@assistant-ui/react';
-import { ImagePlus, Sparkle } from 'lucide-react';
+import { Brain, ImagePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatElapsedSeconds } from '../../format-duration';
 import { MarkdownText } from '../../parts/markdown-text';
@@ -25,7 +25,11 @@ export const TextUnit = memo(function TextUnit({ unit, step = false }: { unit: T
       <div
         data-search-item-id={unit.itemId}
         data-testid={step ? 'chat-step-text' : 'chat-answer'}
-        className={cn('min-w-0 wrap-break-word', step ? 'my-1 text-sm' : 'mf-prose mf-tr-answer mt-1.5')}
+        // A line between steps reads as part of the trace, muted as Trace's Whole Turn draws it.
+        className={cn(
+          'min-w-0 wrap-break-word',
+          step ? 'my-1 text-sm text-muted-foreground' : 'mf-prose mf-tr-answer mt-1.5',
+        )}
       >
         <MarkdownText {...part} />
       </div>
@@ -57,29 +61,35 @@ const Picture = ({ src }: { src: string }) => (
   <ZoomableImage src={src} className="max-h-80 max-w-full rounded-md border border-border object-contain" />
 );
 
+/**
+ * A thought, as shadcn Trace's Reasoning pattern: "Thinking" sweeping while it runs, then "Thought 12s". It stays
+ * collapsed until the viewer opens it (owner's decision, 2026-11-26), and it can't open until it has words.
+ */
 export function ThoughtRow({ unit }: { unit: TurnUnit }) {
   const { part } = unit;
   const running = part.status.type === 'running';
   const seconds = useReasoningDuration(running);
   if (part.type !== 'reasoning') return null;
-  const verb = running
-    ? 'Thinking'
-    : seconds === undefined
-      ? 'Thought'
-      : `Thought for ${formatElapsedSeconds(seconds)}`;
+  const verb = running ? 'Thinking' : 'Thought';
+  const took = running || seconds === undefined ? undefined : formatElapsedSeconds(seconds);
   return (
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-thought-${unit.messageId}-${unit.index}`}
-      name={verb}
-      icon={<RowGlyph icon={Sparkle} status={running ? 'running' : 'success'} />}
+      name={took ? `${verb} for ${took}` : verb}
+      statusWord=""
+      status={running ? 'running' : undefined}
+      icon={<Brain aria-hidden />}
       verb={verb}
+      receipt={took}
     >
-      <TextMessagePartProvider text={part.text} isRunning={running}>
-        <p className="text-sm wrap-break-word whitespace-pre-wrap text-muted-foreground">
-          <ReasoningText />
-        </p>
-      </TextMessagePartProvider>
+      {part.text.trim() ? (
+        <TextMessagePartProvider text={part.text} isRunning={running}>
+          <p className="text-sm wrap-break-word whitespace-pre-wrap text-muted-foreground">
+            <ReasoningText />
+          </p>
+        </TextMessagePartProvider>
+      ) : undefined}
     </RowDisclosure>
   );
 }
