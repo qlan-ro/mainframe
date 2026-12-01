@@ -1,7 +1,8 @@
 //! Per-port quick tunnels for the localhost chips.
 //!
-//! Four endpoints under `/api/tunnel/ports`, driving `ctx.infra.port_tunnels`:
-//! list, start, stop (for every consumer) and release (one consumer). Kept
+//! Five endpoints under `/api/tunnel/ports`, driving `ctx.infra.port_tunnels`:
+//! list, start, stop (for every consumer), release (one consumer) and verify
+//! (re-check a tunnel's DNS). Kept
 //! out of `tunnel.rs`, which owns the single `daemon`-labelled remote-access
 //! tunnel and its persisted config; these tunnels are ephemeral and per-chat.
 
@@ -150,6 +151,21 @@ async fn release(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
     ok(json!({ "released": released, "stopped": stopped }))
 }
 
+/// Re-check a ready tunnel's DNS — the Retry after a timed-out check. The
+/// outcome is also broadcast as `tunnel:status`/`dns_verified`.
+async fn verify(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
+    let Some(registry) = available(&ctx) else {
+        return fail(StatusCode::BAD_REQUEST, "Tunnel not available");
+    };
+    let Some(body) = parse_body::<StopBody>(&body) else {
+        return fail(StatusCode::BAD_REQUEST, "Invalid request body");
+    };
+    match registry.recheck_dns(body.port).await {
+        Some(dns_verified) => ok(json!({ "dnsVerified": dns_verified })),
+        None => fail(StatusCode::NOT_FOUND, "No ready tunnel on that port"),
+    }
+}
+
 async fn list(State(ctx): State<Arc<AppCtx>>) -> Response {
     let Some(registry) = available(&ctx) else {
         return fail(StatusCode::BAD_REQUEST, "Tunnel not available");
@@ -163,6 +179,7 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Response {
                 "url": entry.url,
                 "state": if entry.ready { "ready" } else { "starting" },
                 "scheme": entry.scheme.as_str(),
+                "dnsVerified": entry.dns_verified,
             })
         })
         .collect();
@@ -183,6 +200,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/tunnel/ports/start", post(start))
         .route("/api/tunnel/ports/stop", post(stop))
         .route("/api/tunnel/ports/release", post(release))
+        .route("/api/tunnel/ports/verify", post(verify))
 }
 
 #[cfg(test)]

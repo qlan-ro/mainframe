@@ -100,7 +100,7 @@ async fn start_lists_and_stops_a_port_tunnel() {
                 "tunnels": [{
                     "port": 5173,
                     "url": "https://abc-def1.trycloudflare.com",
-                    "state": "ready", "scheme": "http",
+                    "state": "ready", "scheme": "http", "dnsVerified": true,
                 }],
                 "daemonPort": DAEMON_PORT, "httpsOrigins": true,
             },
@@ -174,7 +174,7 @@ async fn a_mid_start_tunnel_lists_as_starting_without_a_url() {
     let (_, body) = get(&server, "/api/tunnel/ports").await;
     assert_eq!(
         body["data"]["tunnels"],
-        json!([{ "port": 5173, "url": null, "state": "starting", "scheme": "http" }])
+        json!([{ "port": 5173, "url": null, "state": "starting", "scheme": "http", "dnsVerified": null }])
     );
 
     pending.abort();

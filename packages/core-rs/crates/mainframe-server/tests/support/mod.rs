@@ -189,7 +189,9 @@ fn build_port_tunnels(
             start_timeout: Duration::from_millis(3_000),
             ..Default::default()
         },
-    );
+    )
+    // DNS "resolves" at once, so starts are fast and `dnsVerified` deterministic.
+    .with_dns_lookup(Arc::new(|_| Box::pin(async { true })));
     Arc::new(mainframe_launch::PortTunnelRegistry::new(Arc::new(manager)))
 }
 

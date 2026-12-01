@@ -9,6 +9,7 @@ import type {
   PortTunnelReleaseResult,
   PortTunnelStartRequest,
   PortTunnelsList,
+  PortTunnelVerifyResult,
 } from '@qlan-ro/mainframe-types';
 import { apiBase, request, requestEmpty } from './http';
 
@@ -25,6 +26,7 @@ function parseInfo(entry: unknown): PortTunnelInfo | null {
   const url = typeof e['url'] === 'string' ? e['url'] : undefined;
   const info: PortTunnelInfo = url !== undefined ? { port: e['port'], state, url } : { port: e['port'], state };
   if (e['scheme'] === 'http' || e['scheme'] === 'https') info.scheme = e['scheme'];
+  if (typeof e['dnsVerified'] === 'boolean' || e['dnsVerified'] === null) info.dnsVerified = e['dnsVerified'];
   return info;
 }
 
@@ -52,6 +54,16 @@ export async function releasePortTunnel(
     await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/release`, { port: portNum, consumerId }),
   );
   return { released: d['released'] === true, stopped: d['stopped'] === true };
+}
+
+/**
+ * Re-check a ready tunnel's DNS after a timed-out check. The daemon also
+ * broadcasts the outcome, which is what the store applies.
+ */
+export async function verifyPortTunnelDns(port: number, portNum: number): Promise<PortTunnelVerifyResult> {
+  const d = obj(await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/verify`, { port: portNum }));
+  if (typeof d['dnsVerified'] !== 'boolean') throw new Error('tunnel-ports: bad verify result');
+  return { dnsVerified: d['dnsVerified'] };
 }
 
 export async function listPortTunnels(port: number, signal?: AbortSignal): Promise<PortTunnelsList> {

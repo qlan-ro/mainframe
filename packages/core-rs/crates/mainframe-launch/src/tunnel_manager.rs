@@ -42,6 +42,20 @@ pub type BroadcastFn = Arc<dyn Fn(DaemonEvent) + Send + Sync>;
 /// A seam so tests can record the escalation.
 pub(crate) type SignalFn = Arc<dyn Fn(u32, Signal) -> BoxFuture<'static, bool> + Send + Sync>;
 
+/// Resolves a tunnel hostname once and reports whether it resolved. A seam so
+/// tests can script DNS propagation; production uses system resolution.
+pub type DnsLookupFn = Arc<dyn Fn(String) -> BoxFuture<'static, bool> + Send + Sync>;
+
+fn system_dns_lookup() -> DnsLookupFn {
+    Arc::new(|hostname| {
+        Box::pin(async move {
+            tokio::net::lookup_host((hostname.as_str(), 443u16))
+                .await
+                .is_ok_and(|mut addrs| addrs.next().is_some())
+        })
+    })
+}
+
 const REGISTERED_MARKER: &str = "Registered tunnel connection";
 
 /// Named/quick-tunnel start options.
@@ -136,6 +150,9 @@ struct ManagedTunnel {
     process: TunnelProcess,
     url: String,
     ready: bool,
+    /// The outcome of the last DNS check: `None` while the first is running,
+    /// `Some(false)` after it timed out, until a recheck succeeds.
+    dns_verified: Option<bool>,
 }
 
 struct VerifyResult {
@@ -183,6 +200,7 @@ pub struct TunnelManager {
     /// packaged builds find it outside the bare launchd `PATH`. `None` = inherit the daemon `PATH`.
     resolved_path: Option<mainframe_runtime::ResolvedPath>,
     signal: SignalFn,
+    dns_lookup: DnsLookupFn,
 }
 
 fn extract_hostname(url: &str) -> String {

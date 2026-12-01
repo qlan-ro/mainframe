@@ -5,6 +5,40 @@ impl TunnelManager {
         self.tunnels.get(label).map(|t| t.url.clone())
     }
 
+    /// The last DNS check's outcome for an established tunnel: `None` without
+    /// a tunnel or while its first check runs.
+    pub fn dns_verified(&self, label: &str) -> Option<bool> {
+        self.tunnels.get(label).and_then(|t| t.dns_verified)
+    }
+
+    /// Check an established tunnel's hostname once more, record the outcome
+    /// and broadcast it as `dns_verified`. `None` when there is no tunnel, or
+    /// its first check is still running (that check reports for itself).
+    pub async fn recheck_dns(&self, label: &str) -> Option<bool> {
+        let url = {
+            let tunnel = self.tunnels.get(label)?;
+            tunnel.dns_verified?;
+            tunnel.url.clone()
+        };
+        let resolved = (self.dns_lookup)(extract_hostname(&url)).await;
+        let mut tunnel = self.tunnels.get_mut(label)?;
+        if tunnel.url != url {
+            return None;
+        }
+        tunnel.dns_verified = Some(resolved);
+        drop(tunnel);
+        tracing::info!(label, url, resolved, "tunnel DNS rechecked");
+        self.broadcast(DaemonEvent::TunnelStatus {
+            state: TunnelState::DnsVerified,
+            label: label.to_string(),
+            url: Some(url),
+            dns_verified: Some(resolved),
+            error: None,
+            scheme: None,
+        });
+        Some(resolved)
+    }
+
     pub async fn verify(&self, label: &str) -> bool {
         if let Some(cached) = self.verified_at.get(label)
             && cached.checked_at.elapsed() < self.config.verify_cache_ttl
@@ -82,7 +116,8 @@ impl TunnelManager {
         }
     }
 
-    /// Poll system DNS until the tunnel hostname resolves. Returns `true` on
+    /// Poll DNS (system resolution unless a test replaced it) until the
+    /// tunnel hostname resolves. Returns `true` on
     /// resolution, `false` on timeout.
     pub(super) async fn wait_for_dns(&self, url: &str) -> bool {
         let hostname = extract_hostname(url);
@@ -91,9 +126,7 @@ impl TunnelManager {
             if start.elapsed() > self.config.dns_timeout {
                 return false;
             }
-            if let Ok(mut addrs) = tokio::net::lookup_host((hostname.as_str(), 443u16)).await
-                && addrs.next().is_some()
-            {
+            if (self.dns_lookup)(hostname.clone()).await {
                 return true;
             }
             sleep(self.config.dns_poll).await;

@@ -19,7 +19,15 @@ impl TunnelManager {
             registry: Arc::new(NoopChildRegistry),
             resolved_path: None,
             signal: kill_signal(),
+            dns_lookup: system_dns_lookup(),
         }
+    }
+
+    /// Replace how a tunnel hostname is resolved (a test seam).
+    #[must_use]
+    pub fn with_dns_lookup(mut self, lookup: DnsLookupFn) -> Self {
+        self.dns_lookup = lookup;
+        self
     }
 
     /// Construct with a child registry + spawn-binary path.

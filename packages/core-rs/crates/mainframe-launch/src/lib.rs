@@ -43,5 +43,5 @@ pub use process::{
 pub use resolve_cloudflared::{IsExecutableFn, ResolveCloudflaredDeps, resolve_cloudflared_path};
 pub use tunnel_error::TunnelStartError;
 pub use tunnel_manager::{
-    BroadcastFn, TunnelConfig, TunnelManager, TunnelManagerOptions, TunnelStartOptions,
+    BroadcastFn, DnsLookupFn, TunnelConfig, TunnelManager, TunnelManagerOptions, TunnelStartOptions,
 };

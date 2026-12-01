@@ -36,6 +36,9 @@ use mainframe_types::events::OriginScheme;
 #[path = "port_tunnel_registry_consumer_tests.rs"]
 mod consumer_tests;
 #[cfg(test)]
+#[path = "port_tunnel_registry_dns_tests.rs"]
+mod dns_tests;
+#[cfg(test)]
 #[path = "port_tunnel_registry_scheme_tests.rs"]
 mod scheme_tests;
 #[cfg(test)]
@@ -78,6 +81,9 @@ pub struct PortTunnelEntryInfo {
     pub url: Option<String>,
     pub ready: bool,
     pub scheme: OriginScheme,
+    /// Whether the tunnel's hostname resolved at its last DNS check. A ready
+    /// tunnel whose check timed out reports `Some(false)`; `None` while starting.
+    pub dns_verified: Option<bool>,
 }
 
 type StartOutcome = Result<String, TunnelStartError>;

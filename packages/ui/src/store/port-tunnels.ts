@@ -24,6 +24,12 @@ export interface PortTunnelEntry {
   error?: string;
   /** True once cloudflared's edge DNS resolves the hostname — a `ready` tunnel can 404 until then. */
   dnsVerified?: boolean;
+  /**
+   * The daemon's DNS check ran out of time without resolving the hostname.
+   * The tunnel may still work, but the client offers a recheck, and only a
+   * check that resolves sets `dnsVerified` (#438).
+   */
+  dnsTimedOut?: boolean;
   /** How the tunnel reaches its dev server, when the daemon said (#438). */
   scheme?: OriginScheme;
   /**
@@ -187,13 +193,11 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
       break;
     }
     case 'dns_verified': {
+      // The event reports a check's outcome: a timed-out check says `false`,
+      // and is never taken for verified. (Every daemon sends the field; an
+      // event without it is read by its state's name.)
       const url = event.url ?? prior?.url;
-      setEntry(
-        port,
-        withScheme(
-          url !== undefined ? { state: 'ready', url, dnsVerified: true } : { state: 'ready', dnsVerified: true },
-        ),
-      );
+      setEntry(port, withScheme(dnsChecked(url, event.dnsVerified !== false)));
       break;
     }
     case 'error':
@@ -205,19 +209,39 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
   }
 }
 
+/** A `ready` entry whose DNS check finished, resolved or not. */
+function dnsChecked(url: string | undefined, resolved: boolean): PortTunnelEntry {
+  const entry: PortTunnelEntry = resolved
+    ? { state: 'ready', dnsVerified: true }
+    : { state: 'ready', dnsVerified: false, dnsTimedOut: true };
+  return url !== undefined ? { ...entry, url } : entry;
+}
+
+/**
+ * Apply a DNS recheck's reply to a still-ready tunnel — the same outcome the
+ * daemon broadcasts, applied directly in case that broadcast is missed.
+ */
+export function applyPortTunnelDnsCheck(port: number, resolved: boolean): void {
+  const prior = usePortTunnelsStore.getState().byPort[port];
+  if (prior?.state !== 'ready') return;
+  const entry = dnsChecked(prior.url, resolved);
+  setEntry(port, prior.scheme !== undefined ? { ...entry, scheme: prior.scheme } : entry);
+}
+
 /**
  * Replace the live entries with a REST snapshot. Does not touch `generation`.
- * A snapshot only ever reports a tunnel already `ready`, so it's already past
- * DNS verification — the seed can't observe the `starting`→`ready` transition
- * the WS stream does.
+ * A snapshot reports a `ready` tunnel only once its DNS check has finished, so
+ * its `dnsVerified` is that check's outcome — the seed can't observe the
+ * `starting`→`ready` transition the WS stream does.
  */
 export function applyPortTunnelSnapshot(tunnels: PortTunnelInfo[]): void {
   const byPort: Record<number, PortTunnelEntry> = {};
   for (const t of tunnels) {
     let entry: PortTunnelEntry;
     if (t.state === 'ready') {
-      entry =
-        t.url !== undefined ? { state: 'ready', url: t.url, dnsVerified: true } : { state: 'ready', dnsVerified: true };
+      // A ready tunnel's DNS check has run. An older daemon does not report its
+      // outcome; it is assumed verified, as before.
+      entry = dnsChecked(t.url, t.dnsVerified ?? true);
     } else {
       entry = t.url !== undefined ? { state: t.state, url: t.url } : { state: t.state };
     }

@@ -27,6 +27,7 @@ import { useTunnelClaim } from './use-tunnel-claim';
 import { useTunnelAttempt } from './use-tunnel-attempt';
 import { useDnsReload } from './use-dns-reload';
 import { tunnelConsumerId } from './tunnel-consumer-id';
+import { useDnsRecheck, type DnsRecheck } from './use-dns-recheck';
 import type { UrlTabTarget } from './resolve-url-target';
 
 export interface UrlTabTunnel {
@@ -35,6 +36,8 @@ export interface UrlTabTunnel {
   retry: () => void;
   /** Bumped once when the tunnel's DNS verifies after the tab already loaded. */
   reloadNonce: number;
+  /** The recheck offered while the loaded tunnel's DNS check has timed out. */
+  dns: DnsRecheck;
 }
 
 export interface UrlTabTunnelArgs {
@@ -76,6 +79,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     note,
   });
   const reloadNonce = useDnsReload({ targetKind: target.kind, dnsVerified: entry?.dnsVerified === true });
+  const dns = useDnsRecheck({ httpPort, port, entry, loaded: target.kind === 'tunnelled' });
 
   // Registration reads the claim against *this* render's port: on the render
   // where `port` flips, the claim still names the old one, so `started` is
@@ -91,5 +95,5 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     registerUrlTunnelConsumer(tabId, { port, started: owns, daemonHttpPort: httpPort });
   }, [active, tabId, port, owns, httpPort]);
 
-  return { target, retry, reloadNonce };
+  return { target, retry, reloadNonce, dns };
 }

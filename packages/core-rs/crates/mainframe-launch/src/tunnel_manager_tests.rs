@@ -64,6 +64,7 @@ fn insert_ready(manager: &TunnelManager, label: &str, url: &str) {
             process: TunnelProcess::exited_for_test(),
             url: url.to_string(),
             ready: true,
+            dns_verified: Some(true),
         },
     );
 }

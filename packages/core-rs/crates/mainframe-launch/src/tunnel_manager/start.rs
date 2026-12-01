@@ -180,6 +180,7 @@ impl TunnelManager {
                 process: process.clone(),
                 url: url.to_string(),
                 ready: false,
+                dns_verified: None,
             },
         );
         tracing::info!(
@@ -208,6 +209,7 @@ impl TunnelManager {
             dns_ok = self.wait_for_dns(url) => {
                 if let Some(mut tunnel) = self.tunnels.get_mut(label) {
                     tunnel.ready = true;
+                    tunnel.dns_verified = Some(dns_ok);
                 }
                 if dns_ok {
                     tracing::info!(label, url, "tunnel ready (DNS verified)");

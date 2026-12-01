@@ -120,6 +120,15 @@ export interface PortTunnelInfo {
   state: 'starting' | 'ready';
   /** Absent from a daemon that predates HTTPS origins (it always used HTTP). */
   scheme?: OriginScheme;
+  /**
+   * Whether the hostname resolved at the tunnel's last DNS check: `false` after
+   * a timed-out check, `null` while starting. Absent from an older daemon.
+   */
+  dnsVerified?: boolean | null;
+}
+
+export interface PortTunnelVerifyResult {
+  dnsVerified: boolean;
 }
 
 export interface PortTunnelsList {

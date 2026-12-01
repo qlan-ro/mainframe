@@ -22,6 +22,7 @@ const listPortTunnels = vi.fn<(port: number) => Promise<PortTunnelsList>>();
 vi.mock('@/lib/api/tunnel-ports', () => ({ listPortTunnels: (port: number) => listPortTunnels(port) }));
 
 import {
+  applyPortTunnelDnsCheck,
   applyPortTunnelEvent,
   applyPortTunnelSnapshot,
   clearPortTunnelEntry,
@@ -114,6 +115,40 @@ describe('applyPortTunnelEvent — dnsVerified flag (D11)', () => {
     applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173' }));
     applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' }));
     expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true } });
+  });
+});
+
+describe('a DNS check that timed out (#438)', () => {
+  it('keeps dnsVerified: false from the daemon’s dns_verified event', () => {
+    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', dnsVerified: false }));
+    expect(entries()).toEqual({
+      5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false, dnsTimedOut: true },
+    });
+  });
+
+  it('becomes verified only when a later check resolves', () => {
+    applyPortTunnelEvent(tunnelEvent({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', dnsVerified: false }));
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', dnsVerified: false }));
+    expect(entries()[5173]?.dnsVerified).toBe(false);
+    applyPortTunnelEvent(tunnelEvent({ state: 'dns_verified', label: 'port:5173', dnsVerified: true }));
+    expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true } });
+  });
+
+  it('keeps dnsVerified: false from a snapshot', () => {
+    applyPortTunnelSnapshot([{ port: 5173, state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false }]);
+    expect(entries()).toEqual({
+      5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false, dnsTimedOut: true },
+    });
+  });
+
+  it('applies a recheck reply to a still-ready tunnel only', () => {
+    applyPortTunnelSnapshot([{ port: 5173, state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false }]);
+    applyPortTunnelDnsCheck(5173, true);
+    expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true } });
+    applyPortTunnelDnsCheck(8080, true);
+    expect(entries()[8080]).toBeUndefined();
   });
 });
 

@@ -30,14 +30,17 @@ impl PortTunnelRegistry {
                     url: None,
                     ready: false,
                     scheme: *scheme,
+                    dns_verified: None,
                 }),
                 Entry::Ready { url, scheme, .. } => {
-                    if self.manager.get_url(&port_tunnel_label(*port)).is_some() {
+                    let label = port_tunnel_label(*port);
+                    if self.manager.get_url(&label).is_some() {
                         live.push(PortTunnelEntryInfo {
                             port: *port,
                             url: Some(url.clone()),
                             ready: true,
                             scheme: *scheme,
+                            dns_verified: self.manager.dns_verified(&label),
                         });
                     } else {
                         reaped.push(*port);
@@ -50,5 +53,11 @@ impl PortTunnelRegistry {
         }
         live.sort_unstable_by_key(|entry| entry.port);
         live
+    }
+
+    /// Re-check a ready port tunnel's DNS after a timed-out check. `None` when
+    /// the port has no established tunnel.
+    pub async fn recheck_dns(&self, port: u16) -> Option<bool> {
+        self.manager.recheck_dns(&port_tunnel_label(port)).await
     }
 }
