@@ -37,7 +37,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
 import { createChatThreadState } from '../../controller/chat-thread-state';
 import { TaskChatSteps } from '../TaskChatSteps';
 
-function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
+function show(overrides: Partial<TaskChatView>, onOpen?: () => void, outcome: 'done' | 'going' = 'done') {
   view.mockReturnValue({
     messages: [],
     hiddenCount: 0,
@@ -54,7 +54,7 @@ function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
         taskId="task_kid"
         messageId="m-parent"
         toolCallId="tu-1"
-        outcome="done"
+        outcome={outcome}
         onOpen={onOpen}
       />
     </TooltipProvider>
@@ -119,4 +119,28 @@ it('opens the final failure in the delegated transcript', () => {
   show({ messages: [user('Run checks'), assistant([bash('first', 'ls', failed), bash('last', 'pwd', failed)])] });
   expect(screen.getByTestId('chat-row-first-toggle')).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByTestId('chat-row-last-toggle')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('shows only three live steps and reveals prior steps on request', async () => {
+  const page = vi.fn(async () => true);
+  show(
+    {
+      messages: [
+        user('Run checks'),
+        assistant([bash('one', 'ls')], 'a1'),
+        assistant([bash('two', 'pwd')], 'a2'),
+        assistant([bash('three', 'date')], 'a3'),
+        assistant([bash('four', 'whoami')], 'a4'),
+      ],
+      hasEarlier: true,
+      loadEarlier: page,
+    },
+    undefined,
+    'going',
+  );
+  expect(screen.queryByTestId('chat-row-one-toggle')).toBeNull();
+  for (const id of ['two', 'three', 'four']) expect(screen.getByTestId(`chat-row-${id}-toggle`)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Earlier steps' }));
+  expect(page).toHaveBeenCalledOnce();
+  expect(screen.getByTestId('chat-row-one-toggle')).toBeInTheDocument();
 });

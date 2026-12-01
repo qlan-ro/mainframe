@@ -159,3 +159,21 @@ it('lands the Completed row when the launch joined a run of calls that began in 
   fireEvent.click(records()[0]!);
   expect(screen.getByTestId('chat-completed-srv')).toHaveTextContent('Completed: Start the dev server');
 });
+
+it('absorbs a steered result under the launch without an opener or a new turn record', () => {
+  const result = prompt(
+    '<mainframe-task-result task="t1" chat="kid" status="completed">All pages read.</mainframe-task-result>',
+    'r1',
+    { turn: 'u2', absorbedBy: ['task'], completes: [{ call: 'task', status: 'completed' }] },
+    { steered: true },
+  );
+  show([
+    ...launched(delegate),
+    result,
+    assistant([text('The audit is in.')], 'a3', { stamps: stamps('u2', ['answer']) }),
+  ]);
+  expect(screen.queryByTestId('chat-finished-opener')).toBeNull();
+  expect(records()).toHaveLength(2);
+  fireEvent.click(records()[0]!);
+  expect(screen.getByTestId('chat-completed-task')).toHaveTextContent('Completed: Audit the docs');
+});

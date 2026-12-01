@@ -21,6 +21,7 @@ pub struct FakeState {
     pub adapters: Vec<AdapterView>,
     pub projects: HashSet<String>,
     pub sent: Vec<(String, String)>,
+    pub steer_fails: bool,
     pub steered: Vec<(String, String)>,
     pub interrupted: Vec<String>,
     pub ignore_interrupt: bool,
@@ -28,7 +29,6 @@ pub struct FakeState {
     pub send_marks_working: bool,
     /// `send` fails for these chats (their CLI does not start).
     pub send_fails: HashSet<String>,
-    /// Every failed `send`.
     pub failed_sends: usize,
     /// Every retired chat, and whether its worktree went with it.
     pub retired: Vec<(String, bool)>,
@@ -248,7 +248,11 @@ impl OrchestrationPort for FakePort {
         text: &'a str,
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
-            self.lock().steered.push((chat_id.into(), text.into()));
+            let mut state = self.lock();
+            if state.steer_fails {
+                return Err(PortError::Internal("steer refused".into()));
+            }
+            state.steered.push((chat_id.into(), text.into()));
             Ok(())
         })
     }

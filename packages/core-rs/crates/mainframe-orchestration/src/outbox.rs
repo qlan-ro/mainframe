@@ -1,9 +1,5 @@
-//! Messages Mainframe holds for a busy chat and sends, batched into one user
-//! message, once that chat is idle. Unlike the CLI's own queue this never
-//! folds into a running turn, works the same on every adapter, and can drop
-//! entries when a chat is stopped. In memory only: a `queue` send's caller
-//! turn dies with the daemon too. Every change is reported per target, so the
-//! target's `Chat.agent_outbox` stays current.
+//! Held agent messages, batched at idle or steered into a running turn for
+//! task results. Every change updates the target's agent outbox.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,6 +31,8 @@ pub struct OutboxEntry {
     /// The full message text, marker included.
     pub body: String,
     pub preview: String,
+    pub deferred: bool,
+    pub unconfirmed: bool,
 }
 
 type Listener = Box<dyn Fn(&str) + Send + Sync>;
@@ -88,6 +86,8 @@ impl Outbox {
             kind,
             body,
             preview: cap_chars(preview, PREVIEW_CHARS),
+            deferred: false,
+            unconfirmed: false,
         });
         self.changed([target]);
         entry_id
@@ -124,9 +124,19 @@ impl Outbox {
         self.take_matching(target, |_| true)
     }
 
+    pub(crate) fn take_ready_for(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| !entry.unconfirmed)
+    }
+
     pub(crate) fn take_task_results_for(&self, target: &str) -> Vec<OutboxEntry> {
         self.take_matching(target, |entry| {
-            matches!(entry.kind, OutboxKind::TaskResult { .. })
+            !entry.unconfirmed && matches!(entry.kind, OutboxKind::TaskResult { .. })
+        })
+    }
+
+    pub(crate) fn take_steerable_results(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| {
+            !entry.deferred && matches!(entry.kind, OutboxKind::TaskResult { .. })
         })
     }
 

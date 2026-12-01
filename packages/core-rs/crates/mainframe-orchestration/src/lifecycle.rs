@@ -21,8 +21,9 @@ impl OrchestrationService {
             .into_iter()
             .map(|e| AgentOutboxEntry {
                 system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
-                delivery: (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }))
-                    .then_some(OutboxDelivery::Stalled),
+                delivery: (e.unconfirmed
+                    || (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. })))
+                .then_some(OutboxDelivery::Stalled),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,

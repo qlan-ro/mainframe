@@ -200,7 +200,11 @@ impl OrchestrationService {
             }
             ChatState::WaitingForPermission => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
-            ChatState::Idle if self.has_open_subtasks(&child.id).await? => TaskStatus::Running,
+            ChatState::Idle
+                if child.background_work || self.has_open_subtasks(&child.id).await? =>
+            {
+                TaskStatus::Running
+            }
             ChatState::Idle => {
                 let messages = self.port.messages(&child.id).await;
                 return self.finalize(guard, task, idle_outcome(&messages)).await;

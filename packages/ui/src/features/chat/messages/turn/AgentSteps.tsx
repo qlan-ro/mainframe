@@ -74,6 +74,8 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   /** The held steps stop before the agent's end (its newest pages were dropped): none of them is its answer. */
   endsEarly?: boolean;
   startsLate?: boolean;
+  previewSteps?: number;
+  earlierSteps?: ReactNode;
   resultRound?: 'initial' | 'resume';
 }
 
@@ -145,6 +147,19 @@ interface NestedView {
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
 }
+function nestedView(nested: Nested, ownAnswer: boolean, promptId?: string, limit?: number) {
+  const hidden = new Set([...nested.absorbed, ...(promptId ? [promptId] : [])]);
+  const steps = [...nested.units].map(
+    ([id, units]) => [id, ownAnswer ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
+  );
+  if (limit === undefined) return { view: { steps: new Map(steps), hidden }, hasEarlier: false };
+  const visible = steps.flatMap(([id, units]) => (hidden.has(id) ? [] : units));
+  if (visible.length <= limit) return { view: { steps: new Map(steps), hidden }, hasEarlier: false };
+  const latest = new Set(visible.slice(-limit));
+  const shown = steps.map(([id, units]) => [id, units.filter((unit) => latest.has(unit))] as const);
+  return { view: { steps: new Map(shown), hidden }, hasEarlier: true };
+}
+
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
 function useShown(): { id: string; view: NestedView; shown: boolean } {
@@ -204,12 +219,10 @@ function Steps({
   const { text, own, delivered, label } = bare
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
-  const view = useMemo<NestedView>(() => {
-    const steps = [...nested.units].map(
-      ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
-    );
-    return { steps: new Map(steps), hidden: new Set([...nested.absorbed, ...(first ? [first.id] : [])]) };
-  }, [nested, own, first]);
+  const { view, hasEarlier } = useMemo(
+    () => nestedView(nested, own, first?.id, rest.previewSteps),
+    [nested, own, first?.id, rest.previewSteps],
+  );
   return (
     <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
       {asked && !bare && (
@@ -218,6 +231,7 @@ function Steps({
         </Block>
       )}
       {rest.before}
+      {hasEarlier && rest.earlierSteps}
       <View.Provider value={view}>
         <NestedSkills.Provider value={nested.skills}>
           <ReadonlyThreadProvider messages={auiMessages}>

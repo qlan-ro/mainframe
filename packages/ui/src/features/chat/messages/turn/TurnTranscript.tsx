@@ -68,7 +68,8 @@ function UserSlice() {
   // A delivered result opens the turn it wakes: never drawn as the viewer's message. Its task's row, when loaded,
   // still shows what came back, and Find goes there through the absorbed message's place.
   const delivered = useMessageSelector(isDeliveredResult);
-  if (delivered)
+  const steered = useMessageSelector((message) => messageMeta(message)?.steered === true);
+  if (delivered && (!steered || !calls))
     return (
       <>
         {calls && <Absorbed calls={calls} />}

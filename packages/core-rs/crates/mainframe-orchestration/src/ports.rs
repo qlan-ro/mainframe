@@ -33,6 +33,7 @@ pub struct ChatView {
     pub status: ChatStatus,
     /// The CLI is mid-turn, or holds CLI-queued prompts.
     pub working: bool,
+    pub background_work: bool,
     pub queued_only: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
@@ -156,6 +157,12 @@ pub trait TaskStore: Send + Sync {
     fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
 }
 
+pub enum SteerOutcome {
+    Accepted,
+    Refused,
+    Unconfirmed,
+}
+
 pub trait OrchestrationPort: Send + Sync {
     /// `None` only when the chat does not exist: a read that failed is an
     /// error, so a storage hiccup never reads as a deleted chat.
@@ -187,6 +194,20 @@ pub trait OrchestrationPort: Send + Sync {
         title: &'a str,
         task_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), PortError>>;
+
+    /// An error with unknown write disposition is held for inspection.
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome> {
+        Box::pin(async move {
+            match self.steer(chat_id, text).await {
+                Ok(()) => SteerOutcome::Accepted,
+                Err(_) => SteerOutcome::Refused,
+            }
+        })
+    }
 
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
     -> BoxFuture<'a, Result<(), PortError>>;

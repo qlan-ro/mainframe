@@ -7,7 +7,7 @@ use mainframe_chat::chat_manager::ChatManager;
 use mainframe_orchestration::errors::{PortError, cap_chars};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchRequest, ModelView, OrchestrationPort,
-    PendingPermissionView,
+    PendingPermissionView, SteerOutcome,
 };
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{Chat, ChatMessage, NO_PROJECT_ID, ProcessState};
@@ -52,7 +52,15 @@ impl DaemonOrchestrationPort {
     pub(super) async fn view(&self, chat: Chat) -> ChatView {
         let pending = self.pending_permission(&chat.id).await;
         let queued = self.chats.queued_message_count(&chat.id);
-        chat_view(chat, pending, queued)
+        let provider_busy = self
+            .chats
+            .get_session_for_chat(&chat.id)
+            .is_some_and(|session| {
+                session.input_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
+            });
+        let mut view = chat_view(chat, pending, queued);
+        view.background_work |= provider_busy;
+        view
     }
 }
 
@@ -78,6 +86,7 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         plan_mode: chat.plan_mode.unwrap_or(false),
         status: chat.status,
         working: turn_running || queued > 0,
+        background_work: chat.background_activity.is_some(),
         queued_only: !turn_running && queued > 0,
         pending_permission: pending,
         temporary: chat.temporary,
@@ -202,6 +211,23 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .enqueue_task_result(chat_id, text, title, task_ids)
                 .await
                 .map_err(|err| PortError::Internal(err.to_string()))
+        })
+    }
+
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome> {
+        Box::pin(async move {
+            match self.chats.steer_message(chat_id, text).await {
+                Ok(()) => SteerOutcome::Accepted,
+                Err(err) if err.never_delivered() => SteerOutcome::Refused,
+                Err(err) => {
+                    tracing::warn!(chat_id, error = %err, "task result steer unconfirmed");
+                    SteerOutcome::Unconfirmed
+                }
+            }
         })
     }
 

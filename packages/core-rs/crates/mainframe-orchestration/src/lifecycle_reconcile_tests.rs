@@ -1,6 +1,8 @@
 use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 
+use crate::outbox::OutboxKind;
 use crate::test_fixture::{delegate, fixture};
+use crate::test_support::{FakePort, service_with};
 
 #[tokio::test(start_paused = true)]
 async fn reconciles_completion_while_parent_runs_without_child_event() {
@@ -17,4 +19,56 @@ async fn reconciles_completion_while_parent_runs_without_child_event() {
     let task = &f.tasks.all()[0];
     assert_eq!(task.status, TaskStatus::Completed);
     assert_eq!(task.delivery, TaskDelivery::Owed);
+}
+
+#[tokio::test]
+async fn busy_parent_receives_task_result_once_as_a_steer() {
+    let port = FakePort::new();
+    let mut parent = port.add_chat("parent");
+    parent.working = true;
+    port.put(parent);
+    let (svc, _) = service_with(port.clone(), "parent");
+    svc.outbox.push(
+        "parent",
+        "child",
+        OutboxKind::TaskResult {
+            task_id: "task".into(),
+        },
+        "result".into(),
+        "Review",
+    );
+
+    svc.try_flush("parent").await;
+    assert_eq!(port.lock().steered, [("parent".into(), "result".into())]);
+    port.update("parent", |chat| chat.working = false);
+    svc.try_flush("parent").await;
+    assert!(port.lock().sent.is_empty());
+    assert!(svc.outbox.list_for("parent").is_empty());
+}
+
+#[tokio::test]
+async fn an_unconfirmed_steer_stays_visible_without_resending() {
+    let port = FakePort::new();
+    port.add_chat("parent");
+    let (svc, _) = service_with(port.clone(), "parent");
+    svc.outbox.push(
+        "parent",
+        "child",
+        OutboxKind::TaskResult {
+            task_id: "task".into(),
+        },
+        "result".into(),
+        "Review",
+    );
+    let mut entries = svc.outbox.take_for("parent");
+    entries[0].deferred = true;
+    entries[0].unconfirmed = true;
+    svc.outbox.restore(entries);
+
+    svc.try_flush("parent").await;
+    assert!(port.lock().sent.is_empty());
+    assert_eq!(
+        svc.agent_outbox("parent")[0].delivery,
+        Some(mainframe_types::orchestration::OutboxDelivery::Stalled),
+    );
 }

@@ -1,11 +1,11 @@
-//! Sending what the outbox holds for a chat, once that chat is idle.
+//! Delivering task results into a turn and flushing held messages at idle.
 
 use mainframe_types::orchestration::TaskDelivery;
 
 use crate::errors::PortError;
 use crate::outbox::{OutboxEntry, OutboxKind, batch_body};
 use crate::policy::check_ceiling;
-use crate::ports::ChatView;
+use crate::ports::{ChatView, SteerOutcome};
 use crate::service::OrchestrationService;
 use crate::state::{AgentMessageKind, ChatState, derive_state, wrap_agent_message};
 use crate::turn_flags::Hold;
@@ -71,12 +71,43 @@ impl OrchestrationService {
             (Some(chat), Some(ChatState::Working)) if chat.queued_only => {
                 self.deliver(&chat, true).await
             }
+            (Some(chat), Some(ChatState::Working))
+                if !self.is_stopping(chat_id) && !self.credentials().has_waiter(chat_id) =>
+            {
+                self.deliver_running_results(&chat).await
+            }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) => {
                 self.drop_held_messages(chat_id).await;
                 Flush::default()
             }
             _ => Flush::default(),
         }
+    }
+
+    async fn deliver_running_results(&self, target: &ChatView) -> Flush {
+        let mut entries = self.outbox.take_steerable_results(&target.id);
+        if entries.is_empty() {
+            return Flush::default();
+        }
+        self.set_delivering(Some(&target.id));
+        match self
+            .port
+            .steer_task_result(&target.id, &batch_body(&entries))
+            .await
+        {
+            SteerOutcome::Accepted => {
+                self.set_delivery(&entries, TaskDelivery::Delivered).await;
+            }
+            outcome => {
+                for entry in &mut entries {
+                    entry.deferred = true;
+                    entry.unconfirmed = matches!(outcome, SteerOutcome::Unconfirmed);
+                }
+                self.outbox.restore(entries);
+            }
+        }
+        self.set_delivering(None);
+        Flush::default()
     }
 
     async fn deliver(&self, target: &ChatView, results_only: bool) -> Flush {
@@ -169,7 +200,7 @@ impl OrchestrationService {
         let entries = if results_only {
             self.outbox.take_task_results_for(&target.id)
         } else {
-            self.outbox.take_for(&target.id)
+            self.outbox.take_ready_for(&target.id)
         };
         for entry in entries {
             let passes = match entry.kind {
