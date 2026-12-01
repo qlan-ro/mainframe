@@ -1,7 +1,7 @@
-//! Boot integration for the launch, plugin, and LSP surfaces: serves `build_app` over a fully
-//! wired `AppCtx` (launch registry + LSP manager + plugin manager Some) and asserts
-//! the happy paths of `/api/projects/:id/launch/status`, `/api/plugins`, and
-//! `/api/lsp/languages`.
+//! Boot integration for the launch, plugin, and LSP surfaces: assembles the
+//! daemon through `Bootstrap` (bind + build, as `mainframe-daemon` does),
+//! serves `build_app` over the result, and asserts the happy paths of
+//! `/api/projects/:id/launch/status`, `/api/plugins`, and `/api/lsp/languages`.
 //!
 //! Integration tests are only built under `cargo test`, so `unwrap`/`expect` are
 //! permitted here (RUST RULES `#[cfg(test)]` exemption).

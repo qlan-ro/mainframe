@@ -8,86 +8,93 @@
     )
 )]
 mod cli;
+
+use std::process::ExitCode;
+
+use mainframe_runtime::config::{BootPaths, MainframeConfig};
 use tokio::signal;
 use tracing::info;
+
 const DAEMON_VERSION: &str = env!("CARGO_PKG_VERSION");
+const SIDECAR_PARENT_ARG: &str = "--sidecar-parent-pid=";
 
 #[tokio::main]
-async fn main() {
-    if cli::dispatch(DAEMON_VERSION).await {
-        return;
+async fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // Subcommands run before logging init: no logger noise on stdout and no
+    // daemon graph loaded.
+    if let Some(command) = cli::Command::parse(&args) {
+        return command.run().await;
     }
-    run_daemon().await;
+    run_daemon(&args).await;
+    ExitCode::SUCCESS
 }
 
-async fn run_daemon() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+async fn run_daemon(args: &[String]) {
+    let (config, paths) = load_config();
+    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
     let parent_exit = watch_sidecar_parent(
         args.iter()
             .map(String::as_str)
-            .find(|arg| arg.starts_with("--sidecar-parent-pid=")),
+            .find(|arg| arg.starts_with(SIDECAR_PARENT_ARG)),
     );
-    let (config, paths) = match mainframe_runtime::config::get_data_dir().and_then(|config_dir| {
-        let config = mainframe_runtime::config::get_config()?;
-        let paths = mainframe_runtime::config::boot_paths(&config, &config_dir);
-        Ok((config, paths))
-    }) {
-        Ok(loaded) => loaded,
-        Err(err) => {
-            // Logging is not up yet: it needs the configured data directory.
-            mainframe_runtime::logging::boot_error("failed to load config", &err);
-            std::process::exit(1);
-        }
-    };
-    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
 
-    // Resolve the login-shell PATH once at boot and thread it into every child
-    // spawn (adapters, title generation, LSP, launch, background-task probes).
-    // Mutating the process env is `unsafe` under edition 2024 and this crate is
-    // `#![forbid(unsafe_code)]`, so the value is passed explicitly instead.
-    // The desktop app passes `--shell-env-resolved` when it hands over its own
-    // login-shell capture as this process's env; the probe is then skipped.
+    // The login-shell PATH is resolved once and passed to every child spawn:
+    // setting it on the process env is `unsafe` under edition 2024. The desktop
+    // app passes `--shell-env-resolved` when this process already inherits its
+    // login-shell env, which skips the probe.
     let shell_env_resolved =
         mainframe_runtime::spawn_env::shell_env_resolved_arg(args.iter().map(String::as_str));
     let resolved_path = mainframe_runtime::ResolvedPath::resolve(shell_env_resolved).await;
 
-    // ensure_auth_secret(): generates + persists a secret if none exists. Env
-    // mutation is `unsafe` under edition 2024, so the secret is threaded through
-    // AppCtx instead of being set as AUTH_TOKEN_SECRET.
-    let auth_secret = match mainframe_runtime::config::ensure_auth_secret() {
-        Ok(secret) => Some(secret),
-        Err(err) => fatal("failed to resolve auth secret", &err),
-    };
+    // Generated and persisted on first boot; passed through `AppCtx` rather
+    // than set as `AUTH_TOKEN_SECRET` for the same edition-2024 reason.
+    let auth_secret = mainframe_runtime::config::ensure_auth_secret()
+        .unwrap_or_else(|err| fatal("failed to resolve auth secret", &err));
     let boot = mainframe_server::bootstrap::Bootstrap::new(
         config,
         paths,
         resolved_path,
-        auth_secret,
+        Some(auth_secret),
         DAEMON_VERSION.into(),
     );
-    let bound = match boot.bind().await {
-        Ok(bound) => bound,
-        Err(error) => fatal("daemon boot failed", &error),
-    };
-    let daemon = match bound.build().await {
-        Ok(daemon) => daemon,
-        Err(error) => fatal("daemon assembly failed", &error),
-    };
-    if let Err(error) = daemon.serve(shutdown_signal(parent_exit)).await {
-        fatal("daemon server failed", &error);
+    let bound = boot
+        .bind()
+        .await
+        .unwrap_or_else(|err| fatal("daemon boot failed", &err));
+    let daemon = bound
+        .build()
+        .await
+        .unwrap_or_else(|err| fatal("daemon assembly failed", &err));
+    if let Err(err) = daemon.serve(shutdown_signal(parent_exit)).await {
+        fatal("daemon server failed", &err);
     }
 }
 
-/// Log a fatal boot error and exit. Boot failures have no supervisor to hand a
-/// `Result` back to — the RUST RULES permit the abort only here, in `main`.
+/// Reads the config before logging exists: logging needs the configured data
+/// directory, so a failure here goes to stderr.
+fn load_config() -> (MainframeConfig, BootPaths) {
+    let loaded = mainframe_runtime::config::get_data_dir().and_then(|config_dir| {
+        let config = mainframe_runtime::config::get_config()?;
+        let paths = mainframe_runtime::config::boot_paths(&config, &config_dir);
+        Ok((config, paths))
+    });
+    loaded.unwrap_or_else(|err| {
+        mainframe_runtime::logging::boot_error("failed to load config", &err);
+        std::process::exit(1);
+    })
+}
+
+/// Logs a fatal boot error and exits. Boot failures have no supervisor to hand
+/// a `Result` back to; the RUST RULES permit the abort only here, in `main`.
 fn fatal(context: &str, err: &dyn std::fmt::Display) -> ! {
     tracing::error!(error = %err, "{context}");
     flush_and_exit(1);
 }
 
-/// Give the non-blocking log writer a beat to flush before exiting. `process::exit`
-/// skips the `WorkerGuard` drop, so without this the fatal line can be dropped —
-/// the silent death that hid the stale-daemon EADDRINUSE crash.
+/// Gives the non-blocking log writer a beat to flush before exiting.
+/// `process::exit` skips the `WorkerGuard` drop, so without this the fatal line
+/// can be lost, the silent death that once hid an EADDRINUSE crash.
 fn flush_and_exit(code: i32) -> ! {
     std::thread::sleep(std::time::Duration::from_millis(200));
     std::process::exit(code);
@@ -95,7 +102,7 @@ fn flush_and_exit(code: i32) -> ! {
 
 #[cfg(any(unix, test))]
 fn sidecar_parent_arg(arg: Option<&str>) -> Option<u32> {
-    arg?.strip_prefix("--sidecar-parent-pid=")?
+    arg?.strip_prefix(SIDECAR_PARENT_ARG)?
         .parse::<u32>()
         .ok()
         .filter(|pid| *pid > 0)
@@ -112,7 +119,8 @@ fn watch_sidecar_parent(arg: Option<&str>) -> Option<tokio::sync::oneshot::Recei
                 while mainframe_runtime::process::parent_pid() == Some(parent) {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
-                let _ = sender.send(()); /* expected */
+                // Fails only when shutdown has already begun.
+                let _ = sender.send(());
                 std::thread::sleep(std::time::Duration::from_secs(10));
                 tracing::error!("daemon did not exit after losing its host");
                 flush_and_exit(1);
@@ -129,29 +137,22 @@ fn watch_sidecar_parent(arg: Option<&str>) -> Option<tokio::sync::oneshot::Recei
 }
 
 async fn shutdown_signal(parent_exit: Option<tokio::sync::oneshot::Receiver<()>>) {
+    // A handler that cannot be installed leaves no way to stop the daemon
+    // cleanly, so it is a fatal boot condition.
     let ctrl_c = async {
-        // Boot-time signal handler installation failure is unrecoverable — the
-        // process has no path forward without it — so this is treated as a
-        // fatal boot condition per the RUST RULES exemption for main.rs boot.
-        #[expect(
-            clippy::expect_used,
-            reason = "signal setup failure is fatal during boot"
-        )]
-        signal::ctrl_c()
-            .await
-            .expect("failed to install SIGINT handler");
+        if let Err(err) = signal::ctrl_c().await {
+            fatal("failed to install SIGINT handler", &err);
+        }
     };
 
     #[cfg(unix)]
     let terminate = async {
-        #[expect(
-            clippy::expect_used,
-            reason = "signal setup failure is fatal during boot"
-        )]
-        signal::unix::signal(signal::unix::SignalKind::terminate())
-            .expect("failed to install SIGTERM handler")
-            .recv()
-            .await;
+        match signal::unix::signal(signal::unix::SignalKind::terminate()) {
+            Ok(mut sigterm) => {
+                sigterm.recv().await;
+            }
+            Err(err) => fatal("failed to install SIGTERM handler", &err),
+        }
     };
 
     #[cfg(not(unix))]

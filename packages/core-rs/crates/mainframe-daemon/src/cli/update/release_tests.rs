@@ -164,34 +164,66 @@ mod asset_url_tests {
 }
 
 mod compare_semver_tests {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+
     use super::*;
 
     #[test]
     fn compares_major_minor_and_patch_numerically() {
-        assert!(compare_semver("2.0.0", "1.9.9") > 0);
-        assert!(compare_semver("1.2.0", "1.10.0") < 0);
-        assert_eq!(compare_semver("1.2.3", "1.2.3"), 0);
+        assert_eq!(compare_semver("2.0.0", "1.9.9"), Greater);
+        assert_eq!(compare_semver("1.2.0", "1.10.0"), Less);
+        assert_eq!(compare_semver("1.2.3", "1.2.3"), Equal);
     }
 
     #[test]
     fn ranks_a_release_above_a_prerelease_of_the_same_core_version() {
-        assert!(compare_semver("2.0.0", "2.0.0-rc.8") > 0);
-        assert!(compare_semver("2.0.0-rc.8", "2.0.0") < 0);
+        assert_eq!(compare_semver("2.0.0", "2.0.0-rc.8"), Greater);
+        assert_eq!(compare_semver("2.0.0-rc.8", "2.0.0"), Less);
     }
 
     #[test]
     fn ranks_a_prerelease_of_a_higher_core_version_above_an_older_stable_release() {
-        assert!(compare_semver("v2.0.0-rc.8", "v1.0.0") > 0);
+        assert_eq!(compare_semver("v2.0.0-rc.8", "v1.0.0"), Greater);
     }
 
     #[test]
     fn compares_prerelease_identifiers_numerically_when_both_sides_are_numeric() {
-        assert!(compare_semver("2.0.0-rc.9", "2.0.0-rc.10") < 0);
+        assert_eq!(compare_semver("2.0.0-rc.9", "2.0.0-rc.10"), Less);
+    }
+
+    #[test]
+    fn ranks_numeric_identifiers_below_alphanumeric_ones_and_shorter_lists_first() {
+        assert_eq!(compare_semver("1.0.0-1", "1.0.0-alpha"), Less);
+        assert_eq!(compare_semver("1.0.0-alpha", "1.0.0-alpha.1"), Less);
+        assert_eq!(compare_semver("1.0.0-alpha.beta", "1.0.0-beta"), Less);
+    }
+
+    #[test]
+    fn ignores_build_metadata() {
+        assert_eq!(compare_semver("2.0.1+build.5", "2.0.0"), Greater);
+        assert_eq!(compare_semver("2.0.0+a", "2.0.0+b"), Equal);
     }
 
     #[test]
     fn tolerates_a_leading_v_on_either_side() {
-        assert_eq!(compare_semver("v1.0.0", "1.0.0"), 0);
+        assert_eq!(compare_semver("v1.0.0", "1.0.0"), Equal);
+    }
+}
+
+mod release_tag_tests {
+    use super::*;
+
+    #[test]
+    fn adds_the_v_prefix_tags_carry() {
+        assert_eq!(release_tag("2.11.1").as_deref(), Some("v2.11.1"));
+        assert_eq!(release_tag("v2.0.0-rc.1").as_deref(), Some("v2.0.0-rc.1"));
+    }
+
+    #[test]
+    fn refuses_values_that_cannot_be_a_tag() {
+        assert_eq!(release_tag(""), None);
+        assert_eq!(release_tag("../../user"), None);
+        assert_eq!(release_tag("v1?per_page=1"), None);
     }
 }
 
