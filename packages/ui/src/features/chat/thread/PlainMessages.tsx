@@ -4,6 +4,7 @@ import { useThreadMessagesSelector } from '../view-model/message-data';
 import { isPlaceholder } from '../view-model/placeholder';
 import type { TranscriptMessage } from '../view-model/transcript-message';
 import { messageMeta } from '../view-model/transcript-message';
+import { useTurnSelector } from '../messages/turn/turn-context';
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
@@ -80,6 +81,19 @@ function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
   return at;
 }
 
+function useProgressClock(rows: readonly Row[], progressIndex: number) {
+  const messageId = useTurnSelector(({ model }) => {
+    if (model.runningKey === undefined) return undefined;
+    for (let index = progressIndex; index >= 0; index--) {
+      const slice = model.slices.get(rows[index]!.id);
+      if (slice?.turnKey === model.runningKey && slice.footer) return slice.messageId;
+    }
+  }, undefined);
+  const [target, setTarget] = useState<HTMLDivElement | null>(null);
+  const clock = useMemo(() => (messageId && target ? { messageId, target } : null), [messageId, target]);
+  return { clock, clockRef: messageId ? setTarget : undefined };
+}
+
 /**
  * The transcript's messages as plain rows: every loaded row is in the DOM, the scroll owner
  * (`use-scroll-owner.ts`) holds the position and the browser anchors what changes above the reader.
@@ -112,18 +126,8 @@ export function PlainMessages({ components }: { components: MessageComponents })
     <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
   ));
   const progressIndex = progressAt(rows, loaded);
-  const anchor = rows[progressIndex];
-  const clockId = anchor && !anchor.user ? anchor.id : undefined;
-  const [clockTarget, setClockTarget] = useState<HTMLDivElement | null>(null);
-  const clock = useMemo(
-    () => (clockId && clockTarget ? { messageId: clockId, target: clockTarget } : null),
-    [clockId, clockTarget],
-  );
-  children.splice(
-    progressIndex + 1,
-    0,
-    <TurnProgress key={PROGRESS_KEY} clockRef={clockId ? setClockTarget : undefined} />,
-  );
+  const { clock, clockRef } = useProgressClock(rows, progressIndex);
+  children.splice(progressIndex + 1, 0, <TurnProgress key={PROGRESS_KEY} clockRef={clockRef} />);
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();

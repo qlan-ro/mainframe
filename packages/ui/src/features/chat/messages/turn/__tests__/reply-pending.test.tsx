@@ -3,18 +3,24 @@
  * The running turn's progress indicator on the plain list (`TurnProgress`): it shows from the send, below the message
  * sent, before anything comes back, and stays one element at the bottom of the running turn as its rows arrive.
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { buildChatExtras } from '../../../runtime/chat-extras';
 import { createChatThreadState } from '../../../controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
-import { TurnFixture, assistant, bash, plainList, running, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, plainList, prompt, running, stamps, text, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
   listBackgroundTasks: vi.fn().mockResolvedValue([]),
   readBackgroundTaskOutput: vi.fn().mockResolvedValue(''),
 }));
+
+function assistantClock(): HTMLElement {
+  const clocks = screen.getAllByTestId('chat-message-timestamp');
+  expect(clocks).toHaveLength(2);
+  return clocks[1]!;
+}
 
 const progress = () => screen.queryByTestId('chat-turn-progress');
 let roots = 0;
@@ -72,6 +78,7 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
     expect(element).toHaveAttribute('aria-hidden', 'true');
     expect(element).toBeEmptyDOMElement();
     expect(element).toHaveClass('h-0');
+    expect(assistantClock().closest('[data-testid="chat-message-footer"]')).not.toBeNull();
     // A quiet gap (the step is over, nothing streams): hidden for its first second, then Thinking.
     view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls')], 'a1', { running: true })]));
     expect(element).toHaveAttribute('data-phase', 'hidden');
@@ -97,10 +104,35 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
       fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Done')], 'a1')], true, undefined, false),
     );
     expect(progress()).toBeNull();
-    expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
-    expect(
-      screen.getAllByTestId('chat-message-timestamp')[1]?.closest('[data-testid="chat-message-footer"]'),
-    ).not.toBeNull();
+    expect(assistantClock().closest('[data-testid="chat-message-footer"]')).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('moves the answer clock below Thinking after a later tool-only slice', () => {
+  vi.useFakeTimers();
+  try {
+    const rootId = `pending-${++roots}`;
+    const messages = [
+      prompt('Go', 'u1'),
+      assistant([text('Done')], 'a1', { stamps: stamps('u1', ['answer']) }),
+      assistant([bash('b', 'ls')], 'a2', { stamps: stamps('u1', ['work']) }),
+    ];
+    const view = render(fixture(rootId, messages));
+    act(() => vi.advanceTimersByTime(1100));
+    expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+    expect(progress()).toContainElement(assistantClock());
+
+    view.rerender(fixture(rootId, messages, true, undefined, false));
+    expect(progress()).toBeNull();
+    expect(assistantClock().closest('[data-testid="chat-message-footer"]')).not.toBeNull();
+
+    const header = screen.getByTestId(/^chat-work-toggle-/);
+    if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-expanded', 'false');
+    expect(assistantClock().closest('[data-testid="chat-message-footer"]')).not.toBeNull();
   } finally {
     vi.useRealTimers();
   }
