@@ -166,10 +166,12 @@ export const MarkdownText = (
   props: Omit<TranscriptTextPart, 'status'> & { readonly status?: TranscriptPartStatus },
 ) => {
   const text = useAuiState((s) => (s.part.type === 'text' || s.part.type === 'reasoning' ? s.part.text : ''));
-  const messageId = useAuiState((s) => s.message.id);
   const running = useAuiState((s) => s.part.status.type === 'running');
   // The part scope's identity, not its state: another part reusing this element.
   const aui = useAui();
+  // Transcript rows mount the part inside its message; a bare part scope has none to name.
+  const inMessage = aui.message.source !== null;
+  const messageId = useAuiState((s) => (inMessage ? s.message.id : undefined));
   const part = useAuiState(() => aui.part);
   // `data-text-part` marks the searchable container for in-chat Find and the
   // selection hold.
