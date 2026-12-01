@@ -37,7 +37,7 @@ function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
   const part = tool({
     toolCallId: 'hr',
     toolName: 'mcp__mainframe__html_render',
-    args: { html: PAGE, title: 'Counter' },
+    args: { title: 'Counter', htmlBytes: PAGE.length }, // the daemon drops the document from the call
     result: REFERENCE,
     ...over,
   });

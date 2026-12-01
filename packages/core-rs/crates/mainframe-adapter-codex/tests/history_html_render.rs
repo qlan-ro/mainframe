@@ -1,13 +1,18 @@
-//! `html_render` (todo #437) through Codex history replay: the call keeps its
-//! Mainframe tool name and its result keeps the preview reference.
+//! `html_render` (todo #437) through Codex history replay and the live stream:
+//! the call keeps its Mainframe tool name but not its document, and its result
+//! keeps the preview reference.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
 
+mod common;
+
 use std::collections::HashMap;
 
+use common::Recorder;
+use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_adapter_codex::history::convert_thread_items;
 use mainframe_adapter_codex::item_types::ThreadItem;
 use mainframe_types::chat::ChatMessage;
@@ -49,6 +54,10 @@ fn replays_an_html_render_call_with_its_reference_in_the_result_text() {
         content_json(&out[0])[0]["name"],
         json!("mcp__mainframe__html_render")
     );
+    assert_eq!(
+        content_json(&out[0])[0]["input"],
+        json!({ "title": "Chart", "htmlBytes": 8 })
+    );
     let result = &content_json(&out[1])[0];
     assert_eq!(result["toolUseId"], json!("i4"));
     assert_eq!(result["isError"], json!(false));
@@ -58,4 +67,25 @@ fn replays_an_html_render_call_with_its_reference_in_the_result_text() {
             r#"[{"text":"{\"previewId\":\"hp_0123\",\"title\":\"Chart\",\"bytes\":42}","type":"text"}]"#
         )
     );
+}
+
+/// The live stream drops the document too, so a running chat holds no more
+/// than a reloaded one.
+#[test]
+fn live_html_render_call_keeps_no_document() {
+    let rec = Recorder::new();
+    let item = json!({
+        "id": "i4", "type": "mcpToolCall", "server": "mainframe", "tool": "html_render",
+        "arguments": { "html": "<p>x</p>" },
+        "result": null, "error": { "message": "html is too large" }, "status": "failed",
+    });
+    handle_notification(
+        "item/completed",
+        &json!({ "threadId": "t", "turnId": "turn", "item": item }),
+        &rec.sink(),
+        &mut CodexSessionState::default(),
+    );
+    let call = serde_json::to_value(&rec.messages()[0][0]).unwrap();
+    assert_eq!(call["name"], json!("mcp__mainframe__html_render"));
+    assert_eq!(call["input"], json!({ "htmlBytes": 8 }));
 }

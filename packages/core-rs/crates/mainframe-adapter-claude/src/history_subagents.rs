@@ -20,6 +20,14 @@ fn object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
     }
 }
 
+/// A call's input, without the document of an `html_render` call (todo #437).
+fn tool_input(block: &Value) -> HashMap<String, Value> {
+    let mut input = object_to_map(block.get("input"));
+    let name = block.get("name").and_then(Value::as_str).unwrap_or("");
+    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+    input
+}
+
 /// Flatten a subagent assistant message's content (tool_use / text / thinking)
 /// onto the accumulated child-block list keyed by parentId.
 pub(crate) fn append_assistant_blocks(
@@ -44,7 +52,7 @@ pub(crate) fn append_assistant_blocks(
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string(),
-                input: object_to_map(block.get("input")),
+                input: tool_input(block),
                 parent_tool_use_id: Some(parent_id.to_string()),
             })),
             Some("text") => {

@@ -33,7 +33,7 @@ const phrases: Record<Category, (n: number) => string> = {
   web: (n) => `searched the web${n === 1 ? '' : ` ${plural(n, 'time')}`}`,
   image: (n) => `generated ${plural(n, 'image')}`,
   artifact: (n) => `published ${plural(n, 'artifact')}`,
-  preview: (n) => `rendered ${plural(n, 'preview')}`,
+  preview: (n) => `published ${plural(n, 'preview')}`,
   tool: (n) => `called ${plural(n, 'tool')}`,
 };
 

@@ -46,7 +46,7 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `delegate_task` | mutate | Create a child chat with lineage that runs one task prompt |
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
-| `html_render` | mutate, idempotent | Publish a self-contained HTML page the caller's own transcript shows as a sandboxed inline preview (todo #437) |
+| `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; the row lists it, and running the page stays off until the renderer passes the isolation check (todo #437) |
 
 ### Delegated tasks
 

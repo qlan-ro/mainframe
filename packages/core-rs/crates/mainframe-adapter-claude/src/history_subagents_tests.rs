@@ -108,3 +108,18 @@ fn capture_agent_id_mapping_links_agent_to_tool_use() {
     capture_agent_id_mapping(&entry, &mut map);
     assert_eq!(map.get("agent-9").map(String::as_str), Some("tu_parent"));
 }
+
+/// A sub-agent's `html_render` call (todo #437) replays without its document.
+#[test]
+fn append_assistant_blocks_drops_an_html_render_document() {
+    let mut tools: HashMap<String, Vec<MessageContent>> = HashMap::new();
+    let content = vec![json!({
+        "type": "tool_use", "id": "tu_1", "name": "mcp__mainframe__html_render",
+        "input": { "html": "<p>x</p>" }
+    })];
+    append_assistant_blocks("parent-1", &content, &mut tools);
+    assert_eq!(
+        serde_json::to_value(&tools["parent-1"][0]).unwrap()["input"],
+        json!({ "htmlBytes": 8 })
+    );
+}

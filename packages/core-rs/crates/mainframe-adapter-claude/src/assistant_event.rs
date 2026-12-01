@@ -5,12 +5,13 @@ use mainframe_adapter_api::SessionSink;
 use mainframe_types::adapter::{MessageMetadata, MessageUsage};
 use mainframe_types::chat::{MessageContent, TodoItem};
 use mainframe_types::context::SkillFileEntry;
+use mainframe_types::html_preview::strip_html_render_inputs;
 use mainframe_types::todo_normalize::{TodoSource, normalize_todos};
 
 use crate::session::{ClaudeSession, ClaudeSessionState};
 use crate::skill_path::resolve_skill_path;
 pub(crate) fn blocks_to_message_content(blocks: &[Value]) -> Vec<MessageContent> {
-    blocks
+    let mut content: Vec<MessageContent> = blocks
         .iter()
         .filter_map(
             |b| match serde_json::from_value::<MessageContent>(b.clone()) {
@@ -23,7 +24,9 @@ pub(crate) fn blocks_to_message_content(blocks: &[Value]) -> Vec<MessageContent>
                 }
             },
         )
-        .collect()
+        .collect();
+    strip_html_render_inputs(&mut content);
+    content
 }
 fn has_representable_content(content: &[Value]) -> bool {
     content

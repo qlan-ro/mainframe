@@ -30,21 +30,21 @@ it('leaves agents, tasks and workflows to the header', () => {
   expect(turnSummary([call('Task', {}), call('mcp__mainframe__delegate_task', {}), call('Workflow', {})])).toBe('');
 });
 
-it('counts the previews an agent rendered', () => {
+it('counts the previews an agent published', () => {
   const reference = '{"previewId":"hp_1","title":"Chart","bytes":8}';
-  const preview = call('mcp__mainframe__html_render', { html: '<p>x</p>' }, { result: reference });
-  expect(turnSummary([preview, preview, bash('x')])).toBe('ran 1 command, rendered 2 previews');
+  const preview = call('mcp__mainframe__html_render', { htmlBytes: 8 }, { result: reference });
+  expect(turnSummary([preview, preview, bash('x')])).toBe('ran 1 command, published 2 previews');
 });
 
 it('counts a publish that left no preview as a call', () => {
   const refused = call(
     'mcp__mainframe__html_render',
-    { html: 'x'.repeat(10) },
+    { htmlBytes: 300000 },
     { result: 'html is 300000 bytes; the limit is 262144', isError: true },
   );
   const forged = call(
     'mcp__mainframe__html_render',
-    { html: '<p>x</p>' },
+    { htmlBytes: 8 },
     { result: '{"previewId":"hp_1","bytes":8}', isError: true },
   );
   expect(turnSummary([refused, forged])).toBe('called 2 tools');

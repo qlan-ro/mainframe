@@ -10,13 +10,17 @@ The gate stays closed because the `srcdoc` iframe renderer cannot be shown to me
 
 Open the gate only after a renderer passes every step below in the shipped webview, by changing `mount-gate.ts` in a reviewed PR.
 
+The opt-in cannot reach a release: `vite.config.ts` fails any build that sets `VITE_HTML_PREVIEW_MOUNT=1` unless it is a Tauri debug build (`TAURI_ENV_DEBUG=true`, as `tauri build --debug` sets). The release pipeline builds without `--debug`, so a release build carrying the opt-in stops with an error. The rule is `mount-policy.ts`, beside the gate.
+
+A transcript never holds the page itself. The daemon stores each published document once, within the chat's budget, and both adapters replace the call's `html` input with `htmlBytes` (its size) on the live stream and on replay, refused publishes included.
+
 ## What still guards a build with the gate open
 
 Before the first page mounts, a hidden probe frame (`packages/ui/public/html-preview-probe.js`) runs under the preview's sandbox and policy. It must see a request, an image and a nested frame blocked, have no storage, cookies, Tauri globals or native IPC channel, and then fail to navigate itself: the parent counts the frame's loads after the report. Anything else, or no report within 4 s, keeps the page off with the reason shown in the row. With today's iframe renderer, expect this probe to fail on self-navigation and, on macOS, on `webkit.messageHandlers`.
 
 ## Steps
 
-Build the packaged QA app with the gate open: `VITE_HTML_PREVIEW_MOUNT=1 bash scripts/build-qa-tauri.sh` ([packaged Tauri QA](packaged-tauri-qa.md)). Use a throwaway project. Never ship that build.
+Build the packaged QA app with the gate open: `VITE_HTML_PREVIEW_MOUNT=1 bash scripts/build-qa-tauri.sh` ([packaged Tauri QA](packaged-tauri-qa.md)). It is a debug build, so the opt-in is allowed. Use a throwaway project. Never ship that build.
 
 1. Ask an agent in a Claude chat: "Call `html_render` with the contents of `docs/guides/html-render-isolation-fixture.html` and the title Isolation check." Repeat in a Codex chat.
 2. Open the row and press **Show preview**. If it shows "This preview stays off", the probe failed: record the reason it gives and stop. The renderer does not meet the contract.

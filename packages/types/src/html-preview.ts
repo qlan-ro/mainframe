@@ -6,6 +6,8 @@
  * call whose row shows it: the daemon binds each preview to the chat and the
  * provider tool call that published it) and rendered by the client in its own
  * sandbox. A client that does not know the tool shows the ordinary tool row.
+ * The call's own input reaches clients without the document: the daemon
+ * replaces `html` with `htmlBytes` (its size), live and on replay.
  */
 import { z } from 'zod';
 

@@ -4,6 +4,7 @@ import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import type { Plugin } from 'vite';
+import { assertPreviewMountAllowedInBuild } from './src/features/chat/tools/html-preview/mount-policy';
 
 /**
  * Streamdown statically imports rehype-raw (with parse5), rehype-sanitize and
@@ -30,12 +31,32 @@ function stubStreamdownHtmlPlugins(): Plugin {
   };
 }
 
+/** Fails any build but the packaged QA one that opts in to running `html_render` pages (todo #437). */
+function rejectPreviewMountOutsideQa(): Plugin {
+  return {
+    name: 'mainframe:reject-html-preview-mount-outside-qa',
+    apply: 'build',
+    configResolved(config) {
+      assertPreviewMountAllowedInBuild({
+        VITE_HTML_PREVIEW_MOUNT: config.env.VITE_HTML_PREVIEW_MOUNT as string | undefined,
+        TAURI_ENV_DEBUG: process.env.TAURI_ENV_DEBUG,
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   base: './',
   // React Compiler (infer mode) memoizes every component and hook it can prove
   // safe; opt one out with a `'use no memo'` directive plus a one-line reason.
-  plugins: [stubStreamdownHtmlPlugins(), tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] })],
+  plugins: [
+    rejectPreviewMountOutsideQa(),
+    stubStreamdownHtmlPlugins(),
+    tailwindcss(),
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+  ],
   resolve: {
     alias: { '@': resolve(__dirname, './src') },
   },
