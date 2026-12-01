@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use mainframe_launch::{TunnelConfig, TunnelManager};
-use mainframe_runtime::config::{ConfigError, MainframeConfig, PartialMainframeConfig};
+use mainframe_runtime::config::{ConfigError, PartialMainframeConfig};
 use serde_json::{Value, json};
 
-use super::store::TunnelConfigStore;
+use super::store::{StoredTunnel, TunnelConfigStore};
 use super::*;
 
 /// A config write that fails the way a full or read-only disk does.
@@ -19,17 +19,36 @@ fn io_error(message: &str) -> ConfigError {
     ConfigError::Io(std::io::Error::other(message.to_string()))
 }
 
+/// A `config.json` in memory. `disable` is one write, like the real store's:
+/// when it fails, nothing changes.
 #[derive(Default)]
 struct FakeStore {
     save_error: Option<&'static str>,
-    clear_error: Option<&'static str>,
+    disable_error: Option<&'static str>,
+    stored: Mutex<StoredTunnel>,
     saved: Mutex<Vec<PartialMainframeConfig>>,
-    cleared: Mutex<bool>,
+}
+
+impl FakeStore {
+    fn holding_named_tunnel() -> Self {
+        Self {
+            stored: Mutex::new(StoredTunnel {
+                enabled: true,
+                token: Some("t0k3n".to_string()),
+                url: Some("https://tunnel.example.com".to_string()),
+            }),
+            ..Self::default()
+        }
+    }
+
+    fn stored(&self) -> StoredTunnel {
+        self.stored.lock().unwrap().clone()
+    }
 }
 
 impl TunnelConfigStore for FakeStore {
-    fn load(&self) -> Option<MainframeConfig> {
-        None
+    fn load(&self) -> Option<StoredTunnel> {
+        Some(self.stored())
     }
 
     fn save(&self, partial: PartialMainframeConfig) -> Result<(), ConfigError> {
@@ -37,11 +56,16 @@ impl TunnelConfigStore for FakeStore {
         self.save_error.map_or(Ok(()), |error| Err(io_error(error)))
     }
 
-    fn clear_credentials(&self) -> Result<(), ConfigError> {
-        if let Some(error) = self.clear_error {
+    fn disable(&self, clear_credentials: bool) -> Result<(), ConfigError> {
+        if let Some(error) = self.disable_error {
             return Err(io_error(error));
         }
-        *self.cleared.lock().unwrap() = true;
+        let mut stored = self.stored.lock().unwrap();
+        stored.enabled = false;
+        if clear_credentials {
+            stored.token = None;
+            stored.url = None;
+        }
         Ok(())
     }
 }
@@ -136,12 +160,12 @@ async fn a_saved_start_reports_saved() {
 }
 
 #[tokio::test]
-async fn a_clear_that_fails_answers_with_an_error() {
+async fn a_clear_that_fails_answers_with_an_error_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx_with_stub(dir.path());
     let store = FakeStore {
-        clear_error: Some("read-only file system"),
-        ..FakeStore::default()
+        disable_error: Some("read-only file system"),
+        ..FakeStore::holding_named_tunnel()
     };
 
     let (status, body) =
@@ -150,23 +174,38 @@ async fn a_clear_that_fails_answers_with_an_error() {
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         body["error"],
-        "The tunnel stopped, but its saved configuration could not be cleared: config I/O error: read-only file system"
+        "The tunnel stopped, but its saved configuration could not be cleared, so it will start again with the daemon: config I/O error: read-only file system"
     );
-    assert!(!*store.cleared.lock().unwrap());
+    // Restart: the persisted settings still enable the named tunnel with its
+    // credentials, never a quick tunnel without them.
+    assert_eq!(store.stored(), FakeStore::holding_named_tunnel().stored());
+    // Reopening Settings shows the config the failure kept on screen.
+    let (status, config) = body_of(get_config_with(&store)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        config["data"],
+        json!({ "hasToken": true, "url": "https://tunnel.example.com" })
+    );
 }
 
 #[tokio::test]
-async fn a_clear_that_succeeds_reports_saved() {
+async fn a_clear_that_succeeds_disables_and_forgets_in_one_write() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx_with_stub(dir.path());
-    let store = FakeStore::default();
+    let store = FakeStore::holding_named_tunnel();
 
     let (status, body) =
         body_of(stop_with(&ctx, Some(json!({ "clearConfig": true })), &store).await).await;
 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["data"], json!({ "saved": true }));
-    assert!(*store.cleared.lock().unwrap());
+    assert_eq!(store.stored(), StoredTunnel::default());
+    assert!(
+        store.saved.lock().unwrap().is_empty(),
+        "no separate flag write"
+    );
+    let (_, config) = body_of(get_config_with(&store)).await;
+    assert_eq!(config["data"], json!({ "hasToken": false, "url": null }));
 }
 
 #[tokio::test]
@@ -174,8 +213,8 @@ async fn a_stop_whose_disabled_flag_cannot_be_saved_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let ctx = ctx_with_stub(dir.path());
     let store = FakeStore {
-        save_error: Some("disk full"),
-        ..FakeStore::default()
+        disable_error: Some("disk full"),
+        ..FakeStore::holding_named_tunnel()
     };
 
     let (status, body) = body_of(stop_with(&ctx, None, &store).await).await;
@@ -184,6 +223,10 @@ async fn a_stop_whose_disabled_flag_cannot_be_saved_says_so() {
     assert_eq!(
         body["data"],
         json!({ "saved": false, "saveError": "config I/O error: disk full" })
+    );
+    assert!(
+        store.stored().enabled,
+        "the flag write failed, so it is unchanged"
     );
 }
 

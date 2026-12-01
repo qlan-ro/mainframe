@@ -69,19 +69,14 @@ pub struct TunnelStartOptions {
 }
 
 /// The `cloudflared tunnel` arguments for a quick tunnel to `localhost:{port}`.
-/// An HTTPS origin keeps its scheme; its certificate is not verified, because
-/// a local dev server's is almost always self-signed and the hop never leaves
-/// this machine.
+/// An HTTPS origin keeps its scheme and cloudflared's certificate check; an
+/// origin it could not verify is refused before launch (see `origin`).
 fn quick_tunnel_args(port: u16, origin: OriginScheme) -> Vec<String> {
-    let mut args = vec![
+    vec![
         "tunnel".to_string(),
         "--url".to_string(),
         format!("{}://localhost:{port}", origin.as_str()),
-    ];
-    if origin == OriginScheme::Https {
-        args.push("--no-tls-verify".to_string());
-    }
-    args
+    ]
 }
 
 /// Registry + spawn-binary options.
@@ -201,6 +196,7 @@ pub struct TunnelManager {
     resolved_path: Option<mainframe_runtime::ResolvedPath>,
     signal: SignalFn,
     dns_lookup: DnsLookupFn,
+    origin_check: OriginCheckFn,
 }
 
 fn extract_hostname(url: &str) -> String {
@@ -273,12 +269,15 @@ impl TunnelManager {
 #[path = "tunnel_manager_tests.rs"]
 mod tests;
 
+pub use health::DnsRecheck;
+pub use origin::OriginCheckFn;
 use process::deliver;
 pub(crate) use process::kill_signal;
 use process::{StartGuard, TunnelExit, TunnelProcess};
 mod construction;
 mod events;
 mod health;
+mod origin;
 mod process;
 mod start;
 mod stop;

@@ -129,6 +129,11 @@ export interface PortTunnelInfo {
 
 export interface PortTunnelVerifyResult {
   dnsVerified: boolean;
+  /**
+   * The tunnel URL the check was about (additive, #438). A reply naming
+   * another URL than the one a client asked about is for a replaced tunnel.
+   */
+  url?: string;
 }
 
 export interface PortTunnelsList {

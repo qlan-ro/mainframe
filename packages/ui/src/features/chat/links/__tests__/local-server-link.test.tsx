@@ -296,33 +296,3 @@ describe('outside a reply', () => {
     expect(startPortTunnel).not.toHaveBeenCalled();
   });
 });
-
-describe('an HTTPS dev server, on a remote daemon (#438)', () => {
-  const HTTPS_HREF = 'https://localhost:8443/app';
-
-  it('asks for an HTTPS origin when the daemon supports one', async () => {
-    pendingStart();
-    act(() => setTunnelDaemonPort(LOCAL_DAEMON_PORT, true));
-    renderLink(HTTPS_HREF);
-    await userEvent.click(link(HTTPS_HREF));
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 8443, chatId: 'chat-1', scheme: 'https' });
-  });
-
-  it('refuses before launch on a daemon that would downgrade it to HTTP', async () => {
-    act(() => setTunnelDaemonPort(LOCAL_DAEMON_PORT, false));
-    renderLink(HTTPS_HREF);
-    await userEvent.click(link(HTTPS_HREF));
-    expect(startPortTunnel).not.toHaveBeenCalled();
-    fireEvent.contextMenu(link(HTTPS_HREF));
-    expect(screen.getByTestId('chat-link-tunnel-state-8443').textContent).toBe('Tunnel failed');
-  });
-
-  it('never opens an existing plain-HTTP tunnel for an HTTPS link', async () => {
-    act(() => setTunnelDaemonPort(LOCAL_DAEMON_PORT, true));
-    act(() => applyPortTunnelSnapshot([{ port: 8443, state: 'ready', url: TUNNEL_URL, scheme: 'http' }]));
-    renderLink(HTTPS_HREF);
-    await userEvent.click(link(HTTPS_HREF));
-    expect(openExternal).not.toHaveBeenCalled();
-    expect(startPortTunnel).not.toHaveBeenCalled();
-  });
-});

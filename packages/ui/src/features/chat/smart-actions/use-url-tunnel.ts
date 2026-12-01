@@ -16,6 +16,7 @@ import {
   usePortTunnel,
   reportPortTunnelError,
   useTunnelHttpsOrigins,
+  tunnelScheme,
   type PortTunnelEntry,
 } from '@/store/port-tunnels';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -71,18 +72,22 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
       return;
     }
     // The tunnel must reach the dev server the way the link does: an HTTPS
-    // server is never opened through a plain HTTP origin (#438).
+    // server is never opened through a plain HTTP origin (#438). Both checks
+    // come before reusing a tunnel: a daemon without HTTPS origins only ever
+    // tunnels plain HTTP, whatever its entry says.
     const scheme = originScheme(href) ?? 'http';
-    if (entry?.scheme !== undefined && entry.scheme !== scheme && entry.state !== 'error') {
-      mfToast.error(`Couldn’t tunnel port ${port}`, { description: schemeMismatchReason(port, entry.scheme, scheme) });
+    if (scheme === 'https' && !httpsOrigins) {
+      reportPortTunnelError(port, HTTPS_ORIGINS_UNSUPPORTED, 'client');
+      return;
+    }
+    if (entry !== undefined && entry.state !== 'error' && tunnelScheme(entry) !== scheme) {
+      mfToast.error(`Couldn’t tunnel port ${port}`, {
+        description: schemeMismatchReason(port, tunnelScheme(entry), scheme),
+      });
       return;
     }
     if (entry?.state === 'ready' && entry.url) {
       openExternal(entry.url);
-      return;
-    }
-    if (scheme === 'https' && !httpsOrigins) {
-      reportPortTunnelError(port, HTTPS_ORIGINS_UNSUPPORTED, 'client');
       return;
     }
     if (!chatId) {

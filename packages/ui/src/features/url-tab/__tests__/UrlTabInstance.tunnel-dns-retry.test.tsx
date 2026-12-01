@@ -32,6 +32,7 @@ vi.mock('@/features/url-tab/tunnel-consumers', () => ({
   registerUrlTunnelConsumer: vi.fn(),
   releaseUrlTunnelConsumers: vi.fn(),
   clearUrlTunnelConsumers: vi.fn(),
+  settleLateTunnelClaim: vi.fn(),
 }));
 
 const URL = 'http://localhost:5173/app';
@@ -52,6 +53,12 @@ function dnsEvent(dnsVerified: boolean): void {
   );
 }
 
+/** Mount the tab and let its join be acknowledged, so it loads the tunnel. */
+async function loadTab(): Promise<void> {
+  renderTab(URL);
+  await act(async () => {});
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   clearStoredClaims();
@@ -68,7 +75,7 @@ afterEach(() => {
 
 describe('UrlTabInstance — a DNS timeout, then recovery', () => {
   it('offers a recheck after the timeout and treats DNS as verified only when it succeeds', async () => {
-    renderTab(URL);
+    await loadTab();
     expect(screen.queryByTestId('url-tab-dns-notice')).toBeNull();
 
     dnsEvent(false);
@@ -78,7 +85,7 @@ describe('UrlTabInstance — a DNS timeout, then recovery', () => {
     expect(fakeHandle.navigate).not.toHaveBeenCalled();
 
     // First retry: DNS still does not resolve. Nothing is verified, no reload.
-    vi.mocked(verifyPortTunnelDns).mockResolvedValueOnce({ dnsVerified: false });
+    vi.mocked(verifyPortTunnelDns).mockResolvedValueOnce({ dnsVerified: false, url: ORIGIN });
     await act(async () => {
       fireEvent.click(screen.getByTestId('url-tab-dns-retry'));
     });
@@ -88,7 +95,7 @@ describe('UrlTabInstance — a DNS timeout, then recovery', () => {
     expect(fakeHandle.navigate).not.toHaveBeenCalled();
 
     // Second retry: it resolves. The notice goes and the page reloads once.
-    vi.mocked(verifyPortTunnelDns).mockResolvedValueOnce({ dnsVerified: true });
+    vi.mocked(verifyPortTunnelDns).mockResolvedValueOnce({ dnsVerified: true, url: ORIGIN });
     await act(async () => {
       fireEvent.click(screen.getByTestId('url-tab-dns-retry'));
     });
@@ -98,8 +105,8 @@ describe('UrlTabInstance — a DNS timeout, then recovery', () => {
     expect(fakeHandle.navigate).toHaveBeenCalledWith(TUNNELLED);
   });
 
-  it('recovers from the daemon’s own broadcast too', () => {
-    renderTab(URL);
+  it('recovers from the daemon’s own broadcast too', async () => {
+    await loadTab();
     dnsEvent(false);
     expect(screen.getByTestId('url-tab-dns-notice')).toBeInTheDocument();
 
@@ -110,7 +117,7 @@ describe('UrlTabInstance — a DNS timeout, then recovery', () => {
   });
 
   it('says so when the recheck itself fails, and keeps the notice', async () => {
-    renderTab(URL);
+    await loadTab();
     dnsEvent(false);
     vi.mocked(verifyPortTunnelDns).mockRejectedValueOnce(new Error('Network request failed'));
 
@@ -122,5 +129,61 @@ describe('UrlTabInstance — a DNS timeout, then recovery', () => {
       description: 'Network request failed',
     });
     expect(screen.getByTestId('url-tab-dns-notice')).toBeInTheDocument();
+  });
+
+  it('discards a reply about a tunnel that has since been replaced on the port', async () => {
+    await loadTab();
+    dnsEvent(false);
+    let reply: (value: { dnsVerified: boolean; url: string }) => void = () => {};
+    vi.mocked(verifyPortTunnelDns).mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+    act(() => {
+      fireEvent.click(screen.getByTestId('url-tab-dns-retry'));
+    });
+
+    // The first tunnel goes; a replacement comes up on the same port, and its
+    // own DNS check times out too.
+    const REPLACEMENT = 'https://xyz.trycloudflare.com';
+    act(() => applyPortTunnelEvent({ type: 'tunnel:status', state: 'stopped', label: 'port:5173' }));
+    act(() => applyPortTunnelEvent({ type: 'tunnel:status', state: 'starting', label: 'port:5173' }));
+    act(() => applyPortTunnelEvent({ type: 'tunnel:status', state: 'ready', label: 'port:5173', url: REPLACEMENT }));
+    act(() =>
+      applyPortTunnelEvent({
+        type: 'tunnel:status',
+        state: 'dns_verified',
+        label: 'port:5173',
+        url: REPLACEMENT,
+        dnsVerified: false,
+      }),
+    );
+
+    // Only now does the first tunnel's check answer, successfully.
+    await act(async () => reply({ dnsVerified: true, url: ORIGIN }));
+
+    const entry = usePortTunnelsStore.getState().byPort[5173];
+    expect(entry?.url).toBe(REPLACEMENT);
+    expect(entry?.dnsVerified).toBe(false);
+    expect(entry?.dnsTimedOut).toBe(true);
+  });
+
+  it('discards a reply that arrives after the tunnel changed, even from a daemon that names no URL', async () => {
+    await loadTab();
+    dnsEvent(false);
+    let reply: (value: { dnsVerified: boolean }) => void = () => {};
+    vi.mocked(verifyPortTunnelDns).mockReturnValueOnce(new Promise((resolve) => (reply = resolve)));
+    act(() => {
+      fireEvent.click(screen.getByTestId('url-tab-dns-retry'));
+    });
+    act(() =>
+      applyPortTunnelEvent({
+        type: 'tunnel:status',
+        state: 'ready',
+        label: 'port:5173',
+        url: 'https://xyz.trycloudflare.com',
+      }),
+    );
+
+    await act(async () => reply({ dnsVerified: true }));
+
+    expect(usePortTunnelsStore.getState().byPort[5173]?.dnsVerified).not.toBe(true);
   });
 });

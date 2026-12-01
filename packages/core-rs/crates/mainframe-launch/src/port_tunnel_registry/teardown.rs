@@ -1,7 +1,8 @@
-//! Ending a port tunnel: an explicit stop for every consumer, or one
-//! consumer's release that stops it only when nobody else holds it.
+//! Ending a port tunnel: an explicit stop for every holder, or a release of
+//! one consumer (or of one scope's holders) that stops it only when nobody
+//! else holds it.
 
-use super::holders::Cancel;
+use super::holders::{Cancel, Holders};
 use super::{Entry, PortTunnelRegistry, PortTunnelRelease, port_tunnel_label};
 
 impl PortTunnelRegistry {
@@ -26,13 +27,30 @@ impl PortTunnelRegistry {
     /// `consumer` stops showing `port`'s tunnel. The tunnel is stopped only when
     /// no consumer and no pin is left; every other holder keeps it.
     pub async fn release(&self, port: u16, consumer: &str) -> PortTunnelRelease {
+        self.release_where(port, |holders| holders.remove_consumer(consumer))
+            .await
+    }
+
+    /// Releases every holder of `port` that asked from one of `chat_ids` — a
+    /// removed worktree's chats. Holders from any other scope keep the tunnel;
+    /// it stops only when none is left.
+    pub async fn release_chats(&self, port: u16, chat_ids: &[String]) -> PortTunnelRelease {
+        self.release_where(port, |holders| holders.remove_chats(chat_ids))
+            .await
+    }
+
+    async fn release_where(
+        &self,
+        port: u16,
+        remove: impl FnOnce(&mut Holders) -> bool,
+    ) -> PortTunnelRelease {
         {
             let mut inner = self.lock();
             let Some(entry) = inner.get_mut(&port) else {
                 return PortTunnelRelease::NotHeld;
             };
             let holders = entry.holders_mut();
-            if !holders.consumers.remove(consumer) {
+            if !remove(holders) {
                 return PortTunnelRelease::NotHeld;
             }
             if !holders.is_empty() {

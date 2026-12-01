@@ -94,7 +94,10 @@ describe('Clear Configuration', () => {
   });
 
   it.each([
-    ['storage', 'The tunnel stopped, but its saved configuration could not be cleared: config I/O error: read-only'],
+    [
+      'storage',
+      'The tunnel stopped, but its saved configuration could not be cleared, so it will start again with the daemon: config I/O error: read-only',
+    ],
     ['transport', 'Network request failed'],
   ])('keeps the displayed config and shows a %s failure', async (_kind, message) => {
     stopTunnel.mockRejectedValue(new Error(message));
@@ -112,6 +115,44 @@ describe('Clear Configuration', () => {
     view.unmount();
     await openSettings();
     expect(screen.getByTestId('named-tunnel-clear-config')).toBeInTheDocument();
+  });
+
+  it('keeps the config the daemon still holds when a clear reports it was not saved', async () => {
+    // A clear whose write failed on a daemon that still answers 200: the
+    // client must not show the config as cleared.
+    stopTunnel.mockResolvedValue({ saved: false, saveError: 'config I/O error: disk full' });
+    const view = await openSettings();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('named-tunnel-clear-config'));
+    });
+
+    expect(
+      screen.getByText('The tunnel stopped, but its configuration wasn’t cleared: config I/O error: disk full'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(SAVED_URL)).toBeInTheDocument();
+    expect(screen.getByTestId('named-tunnel-clear-config')).toBeInTheDocument();
+    // What is shown was read back from the daemon after the failure.
+    expect(getTunnelConfig).toHaveBeenCalledTimes(2);
+
+    view.unmount();
+    await openSettings();
+    expect(screen.getByTestId('named-tunnel-clear-config')).toBeInTheDocument();
+  });
+
+  it('shows what the daemon kept after a failed clear, even if part of it was cleared', async () => {
+    stopTunnel.mockRejectedValue(new Error('Network request failed'));
+    getTunnelConfig.mockResolvedValueOnce({ hasToken: true, url: SAVED_URL });
+    getTunnelConfig.mockResolvedValue({ hasToken: false, url: null });
+    await openSettings();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('named-tunnel-clear-config'));
+    });
+
+    expect(screen.getByText('Network request failed')).toBeInTheDocument();
+    expect(screen.queryByTestId('named-tunnel-clear-config')).toBeNull();
+    expect(screen.getByTestId('named-tunnel-save')).toBeInTheDocument();
   });
 
   it('removes the config once the daemon cleared it', async () => {

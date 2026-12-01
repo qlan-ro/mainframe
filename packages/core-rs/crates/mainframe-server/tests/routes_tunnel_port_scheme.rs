@@ -11,6 +11,7 @@ mod support;
 
 use reqwest::StatusCode;
 use serde_json::{Value, json};
+use support::tunnel_stub::UNTRUSTED_HTTPS_PORT;
 use support::{TestServer, TestServerOptions, TunnelStub, spawn_test_server_with};
 
 async fn tunnel_server() -> TestServer {
@@ -67,7 +68,8 @@ async fn an_https_origin_is_forwarded_over_https() {
     assert_eq!(body["data"]["scheme"], "https");
     assert_eq!(
         server.tunnel_spawn_args(),
-        vec!["tunnel --url https://localhost:8443 --no-tls-verify".to_string()]
+        vec!["tunnel --url https://localhost:8443".to_string()],
+        "cloudflared keeps checking the origin's certificate"
     );
 
     let list: Value = reqwest::get(server.http_url("/api/tunnel/ports"))
@@ -115,4 +117,20 @@ async fn an_unknown_scheme_is_rejected_before_launch() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"], "Invalid scheme");
     assert_eq!(server.tunnel_spawn_count(), 0);
+}
+
+#[tokio::test]
+async fn an_https_origin_without_a_trusted_certificate_is_refused_before_launch() {
+    let server = tunnel_server().await;
+    let chat_id = seed_chat(&server).await;
+
+    let (status, body) = start(
+        &server,
+        json!({ "port": UNTRUSTED_HTTPS_PORT, "chatId": chat_id, "scheme": "https" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"], "The dev server on port 9443 is self-signed");
+    assert_eq!(server.tunnel_spawn_count(), 0, "nothing was launched");
 }

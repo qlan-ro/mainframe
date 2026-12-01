@@ -41,6 +41,13 @@ pub enum TunnelStartError {
         running: mainframe_types::events::OriginScheme,
         requested: mainframe_types::events::OriginScheme,
     },
+    /// An HTTPS dev server the tunnel could not verify, refused before launch.
+    /// Certificate checks stay on, so tunnelling it would only fail later.
+    #[error("{reason}")]
+    OriginRejected { port: u16, reason: String },
+    /// The port's tunnel already has `MAX_PORT_TUNNEL_HOLDERS` holders.
+    #[error("Port {port}'s tunnel already has the most viewers it keeps; close some of its tabs")]
+    TooManyHolders { port: u16 },
 }
 
 impl TunnelStartError {

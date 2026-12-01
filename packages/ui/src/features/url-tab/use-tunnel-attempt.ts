@@ -1,7 +1,8 @@
 /**
  * useTunnelAttempt — the per-attempt lifecycle of a URL tab's tunnel (#281):
  * the attempt counter, the flags that feed `resolveUrlTabTarget`, the 120 s
- * watchdog, the start POST, and Retry.
+ * watchdog, the start POST, and Retry. The tab shows a tunnel only once its
+ * own start is acknowledged (#438).
  *
  * Every flag here is per *attempt* — a Retry bumps the counter and resets them
  * wholesale, which is what makes Retry work from `failed` and `stopped` alike.
@@ -16,18 +17,19 @@ import { originScheme, type OriginScheme } from '@qlan-ro/mainframe-types';
 import { startPortTunnel } from '@/lib/api/tunnel-ports';
 import { clearPortTunnelEntry, reportPortTunnelError, type PortTunnelEntry } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
+import { settleLateTunnelClaim } from './tunnel-consumers';
 import { resolveUrlTabTarget, URL_TAB_TUNNEL_TIMEOUT_MS, type UrlTabTarget } from './resolve-url-target';
 import type { ClaimSignal } from './tunnel-claim';
 
 interface AttemptFlags {
-  watching: boolean;
   startUrl: string | null;
+  startError: string | null;
   everHadEntry: boolean;
   timedOut: boolean;
 }
 
 /** A stable identity so the reset is a no-op re-render when nothing has changed. */
-const FRESH: AttemptFlags = { watching: false, startUrl: null, everHadEntry: false, timedOut: false };
+const FRESH: AttemptFlags = { startUrl: null, startError: null, everHadEntry: false, timedOut: false };
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -40,6 +42,7 @@ export interface TunnelAttempt {
 }
 
 export interface TunnelAttemptArgs {
+  tabId: string;
   url: string;
   isLocal: boolean;
   daemonPort: number | null;
@@ -59,25 +62,25 @@ export interface TunnelAttemptArgs {
 }
 
 export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
-  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, httpsOrigins, active, consumerId, note } =
-    args;
+  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, httpsOrigins, active, note } = args;
   const [attempt, setAttempt] = useState(0);
-  const { flags, onIssued, onStartUrl, onTimedOut } = useAttemptFlags(attempt, port, entry);
+  const { flags, onStartUrl, onStartError, onTimedOut } = useAttemptFlags(attempt, port, entry);
 
+  const hasChat = chatId !== undefined && chatId !== '';
   const target = useMemo(
-    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, seedError, httpsOrigins, ...flags }),
-    [url, isLocal, daemonPort, entry, seedError, httpsOrigins, flags],
+    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, seedError, httpsOrigins, hasChat, ...flags }),
+    [url, isLocal, daemonPort, entry, seedError, httpsOrigins, hasChat, flags],
   );
   const isPending = active && target.kind === 'pending';
   useTunnelWatchdog(isPending, attempt, onTimedOut);
 
+  // Every tab that shows a tunnel issues its own start, including one that
+  // adopts a tunnel another tab or client opened: the daemon's answer is what
+  // makes this tab a consumer, so the preview waits for it (#438).
   useStartRequest({
     enabled: isPending,
-    // A tab that adopted a tunnel someone else opened never needed its own
-    // start, but it must still count as a consumer, or the opener's release
-    // would stop the tunnel under it.
-    join: active && target.kind === 'tunnelled',
-    consumerId,
+    tabId: args.tabId,
+    consumerId: args.consumerId,
     scheme: originScheme(url) ?? 'http',
     port,
     httpPort,
@@ -86,8 +89,8 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
     entry,
     attempt,
     note,
-    onIssued,
     onStartUrl,
+    onStartError,
   });
 
   const retry = useCallback(() => {
@@ -106,8 +109,8 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
 
 interface AttemptFlagsBinding {
   flags: AttemptFlags;
-  onIssued: () => void;
   onStartUrl: (startUrl: string) => void;
+  onStartError: (error: string) => void;
   onTimedOut: () => void;
 }
 
@@ -129,11 +132,11 @@ function useAttemptFlags(
     if (entry !== undefined) setFlags((f) => (f.everHadEntry ? f : { ...f, everHadEntry: true }));
   }, [entry]);
 
-  const onIssued = useCallback(() => setFlags((f) => (f.watching ? f : { ...f, watching: true })), []);
   const onStartUrl = useCallback((startUrl: string) => setFlags((f) => ({ ...f, startUrl })), []);
+  const onStartError = useCallback((startError: string) => setFlags((f) => ({ ...f, startError })), []);
   const onTimedOut = useCallback(() => setFlags((f) => ({ ...f, timedOut: true })), []);
 
-  return { flags, onIssued, onStartUrl, onTimedOut };
+  return { flags, onStartUrl, onStartError, onTimedOut };
 }
 
 /** The 120s watchdog (D11): fires once per attempt while the tunnel is pending. */
@@ -147,8 +150,7 @@ function useTunnelWatchdog(active: boolean, attempt: number, onTimeout: () => vo
 
 interface StartRequestArgs {
   enabled: boolean;
-  /** Register this tab as a consumer of the tunnel it is already showing. */
-  join: boolean;
+  tabId: string;
   consumerId: string;
   /** The dev server's scheme, kept by the tunnel (#438). */
   scheme: OriginScheme;
@@ -159,77 +161,62 @@ interface StartRequestArgs {
   entry: PortTunnelEntry | undefined;
   attempt: number;
   note: (signal: ClaimSignal) => void;
-  onIssued: () => void;
   onStartUrl: (startUrl: string) => void;
+  onStartError: (error: string) => void;
 }
 
 /**
  * The start POST for the current attempt, issued at most once per (port,
  * attempt) pair. Nothing but values and callbacks crosses this seam: a
- * resolution or rejection that lands after its attempt is gone reaches the
- * caller through neither, so ownership cannot leak back in through a stale ref.
+ * resolution or rejection that lands after its attempt is gone, or after the
+ * tab unmounted, reaches the caller through neither, so ownership cannot leak
+ * back in through a stale ref. A start that succeeds after its tab let go of
+ * the port still claimed it on the daemon, so that claim is released.
  */
 function useStartRequest(args: StartRequestArgs): void {
-  const {
-    enabled,
-    join,
-    consumerId,
-    scheme,
-    port,
-    httpPort,
-    daemonPort,
-    chatId,
-    entry,
-    attempt,
-    note,
-    onIssued,
-    onStartUrl,
-  } = args;
+  const { enabled, tabId, consumerId, scheme, port, httpPort, daemonPort, chatId, entry, attempt } = args;
+  const { note, onStartUrl, onStartError } = args;
   const issuedRef = useRef<{ port: number; attempt: number } | null>(null);
-  const liveRef = useRef({ port, attempt });
+  const liveRef = useRef<{ port: number | null; attempt: number } | null>({ port, attempt });
 
   useEffect(() => {
     liveRef.current = { port, attempt };
+    return () => {
+      liveRef.current = null;
+    };
   }, [port, attempt]);
 
   useEffect(() => {
-    if ((!enabled && !join) || port === null || daemonPort === null || !chatId) return;
+    if (!enabled || port === null || daemonPort === null || !chatId) return;
     const issued = issuedRef.current;
     if (issued !== null && issued.port === port && issued.attempt === attempt) return;
     issuedRef.current = { port, attempt };
 
-    if (!enabled) {
-      // A join changes nothing this tab shows: the daemon answers with the
-      // tunnel already up, and a failure must not overwrite a live entry.
-      startPortTunnel(httpPort, { port, chatId, consumerId, scheme }).catch((err: unknown) => {
-        console.warn(`[url-tab] failed to join the tunnel on port ${port}`, message(err));
-      });
-      return;
-    }
-
     // Observed as the POST goes out, not a gate on sending it: the daemon's
     // registry is the single-flight point, so a start that joins another
-    // consumer's in-flight start spawns no second cloudflared — but this tab
-    // only owns the tunnel it saw come into existence (AC12).
+    // consumer's tunnel spawns no second cloudflared — but this tab only owns
+    // the tunnel it saw come into existence (AC12).
     note({ type: 'start-issued', httpPort, port, attempt, entryExisted: entry !== undefined });
-    onIssued();
 
-    const isLive = (): boolean => liveRef.current.port === port && liveRef.current.attempt === attempt;
-    startPortTunnel(httpPort, { port, chatId, consumerId, scheme })
-      .then(({ url: startUrl }) => {
+    const isLive = (): boolean => liveRef.current?.port === port && liveRef.current.attempt === attempt;
+    startPortTunnel(httpPort, { port, chatId, consumerId, scheme }).then(
+      ({ url: startUrl }) => {
+        settleLateTunnelClaim(tabId, port, httpPort);
         if (isLive()) onStartUrl(startUrl);
-      })
-      .catch((err: unknown) => {
+      },
+      (err: unknown) => {
         // A superseded attempt says nothing about the live one: its rejection
         // must neither revoke the current claim nor overwrite the store entry
         // the live attempt is driving.
         if (!isLive()) return;
         note({ type: 'start-rejected', httpPort, port, attempt });
+        onStartError(message(err));
         reportPortTunnelError(port, message(err), 'client');
-      });
+      },
+    );
   }, [
     enabled,
-    join,
+    tabId,
     consumerId,
     scheme,
     port,
@@ -239,7 +226,7 @@ function useStartRequest(args: StartRequestArgs): void {
     attempt,
     entry,
     note,
-    onIssued,
     onStartUrl,
+    onStartError,
   ]);
 }

@@ -32,6 +32,9 @@ impl TunnelManager {
         label: &str,
         options: Option<TunnelStartOptions>,
     ) -> Result<String, TunnelStartError> {
+        let options = options.unwrap_or_default();
+        self.check_origin(port, label, &options).await?;
+
         // Stop any existing tunnel for this label to prevent leaks.
         self.stop(label).await;
 
@@ -40,7 +43,6 @@ impl TunnelManager {
             return Err(TunnelStartError::ShuttingDown);
         }
 
-        let options = options.unwrap_or_default();
         let is_named = options.token.is_some();
         let scheme = (!is_named).then_some(options.origin);
 

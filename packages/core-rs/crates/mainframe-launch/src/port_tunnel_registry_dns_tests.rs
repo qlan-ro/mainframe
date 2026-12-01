@@ -65,12 +65,20 @@ async fn a_dns_timeout_is_reported_until_a_recheck_resolves() {
     assert_eq!(registry.list()[0].dns_verified, Some(false));
 
     // A retry while DNS still fails changes nothing.
-    assert_eq!(registry.recheck_dns(5173).await, Some(false));
+    let recheck = registry.recheck_dns(5173).await.unwrap();
+    assert!(!recheck.resolved);
+    assert_eq!(
+        recheck.url, "https://abc-def1.trycloudflare.com",
+        "bound to the tunnel it checked"
+    );
     assert_eq!(registry.list()[0].dns_verified, Some(false));
 
     // DNS propagates: the next retry verifies it, and only then.
     resolves.store(true, Ordering::SeqCst);
-    assert_eq!(registry.recheck_dns(5173).await, Some(true));
+    assert_eq!(
+        registry.recheck_dns(5173).await.map(|r| r.resolved),
+        Some(true)
+    );
     assert_eq!(registry.list()[0].dns_verified, Some(true));
     assert_eq!(
         dns_events(&events.lock().unwrap()),

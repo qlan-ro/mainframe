@@ -145,10 +145,21 @@ describe('a DNS check that timed out (#438)', () => {
 
   it('applies a recheck reply to a still-ready tunnel only', () => {
     applyPortTunnelSnapshot([{ port: 5173, state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false }]);
-    applyPortTunnelDnsCheck(5173, true);
+    applyPortTunnelDnsCheck(5173, 'https://a.trycloudflare.com', true);
     expect(entries()).toEqual({ 5173: { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true } });
-    applyPortTunnelDnsCheck(8080, true);
+    applyPortTunnelDnsCheck(8080, 'https://a.trycloudflare.com', true);
     expect(entries()[8080]).toBeUndefined();
+  });
+
+  it('ignores a recheck reply about another tunnel than the one on the port', () => {
+    applyPortTunnelSnapshot([{ port: 5173, state: 'ready', url: 'https://b.trycloudflare.com', dnsVerified: false }]);
+    applyPortTunnelDnsCheck(5173, 'https://a.trycloudflare.com', true);
+    expect(entries()[5173]).toEqual({
+      state: 'ready',
+      url: 'https://b.trycloudflare.com',
+      dnsVerified: false,
+      dnsTimedOut: true,
+    });
   });
 });
 

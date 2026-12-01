@@ -32,17 +32,35 @@ function legacyStop(port: number, daemonHttpPort: number): void {
   });
 }
 
+function isLegacyDaemon(err: unknown): boolean {
+  return err instanceof ApiRequestError && err.status === 404;
+}
+
 function applyRelease({ released, stop }: ConsumerChange): void {
   for (const { tabId, port, daemonHttpPort } of released) {
     releasePortTunnel(daemonHttpPort, port, tunnelConsumerId(tabId)).catch((err: unknown) => {
-      const legacy = err instanceof ApiRequestError && err.status === 404;
-      if (!legacy) {
+      if (!isLegacyDaemon(err)) {
         console.warn(`[url-tab] failed to release the tunnel on port ${port}`, message(err));
         return;
       }
       if (stop.some((s) => s.port === port && s.daemonHttpPort === daemonHttpPort)) legacyStop(port, daemonHttpPort);
     });
   }
+}
+
+/**
+ * A tab's start for `port` succeeded. If the tab let go of the port before
+ * the start reached the daemon (it closed, or moved to another address), the
+ * close's release found nothing to release and the start then claimed the
+ * tunnel for a tab that is gone. Release that claim, unless the tab holds the
+ * port again. A daemon that predates consumers kept no claim to release.
+ */
+export function settleLateTunnelClaim(tabId: string, port: number, daemonHttpPort: number): void {
+  const held = state.byTab[tabId];
+  if (held !== undefined && held.port === port && held.daemonHttpPort === daemonHttpPort) return;
+  releasePortTunnel(daemonHttpPort, port, tunnelConsumerId(tabId)).catch((err: unknown) => {
+    if (!isLegacyDaemon(err)) console.warn(`[url-tab] failed to release a late claim on port ${port}`, message(err));
+  });
 }
 
 /**

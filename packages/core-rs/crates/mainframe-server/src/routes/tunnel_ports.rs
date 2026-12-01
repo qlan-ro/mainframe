@@ -29,8 +29,9 @@ use crate::routes::body::parse_body;
 /// the same floor in `isTunnelEligiblePort` (`@qlan-ro/mainframe-types`).
 const MIN_PORT: u16 = 1024;
 
-/// A consumer id is a client's own handle for one of its tabs; bound it so a
-/// client cannot grow a tunnel's holder set without limit.
+/// A consumer id is a client's own handle for one of its tabs. This bounds
+/// the length of each id; the number of holders is bounded by
+/// `MAX_PORT_TUNNEL_HOLDERS` in the registry.
 const MAX_CONSUMER_ID_LEN: usize = 200;
 
 #[derive(Deserialize)]
@@ -107,18 +108,24 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
         consumer: body.consumer_id,
         scheme,
     };
-    match registry.start_with(body.port, scope, request).await {
-        Ok(url) => Ok(ok(
-            json!({ "url": url, "port": body.port, "scheme": scheme.as_str() }),
-        )),
-        Err(error @ TunnelStartError::SchemeMismatch { .. }) => {
-            Err(ApiError::new(StatusCode::CONFLICT, error.to_string()))
-        }
-        Err(error) => Err(ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            error.to_string(),
-        )),
-    }
+    let url = registry
+        .start_with(body.port, scope, request)
+        .await
+        .map_err(start_error)?;
+    Ok(ok(
+        json!({ "url": url, "port": body.port, "scheme": scheme.as_str() }),
+    ))
+}
+
+/// The status a refused start answers with; its text is the error's own.
+fn start_error(error: TunnelStartError) -> ApiError {
+    let status = match error {
+        TunnelStartError::SchemeMismatch { .. } => StatusCode::CONFLICT,
+        TunnelStartError::OriginRejected { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+        TunnelStartError::TooManyHolders { .. } => StatusCode::TOO_MANY_REQUESTS,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    ApiError::new(status, error.to_string())
 }
 
 async fn stop(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
@@ -161,7 +168,9 @@ async fn verify(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         return fail(StatusCode::BAD_REQUEST, "Invalid request body");
     };
     match registry.recheck_dns(body.port).await {
-        Some(dns_verified) => ok(json!({ "dnsVerified": dns_verified })),
+        // `url` names the tunnel the check was about (additive), so a client
+        // discards a reply for a tunnel that has since been replaced.
+        Some(recheck) => ok(json!({ "dnsVerified": recheck.resolved, "url": recheck.url })),
         None => fail(StatusCode::NOT_FOUND, "No ready tunnel on that port"),
     }
 }

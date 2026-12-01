@@ -13,8 +13,9 @@ const input = (overrides: Partial<UrlTabTunnelInput> = {}): UrlTabTunnelInput =>
   isLocal: false,
   daemonPort: 31415,
   entry: undefined,
-  watching: false,
   startUrl: null,
+  startError: null,
+  hasChat: true,
   timedOut: false,
   everHadEntry: false,
   ...overrides,
@@ -125,38 +126,35 @@ describe('resolveUrlTabTarget — starting entry (step 8)', () => {
   });
 });
 
-describe('resolveUrlTabTarget — ready entry, adopting (step 7, AC8)', () => {
-  it('adopting a ready tunnel is tunnelled regardless of dnsVerified', () => {
+describe('resolveUrlTabTarget — ready entry, before this tab is acknowledged (step 7, #438)', () => {
+  it('adopting a ready tunnel waits for this tab’s own start, however verified the tunnel is', () => {
+    for (const dnsVerified of [false, true]) {
+      const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified };
+      expect(resolveUrlTabTarget(input({ entry, startUrl: null }))).toEqual({ kind: 'pending', port: 5173 });
+    }
+  });
+
+  it("this tab's own POST answering opens it, verified or not", () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: false }))).toEqual({
+    expect(resolveUrlTabTarget(input({ entry, startUrl: 'https://a.trycloudflare.com' }))).toEqual({
       kind: 'tunnelled',
       url: 'https://a.trycloudflare.com/',
     });
   });
-});
 
-describe("resolveUrlTabTarget — ready entry, watching this tab's own start (step 7)", () => {
-  it('not yet dns-verified and no startUrl is pending', () => {
-    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: null }))).toEqual({
-      kind: 'pending',
-      port: 5173,
-    });
-  });
-
-  it('dns-verified opens the gate to tunnelled', () => {
+  it('a refused join fails even though the tunnel is live', () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: null }))).toEqual({
-      kind: 'tunnelled',
-      url: 'https://a.trycloudflare.com/',
+    expect(resolveUrlTabTarget(input({ entry, startError: 'Chat not found' }))).toEqual({
+      kind: 'failed',
+      error: 'Chat not found',
     });
   });
 
-  it("this tab's own POST answering opens the gate to tunnelled", () => {
-    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: 'https://a.trycloudflare.com' }))).toEqual({
-      kind: 'tunnelled',
-      url: 'https://a.trycloudflare.com/',
+  it('without a chat to start it for, it fails at once instead of waiting', () => {
+    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true };
+    expect(resolveUrlTabTarget(input({ entry, hasChat: false }))).toEqual({
+      kind: 'failed',
+      error: 'Open a chat to tunnel port 5173: a tunnel is started for a chat',
     });
   });
 });
@@ -185,9 +183,10 @@ describe('resolveUrlTabTarget — timeout (step 8, AC9)', () => {
     });
   });
 
-  it('a URL that arrives after the timeout is non-terminal: the ready entry still wins', () => {
+  it('a URL that arrives after the timeout is non-terminal: the acknowledged tunnel still wins', () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com' };
-    expect(resolveUrlTabTarget(input({ entry, watching: false, timedOut: true }))).toEqual({
+    const startUrl = 'https://a.trycloudflare.com';
+    expect(resolveUrlTabTarget(input({ entry, startUrl, timedOut: true }))).toEqual({
       kind: 'tunnelled',
       url: 'https://a.trycloudflare.com/',
     });
@@ -267,7 +266,8 @@ describe('resolveUrlTabTarget — an HTTPS dev server (#438)', () => {
       dnsVerified: true,
       scheme: 'https',
     };
-    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry }))).toEqual({
+    const startUrl = 'https://abc.trycloudflare.com';
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry, startUrl }))).toEqual({
       kind: 'tunnelled',
       url: 'https://abc.trycloudflare.com/app',
     });

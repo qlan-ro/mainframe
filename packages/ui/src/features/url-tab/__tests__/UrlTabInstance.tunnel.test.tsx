@@ -46,6 +46,7 @@ vi.mock('@/features/url-tab/tunnel-consumers', () => ({
   registerUrlTunnelConsumer: vi.fn(),
   releaseUrlTunnelConsumers: vi.fn(),
   clearUrlTunnelConsumers: vi.fn(),
+  settleLateTunnelClaim: vi.fn(),
 }));
 
 import { UrlTabInstance } from '../UrlTabInstance';
@@ -145,19 +146,36 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
     });
   });
 
-  it('a ready tunnel skips pending and carries the original path/query (D12, AC8)', () => {
+  it('a ready tunnel loads once this tab’s join is acknowledged, carrying the original path/query (D12, AC8, #438)', async () => {
     setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
 
     renderTab();
+    // Until the daemon answers, this tab holds nothing: the preview must not
+    // look usable, or closing the opener could stop it under this tab.
+    expect(screen.getByTestId('url-tab-body-pending')).toBeInTheDocument();
+    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
 
+    await act(async () => {});
     expect(screen.queryByTestId('url-tab-body-pending')).toBeNull();
     expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
   });
 
-  it('adopting a ready tunnel joins it as a consumer, so its opener leaving cannot stop it (#438)', () => {
+  it('a refused join is shown as a failure, never as a working preview (#438)', async () => {
+    setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
+    vi.mocked(startPortTunnel).mockRejectedValue(new Error('Chat not found'));
+
+    renderTab();
+    await act(async () => {});
+
+    expect(screen.getByTestId('url-tab-body-failed').textContent).toContain('Chat not found');
+    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
+  });
+
+  it('adopting a ready tunnel joins it as a consumer, so its opener leaving cannot stop it (#438)', async () => {
     setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
 
     renderTab();
+    await act(async () => {});
 
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
     expect(startPortTunnel).toHaveBeenCalledWith(31415, {
@@ -175,10 +193,11 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
   });
 
-  it('reloads exactly once when DNS verifies after the tab already loaded (D11)', () => {
+  it('reloads exactly once when DNS verifies after the tab already loaded (D11)', async () => {
     setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: false });
 
     renderTab();
+    await act(async () => {});
     expect(fakeHost.preview.mount).toHaveBeenCalledWith(expect.anything(), TUNNEL_URL, expect.anything());
     expect(fakeHandle.navigate).not.toHaveBeenCalled();
 
@@ -249,10 +268,11 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
   });
 
-  it('a ready entry has no retry to click — it is never cleared (PD2)', () => {
+  it('a ready entry has no retry to click — it is never cleared (PD2)', async () => {
     setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
 
     renderTab();
+    await act(async () => {});
 
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(screen.queryByTestId('url-tab-retry')).toBeNull();

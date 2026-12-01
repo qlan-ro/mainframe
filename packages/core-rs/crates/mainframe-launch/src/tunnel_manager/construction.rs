@@ -20,6 +20,7 @@ impl TunnelManager {
             resolved_path: None,
             signal: kill_signal(),
             dns_lookup: system_dns_lookup(),
+            origin_check: origin::system_origin_check(),
         }
     }
 

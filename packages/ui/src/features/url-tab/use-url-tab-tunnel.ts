@@ -65,6 +65,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   // registered — and so run — ahead of the same commit's `start-issued`.
   const { owns, note } = useTunnelClaim({ tabId, httpPort, port });
   const { target, retry } = useTunnelAttempt({
+    tabId,
     url,
     isLocal,
     daemonPort,

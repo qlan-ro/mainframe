@@ -1,5 +1,12 @@
 use super::*;
 
+/// One DNS recheck's outcome, bound to the tunnel URL it checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DnsRecheck {
+    pub url: String,
+    pub resolved: bool,
+}
+
 impl TunnelManager {
     pub fn get_url(&self, label: &str) -> Option<String> {
         self.tunnels.get(label).map(|t| t.url.clone())
@@ -13,8 +20,10 @@ impl TunnelManager {
 
     /// Check an established tunnel's hostname once more, record the outcome
     /// and broadcast it as `dns_verified`. `None` when there is no tunnel, or
-    /// its first check is still running (that check reports for itself).
-    pub async fn recheck_dns(&self, label: &str) -> Option<bool> {
+    /// its first check is still running (that check reports for itself). The
+    /// outcome names the URL it is about, so a client can discard a reply for
+    /// a tunnel that has since been replaced.
+    pub async fn recheck_dns(&self, label: &str) -> Option<DnsRecheck> {
         let url = {
             let tunnel = self.tunnels.get(label)?;
             tunnel.dns_verified?;
@@ -31,12 +40,12 @@ impl TunnelManager {
         self.broadcast(DaemonEvent::TunnelStatus {
             state: TunnelState::DnsVerified,
             label: label.to_string(),
-            url: Some(url),
+            url: Some(url.clone()),
             dns_verified: Some(resolved),
             error: None,
             scheme: None,
         });
-        Some(resolved)
+        Some(DnsRecheck { url, resolved })
     }
 
     pub async fn verify(&self, label: &str) -> bool {

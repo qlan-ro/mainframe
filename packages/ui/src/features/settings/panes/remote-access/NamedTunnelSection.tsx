@@ -16,6 +16,8 @@ interface NamedTunnelSectionProps {
   savedUrl: string | null;
   onConfigSaved: (url: string) => void;
   onConfigCleared: () => void;
+  /** Read the saved configuration back from the daemon after an uncertain clear. */
+  onConfigReload: () => Promise<void>;
 }
 
 export function NamedTunnelSection({
@@ -24,6 +26,7 @@ export function NamedTunnelSection({
   savedUrl,
   onConfigSaved,
   onConfigCleared,
+  onConfigReload,
 }: NamedTunnelSectionProps): React.ReactElement {
   const [token, setToken] = useState('');
   const [url, setUrl] = useState(savedUrl ?? '');
@@ -54,14 +57,20 @@ export function NamedTunnelSection({
   const handleClear = useCallback(async () => {
     setSaveError(null);
     const result = await tunnel.stop({ clearConfig: true });
-    // A failed clear leaves the saved configuration where it is, on screen too.
-    if (!result.ok) {
-      setSaveError(result.error);
+    // Only a clear the daemon saved removes the configuration. After any
+    // other outcome, show what the daemon actually kept, read back from it.
+    if (!result.ok || !result.saved) {
+      setSaveError(
+        result.ok
+          ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
+          : result.error,
+      );
+      await onConfigReload();
       return;
     }
     onConfigCleared();
     setUrl('');
-  }, [tunnel, onConfigCleared]);
+  }, [tunnel, onConfigCleared, onConfigReload]);
 
   const handleStartStop = useCallback(async () => {
     setSaveError(null);

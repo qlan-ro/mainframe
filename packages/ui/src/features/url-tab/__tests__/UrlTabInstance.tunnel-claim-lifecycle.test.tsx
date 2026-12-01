@@ -111,7 +111,13 @@ describe('UrlTabInstance — a hung earlier attempt rejects after a successful r
 describe('UrlTabInstance — the non-terminal watchdog fires, then the tunnel becomes ready (round-5 defect 2)', () => {
   it('keeps the claim through the watchdog and still stops the tunnel on release', async () => {
     vi.useFakeTimers();
-    vi.mocked(startPortTunnel).mockImplementation(() => new Promise(() => {}));
+    let answerStart!: (value: { url: string }) => void;
+    vi.mocked(startPortTunnel).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerStart = resolve;
+        }),
+    );
 
     renderTab('http://localhost:5173/');
 
@@ -124,9 +130,11 @@ describe('UrlTabInstance — the non-terminal watchdog fires, then the tunnel be
     });
     expect(screen.getByTestId('url-tab-body-failed')).toBeInTheDocument();
 
+    // The daemon answers the start once the tunnel is up, after the watchdog.
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => answerStart({ url: 'https://abc.trycloudflare.com' }));
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
 
     // The legacy fallback stops after the 404 release settles.
@@ -179,15 +187,17 @@ describe('UrlTabInstance — a session-switch unmount does not lose this tab’s
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
 
     // A session switch unmounts the tab without ever releasing it — the port
-    // entry stays `ready`, so the remount only re-joins as a consumer (#438):
-    // it changes nothing this tab shows and moves no claim.
+    // entry stays `ready`, so the remount re-joins as a consumer (#438) and
+    // shows the tunnel once the daemon acknowledges it; it moves no claim.
     unmount();
 
     renderTab('http://localhost:5173/');
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(2);
 
@@ -204,6 +214,7 @@ describe('UrlTabInstance — a revocation that happens entirely while unmounted 
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
 
@@ -223,6 +234,7 @@ describe('UrlTabInstance — a revocation that happens entirely while unmounted 
     // Remounting must not re-adopt the foreign tunnel as if this tab still
     // owned it; against an already-`ready` port it only joins as a consumer.
     renderTab('http://localhost:5173/');
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(2);
 

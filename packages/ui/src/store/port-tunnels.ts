@@ -72,6 +72,15 @@ export const usePortTunnelsStore = create<PortTunnelsState>(() => ({
   generation: 0,
 }));
 
+/**
+ * How a tunnel reaches its dev server. One that names no scheme came from a
+ * daemon that predates HTTPS origins, which only ever tunnels plain HTTP, so
+ * it is never reused for an HTTPS address (#438).
+ */
+export function tunnelScheme(entry: PortTunnelEntry): OriginScheme {
+  return entry.scheme ?? 'http';
+}
+
 /** The tunnel entry for a port, or `undefined` when there is none. */
 export function usePortTunnel(port: number): PortTunnelEntry | undefined {
   return usePortTunnelsStore((s) => s.byPort[port]);
@@ -219,11 +228,13 @@ function dnsChecked(url: string | undefined, resolved: boolean): PortTunnelEntry
 
 /**
  * Apply a DNS recheck's reply to a still-ready tunnel — the same outcome the
- * daemon broadcasts, applied directly in case that broadcast is missed.
+ * daemon broadcasts, applied directly in case that broadcast is missed. The
+ * reply is about the tunnel at `url`; a port whose tunnel has since been
+ * replaced keeps its own state (#438).
  */
-export function applyPortTunnelDnsCheck(port: number, resolved: boolean): void {
+export function applyPortTunnelDnsCheck(port: number, url: string, resolved: boolean): void {
   const prior = usePortTunnelsStore.getState().byPort[port];
-  if (prior?.state !== 'ready') return;
+  if (prior?.state !== 'ready' || prior.url !== url) return;
   const entry = dnsChecked(prior.url, resolved);
   setEntry(port, prior.scheme !== undefined ? { ...entry, scheme: prior.scheme } : entry);
 }

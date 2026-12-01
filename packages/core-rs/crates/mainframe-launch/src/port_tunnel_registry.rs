@@ -17,6 +17,10 @@
 //! stop ends it, as before consumers existed. `stop` ends the tunnel for every
 //! consumer.
 //!
+//! **Scope per holder.** Every holder keeps the chat it asked from. Removing a
+//! worktree releases only the holders whose chat lived there
+//! (`release_chats`); a tunnel another worktree still holds stays up.
+//!
 //! The registry mirrors state it does not own: `TunnelManager`'s exit watcher
 //! removes a label and broadcasts `stopped` when cloudflared dies, behind this
 //! map's back. Every read of a ready entry is therefore liveness-checked
@@ -29,7 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::watch;
 
 use crate::tunnel_error::TunnelStartError;
-use crate::tunnel_manager::{TunnelManager, TunnelStartOptions};
+use crate::tunnel_manager::TunnelManager;
 use mainframe_types::events::OriginScheme;
 
 #[cfg(test)]
@@ -42,6 +46,9 @@ mod dns_tests;
 #[path = "port_tunnel_registry_scheme_tests.rs"]
 mod scheme_tests;
 #[cfg(test)]
+#[path = "port_tunnel_registry_scope_tests.rs"]
+mod scope_tests;
+#[cfg(test)]
 #[path = "port_tunnel_registry_tests.rs"]
 mod tests;
 
@@ -49,11 +56,11 @@ mod abandon;
 mod holders;
 mod listing;
 mod request;
+mod start;
 mod teardown;
 
+pub use holders::MAX_PORT_TUNNEL_HOLDERS;
 pub use request::{PortTunnelRelease, PortTunnelRequest};
-
-use abandon::{AbandonGuard, await_outcome};
 
 use holders::{Cancel, Holders};
 
@@ -66,7 +73,7 @@ pub fn port_tunnel_label(port: u16) -> String {
     format!("{PORT_TUNNEL_LABEL_PREFIX}{port}")
 }
 
-/// The chat scope a tunnel was started for. The effective path is deliberately
+/// The chat scope one holder asked from. The effective path is deliberately
 /// *not* captured: `disable_worktree` moves a chat's path afterwards, so
 /// teardown resolves the path from `chat_id` instead.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -91,14 +98,12 @@ type Waiters = watch::Sender<Option<StartOutcome>>;
 
 enum Entry {
     Starting {
-        scope: PortTunnelScope,
         scheme: OriginScheme,
         holders: Holders,
         waiters: Waiters,
         cancel: Option<Cancel>,
     },
     Ready {
-        scope: PortTunnelScope,
         scheme: OriginScheme,
         holders: Holders,
         url: String,
@@ -106,9 +111,9 @@ enum Entry {
 }
 
 impl Entry {
-    fn scope(&self) -> &PortTunnelScope {
+    fn holders(&self) -> &Holders {
         match self {
-            Entry::Starting { scope, .. } | Entry::Ready { scope, .. } => scope,
+            Entry::Starting { holders, .. } | Entry::Ready { holders, .. } => holders,
         }
     }
 
@@ -147,164 +152,5 @@ impl PortTunnelRegistry {
 
     fn lock(&self) -> MutexGuard<'_, HashMap<u16, Entry>> {
         self.inner.lock_recover()
-    }
-
-    /// Starts a pinned tunnel for `port` (no consumer), or joins the one
-    /// already running or starting.
-    pub async fn start(&self, port: u16, scope: PortTunnelScope) -> StartOutcome {
-        self.start_with(port, scope, PortTunnelRequest::default())
-            .await
-    }
-
-    /// Starts a tunnel for `port`, or joins the one already running or starting,
-    /// adding `request`'s consumer (or pin) to its holders. Exactly one
-    /// `TunnelManager::start` is in flight per port at a time.
-    pub async fn start_with(
-        &self,
-        port: u16,
-        scope: PortTunnelScope,
-        request: PortTunnelRequest,
-    ) -> StartOutcome {
-        let label = port_tunnel_label(port);
-        match self.plan_start(port, &label, scope, &request) {
-            StartAction::Existing(url) => Ok(url),
-            StartAction::Refused(error) => Err(error),
-            StartAction::Wait(mut waiters) => await_outcome(&mut waiters).await,
-            StartAction::Spawn(waiters) => {
-                let mut abandon = AbandonGuard {
-                    registry: self,
-                    port,
-                    waiters: &waiters,
-                    armed: true,
-                };
-                let options = TunnelStartOptions {
-                    origin: request.scheme,
-                    ..TunnelStartOptions::default()
-                };
-                let started = self.manager.start(port, &label, Some(options)).await;
-                let outcome = self.settle(port, &label, started).await;
-                abandon.armed = false;
-                waiters.send_replace(Some(outcome.clone()));
-                outcome
-            }
-        }
-    }
-
-    /// Drop the `Starting` entry `waiters` belongs to, if it is still there.
-    fn remove_start(&self, port: u16, waiters: &Waiters) {
-        let mut inner = self.lock();
-        if let Some(Entry::Starting { waiters: entry, .. }) = inner.get(&port)
-            && entry.same_channel(waiters)
-        {
-            inner.remove(&port);
-        }
-    }
-
-    fn plan_start(
-        &self,
-        port: u16,
-        label: &str,
-        scope: PortTunnelScope,
-        request: &PortTunnelRequest,
-    ) -> StartAction {
-        let mut inner = self.lock();
-        if let Some(entry) = inner.get(&port)
-            && entry.scheme() != request.scheme
-            && self.is_live(label, entry)
-        {
-            return StartAction::Refused(TunnelStartError::SchemeMismatch {
-                port,
-                running: entry.scheme(),
-                requested: request.scheme,
-            });
-        }
-        match inner.get_mut(&port) {
-            Some(Entry::Starting {
-                waiters,
-                holders,
-                cancel,
-                ..
-            }) => {
-                holders.add(request);
-                // A start its last consumer abandoned is wanted again.
-                if *cancel == Some(Cancel::Released) {
-                    *cancel = None;
-                }
-                return StartAction::Wait(waiters.subscribe());
-            }
-            Some(Entry::Ready {
-                scope: owner,
-                holders,
-                url,
-                ..
-            }) if self.manager.get_url(label).is_some() => {
-                // Last-start-wins: a later chat takes ownership of the tunnel it
-                // just asked for, without minting a new URL.
-                *owner = scope;
-                holders.add(request);
-                return StartAction::Existing(url.clone());
-            }
-            _ => {}
-        }
-        let (waiters, _) = watch::channel(None);
-        inner.insert(
-            port,
-            Entry::Starting {
-                scope,
-                scheme: request.scheme,
-                holders: Holders::from_request(request),
-                waiters: waiters.clone(),
-                cancel: None,
-            },
-        );
-        StartAction::Spawn(waiters)
-    }
-
-    /// A starting entry is live; a ready one only while the manager still holds
-    /// its tunnel (its exit watcher may have reaped it behind this map's back).
-    fn is_live(&self, label: &str, entry: &Entry) -> bool {
-        match entry {
-            Entry::Starting { .. } => true,
-            Entry::Ready { .. } => self.manager.get_url(label).is_some(),
-        }
-    }
-
-    async fn settle(&self, port: u16, label: &str, result: StartOutcome) -> StartOutcome {
-        {
-            let mut inner = self.lock();
-            let url = match result {
-                Ok(url) => url,
-                Err(err) => {
-                    inner.remove(&port);
-                    return Err(err);
-                }
-            };
-            let Some(Entry::Starting { cancel, .. }) = inner.get(&port) else {
-                return Ok(url);
-            };
-            if cancel.is_none() {
-                if let Some(Entry::Starting {
-                    scope,
-                    scheme,
-                    holders,
-                    ..
-                }) = inner.remove(&port)
-                {
-                    inner.insert(
-                        port,
-                        Entry::Ready {
-                            scope,
-                            scheme,
-                            holders,
-                            url: url.clone(),
-                        },
-                    );
-                }
-                return Ok(url);
-            }
-        }
-        self.manager.stop(label).await;
-        self.lock().remove(&port);
-        Err(TunnelStartError::Cancelled)
     }
 }

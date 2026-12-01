@@ -32,8 +32,8 @@ pub use launch_manager::{LaunchError, LaunchManager, preview_tunnel_label};
 pub use launch_process_state::LaunchOutputEntry;
 pub use launch_registry::{LaunchRegistry, shutdown_launches_and_tunnels};
 pub use port_tunnel_registry::{
-    PORT_TUNNEL_LABEL_PREFIX, PortTunnelEntryInfo, PortTunnelRegistry, PortTunnelRelease,
-    PortTunnelRequest, PortTunnelScope, port_tunnel_label,
+    MAX_PORT_TUNNEL_HOLDERS, PORT_TUNNEL_LABEL_PREFIX, PortTunnelEntryInfo, PortTunnelRegistry,
+    PortTunnelRelease, PortTunnelRequest, PortTunnelScope, port_tunnel_label,
 };
 pub use process::{
     ChildRegistryPort, FileChildRegistry, KillFn, ManagedChildEntry, ManagedChildKind,
@@ -43,5 +43,6 @@ pub use process::{
 pub use resolve_cloudflared::{IsExecutableFn, ResolveCloudflaredDeps, resolve_cloudflared_path};
 pub use tunnel_error::TunnelStartError;
 pub use tunnel_manager::{
-    BroadcastFn, DnsLookupFn, TunnelConfig, TunnelManager, TunnelManagerOptions, TunnelStartOptions,
+    BroadcastFn, DnsLookupFn, DnsRecheck, OriginCheckFn, TunnelConfig, TunnelManager,
+    TunnelManagerOptions, TunnelStartOptions,
 };

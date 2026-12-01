@@ -63,7 +63,9 @@ export async function releasePortTunnel(
 export async function verifyPortTunnelDns(port: number, portNum: number): Promise<PortTunnelVerifyResult> {
   const d = obj(await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/verify`, { port: portNum }));
   if (typeof d['dnsVerified'] !== 'boolean') throw new Error('tunnel-ports: bad verify result');
-  return { dnsVerified: d['dnsVerified'] };
+  return typeof d['url'] === 'string'
+    ? { dnsVerified: d['dnsVerified'], url: d['url'] }
+    : { dnsVerified: d['dnsVerified'] };
 }
 
 export async function listPortTunnels(port: number, signal?: AbortSignal): Promise<PortTunnelsList> {

@@ -32,6 +32,7 @@ vi.mock('@/features/url-tab/tunnel-consumers', () => ({
   registerUrlTunnelConsumer: vi.fn(),
   releaseUrlTunnelConsumers: vi.fn(),
   clearUrlTunnelConsumers: vi.fn(),
+  settleLateTunnelClaim: vi.fn(),
 }));
 
 const URL = 'http://localhost:5173/app';

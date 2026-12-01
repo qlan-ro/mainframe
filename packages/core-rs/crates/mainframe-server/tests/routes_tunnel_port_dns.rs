@@ -65,7 +65,10 @@ async fn verify_rechecks_a_ready_tunnel_and_the_list_reports_it() {
     let (status, body) = post(&server, "/api/tunnel/ports/verify", json!({ "port": 5173 })).await;
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"], json!({ "dnsVerified": true }));
+    assert_eq!(
+        body["data"],
+        json!({ "dnsVerified": true, "url": "https://abc-def1.trycloudflare.com" })
+    );
     let list: Value = reqwest::get(server.http_url("/api/tunnel/ports"))
         .await
         .unwrap()

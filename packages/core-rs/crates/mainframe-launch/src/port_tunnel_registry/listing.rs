@@ -1,17 +1,25 @@
 //! Read-only views of the registry: the per-project ownership the teardown
 //! path needs, and the live listing behind `GET /api/tunnel/ports`.
 
+use crate::tunnel_manager::DnsRecheck;
+
 use super::{Entry, PortTunnelEntryInfo, PortTunnelRegistry, port_tunnel_label};
 
 impl PortTunnelRegistry {
-    /// Every tunnel owned by `project_id`, with the chat that started it. The
-    /// caller resolves those chats to paths — this crate has no db.
+    /// Every tunnel a chat of `project_id` holds, with each holding chat, as
+    /// `(port, chat_id)` pairs. The caller resolves those chats to paths — this
+    /// crate has no db.
     pub fn entries_for_project(&self, project_id: &str) -> Vec<(u16, String)> {
         let mut entries: Vec<(u16, String)> = self
             .lock()
             .iter()
-            .filter(|(_, entry)| entry.scope().project_id == project_id)
-            .map(|(port, entry)| (*port, entry.scope().chat_id.clone()))
+            .flat_map(|(port, entry)| {
+                entry
+                    .holders()
+                    .chats_in(project_id)
+                    .into_iter()
+                    .map(move |chat_id| (*port, chat_id))
+            })
             .collect();
         entries.sort_unstable();
         entries
@@ -57,7 +65,7 @@ impl PortTunnelRegistry {
 
     /// Re-check a ready port tunnel's DNS after a timed-out check. `None` when
     /// the port has no established tunnel.
-    pub async fn recheck_dns(&self, port: u16) -> Option<bool> {
+    pub async fn recheck_dns(&self, port: u16) -> Option<DnsRecheck> {
         self.manager.recheck_dns(&port_tunnel_label(port)).await
     }
 }

@@ -8,6 +8,7 @@
 //! config fails. `start` and `stop` report `saved` (and `saveError`) beside the
 //! result instead of hiding a failed write, and a `clearConfig` stop whose
 //! clear fails answers with an error, so the client keeps showing the config.
+//! A stop writes its disabled flag and cleared credentials atomically.
 
 use std::sync::Arc;
 
@@ -39,12 +40,16 @@ async fn get_status(State(ctx): State<Arc<AppCtx>>) -> Response {
 }
 
 async fn get_config_route() -> Response {
-    let Some(config) = RuntimeConfigStore.load() else {
+    get_config_with(&RuntimeConfigStore)
+}
+
+fn get_config_with(store: &dyn TunnelConfigStore) -> Response {
+    let Some(stored) = store.load() else {
         return ok(json!({ "hasToken": false, "url": Value::Null }));
     };
     ok(json!({
-        "hasToken": config.tunnel_token.is_some(),
-        "url": config.tunnel_url,
+        "hasToken": stored.token.is_some(),
+        "url": stored.url,
     }))
 }
 
@@ -73,10 +78,10 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigS
     let cfg = store.load();
     let token = body_token
         .clone()
-        .or_else(|| cfg.as_ref().and_then(|c| c.tunnel_token.clone()));
+        .or_else(|| cfg.as_ref().and_then(|c| c.token.clone()));
     let named_url = body_url
         .clone()
-        .or_else(|| cfg.as_ref().and_then(|c| c.tunnel_url.clone()));
+        .or_else(|| cfg.as_ref().and_then(|c| c.url.clone()));
 
     if let Some(existing) = manager.get_url("daemon")
         && body_token.is_none()
@@ -121,16 +126,16 @@ async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &dyn TunnelConfigSt
     manager.stop("daemon").await;
     ctx.set_tunnel_url(None);
 
-    let saved = store.save(PartialMainframeConfig {
-        tunnel: Some(false),
-        ..PartialMainframeConfig::default()
-    });
-    if clear_config && let Err(error) = store.clear_credentials() {
-        tracing::warn!(%error, "clearing tunnel credentials failed");
+    // The disabled flag and the cleared credentials are one write: a failure
+    // leaves both as they were, so what Settings shows after an error is what
+    // a restart brings back.
+    let saved = store.disable(clear_config);
+    if clear_config && let Err(error) = saved {
+        tracing::warn!(%error, "disabling and clearing the tunnel config failed");
         return fail(
             StatusCode::INTERNAL_SERVER_ERROR,
             format!(
-                "The tunnel stopped, but its saved configuration could not be cleared: {error}"
+                "The tunnel stopped, but its saved configuration could not be cleared, so it will start again with the daemon: {error}"
             ),
         );
     }
