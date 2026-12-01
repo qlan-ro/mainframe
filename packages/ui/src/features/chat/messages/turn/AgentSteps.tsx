@@ -25,6 +25,7 @@ import { AgentMessageCard } from '../AgentMessageCard';
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
+import { FilePreviewMessage } from '../../links/FilePreview';
 import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
@@ -231,36 +232,39 @@ function Steps(props: AgentStepsProps) {
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
   const { asked, view } = usePromptView(props, nested, own);
+  const answerMessageId = own && !delivered ? nested.answer.values().next().value?.messageId : undefined;
   return (
-    <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-      <StepPrompt props={props} asked={asked} />
-      {props.before}
-      <View.Provider value={view}>
-        <NestedSkills.Provider value={nested.skills}>
-          <ReadonlyThreadProvider messages={auiMessages}>
-            <NestedFailedOpen.Provider value={disclosure}>
-              <NestedTurnsProvider model={model} liveChildren={children}>
+    <NestedTurnsProvider model={model} liveChildren={children}>
+      <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
+        <StepPrompt props={props} asked={asked} />
+        {props.before}
+        <View.Provider value={view}>
+          <NestedSkills.Provider value={nested.skills}>
+            <ReadonlyThreadProvider messages={auiMessages}>
+              <NestedFailedOpen.Provider value={disclosure}>
                 <ThreadPrimitive.Messages components={components} />
-              </NestedTurnsProvider>
-            </NestedFailedOpen.Provider>
-          </ReadonlyThreadProvider>
-          {isRunning && (
-            <NestedProgress
-              messages={messages}
-              model={model}
-              liveChildren={children}
-              pendingToolIds={scope.pendingToolIds}
-            />
-          )}
-        </NestedSkills.Provider>
-      </View.Provider>
-      {props.after}
-      {text && (
-        <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
-          {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
-        </Block>
-      )}
-    </div>
+              </NestedFailedOpen.Provider>
+            </ReadonlyThreadProvider>
+            {isRunning && (
+              <NestedProgress
+                messages={messages}
+                model={model}
+                liveChildren={children}
+                pendingToolIds={scope.pendingToolIds}
+              />
+            )}
+          </NestedSkills.Provider>
+        </View.Provider>
+        {props.after}
+        {text && (
+          <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
+            <FilePreviewMessage.Provider value={answerMessageId}>
+              {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
+            </FilePreviewMessage.Provider>
+          </Block>
+        )}
+      </div>
+    </NestedTurnsProvider>
   );
 }
 

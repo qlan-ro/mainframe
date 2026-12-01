@@ -177,6 +177,17 @@ Pin `@shadcn/react` exactly, as the assistant-ui set is pinned. It is sub-1.0.
 4. The context control: our ring with their hover card (recommended), or their "N% context" button.
 5. Question gate: keep Skip answering the whole request (recommended).
 
+### Correction for todo #478
+
+Inline Citation fits file paths surfaced by the Markdown renderer even though the
+providers send no citation parts. Mainframe uses the same badge and preview
+pattern with the Radix Hover Card already in the UI. File previews use a
+recorded diff from the current turn when available, or read the first lines via
+the existing project file API when opened. Server links and footnote markers
+keep their existing link styling with destination and note previews respectively.
+Web links keep the address tooltip. The app makes no requests for web titles or
+favicons, and opening a server preview does not start a tunnel.
+
 ## Correction for Todo #477
 
 Checkpoint applies to Mainframe's full-width transcript dividers. The [pinned Radix example](https://github.com/shadcn-ui/ui/blob/0e5b2e621a9ee4cf6a604bbe6c5c0d5b70561eb4/apps/v4/examples/radix/checkpoint-demo.tsx) pairs a separator Marker with centered content and an optional outline action. Mainframe uses that layout for conversation times, compaction, provider switches, and system notices and errors. Its existing icons and tooltips supply event-specific context.
