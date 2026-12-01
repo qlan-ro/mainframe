@@ -10,7 +10,7 @@
 <helmet>
 <style>
 .requests { font:14px system-ui; display:grid; gap:9px; width: min(440px, 100%); margin:56px auto 0; }
-.requests article { background:#25262b; color:#f8f8f9; padding:12px; border-radius:9px; box-shadow:0 6px 20px #0003; }
+.requests article, .requests details { background:#25262b; color:#f8f8f9; padding:12px; border-radius:9px; box-shadow:0 6px 20px #0003; }
 .requests p { margin:4px 0 8px; }
 .requests button { background:transparent; color:inherit; border:1px solid #ffffff45; border-radius:5px; padding:4px 8px; }
 </style>
@@ -18,9 +18,15 @@
 <section class="requests" aria-label="Pending requests">
 <article><strong>Tool request · Release notes</strong><p>Read · CHANGELOG.md</p><button>Allow once</button> <button>Allow always</button> <button>Deny</button> <button>Open session</button></article>
 <article><strong>User question · Export settings</strong><p>Which format should I use?</p><button>CSV</button> <button>JSON</button> <button>Open session</button></article>
-<article><strong>Plan approval · Update filters</strong><p>Review the plan in its session.</p><button>Open session</button></article>
 <article><strong>New worktree · Audit imports</strong><p>audit/imports. Switching restarts the agent. History carries over.</p><button>Switch session</button> <button>Stay here</button></article>
-<article><details><summary>Release notes · 4 pending requests</summary></details></article>
+</section>
+<section class="requests" aria-label="Grouped pending requests">
+<details open><summary>Release notes · 2 pending requests</summary>
+<article><strong>Tool request · Release notes</strong><p>Read · CHANGELOG.md</p><button>Allow once</button> <button>Allow always</button> <button>Deny</button> <button>Open session</button></article>
+<article><strong>Plan approval · Release notes</strong><p>Review the plan in its session.</p><button>Open session</button></article>
+</details>
+<article><strong>User question · Export settings</strong><p>Which format should I use?</p><button>CSV</button> <button>JSON</button> <button>Open session</button></article>
+<article><strong>Switching worktree · Audit imports</strong><p>audit/imports. Restarting the agent…</p></article>
 </section>
 </x-dc>
 </body>

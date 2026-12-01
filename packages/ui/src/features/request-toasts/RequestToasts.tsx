@@ -42,42 +42,60 @@ function permissionToasts(
     }));
 }
 
+interface WorktreeToastContext {
+  chatId: string;
+  session: string;
+  busy: boolean;
+  restarting: string | null;
+  controller: AcpChatController;
+}
+
 function worktreeToasts(
   offers: ReturnType<AcpChatController['getState']>['worktreeOffers'],
-  {
-    chatId,
-    session,
-    busy,
-    restarting,
-    controller,
-  }: {
-    chatId: string;
-    session: string;
-    busy: boolean;
-    restarting: boolean;
-    controller: AcpChatController;
-  },
+  { chatId, session, busy, restarting, controller }: WorktreeToastContext,
 ): RequestToast[] {
-  return Object.values(offers).map((offer) => ({
+  const requests: RequestToast[] = Object.values(offers).map((offer) => ({
     chatId,
     session,
     key: JSON.stringify([chatId, 'worktree', offer.worktreePath]),
     time: offer.detectedAt,
-    title: 'New worktree',
+    title: offer.worktreePath === restarting ? 'Switching worktree' : 'New worktree',
     kind: 'worktree' as const,
     description: `${offer.branchName || offer.worktreePath.split('/').pop()}. ${
-      busy ? 'Available after the current response finishes.' : 'Switching restarts the agent. History carries over.'
+      offer.worktreePath === restarting
+        ? 'Restarting the agent…'
+        : busy
+          ? 'Available after the current response finishes.'
+          : 'Switching restarts the agent. History carries over.'
     }`,
     actions: [
       {
         id: 'switch-session',
         label: 'Switch session',
-        disabled: busy || restarting,
+        disabled: busy || restarting !== null,
         run: () => controller.acceptWorktreeOffer(offer.worktreePath),
       },
-      { id: 'stay-here', label: 'Stay here', run: () => controller.dismissWorktreeOffer(offer.worktreePath) },
+      {
+        id: 'stay-here',
+        label: 'Stay here',
+        disabled: restarting !== null,
+        run: () => controller.dismissWorktreeOffer(offer.worktreePath),
+      },
     ],
   }));
+  if (restarting && !offers[restarting]) {
+    requests.push({
+      chatId,
+      session,
+      key: JSON.stringify([chatId, 'worktree', restarting]),
+      time: Date.now(),
+      title: 'Switching worktree',
+      kind: 'worktree',
+      description: `${restarting.split('/').pop()}. Restarting the agent…`,
+      actions: [],
+    });
+  }
+  return requests;
 }
 
 function RequestProbe(props: ObserveProps) {
@@ -96,8 +114,16 @@ function RequestProbe(props: ObserveProps) {
     () => controller.getState().switching,
   );
 
-  useEffect(() => controller.subscribeLive(), [controller]);
-  useEffect(() => (showGates ? controller.holdActive() : undefined), [controller, showGates]);
+  useEffect(() => controller.subscribeLive(false), [controller]);
+  useEffect(() => {
+    if (!showGates) return;
+    const stop = controller.subscribeLive();
+    const release = controller.holdActive();
+    return () => {
+      release();
+      stop();
+    };
+  }, [controller, showGates]);
   useEffect(() => () => report(chatId, []), [chatId, report]);
   useEffect(() => {
     if (switching?.phase !== 'settled') return;
@@ -107,7 +133,6 @@ function RequestProbe(props: ObserveProps) {
 
   useEffect(() => {
     const reply: ReplyFn = async (response, optionId) => {
-      if (!controller.getState().interactions.permissions[response.requestId]) return;
       await controller.replyToPermission(response, optionId);
     };
     const gates = showGates ? permissionToasts(Object.values(permissions), chatId, session, enabled, reply) : [];
@@ -115,7 +140,7 @@ function RequestProbe(props: ObserveProps) {
       chatId,
       session,
       busy,
-      restarting: switching?.phase === 'restarting',
+      restarting: switching?.phase === 'restarting' ? switching.worktreePath : null,
       controller,
     });
     report(chatId, [...gates, ...worktrees]);
@@ -188,15 +213,7 @@ export function RequestToasts({ port }: { port: number }) {
     });
   }, []);
   const sessions = sessionCandidates(items, active);
-  const probes = Array.from(sessions).filter(
-    ([id, item]) =>
-      item.status === 'regular' &&
-      item.custom.status !== 'ended' &&
-      (id === active ||
-        item.custom.isRunning ||
-        item.custom.hasPending ||
-        byChat[id]?.some((request) => request.kind === 'worktree')),
-  );
+  const probes = Array.from(sessions).filter(([, item]) => item.status === 'regular' && item.custom.status !== 'ended');
 
   return (
     <>

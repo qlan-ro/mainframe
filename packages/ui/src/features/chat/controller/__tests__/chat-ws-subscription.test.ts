@@ -27,6 +27,7 @@ interface FakeWs {
   fireConnectionListener: () => void;
   fireDisconnect: () => void;
   subscribeCalls: string[];
+  snapshotCalls: string[];
   unsubscribeCalls: string[];
 }
 
@@ -36,6 +37,7 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
   let isConnected = initiallyConnected;
   const subscribeCalls: string[] = [];
   const unsubscribeCalls: string[] = [];
+  const snapshotCalls: string[] = [];
 
   const fakeClient: DaemonWsClient = {
     get connected() {
@@ -48,8 +50,9 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
         eventHandler = null;
       };
     },
-    subscribe(chatId: string) {
-      subscribeCalls.push(chatId);
+    subscribe(chatId: string, snapshotOnly?: boolean) {
+      if (snapshotOnly) snapshotCalls.push(chatId);
+      else subscribeCalls.push(chatId);
     },
     unsubscribe(chatId: string) {
       unsubscribeCalls.push(chatId);
@@ -68,6 +71,7 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
   return {
     fakeClient,
     subscribeCalls,
+    snapshotCalls,
     unsubscribeCalls,
     pushEvent(event) {
       // No-op once torn down (post-detach) — matches a real WS client, which
@@ -245,4 +249,31 @@ describe('ChatWsSubscription.detach', () => {
     ws.pushEvent({ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' });
     expect(host.events).toEqual([]);
   });
+});
+
+it('takes snapshots while idle, switches to a viewer while active, and resumes observation on reconnect', () => {
+  const ws = makeFakeWs();
+  const host = makeHost(ws);
+  const subscription = new ChatWsSubscription(host);
+  subscription.attach(false);
+
+  expect(ws.snapshotCalls).toEqual([CHAT_ID]);
+  expect(ws.subscribeCalls).toEqual([]);
+  expect(resumeChat).not.toHaveBeenCalled();
+  const snapshot: DaemonEvent = { type: 'worktree.offer.snapshot', chatId: CHAT_ID, offers: [] };
+  ws.pushEvent(snapshot);
+  ws.pushEvent({ type: 'error', error: 'unrelated' });
+  expect(host.events).toEqual([snapshot]);
+
+  subscription.setTranscriptWarmup(true);
+  expect(ws.subscribeCalls).toEqual([CHAT_ID]);
+  expect(resumeChat).toHaveBeenCalledTimes(1);
+
+  subscription.setTranscriptWarmup(false);
+  ws.fireDisconnect();
+  ws.fireConnectionListener();
+  subscription.detach();
+  expect(ws.unsubscribeCalls).toEqual([CHAT_ID]);
+  expect(ws.snapshotCalls).toEqual([CHAT_ID, CHAT_ID]);
+  expect(resumeChat).toHaveBeenCalledTimes(1);
 });

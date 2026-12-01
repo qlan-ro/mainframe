@@ -2,7 +2,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
 import { useRequestToastPreferences } from './request-toast-preferences';
+import { buildOptionResponse } from '../chat/gates/build-control-response';
+import { makeController } from '../chat/controller/__tests__/acp-test-kit';
 import { RequestToasts } from './RequestToasts';
+
+vi.mock('@/lib/api/chats', () => ({
+  getChat: vi.fn().mockResolvedValue(null),
+  getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
+  resumeChat: vi.fn().mockResolvedValue(undefined),
+}));
 
 const source = vi.hoisted(() => ({
   items: [] as unknown[],
@@ -37,13 +45,6 @@ function controller(id: string, ...entries: ChatPermissionEntry[]) {
     worktreeOffers: {},
     switching: null,
   };
-  function resolve(requestId: string) {
-    const next = { ...state.interactions.permissions };
-    delete next[requestId];
-    state.interactions.permissions = next;
-    for (const listener of listeners) listener();
-  }
-  const replyToPermission = vi.fn(async (response: { requestId: string }) => resolve(response.requestId));
   source.controllers.set(id, {
     subscribeLive: () => () => {},
     holdActive: () => () => {},
@@ -52,9 +53,7 @@ function controller(id: string, ...entries: ChatPermissionEntry[]) {
       return () => listeners.delete(listener);
     },
     getState: () => state,
-    replyToPermission,
   });
-  return { resolve, replyToPermission };
 }
 
 describe('request toast sync', () => {
@@ -70,25 +69,51 @@ describe('request toast sync', () => {
     useRequestToastPreferences.persist.clearStorage();
   });
 
-  it.each(['an in-session answer', 'agent withdrawal'])('closes on %s', () => {
-    const chat = controller('background', request('tool'));
-    render(<RequestToasts port={1} />);
-    expect(screen.getByText('Tool Request · background')).toBeInTheDocument();
-    act(() => chat.resolve('tool'));
-    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
-    expect(chat.replyToPermission).not.toHaveBeenCalled();
-  });
+  it.each(['session', 'toast'])(
+    'sends one answer when the %s answers first and closes on daemon withdrawal',
+    async (first) => {
+      const id = 'background';
+      const { ctrl, acpClient } = makeController(id);
+      source.controllers.set(id, ctrl);
+      await ctrl.load();
+      const view = render(<RequestToasts port={1} />);
+      const raise = (requestId: string) => {
+        const entry = request(requestId);
+        act(() =>
+          acpClient.emitPermissionRequest(`gate-${requestId}`, {
+            sessionId: id,
+            title: 'Read',
+            options: entry.options,
+            _meta: { '_mainframe.dev': { controlRequest: entry.request } },
+          }),
+        );
+      };
+      try {
+        raise('tool');
+        const reply = vi.spyOn(ctrl, 'replyToPermission');
+        const entry = ctrl.getState().interactions.permissions.tool!;
+        const answerInSession = () => ctrl.replyToPermission(buildOptionResponse(entry, entry.options[0]!), 'yes');
+        const button = screen.getByRole('button', { name: 'Allow once' });
+        await act(async () => {
+          if (first === 'session') void answerInSession();
+          fireEvent.click(button);
+          if (first === 'toast') void answerInSession();
+        });
+        expect(reply).toHaveBeenCalledTimes(2);
+        expect(acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate-tool']);
+        expect(screen.queryByTestId('request-toast-stack')).toBeNull();
 
-  it('answers through the session controller and removes the resolved request', () => {
-    const chat = controller('background', request('tool'));
-    render(<RequestToasts port={1} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
-    expect(chat.replyToPermission).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ requestId: 'tool' }),
-      'yes',
-    );
-    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
-  });
+        raise('withdrawn');
+        expect(screen.getByTestId('request-toast-stack')).toBeInTheDocument();
+        act(() => acpClient.emitGateResolved(id, 'gate-withdrawn'));
+        expect(screen.queryByTestId('request-toast-stack')).toBeNull();
+        expect(acpClient.respondCalls).toHaveLength(1);
+      } finally {
+        view.unmount();
+        ctrl.dispose();
+      }
+    },
+  );
 
   it('closes on session end and hides the foreground session’s requests', () => {
     const view = render(<RequestToasts port={1} />);
@@ -123,6 +148,51 @@ describe('request toast sync', () => {
     view.rerender(<RequestToasts port={1} />);
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(handler).toHaveBeenCalledExactlyOnceWith('/tmp/design');
+  });
+
+  it('discovers a cold idle offer and shows restart progress until settlement', () => {
+    source.items = [{ ...session('background'), custom: { status: 'active', hasPending: false } }];
+    const path = '/tmp/design';
+    const offer = { branchName: 'design', worktreePath: path, detectedAt: 1 };
+    const listeners = new Set<() => void>();
+    let offers: Record<string, typeof offer> = {};
+    let switching: { phase: 'restarting' | 'settled'; worktreePath: string } | null = null;
+    const publish = () => listeners.forEach((listener) => listener());
+    source.controllers.set('background', {
+      getState: () => ({ interactions: { permissions: emptyPermissions }, worktreeOffers: offers, switching }),
+      subscribeState: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      subscribeLive: () => {
+        offers = { [path]: offer };
+        publish();
+        return () => {};
+      },
+      acceptWorktreeOffer: async () => {
+        switching = { phase: 'restarting', worktreePath: path };
+        publish();
+      },
+      clearWorktreeSwitch: () => {
+        switching = null;
+        publish();
+      },
+    });
+    const emptyPermissions = {};
+    render(<RequestToasts port={1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
+    expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
+    act(() => {
+      offers = {};
+      publish();
+    });
+    expect(screen.getByText('Switching worktree · background')).toBeInTheDocument();
+    act(() => {
+      switching = { phase: 'settled', worktreePath: path };
+      publish();
+    });
+    expect(switching).toBeNull();
+    expect(screen.queryByTestId('request-toast-stack')).toBeNull();
   });
 
   it('reads the canonical status when a stale local alias shares the session id', () => {
