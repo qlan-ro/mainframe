@@ -1,7 +1,6 @@
 // Transcript: rows, markers, times and every state of a turn. The turns are the recording `transcript-rows`.
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
-import { createTauriChat } from '../../../../packages/e2e/helpers/tauri/setup.js';
-import { parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
+import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, CaptureContext, Crop } from '../types.mts';
 import type { Locator, Page } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
@@ -202,7 +201,7 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         const { atlas } = await seedWorkbench(page);
-        const parent = await createTauriChat(page, atlas, 'acceptEdits');
+        const parent = await createCaptureChat(page, atlas, 'chat-window', 'acceptEdits');
         await sendWhenReady(page, 'Delegate a race review of the diff to a child chat');
         await page.getByText('The child chat found no data races in the diff.').waitFor({ timeout: 60_000 });
         await waitForIdle(page, 60_000);

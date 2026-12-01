@@ -100,10 +100,23 @@ export async function reload(page: Page): Promise<void> {
   await waitConnected(page);
 }
 
+export async function createCaptureChat(
+  page: Page,
+  projectId: string,
+  key: string,
+  permissionMode?: Parameters<typeof createTauriChat>[2],
+): Promise<string> {
+  const id = await createTauriChat(page, projectId, permissionMode);
+  const stableId = createHash('sha256')
+    .update(JSON.stringify([projectId, key, fixture().aliases.size]))
+    .digest('hex');
+  fixture().aliases.set(id, stableId.slice(0, 20));
+  return id;
+}
+
 /** Creates, opens and names a session. */
 export async function seedChat(page: Page, projectId: string, title: string): Promise<string> {
-  const id = await createTauriChat(page, projectId);
-  fixture().aliases.set(id, createHash('sha256').update(title).digest('hex').slice(0, 20));
+  const id = await createCaptureChat(page, projectId, title);
   await renameChat(page, id, title);
   return id;
 }

@@ -6,6 +6,15 @@ import { JSDOM } from '../../packages/ui/node_modules/jsdom/lib/api.js';
 import { areaForBoard, areaForPath, loadAreas, REPO } from './check.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
+const normalizeText = (text) => text.replace(/[\s\u200b]+/g, ' ').trim();
+
+function ownedText(element) {
+  return [...element.childNodes].flatMap((node, index) => {
+    const text = node.nodeType === 3 && normalizeText(node.textContent);
+    return text ? [[index, text]] : [];
+  });
+}
+
 const boardSuffix = '.dc.html';
 
 function frames(html) {
@@ -15,7 +24,12 @@ function frames(html) {
       [...window.document.querySelectorAll('.dcb-crop[data-state] > .dcb-frame')].map((frame) => [
         frame.parentElement.dataset.state,
         {
-          text: frame.textContent.replace(/[\s\u200b]+/g, ' ').trim(),
+          text: normalizeText(frame.textContent),
+          ownedText: [frame, ...frame.querySelectorAll('*')].map(ownedText),
+          controls: [...frame.querySelectorAll('input, textarea, select')].map((el) => [
+            el.type === 'password' ? '' : el.value,
+            el.checked,
+          ]),
           structure: [...frame.querySelectorAll('*')].map((el) => [
             el.localName,
             el.parentElement.childElementCount,
@@ -34,6 +48,7 @@ function frames(html) {
 export function compareBoard(committed, fresh) {
   const before = frames(committed);
   const after = frames(fresh);
+  if (!before.size) return ['committed board has no capture states'];
   if (!after.size) return ['fresh board has no capture states'];
   return [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
     const old = before.get(id);
@@ -51,7 +66,10 @@ export function compareBoard(committed, fresh) {
           JSON.stringify(next.text.slice(start, start + 80)),
       );
     }
-    for (const key of ['structure', 'crop']) {
+    if (old.text === next.text && JSON.stringify(old.ownedText) !== JSON.stringify(next.ownedText)) {
+      differences.push(id + ' text placement changed');
+    }
+    for (const key of ['structure', 'crop', 'controls']) {
       if (JSON.stringify(old[key]) !== JSON.stringify(next[key])) differences.push(id + ' ' + key + ' changed');
     }
     return differences;
@@ -86,12 +104,18 @@ function report(fresh, selected) {
     const outside = selected && !selected.has(areaForBoard(config, board)?.id);
     const reason = exclusions[board] ?? (outside ? 'area outside this run' : null);
     if (reason) unchecked.push('- ' + board + ' — ' + reason);
-    else if (!existsSync(file)) changed.push('- ' + board + ' — missing fresh board');
-    else {
+    else if (!existsSync(file)) {
+      const entry = '- ' + board + ' — missing fresh board';
+      changed.push(entry);
+      unchecked.push(entry);
+    } else {
       const differences = [
         ...compareBoard(read(join(baseline, board + boardSuffix)), read(file)),
         ...pixelDifferences(board, baseline, fresh),
       ];
+      if (differences.includes('fresh board has no capture states')) {
+        unchecked.push('- ' + board + ' — fresh board has no capture states');
+      }
       if (differences.length) {
         const pictures = readdirSync(fresh).filter((name) => name.startsWith(board + '.') && name.endsWith('.png'));
         changed.push(
@@ -123,7 +147,15 @@ function changedAreas(base) {
     },
   ).split('\0');
   const config = loadAreas();
-  return new Set(files.map((file) => areaForPath(config, file)?.id).filter(Boolean));
+  const selected = new Set(files.map((file) => areaForPath(config, file)?.id).filter(Boolean));
+  if (selected.has('foundations')) {
+    return new Set(
+      config.areas
+        .filter(({ id }) => existsSync(join(REPO, 'design/canvas/capture/areas', id + '.mts')))
+        .map(({ id }) => id),
+    );
+  }
+  return selected;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

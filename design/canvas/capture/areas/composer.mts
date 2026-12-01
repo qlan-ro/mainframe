@@ -1,3 +1,4 @@
+import { CAPTURE_TIME } from '../determinism.mts';
 // Composer & gates: the card, its strips, its menus, the flow of a running turn, and the gates above it.
 import type { Page } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { daemonFetch, fetchRoute } from '../../../../packages/e2e/fixtures/daemon.js';
@@ -32,7 +33,7 @@ const MINUTE = 60_000;
 
 /** Background work the mock daemon has no source for. */
 async function stubActivity(page: Page): Promise<void> {
-  const now = Date.now();
+  const now = CAPTURE_TIME;
   const task = (id: string, kind: string, description: string, minutes: number, extra: object = {}) => ({
     id,
     kind,

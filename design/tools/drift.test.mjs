@@ -17,3 +17,13 @@ test('structure drift can leave text unchanged', () => {
 test('missing state is drift', () => {
   assert.match(compareBoard(board('<p>Hello</p>'), board('<p>Hello</p>', 'other')).join(), /ready.*missing/);
 });
+
+test('moving text between buttons is drift', () => {
+  const before = board('<button>ab</button><button>c</button>');
+  const after = board('<button>a</button><button>bc</button>');
+  assert.match(compareBoard(before, after).join(), /ready.*text/);
+});
+
+test('displayed control values can change without changing text nodes', () => {
+  assert.match(compareBoard(board('<input value="old">'), board('<input value="new">')).join(), /ready.*controls/);
+});
