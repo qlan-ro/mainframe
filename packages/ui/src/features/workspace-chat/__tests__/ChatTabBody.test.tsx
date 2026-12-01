@@ -32,7 +32,10 @@ const cancelDelegatedTask = vi.fn(async (..._args: string[]) => undefined);
 vi.mock('@/lib/api/background-tasks', () => ({
   cancelDelegatedTask: (...args: string[]) => cancelDelegatedTask(...args),
 }));
-vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
+  useDaemonPort: () => 31415,
+  useKnownDaemonPort: () => 31415,
+}));
 const getOrCreate = vi.fn((_id: string) => ({}));
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: (id: string) => getOrCreate(id) },

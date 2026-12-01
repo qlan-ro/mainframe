@@ -1,15 +1,5 @@
 'use client';
 
-/**
- * The file-reference anchor (#355): a path in the link ink and mono, with no
- * glyph (T1d). It opens in the workspace editor. Its context menu offers Open
- * file and the two copy-path actions, never "Copy link"/"Open link".
- *
- * Renders outside the chat providers too (user message, plan bubble,
- * review-comment card, plan gate): only `useOpenFile` (bare `useCallback` +
- * `emitSurfaceIntent`) and `useFileBases` (a context with a default, over a
- * provider-less zustand store) are used, both safe there.
- */
 import type { AnchorHTMLAttributes, MouseEvent, ReactElement } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -30,7 +20,11 @@ import { useFileBases } from '../tools/chat-file-bases';
 import { useOpenFile } from '../tools/chat-tool-context';
 import { useLinkDragSelect } from './link-drag-select';
 
-const LINK_CLASS = 'mf-link mf-link-mono rounded-sm font-mono focus-visible:focus-line';
+import { FilePreview } from '../links/FilePreview';
+import { LinkPreview } from '../links/LinkPreview';
+
+const LINK_CLASS =
+  'rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground hover:bg-accent focus-visible:focus-line';
 
 interface FileRefMenuProps {
   relative: string;
@@ -101,28 +95,28 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
 
   return (
     <ContextMenu onOpenChange={copyFeedback.handleOpenChange}>
-      {/* select-text overrides the trigger primitive's select-none: WebKit drops a
-          user-select:none link from Cmd+C even while it is highlighted (#396). */}
-      <ContextMenuTrigger asChild className="select-text">
-        <a
-          {...props}
-          href={href}
-          data-testid={`chat-fileref-${relative}`}
-          data-file-path={fileTarget.path}
-          onClick={handleOpen}
-          // stopPropagation only — never preventDefault: a parent
-          // MessagePathContextMenu composes its own trigger the same way
-          // (see that component), and preventDefault here would suppress
-          // THIS link's own menu too.
-          onContextMenu={(e) => e.stopPropagation()}
-          // A drag starting here selects text instead of dragging the link (#396).
-          draggable={false}
-          onMouseDown={onMouseDown}
-          className={cn(LINK_CLASS, className)}
-        >
-          {children}
-        </a>
-      </ContextMenuTrigger>
+      <LinkPreview label={relative} preview={<FilePreview path={relative} />}>
+        <ContextMenuTrigger asChild className="select-text">
+          <a
+            {...props}
+            href={href}
+            data-testid={`chat-fileref-${relative}`}
+            data-file-path={fileTarget.path}
+            onClick={handleOpen}
+            // stopPropagation only — never preventDefault: a parent
+            // MessagePathContextMenu composes its own trigger the same way
+            // (see that component), and preventDefault here would suppress
+            // THIS link's own menu too.
+            onContextMenu={(e) => e.stopPropagation()}
+            // A drag starting here selects text instead of dragging the link (#396).
+            draggable={false}
+            onMouseDown={onMouseDown}
+            className={cn(LINK_CLASS, className)}
+          >
+            {children}
+          </a>
+        </ContextMenuTrigger>
+      </LinkPreview>
       <FileRefMenu relative={relative} absolute={absolute} onOpen={() => handleOpen()} copyFeedback={copyFeedback} />
     </ContextMenu>
   );

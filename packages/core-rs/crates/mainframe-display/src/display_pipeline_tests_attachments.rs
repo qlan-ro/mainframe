@@ -184,3 +184,25 @@ fn preserves_thinking_block_position_among_grouped_tool_calls() {
     assert!(thinking_idx > text_idx);
     assert_ne!(thinking_idx, 0);
 }
+
+#[test]
+fn cold_replay_preserves_same_name_attachment_ids() {
+    let mut c = 0;
+    let messages = vec![raw_msg(
+        &mut c,
+        "user",
+        vec![txt(concat!(
+            "<attached_file_path name=\"paste.txt\" path=\"/attachments/chat/files/aaaaaaaaaaaaaaaaaaaaa-paste.txt\" media_type=\"application/vnd.mainframe.pasted-text\" size_bytes=601 />\n",
+            "<attached_file_path name=\"paste.txt\" path=\"/attachments/chat/files/bbbbbbbbbbbbbbbbbbbbb-paste.txt\" media_type=\"application/vnd.mainframe.pasted-text\" size_bytes=602 />",
+        ))],
+        json!({}),
+    )];
+    let result = prepare_messages_for_client(&messages, None);
+    assert_eq!(
+        result[0].metadata.as_ref().unwrap()["attachedFiles"],
+        json!([
+            { "id": "aaaaaaaaaaaaaaaaaaaaa", "kind": "file", "name": "paste.txt", "mediaType": "application/vnd.mainframe.pasted-text", "sizeBytes": 601 },
+            { "id": "bbbbbbbbbbbbbbbbbbbbb", "kind": "file", "name": "paste.txt", "mediaType": "application/vnd.mainframe.pasted-text", "sizeBytes": 602 },
+        ]),
+    );
+}

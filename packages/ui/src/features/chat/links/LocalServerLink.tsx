@@ -68,7 +68,7 @@ export function LocalServerLink({ href, port, ...props }: LocalServerLinkProps):
       aria-busy={tunnel.busy || undefined}
       onOpen={() => go(target)}
       onOpenIn={(key) => go(key === 'open-browser' ? 'browser' : 'workspace')}
-      note={tunnel.isLocal ? undefined : 'Opens through a tunnel to the daemon’s machine'}
+      destination={tunnel.isLocal ? href : (tunnel.entry?.url ?? stateLabel(tunnel.entry, tunnel.busy))}
       menu={tunnel.isLocal ? undefined : <TunnelMenu port={port} tunnel={tunnel} />}
     />
   );

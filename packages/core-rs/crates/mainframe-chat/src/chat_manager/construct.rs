@@ -186,6 +186,9 @@ impl ChatManager {
     /// A client started or stopped showing the chat: the idle display release
     /// counts it as use.
     pub fn note_viewing(&self, chat_id: &str) {
+        if let Some(cell) = self.get_active(chat_id) {
+            cell.lock_recover().last_viewed_at = Some(mainframe_types::time::now_ms());
+        }
         self.lifecycle.touch(chat_id);
     }
 

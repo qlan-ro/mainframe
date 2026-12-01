@@ -128,6 +128,29 @@ describe('a window around a jump target, in the controller', () => {
     expect(rig.ctrl.getState().historyWindow.detached).toBeDefined();
   });
 
+  it.each(['earlier', 'later'] as const)(
+    'loads %s while the export page is pending and survives its rejection',
+    async (direction) => {
+      const { rig, around } = await away();
+      let rejectPage!: (error: Error) => void;
+      const page = new Promise<never>((_resolve, reject) => {
+        rejectPage = reject;
+      });
+      rig.acpClient.historyPage = vi.fn(() => page) as never;
+      const exported = exportConversation(rig.ctrl);
+      const exportFailed = expect(exported).rejects.toThrow('export failed');
+      await flushMicrotasks();
+      expect(rig.acpClient.historyPage).toHaveBeenCalledTimes(1);
+      const detached = direction === 'earlier' ? rig.ctrl.loadEarlier() : rig.ctrl.loadLater();
+      const requestCount = around.mock.calls.length;
+      const detachedResult = detached.catch((error: unknown) => error);
+      rejectPage(new Error('export failed'));
+      await exportFailed;
+      expect(requestCount).toBe(2);
+      expect(await detachedResult).toBe(true);
+    },
+  );
+
   it.each([
     [
       'the end of a turn',

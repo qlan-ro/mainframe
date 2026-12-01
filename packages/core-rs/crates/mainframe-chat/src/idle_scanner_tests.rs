@@ -16,6 +16,8 @@ fn insert(reg: &Registry, id: &str, session: Arc<FakeSession>, last_used_at: i64
             real_run_generation: None,
             running_since_ms: None,
             last_used_at,
+            context_breakdown: None,
+            last_viewed_at: None,
         })),
     );
 }
@@ -30,6 +32,8 @@ fn insert_sessionless(reg: &Registry, id: &str, last_used_at: i64) {
             real_run_generation: None,
             running_since_ms: None,
             last_used_at,
+            context_breakdown: None,
+            last_viewed_at: None,
         })),
     );
 }

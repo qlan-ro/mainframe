@@ -1,10 +1,10 @@
 /**
- * use-context-percent — the active session's context-window fill, as a whole
- * percentage, or null when there is nothing trustworthy to show.
+ * use-context-percent — the active session's context-window fill, as a rounded
+ * percentage by default, or null when there is nothing trustworthy to show.
  *
  * `deriveContextPct` needs the window off the session's *resolved* model, and
  * resolving it (the session's model, else the adapter's default) is the same
- * three lines the composer's model chip runs. The rail's ring and the panel's
+ * three lines the composer's model chip runs. The composer's context button and the panel's
  * Summary row both report this number, so the resolution lives here once rather
  * than at each call site.
  */
@@ -12,7 +12,7 @@ import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useAdapters } from '@/store/adapters';
 import { deriveContextPct } from '@/features/chat/thread/session-bar-status';
 
-export function useContextPercent(): number | null {
+export function useContextPercent(precision?: 'raw'): number | null {
   const extras = useChatExtras();
   const adapters = useAdapters();
 
@@ -27,5 +27,5 @@ export function useContextPercent(): number | null {
     adapter?.models.find((m) => m.isDefault) ??
     null;
 
-  return deriveContextPct(state, model?.contextWindow);
+  return deriveContextPct(state, model?.contextWindow, precision);
 }

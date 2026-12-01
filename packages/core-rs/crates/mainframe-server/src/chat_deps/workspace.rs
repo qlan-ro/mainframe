@@ -59,9 +59,13 @@ impl WorkspacePort for DaemonChatDeps {
     ) -> BoxFuture<'a, ProcessedAttachments> {
         Box::pin(async move {
             let mut fetched = Vec::with_capacity(attachment_ids.len());
+            let mut ids = Vec::with_capacity(attachment_ids.len());
             for id in attachment_ids {
                 match self.attachments.get(chat_id, id).await {
-                    Some(attachment) => fetched.push(attachment),
+                    Some(attachment) => {
+                        fetched.push(attachment);
+                        ids.push(id);
+                    }
                     None => tracing::warn!(
                         chat_id,
                         attachment_id = %id,
@@ -69,7 +73,11 @@ impl WorkspacePort for DaemonChatDeps {
                     ),
                 }
             }
-            attachment_processor::process_attachments(&fetched)
+            let mut processed = attachment_processor::process_attachments(&fetched);
+            for (preview, id) in processed.attachment_previews.iter_mut().zip(ids) {
+                preview["id"] = serde_json::Value::String(id.clone());
+            }
+            processed
         })
     }
     fn kill_tasks_for_chat<'a>(
