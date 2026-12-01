@@ -50,7 +50,8 @@ const REFUSALS: readonly (readonly [RegExp, string])[] = [
   [/^Session \S+ stdin queue is full$/, 'the agent has too many messages waiting.'],
   [/^Project directory does not exist or is not accessible/, 'the session’s folder is unavailable.'],
 ];
-const WRITTEN_FOR_THE_USER = /^This message is too large to send with /;
+const WRITTEN_FOR_THE_USER =
+  /^(?:This message is too large to send with |Mainframe could not open another file or pipe\. )/;
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
   if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
