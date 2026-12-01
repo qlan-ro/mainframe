@@ -35,6 +35,7 @@ fn scope(chat_id: &str) -> PortTunnelScope {
 fn consumer(id: &str) -> PortTunnelRequest {
     PortTunnelRequest {
         consumer: Some(id.to_string()),
+        ..PortTunnelRequest::default()
     }
 }
 

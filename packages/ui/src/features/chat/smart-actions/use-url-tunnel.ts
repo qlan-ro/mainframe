@@ -8,10 +8,16 @@
  * after a usable URL exists.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { HTTPS_ORIGINS_UNSUPPORTED, originScheme, schemeMismatchReason } from '@qlan-ro/mainframe-types';
 import { useOpenExternal } from '../links/use-open-link';
 import { mfToast } from '@/lib/toast';
 import { startPortTunnel, stopPortTunnel } from '@/lib/api/tunnel-ports';
-import { usePortTunnel, reportPortTunnelError, type PortTunnelEntry } from '@/store/port-tunnels';
+import {
+  usePortTunnel,
+  reportPortTunnelError,
+  useTunnelHttpsOrigins,
+  type PortTunnelEntry,
+} from '@/store/port-tunnels';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useChatId } from '@/features/chat/tools/chat-tool-context';
@@ -34,6 +40,7 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
   const isLocal = useDaemonIsLocal();
   const chatId = useChatId();
   const entry = usePortTunnel(port);
+  const httpsOrigins = useTunnelHttpsOrigins();
 
   // Set on the click that starts a tunnel, so only the link the user clicked
   // opens a window when the port goes ready — other links for the same port
@@ -63,8 +70,19 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
       openExternal(href);
       return;
     }
+    // The tunnel must reach the dev server the way the link does: an HTTPS
+    // server is never opened through a plain HTTP origin (#438).
+    const scheme = originScheme(href) ?? 'http';
+    if (entry?.scheme !== undefined && entry.scheme !== scheme && entry.state !== 'error') {
+      mfToast.error(`Couldn’t tunnel port ${port}`, { description: schemeMismatchReason(port, entry.scheme, scheme) });
+      return;
+    }
     if (entry?.state === 'ready' && entry.url) {
       openExternal(entry.url);
+      return;
+    }
+    if (scheme === 'https' && !httpsOrigins) {
+      reportPortTunnelError(port, HTTPS_ORIGINS_UNSUPPORTED, 'client');
       return;
     }
     if (!chatId) {
@@ -73,14 +91,14 @@ export function useUrlTunnel(href: string, port: number): UrlTunnelController {
     }
     pendingOpenRef.current = true;
     setStarting(true);
-    startPortTunnel(daemonPort, { port, chatId }).catch((err: unknown) => {
+    startPortTunnel(daemonPort, { port, chatId, scheme }).catch((err: unknown) => {
       pendingOpenRef.current = false;
       setStarting(false);
       // This link's start failed; the daemon said nothing. Marking the entry
       // client-written keeps it out of a URL tab's claim evidence (#281 D10).
       reportPortTunnelError(port, message(err), 'client');
     });
-  }, [chatId, daemonPort, entry, href, isLocal, openExternal, port]);
+  }, [chatId, daemonPort, entry, href, httpsOrigins, isLocal, openExternal, port]);
 
   const stop = useCallback(() => {
     // No optimistic removal: the entry clears on the daemon's `stopped` event,

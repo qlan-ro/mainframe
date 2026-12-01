@@ -25,17 +25,19 @@ impl PortTunnelRegistry {
         let mut reaped = Vec::new();
         for (port, entry) in inner.iter() {
             match entry {
-                Entry::Starting { .. } => live.push(PortTunnelEntryInfo {
+                Entry::Starting { scheme, .. } => live.push(PortTunnelEntryInfo {
                     port: *port,
                     url: None,
                     ready: false,
+                    scheme: *scheme,
                 }),
-                Entry::Ready { url, .. } => {
+                Entry::Ready { url, scheme, .. } => {
                     if self.manager.get_url(&port_tunnel_label(*port)).is_some() {
                         live.push(PortTunnelEntryInfo {
                             port: *port,
                             url: Some(url.clone()),
                             ready: true,
+                            scheme: *scheme,
                         });
                     } else {
                         reaped.push(*port);

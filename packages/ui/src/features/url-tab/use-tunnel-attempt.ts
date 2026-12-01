@@ -12,6 +12,7 @@
  * is per claim and survives Retry.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { originScheme, type OriginScheme } from '@qlan-ro/mainframe-types';
 import { startPortTunnel } from '@/lib/api/tunnel-ports';
 import { clearPortTunnelEntry, reportPortTunnelError, type PortTunnelEntry } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
@@ -48,6 +49,8 @@ export interface TunnelAttemptArgs {
   entry: PortTunnelEntry | undefined;
   /** Why the tunnel-list seed failed; Retry refetches it while `daemonPort` is unknown. */
   seedError: string | null;
+  /** The daemon honours an HTTPS origin. */
+  httpsOrigins: boolean;
   /** A never-activated rehydrated tab must start no tunnel and no watchdog. */
   active: boolean;
   /** This tab's consumer id: the daemon keeps the tunnel while any consumer holds it. */
@@ -56,13 +59,14 @@ export interface TunnelAttemptArgs {
 }
 
 export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
-  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, active, consumerId, note } = args;
+  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, httpsOrigins, active, consumerId, note } =
+    args;
   const [attempt, setAttempt] = useState(0);
   const { flags, onIssued, onStartUrl, onTimedOut } = useAttemptFlags(attempt, port, entry);
 
   const target = useMemo(
-    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, seedError, ...flags }),
-    [url, isLocal, daemonPort, entry, seedError, flags],
+    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, seedError, httpsOrigins, ...flags }),
+    [url, isLocal, daemonPort, entry, seedError, httpsOrigins, flags],
   );
   const isPending = active && target.kind === 'pending';
   useTunnelWatchdog(isPending, attempt, onTimedOut);
@@ -74,6 +78,7 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
     // would stop the tunnel under it.
     join: active && target.kind === 'tunnelled',
     consumerId,
+    scheme: originScheme(url) ?? 'http',
     port,
     httpPort,
     daemonPort,
@@ -145,6 +150,8 @@ interface StartRequestArgs {
   /** Register this tab as a consumer of the tunnel it is already showing. */
   join: boolean;
   consumerId: string;
+  /** The dev server's scheme, kept by the tunnel (#438). */
+  scheme: OriginScheme;
   port: number | null;
   httpPort: number;
   daemonPort: number | null;
@@ -163,8 +170,21 @@ interface StartRequestArgs {
  * caller through neither, so ownership cannot leak back in through a stale ref.
  */
 function useStartRequest(args: StartRequestArgs): void {
-  const { enabled, join, consumerId, port, httpPort, daemonPort, chatId, entry, attempt, note, onIssued, onStartUrl } =
-    args;
+  const {
+    enabled,
+    join,
+    consumerId,
+    scheme,
+    port,
+    httpPort,
+    daemonPort,
+    chatId,
+    entry,
+    attempt,
+    note,
+    onIssued,
+    onStartUrl,
+  } = args;
   const issuedRef = useRef<{ port: number; attempt: number } | null>(null);
   const liveRef = useRef({ port, attempt });
 
@@ -181,7 +201,7 @@ function useStartRequest(args: StartRequestArgs): void {
     if (!enabled) {
       // A join changes nothing this tab shows: the daemon answers with the
       // tunnel already up, and a failure must not overwrite a live entry.
-      startPortTunnel(httpPort, { port, chatId, consumerId }).catch((err: unknown) => {
+      startPortTunnel(httpPort, { port, chatId, consumerId, scheme }).catch((err: unknown) => {
         console.warn(`[url-tab] failed to join the tunnel on port ${port}`, message(err));
       });
       return;
@@ -195,7 +215,7 @@ function useStartRequest(args: StartRequestArgs): void {
     onIssued();
 
     const isLive = (): boolean => liveRef.current.port === port && liveRef.current.attempt === attempt;
-    startPortTunnel(httpPort, { port, chatId, consumerId })
+    startPortTunnel(httpPort, { port, chatId, consumerId, scheme })
       .then(({ url: startUrl }) => {
         if (isLive()) onStartUrl(startUrl);
       })
@@ -207,5 +227,19 @@ function useStartRequest(args: StartRequestArgs): void {
         note({ type: 'start-rejected', httpPort, port, attempt });
         reportPortTunnelError(port, message(err), 'client');
       });
-  }, [enabled, join, consumerId, port, daemonPort, chatId, httpPort, attempt, entry, note, onIssued, onStartUrl]);
+  }, [
+    enabled,
+    join,
+    consumerId,
+    scheme,
+    port,
+    daemonPort,
+    chatId,
+    httpPort,
+    attempt,
+    entry,
+    note,
+    onIssued,
+    onStartUrl,
+  ]);
 }

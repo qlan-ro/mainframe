@@ -70,11 +70,10 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Res
         return ok(json!({ "url": existing }));
     }
 
-    let options = token.map(|token| mainframe_launch::TunnelStartOptions {
-        token: Some(token),
-        url: named_url,
-    });
-    match manager.start(ctx.core.port, "daemon", options).await {
+    match manager
+        .start(ctx.core.port, "daemon", named_options(token, named_url))
+        .await
+    {
         Ok(url) => {
             ctx.set_tunnel_url(Some(url.clone()));
             // Only persist new credentials when the caller explicitly provided them.
@@ -122,6 +121,18 @@ async fn stop(State(ctx): State<Arc<AppCtx>>, body: Option<Json<Value>>) -> Resp
         tracing::warn!(error = %err, "clearing tunnel credentials failed");
     }
     ok_empty()
+}
+
+/// A named tunnel's options, or `None` (a quick tunnel) without a token.
+fn named_options(
+    token: Option<String>,
+    url: Option<String>,
+) -> Option<mainframe_launch::TunnelStartOptions> {
+    token.map(|token| mainframe_launch::TunnelStartOptions {
+        token: Some(token),
+        url,
+        ..mainframe_launch::TunnelStartOptions::default()
+    })
 }
 
 /// Start body: an optional non-empty `token` and an optional URL `url`.

@@ -4,7 +4,14 @@
  * a snapshot of the port-tunnels store, this tab's own start attempt, and its
  * watchdog — never touches the store directly, so every case is a pure input.
  */
-import { classifyLocalhostUrl, isTunnelEligiblePort } from '@qlan-ro/mainframe-types';
+import {
+  classifyLocalhostUrl,
+  HTTPS_ORIGINS_UNSUPPORTED,
+  isTunnelEligiblePort,
+  originScheme,
+  schemeMismatchReason,
+  type OriginScheme,
+} from '@qlan-ro/mainframe-types';
 import { normalizePreviewUrl } from '../preview/normalize-url';
 import type { PortTunnelEntry } from '../../store/port-tunnels';
 
@@ -34,6 +41,8 @@ export interface UrlTabTunnelInput {
   everHadEntry: boolean;
   /** Why `GET /api/tunnel/ports` failed — the reason `daemonPort` is still unknown. */
   seedError?: string | null;
+  /** The daemon honours an HTTPS origin; without it an HTTPS URL is refused before launch. */
+  httpsOrigins?: boolean;
 }
 
 export const URL_TAB_TUNNEL_TIMEOUT_MS = 120_000;
@@ -47,7 +56,7 @@ export function portRejectionReason(port: number, daemonPort: number): string | 
 }
 
 /** Steps 5–8: what to show once the URL is loopback, has a daemon port, and is tunnel-eligible. */
-function resolveEntryTarget(input: UrlTabTunnelInput, port: number): UrlTabTarget {
+function resolveEntryTarget(input: UrlTabTunnelInput, port: number, scheme: OriginScheme): UrlTabTarget {
   const { entry, watching, startUrl, timedOut, everHadEntry, url } = input;
 
   if (entry === undefined) {
@@ -56,6 +65,11 @@ function resolveEntryTarget(input: UrlTabTunnelInput, port: number): UrlTabTarge
   }
 
   if (entry.state === 'error') return { kind: 'failed', error: entry.error ?? 'Tunnel failed to start' };
+  // One tunnel per port: a tunnel to the other scheme would forward this URL
+  // to the wrong origin, an HTTPS dev server over plain HTTP included.
+  if (entry.scheme !== undefined && entry.scheme !== scheme) {
+    return { kind: 'failed', error: schemeMismatchReason(port, entry.scheme, scheme) };
+  }
 
   const tunnelOrigin = entry.state === 'ready' ? (entry.url ?? startUrl) : undefined;
   const gateOpen = !watching || startUrl !== null || entry.dnsVerified === true;
@@ -92,7 +106,14 @@ export function resolveUrlTabTarget(input: UrlTabTunnelInput): UrlTabTarget {
   const reason = portRejectionReason(local.port, daemonPort);
   if (reason !== null) return { kind: 'rejected', port: local.port, reason };
 
-  return resolveEntryTarget(input, local.port);
+  // An older daemon ignores the scheme and would forward an HTTPS dev server
+  // over plain HTTP; refuse before anything launches.
+  const scheme = originScheme(url) ?? 'http';
+  if (scheme === 'https' && input.httpsOrigins !== true) {
+    return { kind: 'rejected', port: local.port, reason: HTTPS_ORIGINS_UNSUPPORTED };
+  }
+
+  return resolveEntryTarget(input, local.port, scheme);
 }
 
 /** Append the path/query/hash of `originalUrl` onto `tunnelOrigin`; unparsable input passes through unchanged. */

@@ -20,7 +20,12 @@ import { useSandboxStore } from '@/store/sandbox';
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1', consumerId: expect.stringMatching(/:t1$/) }),
+  useActiveIdentity: () => ({
+    projectId: 'proj-A',
+    chatId: 'chat-1',
+    consumerId: expect.stringMatching(/:t1$/),
+    scheme: 'http',
+  }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({

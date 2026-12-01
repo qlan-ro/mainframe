@@ -42,6 +42,7 @@ impl TunnelManager {
 
         let options = options.unwrap_or_default();
         let is_named = options.token.is_some();
+        let scheme = (!is_named).then_some(options.origin);
 
         self.broadcast(DaemonEvent::TunnelStatus {
             state: TunnelState::Starting,
@@ -49,6 +50,7 @@ impl TunnelManager {
             url: None,
             dns_verified: None,
             error: None,
+            scheme,
         });
 
         let mut child = self.spawn_tunnel(port, label, &options)?;
@@ -71,9 +73,10 @@ impl TunnelManager {
         // The pumps keep draining the pipes; only the forwarding stops.
         drop(lines);
 
-        self.register_connected(label, port, &url, &process);
+        self.register_connected(label, port, &url, &process, scheme);
 
-        self.verify_started_tunnel(label, &url, &process).await?;
+        self.verify_started_tunnel(label, &url, &process, scheme)
+            .await?;
         guard.armed = false;
         self.spawn_exit_watcher(label.to_string(), process.clone(), pumps);
         Ok(url)
@@ -91,11 +94,7 @@ impl TunnelManager {
                 "--token".to_string(),
                 token.clone(),
             ],
-            None => vec![
-                "tunnel".to_string(),
-                "--url".to_string(),
-                format!("http://localhost:{port}"),
-            ],
+            None => quick_tunnel_args(port, options.origin),
         };
 
         build_cloudflared_command(
@@ -112,6 +111,7 @@ impl TunnelManager {
                 url: None,
                 dns_verified: None,
                 error: Some(error.to_string()),
+                scheme: None,
             });
             error
         })
@@ -153,6 +153,7 @@ impl TunnelManager {
                         url: None,
                         dns_verified: None,
                         error: Some(error.to_string()),
+                        scheme: None,
                     });
                     return Err(error);
                 }
@@ -169,6 +170,7 @@ impl TunnelManager {
         port: u16,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) {
         // Step 2: connected. Register the tunnel, then wait for DNS while still
         // watching for an early exit (which fails the start).
@@ -192,6 +194,7 @@ impl TunnelManager {
             url: Some(url.to_string()),
             dns_verified: Some(false),
             error: None,
+            scheme,
         });
     }
     async fn verify_started_tunnel(
@@ -199,6 +202,7 @@ impl TunnelManager {
         label: &str,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) -> Result<(), TunnelStartError> {
         tokio::select! {
             dns_ok = self.wait_for_dns(url) => {
@@ -216,6 +220,7 @@ impl TunnelManager {
                     url: Some(url.to_string()),
                     dns_verified: Some(dns_ok),
                     error: None,
+                    scheme,
                 });
 
                 Ok(())

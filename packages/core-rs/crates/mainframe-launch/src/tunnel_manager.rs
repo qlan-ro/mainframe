@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use dashmap::DashMap;
 use mainframe_runtime::process::{PumpTasks, spawn_line_pump};
-use mainframe_types::events::{DaemonEvent, TunnelState};
+use mainframe_types::events::{DaemonEvent, OriginScheme, TunnelState};
 use serde::Deserialize;
 use tokio::io::AsyncRead;
 use tokio::process::{Child, Command};
@@ -49,6 +49,25 @@ const REGISTERED_MARKER: &str = "Registered tunnel connection";
 pub struct TunnelStartOptions {
     pub token: Option<String>,
     pub url: Option<String>,
+    /// How a quick tunnel reaches `localhost:{port}`. Ignored by a named
+    /// tunnel, whose origin is configured on Cloudflare's side.
+    pub origin: OriginScheme,
+}
+
+/// The `cloudflared tunnel` arguments for a quick tunnel to `localhost:{port}`.
+/// An HTTPS origin keeps its scheme; its certificate is not verified, because
+/// a local dev server's is almost always self-signed and the hop never leaves
+/// this machine.
+fn quick_tunnel_args(port: u16, origin: OriginScheme) -> Vec<String> {
+    let mut args = vec![
+        "tunnel".to_string(),
+        "--url".to_string(),
+        format!("{}://localhost:{port}", origin.as_str()),
+    ];
+    if origin == OriginScheme::Https {
+        args.push("--no-tls-verify".to_string());
+    }
+    args
 }
 
 /// Registry + spawn-binary options.

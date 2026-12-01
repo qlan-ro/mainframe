@@ -107,6 +107,7 @@ impl Daemon {
             let options = config.tunnel_token.clone().map(|token| TunnelStartOptions {
                 token: Some(token),
                 url: config.tunnel_url.clone(),
+                ..TunnelStartOptions::default()
             });
             match self
                 .ctx

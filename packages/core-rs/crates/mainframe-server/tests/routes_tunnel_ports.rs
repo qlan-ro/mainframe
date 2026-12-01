@@ -86,7 +86,7 @@ async fn start_lists_and_stops_a_port_tunnel() {
         body,
         json!({
             "success": true,
-            "data": { "url": "https://abc-def1.trycloudflare.com", "port": 5173 },
+            "data": { "url": "https://abc-def1.trycloudflare.com", "port": 5173, "scheme": "http" },
         })
     );
 
@@ -100,9 +100,9 @@ async fn start_lists_and_stops_a_port_tunnel() {
                 "tunnels": [{
                     "port": 5173,
                     "url": "https://abc-def1.trycloudflare.com",
-                    "state": "ready",
+                    "state": "ready", "scheme": "http",
                 }],
-                "daemonPort": DAEMON_PORT,
+                "daemonPort": DAEMON_PORT, "httpsOrigins": true,
             },
         })
     );
@@ -174,7 +174,7 @@ async fn a_mid_start_tunnel_lists_as_starting_without_a_url() {
     let (_, body) = get(&server, "/api/tunnel/ports").await;
     assert_eq!(
         body["data"]["tunnels"],
-        json!([{ "port": 5173, "url": null, "state": "starting" }])
+        json!([{ "port": 5173, "url": null, "state": "starting", "scheme": "http" }])
     );
 
     pending.abort();

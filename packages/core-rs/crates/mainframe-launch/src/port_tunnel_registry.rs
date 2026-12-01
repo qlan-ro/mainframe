@@ -29,18 +29,28 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::watch;
 
 use crate::tunnel_error::TunnelStartError;
-use crate::tunnel_manager::TunnelManager;
+use crate::tunnel_manager::{TunnelManager, TunnelStartOptions};
+use mainframe_types::events::OriginScheme;
 
 #[cfg(test)]
 #[path = "port_tunnel_registry_consumer_tests.rs"]
 mod consumer_tests;
 #[cfg(test)]
+#[path = "port_tunnel_registry_scheme_tests.rs"]
+mod scheme_tests;
+#[cfg(test)]
 #[path = "port_tunnel_registry_tests.rs"]
 mod tests;
 
+mod abandon;
 mod holders;
 mod listing;
+mod request;
 mod teardown;
+
+pub use request::{PortTunnelRelease, PortTunnelRequest};
+
+use abandon::{AbandonGuard, await_outcome};
 
 use holders::{Cancel, Holders};
 
@@ -67,23 +77,7 @@ pub struct PortTunnelEntryInfo {
     pub port: u16,
     pub url: Option<String>,
     pub ready: bool,
-}
-
-/// What a start asks for beyond the port and its chat scope.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PortTunnelRequest {
-    /// Who is showing the tunnel (a client's tab). `None` pins the tunnel.
-    pub consumer: Option<String>,
-}
-
-/// The result of releasing one consumer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PortTunnelRelease {
-    /// The consumer did not hold this port's tunnel; nothing changed.
-    NotHeld,
-    /// The consumer let go. `stopped` when it was the last holder, so the
-    /// tunnel is stopped (or, mid-start, cancelled once the start resolves).
-    Released { stopped: bool },
+    pub scheme: OriginScheme,
 }
 
 type StartOutcome = Result<String, TunnelStartError>;
@@ -92,12 +86,14 @@ type Waiters = watch::Sender<Option<StartOutcome>>;
 enum Entry {
     Starting {
         scope: PortTunnelScope,
+        scheme: OriginScheme,
         holders: Holders,
         waiters: Waiters,
         cancel: Option<Cancel>,
     },
     Ready {
         scope: PortTunnelScope,
+        scheme: OriginScheme,
         holders: Holders,
         url: String,
     },
@@ -110,6 +106,12 @@ impl Entry {
         }
     }
 
+    fn scheme(&self) -> OriginScheme {
+        match self {
+            Entry::Starting { scheme, .. } | Entry::Ready { scheme, .. } => *scheme,
+        }
+    }
+
     fn holders_mut(&mut self) -> &mut Holders {
         match self {
             Entry::Starting { holders, .. } | Entry::Ready { holders, .. } => holders,
@@ -119,6 +121,7 @@ impl Entry {
 
 enum StartAction {
     Existing(String),
+    Refused(TunnelStartError),
     Wait(watch::Receiver<Option<StartOutcome>>),
     Spawn(Waiters),
 }
@@ -159,6 +162,7 @@ impl PortTunnelRegistry {
         let label = port_tunnel_label(port);
         match self.plan_start(port, &label, scope, &request) {
             StartAction::Existing(url) => Ok(url),
+            StartAction::Refused(error) => Err(error),
             StartAction::Wait(mut waiters) => await_outcome(&mut waiters).await,
             StartAction::Spawn(waiters) => {
                 let mut abandon = AbandonGuard {
@@ -167,7 +171,11 @@ impl PortTunnelRegistry {
                     waiters: &waiters,
                     armed: true,
                 };
-                let started = self.manager.start(port, &label, None).await;
+                let options = TunnelStartOptions {
+                    origin: request.scheme,
+                    ..TunnelStartOptions::default()
+                };
+                let started = self.manager.start(port, &label, Some(options)).await;
                 let outcome = self.settle(port, &label, started).await;
                 abandon.armed = false;
                 waiters.send_replace(Some(outcome.clone()));
@@ -194,6 +202,16 @@ impl PortTunnelRegistry {
         request: &PortTunnelRequest,
     ) -> StartAction {
         let mut inner = self.lock();
+        if let Some(entry) = inner.get(&port)
+            && entry.scheme() != request.scheme
+            && self.is_live(label, entry)
+        {
+            return StartAction::Refused(TunnelStartError::SchemeMismatch {
+                port,
+                running: entry.scheme(),
+                requested: request.scheme,
+            });
+        }
         match inner.get_mut(&port) {
             Some(Entry::Starting {
                 waiters,
@@ -212,6 +230,7 @@ impl PortTunnelRegistry {
                 scope: owner,
                 holders,
                 url,
+                ..
             }) if self.manager.get_url(label).is_some() => {
                 // Last-start-wins: a later chat takes ownership of the tunnel it
                 // just asked for, without minting a new URL.
@@ -226,12 +245,22 @@ impl PortTunnelRegistry {
             port,
             Entry::Starting {
                 scope,
+                scheme: request.scheme,
                 holders: Holders::from_request(request),
                 waiters: waiters.clone(),
                 cancel: None,
             },
         );
         StartAction::Spawn(waiters)
+    }
+
+    /// A starting entry is live; a ready one only while the manager still holds
+    /// its tunnel (its exit watcher may have reaped it behind this map's back).
+    fn is_live(&self, label: &str, entry: &Entry) -> bool {
+        match entry {
+            Entry::Starting { .. } => true,
+            Entry::Ready { .. } => self.manager.get_url(label).is_some(),
+        }
     }
 
     async fn settle(&self, port: u16, label: &str, result: StartOutcome) -> StartOutcome {
@@ -248,11 +277,18 @@ impl PortTunnelRegistry {
                 return Ok(url);
             };
             if cancel.is_none() {
-                if let Some(Entry::Starting { scope, holders, .. }) = inner.remove(&port) {
+                if let Some(Entry::Starting {
+                    scope,
+                    scheme,
+                    holders,
+                    ..
+                }) = inner.remove(&port)
+                {
                     inner.insert(
                         port,
                         Entry::Ready {
                             scope,
+                            scheme,
                             holders,
                             url: url.clone(),
                         },
@@ -264,38 +300,5 @@ impl PortTunnelRegistry {
         self.manager.stop(label).await;
         self.lock().remove(&port);
         Err(TunnelStartError::Cancelled)
-    }
-}
-
-/// Ends a spawning `start` whose caller stopped waiting (a dropped HTTP
-/// request) before it settled. Without it the port would stay `Starting`
-/// forever, and every later start for it would join a start nobody finishes.
-/// The cancelled `TunnelManager::start` has already killed its child.
-struct AbandonGuard<'a> {
-    registry: &'a PortTunnelRegistry,
-    port: u16,
-    waiters: &'a Waiters,
-    armed: bool,
-}
-
-impl Drop for AbandonGuard<'_> {
-    fn drop(&mut self) {
-        if !self.armed {
-            return;
-        }
-        self.registry.remove_start(self.port, self.waiters);
-        self.waiters
-            .send_replace(Some(Err(TunnelStartError::Abandoned)));
-    }
-}
-
-async fn await_outcome(waiters: &mut watch::Receiver<Option<StartOutcome>>) -> StartOutcome {
-    loop {
-        if let Some(outcome) = waiters.borrow_and_update().clone() {
-            return outcome;
-        }
-        if waiters.changed().await.is_err() {
-            return Err(TunnelStartError::Abandoned);
-        }
     }
 }

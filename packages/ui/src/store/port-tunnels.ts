@@ -13,7 +13,7 @@
  */
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import type { DaemonEvent, PortTunnelInfo } from '@qlan-ro/mainframe-types';
+import type { DaemonEvent, OriginScheme, PortTunnelInfo } from '@qlan-ro/mainframe-types';
 import { parsePortTunnelLabel } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
@@ -24,6 +24,8 @@ export interface PortTunnelEntry {
   error?: string;
   /** True once cloudflared's edge DNS resolves the hostname — a `ready` tunnel can 404 until then. */
   dnsVerified?: boolean;
+  /** How the tunnel reaches its dev server, when the daemon said (#438). */
+  scheme?: OriginScheme;
   /**
    * Set only when a client `.catch` wrote this `error`; its absence means the
    * daemon did. Only a daemon-sourced error is evidence about what the daemon
@@ -47,6 +49,8 @@ interface PortTunnelsState {
    * a Retry instead of waiting forever.
    */
   seedError: string | null;
+  /** The daemon honours an HTTPS origin (from the same snapshot as `daemonPort`). */
+  httpsOrigins: boolean;
   /**
    * Bumped on every live transition. The seed captures it before its fetch and
    * discards a snapshot that a WS event has since overtaken.
@@ -58,12 +62,18 @@ export const usePortTunnelsStore = create<PortTunnelsState>(() => ({
   byPort: {},
   daemonPort: null,
   seedError: null,
+  httpsOrigins: false,
   generation: 0,
 }));
 
 /** The tunnel entry for a port, or `undefined` when there is none. */
 export function usePortTunnel(port: number): PortTunnelEntry | undefined {
   return usePortTunnelsStore((s) => s.byPort[port]);
+}
+
+/** Whether the daemon can tunnel an HTTPS dev server without downgrading it. */
+export function useTunnelHttpsOrigins(): boolean {
+  return usePortTunnelsStore((s) => s.httpsOrigins);
 }
 
 /** Every known tunnel, port-ascending. */
@@ -158,24 +168,31 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
   const port = parsePortTunnelLabel(event.label);
   if (port === null) return;
 
+  const prior = usePortTunnelsStore.getState().byPort[port];
+  const scheme = event.scheme ?? prior?.scheme;
+  const withScheme = (entry: PortTunnelEntry): PortTunnelEntry => (scheme !== undefined ? { ...entry, scheme } : entry);
   switch (event.state) {
     case 'starting':
-      setEntry(port, { state: 'starting' });
+      setEntry(port, withScheme({ state: 'starting' }));
       break;
     case 'ready': {
-      const prior = usePortTunnelsStore.getState().byPort[port];
       const url = event.url ?? prior?.url;
       // Never downgrade: a late duplicate `ready` must not un-verify a tunnel
       // a `dns_verified` event already confirmed.
       const dnsVerified = prior?.dnsVerified ?? false;
-      setEntry(port, url !== undefined ? { state: 'ready', url, dnsVerified } : { state: 'ready', dnsVerified });
+      setEntry(
+        port,
+        withScheme(url !== undefined ? { state: 'ready', url, dnsVerified } : { state: 'ready', dnsVerified }),
+      );
       break;
     }
     case 'dns_verified': {
-      const url = event.url ?? usePortTunnelsStore.getState().byPort[port]?.url;
+      const url = event.url ?? prior?.url;
       setEntry(
         port,
-        url !== undefined ? { state: 'ready', url, dnsVerified: true } : { state: 'ready', dnsVerified: true },
+        withScheme(
+          url !== undefined ? { state: 'ready', url, dnsVerified: true } : { state: 'ready', dnsVerified: true },
+        ),
       );
       break;
     }
@@ -197,18 +214,20 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
 export function applyPortTunnelSnapshot(tunnels: PortTunnelInfo[]): void {
   const byPort: Record<number, PortTunnelEntry> = {};
   for (const t of tunnels) {
+    let entry: PortTunnelEntry;
     if (t.state === 'ready') {
-      byPort[t.port] =
+      entry =
         t.url !== undefined ? { state: 'ready', url: t.url, dnsVerified: true } : { state: 'ready', dnsVerified: true };
     } else {
-      byPort[t.port] = t.url !== undefined ? { state: t.state, url: t.url } : { state: t.state };
+      entry = t.url !== undefined ? { state: t.state, url: t.url } : { state: t.state };
     }
+    byPort[t.port] = t.scheme !== undefined ? { ...entry, scheme: t.scheme } : entry;
   }
   usePortTunnelsStore.setState({ byPort });
 }
 
-export function setTunnelDaemonPort(daemonPort: number): void {
-  usePortTunnelsStore.setState({ daemonPort, seedError: null });
+export function setTunnelDaemonPort(daemonPort: number, httpsOrigins = false): void {
+  usePortTunnelsStore.setState({ daemonPort, httpsOrigins, seedError: null });
 }
 
 /** Record (or, with `null`, clear) why the tunnel-list seed failed. */

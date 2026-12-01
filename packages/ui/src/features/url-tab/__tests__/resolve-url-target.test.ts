@@ -230,3 +230,46 @@ describe('composeTunnelUrl (D12)', () => {
     );
   });
 });
+
+describe('resolveUrlTabTarget — an HTTPS dev server (#438)', () => {
+  const HTTPS = 'https://localhost:8443/app';
+
+  it('is refused before launch on a daemon that would forward it over plain HTTP', () => {
+    expect(resolveUrlTabTarget(input({ url: HTTPS }))).toEqual({
+      kind: 'rejected',
+      port: 8443,
+      reason:
+        'This daemon can’t tunnel HTTPS dev servers. Update Mainframe on the daemon’s machine, or serve the app over HTTP.',
+    });
+  });
+
+  it('starts as pending on a daemon that keeps the scheme', () => {
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true }))).toEqual({ kind: 'pending', port: 8443 });
+  });
+
+  it('never loads through a running plain-HTTP tunnel on the same port', () => {
+    const entry: PortTunnelEntry = {
+      state: 'ready',
+      url: 'https://abc.trycloudflare.com',
+      dnsVerified: true,
+      scheme: 'http',
+    };
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry }))).toEqual({
+      kind: 'failed',
+      error: 'Port 8443 is already tunnelled over HTTP; stop that tunnel to open it over HTTPS',
+    });
+  });
+
+  it('loads through a tunnel that kept the HTTPS scheme', () => {
+    const entry: PortTunnelEntry = {
+      state: 'ready',
+      url: 'https://abc.trycloudflare.com',
+      dnsVerified: true,
+      scheme: 'https',
+    };
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry }))).toEqual({
+      kind: 'tunnelled',
+      url: 'https://abc.trycloudflare.com/app',
+    });
+  });
+});

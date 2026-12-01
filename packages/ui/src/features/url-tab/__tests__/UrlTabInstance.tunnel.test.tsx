@@ -20,7 +20,12 @@ import { installFakeHost, seedStores, setPortEntry, renderTab as renderUrlTab } 
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1', consumerId: expect.stringMatching(/:t1$/) }),
+  useActiveIdentity: () => ({
+    projectId: 'proj-A',
+    chatId: 'chat-1',
+    consumerId: expect.stringMatching(/:t1$/),
+    scheme: 'http',
+  }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -118,6 +123,7 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
     expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
       port: 5173,
@@ -158,6 +164,7 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
     // The join moves no claim: this tab did not start the tunnel.
     expect(registerUrlTunnelConsumer).toHaveBeenLastCalledWith('t1', {
@@ -186,6 +193,29 @@ describe('UrlTabInstance — tunnel adoption and ownership', () => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
     expect(fakeHandle.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the daemon to keep an HTTPS dev server’s scheme (#438)', () => {
+    usePortTunnelsStore.setState({ httpsOrigins: true });
+
+    renderTab('https://localhost:8443/app');
+
+    expect(startPortTunnel).toHaveBeenCalledWith(31415, {
+      port: 8443,
+      chatId: 'chat-1',
+      consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'https',
+    });
+  });
+
+  it('refuses an HTTPS dev server before launch on a daemon that would downgrade it (#438)', () => {
+    usePortTunnelsStore.setState({ httpsOrigins: false });
+
+    renderTab('https://localhost:8443/app');
+
+    expect(screen.getByTestId('url-tab-body-rejected').textContent).toContain('can’t tunnel HTTPS dev servers');
+    expect(startPortTunnel).not.toHaveBeenCalled();
+    expect(fakeHost.preview.mount).not.toHaveBeenCalled();
   });
 
   it('short-circuits a rejected port below 1024 without requesting a tunnel (AC10)', () => {

@@ -11,6 +11,7 @@ pub mod facade;
 pub mod raw_http;
 pub mod settings_http;
 pub mod tool_timing_adapter;
+pub mod tunnel_stub;
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -164,7 +165,7 @@ fn build_port_tunnels(
         TunnelStub::Counting => (
             "counting-cloudflared.sh",
             format!(
-                "#!/bin/sh\necho spawn >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
+                "#!/bin/sh\necho \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
                 log = log.to_string_lossy()
             ),
         ),
@@ -195,13 +196,6 @@ fn build_port_tunnels(
 impl TestServer {
     pub fn http_url(&self, path: &str) -> String {
         format!("http://{}{}", self.addr, path)
-    }
-
-    /// How many times the `TunnelStub::Counting` script has been spawned.
-    pub fn tunnel_spawn_count(&self) -> usize {
-        std::fs::read_to_string(self.data_dir.path().join("spawns.log"))
-            .map(|s| s.lines().count())
-            .unwrap_or(0)
     }
 
     /// Register a device and return a token minted at its current auth epoch.

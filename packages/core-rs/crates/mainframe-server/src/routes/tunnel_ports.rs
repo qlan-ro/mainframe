@@ -13,7 +13,10 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
-use mainframe_launch::{PortTunnelRegistry, PortTunnelRelease, PortTunnelRequest, PortTunnelScope};
+use mainframe_launch::{
+    PortTunnelRegistry, PortTunnelRelease, PortTunnelRequest, PortTunnelScope, TunnelStartError,
+};
+use mainframe_types::events::OriginScheme;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -37,6 +40,9 @@ struct StartBody {
     /// Who is showing the tunnel. Optional and additive: a start without one
     /// pins the tunnel until an explicit stop, as before consumers existed.
     consumer_id: Option<String>,
+    /// The dev server's scheme, `http` (the default) or `https`. Optional and
+    /// additive: an older client never sends it and gets an HTTP origin.
+    scheme: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +50,14 @@ struct StartBody {
 struct ReleaseBody {
     port: u16,
     consumer_id: String,
+}
+
+fn parse_scheme(scheme: Option<&str>) -> Option<OriginScheme> {
+    match scheme {
+        None | Some("http") => Some(OriginScheme::Http),
+        Some("https") => Some(OriginScheme::Https),
+        Some(_) => None,
+    }
 }
 
 fn valid_consumer_id(id: &str) -> bool {
@@ -78,6 +92,9 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
     {
         return Err(ApiError::BadRequest("Invalid consumerId".into()));
     }
+    let Some(scheme) = parse_scheme(body.scheme.as_deref()) else {
+        return Err(ApiError::BadRequest("Invalid scheme".into()));
+    };
 
     let project_id = ctx.require_chat(&body.chat_id).await?.project_id;
 
@@ -87,9 +104,15 @@ async fn start(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, 
     };
     let request = PortTunnelRequest {
         consumer: body.consumer_id,
+        scheme,
     };
     match registry.start_with(body.port, scope, request).await {
-        Ok(url) => Ok(ok(json!({ "url": url, "port": body.port }))),
+        Ok(url) => Ok(ok(
+            json!({ "url": url, "port": body.port, "scheme": scheme.as_str() }),
+        )),
+        Err(error @ TunnelStartError::SchemeMismatch { .. }) => {
+            Err(ApiError::new(StatusCode::CONFLICT, error.to_string()))
+        }
         Err(error) => Err(ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             error.to_string(),
@@ -139,10 +162,13 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Response {
                 "port": entry.port,
                 "url": entry.url,
                 "state": if entry.ready { "ready" } else { "starting" },
+                "scheme": entry.scheme.as_str(),
             })
         })
         .collect();
-    ok(json!({ "tunnels": tunnels, "daemonPort": ctx.core.port }))
+    // `httpsOrigins` tells a client this daemon honours `scheme`: an older one
+    // would silently forward an HTTPS dev server over plain HTTP.
+    ok(json!({ "tunnels": tunnels, "daemonPort": ctx.core.port, "httpsOrigins": true }))
 }
 
 /// The registry plus a real listen port — `start` tunnels `http://localhost:{port}`

@@ -23,7 +23,9 @@ function parseInfo(entry: unknown): PortTunnelInfo | null {
   if (typeof e['port'] !== 'number') return null;
   const state = e['state'] === 'ready' ? 'ready' : 'starting';
   const url = typeof e['url'] === 'string' ? e['url'] : undefined;
-  return url !== undefined ? { port: e['port'], state, url } : { port: e['port'], state };
+  const info: PortTunnelInfo = url !== undefined ? { port: e['port'], state, url } : { port: e['port'], state };
+  if (e['scheme'] === 'http' || e['scheme'] === 'https') info.scheme = e['scheme'];
+  return info;
 }
 
 export async function startPortTunnel(port: number, body: PortTunnelStartRequest): Promise<{ url: string }> {
@@ -57,5 +59,5 @@ export async function listPortTunnels(port: number, signal?: AbortSignal): Promi
   if (typeof d['daemonPort'] !== 'number') throw new Error('tunnel-ports: bad tunnel list');
   const raw = Array.isArray(d['tunnels']) ? d['tunnels'] : [];
   const tunnels = raw.map(parseInfo).filter((t): t is PortTunnelInfo => t !== null);
-  return { tunnels, daemonPort: d['daemonPort'] };
+  return { tunnels, daemonPort: d['daemonPort'], httpsOrigins: d['httpsOrigins'] === true };
 }

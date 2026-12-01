@@ -21,7 +21,12 @@ import { installFakeHost, seedStores, setPortEntry, renderTab } from './url-tab-
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1', consumerId: expect.stringMatching(/:t1$/) }),
+  useActiveIdentity: () => ({
+    projectId: 'proj-A',
+    chatId: 'chat-1',
+    consumerId: expect.stringMatching(/:t1$/),
+    scheme: 'http',
+  }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -74,6 +79,7 @@ describe('UrlTabInstance — retarget onto an already-tunnelled port never adopt
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
 
     // Port 4000 already carries a ready tunnel started by someone else (e.g. a
@@ -105,6 +111,7 @@ describe('UrlTabInstance — an externally-restarted tunnel on the owned port is
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
 
     act(() => {
@@ -136,6 +143,7 @@ describe('UrlTabInstance — a port abandoned via retarget is never re-adopted a
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
 
     // Retarget onto a port someone else already tunnels, so this tab's own
@@ -174,6 +182,7 @@ describe('UrlTabInstance — a start POST that itself fails never leaves this ta
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
 
     // The chat chip starts its own tunnel on the same port after this tab's start failed.
@@ -198,6 +207,7 @@ describe('UrlTabInstance — a live tunnel that dies with a daemon-side error is
       port: 5173,
       chatId: 'chat-1',
       consumerId: expect.stringMatching(/:t1$/),
+      scheme: 'http',
     });
 
     // This tab's own tunnel dies with a daemon-side error entry (not a `stopped`).

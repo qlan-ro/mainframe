@@ -13,7 +13,12 @@
  */
 import { useEffect, useMemo } from 'react';
 import { classifyLocalhostUrl } from '@qlan-ro/mainframe-types';
-import { usePortTunnelSeedError, usePortTunnelsStore, useTunnelDaemonPort } from '@/store/port-tunnels';
+import {
+  usePortTunnelSeedError,
+  usePortTunnelsStore,
+  useTunnelDaemonPort,
+  useTunnelHttpsOrigins,
+} from '@/store/port-tunnels';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -44,6 +49,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   const httpPort = useDaemonPort();
   const daemonPort = useTunnelDaemonPort();
   const seedError = usePortTunnelSeedError();
+  const httpsOrigins = useTunnelHttpsOrigins();
   const consumerId = useMemo(() => tunnelConsumerId(tabId), [tabId]);
   const chatId = useActiveIdentity().chatId;
 
@@ -64,6 +70,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     port,
     entry,
     seedError,
+    httpsOrigins,
     active,
     consumerId,
     note,

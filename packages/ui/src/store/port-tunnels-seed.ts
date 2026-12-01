@@ -48,7 +48,7 @@ export function seedPortTunnels(port: number): void {
       if (seedGen !== seedGeneration) return;
       // `daemonPort` is snapshot-only — no WS event carries it, so a stale
       // snapshot is still the best value available for it.
-      setTunnelDaemonPort(list.daemonPort);
+      setTunnelDaemonPort(list.daemonPort, list.httpsOrigins === true);
       if (portTunnelGeneration() !== wsGen) return;
       applyPortTunnelSnapshot(list.tunnels);
     })
