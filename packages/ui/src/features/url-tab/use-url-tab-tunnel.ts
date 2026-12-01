@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo } from 'react';
 import { classifyLocalhostUrl } from '@qlan-ro/mainframe-types';
-import { usePortTunnelsStore, useTunnelDaemonPort } from '@/store/port-tunnels';
+import { usePortTunnelSeedError, usePortTunnelsStore, useTunnelDaemonPort } from '@/store/port-tunnels';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -42,6 +42,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   const isLocal = useDaemonIsLocal();
   const httpPort = useDaemonPort();
   const daemonPort = useTunnelDaemonPort();
+  const seedError = usePortTunnelSeedError();
   const chatId = useActiveIdentity().chatId;
 
   // A local daemon or a non-loopback address needs no tunnel at all, so it
@@ -60,6 +61,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     chatId,
     port,
     entry,
+    seedError,
     active,
     note,
   });

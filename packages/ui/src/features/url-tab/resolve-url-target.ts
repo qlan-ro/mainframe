@@ -32,6 +32,8 @@ export interface UrlTabTunnelInput {
   timedOut: boolean;
   /** An entry existed for this port during this attempt and then disappeared. */
   everHadEntry: boolean;
+  /** Why `GET /api/tunnel/ports` failed — the reason `daemonPort` is still unknown. */
+  seedError?: string | null;
 }
 
 export const URL_TAB_TUNNEL_TIMEOUT_MS = 120_000;
@@ -63,6 +65,21 @@ function resolveEntryTarget(input: UrlTabTunnelInput, port: number): UrlTabTarge
   return { kind: 'pending', port };
 }
 
+/**
+ * Without the daemon's own port the tab cannot tell whether its port may be
+ * tunnelled. A failed or hung tunnel-list fetch would leave it pending forever,
+ * so both become a failure whose Retry refetches the list.
+ */
+function unseededTarget(input: UrlTabTunnelInput, port: number): UrlTabTarget {
+  if (input.seedError) {
+    return { kind: 'failed', error: `Couldn’t load the daemon’s tunnel settings: ${input.seedError}` };
+  }
+  if (input.timedOut) {
+    return { kind: 'failed', error: 'The daemon did not report its tunnel settings within 120 seconds' };
+  }
+  return { kind: 'pending', port };
+}
+
 export function resolveUrlTabTarget(input: UrlTabTunnelInput): UrlTabTarget {
   const { url, isLocal, daemonPort } = input;
   if (normalizePreviewUrl(url) === null) return { kind: 'invalid', url };
@@ -70,7 +87,7 @@ export function resolveUrlTabTarget(input: UrlTabTunnelInput): UrlTabTarget {
 
   const local = classifyLocalhostUrl(url);
   if (local === null) return { kind: 'direct', url };
-  if (daemonPort === null) return { kind: 'pending', port: local.port };
+  if (daemonPort === null) return unseededTarget(input, local.port);
 
   const reason = portRejectionReason(local.port, daemonPort);
   if (reason !== null) return { kind: 'rejected', port: local.port, reason };

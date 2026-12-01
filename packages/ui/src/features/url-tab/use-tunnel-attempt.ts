@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { startPortTunnel } from '@/lib/api/tunnel-ports';
 import { clearPortTunnelEntry, reportPortTunnelError, type PortTunnelEntry } from '@/store/port-tunnels';
+import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { resolveUrlTabTarget, URL_TAB_TUNNEL_TIMEOUT_MS, type UrlTabTarget } from './resolve-url-target';
 import type { ClaimSignal } from './tunnel-claim';
 
@@ -45,19 +46,21 @@ export interface TunnelAttemptArgs {
   chatId: string | undefined;
   port: number | null;
   entry: PortTunnelEntry | undefined;
+  /** Why the tunnel-list seed failed; Retry refetches it while `daemonPort` is unknown. */
+  seedError: string | null;
   /** A never-activated rehydrated tab must start no tunnel and no watchdog. */
   active: boolean;
   note: (signal: ClaimSignal) => void;
 }
 
 export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
-  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, active, note } = args;
+  const { url, isLocal, daemonPort, httpPort, chatId, port, entry, seedError, active, note } = args;
   const [attempt, setAttempt] = useState(0);
   const { flags, onIssued, onStartUrl, onTimedOut } = useAttemptFlags(attempt, port, entry);
 
   const target = useMemo(
-    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, ...flags }),
-    [url, isLocal, daemonPort, entry, flags],
+    () => resolveUrlTabTarget({ url, isLocal, daemonPort, entry, seedError, ...flags }),
+    [url, isLocal, daemonPort, entry, seedError, flags],
   );
   const isPending = active && target.kind === 'pending';
   useTunnelWatchdog(isPending, attempt, onTimedOut);
@@ -80,8 +83,11 @@ export function useTunnelAttempt(args: TunnelAttemptArgs): TunnelAttempt {
     // no-ops on a `ready` entry, and claiming otherwise would zero the claim's
     // observation while the daemon still holds the tunnel.
     if (port !== null && clearPortTunnelEntry(port)) note({ type: 'local-clear', httpPort, port });
+    // Without the daemon's own port nothing can start; fetch it again. The
+    // start follows on its own once the seed lands, with no reconnect.
+    if (daemonPort === null) seedPortTunnels(httpPort);
     setAttempt((n) => n + 1);
-  }, [port, httpPort, note]);
+  }, [port, httpPort, daemonPort, note]);
 
   return { target, retry };
 }

@@ -58,6 +58,20 @@ describe('resolveUrlTabTarget — daemonPort not yet known (step 3)', () => {
   it('a loopback URL with daemonPort null is pending', () => {
     expect(resolveUrlTabTarget(input({ daemonPort: null }))).toEqual({ kind: 'pending', port: 5173 });
   });
+
+  it('a failed tunnel-list seed is a retryable failure, not an endless pending (#438)', () => {
+    expect(resolveUrlTabTarget(input({ daemonPort: null, seedError: 'Network request failed' }))).toEqual({
+      kind: 'failed',
+      error: 'Couldn’t load the daemon’s tunnel settings: Network request failed',
+    });
+  });
+
+  it('an unseeded tab whose watchdog fired fails instead of pending forever (#438)', () => {
+    expect(resolveUrlTabTarget(input({ daemonPort: null, timedOut: true }))).toEqual({
+      kind: 'failed',
+      error: 'The daemon did not report its tunnel settings within 120 seconds',
+    });
+  });
 });
 
 describe('resolveUrlTabTarget — rejected ports (step 4)', () => {

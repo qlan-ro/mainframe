@@ -31,8 +31,8 @@ export function stopPortTunnel(port: number, portNum: number): Promise<void> {
   return requestEmpty('POST', `${apiBase(port)}/api/tunnel/ports/stop`, { port: portNum });
 }
 
-export async function listPortTunnels(port: number): Promise<PortTunnelsList> {
-  const d = obj(await request<unknown>('GET', `${apiBase(port)}/api/tunnel/ports`));
+export async function listPortTunnels(port: number, signal?: AbortSignal): Promise<PortTunnelsList> {
+  const d = obj(await request<unknown>('GET', `${apiBase(port)}/api/tunnel/ports`, undefined, signal));
   if (typeof d['daemonPort'] !== 'number') throw new Error('tunnel-ports: bad tunnel list');
   const raw = Array.isArray(d['tunnels']) ? d['tunnels'] : [];
   const tunnels = raw.map(parseInfo).filter((t): t is PortTunnelInfo => t !== null);

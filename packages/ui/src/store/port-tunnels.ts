@@ -41,6 +41,13 @@ interface PortTunnelsState {
   byPort: Record<number, PortTunnelEntry>;
   daemonPort: number | null;
   /**
+   * Why the last `GET /api/tunnel/ports` failed, or `null`. Until a seed lands,
+   * `daemonPort` stays `null` and a remote localhost tab cannot even decide
+   * whether its port may be tunnelled — this is what lets it say so and offer
+   * a Retry instead of waiting forever.
+   */
+  seedError: string | null;
+  /**
    * Bumped on every live transition. The seed captures it before its fetch and
    * discards a snapshot that a WS event has since overtaken.
    */
@@ -50,6 +57,7 @@ interface PortTunnelsState {
 export const usePortTunnelsStore = create<PortTunnelsState>(() => ({
   byPort: {},
   daemonPort: null,
+  seedError: null,
   generation: 0,
 }));
 
@@ -200,13 +208,28 @@ export function applyPortTunnelSnapshot(tunnels: PortTunnelInfo[]): void {
 }
 
 export function setTunnelDaemonPort(daemonPort: number): void {
-  usePortTunnelsStore.setState({ daemonPort });
+  usePortTunnelsStore.setState({ daemonPort, seedError: null });
+}
+
+/** Record (or, with `null`, clear) why the tunnel-list seed failed. */
+export function setPortTunnelSeedError(seedError: string | null): void {
+  usePortTunnelsStore.setState({ seedError });
+}
+
+/** Why the tunnel-list seed failed, or `null` when it has not. */
+export function usePortTunnelSeedError(): string | null {
+  return usePortTunnelsStore((s) => s.seedError);
 }
 
 /** Hard clear — reserved for a genuine daemon SWITCH (disposeDaemonSession). */
 export function resetPortTunnels(): void {
   lastToastAt.clear();
-  usePortTunnelsStore.setState((s) => ({ byPort: {}, daemonPort: null, generation: s.generation + 1 }));
+  usePortTunnelsStore.setState((s) => ({
+    byPort: {},
+    daemonPort: null,
+    seedError: null,
+    generation: s.generation + 1,
+  }));
 }
 
 /** Register the single always-on `tunnel:status` subscriber. Mount once at the app root. */
