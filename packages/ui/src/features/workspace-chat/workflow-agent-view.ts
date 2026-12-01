@@ -3,7 +3,8 @@
  *
  * The run snapshot says how far the agent got; its saved files (`ClaudeWorkflowAgentFiles`)
  * say what can be shown of its work. W8's status rule holds: the header says "running" only
- * while the run runs and the agent is live, "failed" only for an agent the CLI reported failed,
+ * while the run runs (with the daemon holding its task: `withTaskEvidence`) and the agent is
+ * live, "failed" only for an agent the CLI reported failed,
  * and nothing else: there is no label for an agent that finished, and none says "stopped",
  * since a run the daemon swept on CLI exit reads stopped too.
  */
@@ -40,6 +41,15 @@ export function isLiveAgent(agent: Pick<ClaudeWorkflowAgent, 'state'>): boolean 
 /** The run can still move this agent: only a running run. A paused one is frozen until it resumes. */
 export function isRunLive(run: Pick<ClaudeWorkflowRun, 'status'>): boolean {
   return run.status === 'running';
+}
+
+/**
+ * A run that says it runs is believed only while the daemon holds its task. A saved record
+ * keeps the status it had when its CLI or the daemon died, so without the task the run is
+ * over, however it ended: it reads as stopped, which no label names.
+ */
+export function withTaskEvidence(run: ClaudeWorkflowRun, taskHeld: boolean): ClaudeWorkflowRun {
+  return run.status === 'running' && !taskHeld ? { ...run, status: 'stopped' } : run;
 }
 
 export function workflowAgentStatus(run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent): WorkflowAgentStatus | null {

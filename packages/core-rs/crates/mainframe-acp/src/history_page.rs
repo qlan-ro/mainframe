@@ -436,14 +436,8 @@ mod tests {
                 .unwrap(),
             );
         }
-        let request = SubagentHistoryPageParams {
-            session_id: "chat".into(),
-            agent_id: "worker".into(),
-            before: None,
-            containers: None,
-            until_item_id: None,
-            workflow_run_id: None,
-        };
+        let request: SubagentHistoryPageParams =
+            serde_json::from_value(json!({"sessionId":"chat","agentId":"worker"})).unwrap();
         let options = PageOptions {
             previews: true,
             lazy_tool_images: true,

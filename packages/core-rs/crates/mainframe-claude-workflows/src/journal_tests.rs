@@ -1,4 +1,4 @@
-//! The run journal is read once, then only as it grows.
+//! The run journal is read once per version of the file, by one request at a time.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,7 +21,7 @@ fn entry(kind: &str, agent: &str, result: Option<&str>) -> String {
 }
 
 #[tokio::test]
-async fn a_growing_journal_is_read_once_then_only_its_appends() {
+async fn a_journal_is_read_once_per_change() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("journal.jsonl");
     let mut file = std::fs::File::create(&path).unwrap();
@@ -42,12 +42,18 @@ async fn a_growing_journal_is_read_once_then_only_its_appends() {
     let whole = take_read_bytes();
     assert_eq!(whole as u64, std::fs::metadata(&path).unwrap().len());
 
-    // Asked again with nothing new: nothing is read.
+    // Asked again, for any agent, with nothing new: nothing is read.
     assert_eq!(read_agent_journal(dir.path(), "agent3").await, first);
+    assert!(
+        read_agent_journal(dir.path(), "agent7")
+            .await
+            .result
+            .is_some()
+    );
     assert_eq!(take_read_bytes(), 0);
 
-    let appended = entry("started", "late", None);
-    write!(file, "{appended}").unwrap();
+    write!(file, "{}", entry("started", "late", None)).unwrap();
+    touch_later(&path);
     let late = read_agent_journal(dir.path(), "late").await;
     assert_eq!(
         late,
@@ -56,13 +62,12 @@ async fn a_growing_journal_is_read_once_then_only_its_appends() {
             result: None
         }
     );
-    let read = take_read_bytes();
-    assert!(
-        read <= appended.len() + FINGERPRINT,
-        "read {read} bytes of a {whole}-byte journal for a {}-byte append",
-        appended.len()
+    assert_eq!(
+        take_read_bytes() as u64,
+        std::fs::metadata(&path).unwrap().len()
     );
     assert_eq!(read_agent_journal(dir.path(), "agent3").await, first);
+    assert_eq!(take_read_bytes(), 0);
 }
 
 #[tokio::test]
@@ -100,4 +105,97 @@ async fn a_rewritten_journal_is_read_again_and_a_torn_entry_waits() {
         read_agent_journal(dir.path(), "xyz").await.result,
         Some(Value::String("done".into()))
     );
+}
+
+/// Moves the file's mtime on, as a rewrite a moment later would, without
+/// depending on the filesystem clock's granularity.
+fn touch_later(path: &Path) {
+    let file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    let modified = file.metadata().unwrap().modified().unwrap();
+    file.set_modified(modified + std::time::Duration::from_secs(1))
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_same_size_rewrite_of_an_earlier_entry_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.jsonl");
+    let padding = entry("started", "pad", Some(&"x".repeat(200)));
+    std::fs::write(
+        &path,
+        format!("{}{padding}", entry("result", "abc", Some("old"))),
+    )
+    .unwrap();
+    assert_eq!(
+        read_agent_journal(dir.path(), "abc").await.result,
+        Some(Value::String("old".into()))
+    );
+    std::fs::write(
+        &path,
+        format!("{}{padding}", entry("result", "abc", Some("new"))),
+    )
+    .unwrap();
+    touch_later(&path);
+    assert_eq!(
+        read_agent_journal(dir.path(), "abc").await.result,
+        Some(Value::String("new".into()))
+    );
+}
+
+#[tokio::test]
+async fn a_rewrite_that_grows_past_the_old_end_is_read_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.jsonl");
+    let padding = entry("started", "pad", Some(&"x".repeat(200)));
+    std::fs::write(
+        &path,
+        format!("{}{padding}", entry("result", "abc", Some("old"))),
+    )
+    .unwrap();
+    read_agent_journal(dir.path(), "abc").await;
+    // A restore writes the journal anew: same tail at the old end, more after it.
+    std::fs::write(
+        &path,
+        format!(
+            "{}{padding}{}",
+            entry("result", "abc", Some("new")),
+            entry("started", "late", None)
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        read_agent_journal(dir.path(), "abc").await.result,
+        Some(Value::String("new".into()))
+    );
+}
+
+#[tokio::test]
+async fn overlapping_requests_read_the_journal_once_and_keep_the_newest() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.jsonl");
+    let long = "Synthetic finding. ".repeat(200);
+    let mut text = String::new();
+    for index in 0..20 {
+        text.push_str(&entry("result", &format!("agent{index}"), Some(&long)));
+    }
+    std::fs::write(&path, &text).unwrap();
+    take_read_bytes();
+    let (first, second) = tokio::join!(
+        read_agent_journal(dir.path(), "agent1"),
+        read_agent_journal(dir.path(), "agent2")
+    );
+    assert!(first.result.is_some() && second.result.is_some());
+    assert_eq!(
+        take_read_bytes(),
+        text.len(),
+        "the second request waits for the first and shares its parse"
+    );
+
+    // The cache holds the newest parse: a later entry is answered with no read.
+    std::fs::write(&path, format!("{text}{}", entry("started", "late", None))).unwrap();
+    touch_later(&path);
+    assert!(read_agent_journal(dir.path(), "late").await.started);
+    take_read_bytes();
+    assert!(read_agent_journal(dir.path(), "late").await.started);
+    assert_eq!(take_read_bytes(), 0);
 }

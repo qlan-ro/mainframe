@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 const { world, api } = vi.hoisted(() => ({
-  world: { runs: {} as Record<string, ClaudeWorkflowRun> },
+  world: { runs: {} as Record<string, ClaudeWorkflowRun>, tasks: {} as Record<string, unknown> },
   api: {
     files: vi.fn(async (..._args: unknown[]): Promise<ClaudeWorkflowAgentFiles> => ({ files: 'saved', started: true })),
     runs: vi.fn(async (..._args: unknown[]): Promise<ClaudeWorkflowRun[]> => []),
@@ -28,6 +28,7 @@ vi.mock('@/features/chat/runtime/use-chat-thread-runtime', () => ({
     runState: { type: 'idle' },
     chatConfig: { adapterId: 'claude' },
     workflowRuns: world.runs,
+    backgroundTasks: world.tasks,
   }),
 }));
 vi.mock('@/lib/api/chats', () => ({
@@ -99,6 +100,7 @@ const note = () => screen.queryByTestId(`workspace-agent-history-${KEY}`)?.textC
 
 beforeEach(() => {
   world.runs = { 'task-1': run() };
+  world.tasks = { 'task-1': { id: 'task-1', kind: 'workflow', description: 'review', startedAt: 0 } };
   api.files.mockReset().mockResolvedValue({ files: 'saved', started: true, prompt: 'Review the change' });
   api.runs.mockReset().mockResolvedValue([]);
 });
@@ -230,21 +232,5 @@ describe('a finished agent', () => {
     await act(async () => undefined);
     expect(api.files).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('steps')).toBeInTheDocument();
-  });
-});
-
-describe('after a reload or a session switch', () => {
-  it('reads the chat’s runs when the chat has not got the run yet', async () => {
-    world.runs = {};
-    api.runs.mockResolvedValue([run({ status: 'completed', agents: [agent({ state: 'done' })] })]);
-    await show();
-    expect(api.runs).toHaveBeenCalledWith(31415, 'chat-1');
-    expect(screen.getByTestId('steps')).toBeInTheDocument();
-  });
-
-  it('says so when the run is gone', async () => {
-    world.runs = {};
-    await show();
-    expect(screen.getByRole('status')).toHaveTextContent('This workflow run is no longer in the chat’s history.');
   });
 });

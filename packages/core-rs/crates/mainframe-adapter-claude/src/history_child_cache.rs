@@ -23,8 +23,14 @@ static CACHE: LazyLock<Mutex<ChildCache>> =
     LazyLock::new(|| Mutex::new(ChildCache::new(CACHE_BUDGET_BYTES)));
 static SWEEPER: Once = Once::new();
 
+/// One version of a file: its length, its mtime, and which file it is (device
+/// and inode), so a file replaced by another reads as changed.
 #[derive(PartialEq, Eq)]
-pub(super) struct Stamp(pub(super) u64, pub(super) SystemTime);
+pub(super) struct Stamp(
+    pub(super) u64,
+    pub(super) SystemTime,
+    pub(super) Option<(u64, u64)>,
+);
 
 impl Stamp {
     pub(super) fn read(path: &Path) -> std::io::Result<Self> {
@@ -32,7 +38,20 @@ impl Stamp {
         if !metadata.is_file() {
             return Err(std::io::ErrorKind::NotFound.into());
         }
-        Ok(Self(metadata.len(), metadata.modified()?))
+        #[cfg(unix)]
+        let identity = {
+            use std::os::unix::fs::MetadataExt as _;
+            Some((metadata.dev(), metadata.ino()))
+        };
+        #[cfg(not(unix))]
+        let identity = None;
+        Ok(Self(metadata.len(), metadata.modified()?, identity))
+    }
+
+    /// The same file, grown since `self`: the only change a cached parse is
+    /// carried on through. Any other change is read again from the start.
+    pub(super) fn grew_into(&self, next: &Self) -> bool {
+        self.2 == next.2 && next.0 > self.0
     }
 }
 
@@ -167,14 +186,14 @@ mod tests {
     fn entry(path: &str, bytes: u64) -> Arc<ChildEntry> {
         Arc::new(ChildEntry {
             path: path.into(),
-            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH),
+            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH, None),
             messages: Arc::default(),
             parse: Default::default(),
         })
     }
 
     fn stamp(bytes: u64) -> Stamp {
-        Stamp(bytes, SystemTime::UNIX_EPOCH)
+        Stamp(bytes, SystemTime::UNIX_EPOCH, None)
     }
 
     fn paths(cache: &ChildCache) -> Vec<&str> {

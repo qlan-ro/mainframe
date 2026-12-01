@@ -77,26 +77,41 @@ pub(super) fn read_chunks(
     }
 }
 
-/// How many trailing bytes of the consumed part a [`Lines`] keeps, so a later
-/// read can check the file was appended to rather than rewritten.
-const FINGERPRINT: usize = 64;
+/// How many trailing bytes of the consumed part a [`Lines`] keeps at least, so
+/// a later read can check the file was appended to rather than rewritten. It
+/// matches the tail the CLI rewrites when it drops a record it just wrote.
+pub(super) const FINGERPRINT: usize = 64 * 1024;
 
 /// What [`visit_lines_from`] consumed.
 pub(super) struct Lines {
     /// Just past the last newline-terminated line visited.
     pub(super) end: u64,
-    /// Up to [`FINGERPRINT`] bytes ending at `end`.
+    /// The bytes ending at `end`, as [`keep_fingerprint`] keeps them.
     pub(super) last: Vec<u8>,
     /// The bytes after `end` that no newline ended yet: a torn write, or a
     /// file whose last record has no newline.
     pub(super) tail: Vec<u8>,
 }
 
-/// Keeps the last [`FINGERPRINT`] bytes of `bytes` appended to `last`.
+/// Appends `bytes` to `last`, keeping at least the last [`FINGERPRINT`] bytes
+/// and at most twice that, so trimming the front costs nothing per line.
 pub(super) fn keep_fingerprint(last: &mut Vec<u8>, bytes: &[u8]) {
     last.extend_from_slice(bytes);
-    let excess = last.len().saturating_sub(FINGERPRINT);
-    last.drain(..excess);
+    if last.len() > 2 * FINGERPRINT {
+        let excess = last.len() - FINGERPRINT;
+        last.drain(..excess);
+    }
+}
+
+/// Carries `last` on past `newer`, the fingerprint of the bytes read right
+/// after it. A `newer` that holds a whole fingerprint replaces `last`: it may
+/// have been trimmed, so it need not start where `last` ends.
+pub(super) fn carry_fingerprint(last: &mut Vec<u8>, newer: Vec<u8>) {
+    if newer.len() >= FINGERPRINT {
+        *last = newer;
+    } else {
+        keep_fingerprint(last, &newer);
+    }
 }
 
 /// Visits each newline-terminated line from byte `start`, as [`visit_lines`]

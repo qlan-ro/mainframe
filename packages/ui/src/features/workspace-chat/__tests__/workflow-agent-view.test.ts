@@ -6,6 +6,7 @@ import {
   agentHistory,
   agentPrompt,
   agentResult,
+  withTaskEvidence,
   workflowAgentKind,
   workflowAgentStatus,
 } from '../workflow-agent-view';
@@ -54,6 +55,16 @@ describe('workflowAgentStatus (W8)', () => {
     expect(workflowAgentStatus(run(), agent({ state: 'done' }))).toBeNull();
     expect(workflowAgentStatus(run({ status: 'stopped' }), agent({ state: 'progress' }))).toBeNull();
     expect(workflowAgentStatus(run({ status: 'stopped' }), agent({ state: 'unknown' }))).toBeNull();
+  });
+
+  it('believes a running run only while the daemon holds its task', () => {
+    const left = run({ source: 'record' });
+    expect(workflowAgentStatus(withTaskEvidence(left, true), agent())).toBe('running');
+    expect(withTaskEvidence(left, true)).toBe(left);
+    expect(withTaskEvidence(left, false).status).toBe('stopped');
+    expect(workflowAgentStatus(withTaskEvidence(left, false), agent())).toBeNull();
+    const done = run({ status: 'completed' });
+    expect(withTaskEvidence(done, false)).toBe(done);
   });
 
   it('says failed for an agent the CLI reported failed, live or not', () => {

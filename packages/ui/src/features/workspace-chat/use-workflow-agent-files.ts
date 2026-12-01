@@ -1,8 +1,9 @@
 /**
  * A workflow agent's saved files for its Agent tab, read on demand: once when the
  * tab first shows, and again when the agent did something new while the tab is in
- * front. A hidden tab reads nothing until it shows again, even when the agent's
- * native id arrives or changes meanwhile: the tab keeps the target it last showed.
+ * front. A hidden tab reads nothing until it shows, even one that mounted hidden or
+ * whose agent's native id arrives or changes meanwhile: the tab keeps the target it
+ * last showed.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { ClaudeWorkflowAgentFiles } from '@qlan-ro/mainframe-types';
@@ -42,10 +43,13 @@ export function useWorkflowAgentFiles(
   const port = useKnownDaemonPort();
   const [shown, setShown] = useState(target);
   if (active && shown.progressKey !== target.progressKey) setShown(target);
+  // A tab mounted hidden (a restored tab, or one switched away from before its run was found) has shown nothing yet.
+  const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<Read>({ agent: '', error: false });
   useEffect(() => {
-    if (port === null || !shown.runId || !shown.agentId) return;
+    if (!seen || port === null || !shown.runId || !shown.agentId) return;
     const agent = agentOf(shown);
     let cancelled = false;
     getWorkflowAgentFiles(port, chatId, shown.runId, shown.agentId).then(
@@ -60,7 +64,7 @@ export function useWorkflowAgentFiles(
     return () => {
       cancelled = true;
     };
-  }, [port, chatId, shown, attempt]);
+  }, [seen, port, chatId, shown, attempt]);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const current = read.agent === agentOf(shown) ? read : undefined;
   return { files: current?.files, error: current?.error ?? false, retry, shown };

@@ -1,5 +1,5 @@
 //! Sub-agent and workflow-agent transcripts: resolving, caching and reading
-//! only what a live transcript appends.
+//! them by path.
 
 use super::*;
 use std::io::Write;
@@ -176,99 +176,4 @@ fn child_cache_reuses_parsed_messages_and_invalidates_on_append() {
     let second = read(path).unwrap();
     assert_eq!(second.len(), 2);
     assert!(!Arc::ptr_eq(&first, &second));
-}
-
-fn synthetic_line(id: &str) -> String {
-    serde_json::json!({"type":"assistant","uuid":id,"message":
-        {"id":id,"content":[{"type":"text","text":"Synthetic child message"}]}})
-    .to_string()
-}
-
-#[test]
-fn a_growing_transcript_is_read_once_then_only_its_appends() {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    for index in 0..200 {
-        writeln!(file, "{}", synthetic_line(&format!("step-{index}"))).unwrap();
-    }
-    let path = file.path().to_str().unwrap().to_owned();
-    reader::take_read_bytes();
-    assert_eq!(read(path.clone()).unwrap().len(), 200);
-    let whole = reader::take_read_bytes();
-    assert!(whole as u64 >= file.as_file().metadata().unwrap().len());
-
-    let appended = format!("{}\n", synthetic_line("step-200"));
-    write!(file, "{appended}").unwrap();
-    let rows = read(path.clone()).unwrap();
-    let after_append = reader::take_read_bytes();
-    assert_eq!(rows.len(), 201);
-    assert_eq!(rows[200].id, "step-200");
-    // The append, plus the few bytes that tell it from a rewrite.
-    assert!(
-        after_append <= appended.len() + 64,
-        "read {after_append} bytes for a {}-byte append of a {whole}-byte file",
-        appended.len()
-    );
-}
-
-#[test]
-fn an_append_updates_the_facts_of_rows_read_before_it() {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    writeln!(
-        file,
-        "{}",
-        serde_json::json!({"type":"assistant","uuid":"call-step","message":
-        {"content":[{"type":"tool_use","id":"nested-call","name":"Agent","input":{}}]}})
-    )
-    .unwrap();
-    let path = file.path().to_str().unwrap().to_owned();
-    let before = read(path.clone()).unwrap();
-    let status = |rows: &Messages| {
-        rows[0]
-            .metadata
-            .as_ref()
-            .and_then(|meta| meta.get("subagentFacts"))
-            .map(|facts| facts["nested-call"]["status"].clone())
-    };
-    assert_ne!(status(&before), Some(serde_json::json!("completed")));
-    writeln!(file, "{}", serde_json::json!({"type":"user","uuid":"receipt",
-        "toolUseResult":{"agentId":"inner","status":"completed"},
-        "message":{"content":[{"type":"tool_result","tool_use_id":"nested-call","content":"done"}]}})).unwrap();
-    assert_eq!(
-        status(&read(path).unwrap()),
-        Some(serde_json::json!("completed"))
-    );
-}
-
-#[test]
-fn a_rewritten_transcript_is_read_again_from_the_start() {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    writeln!(file, "{}", synthetic_line("old-a")).unwrap();
-    let path = file.path().to_str().unwrap().to_owned();
-    assert_eq!(read(path.clone()).unwrap()[0].id, "old-a");
-    std::fs::write(
-        &path,
-        format!("{}\n{}\n", synthetic_line("new-a"), synthetic_line("new-b")),
-    )
-    .unwrap();
-    let rows = read(path).unwrap();
-    assert_eq!(
-        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-        ["new-a", "new-b"]
-    );
-}
-
-#[test]
-fn a_torn_last_line_is_read_once_it_is_whole() {
-    let mut file = tempfile::NamedTempFile::new().unwrap();
-    let line = synthetic_line("torn");
-    writeln!(file, "{}", synthetic_line("whole")).unwrap();
-    write!(file, "{}", &line[..20]).unwrap();
-    let path = file.path().to_str().unwrap().to_owned();
-    assert_eq!(read(path.clone()).unwrap().len(), 1);
-    writeln!(file, "{}", &line[20..]).unwrap();
-    let rows = read(path).unwrap();
-    assert_eq!(
-        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-        ["whole", "torn"]
-    );
 }

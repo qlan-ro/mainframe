@@ -123,16 +123,21 @@ fn read(path: String) -> Result<Messages, AdapterError> {
 }
 
 /// Reads the child and attaches its own nested calls' facts, so a cached
-/// entry is served as-is on every later page. A cached parse of the same file
-/// that the file has since grown past is carried on from where it stopped: a
-/// live agent's transcript is read once, then only what each append adds.
+/// entry is served as-is on every later page. A live agent's transcript is
+/// read once, then only what each append adds: a cached parse is carried on
+/// only when the same file grew and still holds the last 64 KiB it consumed.
+/// The CLI appends, and otherwise only drops a record it just wrote (a
+/// truncate within its last 64 KiB, or the file written anew without it);
+/// either changes those bytes, so the file is read again from the start.
 fn parse(
     path: String,
     stamp: Stamp,
     base: Option<Arc<ChildEntry>>,
 ) -> Result<ChildEntry, AdapterError> {
     let base = base.filter(|base| {
-        base.parse.end <= stamp.0 && reader::continues(&path, base.parse.end, &base.parse.last)
+        base.stamp.grew_into(&stamp)
+            && base.parse.end <= stamp.0
+            && reader::continues(&path, base.parse.end, &base.parse.last)
     });
     let (mut state, mut rows) = match base.map(Arc::try_unwrap) {
         Some(Ok(base)) => (base.parse, Arc::unwrap_or_clone(base.messages)),
@@ -141,7 +146,7 @@ fn parse(
     };
     let lines = reader::visit_lines_from(&path, state.end, |line| state.observe(line, &mut rows))?;
     state.end = lines.end;
-    reader::keep_fingerprint(&mut state.last, &lines.last);
+    reader::carry_fingerprint(&mut state.last, lines.last);
     // A last record with no newline yet counts once it is a whole record.
     if let Ok(tail) = std::str::from_utf8(&lines.tail)
         && serde_json::from_str::<Value>(tail).is_ok_and(|value| value.is_object())
@@ -167,7 +172,8 @@ fn parse(
 pub(super) struct ParseState {
     /// Just past the last record consumed.
     end: u64,
-    /// The bytes just before `end`, to tell an append from a rewrite.
+    /// At least the last 64 KiB before `end` (or all of it), to tell an append
+    /// from a rewrite.
     last: Vec<u8>,
     seen: HashSet<String>,
     seen_api: HashSet<String>,
@@ -203,6 +209,9 @@ impl ParseState {
     }
 }
 
+#[cfg(test)]
+#[path = "history_child_reread_tests.rs"]
+mod reread_tests;
 #[cfg(test)]
 #[path = "history_child_tests.rs"]
 mod tests;
