@@ -43,10 +43,13 @@ interface HistoryHost extends HistoryWindowHost {
   hasItem(id: string, floor?: string): boolean;
 }
 
+type PagingWindow = 'live' | 'detached';
+
 export class AcpHistory {
   private state: HistoryLoadState = { hasMore: false, loading: false };
-  private generation = 0;
-  private inFlight: Promise<boolean> | null = null;
+  private liveGeneration = 0;
+  private aroundGeneration = 0;
+  private readonly inFlight: Partial<Record<PagingWindow, Promise<boolean>>> = {};
   private aroundLoading: 'before' | 'after' | undefined;
   private aroundError: string | undefined;
   private readonly around: AroundWindow;
@@ -56,23 +59,23 @@ export class AcpHistory {
       chatId: () => host.chatId(),
       client: () => host.client(),
       active: () => host.active(),
-      generation: () => this.generation,
+      generation: () => this.aroundGeneration,
       begin: (side) => {
         this.aroundLoading = side;
         this.aroundError = undefined;
         this.host.changed(this.view());
       },
       fail: (generation, error) => {
-        if (generation !== this.generation) return;
+        if (generation !== this.aroundGeneration) return;
         this.aroundError = error instanceof Error ? error.message : 'Could not load messages';
         this.host.changed(this.view());
       },
       end: (generation) => {
-        if (generation !== this.generation) return;
+        if (generation !== this.aroundGeneration) return;
         this.aroundLoading = undefined;
         this.host.changed(this.view());
       },
-      trimLive: () => this.trimLive(),
+      trimLive: () => (this.inFlight.live ? Promise.resolve(false) : this.track('live', this.trimLive())),
       show: (result, more) => {
         host.showWindow(result, more);
         this.host.changed(this.view());
@@ -85,13 +88,19 @@ export class AcpHistory {
   }
 
   invalidate(): void {
-    this.generation += 1;
-    this.inFlight = null;
+    this.liveGeneration += 1;
+    delete this.inFlight.live;
     const aroundChanged = this.aroundLoading !== undefined || this.aroundError !== undefined;
-    this.aroundLoading = undefined;
-    this.aroundError = undefined;
+    this.invalidateAround();
     if (this.state.loading) this.update({ ...this.state, loading: false });
     else if (aroundChanged) this.host.changed(this.view());
+  }
+
+  private invalidateAround(): void {
+    this.aroundGeneration += 1;
+    delete this.inFlight.detached;
+    this.aroundLoading = undefined;
+    this.aroundError = undefined;
   }
 
   reset(history?: HistoryState): void {
@@ -133,7 +142,7 @@ export class AcpHistory {
   }
 
   get loadGeneration(): number {
-    return this.generation;
+    return this.aroundGeneration;
   }
 
   isContextItem(id: string): boolean {
@@ -150,27 +159,21 @@ export class AcpHistory {
   async load(untilItemId?: string): Promise<boolean> {
     const window = this.around.state;
     if (untilItemId && (window ? this.host.windowHasItem(untilItemId) : this.holds(untilItemId))) return true;
-    if (this.inFlight) {
-      await this.inFlight;
+    if (!window && !(untilItemId && this.canAround())) return this.loadLive(untilItemId);
+    if (this.inFlight.detached) {
+      await this.inFlight.detached;
       return untilItemId ? this.load(untilItemId) : false;
     }
     if (!this.host.active()) return false;
-    const pending = window ? this.awayStep(untilItemId) : this.tailStep(untilItemId);
-    return pending ? this.track(pending) : false;
+    if (!window && (!this.state.hasMore || !this.state.floorItemId)) return false;
+    return this.track('detached', this.awayStep(untilItemId));
   }
 
   private holds(id: string): boolean {
     return this.host.hasItem(id, this.state.floorItemId);
   }
 
-  private tailStep(untilItemId?: string): Promise<boolean> | null {
-    if (!this.state.hasMore || !this.state.floorItemId) return null;
-    // On the plain list a jump loads a window around its target, not everything between.
-    if (untilItemId && this.canAround()) return this.around.open(untilItemId);
-    return this.fetch(untilItemId);
-  }
-
-  private awayStep(untilItemId?: string): Promise<boolean> | null {
+  private awayStep(untilItemId?: string): Promise<boolean> {
     if (!untilItemId) return this.around.extend('before');
     if (this.holds(untilItemId)) return Promise.resolve(this.returnToTail());
     return this.around.open(untilItemId);
@@ -186,41 +189,37 @@ export class AcpHistory {
   async loadLater(): Promise<boolean> {
     const window = this.around.state;
     if (!window) return false;
-    if (this.inFlight) {
-      await this.inFlight;
+    if (this.inFlight.detached) {
+      await this.inFlight.detached;
       return false;
     }
     if (!window.hasAfter) return this.returnToTail();
     if (!this.host.active()) return false;
-    return this.track(this.around.extend('after'));
+    return this.track('detached', this.around.extend('after'));
   }
 
-  /** Back to the live window: it was cut to its newest page when the window opened, and has taken every live update since. */
   returnToTail(): boolean {
     noteScrollTrace(this.host.chatId(), 'history.tail', Number(this.around.state !== null));
     if (!this.around.state) return false;
     this.around.state = null;
-    this.invalidate();
+    this.invalidateAround();
     this.host.hideWindow();
     this.host.changed(this.view());
     return true;
   }
 
-  private track(pending: Promise<boolean>): Promise<boolean> {
-    this.inFlight = pending;
+  private track(window: PagingWindow, pending: Promise<boolean>): Promise<boolean> {
+    this.inFlight[window] = pending;
     return pending.finally(() => {
-      if (this.inFlight === pending) this.inFlight = null;
+      if (this.inFlight[window] === pending) delete this.inFlight[window];
     });
   }
 
-  /**
-   * The reader is back at the tail: drops everything above the newest page. They are at the bottom,
-   * so nothing needs anchoring. The page above the new floor loads again the usual way. Skipped while
-   * a load is under way.
-   */
   trim(): Promise<boolean> {
-    if (this.around.state || this.inFlight || !this.host.active()) return Promise.resolve(false);
-    return this.track(this.trimLive()).catch(() => false);
+    if (this.around.state || this.inFlight.live || this.inFlight.detached || !this.host.active()) {
+      return Promise.resolve(false);
+    }
+    return this.track('live', this.trimLive()).catch(() => false);
   }
 
   private canTrim(): boolean {
@@ -265,12 +264,12 @@ export class AcpHistory {
   /** Pages the live window whatever the reader is looking at: export and the sub-agent fallback read it, not a jump window. */
   async loadLive(untilItemId?: string): Promise<boolean> {
     if (untilItemId && this.holds(untilItemId)) return true;
-    if (this.inFlight) {
-      await this.inFlight;
+    if (this.inFlight.live) {
+      await this.inFlight.live;
       return untilItemId ? this.loadLive(untilItemId) : false;
     }
     if (!this.host.active() || !this.state.hasMore || !this.state.floorItemId) return false;
-    return this.track(this.fetch(untilItemId));
+    return this.track('live', this.fetch(untilItemId));
   }
 
   get liveHistory(): HistoryState {
@@ -282,7 +281,7 @@ export class AcpHistory {
       this.host,
       {
         state: () => this.state,
-        generation: () => this.generation,
+        generation: () => this.liveGeneration,
         update: (state) => this.update(state),
         adoptFloor: (page) => this.adoptFloor(page),
       },
