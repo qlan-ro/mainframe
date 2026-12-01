@@ -322,6 +322,7 @@ export class AcpHistory {
           return false;
         if (!stale) return true;
       }
+      this.update({ ...this.state, loading: false, error: 'Could not load earlier messages' });
       return false;
     } catch (error) {
       if (generation === this.generation)

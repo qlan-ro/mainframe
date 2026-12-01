@@ -114,6 +114,11 @@ describe('windowed history loading', () => {
     });
     expect(await f.history.load()).toBe(false);
     expect(f.client.historyPage).toHaveBeenCalledTimes(2);
+    expect(f.state()).toMatchObject({
+      hasMore: true,
+      loading: false,
+      error: 'Could not load earlier messages',
+    });
     f.client.historyPage = vi.fn().mockRejectedValue(new Error('disconnected'));
     await expect(f.history.load()).rejects.toThrow('disconnected');
     expect(f.state()).toMatchObject({ loading: false, error: 'disconnected' });
