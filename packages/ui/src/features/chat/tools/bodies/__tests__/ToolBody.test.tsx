@@ -130,6 +130,17 @@ describe('ToolBody', () => {
     ]);
   });
 
+  it('pads a diff 4 px top and bottom and a read 12 px', () => {
+    const { unmount } = show(part('Edit', { file_path: 'a.ts', old_string: 'one', new_string: 'two' }, 'ok'));
+    const diff = screen.getByTestId('chat-edit-diff').querySelector('pre')!.classList;
+    expect(diff).toContain('group-data-[size=sm]/code-block:py-1');
+    expect(diff).not.toContain('group-data-[size=sm]/code-block:py-3');
+    unmount();
+    show(part('Read', { file_path: 'a.ts' }, 'one'));
+    const read = document.querySelector('[data-slot=code-block-content]')!.classList;
+    expect(read).toContain('group-data-[size=sm]/code-block:py-3');
+  });
+
   it('shows why an edit failed, and what it tried to change', () => {
     show(part('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }, 'String not found'), 'failed');
     expect(screen.getByTestId('chat-tool-error')).toHaveTextContent('String not found');

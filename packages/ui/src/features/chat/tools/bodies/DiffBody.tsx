@@ -48,10 +48,7 @@ function Row({ line, tokens }: { line: DiffLine; tokens?: NonNullable<ReturnType
       {spoken && (
         <span
           aria-hidden
-          className={cn(
-            'absolute start-1 top-0 select-none',
-            line.kind === 'add' ? 'text-mf-tr-ok' : 'text-mf-tr-del',
-          )}
+          className={cn('absolute start-1 top-0 select-none', line.kind === 'add' ? 'text-mf-tr-ok' : 'text-mf-tr-del')}
         >
           {line.kind === 'add' ? '+' : '−'}
         </span>
@@ -87,7 +84,8 @@ export function DiffBody({
   const tokens = useShikiTokens(shown.map((line) => line.text).join('\n'), path?.split('.').pop(), 'transcript');
   return (
     <CodeBlock size="sm" data-testid={testId}>
-      <CodeBlockContent>
+      {/* Tight top and bottom, so the coloured rows nearly meet the frame. */}
+      <CodeBlockContent className="group-data-[size=sm]/code-block:py-1">
         {shown.map((line, index) => (
           <Fragment key={index}>
             {line.gap && (
