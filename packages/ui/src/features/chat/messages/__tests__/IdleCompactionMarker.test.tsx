@@ -38,6 +38,7 @@ describe('idle compaction transcript marker', () => {
     mount();
     const marker = screen.getByTestId('idle-compaction-idle-message-1');
     expect(marker).toHaveAttribute('data-variant', 'separator');
+    expect(screen.getByRole('separator', { name: /Compacted while idle *· 197k → 19k tokens/ })).toBe(marker);
     expect(marker).toHaveTextContent('Compacted while idle · 197k → 19k tokens');
     expect(marker.querySelector('[data-slot="marker-icon"] svg')).not.toBeNull();
     expect(marker.querySelector('.text-muted-foreground\\/60')).not.toBeNull();
@@ -65,7 +66,9 @@ describe('idle compaction transcript marker', () => {
   it('retains ordinary compaction label and selector', () => {
     state.meta = { isCompacted: true };
     mount();
-    expect(screen.getByTestId('chat-compaction-pill')).toHaveTextContent('Context compacted');
+    expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(
+      screen.getByTestId('chat-compaction-pill'),
+    );
     expect(screen.queryByText('Compacted while idle')).toBeNull();
   });
 });

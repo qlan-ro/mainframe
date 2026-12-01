@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fork from a transcript divider</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.checkpoint{display:flex;align-items:center;gap:8px;font-size:13px;line-height:22px;margin:10px 0}
+.checkpoint::before,.checkpoint::after{content:"";flex:1;height:1px;background:var(--border);margin-inline:4px}
+.checkpoint svg{width:16px;height:16px;flex:none}
+.checkpoint svg.size-3{width:12px;height:12px}
+.checkpoint button{border:1px solid var(--border);border-radius:6px;padding:0 8px;color:var(--foreground);background:var(--background);font:inherit}
+</style>
+</helmet>
+<main class="bg-background text-foreground" style="padding:24px;width:720px;box-sizing:border-box;font:13px system-ui">
+<div class="checkpoint" style="color:var(--muted-foreground)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minimize-2 size-3" aria-hidden="true"><path d="m14 10 7-7"></path><path d="M20 10h-6V4"></path><path d="m3 21 7-7"></path><path d="M4 14h6v6"></path></svg><span>Context compacted</span><button type="button">Fork from here</button></div>
+<p>Start a new chat at the preceding turn. The original conversation keeps its later turns.</p>
+</main>
+</x-dc>
+</body>
+</html>
