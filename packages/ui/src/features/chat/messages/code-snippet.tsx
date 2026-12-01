@@ -1,8 +1,7 @@
 /** `L42–46` / `L42` — shared snippet helpers for review-comment cards. */
 import { useState, type ComponentProps } from 'react';
-import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
+import { ShowMore } from '../tools/bodies/Surface';
 
 export function SnippetLines({
   lines,
@@ -28,39 +27,25 @@ const COLLAPSED_LINES = 7;
 export function SnippetBlock({ id, lines, start }: { id: string; lines: readonly string[]; start: number }) {
   const [expanded, setExpanded] = useState(false);
   const needsClamp = lines.length > COLLAPSED_LINES;
-  const collapsed = needsClamp && !expanded;
+  const shown = expanded ? lines : lines.slice(0, COLLAPSED_LINES);
 
   return (
-    <CodeBlock size="sm" variant="inset">
-      <div className="relative">
-        <SnippetLines
-          data-testid={`chat-user-snippet-scroll-${id}`}
-          className={cn(
-            'group-data-[size=sm]/code-block:py-0',
-            collapsed && 'max-h-[7lh] overflow-y-hidden',
-            expanded && 'max-h-[240px]',
-          )}
-          lines={lines}
-          start={start}
-        />
-        {collapsed && (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-[linear-gradient(to_bottom,transparent,var(--muted))]"
-          />
-        )}
-      </div>
-
+    <CodeBlock size="sm">
+      <CodeBlockContent
+        data-testid={`chat-user-snippet-scroll-${id}`}
+        className={expanded ? 'max-h-[240px]' : undefined}
+      >
+        {shown.map((line, index) => (
+          <CodeBlockLine key={index} lineNumber={start + index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
       {needsClamp && (
-        <button
-          data-testid={`chat-user-snippet-expand-${id}`}
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          className="mt-px flex w-full items-center justify-center gap-1 border-t border-border bg-card py-1.5 text-xs font-semibold text-accent-ink hover:bg-muted focus-visible:focus-line-inset"
-        >
-          {expanded ? 'Collapse' : `Show all ${lines.length} lines`}
-          {expanded ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
-        </button>
+        <ShowMore
+          testId={`chat-user-snippet-expand-${id}`}
+          label={expanded ? 'Collapse' : `Show all ${lines.length} lines`}
+          expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        />
       )}
     </CodeBlock>
   );

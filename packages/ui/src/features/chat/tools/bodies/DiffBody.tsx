@@ -45,16 +45,17 @@ function Row({ line, tokens }: { line: DiffLine; tokens?: NonNullable<ReturnType
       className={cn('after:content-none', line.kind === 'add' && 'mf-tr-add', line.kind === 'del' && 'mf-tr-del')}
     >
       {spoken && <span className="sr-only">{spoken}</span>}
-      <span
-        aria-hidden
-        className={cn(
-          'inline-block w-4.5 text-center font-semibold select-none',
-          line.kind === 'add' && 'text-mf-tr-ok',
-          line.kind === 'del' && 'text-mf-tr-del',
-        )}
-      >
-        {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}
-      </span>
+      {spoken && (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute start-1 top-0 select-none',
+            line.kind === 'add' ? 'text-mf-tr-ok' : 'text-mf-tr-del',
+          )}
+        >
+          {line.kind === 'add' ? '+' : '−'}
+        </span>
+      )}
       <span className="whitespace-pre">
         {line.text ? (
           line.kind === 'ctx' && tokens ? (

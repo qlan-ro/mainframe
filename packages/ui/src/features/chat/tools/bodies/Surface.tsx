@@ -87,10 +87,12 @@ export function useClampedLines<T>(id: string, lines: readonly T[], limit = PREV
   };
 }
 
-export function ShowMore({ label, onClick, testId }: { label: string; onClick: () => void; testId: string }) {
+export function ShowMore({
+  label, onClick, testId, expanded = false,
+}: { label: string; onClick: () => void; testId: string; expanded?: boolean }) {
   return (
-    <CodeBlockFooter>
-      <Button type="button" variant="ghost" size="xs" data-testid={testId} onClick={onClick}>
+    <CodeBlockFooter data-clamp={expanded ? 'expanded' : 'collapsed'}>
+      <Button type="button" variant="ghost" size="xs" className="focus-visible:focus-line-inset" data-testid={testId} aria-expanded={expanded} onClick={onClick}>
         {label}
       </Button>
     </CodeBlockFooter>
