@@ -169,3 +169,18 @@ describe('convertUserContainer — no metadata', () => {
     expect(container.attachments).toBeUndefined();
   });
 });
+
+it('projects both replayed files with the same name into previewable attachments', () => {
+  const name = 'paste.txt';
+  const mediaType = 'application/vnd.mainframe.pasted-text';
+  const attachedFiles = [
+    { id: 'first', name, kind: 'file', mediaType, sizeBytes: 601 },
+    { id: 'second', name, kind: 'file', mediaType, sizeBytes: 602 },
+  ];
+  const container = convertUserContainer([], { attachedFiles }, BASE);
+  expect(container.attachments?.map(({ id, contentType }) => [id, contentType])).toEqual([
+    ['first', mediaType],
+    ['second', mediaType],
+  ]);
+  expect(container.metadata?.custom?.mainframe).toMatchObject({ attachmentPreviews: attachedFiles });
+});

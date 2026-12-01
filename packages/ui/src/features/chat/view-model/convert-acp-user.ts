@@ -11,7 +11,7 @@
  *  - diff-review comments parse into `mf.reviewComment` and drop their raw
  *    text part (ReviewCommentCard renders the whole message);
  *  - file attachments merge daemon previews with replay-parsed
- *    `attachedFiles`, deduped by name.
+ *    `attachedFiles`, matched by stored ID when available.
  */
 import type { ContentBlock, TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { type ContentPart, ensureNonEmpty } from './content';
@@ -42,8 +42,12 @@ export function coerceUserMeta(metadata: unknown): MainframeMessageMeta {
     out.command = m.command;
   }
   // Attachment previews: keep only well-formed entries (name + valid kind).
-  if (Array.isArray(m.attachments)) {
-    const previews = m.attachments.flatMap((a: unknown) => {
+  const entries = [
+    ...(Array.isArray(m.attachedFiles) ? m.attachedFiles : []),
+    ...(Array.isArray(m.attachments) ? m.attachments : []),
+  ];
+  if (entries.length > 0) {
+    const previews = entries.flatMap((a: unknown) => {
       if (typeof a !== 'object' || a === null) return [];
       const e = a as Record<string, unknown>;
       if (typeof e.name !== 'string' || (e.kind !== 'image' && e.kind !== 'file')) return [];
@@ -57,7 +61,9 @@ export function coerceUserMeta(metadata: unknown): MainframeMessageMeta {
         },
       ];
     });
-    if (previews.length > 0) out.attachmentPreviews = previews;
+    if (previews.length > 0) {
+      out.attachmentPreviews = [...new Map(previews.map((preview) => [preview.id ?? preview.name, preview])).values()];
+    }
   }
   return out as MainframeMessageMeta;
 }
@@ -82,7 +88,7 @@ function findCaptureRows(blocks: readonly ContentBlock[]): CaptureRow[] | null {
   return null;
 }
 
-/** Merge daemon previews (kind==='file') with replay-parsed attachedFiles, deduped by name. */
+/** Merge daemon previews (kind==='file') with replay-parsed attachedFiles, matched by stored ID when available. */
 function fileAttachmentsFrom(mf: Record<string, unknown>, rawMeta: unknown): NativeAttachment[] {
   const previews = (mf.attachmentPreviews ?? []) as NonNullable<MainframeMessageMeta['attachmentPreviews']>;
   const files = [...new Map(previews.filter((p) => p.kind === 'file').map((p) => [p.id ?? p.name, p])).values()];

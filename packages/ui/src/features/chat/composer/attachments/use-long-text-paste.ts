@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { useAui } from '@assistant-ui/react';
+import { useAui, useAuiEvent } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import { LONG_TEXT_THRESHOLD, PASTED_TEXT_MEDIA_TYPE } from '../../pasted-text';
 import { FILE_SIZE_LIMIT_MB, MAX_ATTACHMENT_SIZE } from '../attachment-adapter';
@@ -28,17 +28,30 @@ function makePasteFile(text: string): File | undefined {
 }
 
 function usePasteUndo(composer: ReturnType<typeof useAui>['composer'], threadId?: string) {
-  const history = useRef<{ after: string; run: () => void }[]>([]);
+  const history = useRef<{ after: string; run: () => void; active: () => boolean }[]>([]);
   useEffect(() => {
     history.current = [];
   }, [threadId]);
-  function remember(before: string, after: string, run: () => void) {
+  useAuiEvent('composer.send', () => {
+    history.current = [];
+  });
+  useAuiEvent('composer.textChange', ({ origin }) => {
+    if (origin === 'reset' || origin === 'send') history.current = [];
+  });
+  function remember(before: string, after: string, run: () => void, active = () => true) {
     if (history.current[history.current.length - 1]?.after !== before) history.current = [];
-    history.current.push({ after, run });
+    history.current.push({ after, run, active });
   }
   function undo(event: KeyboardEvent) {
-    const edit = history.current[history.current.length - 1];
-    if (!edit || readLiveComposerState(composer).text !== edit.after) return false;
+    let edit = history.current[history.current.length - 1];
+    while (edit && !edit.active()) {
+      history.current.pop();
+      edit = history.current[history.current.length - 1];
+    }
+    if (!edit || readLiveComposerState(composer).text !== edit.after) {
+      history.current = [];
+      return false;
+    }
     history.current.pop();
     event.preventDefault();
     event.stopPropagation();
@@ -100,14 +113,19 @@ export function useLongTextPaste(threadId?: string) {
       if (!file) return;
       const before = readLiveComposerState(composer).text;
       const added = composer.addAttachment(file);
-      remember(before, before, () => {
-        void added
-          .then(() => {
-            const attachment = readLiveComposerState(composer).attachments.find((entry) => entry.file === file);
-            if (attachment) return composer.attachment({ id: attachment.id }).remove();
-          })
-          .catch(() => {});
-      });
+      remember(
+        before,
+        before,
+        () => {
+          void added
+            .then(() => {
+              const attachment = readLiveComposerState(composer).attachments.find((entry) => entry.file === file);
+              if (attachment) return composer.attachment({ id: attachment.id }).remove();
+            })
+            .catch(() => {});
+        },
+        () => readLiveComposerState(composer).attachments.some((entry) => entry.file === file),
+      );
       void added.catch(() => {});
     },
   };
