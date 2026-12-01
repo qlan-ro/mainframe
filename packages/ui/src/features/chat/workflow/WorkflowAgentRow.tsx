@@ -58,34 +58,7 @@ export function WorkflowAgentRow({ agent, run, last = true }: { agent: ViewAgent
           disables the button, and a disabled button swallows pointer events. */}
       <Hint label={agentTitle(agent)}>
         <span className="flex">
-          <button
-            type="button"
-            data-testid={`chat-workflow-agent-toggle-${agent.agentId}`}
-            disabled={!hasNote}
-            onClick={() => setOpen((o) => !o)}
-            className="flex h-5.5 w-full items-center gap-1.5 text-left"
-          >
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate font-mono text-xs',
-                agent.state === 'unknown' ? 'text-muted-foreground' : 'text-foreground',
-              )}
-            >
-              {agent.label}
-            </span>
-            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-              {/* A just-spawned agent has no usage yet — "0 · 2s" is noise. */}
-              {agent.tokens > 0 ? `${formatAgentTokens(agent.tokens)} · ` : ''}
-              {formatAgentDuration(agent.durationMs)}
-            </span>
-            {hasNote && (
-              <ChevronDown
-                size={10}
-                className={cn('shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')}
-                aria-hidden
-              />
-            )}
-          </button>
+          <AgentToggle agent={agent} hasNote={hasNote} open={open} onToggle={() => setOpen((o) => !o)} />
           {openAgent && (
             <button
               type="button"
@@ -111,5 +84,49 @@ export function WorkflowAgentRow({ agent, run, last = true }: { agent: ViewAgent
         </div>
       )}
     </div>
+  );
+}
+
+/** The row's header: label, metrics, and the chevron when there is a note to open. */
+function AgentToggle({
+  agent,
+  hasNote,
+  open,
+  onToggle,
+}: {
+  agent: ViewAgent;
+  hasNote: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`chat-workflow-agent-toggle-${agent.agentId}`}
+      disabled={!hasNote}
+      onClick={onToggle}
+      className="flex h-5.5 w-full items-center gap-1.5 text-left"
+    >
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate font-mono text-xs',
+          agent.state === 'unknown' ? 'text-muted-foreground' : 'text-foreground',
+        )}
+      >
+        {agent.label}
+      </span>
+      <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+        {/* A just-spawned agent has no usage yet — "0 · 2s" is noise. */}
+        {agent.tokens > 0 ? `${formatAgentTokens(agent.tokens)} · ` : ''}
+        {formatAgentDuration(agent.durationMs)}
+      </span>
+      {hasNote && (
+        <ChevronDown
+          size={10}
+          className={cn('shrink-0 text-muted-foreground transition-transform', !open && '-rotate-90')}
+          aria-hidden
+        />
+      )}
+    </button>
   );
 }

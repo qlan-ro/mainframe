@@ -9,12 +9,15 @@
 //! - `agent-<agentId>.meta.json`.
 //!
 //! A snapshot's `runId` names the directory and each agent's `agentId` names
-//! its transcript, so one agent costs one directory check, one journal read
-//! and the first line of its transcript. Nothing else is listed or read.
+//! its transcript, so one agent costs one directory check, what the journal
+//! gained since the last read (`journal`) and the first line of its
+//! transcript. Nothing else is listed or read.
 
 use std::path::{Path, PathBuf};
 
 use mainframe_types::claude_workflow::{ClaudeWorkflowAgentFiles, ClaudeWorkflowAgentFilesState};
+
+pub use crate::journal::{AgentJournal, read_agent_journal};
 use serde_json::Value;
 use tokio::io::AsyncBufReadExt as _;
 
@@ -54,50 +57,6 @@ pub fn run_files_dir(project_dir: &Path, session_id: &str, run_id: &str) -> Opti
 /// The agent's transcript inside its run's directory, for a valid agent id.
 pub fn agent_transcript_path(run_dir: &Path, agent_id: &str) -> Option<PathBuf> {
     is_agent_id(agent_id).then(|| run_dir.join(format!("agent-{agent_id}.jsonl")))
-}
-
-/// What the run's journal says about one agent.
-#[derive(Debug, Default, PartialEq)]
-pub struct AgentJournal {
-    pub started: bool,
-    pub result: Option<Value>,
-}
-
-/// Reads the agent's entries from `journal.jsonl`; a missing or unreadable
-/// journal says nothing. Only lines naming the agent are parsed.
-pub async fn read_agent_journal(run_dir: &Path, agent_id: &str) -> AgentJournal {
-    let path = run_dir.join("journal.jsonl");
-    let contents = match tokio::fs::read_to_string(&path).await {
-        Ok(contents) => contents,
-        Err(err) => {
-            if err.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(path = %path.display(), error = %err, "workflow journal unreadable");
-            }
-            return AgentJournal::default();
-        }
-    };
-    let mut journal = AgentJournal::default();
-    for line in contents.lines().filter(|line| line.contains(agent_id)) {
-        // A torn last line, while the CLI is still writing, is skipped.
-        let Ok(entry) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if entry.get("agentId").and_then(Value::as_str) != Some(agent_id) {
-            continue;
-        }
-        match entry.get("type").and_then(Value::as_str) {
-            Some("started") => journal.started = true,
-            Some("result") => {
-                journal.started = true;
-                journal.result = entry
-                    .get("result")
-                    .filter(|value| !value.is_null())
-                    .cloned();
-            }
-            _ => {}
-        }
-    }
-    journal
 }
 
 /// The transcript's first record, when it is the prompt: a user message whose

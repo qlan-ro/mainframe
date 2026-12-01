@@ -119,6 +119,23 @@ describe('agentHistory: partial and missing history', () => {
     expect(agentHistory(run({ status: 'failed' }), agent({ state: 'error' }), files()).note).toBeNull();
   });
 
+  it('says the run ended only once it is over: a paused run has not ended', () => {
+    const paused = run({ status: 'paused' });
+    expect(agentHistory(paused, agent({ state: 'progress' }), files())).toEqual({ steps: true, note: null });
+    expect(agentHistory(paused, agent(), files({ files: 'agentFileMissing', started: false }))).toEqual({
+      steps: false,
+      note: 'waiting',
+    });
+  });
+
+  it('waits on the agent itself, not on a run another agent keeps running', () => {
+    const missing = files({ files: 'agentFileMissing', result: 'ok' });
+    expect(agentHistory(run(), agent({ state: 'done' }), missing)).toEqual({ steps: false, note: 'agentFileMissing' });
+    expect(agentHistory(run(), agent({ state: 'error' }), files({ files: 'agentFileMissing' })).note).toBe(
+      'agentFileMissing',
+    );
+  });
+
   it('says nothing until the files are read', () => {
     expect(agentHistory(run(), agent(), undefined)).toEqual({ steps: false, note: null });
   });

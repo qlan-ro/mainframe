@@ -21,7 +21,7 @@ import { AgentStatusLabel, ConversationHeader } from './ConversationHeader';
 import { OwnFiles } from './OwnFiles';
 import { SubagentScroller } from './SubagentScroller';
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
-import { useWorkflowAgentFiles } from './use-workflow-agent-files';
+import { useWorkflowAgentFiles, type WorkflowAgentFilesState } from './use-workflow-agent-files';
 import {
   NOTE_TEXT,
   agentHistory,
@@ -68,18 +68,9 @@ export interface WorkflowAgentDetailProps {
 }
 
 export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active }: WorkflowAgentDetailProps) {
-  const { files, error, retry, shownKey } = useWorkflowAgentFiles(
-    chatId,
-    run.runId,
-    agent.agentId,
-    agentProgressKey(run, agent),
-    active,
-  );
+  const target = { runId: run.runId, agentId: agent.agentId, progressKey: agentProgressKey(run, agent) };
+  const read = useWorkflowAgentFiles(chatId, target, active);
   const status = workflowAgentStatus(run, agent);
-  const history = agentHistory(run, agent, files);
-  const result = agentResult(agent, files);
-  const prompt = agentPrompt(agent, files);
-  const ResultBlock = result?.verbatim ? TextBlock : ProseBlock;
   const title = agent.label || 'Workflow agent';
   return (
     <>
@@ -93,54 +84,92 @@ export function WorkflowAgentDetail({ chatId, state, run, agent, testKey, active
       </ConversationHeader>
       <SubagentScroller label={title}>
         <Scope chatId={chatId} state={state}>
-          <ProseBlock label="Prompt" testId={`workspace-agent-brief-${testKey}`} source={prompt} />
-          {error && files === undefined && (
-            <div role="alert" className="text-xs text-muted-foreground">
-              Could not load this agent.
-              <Button data-testid={`workspace-agent-retry-${testKey}`} variant="ghost" size="sm" onClick={retry}>
-                Retry
-              </Button>
-            </div>
-          )}
-          {!error && files === undefined && history.note === null && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading the workflow agent…
-            </p>
-          )}
-          {history.steps && run.runId && (
-            <HistoricalAgentSteps
-              chatId={chatId}
-              bare
-              messages={[]}
-              messageId={`workflow-${run.taskId}`}
-              toolCallId={`workflow-${run.taskId}-${agent.index}`}
-              nativeAgentId={agent.agentId}
-              workflowRunId={run.runId}
-              liveKey={shownKey}
-              outcome={outcomeOf(run, agent)}
-              prompt={prompt}
-              result={result?.text ?? ''}
-            />
-          )}
-          {history.note && (
-            <p
-              role="note"
-              data-testid={`workspace-agent-history-${testKey}`}
-              data-note={history.note}
-              className="mt-0.5 mb-1.5 text-control text-muted-foreground"
-            >
-              {NOTE_TEXT[history.note]}
-            </p>
-          )}
-          {result && (
-            <ResultBlock
-              label={result.preview ? 'Result (preview)' : result.label}
-              testId={`workspace-agent-result-${testKey}`}
-              source={result.text}
-            />
-          )}
+          <AgentBody chatId={chatId} run={run} agent={agent} testKey={testKey} read={read} />
         </Scope>
       </SubagentScroller>
     </>
+  );
+}
+
+interface AgentBodyProps {
+  chatId: string;
+  run: ClaudeWorkflowRun;
+  agent: ClaudeWorkflowAgent;
+  testKey: string;
+  read: WorkflowAgentFilesState;
+}
+
+/** Prompt, then the steps or why there are none, then the result. */
+function AgentBody({ chatId, run, agent, testKey, read }: AgentBodyProps) {
+  const { files, error, retry, shown } = read;
+  const history = agentHistory(run, agent, files);
+  const result = agentResult(agent, files);
+  const prompt = agentPrompt(agent, files);
+  const ResultBlock = result?.verbatim ? TextBlock : ProseBlock;
+  return (
+    <>
+      <ProseBlock label="Prompt" testId={`workspace-agent-brief-${testKey}`} source={prompt} />
+      {error && files === undefined && (
+        <div role="alert" className="text-xs text-muted-foreground">
+          Could not load this agent.
+          <Button data-testid={`workspace-agent-retry-${testKey}`} variant="ghost" size="sm" onClick={retry}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {!error && files === undefined && history.note === null && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading the workflow agent…
+        </p>
+      )}
+      {history.steps && shown.runId && (
+        <AgentSteps chatId={chatId} run={run} agent={agent} shown={shown} prompt={prompt} result={result?.text ?? ''} />
+      )}
+      {history.note && (
+        <p
+          role="note"
+          data-testid={`workspace-agent-history-${testKey}`}
+          data-note={history.note}
+          className="mt-0.5 mb-1.5 text-control text-muted-foreground"
+        >
+          {NOTE_TEXT[history.note]}
+        </p>
+      )}
+      {result && (
+        <ResultBlock
+          label={result.preview ? 'Result (preview)' : result.label}
+          testId={`workspace-agent-result-${testKey}`}
+          source={result.text}
+        />
+      )}
+    </>
+  );
+}
+
+interface AgentStepsProps {
+  chatId: string;
+  run: ClaudeWorkflowRun;
+  agent: ClaudeWorkflowAgent;
+  shown: WorkflowAgentFilesState['shown'];
+  prompt: string;
+  result: string;
+}
+
+/** The agent's steps from the transcript the tab last showed: a hidden tab never moves them to another attempt. */
+function AgentSteps({ chatId, run, agent, shown, prompt, result }: AgentStepsProps) {
+  return (
+    <HistoricalAgentSteps
+      chatId={chatId}
+      bare
+      messages={[]}
+      messageId={`workflow-${run.taskId}`}
+      toolCallId={`workflow-${run.taskId}-${agent.index}`}
+      nativeAgentId={shown.agentId}
+      workflowRunId={shown.runId}
+      liveKey={shown.progressKey}
+      outcome={outcomeOf(run, agent)}
+      prompt={prompt}
+      result={result}
+    />
   );
 }

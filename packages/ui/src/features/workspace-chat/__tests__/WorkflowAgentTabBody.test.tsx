@@ -138,6 +138,35 @@ describe('a live agent', () => {
     expect(api.files).toHaveBeenCalledTimes(3);
   });
 
+  it('reads nothing when the agent’s id arrives while its tab is hidden, and reads once it shows', async () => {
+    world.runs = { 'task-1': run({ agents: [agent({ agentId: '', state: 'start' })] }) };
+    const view = await show();
+    view.rerender(body(0, false));
+    world.runs = { 'task-1': run() };
+    view.rerender(body(0, false));
+    await act(async () => undefined);
+    expect(api.files).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('steps')).toBeNull();
+    view.rerender(body(0, true));
+    await act(async () => undefined);
+    expect(api.files).toHaveBeenCalledWith(31415, 'chat-1', 'wf_run-1', 'aaa111');
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'aaa111');
+  });
+
+  it('keeps a hidden tab on the attempt it showed until it shows again', async () => {
+    const view = await show();
+    view.rerender(body(0, false));
+    world.runs = { 'task-1': run({ agents: [agent({ agentId: 'retry22', attempt: 2 })] }) };
+    view.rerender(body(0, false));
+    await act(async () => undefined);
+    expect(api.files).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'aaa111');
+    view.rerender(body(0, true));
+    await act(async () => undefined);
+    expect(api.files).toHaveBeenLastCalledWith(31415, 'chat-1', 'wf_run-1', 'retry22');
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-agent', 'retry22');
+  });
+
   it('waits for a transcript that is not written yet', async () => {
     api.files.mockResolvedValue({ files: 'agentFileMissing', started: false });
     await show();

@@ -13,7 +13,7 @@ export type WorkflowAgentStatus = 'running' | 'failed';
 
 /** Why the tab shows no steps, or what it adds under them. */
 export type WorkflowAgentNote =
-  /** The run runs and the agent's transcript is not there yet: queued, or just started. */
+  /** The run can still move and this agent has not finished; its transcript is not there yet. */
   | 'waiting'
   /** The run's directory holds no transcript for this agent. */
   | 'agentFileMissing'
@@ -21,7 +21,7 @@ export type WorkflowAgentNote =
   | 'runFilesMissing'
   /** No run id, or a run whose record could not be read: there is nothing to find the files by. */
   | 'recordUnavailable'
-  /** The run is over and the agent never recorded a result: it stopped or crashed mid-run. */
+  /** The run is over (not paused) and the agent never recorded a result: it stopped or crashed mid-run. */
   | 'noResult';
 
 export const NOTE_TEXT: Record<WorkflowAgentNote, string> = {
@@ -58,23 +58,38 @@ export interface AgentHistoryView {
   note: WorkflowAgentNote | null;
 }
 
+/** The run will not move again: it ended, or the daemon could not rebuild it. A paused run can resume. */
+export function isRunOver(run: Pick<ClaudeWorkflowRun, 'status'>): boolean {
+  return run.status !== 'running' && run.status !== 'paused';
+}
+
+/** The agent has not finished: queued, live, or of unknown state. */
+function isUnfinished(agent: Pick<ClaudeWorkflowAgent, 'state'>): boolean {
+  return agent.state !== 'done' && agent.state !== 'error';
+}
+
 /**
  * `files` is undefined until the daemon answers; a failed read is the caller's to show.
  * A run the daemon could not rebuild (`unavailable`) or one without ids finds no files.
+ * "Waiting" rests on this agent's own state, and "ended" on a run that is over: another
+ * agent keeping the run active says nothing about this one, and a paused run has not ended.
  */
 export function agentHistory(
   run: ClaudeWorkflowRun,
   agent: ClaudeWorkflowAgent,
   files: ClaudeWorkflowAgentFiles | undefined,
 ): AgentHistoryView {
-  const live = isRunLive(run);
+  const over = isRunOver(run);
+  const waiting = !over && isUnfinished(agent);
   if (!canReadFiles(run, agent)) {
-    return { steps: false, note: live ? 'waiting' : 'recordUnavailable' };
+    return { steps: false, note: waiting ? 'waiting' : 'recordUnavailable' };
   }
   if (files === undefined) return { steps: false, note: null };
-  const ended = !live && files.result === undefined && agent.state !== 'done' && agent.state !== 'error';
-  if (files.files === 'saved') return { steps: true, note: ended ? 'noResult' : null };
-  if (live) return { steps: false, note: 'waiting' };
+  if (files.files === 'saved') {
+    const ended = over && isUnfinished(agent) && files.result === undefined;
+    return { steps: true, note: ended ? 'noResult' : null };
+  }
+  if (waiting) return { steps: false, note: 'waiting' };
   if (run.status === 'unavailable' && files.files === 'runFilesMissing')
     return { steps: false, note: 'recordUnavailable' };
   return { steps: false, note: files.files };

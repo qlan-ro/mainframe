@@ -12,6 +12,7 @@
 
 pub mod agent_files;
 pub mod bridge;
+mod journal;
 pub mod merge;
 pub mod reconcile;
 pub mod record;

@@ -40,11 +40,17 @@ pub(super) struct ChildEntry {
     pub(super) path: String,
     pub(super) stamp: Stamp,
     pub(super) messages: Messages,
+    /// Where the parse stopped, so a grown file is read on from there.
+    pub(super) parse: super::ParseState,
 }
 
-pub(super) fn cached(path: &str, stamp: &Stamp) -> Option<Messages> {
-    let entry = CACHE.lock_recover().get(path, stamp, Instant::now())?;
-    Some(Arc::clone(&entry.messages))
+/// The cached messages when the file is unchanged; otherwise the entry the
+/// file has changed since, taken out of the cache for the caller to carry on.
+pub(super) fn lookup(path: &str, stamp: &Stamp) -> Result<Messages, Option<Arc<ChildEntry>>> {
+    CACHE
+        .lock_recover()
+        .lookup(path, stamp, Instant::now())
+        .map(|entry| Arc::clone(&entry.messages))
 }
 
 pub(super) fn keep(entry: Arc<ChildEntry>) {
@@ -109,11 +115,24 @@ impl ChildCache {
         Some(cached.entry)
     }
 
+    #[cfg(test)]
     fn get(&mut self, path: &str, stamp: &Stamp, now: Instant) -> Option<Arc<ChildEntry>> {
+        self.lookup(path, stamp, now).ok()
+    }
+
+    fn lookup(
+        &mut self,
+        path: &str,
+        stamp: &Stamp,
+        now: Instant,
+    ) -> Result<Arc<ChildEntry>, Option<Arc<ChildEntry>>> {
         self.evict_idle(now);
-        let entry = self.take(path).filter(|entry| &entry.stamp == stamp)?;
+        let entry = self.take(path).ok_or(None)?;
+        if &entry.stamp != stamp {
+            return Err(Some(entry));
+        }
         self.insert(Arc::clone(&entry), now);
-        Some(entry)
+        Ok(entry)
     }
 
     fn insert(&mut self, entry: Arc<ChildEntry>, now: Instant) {
@@ -150,6 +169,7 @@ mod tests {
             path: path.into(),
             stamp: Stamp(bytes, SystemTime::UNIX_EPOCH),
             messages: Arc::default(),
+            parse: Default::default(),
         })
     }
 

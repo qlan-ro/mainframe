@@ -61,17 +61,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
   const launch = parseWorkflowLaunch(resolveResultText(part.result).text);
   const run = useWorkflowRun(launch.taskId);
   const now = useNow();
-  const { chatId } = useTranscriptScope();
-  const openAgent = useCallback(
-    (agent: ViewAgent) => {
-      if (!chatId || !run) return;
-      openWorkflowAgentTab(
-        { chatId, taskId: run.taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
-        { focus: true },
-      );
-    },
-    [chatId, run],
-  );
+  const openAgent = useOpenRunAgent(run?.taskId);
   const name = launch.workflowName ?? run?.workflowName ?? (facts.target || 'Workflow');
   const started = launch.runId !== undefined && !launch.error;
   const effective = started ? (run ?? unavailableRun(launch)) : undefined;
@@ -96,24 +86,8 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
       tone={status === 'failed' ? 'fail' : undefined}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
-      press={
-        effective && (
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-testid={`chat-workflow-launcher-open-${launch.runId}`}
-              aria-label={`Open the run of ${name}`}
-            />
-          </PopoverTrigger>
-        )
-      }
-      trailing={
-        effective && (
-          <span aria-hidden className="pointer-events-none flex w-9 shrink-0 items-center pl-px text-(--mf-tr-muted)">
-            <PanelRight className="size-3.5" />
-          </span>
-        )
-      }
+      press={effective && <LauncherPress runId={launch.runId} name={name} />}
+      trailing={effective && <PanelGlyph />}
       defaultOpen={failedOpen || launch.error !== undefined}
     >
       {said ? <LaunchBody part={part} failed={status === 'failed'} error={launch.error} /> : undefined}
@@ -133,5 +107,40 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
         <WorkflowRunPanel run={effective} onOpenAgent={openAgent} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Opens one of the run's agents in its own Agent tab, focused. */
+function useOpenRunAgent(taskId: string | undefined) {
+  const { chatId } = useTranscriptScope();
+  return useCallback(
+    (agent: ViewAgent) => {
+      if (!chatId || !taskId) return;
+      openWorkflowAgentTab(
+        { chatId, taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
+        { focus: true },
+      );
+    },
+    [chatId, taskId],
+  );
+}
+
+function LauncherPress({ runId, name }: { runId: string | undefined; name: string }) {
+  return (
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        data-testid={`chat-workflow-launcher-open-${runId}`}
+        aria-label={`Open the run of ${name}`}
+      />
+    </PopoverTrigger>
+  );
+}
+
+function PanelGlyph() {
+  return (
+    <span aria-hidden className="pointer-events-none flex w-9 shrink-0 items-center pl-px text-(--mf-tr-muted)">
+      <PanelRight className="size-3.5" />
+    </span>
   );
 }

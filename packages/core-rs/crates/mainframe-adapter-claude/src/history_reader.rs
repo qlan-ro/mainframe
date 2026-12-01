@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom};
 
 pub(super) const CHUNK_SIZE: usize = 1024 * 1024;
 
@@ -75,6 +75,93 @@ pub(super) fn read_chunks(
         let consumed = bytes.len();
         reader.consume(consumed);
     }
+}
+
+/// How many trailing bytes of the consumed part a [`Lines`] keeps, so a later
+/// read can check the file was appended to rather than rewritten.
+const FINGERPRINT: usize = 64;
+
+/// What [`visit_lines_from`] consumed.
+pub(super) struct Lines {
+    /// Just past the last newline-terminated line visited.
+    pub(super) end: u64,
+    /// Up to [`FINGERPRINT`] bytes ending at `end`.
+    pub(super) last: Vec<u8>,
+    /// The bytes after `end` that no newline ended yet: a torn write, or a
+    /// file whose last record has no newline.
+    pub(super) tail: Vec<u8>,
+}
+
+/// Keeps the last [`FINGERPRINT`] bytes of `bytes` appended to `last`.
+pub(super) fn keep_fingerprint(last: &mut Vec<u8>, bytes: &[u8]) {
+    last.extend_from_slice(bytes);
+    let excess = last.len().saturating_sub(FINGERPRINT);
+    last.drain(..excess);
+}
+
+/// Visits each newline-terminated line from byte `start`, as [`visit_lines`]
+/// does from the start: invalid UTF-8 ends the read before that line.
+pub(super) fn visit_lines_from(
+    path: &str,
+    start: u64,
+    mut visit: impl FnMut(&str),
+) -> std::io::Result<Lines> {
+    let mut reader = open_reader(path)?;
+    reader.seek(SeekFrom::Start(start))?;
+    let mut lines = Lines {
+        end: start,
+        last: Vec::new(),
+        tail: Vec::new(),
+    };
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        count_read(read);
+        if line.last() != Some(&b'\n') {
+            lines.tail = std::mem::take(&mut line);
+            return Ok(lines);
+        }
+        let Ok(text) = std::str::from_utf8(&line[..read - 1]) else {
+            return Ok(lines);
+        };
+        visit(text.strip_suffix('\r').unwrap_or(text));
+        lines.end += read as u64;
+        keep_fingerprint(&mut lines.last, &line);
+    }
+}
+
+/// Whether the file still holds `last` just before byte `end`: the bytes a
+/// cached parse consumed were appended to, not rewritten.
+pub(super) fn continues(path: &str, end: u64, last: &[u8]) -> bool {
+    let Some(from) = end.checked_sub(last.len() as u64) else {
+        return false;
+    };
+    let check = || -> std::io::Result<bool> {
+        let mut file = std::fs::File::open(path)?;
+        file.seek(SeekFrom::Start(from))?;
+        let mut held = vec![0; last.len()];
+        file.read_exact(&mut held)?;
+        count_read(held.len());
+        Ok(held == last)
+    };
+    check().unwrap_or(false)
+}
+
+#[cfg(test)]
+thread_local! {
+    static READ_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn count_read(_bytes: usize) {
+    #[cfg(test)]
+    READ_BYTES.with(|read| read.set(read.get() + _bytes));
+}
+
+/// Bytes the incremental reads took on this thread since the last call.
+#[cfg(test)]
+pub(super) fn take_read_bytes() -> usize {
+    READ_BYTES.with(|read| read.replace(0))
 }
 
 #[cfg(test)]
