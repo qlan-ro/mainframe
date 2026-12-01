@@ -53,18 +53,21 @@ it('folds a turn whose agents have finished, and still names them', () => {
   expect(screen.getByRole('button', { name: '1 agent: show it' })).toHaveTextContent('1 agent');
 });
 
-it('stays open, with a live count, while an agent runs in the background', async () => {
+it('folds once its model stopped though an agent runs in the background: only the agent’s row says so', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 },
   ] as never);
   const messages = [user('Hi'), assistant([agent({ result: 'Async agent launched successfully.' }), text('Started')])];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith(background)} />);
-  expect(isOpen()).toBe(true);
-  await waitFor(() => expect(header()).toHaveAccessibleName('Still going: Worked, 1 agent · 1 running'));
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
+  await waitFor(() => expect(screen.getByRole('button', { name: '1 agent: show it' })).toBeVisible());
+  expect(header()).toHaveAccessibleName('Worked, 1 agent');
+  expect(header().parentElement).toHaveAttribute('data-work-state', 'neutral');
+  fireEvent.click(header());
   expect(within(screen.getByTestId('chat-row-agent')).getByTestId('chat-row-agent-receipt')).toHaveTextContent(
     'running',
   );
+  fireEvent.click(header());
 
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'completed', startedAt: 1 },
@@ -73,7 +76,7 @@ it('stays open, with a live count, while an agent runs in the background', async
   await waitFor(() => expect(isOpen()).toBe(false));
 });
 
-it('counts an agent that waits on you first', async () => {
+it('says a running turn waits on you when its agent does, with no record yet', async () => {
   const waiting = agent({
     ...running,
     messages: [assistant([bash('inner', 'rm x', running)], 'm')] as ThreadMessage[],
@@ -83,9 +86,23 @@ it('counts an agent that waits on you first', async () => {
       rootId={`cw-${roots}`}
       messages={[user('Hi'), assistant([waiting], 'a', { running: true })]}
       pending={['inner']}
+      isRunning
     />,
   );
-  expect(await screen.findByRole('button', { name: '1 agent · 1 needs you: show the one still going' })).toBeVisible();
+  expect(await screen.findByTestId('chat-thread-running-text')).toHaveTextContent('Waiting on you');
+  expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
+});
+
+it('counts an agent of a finished turn that waits on you first', async () => {
+  const waiting = agent({
+    ...running,
+    messages: [assistant([bash('inner', 'rm x', running)], 'm')] as ThreadMessage[],
+  });
+  const messages = [user('Hi'), assistant([waiting], 'a'), user('More', 'u2'), assistant([text('Ok')], 'b')];
+  render(<TurnFixture rootId={`cw-${roots}`} messages={messages} pending={['inner']} isRunning={false} />);
+  expect(
+    await screen.findByRole('button', { name: '1 agent · 1 needs you: show the one that needs you' }),
+  ).toBeVisible();
 });
 
 it('names several agents, and several still going, in the plural', async () => {
@@ -93,8 +110,10 @@ it('names several agents, and several still going, in the plural', async () => {
   const messages = (over: object) => [user('Hi'), assistant([agent(over), agent({ ...over, ...other })], 'a')];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages({})} isRunning={false} />);
   expect(screen.getByRole('button', { name: '2 agents: show them' })).toBeVisible();
+  // While they run the turn runs, and a running turn has no record to count them on.
   view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages(running)} isRunning />);
-  expect(await screen.findByRole('button', { name: '2 agents · 2 running: show the ones still going' })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^2 agents/ })).toBeNull());
+  expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Waiting on 2 agents');
 });
 
 it('opens the turn on its agent', async () => {
@@ -245,7 +264,7 @@ it('asks how the last background agent ended, once nothing runs', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([running] as never);
   const messages = [user('Hi'), assistant([agent({ result: 'Async agent launched successfully.' }), text('Started')])];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith(background)} />);
-  await waitFor(() => expect(header()).toHaveAccessibleName(/Still going/));
+  await waitFor(() => expect(header()).toHaveAccessibleName('Worked, 1 agent'));
   vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...running, status: 'stopped' }] as never);
   view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith({})} />);
   await waitFor(() => expect(isOpen()).toBe(false));

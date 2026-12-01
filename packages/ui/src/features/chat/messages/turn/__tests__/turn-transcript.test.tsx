@@ -8,6 +8,7 @@ import {
   assistant,
   bash,
   failed,
+  plainList,
   prompt,
   running,
   stamp,
@@ -95,23 +96,30 @@ describe('the work row', () => {
     expect(row('b')).toBeNull();
   });
 
-  it('is open while the turn runs and folds once it ends', async () => {
+  it('has no record while the turn runs, only its steps, and folds them under one once it ends', async () => {
     const step = bash('b', 'ls');
     const view = show([user('Hi'), assistant([step], 'a', { running: true })]);
-    expect(header()).toHaveAccessibleName(/^Running: Thinking/);
+    expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
     expect(row('b')).toBeVisible();
     view.update([user('Hi'), assistant([step, text('Done')], 'a')]);
     await waitFor(() => expect(isOpen()).toBe(false));
+    expect(header()).toHaveAccessibleName('Worked, ran 1 command');
+    expect(header().parentElement!.querySelector('.animate-spin')).toBeNull();
   });
 
   it.each([
-    ['Working', 'a call runs', [bash('b', 'ls', running)]],
-    ['Thinking', 'its calls are over and the model is waited on', [bash('b', 'ls')]],
-    ['Writing', 'its text streams', [bash('b', 'ls'), text('So far')]],
-  ] as const)('says %s while %s', (word, _when, parts) => {
-    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true });
-    expect(header()).toHaveAccessibleName(new RegExp(`^Running: ${word}, ran 1 command`));
-    expect(header().parentElement).toHaveTextContent(new RegExp(`^${word}`));
+    ['Running ls', 'label', 'a call runs', [bash('b', 'ls', running)]],
+    ['Thinking', 'label', 'its calls are over and the model is waited on', [bash('b', 'ls')]],
+    ['', 'hidden', 'its text streams', [bash('b', 'ls'), text('So far')]],
+  ] as const)('says “%s” (%s) at the bottom of the running turn while %s', (word, phase, _when, parts) => {
+    show([user('Hi'), assistant([...parts], 'a', { running: true })], { isRunning: true, scroll: plainList() });
+    const progress = screen.getByTestId('chat-turn-progress');
+    expect(progress).toHaveAttribute('data-phase', phase);
+    expect(progress).toHaveTextContent(word ? new RegExp(`^${word}$`) : /^$/);
+    // The one sign the turn runs is last, after the turn's rows.
+    const list = screen.getByTestId('chat-message-list');
+    expect(list.lastElementChild).toBe(progress);
+    expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
   });
 
   it('stays open when the setting keeps finished work open', () => {
@@ -171,12 +179,12 @@ describe('what keeps a turn open', () => {
 
   it('the viewer’s own choice', async () => {
     const view = show(live);
-    fireEvent.click(header());
-    expect(isOpen()).toBe(false);
-    fireEvent.click(header());
     view.update(ended);
+    await waitFor(() => expect(isOpen()).toBe(false));
+    fireEvent.click(header());
+    view.update([...ended, user('More', 'u2'), assistant([text('Ok')], 'b')]);
     await act(async () => {});
-    expect(isOpen()).toBe(true);
+    expect(screen.getByTestId('chat-row-b')).toBeVisible();
   });
 
   it('a row they opened, until they close it', async () => {

@@ -128,12 +128,13 @@ it('keeps Bash closed after a later async sub-agent completes', async () => {
     ]),
   ];
   const view = render(<TurnFixture rootId={'async-completion'} messages={messages} extras={extrasWith(background)} />);
-  await waitFor(() => expect(header()).toHaveAccessibleName(/Still going.*1 running/));
+  await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent('running'));
+  expect(header()).toHaveAccessibleName(/^Worked, ran 1 command, 1 agent/);
   expect(screen.getByTestId('chat-row-bash-toggle')).toHaveAttribute('aria-expanded', 'false');
 
   vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...task, status: 'completed' }] as never);
   view.rerender(<TurnFixture rootId={'async-completion'} messages={messages} extras={extrasWith({})} />);
-  await waitFor(() => expect(header()).not.toHaveAccessibleName(/Still going/));
+  await waitFor(() => expect(screen.queryByTestId('chat-row-agent-receipt')?.textContent ?? '').not.toMatch(/running/));
   expect(screen.getByTestId('chat-row-bash-toggle')).toHaveAttribute('aria-expanded', 'false');
 });
 

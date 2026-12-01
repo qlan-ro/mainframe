@@ -18,7 +18,9 @@ import { useSliceSteps } from './use-slice-steps';
 
 function useEntries(slice: MessageSlice): ReactNode[] {
   const turn = useTurnSelector(({ model }) => model.turns.get(slice.turnKey), undefined);
-  const open = useTurnSelector((state) => state.open(slice.turnKey), true);
+  // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
+  const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
+  const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
   // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
   // began in an earlier message has taken this one's (`use-slice-steps.ts`).
   const steps = useSliceSteps(slice);
@@ -30,7 +32,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
         <MarkerContent>{slice.hiddenPromptEvent}</MarkerContent>
       </Marker>,
     );
-  if (slice.header && turn) entries.push(<WorkHeader key="header" turn={turn} />);
+  if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
   for (const step of steps) {
     const unit = step.type === 'single' ? step.unit : step.units[0]!;
     if (slice.answer.includes(unit)) {
@@ -67,6 +69,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
+  const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
   const owned = useTranscriptScroll()?.owned === true;
@@ -86,6 +89,8 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
                 : undefined
       }
       data-tr-message
+      // Where the turn's record goes once it is over.
+      data-running-turn={running && slice.header ? slice.turnKey : undefined}
       // Never empty for real on the virtualized list, which can't measure a zero-height row. The plain list can: a
       // message whose calls a run before it took draws nothing, and a row of them must not add up to a gap.
       className={cn(

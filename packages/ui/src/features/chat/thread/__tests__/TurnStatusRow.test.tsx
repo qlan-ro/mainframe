@@ -74,28 +74,28 @@ describe('TurnStatusRow — phase', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('reads Writing while answer text streams', () => {
+  it('says nothing while answer text streams: the text is the sign', () => {
     fixture.thread.messages = [assistant([{ type: 'text', text: 'Hello' }])];
     render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Writing');
+    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
+    expect(screen.queryByText('Writing')).toBeNull();
   });
 
-  it('reads Working while a tool runs and never names the tool', () => {
+  it('names a running step as its own row does', () => {
     fixture.thread.messages = [
       assistant([
         { type: 'tool-call', toolCallId: 'r', toolName: 'Read', args: { file_path: '/a.ts' }, argsText: '{}' },
       ]),
     ];
     render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Working');
-    expect(screen.queryByText(/a\.ts/)).toBeNull();
+    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Reading /a.ts');
   });
 
-  it('reads Needs your input in the warning tone while a permission is pending', () => {
+  it('reads Waiting on you in the warning tone while a permission is pending', () => {
     fixture.extras = running({}, { request: { request: { toolUseId: 'call' } } });
     render(<TurnStatusRow />);
     const text = screen.getByTestId('chat-thread-running-text');
-    expect(text).toHaveTextContent('Needs your input');
+    expect(text).toHaveTextContent('Waiting on you');
     expect(text).toHaveClass('text-warning');
   });
 

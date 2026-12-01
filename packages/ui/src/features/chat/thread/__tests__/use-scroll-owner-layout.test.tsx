@@ -140,15 +140,15 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
   it('follows expanded steps as they grow and stays at the tail when the turn folds', () => {
     useUiPrefs.setState({ showRunningSteps: true, finishedWork: 'fold' });
     view.rerender(<Harness turn="running" />);
-    const toggle = screen.getByTestId(/^chat-work-toggle-/);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // The running turn has no record: its steps show as they come.
+    expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
     layout.height = 2300;
     resized();
     expect(bottomGap()).toBe(0);
 
     layout.height = 1800;
     view.rerender(<Harness turn="done" />);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId(/^chat-work-toggle-/)).toHaveAttribute('aria-expanded', 'false');
     clamp();
     fireEvent.scroll(viewport);
     expect(following()).toBe(true);

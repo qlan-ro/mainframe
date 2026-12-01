@@ -1,19 +1,20 @@
 /**
- * The turn's one work row (T1, T1b, T1e): how it ended, how long it took, what
+ * A finished turn's one record (T1, T1b, T1e): how it ended, how long it took, what
  * it did, its agents and its failures. The whole row folds the turn; the two
- * counts open it on the step they count.
+ * counts open it on the step they count. A running turn has none: its steps show
+ * as they come and its progress indicator says it runs (`TurnProgress`). The turn
+ * is over when its model stops, so nothing here says that work it started still
+ * runs; the composer's strip and the work's own rows do.
  */
 import { useLayoutEffect } from 'react';
 import { Check, ChevronRight, CircleStop, CircleX, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../../format-step';
 import type { PartState, Turn } from '../../view-model/turn/types';
-import { NO_CHILDREN, childCounts, childGoing, turnState, type ChildCounts, type LiveChildren } from './live-children';
-import { Spinner } from './RowGlyph';
+import { NO_CHILDREN, childCounts, turnState, type ChildCounts, type LiveChildren } from './live-children';
 import { useRevealStep } from './reveal-step';
 import { useTurnActions, useTurnSelector } from './turn-context';
 import { useRowAnchor } from './use-row-anchor';
-import { useWorkPhase } from './use-work-phase';
 
 export const workId = (turnKey: string) => `chat-work-${encodeURIComponent(turnKey)}`;
 
@@ -21,14 +22,13 @@ function EndGlyph({ state }: { state: PartState }) {
   switch (state) {
     case 'needs-you':
       return <ShieldAlert aria-hidden className="size-4 text-warning" />;
-    case 'going':
-      return <Spinner className="size-[13px]" />;
     case 'stopped':
       return <CircleStop aria-hidden className="size-4 text-muted-foreground" />;
     case 'error':
       return <CircleX aria-hidden className="size-4 text-fail" />;
     case 'finished':
       return <Check aria-hidden className="size-4 text-mf-tr-ok" />;
+    case 'going':
     case 'neutral':
       // Nothing says how it ended, so neither does the row.
       return <span aria-hidden className="size-1 rounded-full bg-muted-foreground" />;
@@ -37,23 +37,21 @@ function EndGlyph({ state }: { state: PartState }) {
 
 const STATE_WORDS: Record<PartState, string> = {
   'needs-you': 'Waiting on you',
-  going: 'Still going',
+  going: '',
   error: 'Ended on an error',
   stopped: 'Stopped',
   finished: 'Finished',
   neutral: '',
 };
 
-/** `phase`: what a running turn does now (`use-work-phase.ts`). A running turn states no time. */
-function title(turn: Turn, phase: string): string {
+function title(turn: Turn): string {
   if (turn.needsYou) return STATE_WORDS['needs-you'];
-  if (turn.running) return phase;
   return turn.durationMs === undefined ? 'Worked' : `Worked for ${formatTurnDuration(turn.durationMs)}`;
 }
 
 /** The row's name: its state, unless the visible title says it or nothing does. */
-function named(turn: Turn, state: PartState, shown: string): string {
-  const word = state === 'going' && turn.running ? 'Running' : STATE_WORDS[state];
+function named(state: PartState, shown: string): string {
+  const word = STATE_WORDS[state];
   return !word || word === shown ? shown : `${word}: ${shown}`;
 }
 
@@ -68,13 +66,9 @@ function failedText(turn: Turn, failed: readonly string[]): string {
   return turn.retried.length ? `${turn.retried.length} failed, retried` : '';
 }
 
+/** Who the turn started, and which of them wait on the viewer; never which still run. */
 function countsText(counts: ChildCounts): string {
-  return [
-    counts.who,
-    counts.needsYou && `${counts.needsYou} need${counts.needsYou === 1 ? 's' : ''} you`,
-    counts.running && `${counts.running} running`,
-    counts.queued && `${counts.queued} queued`,
-  ]
+  return [counts.who, counts.needsYou && `${counts.needsYou} need${counts.needsYou === 1 ? 's' : ''} you`]
     .filter(Boolean)
     .join(' · ');
 }
@@ -83,8 +77,8 @@ const COUNT_CLASS =
   'mf-tr-meta relative -mr-0.5 h-6 shrink-0 rounded-[6px] px-1.5 whitespace-nowrap text-(--mf-tr-muted) hover:bg-accent hover:text-foreground focus-visible:focus-line-inset';
 
 /** What the count lands on, after "show". */
-function shown(all: number, going: number): string {
-  if (going) return going === 1 ? 'the one still going' : 'the ones still going';
+function shown(all: number, waiting: number): string {
+  if (waiting) return waiting === 1 ? 'the one that needs you' : 'the ones that need you';
   return all === 1 ? 'it' : 'them';
 }
 
@@ -92,13 +86,13 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   const reveal = useRevealStep(turn.key);
   const counts = childCounts(turn.children, live);
   if (!counts) return null;
-  const going = turn.children.filter((child) => childGoing(child, live));
-  const first = going[0] ?? turn.children[0]!;
+  const waiting = turn.children.filter((child) => live.byCall.get(child.toolCallId) === 'needs-you');
+  const first = waiting[0] ?? turn.children[0]!;
   return (
     <button
       type="button"
       data-testid={`chat-work-agents-${encodeURIComponent(turn.key)}`}
-      aria-label={`${countsText(counts)}: show ${shown(turn.children.length, going.length)}`}
+      aria-label={`${countsText(counts)}: show ${shown(turn.children.length, waiting.length)}`}
       onClick={() => reveal(first.toolCallId, { open: false })}
       className={COUNT_CLASS}
     >
@@ -111,8 +105,6 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
           </span>
         </>
       )}
-      {counts.running > 0 && ` · ${counts.running} running`}
-      {counts.queued > 0 && ` · ${counts.queued} queued`}
     </button>
   );
 }
@@ -142,11 +134,11 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const live = useTurnSelector((state) => state.children, NO_CHILDREN);
   const { rowRef, beforeToggle } = useRowAnchor(open);
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
-  const state = turnState(turn, live);
-  const heading = title(turn, useWorkPhase(turn.running && !turn.needsYou));
+  const state = turnState(turn);
+  const heading = title(turn);
   const counts = childCounts(turn.children, live);
   const failed = failedSteps(turn, live);
-  const name = [named(turn, state, heading), turn.summary, counts && countsText(counts), failedText(turn, failed)];
+  const name = [named(state, heading), turn.summary, counts && countsText(counts), failedText(turn, failed)];
   return (
     <div
       ref={rowRef}

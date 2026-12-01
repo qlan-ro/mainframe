@@ -130,7 +130,10 @@ export interface TurnModel {
   readonly taskResults: ReadonlyMap<string, TaskStatus>;
   /** Skill tool call → the text the CLI loaded for it. */
   readonly skills: ReadonlyMap<string, LoadedSkill>;
-  /** The turn the transcript ends in, while the thread runs. */
+  /**
+   * The turn the transcript ends in, while it is in progress: the agent works or waits on the viewer in it, or a
+   * prompt on its way has not opened the next one yet. It has no record and does not fold.
+   */
   readonly runningKey?: string;
 }
 

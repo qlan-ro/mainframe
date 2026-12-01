@@ -174,20 +174,26 @@ export function turnUnclear(turn: Turn, live: LiveChildren): boolean {
   return turn.unclear || turn.children.some((child) => live.unknown.has(child.toolCallId));
 }
 
-/** How a turn stands, its child work included (T1b, T1e). */
-export function turnState(turn: Turn, live: LiveChildren): PartState {
+/**
+ * How a turn's record says it ended. A turn is over when its model stops, whatever it started still runs: the
+ * agents, tasks and commands it left going show in the composer's strip and on their own rows, never on the record.
+ */
+export function turnState(turn: Turn): PartState {
+  return turn.needsYou ? 'needs-you' : (turn.ended ?? 'neutral');
+}
+
+/** How a turn stands with its child work: what may open a failed step by itself waits while either goes on. */
+export function workState(turn: Turn, live: LiveChildren): PartState {
   return partState(
     turn,
     turn.children.some((child) => childGoing(child, live)),
   );
 }
 
-/** "7 agents · 1 needs you · 1 running · 1 queued", as its parts. */
+/** "7 agents · 1 needs you", as its parts. */
 export interface ChildCounts {
   readonly who: string;
   readonly needsYou: number;
-  readonly running: number;
-  readonly queued: number;
 }
 
 const plural = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
@@ -195,12 +201,8 @@ const plural = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : '
 export function childCounts(children: readonly TurnChild[], live: LiveChildren): ChildCounts | undefined {
   if (!children.length) return undefined;
   const agents = children.filter((child) => child.kind === 'agent').length;
-  const states = children.map((child) => live.byCall.get(child.toolCallId));
-  const count = (state: ChildState) => states.filter((value) => value === state).length;
   return {
     who: [plural(agents, 'agent'), plural(children.length - agents, 'workflow')].filter(Boolean).join(', '),
-    needsYou: count('needs-you'),
-    running: count('running'),
-    queued: count('queued'),
+    needsYou: children.filter((child) => live.byCall.get(child.toolCallId) === 'needs-you').length,
   };
 }

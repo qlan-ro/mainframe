@@ -1,14 +1,14 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { Turn, TurnModel, TurnUnit } from '../../view-model/turn/types';
 import { disclosureStore } from './disclosure-store';
-import { turnState, type LiveChildren } from './live-children';
+import { workState, type LiveChildren } from './live-children';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 
 export const NestedFailedOpen = createContext<{ model: TurnModel; children: LiveChildren } | null>(null);
 
 function lastFailure(turn: Turn, children: LiveChildren): string | undefined {
-  const state = turnState(turn, children);
+  const state = workState(turn, children);
   if (children.unplacedAgents || state === 'going' || state === 'needs-you') return undefined;
   if (
     turn.children.some(({ toolCallId }) => {

@@ -119,6 +119,14 @@ export const system = (id: string, custom: object): ThreadMessage =>
     metadata: { custom: { mainframe: custom } },
   }) as unknown as ThreadMessage;
 
+/** The plain list's scroll owner, as the fixture needs it: `PlainMessages` and the progress indicator draw. */
+export const plainList = (): TranscriptScrollController => ({
+  owned: true,
+  viewportElement: { current: null },
+  isFollowing: () => true,
+  beginInteraction: () => () => undefined,
+});
+
 interface Props {
   messages: readonly ThreadMessage[];
   rootId: string;

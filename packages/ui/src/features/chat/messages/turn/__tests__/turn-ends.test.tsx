@@ -97,7 +97,7 @@ it('reads the parts of a run each from its own messages', async () => {
   const session = Session.open([]);
   const done = assistant([bash('c', 'ls'), text('Done')], 'a2', { presentation: claude('completed') });
   await session.apply(START, transcript([...turn(claude('running'), settled), user('More', 'u2')]));
-  expect(names()).toEqual(['Still going']);
+  expect(names()).toEqual(['Running']);
   await session.apply(transcript([...turn(claude('invalid'), settled), ended('u2', 'completed', 'More'), done]), IDLE);
   expect(names()).toEqual(['Worked', 'Finished']);
 });
@@ -107,7 +107,8 @@ describe.each(PROVIDERS)('a reload while %s runs', (_name, presentation) => {
   const reply = assistant([bash('c', 'ls')], 'a2', { presentation });
 
   const stepIsLive = presentation?.state === 'running';
-  const openStepLabel = stepIsLive ? 'Still going' : 'Worked';
+  // A step the provider says runs keeps its turn in progress: no record yet.
+  const openStepLabel = stepIsLive ? 'Running' : 'Worked';
 
   it('uses the open step’s provider state when the run start is unknown', () => {
     Session.reload(steered(cut));
@@ -196,7 +197,7 @@ describe('an error', () => {
   it('that came after a steer is no end of the part before it', async () => {
     const session = Session.open([]);
     await session.apply(START, transcript([...turn(undefined, settled), user('More', 'u2'), boom]));
-    expect(names()).toEqual(['Still going']);
+    expect(names()).toEqual(['Running']);
     await session.apply(IDLE);
     expect(names()).toEqual(['Worked']);
   });
@@ -208,13 +209,17 @@ describe('a sub-agent that outlives the turn', () => {
   const task = { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 };
   const live = { id: 'bg', kind: 'agent', description: 'x', startedAt: 1 } as const;
 
-  it('holds it open while the daemon says it runs, and then leaves the turn as it ended', async () => {
+  it('ends the turn when its model stops: the record says nothing of the agent that still runs', async () => {
     vi.mocked(listBackgroundTasks).mockResolvedValue([task] as never);
     const session = Session.open([]);
     await session.apply(START, transcript(turn(claude('running'), launched, text('Started'))));
+    expect(states()).toEqual(['running']);
     const over = turn(claude('completed'), launched, text('Started'));
     await session.apply({ type: 'background.upsert', task: live }, transcript(over), IDLE);
-    await waitFor(() => expect([states(), opened()]).toEqual([['going'], [true]]));
+    await waitFor(() => expect([states(), opened()]).toEqual([['finished'], [false]]));
+    const record = screen.getByTestId(/^chat-work-header-/);
+    expect(record.querySelector('[data-slot="spinner"], .animate-spin')).toBeNull();
+    expect(screen.getByTestId(/^chat-work-toggle-/).getAttribute('aria-label')).toBe('Finished: Worked, 1 agent');
     vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...task, status: 'completed' }] as never);
     await session.apply({ type: 'background.ended', taskId: 'bg' });
     await waitFor(() => expect([states(), opened()]).toEqual([['finished'], [false]]));
@@ -224,7 +229,7 @@ describe('a sub-agent that outlives the turn', () => {
     const session = Session.open([]);
     const left = turn(codex('running'), agent(running));
     await session.apply(START, transcript(left));
-    expect(states()).toEqual(['going']);
+    expect(states()).toEqual(['running']);
     await session.apply(IDLE);
     expect([states(), opened()]).toEqual([['neutral'], [true]]);
     expect(screen.getByTestId('chat-row-agent')).toHaveTextContent('No result recorded');

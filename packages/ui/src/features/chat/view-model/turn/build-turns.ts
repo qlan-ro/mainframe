@@ -170,6 +170,25 @@ function absorption(messages: readonly TranscriptMessage[]) {
   return { absorbedBy, skills };
 }
 
+/**
+ * The turn still in progress: the last one while the agent works or waits on the viewer in it, or, under a message
+ * that was sent and has no answer yet, the newest turn of the run that goes on (the message joins it, or opens the
+ * next turn once its answer comes).
+ */
+function inProgress(
+  drafts: readonly Draft[],
+  last: Draft | undefined,
+  standing: ReadonlyMap<Draft, Standing>,
+  turns: ReadonlyMap<string, Turn>,
+): string | undefined {
+  if (last) return standing.get(last)!.running || turns.get(last.key)!.live ? last.key : undefined;
+  for (let index = drafts.length - 1; index >= 0; index--) {
+    const draft = drafts[index]!;
+    if (standing.get(draft)!.inRun || turns.get(draft.key)!.live) return draft.key;
+  }
+  return undefined;
+}
+
 export function buildTurns(
   messages: readonly TranscriptMessage[],
   scope: TurnScope,
@@ -202,6 +221,6 @@ export function buildTurns(
     absorbedBy,
     taskResults: taskResultStatuses(messages),
     skills,
-    runningKey: last && standing.get(last)!.running ? last.key : undefined,
+    runningKey: inProgress(drafts, last, standing, turns),
   };
 }
