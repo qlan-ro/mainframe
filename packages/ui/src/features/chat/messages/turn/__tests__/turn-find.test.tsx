@@ -45,12 +45,15 @@ async function find(messages: readonly ThreadMessage[], query: string, match: { 
     31415,
     createChatThreadState('chat-fixture'),
   );
+  // Find searches the chat column's transcript (#439).
   render(
-    <div data-mf-chat-thread data-mf-chat-id="chat-fixture">
-      <TurnFixture rootId={`find-${roots}`} messages={messages} extras={extras}>
-        <FindBar />
-        <DaemonFind />
-      </TurnFixture>
+    <div data-chat-column>
+      <div data-mf-chat-thread data-mf-chat-id="chat-fixture">
+        <TurnFixture rootId={`find-${roots}`} messages={messages} extras={extras}>
+          <FindBar />
+          <DaemonFind />
+        </TurnFixture>
+      </div>
     </div>,
   );
   await waitFor(() => expect(useFindInChatStore.getState().serverTotal).toBe(1));

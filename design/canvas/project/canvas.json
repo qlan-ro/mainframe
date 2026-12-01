@@ -172,7 +172,7 @@
       "y": 0
     },
     "Chat-Window.dc.html": {
-      "h": 900,
+      "h": 1350,
       "page": "transcript",
       "title": "Chat — populated window",
       "w": 1440,
@@ -504,7 +504,7 @@
       "y": 0
     },
     "Workspace-Tabs.dc.html": {
-      "h": 1452,
+      "h": 1902,
       "page": "workspace",
       "title": "Workspace — tabs in the title bar",
       "w": 2172,
@@ -528,12 +528,12 @@
       "y": 19388
     },
     "Workspace-Chats.dc.html": {
-      "h": 2950,
+      "h": 4932,
       "page": "workspace",
       "title": "Workspace — chats beside the conversation",
       "w": 3024,
       "x": 0,
-      "y": 12363
+      "y": 12813
     },
     "Workspace-Agent.dc.html": {
       "h": 3032,
@@ -541,7 +541,7 @@
       "title": "Workspace — agent tab",
       "w": 2164,
       "x": 0,
-      "y": 15473
+      "y": 17905
     },
     "Chat-ComposerSteer.dc.html": {
       "h": 2060,

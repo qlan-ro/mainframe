@@ -113,7 +113,11 @@ it('opens its own agents and files as its parent’s, not as the conversation’
   expect(tab.getByTestId('chat-row-read')).toHaveTextContent(/src\/a\.ts/);
   expect(tab.getByTestId('chat-row-read')).not.toHaveTextContent('/wt/parent');
   fireEvent.click(tab.getByTestId('chat-row-open-file-read'));
-  expect(intents).toEqual([expect.objectContaining({ type: 'open-file', path: '/wt/parent/src/a.ts' })]);
+  // Opening a file reveals the workspace first (#439), then opens it there.
+  expect(intents).toEqual([
+    { type: 'activate-surface', surface: 'workspace' },
+    expect.objectContaining({ type: 'open-file', path: '/wt/parent/src/a.ts' }),
+  ]);
   off();
 });
 
