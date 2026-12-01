@@ -24,6 +24,7 @@ import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
+import { FilePreviewMessage } from '../../links/FilePreview';
 import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
@@ -210,40 +211,43 @@ function Steps({
     );
     return { steps: new Map(steps), hidden: new Set([...nested.absorbed, ...(first ? [first.id] : [])]) };
   }, [nested, own, first]);
+  const answerMessageId = own && !delivered ? nested.answer.values().next().value?.messageId : undefined;
   return (
-    <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-      {asked && !bare && (
-        <Block label={promptLabel} testId="chat-agent-prompt">
-          <Prose text={asked} />
-        </Block>
-      )}
-      {rest.before}
-      <View.Provider value={view}>
-        <NestedSkills.Provider value={nested.skills}>
-          <ReadonlyThreadProvider messages={auiMessages}>
-            <NestedFailedOpen.Provider value={disclosure}>
-              <NestedTurnsProvider model={model} liveChildren={children}>
+    <NestedTurnsProvider model={model} liveChildren={children}>
+      <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
+        {asked && !bare && (
+          <Block label={promptLabel} testId="chat-agent-prompt">
+            <Prose text={asked} />
+          </Block>
+        )}
+        {rest.before}
+        <View.Provider value={view}>
+          <NestedSkills.Provider value={nested.skills}>
+            <ReadonlyThreadProvider messages={auiMessages}>
+              <NestedFailedOpen.Provider value={disclosure}>
                 <ThreadPrimitive.Messages components={components} />
-              </NestedTurnsProvider>
-            </NestedFailedOpen.Provider>
-          </ReadonlyThreadProvider>
-          {isRunning && (
-            <NestedProgress
-              messages={messages}
-              model={model}
-              liveChildren={children}
-              pendingToolIds={scope.pendingToolIds}
-            />
-          )}
-        </NestedSkills.Provider>
-      </View.Provider>
-      {rest.after}
-      {text && (
-        <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
-          {delivered && rest.resultBody ? rest.resultBody : <Prose text={text} />}
-        </Block>
-      )}
-    </div>
+              </NestedFailedOpen.Provider>
+            </ReadonlyThreadProvider>
+            {isRunning && (
+              <NestedProgress
+                messages={messages}
+                model={model}
+                liveChildren={children}
+                pendingToolIds={scope.pendingToolIds}
+              />
+            )}
+          </NestedSkills.Provider>
+        </View.Provider>
+        {rest.after}
+        {text && (
+          <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
+            <FilePreviewMessage.Provider value={answerMessageId}>
+              {delivered && rest.resultBody ? rest.resultBody : <Prose text={text} />}
+            </FilePreviewMessage.Provider>
+          </Block>
+        )}
+      </div>
+    </NestedTurnsProvider>
   );
 }
 

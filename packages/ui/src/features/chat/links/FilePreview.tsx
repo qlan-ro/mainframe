@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { getProjectFile } from '@/lib/api/files';
 import { useActiveBasesStore, type ActiveFileTree } from '@/store/active-bases-store';
 import { ChatFileBasesContext, useFileBases } from '../tools/chat-file-bases';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
-import { useTurnModelReader } from '../messages/turn/turn-context';
+import { NestedPreviewTurnModel, useTurnModelReader } from '../messages/turn/turn-context';
+import { PreviewDescription } from './LinkPreview';
 import { findTurnDiff, previewExcerpt } from './file-preview-data';
 
 export const FilePreviewMessage = createContext<string | undefined>(undefined);
@@ -46,7 +47,12 @@ function FileExcerpt({ tree, path, turn }: { tree: ActiveFileTree; path: string;
   return <PreviewCode text={content ?? 'Loading preview…'} />;
 }
 
-function PreviewCode({ text }: { text: string }) {
+function PreviewCode({ text, plain = false }: { text: string; plain?: boolean }) {
+  const report = useContext(PreviewDescription);
+  useLayoutEffect(() => {
+    report?.(text);
+  }, [report, text]);
+  if (plain) return text;
   return <pre className="max-h-52 overflow-hidden whitespace-pre-wrap break-all font-mono">{text}</pre>;
 }
 
@@ -58,11 +64,17 @@ export function FilePreview({ path }: { path: string }) {
   const scope = useTranscriptScope();
   const messageId = useContext(FilePreviewMessage);
   const readModel = useTurnModelReader();
-  const model = scope.ancestors.length ? undefined : readModel?.();
+  const nested = useContext(NestedPreviewTurnModel);
+  const model = scope.ancestors.length
+    ? nested?.ancestors === scope.ancestors
+      ? nested.model
+      : undefined
+    : readModel?.();
   const turn = messageId ? model?.slices.get(messageId)?.turnKey : undefined;
   const diff = turn ? findTurnDiff(model, turn, path, bases) : undefined;
   if (diff) return <PreviewCode text={previewExcerpt(diff)} />;
   const tree = ownTree ?? (ownBases ? null : activeTree);
-  if (!tree) return 'Preview unavailable';
-  return <FileExcerpt key={JSON.stringify([tree, path, turn])} tree={tree} path={path} turn={turn} />;
+  if (!tree) return <PreviewCode text="Preview unavailable" plain />;
+  const identity = turn && JSON.stringify([scope.rootThreadId, scope.chatId, scope.subagentId, scope.ancestors, turn]);
+  return <FileExcerpt key={JSON.stringify([tree, path, identity])} tree={tree} path={path} turn={identity} />;
 }

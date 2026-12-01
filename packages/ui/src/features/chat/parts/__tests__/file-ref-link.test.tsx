@@ -9,7 +9,7 @@
  * share this anchor never mount `SmartActionsProvider` either).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 const { readProjectFile } = vi.hoisted(() => ({
   readProjectFile: vi.fn<(port: number, project: string, path: string, chat?: string) => Promise<string>>(),
@@ -23,10 +23,17 @@ const openExternal = vi.fn(() => Promise.resolve());
 vi.mock('@/lib/host', () => ({ useHost: () => ({ shell: { openExternal } }) }));
 
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
+import { FilePreviewMessage } from '../../links/FilePreview';
+import { NestedTurnsProvider } from '../../messages/turn/nested-turns';
+import { NestedTranscriptScope } from '../../messages/turn/transcript-scope';
+import { NO_CHILDREN } from '../../messages/turn/live-children';
+import { buildTurns } from '../../view-model/turn/build-turns';
+import { normalizeMessages } from '../../view-model/aui-bridge';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
 beforeEach(() => {
+  readProjectFile.mockReset();
   emitSurfaceIntent.mockReset();
   openExternal.mockClear();
   useActiveBasesStore.setState({ bases: { projectPath: '/repo' }, scopeKey: null });
@@ -153,8 +160,70 @@ it('reads the file only after its path preview opens', async () => {
   try {
     expect(readProjectFile).not.toHaveBeenCalled();
     fireEvent.focus(screen.getByRole('link', { name: 'src/server.ts' }));
-    expect(await screen.findByText('export const port = 5173;')).toBeVisible();
+    const card = screen.getByRole('tooltip');
+    const excerpt = await within(card).findByText('export const port = 5173;');
+    expect(excerpt).toBeVisible();
+    expect(document.getElementById(screen.getByRole('link').getAttribute('aria-describedby')!)).toHaveAttribute(
+      'aria-live',
+      'polite',
+    );
+    expect(screen.getByRole('link', { name: 'src/server.ts' })).toHaveAccessibleDescription(
+      'export const port = 5173;',
+    );
     expect(readProjectFile).toHaveBeenCalledWith(4321, 'project', 'src/server.ts', 'chat');
+  } finally {
+    view.unmount();
+    useActiveBasesStore.setState({ tree: null });
+  }
+});
+
+it('uses the nested turn diff and reuses the fallback read on reopening', async () => {
+  readProjectFile.mockResolvedValue('fallback text');
+  const scope = { rootThreadId: 'parent', ancestors: ['nested'], pendingToolIds: new Set<string>() };
+  const messages = normalizeMessages([
+    { id: 'prompt', role: 'user', content: [{ type: 'text', text: 'Edit a file' }] },
+    {
+      id: 'reply',
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool-call',
+          toolCallId: 'edit',
+          toolName: 'Edit',
+          args: { file_path: '/repo/src/edited.ts', old_string: 'old text', new_string: 'changed text' },
+          result: 'ok',
+        },
+        { type: 'text', text: 'See the files' },
+      ],
+    },
+  ]);
+  const model = buildTurns(messages, { ...scope, isRunning: true });
+  useActiveBasesStore.setState({
+    tree: { daemonId: 'test', port: 4321, projectId: 'project', chatId: 'chat' },
+  });
+  const view = render(
+    <NestedTranscriptScope messageId="parent-message" toolCallId="task" live cancelled={false}>
+      <NestedTurnsProvider model={model} liveChildren={NO_CHILDREN}>
+        <FilePreviewMessage.Provider value="reply">
+          <SmartLink href="src/edited.ts">edited</SmartLink>
+          <SmartLink href="src/fallback.ts">fallback</SmartLink>
+        </FilePreviewMessage.Provider>
+      </NestedTurnsProvider>
+    </NestedTranscriptScope>,
+  );
+  try {
+    const edited = screen.getByRole('link', { name: 'edited' });
+    fireEvent.focus(edited);
+    expect(within(screen.getByRole('tooltip')).getByText(/\+changed text/)).toBeVisible();
+    expect(readProjectFile).not.toHaveBeenCalled();
+    fireEvent.keyDown(edited, { key: 'Escape' });
+    const fallback = screen.getByRole('link', { name: 'fallback' });
+    fireEvent.focus(fallback);
+    await within(screen.getByRole('tooltip')).findByText('fallback text');
+    fireEvent.keyDown(fallback, { key: 'Escape' });
+    fireEvent.focus(fallback);
+    await within(screen.getByRole('tooltip')).findByText('fallback text');
+    expect(readProjectFile).toHaveBeenCalledTimes(1);
   } finally {
     view.unmount();
     useActiveBasesStore.setState({ tree: null });
