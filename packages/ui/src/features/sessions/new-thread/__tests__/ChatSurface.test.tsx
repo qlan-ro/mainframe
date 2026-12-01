@@ -24,6 +24,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { vi } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
+import { shortcutAction } from '@/features/shortcuts/action-store';
+import { onSurfaceIntent } from '@/store/surface-intents';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
 let __mainThreadId: string | null = '__LOCALID_1';
@@ -75,8 +77,14 @@ vi.mock('../pending-draft-project', () => ({
 vi.mock('../use-new-thread-auto-config', () => ({ useNewThreadAutoConfig: () => undefined }));
 vi.mock('../../../chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
 vi.mock('../../../chat/thread/ChatThread', () => ({
-  ChatThread: ({ emptyState }: { emptyState?: React.ReactNode }) => <div data-testid="chat-thread">{emptyState}</div>,
+  ChatThread: ({ emptyState, header }: { emptyState?: React.ReactNode; header?: React.ReactNode }) => (
+    <div data-testid="chat-thread">
+      {header}
+      {emptyState}
+    </div>
+  ),
 }));
+vi.mock('@/features/chat/find/DaemonFind', () => ({ DaemonFind: () => null }));
 vi.mock('../ChatEmptyState', () => ({
   ChatEmptyState: ({ variant }: { variant: string }) => <div data-testid={`empty-${variant}`} />,
 }));
@@ -329,5 +337,23 @@ describe('ChatSurface', () => {
     render(<ChatSurface />);
 
     expect(screen.queryByTestId('session-panel-root')).toBeNull();
+  });
+
+  it('reveals the column before opening Find', () => {
+    render(<ChatSurface />);
+    const before = vi.fn();
+    const unsubscribe = onSurfaceIntent((intent) => {
+      if (intent.type === 'activate-surface' && intent.surface === 'chat') {
+        before(useFindInChatStore.getState().isOpen);
+      }
+    });
+    try {
+      act(() => shortcutAction('chat.find')?.(0));
+      expect(before).toHaveBeenCalledWith(false);
+      expect(screen.getByTestId('thread-find-input')).toHaveFocus();
+    } finally {
+      unsubscribe();
+      act(() => useFindInChatStore.getState().close());
+    }
   });
 });

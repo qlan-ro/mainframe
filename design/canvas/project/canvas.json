@@ -148,7 +148,7 @@
       "y": 0
     },
     "Chat-Window.dc.html": {
-      "h": 900,
+      "h": 1350,
       "page": "transcript",
       "title": "Chat — populated window",
       "w": 1440,
@@ -480,7 +480,7 @@
       "y": 0
     },
     "Workspace-Tabs.dc.html": {
-      "h": 1452,
+      "h": 1902,
       "page": "workspace",
       "title": "Workspace — tabs in the title bar",
       "w": 2172,

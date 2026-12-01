@@ -1,18 +1,18 @@
 /** Where the session runs, its branch and its changes, under the card (K6, K8). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Chat } from '@qlan-ro/mainframe-types';
 
 let mockChat: Partial<Chat> | null;
 let mockListed: object | undefined;
-let mockColumn: string;
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) =>
     select({
       thread: { messages: [{}], isRunning: false },
       threadListItem: { id: 'chat-1', remoteId: mockListed && 'chat-1', status: 'regular', custom: mockListed },
-      threads: { threadItems: [], mainThreadId: mockColumn },
+      threads: { threadItems: [], mainThreadId: 'chat-1' },
     }),
 }));
 vi.mock('../../../runtime/chat-extras', () => ({
@@ -52,18 +52,19 @@ vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (...a: unknown[])
 import { BottomStrip } from '../BottomStrip';
 
 const CHAT: Partial<Chat> = { id: 'chat-1', projectId: 'p1', temporary: false, noProject: false };
-const renderStrip = ({ fixed }: { fixed?: boolean } = {}) =>
-  render(
-    <TooltipProvider>
-      <BottomStrip fixed={fixed} />
-    </TooltipProvider>,
-  );
+const renderStrip = ({ fixed, inColumn = true }: { fixed?: boolean; inColumn?: boolean } = {}) =>
+  render(<BottomStrip fixed={fixed} />, {
+    wrapper: ({ children }) => (
+      <TooltipProvider>
+        <PanelColumnContext.Provider value={inColumn ? 'main' : null}>{children}</PanelColumnContext.Provider>
+      </TooltipProvider>
+    ),
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockChat = CHAT;
   mockListed = undefined;
-  mockColumn = 'chat-1';
   mockBranch = 'feat/quota';
   mockChanges = { files: [], loading: false, error: false };
 });
@@ -110,11 +111,7 @@ describe('BottomStrip', () => {
     expect(screen.getByTitle('feat/quota from release/stable')).toBeVisible();
 
     mockBranch = 'feat/other';
-    view.rerender(
-      <TooltipProvider>
-        <BottomStrip />
-      </TooltipProvider>,
-    );
+    view.rerender(<BottomStrip />);
     expect(branch).toHaveTextContent('feat/other');
     expect(branch).not.toHaveTextContent('from release/stable');
   });
@@ -145,8 +142,7 @@ describe('BottomStrip', () => {
 
   it('in a workspace tab, it keeps the branch but not the changes: the review is the chat column’s', () => {
     mockChanges = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, loading: false, error: false };
-    mockColumn = 'another-chat';
-    renderStrip();
+    renderStrip({ inColumn: false });
     expect(screen.getByTestId('composer-branch')).toBeInTheDocument();
     expect(screen.queryByTestId('composer-changes')).toBeNull();
   });

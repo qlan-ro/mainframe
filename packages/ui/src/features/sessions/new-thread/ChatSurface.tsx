@@ -39,6 +39,10 @@ import { useConversationShortcuts } from '@/features/workspace-chat/use-conversa
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { conversationProps } from '@/lib/conversation-focus';
 import { focusVisibleComposer } from '@/features/chat/composer/focus-composer';
+import { flushSync } from 'react-dom';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { FindBar } from '@/features/chat/find/FindBar';
+import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { ChatThread } from '../../chat/thread/ChatThread';
 import { ChatColumnHeader } from '../../chat/thread/ChatColumnHeader';
@@ -56,6 +60,11 @@ export function ChatSurface() {
   useNewThreadAutoConfig();
   const aui = useAui();
   useConversationShortcuts(aui);
+  useShortcutAction('chat.find', () => {
+    flushSync(() => emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' }));
+    useFindInChatStore.getState().open();
+    document.querySelector<HTMLElement>('[data-chat-column] [data-testid="thread-find-input"]')?.focus();
+  });
   useShortcutAction('chat.focus-composer', focusVisibleComposer);
   // The daemon's id for the conversation, which is also its workspace's key. Absent for a draft.
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.id ?? null);
@@ -160,7 +169,15 @@ export function ChatSurface() {
               (the viewport's sticky footer) right under the header. */}
           <PanelColumnContext.Provider value="main">
             <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
-              <ChatThread emptyState={welcome} />
+              <ChatThread
+                emptyState={welcome}
+                header={
+                  <>
+                    <FindBar />
+                    <DaemonFind />
+                  </>
+                }
+              />
             </div>
           </PanelColumnContext.Provider>
         </div>

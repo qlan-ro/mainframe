@@ -4,11 +4,16 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore } from '@/store/layout';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({
-  ChatSurface: () => <div data-testid="chat-surface-stub" />,
+  ChatSurface: () => (
+    <div data-testid="chat-surface-stub">
+      <textarea aria-label="Draft" />
+    </div>
+  ),
 }));
 vi.mock('../surfaces/WorkspaceSurface', () => ({
   WorkspaceSurface: ({ leaving }: { leaving?: boolean }) => (
@@ -186,4 +191,54 @@ describe('SurfaceHost — slide (W4)', () => {
       expect(slide()).toBe('closing');
     });
   });
+});
+
+it('switches between mounted panes below their combined minimum width', () => {
+  const observers: ResizeObserverCallback[] = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        observers.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  const width = (value: number) =>
+    act(() =>
+      observers.forEach((resize) =>
+        resize(
+          [
+            {
+              target: chat.parentElement?.parentElement,
+              contentRect: { width: value },
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        ),
+      ),
+    );
+  place(['chat', 'workspace']);
+  render(<SurfaceHost />);
+  const chat = screen.getByTestId('chat-surface-stub');
+  const work = screen.getByTestId('workspace-surface-stub');
+  const draft = screen.getByRole('textbox', { name: 'Draft' });
+  fireEvent.change(draft, { target: { value: 'half a draft' } });
+  work.scrollTop = 90;
+  width(640);
+  expect(work.closest('[inert]')).not.toBeNull();
+  fireEvent.click(screen.getByTestId('chat-show-workspace'));
+  expect(chat.closest('[inert]')).not.toBeNull();
+  expect(work.closest('[inert]')).toBeNull();
+  act(() => shortcutAction('workspace.toggle-chat')?.(0));
+  expect(work.closest('[inert]')).not.toBeNull();
+  act(() => shortcutAction('workspace.toggle-workspace')?.(0));
+  expect(chat.closest('[inert]')).not.toBeNull();
+  width(641);
+  expect(chat.closest('[inert]')).toBeNull();
+  expect(screen.getByTestId('workspace-surface-stub')).toBe(work);
+  expect(screen.getByTestId('chat-surface-stub')).toBe(chat);
+  expect(draft).toHaveValue('half a draft');
+  expect(work.scrollTop).toBe(90);
 });

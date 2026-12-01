@@ -286,47 +286,47 @@ describe('what it shows', () => {
   });
 });
 
-describe('Find', () => {
-  it('opens no chat’s Find from inside the tab, and leaves the chat’s Find working outside it', async () => {
-    const chatFind = vi.fn();
-    // The chat column's Find, registered as the focused chat thread registers it.
-    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
-    await show({ args: ARGS, result: 'ok' });
-    act(() => screen.getByRole('region', { name: 'Review the diff' }).focus());
+describe('Shortcuts', () => {
+  it('leaves Find with the chat column and keeps Stop on the agent button', async () => {
+    world.tasks = [bg()];
+    const find = vi.fn();
+    const stopSession = vi.fn();
+    renderHook(() => {
+      useShortcutAction('chat.find', find);
+      useShortcutAction('chat.stop', stopSession);
+    });
+    await show({ args: ARGS, result: 'Async agent launched' });
+    const button = screen.getByTestId(STOP);
+    act(() => button.focus());
     act(() => shortcutAction('chat.find')?.(0));
-    expect(chatFind).not.toHaveBeenCalled();
-    expect(screen.queryByRole('searchbox')).toBeNull();
-
-    act(() => (document.activeElement as HTMLElement).blur());
-    act(() => shortcutAction('chat.find')?.(0));
-    expect(chatFind).toHaveBeenCalledTimes(1);
-    chat.unmount();
+    act(() => shortcutAction('chat.stop')?.(0));
+    expect(find).toHaveBeenCalledOnce();
+    expect(stopSession).not.toHaveBeenCalled();
+    expect(world.stop).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(world.stop).toHaveBeenCalledWith('parent', 'bg-1');
   });
 
-  it('opens no chat’s Find while the tab’s own pill holds the focus', async () => {
+  it('keeps session Stop inactive while the Agent tab pill has focus', async () => {
     const original = useLayoutStore.getState();
-    const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'reviewer' };
+    const tab: RunTab = { id: 'agent-tab', kind: 'agent', chatId: 'parent', toolCallId: 'call-1', title: 'Reviewer' };
     const pane: RunPane = { id: 'pane-1', tabs: [tab], active: tab.id };
     useLayoutStore.setState({ run: { dir: 'v', flex: [1], panes: [pane] } });
-    const chatFind = vi.fn();
-    const chat = renderHook(() => useShortcutAction('chat.find', chatFind));
+    const stopSession = vi.fn();
+    renderHook(() => useShortcutAction('chat.stop', stopSession));
     try {
       await show({ args: ARGS, result: 'ok' });
-      // The title bar holds the pill, outside the tab's body.
       render(
         <TooltipProvider>
           <WorkspaceTabPill pane={pane} tab={tab} configs={[]} scopeStatuses={{}} onStop={vi.fn()} />
         </TooltipProvider>,
       );
       const pill = screen.getByTestId('workspace-tab-agent-tab');
-      fireEvent.click(pill);
       act(() => pill.focus());
       expect(document.activeElement).toBe(pill);
-      act(() => shortcutAction('chat.find')?.(0));
-      expect(chatFind).not.toHaveBeenCalled();
-      expect(screen.queryByRole('searchbox')).toBeNull();
+      act(() => shortcutAction('chat.stop')?.(0));
+      expect(stopSession).not.toHaveBeenCalled();
     } finally {
-      chat.unmount();
       useLayoutStore.setState(original);
     }
   });
