@@ -42,9 +42,40 @@ impl CodexSession {
             return Ok(());
         }
 
+        let target = self.resolve_target(no_persistence).await;
+        self.initialize_thread(client, model, permission_mode, no_persistence, target)
+            .await
+    }
+
+    pub(super) async fn resume_opened_thread(
+        &self,
+        client: &Arc<JsonRpcClient>,
+    ) -> Result<(), AdapterError> {
+        let config = self.config.lock_recover().clone();
+        let target = self.resolve_target(config.no_persistence).await;
+        if !matches!(target, ThreadTarget::Resume(_)) {
+            return Ok(());
+        }
+        self.initialize_thread(
+            client,
+            config.model.as_deref(),
+            config.permission_mode,
+            config.no_persistence,
+            target,
+        )
+        .await
+    }
+
+    async fn initialize_thread(
+        &self,
+        client: &Arc<JsonRpcClient>,
+        model: Option<&str>,
+        permission_mode: ExecutionMode,
+        no_persistence: bool,
+        target: ThreadTarget,
+    ) -> Result<(), AdapterError> {
         let (approval_policy, sandbox) = self.map_permission_mode(permission_mode);
         let base = self.thread_params_base(model);
-        let target = self.resolve_target(no_persistence).await;
         let (request, expected_fork_source) = thread_request_for(
             target,
             no_persistence,

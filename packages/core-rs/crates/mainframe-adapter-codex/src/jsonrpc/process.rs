@@ -195,18 +195,10 @@ async fn close_group(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn sweep_group(target: mainframe_runtime::process::Target, exited: bool) {
+fn sweep_group(target: mainframe_runtime::process::Target, _exited: bool) {
     use mainframe_runtime::process::{Signal, signal};
     if let Err(error) = signal(target, Signal::Kill) {
-        if cfg!(target_os = "macos")
-            && exited
-            && error.kind() == std::io::ErrorKind::PermissionDenied
-        {
-            // Darwin returns EPERM for a group containing only its unreaped leader.
-            tracing::debug!(%error, "codex process group cleanup found no signalable member");
-        } else {
-            tracing::warn!(%error, "codex process group cleanup failed");
-        }
+        tracing::warn!(%error, "codex process group cleanup failed");
     }
 }
 

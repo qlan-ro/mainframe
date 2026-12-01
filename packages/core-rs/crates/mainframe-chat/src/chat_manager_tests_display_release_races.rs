@@ -77,3 +77,32 @@ async fn a_log_stays_while_its_viewer_is_attached() {
     scan(&f.mgr).await;
     assert_eq!(f.surface.released(), 2, "dropped once the viewer left");
 }
+
+#[tokio::test]
+async fn viewing_codex_prevents_offload_until_the_viewer_detaches() {
+    let f = fixture_with(IDLE_THRESHOLD_MS + MINUTE, true, |chat| {
+        chat.adapter_id = "codex".into();
+    });
+    f.viewers.0.lock().unwrap().insert("c1".into());
+    scan(&f.mgr).await;
+    assert!(f.mgr.shared.active_chats.contains_key("c1"));
+
+    f.viewers.0.lock().unwrap().remove("c1");
+    scan(&f.mgr).await;
+    assert!(!f.mgr.shared.active_chats.contains_key("c1"));
+}
+
+#[tokio::test]
+async fn codex_stays_live_when_view_activity_arrives_before_the_subscription() {
+    let f = fixture_with(IDLE_THRESHOLD_MS + MINUTE, true, |chat| {
+        chat.adapter_id = "codex".into();
+    });
+    let cell = f.mgr.get_active("c1").unwrap();
+    f.viewers.at_check(0, move || {
+        cell.lock().unwrap().last_viewed_at = Some(now_ms());
+    });
+
+    scan(&f.mgr).await;
+
+    assert!(f.mgr.shared.active_chats.contains_key("c1"));
+}

@@ -249,13 +249,12 @@ impl ChatLifecycleManager {
 
         if chat.process_state == Some(Some(ProcessState::Working)) {
             let is_yolo = chat.permission_mode == Some(ExecutionMode::Yolo);
-            // TS: `if yolo → start; else if !hasPending → start`. Both branches call
-            // startChat, so the identical arms collapse to one guard (hasPending is
-            // still short-circuited when yolo, matching the original evaluation).
             let no_pending = || !self.shared.permissions.lock_recover().has_pending(chat_id);
             if is_yolo || no_pending() {
                 self.start_chat(chat_id).await;
             }
+        } else {
+            self.resume_idle_codex_on_open(chat_id).await;
         }
 
         self.publish_resume_state(chat_id);
@@ -533,7 +532,7 @@ impl ChatLifecycleManager {
         normalize_saved_default_model(saved.as_deref()).filter(|model| model != "default")
     }
 
-    async fn do_start_chat(&self, chat_id: &str) -> Result<(), LifecycleError> {
+    async fn do_start_chat(&self, chat_id: &str, opening: bool) -> Result<(), LifecycleError> {
         self.load_chat_for_start(chat_id).await?;
 
         let cell = self
@@ -589,8 +588,8 @@ impl ChatLifecycleManager {
         self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
-        let process = session.spawn(Some(options), Some(sink)).await?;
-        self.announce_spawn(chat_id, process);
+        self.spawn_and_announce(chat_id, session, options, sink, opening)
+            .await?;
         Ok(())
     }
     async fn release_archived_scope(
