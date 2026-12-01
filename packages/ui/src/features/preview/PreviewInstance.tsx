@@ -5,7 +5,7 @@ import { usePreviewVisibility } from './use-preview-visibility';
 import { usePreviewOcclusion } from './use-preview-occlusion';
 import { usePreviewCapture } from './use-preview-capture';
 import { useTunnelFallback } from './use-tunnel-fallback';
-import { resolvePreviewUrl } from './resolve-preview-url';
+import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
 import { PreviewToolbar } from './PreviewToolbar';
 import { PreviewBodyState } from './PreviewBodyState';
 import { ConsolePane } from '@/features/run/ConsolePane';
@@ -42,17 +42,11 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   // identity so a launch never silently no-ops on an undefined prop.
   const effectiveProjectId = projectId ?? identity.projectId;
 
-  const status = useSandboxStore((s): LaunchProcessStatus | null => {
-    if (!config) return null;
-    if (scopeKey) {
-      const v = s.processStatuses[scopeKey]?.[config];
-      return v ?? null;
-    }
-    for (const scopeStatuses of Object.values(s.processStatuses)) {
-      if (config in scopeStatuses) return scopeStatuses[config] ?? null;
-    }
-    return null;
-  });
+  // Scoped like the daemon's launch registry: a same-named config in another
+  // project or worktree is a different process.
+  const status = useSandboxStore((s): LaunchProcessStatus | null =>
+    config ? readScoped(s.processStatuses, scopeKey, config) : null,
+  );
 
   const port = portProp ?? null;
   const isLocal = useDaemonIsLocal();

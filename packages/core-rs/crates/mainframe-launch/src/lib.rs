@@ -28,7 +28,7 @@ mod tunnel_manager;
 
 pub use expand_variables::UnresolvedVariable;
 pub use launch_config::{LaunchConfigError, parse_launch_config};
-pub use launch_manager::{LaunchError, LaunchManager};
+pub use launch_manager::{LaunchError, LaunchManager, preview_tunnel_label};
 pub use launch_process_state::LaunchOutputEntry;
 pub use launch_registry::{LaunchRegistry, shutdown_launches_and_tunnels};
 pub use port_tunnel_registry::{
