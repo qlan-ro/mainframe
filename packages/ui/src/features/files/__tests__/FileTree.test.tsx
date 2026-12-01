@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { FileTreeEntry } from '@/lib/api/files';
 import { setHostForTesting, resetHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
@@ -19,7 +19,9 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => dae
 // alias for backward compat within this file
 const emitSurfaceIntent = mockEmit;
 
+import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { FileTree } from '../FileTree';
+import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 
 // Set up a FakeHostBridge singleton for all tests in this file.
@@ -28,16 +30,123 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   resetHostForTesting();
+  vi.restoreAllMocks();
+  useActiveBasesStore.setState({ bases: {}, tree: null, scopeKey: null });
+  useFileTreeMemory.setState({ roots: [] });
 });
 
 const dir = (name: string, path: string): FileTreeEntry => ({ name, path, type: 'directory' });
 const file = (name: string, path: string): FileTreeEntry => ({ name, path, type: 'file' });
 
+function setActiveTree(worktreePath: string, chatId: string) {
+  useActiveBasesStore.getState().setActiveBases({ worktreePath }, chatId, {
+    daemonId: 'local',
+    projectId: 'p1',
+    chatId,
+    port: 1,
+  });
+}
+
 describe('FileTree', () => {
   beforeEach(() => {
     getFileTree.mockReset();
     mockEmit.mockReset();
+  });
+
+  it('restores expansion when returning to a session root', async () => {
+    getFileTree.mockImplementation(async (_port, _project, path, chatId) =>
+      path === '.' ? [dir('src', 'src')] : [file(chatId + '.ts', 'src/' + chatId + '.ts')],
+    );
+    setActiveTree('/work/a', 'a');
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const view = render(<FileTree port={1} projectId="p1" chatId="a" />);
+    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    const beforeScroll = localStorage.getItem('mf:file-tree-memory');
+    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 20 } });
+    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
+    expect(localStorage.getItem('mf:file-tree-memory')).toBe(beforeScroll);
+    act(() => setActiveTree('/work/b', 'b'));
+    view.rerender(<FileTree port={1} projectId="p1" chatId="b" />);
+    expect(await screen.findByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
+    act(() => setActiveTree('/work/a', 'c'));
+    view.rerender(<FileTree port={1} projectId="p1" chatId="c" />);
+    await screen.findByTestId('file-tree-row-src/c.ts');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
+    fireEvent.contextMenu(screen.getByText('a'));
+    fireEvent.click(await screen.findByTestId('file-tree-collapse-all'));
+    expect(screen.getByTestId('file-tree-row-src')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(0);
+    expect(useFileTreeMemory.getState().roots).toEqual([]);
+
+    fireEvent.click(screen.getByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/c.ts');
+    getFileTree.mockResolvedValueOnce([file('README.md', 'README.md')]);
+    fireEvent.click(screen.getByTestId('file-tree-refresh'));
+    await screen.findByTestId('file-tree-row-README.md');
+    expect(useFileTreeMemory.getState().roots[0]?.[1].expanded).toEqual([]);
+  });
+
+  it('restores a queued scroll offset after pagehide and storage rehydration', async () => {
+    getFileTree.mockImplementation(async (_port, _project, path) =>
+      path === '.' ? [dir('src', 'src')] : [file('a.ts', 'src/a.ts')],
+    );
+    setActiveTree('/work/a', 'a');
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    const tree = <FileTree port={1} projectId="p1" chatId="a" />;
+    const view = render(tree);
+    fireEvent.click(await screen.findByTestId('file-tree-row-src'));
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    const beforeScroll = localStorage.getItem('mf:file-tree-memory');
+    fireEvent.scroll(screen.getByTestId('sidebar-scroll'), { target: { scrollTop: 80 } });
+    expect(localStorage.getItem('mf:file-tree-memory')).toBe(beforeScroll);
+    fireEvent(window, new Event('pagehide'));
+    const persisted = localStorage.getItem('mf:file-tree-memory');
+    view.unmount();
+
+    useFileTreeMemory.setState({ roots: [] });
+    if (persisted === null) localStorage.removeItem('mf:file-tree-memory');
+    else localStorage.setItem('mf:file-tree-memory', persisted);
+    await useFileTreeMemory.persist.rehydrate();
+    render(tree);
+    await screen.findByTestId('file-tree-row-src/a.ts');
+    expect(screen.getByTestId('sidebar-scroll').scrollTop).toBe(80);
+  });
+
+  it.each([240, 400])('restores after a delayed listing with final height %i', async (height) => {
+    let scrollHeight = 200;
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => scrollHeight);
+    let resolveChildren!: (entries: FileTreeEntry[]) => void;
+    getFileTree.mockResolvedValueOnce([dir('src', 'src')]).mockImplementationOnce(
+      () =>
+        new Promise<FileTreeEntry[]>((resolve) => {
+          resolveChildren = resolve;
+        }),
+    );
+    useActiveBasesStore.setState({ bases: { worktreePath: '/work/a' } });
+    useFileTreeMemory.getState().update(daemonScopedKey('/work/a'), () => ({
+      expanded: ['src'],
+      scrollTop: 80,
+    }));
+    render(<FileTree port={1} projectId="p1" />);
+    const folder = await screen.findByTestId('file-tree-row-src');
+    fireEvent.keyDown(folder, { key: 'Tab' });
+    const viewport = screen.getByTestId('sidebar-scroll');
+    expect(viewport.scrollTop).toBe(0);
+    scrollHeight = height;
+    await act(async () => resolveChildren([file('a.ts', 'src/a.ts')]));
+    const restored = Math.min(80, height - 200);
+    await waitFor(() => expect(viewport.scrollTop).toBe(restored));
+    scrollHeight = 600;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('file-tree-row-src'));
+    });
+    expect(viewport.scrollTop).toBe(restored);
   });
 
   it('renders root entries with directories before files', async () => {

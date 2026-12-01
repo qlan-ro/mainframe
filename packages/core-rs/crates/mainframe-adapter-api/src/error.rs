@@ -12,7 +12,7 @@ pub enum AdapterError {
     Message(String),
     #[error("{0}")]
     DeliveryRejected(String),
-    #[error(transparent)]
+    #[error("{}", io_message(.0))]
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
@@ -63,4 +63,32 @@ pub enum AdapterError {
     /// process info). Never the user's doing.
     #[error("{0}")]
     Invariant(&'static str),
+}
+
+fn io_message(error: &std::io::Error) -> String {
+    #[cfg(unix)]
+    if mainframe_runtime::process::is_fd_exhaustion(error) {
+        return "Mainframe could not open another file or pipe. Stop unused sessions and retry. If the problem persists, restart Mainframe.".into();
+    }
+    error.to_string()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::AdapterError;
+
+    #[test]
+    fn file_descriptor_exhaustion_explains_how_to_recover() {
+        for code in [23, 24] {
+            let error = AdapterError::from(std::io::Error::from_raw_os_error(code));
+            assert!(
+                error
+                    .to_string()
+                    .contains("Stop unused sessions and retry.")
+            );
+        }
+        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        let original = error.to_string();
+        assert_eq!(AdapterError::from(error).to_string(), original);
+    }
 }

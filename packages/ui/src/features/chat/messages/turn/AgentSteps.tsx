@@ -21,6 +21,7 @@ import { visibleMessageText } from '../../markers/message-markers';
 import { parseAgentMessage } from '../../markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
+import { AgentMessageCard } from '../AgentMessageCard';
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
@@ -62,6 +63,7 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   outcome: AgentOutcome;
   prompt?: string;
   promptLabel?: string;
+  promptFromChatId?: string;
   /** What came back through the call or a delivered message. */
   result?: string;
   /** Drawn in place of `result`'s text: one the daemon cut short, with the rest on request. */
@@ -77,10 +79,12 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   resultRound?: 'initial' | 'resume';
 }
 
+function rawUserText(message: TranscriptMessage): string {
+  return visibleMessageText(message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
+}
+
 function userText(message: TranscriptMessage): string {
-  const text = visibleMessageText(
-    message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
-  );
+  const text = rawUserText(message);
   return parseAgentMessage(text)?.body ?? text;
 }
 
@@ -144,6 +148,7 @@ interface NestedView {
   /** The steps a message of the agent's contributes. */
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
+  readonly attributedPromptId?: string;
 }
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
@@ -154,7 +159,10 @@ function useShown(): { id: string; view: NestedView; shown: boolean } {
 }
 
 function NestedUser() {
-  return useShown().shown ? <boundedMessageComponents.UserMessage /> : null;
+  const { id, view, shown } = useShown();
+  if (!shown) return null;
+  const message = <boundedMessageComponents.UserMessage />;
+  return id === view.attributedPromptId ? <div data-testid="chat-agent-prompt">{message}</div> : message;
 }
 function NestedSystem() {
   return useShown().shown ? <boundedMessageComponents.SystemMessage /> : null;
@@ -172,18 +180,41 @@ function NestedAssistant() {
 }
 const components = { UserMessage: NestedUser, AssistantMessage: NestedAssistant, SystemMessage: NestedSystem };
 
-function Steps({
-  messages,
-  outcome,
-  prompt,
-  promptLabel = 'Prompt',
-  result = '',
-  bare,
-  endsEarly = false,
-  startsLate,
-  resultRound,
-  ...rest
-}: AgentStepsProps) {
+function usePromptView({ messages, prompt, bare, startsLate }: AgentStepsProps, nested: Nested, own: boolean) {
+  return useMemo(() => {
+    const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
+    const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
+    const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
+    const steps = [...nested.units].map(
+      ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
+    );
+    const hidden = new Set(nested.absorbed);
+    if (first && !attributedPromptId) hidden.add(first.id);
+    return { asked, view: { steps: new Map(steps), hidden, attributedPromptId } };
+  }, [messages, prompt, bare, startsLate, nested, own]);
+}
+
+function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
+  if (!asked || props.bare) return null;
+  if (props.promptFromChatId && props.prompt) {
+    return (
+      <div data-testid="chat-agent-prompt" className="flex min-w-0 flex-col">
+        <AgentMessageCard
+          messageId={props.toolCallId}
+          parsed={{ type: 'agent-message', message: { fromChatId: props.promptFromChatId, kind: 'task', body: asked } }}
+        />
+      </div>
+    );
+  }
+  return (
+    <Block label={props.promptLabel ?? 'Prompt'} testId="chat-agent-prompt">
+      <Prose text={asked} />
+    </Block>
+  );
+}
+
+function Steps(props: AgentStepsProps) {
+  const { messages, outcome, prompt, result = '', bare, endsEarly = false, startsLate, resultRound } = props;
   const scope = useTranscriptScope();
   const isRunning = outcome === 'going';
   const model = useMemo(() => buildTurns(messages, { ...scope, isRunning }), [messages, scope, isRunning]);
@@ -196,28 +227,14 @@ function Steps({
       : messages.length;
   const nested = useMemo(() => nest(messages, scope, end, model), [messages, scope, end, model]);
   const auiMessages = useMemo(() => toAuiMessages(messages), [messages]);
-  const first = useMemo(
-    () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),
-    [messages, prompt, bare],
-  );
-  const asked = prompt || (first ? userText(first) : '');
   const { text, own, delivered, label } = bare
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
-  const view = useMemo<NestedView>(() => {
-    const steps = [...nested.units].map(
-      ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
-    );
-    return { steps: new Map(steps), hidden: new Set([...nested.absorbed, ...(first ? [first.id] : [])]) };
-  }, [nested, own, first]);
+  const { asked, view } = usePromptView(props, nested, own);
   return (
     <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-      {asked && !bare && (
-        <Block label={promptLabel} testId="chat-agent-prompt">
-          <Prose text={asked} />
-        </Block>
-      )}
-      {rest.before}
+      <StepPrompt props={props} asked={asked} />
+      {props.before}
       <View.Provider value={view}>
         <NestedSkills.Provider value={nested.skills}>
           <ReadonlyThreadProvider messages={auiMessages}>
@@ -237,10 +254,10 @@ function Steps({
           )}
         </NestedSkills.Provider>
       </View.Provider>
-      {rest.after}
+      {props.after}
       {text && (
         <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
-          {delivered && rest.resultBody ? rest.resultBody : <Prose text={text} />}
+          {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
         </Block>
       )}
     </div>

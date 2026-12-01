@@ -90,6 +90,12 @@ const EXEMPT: Record<string, Exemption> = {
     shownBy: 'the palette: focus never leaves its input, and the selected row is highlighted',
   },
   'components/ui/input-group.tsx': { count: 2, shownBy: 'InputGroup’s line while its control is focused' },
+  // A child variant (`*:has-[>[data-slot=trace-line]]:`) the audit cannot read: the same
+  // literal gives the same child `focus-visible:focus-line-inset`.
+  'components/ui/trace.tsx': {
+    count: 1,
+    shownBy: 'the same child variant’s `focus-visible:focus-line-inset` on the Trace row itself',
+  },
   'features/chat/composer/composer-field.tsx': {
     count: 1,
     shownBy: 'the composer card’s `focus-within` line',
