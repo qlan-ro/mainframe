@@ -442,6 +442,7 @@ mod tests {
             before: None,
             containers: None,
             until_item_id: None,
+            workflow_run_id: None,
         };
         let options = PageOptions {
             previews: true,

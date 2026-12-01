@@ -19,6 +19,7 @@ fn operation(
             let target = SubagentHistoryParams {
                 session_id: params.session_id.clone(),
                 agent_id: params.agent_id.clone(),
+                workflow_run_id: params.workflow_run_id.clone(),
             };
             Ok((target, Operation::Page(params)))
         }
@@ -38,12 +39,7 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
             return;
         }
     };
-    let messages = match ctx
-        .chat
-        .chat_manager
-        .get_subagent_history(&target.session_id, target.agent_id.clone())
-        .await
-    {
+    let messages = match load(ctx, &target).await {
         Ok(messages) => messages,
         Err(_) => {
             connection.send_json(&rpc::error_response(
@@ -78,6 +74,30 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
         }
     };
     connection.send_json(&reply);
+}
+
+/// A sub-agent's transcript, or a workflow agent's when the request names its run.
+async fn load(
+    ctx: &AppCtx,
+    target: &SubagentHistoryParams,
+) -> Result<Vec<DisplayMessage>, mainframe_adapter_api::AdapterError> {
+    match &target.workflow_run_id {
+        Some(run_id) => {
+            crate::routes::chat_workflow_runs::workflow_agent_messages(
+                ctx,
+                &target.session_id,
+                run_id,
+                &target.agent_id,
+            )
+            .await
+        }
+        None => {
+            ctx.chat
+                .chat_manager
+                .get_subagent_history(&target.session_id, target.agent_id.clone())
+                .await
+        }
+    }
 }
 
 async fn export_response(
@@ -219,6 +239,7 @@ mod tests {
             before: None,
             containers: Some(2),
             until_item_id: None,
+            workflow_run_id: None,
         }
     }
 
@@ -243,6 +264,7 @@ mod tests {
             before: None,
             containers: Some(2),
             until_item_id: None,
+            workflow_run_id: None,
         };
         let options = Default::default();
         let (initial, _) = render(&messages, Operation::Page(params.clone()), options);

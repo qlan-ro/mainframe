@@ -50,7 +50,7 @@ export interface OpenOptions {
   suppressComposerAutofocus?: true;
 }
 
-function addTab(tab: RunTab, sessionId: string | null): void {
+export function addTab(tab: RunTab, sessionId: string | null): void {
   clearTabFocus();
   const store = useLayoutStore.getState();
   if (sessionId == null) store.addRunTab(tab);

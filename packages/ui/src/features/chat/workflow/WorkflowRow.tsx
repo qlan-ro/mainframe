@@ -3,6 +3,7 @@
  * opens the run's panel, anchored to itself. A launch that never produced a run
  * id (a failure, or a call still in flight) has no panel to open.
  */
+import { useCallback } from 'react';
 import { PanelRight } from 'lucide-react';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -18,7 +19,8 @@ import { ResultBlock } from '../tools/bodies/ResultText';
 import { KeyValue, Surface } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
 import type { ToolPart } from '../view-model/turn/types';
-import { neutralizedRun } from './workflow-agent-view';
+import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
+import { neutralizedRun, type ViewAgent } from './workflow-agent-view';
 import { parseWorkflowLaunch, runMetaString, unavailableRun } from './workflow-progress';
 import { useWorkflowRun } from './use-workflow-run';
 import { WorkflowRunPanel } from './WorkflowRunPanel';
@@ -59,6 +61,17 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
   const launch = parseWorkflowLaunch(resolveResultText(part.result).text);
   const run = useWorkflowRun(launch.taskId);
   const now = useNow();
+  const { chatId } = useTranscriptScope();
+  const openAgent = useCallback(
+    (agent: ViewAgent) => {
+      if (!chatId || !run) return;
+      openWorkflowAgentTab(
+        { chatId, taskId: run.taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
+        { focus: true },
+      );
+    },
+    [chatId, run],
+  );
   const name = launch.workflowName ?? run?.workflowName ?? (facts.target || 'Workflow');
   const started = launch.runId !== undefined && !launch.error;
   const effective = started ? (run ?? unavailableRun(launch)) : undefined;
@@ -117,7 +130,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
         className="w-[380px] overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <WorkflowRunPanel run={effective} />
+        <WorkflowRunPanel run={effective} onOpenAgent={openAgent} />
       </PopoverContent>
     </Popover>
   );

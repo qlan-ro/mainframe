@@ -88,6 +88,12 @@ fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
     memo
 }
 
+/// A workflow agent's own transcript, named by its run and agent ids rather than
+/// found among the parent's sub-agent files; read and cached the same way.
+pub(crate) fn load_file(path: String) -> Result<Messages, AdapterError> {
+    read(path)
+}
+
 fn unavailable() -> AdapterError {
     AdapterError::Unavailable("Sub-agent transcript is unavailable")
 }
@@ -209,6 +215,29 @@ mod tests {
             [root.path().join("session.jsonl").to_str().unwrap()]
         );
         assert_eq!(nested[0].id, "inner-step");
+    }
+
+    #[tokio::test]
+    async fn a_workflow_agent_transcript_loads_by_its_path_and_a_missing_one_is_an_error() {
+        let root = tempfile::tempdir().unwrap();
+        let run = root.path().join("session/subagents/workflows/wf_run-1");
+        std::fs::create_dir_all(&run).unwrap();
+        let path = run.join("agent-abc123.jsonl");
+        std::fs::write(&path, concat!(
+            r#"{"type":"user","uuid":"prompt","isSidechain":true,"message":{"role":"user","content":"Do the review"}}"#,
+            "\n",
+            r#"{"type":"assistant","uuid":"step","message":{"role":"assistant","content":[{"type":"text","text":"Reviewed"}]}}"#,
+        )).unwrap();
+        let rows = crate::history::load_workflow_agent(path).await.unwrap();
+        assert_eq!(
+            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            ["prompt", "step"]
+        );
+        assert!(
+            crate::history::load_workflow_agent(run.join("agent-gone.jsonl"))
+                .await
+                .is_err()
+        );
     }
 
     #[tokio::test]

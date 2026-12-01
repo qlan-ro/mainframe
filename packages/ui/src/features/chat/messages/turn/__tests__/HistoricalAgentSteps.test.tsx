@@ -298,3 +298,32 @@ it('defers settle refresh until the conversation is visible', async () => {
   await screen.findByText('saved');
   expect(request).toHaveBeenCalledTimes(2);
 });
+
+it('reads a workflow agent from its run, and its newest page again on each live key, keeping what it holds', async () => {
+  request.mockResolvedValueOnce(page('first')).mockResolvedValueOnce(page('second'));
+  const steps = (liveKey: string) => (
+    <DaemonPortProvider port={1234}>
+      <HistoricalAgentSteps
+        chatId="chat"
+        toolCallId="workflow-task-0"
+        messageId="workflow-task"
+        nativeAgentId="abc123"
+        workflowRunId="wf_run-1"
+        liveKey={liveKey}
+        messages={[]}
+        outcome="going"
+      />
+    </DaemonPortProvider>
+  );
+  const view = render(steps('one'));
+  await act(async () => undefined);
+  expect(request).toHaveBeenCalledWith('abc123', undefined, undefined, 'wf_run-1');
+  expect(rows()).toEqual(['first']);
+  view.rerender(steps('two'));
+  await act(async () => undefined);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(rows()).toEqual(['first', 'second']);
+  view.rerender(steps('two'));
+  await act(async () => undefined);
+  expect(request).toHaveBeenCalledTimes(2);
+});

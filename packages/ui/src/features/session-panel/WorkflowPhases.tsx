@@ -6,8 +6,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Bot, Check, Circle, CircleStop, CircleX } from 'lucide-react';
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { WorkflowRunPanel } from '@/features/chat/workflow/WorkflowRunPanel';
 import { formatAgentDuration, neutralizedRun, type ViewAgent } from '@/features/chat/workflow/workflow-agent-view';
 import {
   agentPipStatus,
@@ -19,6 +17,8 @@ import { isTerminalRunStatus } from '@/features/chat/workflow/workflow-progress'
 import { cn } from '@/lib/utils';
 import { ActivitySpinner } from './ActivitySpinner';
 import { useFocusLoss } from './use-row-focus';
+
+type OpenAgent = (agent: ViewAgent) => void;
 
 /** A phase's glyph, its word for screen readers, and the value when it has no time to show. */
 const PHASE: Record<PhaseStatus, { glyph: ReactNode; label: string; value: string }> = {
@@ -37,40 +37,29 @@ function StatusGlyph({ status }: { status: PhaseStatus }) {
   );
 }
 
-/** Opens the run's detail panel beside the panel; the workspace Agent tab takes over in W8. */
-function AgentRow({ agent, run }: { agent: ViewAgent; run: ClaudeWorkflowRun }) {
+/** Opens the agent in its own workspace Agent tab (R13, W8); the run's detail stays on its transcript row. */
+function AgentRow({ agent, onOpen }: { agent: ViewAgent; onOpen: OpenAgent }) {
   const status = agentPipStatus(agent);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid={`session-panel-workflow-agent-${agent.agentId}`}
-          aria-label={`Open ${agent.label}, ${PHASE[status].label}, ${formatAgentDuration(agent.durationMs)}`}
-          className="-mx-1.5 flex h-[26px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md pr-1.5 pl-[26px] text-left transition-colors hover:bg-foreground/8"
-        >
-          <Bot className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 flex-1 truncate text-foreground">{agent.label}</span>
-          <StatusGlyph status={status} />
-          <span className="shrink-0 tabular-nums">{formatAgentDuration(agent.durationMs)}</span>
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        side="left"
-        align="start"
-        className="w-[380px] overflow-hidden p-0"
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <WorkflowRunPanel run={run} />
-      </PopoverContent>
-    </Popover>
+    <button
+      type="button"
+      data-testid={`session-panel-workflow-agent-${agent.agentId || agent.index}`}
+      aria-label={`Open ${agent.label} in the workspace, ${PHASE[status].label}, ${formatAgentDuration(agent.durationMs)}`}
+      onClick={() => onOpen(agent)}
+      className="-mx-1.5 flex h-[26px] w-[calc(100%+0.75rem)] items-center gap-2 rounded-md pr-1.5 pl-[26px] text-left transition-colors hover:bg-foreground/8"
+    >
+      <Bot className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="min-w-0 flex-1 truncate text-foreground">{agent.label}</span>
+      <StatusGlyph status={status} />
+      <span className="shrink-0 tabular-nums">{formatAgentDuration(agent.durationMs)}</span>
+    </button>
   );
 }
 
 /** Agents in a phase run side by side, so the longest one stands for the phase. */
 const longestAgentMs = (view: PhaseView): number => Math.max(0, ...view.agents.map((agent) => agent.durationMs));
 
-function PhaseRow({ view, position, run }: { view: PhaseView; position: number; run: ClaudeWorkflowRun }) {
+function PhaseRow({ view, position, onOpen }: { view: PhaseView; position: number; onOpen: OpenAgent }) {
   const { label, value } = PHASE[view.status];
   const running = view.agents.filter((agent) => agent.state === 'start' || agent.state === 'progress');
   return (
@@ -91,18 +80,19 @@ function PhaseRow({ view, position, run }: { view: PhaseView; position: number; 
           {value || formatAgentDuration(longestAgentMs(view))}
         </span>
       </div>
-      {view.status === 'running' && running.map((agent) => <AgentRow key={agent.agentId} agent={agent} run={run} />)}
+      {view.status === 'running' &&
+        running.map((agent) => <AgentRow key={agent.agentId || agent.index} agent={agent} onOpen={onOpen} />)}
     </li>
   );
 }
 
 /** A run rebuilt without its phase list, or with an agent no phase names, still lists every agent it has. */
-function PhaselessAgents({ agents, run }: { agents: ViewAgent[]; run: ClaudeWorkflowRun }) {
+function PhaselessAgents({ agents, onOpen }: { agents: ViewAgent[]; onOpen: OpenAgent }) {
   return (
     <div role="group" aria-label="Agents outside the phases" data-testid="session-panel-workflow-phaseless">
       <div className="flex h-6 items-center">Agents</div>
       {agents.map((agent) => (
-        <AgentRow key={agent.agentId} agent={agent} run={run} />
+        <AgentRow key={agent.agentId || agent.index} agent={agent} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -140,10 +130,13 @@ export function WorkflowPhases({
   onStop,
   stopping = false,
   onFocusLost,
+  onOpenAgent,
 }: {
   title: string;
   run: ClaudeWorkflowRun;
   now: number;
+  /** Opens one of the run's agents in the workspace. */
+  onOpenAgent: OpenAgent;
   onStop?: () => void;
   stopping?: boolean;
   /** Stop is going away with the focus on it. */
@@ -159,11 +152,11 @@ export function WorkflowPhases({
       {phases.length > 0 && (
         <ol aria-label={`${title} phases`}>
           {phases.map((phase, index) => (
-            <PhaseRow key={phase.phase.index} view={phase} position={index + 1} run={run} />
+            <PhaseRow key={phase.phase.index} view={phase} position={index + 1} onOpen={onOpenAgent} />
           ))}
         </ol>
       )}
-      {orphans.length > 0 && <PhaselessAgents agents={orphans} run={run} />}
+      {orphans.length > 0 && <PhaselessAgents agents={orphans} onOpen={onOpenAgent} />}
       {onStop && <StopRun title={title} stopping={stopping} onStop={onStop} onFocusLost={onFocusLost} />}
     </div>
   );

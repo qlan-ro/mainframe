@@ -31,6 +31,8 @@ export function HistoricalAgentSteps({
   refreshOnOutcome,
   liveResume,
   livePreview,
+  workflowRunId,
+  liveKey,
   ...props
 }: AgentStepsProps & {
   chatId: string;
@@ -39,6 +41,10 @@ export function HistoricalAgentSteps({
   liveResume?: boolean;
   /** The card's row draws its last steps live (todo #467): they stay through loading, failure and the settle refresh, on either list. */
   livePreview?: boolean;
+  /** The Claude workflow run whose agent `nativeAgentId` is (R13): its transcript is in the run's directory. */
+  workflowRunId?: string;
+  /** Each new value reads the newest page again, keeping what is held: a live workflow agent's steps. */
+  liveKey?: string;
 }) {
   const plain = useUiPrefs((state) => state.plainTranscript);
   const mergeLive = livePreview === true || (plain && liveResume === true);
@@ -52,22 +58,24 @@ export function HistoricalAgentSteps({
   const bottom = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
-    (side: LoadSide = 'open', refresh = false) => {
+    (side: LoadSide = 'open', refresh = false, preserve = mergeLive) => {
       if (port === null || nativeAgentId === null) return;
       const controller = chatControllerRegistry.getOrCreate(chatId, port);
       const agentId = nativeAgentId ?? toolCallId;
       void loadSubagentPage(
         key,
         (before, until) =>
-          until
-            ? controller.subagentHistory.page(agentId, before, until)
-            : controller.subagentHistory.page(agentId, before),
+          workflowRunId
+            ? controller.subagentHistory.page(agentId, before, until, workflowRunId)
+            : until
+              ? controller.subagentHistory.page(agentId, before, until)
+              : controller.subagentHistory.page(agentId, before),
         side,
         refresh,
-        mergeLive,
+        preserve,
       );
     },
-    [chatId, key, mergeLive, nativeAgentId, port, toolCallId],
+    [chatId, key, mergeLive, nativeAgentId, port, toolCallId, workflowRunId],
   );
   const loadOlder = useCallback(() => load('older'), [load]);
   const loadNewer = useCallback(() => load('newer'), [load]);
@@ -84,6 +92,12 @@ export function HistoricalAgentSteps({
     loaded.current = { load, outcome };
     load('open', outcome !== undefined && outcome !== 'going');
   }, [load, mergeLive, outcome, visible]);
+  const followed = useRef(liveKey);
+  useEffect(() => {
+    if (followed.current === liveKey) return;
+    followed.current = liveKey;
+    load('open', true, true);
+  }, [liveKey, load]);
   const idle = entry !== undefined && !entry.loading && !entry.error;
   useEdgePaging(top, 'older', visible && idle && Boolean(entry?.before), loadOlder);
   useEdgePaging(bottom, 'newer', visible && idle && entry?.later === true, loadNewer);

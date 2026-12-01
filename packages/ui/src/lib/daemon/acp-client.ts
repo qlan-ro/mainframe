@@ -228,8 +228,12 @@ export class AcpFacadeClient {
     return requestHistorySearch(this.requireConnection(), sessionId, query);
   }
 
-  subagentHistoryExport(sessionId: string, agentId: string) {
-    return requestSubagentExport(this.requireConnection(), { sessionId, agentId });
+  subagentHistoryExport(sessionId: string, agentId: string, workflowRunId?: string) {
+    return requestSubagentExport(this.requireConnection(), {
+      sessionId,
+      agentId,
+      ...(workflowRunId && { workflowRunId }),
+    });
   }
 
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void {

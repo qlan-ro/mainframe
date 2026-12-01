@@ -1,4 +1,5 @@
 import type { TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
+import { sameAgentTab, type WorkflowAgentTab } from './agent-tab-identity';
 
 /**
  * store/run-pane.ts — the workspace surface's multi-pane model.
@@ -41,6 +42,8 @@ export interface RunTab {
   suppressComposerAutofocus?: true;
   /** `agent` tabs only: the sub-agent's tool call, and the message it is in once that is known. */
   toolCallId?: string;
+  /** `agent` tabs of a workflow's agent (R13), not a sub-agent: see `agent-tab-identity.ts`. */
+  workflowAgent?: WorkflowAgentTab;
   savedNestedCall?: TranscriptToolCallPart;
   messageId?: string;
   /** Preview/permanent slot for file-backed tabs; absent on every other kind. */
@@ -88,7 +91,7 @@ function dedupMatcher(tab: RunTab): ((t: RunTab) => boolean) | null {
   }
   if (tab.kind === 'chat') return (t) => t.kind === 'chat' && t.chatId === tab.chatId;
   if (tab.kind === 'agent') {
-    return (t) => t.kind === 'agent' && t.chatId === tab.chatId && t.toolCallId === tab.toolCallId;
+    return (t) => t.kind === 'agent' && t.chatId === tab.chatId && sameAgentTab(t, tab);
   }
   return null;
 }
