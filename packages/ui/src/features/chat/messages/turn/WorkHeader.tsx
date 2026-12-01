@@ -1,7 +1,8 @@
 /**
  * A finished turn's one record (T1, T1b, T1i), as the turn level of shadcn Trace's Whole Turn: "Worked for 2m 4s,
- * 1 command failed" and its chevron, in the fail tone when a step failed or the turn ended on an error, warning while it
- * waits on the viewer, muted when stopped. How it ended is spoken before it. The trigger folds the turn; beside it, the
+ * 1 command failed" and its chevron, in the fail tone when a step failed or the turn ended on an error. Waiting on the
+ * viewer (warning) and stopped (muted) say more than a failure and take precedence; the count stays in the title. How it
+ * ended is spoken before it. The trigger folds the turn; beside it, the
  * agents it started and a press that opens it on the failed step. Its steps sit under Trace's guide line in their own
  * messages (`TurnSlice`). A running turn has none: its steps show as they come and its progress indicator says it runs
  * (`TurnProgress`).
@@ -44,9 +45,12 @@ const STATE_TONES: Partial<Record<PartState, TraceStatus>> = {
 };
 
 function title(turn: Turn, failure: string): string {
-  if (turn.needsYou) return 'Waiting on you';
-  const worked = turn.durationMs === undefined ? 'Worked' : `Worked for ${formatTurnDuration(turn.durationMs)}`;
-  return failure ? `${worked}, ${failure}` : worked;
+  const lead = turn.needsYou
+    ? 'Waiting on you'
+    : turn.durationMs === undefined
+      ? 'Worked'
+      : `Worked for ${formatTurnDuration(turn.durationMs)}`;
+  return failure ? `${lead}, ${failure}` : lead;
 }
 
 /** The record's name: how it ended, unless the title says it or nothing does, then the agents it started. */
@@ -132,7 +136,8 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn);
   const failed = failures(turn, live);
-  const tone = failed.ids.length ? 'error' : STATE_TONES[state];
+  // How the turn stands outranks a failure in it: waiting on the viewer, or stopped by them.
+  const tone = STATE_TONES[state] ?? (failed.ids.length ? 'error' : undefined);
   const shown = title(turn, failed.text);
   return (
     <TraceCollapsible
