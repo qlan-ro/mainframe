@@ -1,17 +1,21 @@
 /** A pending file or image (C14): its tile's name, detail, lead and controls. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 let attachment: { name: string; type: string; file?: { size: number } };
 let src: string | undefined;
+const remove = vi.fn();
 
 vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({}),
   useAuiState: (selector: (s: unknown) => unknown) => selector({ attachment, threadListItem: { id: 't1' } }),
   ComposerPrimitive: {
     Attachments: ({ children }: { children: () => React.ReactNode }) => <>{children()}</>,
   },
-  AttachmentPrimitive: { Remove: ({ children }: { children: React.ReactNode }) => <>{children}</> },
+  AttachmentPrimitive: {
+    Remove: ({ children }: { children: React.ReactNode }) => <span onClick={remove}>{children}</span>,
+  },
 }));
 vi.mock('@/components/ui/assistant-ui/attachment', () => ({
   useAttachmentSrc: () => src,
@@ -86,6 +90,13 @@ describe('an image', () => {
 it('can be removed', () => {
   tile({ name: 'a.ts', type: 'document' });
   expect(screen.getByRole('button', { name: 'Remove a.ts' })).toBeInTheDocument();
+});
+
+it('can remove a pasted-text tile through the attachment primitive', () => {
+  tile({ name: 'pasted-text-1.txt', type: 'document', file: new File(['text'], 'pasted-text-1.txt') });
+  expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
+  expect(remove).toHaveBeenCalledOnce();
 });
 
 it('is the same size whatever it holds', () => {

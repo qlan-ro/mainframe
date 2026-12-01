@@ -9,6 +9,7 @@
  *
  * Keep-ours per the assistant-ui inventory (there is no native truncation gate).
  */
+import { LONG_TEXT_THRESHOLD } from '../pasted-text';
 import type { ReactNode } from 'react';
 import { ReadMore } from '@/components/ui/read-more';
 import { extractText } from '../parts/extract-text';
@@ -29,7 +30,7 @@ export function ReadMoreBubble({ children, className }: ReadMoreBubbleProps) {
   return (
     <ReadMore
       measureText={extractText(children)}
-      threshold={600}
+      threshold={LONG_TEXT_THRESHOLD}
       clampLines={4}
       fadeColor="var(--mf-bubble-fill, var(--bubble-tinted))"
       fadeOffsetClass="bottom-6"

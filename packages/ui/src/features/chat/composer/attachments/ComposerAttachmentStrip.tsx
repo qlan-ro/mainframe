@@ -12,7 +12,7 @@
  * `components/ui/assistant-ui/attachment.tsx`.
  */
 import { useEffect, useRef } from 'react';
-import { AttachmentPrimitive, ComposerPrimitive, useAuiState } from '@assistant-ui/react';
+import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { formatBytes } from '@/features/viewers/viewer-status';
 import { fileExtMeta } from '../../messages/file-ext-colors';
@@ -22,10 +22,37 @@ import { DraftContentTiles } from '../draft-content/DraftContentTiles';
 import { DraftTile, ExtensionLead, RemoveTileButton, ThumbLead } from '../draft-content/DraftTile';
 import { useImageSize } from '../draft-content/use-image-size';
 
+import { isPastedTextName } from '../../pasted-text';
+import { PastedTextPreview } from '../../messages/PastedTextPreview';
+import { readLiveComposerState } from '../read-live-composer-state';
+
+function ComposerPastedTextPreview({ file }: { file: File }) {
+  const { attachment, composer } = useAui();
+  return (
+    <PastedTextPreview
+      name={file.name}
+      load={() => file.text()}
+      onInsert={(text) => {
+        const draft = readLiveComposerState(composer).text;
+        composer.setText(draft ? `${draft}\n${text}` : text);
+        attachment.remove();
+      }}
+    >
+      <button
+        type="button"
+        data-testid="composer-attachment-preview"
+        aria-label={`Preview ${file.name}`}
+        className="absolute inset-0 z-10 rounded-[9px] focus-visible:focus-line-inset"
+      />
+    </PastedTextPreview>
+  );
+}
+
 function ComposerAttachmentTile() {
   const type = useAuiState((s) => s.attachment.type);
   const name = useAuiState((s) => s.attachment.name);
-  const bytes = useAuiState((s) => s.attachment.file?.size);
+  const file = useAuiState((s) => s.attachment.file);
+  const bytes = file?.size;
   const src = useAttachmentSrc();
   const isImage = type === 'image';
   const dimensions = useImageSize(isImage ? src : undefined);
@@ -46,6 +73,7 @@ function ComposerAttachmentTile() {
         </AttachmentPrimitive.Remove>
       }
     >
+      {file && isPastedTextName(name) && <ComposerPastedTextPreview file={file} />}
       {isImage && (
         <AttachmentPreviewDialog>
           <button

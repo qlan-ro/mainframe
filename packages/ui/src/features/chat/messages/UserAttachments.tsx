@@ -31,6 +31,34 @@ import { extTint, fileExtMeta } from './file-ext-colors';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { getSessionContext } from '@/lib/api/context';
+import { getAttachment } from '@/lib/api/attachments';
+import { isPastedTextName } from '../pasted-text';
+import { PastedTextPreview } from './PastedTextPreview';
+
+function SentPasteTrigger({ name }: { name: string }) {
+  const port = useKnownDaemonPort();
+  const remoteId = useAuiState((s) => s.threadListItem?.remoteId);
+  const chatId = useSideChatScope()?.sideChatId ?? remoteId;
+
+  async function load() {
+    if (port == null || !chatId) throw new Error('Session is unavailable');
+    const context = await getSessionContext(port, chatId);
+    const file = context.attachments.find((entry) => entry.name === name && entry.kind === 'file');
+    if (!file) throw new Error('Attachment is unavailable');
+    const { data } = await getAttachment(port, chatId, file.id);
+    return new TextDecoder().decode(Uint8Array.from(atob(data), (character) => character.charCodeAt(0)));
+  }
+
+  return (
+    <PastedTextPreview name={name} load={load}>
+      <AttachmentTrigger aria-label={`Preview ${name}`} data-testid="chat-pasted-text-preview" />
+    </PastedTextPreview>
+  );
+}
+
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -45,6 +73,7 @@ function FilePill({ name }: { name: string }) {
 
   return (
     <Attachment data-testid={`chat-user-attachment-${name}`} size="sm">
+      {isPastedTextName(name) && <SentPasteTrigger name={name} />}
       {/* The ext accent is decorative file-type recognition and has no token —
           globals.css defines none per extension (see file-ext-colors.ts). */}
       <AttachmentMedia style={{ background: extTint(m.color) }}>
