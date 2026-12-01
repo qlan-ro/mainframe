@@ -1,0 +1,15 @@
+/* Desktop CSP requires this import. On web, Sonner may also inject the same rules without changing placement. */
+@import 'sonner/dist/styles.css';
+
+/* Toasts are stock shadcn Sonner (components/ui/sonner.tsx). A request toast puts its
+   buttons in a wrapping row in the description, styled as sonner's own buttons
+   ([data-button], [data-cancel]), aligned to the end like sonner's single action. Sonner
+   gives each an auto start margin, which would spread a row apart, and a fixed height,
+   which would clip a wrapped label; this out-ranks its `:first-of-type` rule. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-request-actions] [data-button] {
+  margin: 0;
+  height: auto;
+  min-height: 24px;
+  padding-block: 3px;
+  text-align: start;
+}

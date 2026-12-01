@@ -1,3 +1,4 @@
+import { RequestToasts } from '@/features/request-toasts/RequestToasts';
 /**
  * AppShell — the runnable application under a live daemon connection.
  *
@@ -169,6 +170,7 @@ function RuntimeBody({ port }: { port: number }) {
       className="min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"
     >
       <TitleBar />
+      <RequestToasts key={port} port={port} />
       <div className="flex min-h-0 flex-1">
         <NavRail />
         <ContentCard>

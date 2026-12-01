@@ -221,13 +221,13 @@ export class AcpChatController {
   }
 
   /**
-   * Side-band (legacy WS) subscription — call ONLY for the active thread.
+   * Side-band WS subscription. Offer observers can skip transcript warm-up.
    * Ref-counted + idempotent (StrictMode-safe). No-op for a local thread.
    * The facade plane is gated separately, by `setActive` — the runtime
    * hook's `opts.active` effect calls both.
    */
-  public subscribeLive(): () => void {
-    return this.liveSub.subscribe();
+  public subscribeLive(warmTranscript = true): () => void {
+    return this.liveSub.subscribe(warmTranscript);
   }
 
   private isLocalOnly(): boolean {
@@ -353,6 +353,7 @@ export class AcpChatController {
    * the delivery-verify tracker the legacy path needed is retired.
    */
   public async replyToPermission(response: ControlResponse, selectedOptionId?: string): Promise<void> {
+    if (!this.getState().interactions.permissions[response.requestId]) return;
     this.plane.replyToPermission(response, selectedOptionId);
   }
 
