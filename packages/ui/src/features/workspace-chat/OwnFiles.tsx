@@ -9,6 +9,8 @@ import { useAuiState } from '@assistant-ui/react';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '@/lib/launch-scope';
+import { FilePreviewTree } from '@/features/chat/links/FilePreview';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { ChatFileBasesContext, ChatFileRevealContext } from '@/features/chat/tools/chat-file-bases';
 import { useProjects } from '@/features/sessions/use-projects';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
@@ -26,11 +28,20 @@ export function OwnFiles({ chatId, children }: { chatId: string; children: React
     [worktreePath, projectPath],
   );
   const scopeKey = activeLaunchScope(custom?.noProject ? undefined : custom?.projectId, worktreePath, projectPath);
+  const port = useKnownDaemonPort();
   const daemonId = getActiveDaemon().id;
   const scope = useMemo(() => (scopeKey ? { scopeKey, daemonId } : null), [scopeKey, daemonId]);
+  const projectId = custom?.noProject ? undefined : custom?.projectId;
+  const tree = useMemo(
+    () =>
+      projectId && port !== null ? { daemonId, port, projectId, chatId: parentOfSideChat(chatId) ?? chatId } : null,
+    [daemonId, port, projectId, chatId],
+  );
   return (
     <ChatFileRevealContext.Provider value={scope}>
-      <ChatFileBasesContext.Provider value={bases}>{children}</ChatFileBasesContext.Provider>
+      <ChatFileBasesContext.Provider value={bases}>
+        <FilePreviewTree.Provider value={tree}>{children}</FilePreviewTree.Provider>
+      </ChatFileBasesContext.Provider>
     </ChatFileRevealContext.Provider>
   );
 }

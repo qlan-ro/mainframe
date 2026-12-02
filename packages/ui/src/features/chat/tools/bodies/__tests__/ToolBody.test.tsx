@@ -246,6 +246,18 @@ describe('ToolBody', () => {
     expect(opened).toHaveBeenCalledWith('https://example.com');
   });
 
+  it('lists a web search’s pages as Trace’s Sources, each opening where links open', () => {
+    const result = 'Links: [{"title":"Install Astro","url":"https://docs.astro.build/"}]\n\nUse create-astro.';
+    show(part('WebSearch', { query: 'astro' }, result));
+    const sources = screen.getByTestId('web-search-sources');
+    expect(sources).toHaveAttribute('data-slot', 'trace');
+    const link = within(sources).getByRole('link', { name: 'Install Astro' });
+    fireEvent.click(link);
+    expect(opened).toHaveBeenCalledWith('https://docs.astro.build/');
+    expect(screen.getByTestId('web-fetch-card-summary')).toHaveTextContent('Use create-astro.');
+    expect(screen.queryByText(/^Links:/)).toBeNull();
+  });
+
   it('preserves the original fetched summary text', () => {
     show(part('WebFetch', { url: 'https://example.com' }, 'Read `rate_limits` first.'));
     const summary = screen.getByTestId('web-fetch-card-summary');

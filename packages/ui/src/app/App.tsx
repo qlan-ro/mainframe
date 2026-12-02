@@ -169,9 +169,14 @@ export function App() {
           title="Starting up…"
           subtitle="Connecting to the daemon. This only takes a moment."
         />
-        {/* Top-right: errors persist until dismissed, and bottom-right parked
-            them over the composer's Send corner. 48px clears the title bar. */}
-        <Toaster position="top-center" offset={{ top: 56 }} gap={9} visibleToasts={5} expand />
+        <Toaster
+          position="top-center"
+          offset={{ top: 56 }}
+          mobileOffset={{ top: 56 }}
+          gap={9}
+          visibleToasts={5}
+          expand
+        />
         <ToastDetailsHost />
       </div>
     </MfErrorBoundary>

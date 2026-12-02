@@ -148,7 +148,8 @@ async function draw(scene: Scene, toolCallId = 'call-1'): Promise<Drawn> {
   if (toolCallId !== 'call-1' && outer?.getAttribute('aria-expanded') === 'false') fireEvent.click(outer);
   const line = screen.getAllByTestId(`chat-row-${toolCallId}`)[0]!.firstElementChild!;
   const tab = screen.queryByTestId(`workspace-agent-status-${toolCallId}`);
-  const word = line.querySelector('.sr-only')!.textContent!.replace(': ', '');
+  // Trace speaks the status as "Failed:", its space a node of its own.
+  const word = line.querySelector('.sr-only')!.textContent!.replace(/:\s*$/, '');
   const [row] = Object.entries(STATUS_WORDS).find(([, said]) => said === word)!;
   stops = {
     row: within(line as HTMLElement).queryAllByRole('button', { name: /^Stop / }).length,

@@ -226,7 +226,11 @@ function MainBody({ part, status }: ToolBodyProps) {
   if (status === 'failed' && text) return <ResultBlock part={part} failed testId="chat-tool-error" />;
   if (kind === 'fetch' || kind === 'web-search')
     return (
-      <WebBody url={argText(part, 'url') || undefined} text={truncated ? undefined : text}>
+      <WebBody
+        url={argText(part, 'url') || undefined}
+        text={truncated ? undefined : text}
+        search={kind === 'web-search'}
+      >
         {truncated && <ResultText part={part} />}
       </WebBody>
     );

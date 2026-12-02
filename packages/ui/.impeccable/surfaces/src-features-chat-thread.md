@@ -68,6 +68,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 Agents and delegated tasks open in the workspace's Agent tab (W8), and their rows say what the tab says (T1c) and have its Stop while the work is live. A delegated task's request shows above the composer (G5).
 
+Agent-sent task, send and launch prompts share the end-aligned user bubble and its Read more control, including in the workspace Agent tab. The line above the bubble names the sender with a robot icon and “From” for tasks and sends or “Started by” for launches. A dropped send shows “Message not delivered” as a delivery notice.
+
 After a turn ends, only its last failed step can open by itself. It opens if no later step in that turn succeeded and no successful retry recovered it. The same rule applies to child failures in their own turn. Live turns keep failed rows closed by default. A failed call is a step of its run like the others. The header still counts failures, and manual open or close choices take precedence.
 
 Claude steers stay inside their running turn. The existing steer label also appears after a history reload.

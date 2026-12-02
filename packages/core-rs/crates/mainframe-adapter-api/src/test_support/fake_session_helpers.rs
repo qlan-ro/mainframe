@@ -6,8 +6,18 @@ use std::sync::atomic::Ordering;
 use mainframe_types::sync::LockExt as _;
 
 use super::FakeSession;
+use crate::AdapterError;
 
 impl FakeSession {
+    pub(super) async fn spawn_failure(&self, errno: i32) -> AdapterError {
+        if let Some(gate) = &self.spawn_failure_gate
+            && let Ok(permit) = gate.acquire().await
+        {
+            permit.forget();
+        }
+        std::io::Error::from_raw_os_error(errno).into()
+    }
+
     pub fn spawned() -> Self {
         Self {
             spawned: true,

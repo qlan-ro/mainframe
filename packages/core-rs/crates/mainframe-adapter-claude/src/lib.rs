@@ -23,6 +23,7 @@ mod artifact_publish;
 pub mod assistant_event;
 pub mod cliproxy;
 pub mod constants;
+mod context_breakdown;
 pub mod context_files;
 mod effective_model;
 pub mod events;

@@ -1,94 +1,110 @@
 /**
- * What a folded run of calls says (`GroupRow`), as the Codex desktop app's activity group does: one phrase per
- * category in a fixed order, whatever order the calls came in, joined as a list ("Read files, ran commands"). The
- * first phrase is in sentence case, the rest lowercase, joined by commas as a unit list is; no count of steps. Pure.
- *
- * Order: integrations (MCP servers, as they come), file changes, exploration (reads, searches, listings, and commands
- * that only read or search), commands, web searches, fetched pages, then each other tool as it comes.
+ * What a folded run of calls says (`GroupRow`), as shadcn Trace's Whole Turn does: per-kind counts in the order of
+ * weight, then its failures ("Ran 2 commands, 1 failed", "Edited 2 files, called Linear 2 times"). A file counts once
+ * however often it was touched, and a command that only read or searched counts as what it did. Pure.
  */
-import { EXPLORE_KINDS, toolKind, type ToolKind } from './tool-kind';
+import { normalizedPath } from './file-summary';
+import { toolKind, type ToolKind } from './tool-kind';
 import { commandSummary, mcpName } from './tool-values';
 import type { ToolPart } from './types';
-import { normalizedPath } from './file-summary';
-import { record } from './values';
+import { displayText, record } from './values';
 
-type Category = 'integration' | 'edit' | 'explore' | 'shell' | 'web' | 'fetch' | 'tool';
-const ORDER: readonly Category[] = ['integration', 'edit', 'explore', 'shell', 'web', 'fetch', 'tool'];
+const MAX_PARTS = 3;
 
-/** The kind whose icon the group shows when the category leads. */
-export type GroupKind = ToolKind | 'explore';
+type Category = 'edit' | 'read' | 'grep' | 'list' | 'shell' | 'fetch' | 'web' | 'tool';
+const ORDER: readonly Category[] = ['edit', 'read', 'grep', 'list', 'shell', 'fetch', 'web', 'tool'];
+/** The kind whose icon the row shows when the category leads. */
+const KINDS: Record<Category, ToolKind> = {
+  edit: 'edit',
+  read: 'read',
+  grep: 'grep',
+  list: 'list',
+  shell: 'shell',
+  fetch: 'fetch',
+  web: 'web-search',
+  tool: 'unknown',
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const phrases: Record<Category, (n: number) => string> = {
+  edit: (n) => `edited ${plural(n, 'file')}`,
+  read: (n) => `read ${plural(n, 'file')}`,
+  grep: (n) => `searched ${plural(n, 'pattern')}`,
+  list: (n) => `listed ${plural(n, 'folder')}`,
+  shell: (n) => `ran ${plural(n, 'command')}`,
+  fetch: (n) => `fetched ${plural(n, 'page')}`,
+  web: (n) => `searched the web${n === 1 ? '' : ` ${plural(n, 'time')}`}`,
+  tool: (n) => `called ${plural(n, 'tool')}`,
+};
 
-interface Entry {
-  readonly category: Category;
-  /** Integrations and other tools: one phrase each, by name. */
-  readonly name?: string;
-  /** A file change: the file, so a file edited twice counts once. */
-  readonly file?: string;
-  readonly kind: GroupKind;
-}
-
-function entryOf(part: ToolPart): Entry | undefined {
+/** The category a call counts under, and the one target it counts once for. Child work and artifacts have rows of their own. */
+function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: string } | undefined {
+  const args = record(part.args) ?? {};
   const kind = toolKind(part.toolName);
-  if (kind === 'mcp') return { category: 'integration', name: mcpName(part.toolName).server, kind };
-  if (kind === 'edit' || kind === 'write')
-    return { category: 'edit', file: normalizedPath(record(part.args)?.file_path) || part.toolCallId, kind: 'edit' };
-  if (EXPLORE_KINDS.has(kind)) return { category: 'explore', kind: 'explore' };
-  if (kind === 'shell') {
-    const only = commandSummary(part)?.kind;
-    return only === 'read' || only === 'grep' || only === 'list'
-      ? { category: 'explore', kind: 'explore' }
-      : { category: 'shell', kind };
-  }
-  if (kind === 'web-search') return { category: 'web', kind };
-  if (kind === 'fetch') return { category: 'fetch', kind };
-  if (kind === 'subagent' || kind === 'delegate' || kind === 'workflow' || kind === 'artifact') return undefined;
-  return { category: 'tool', name: part.toolName, kind };
-}
-
-const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
-
-function phrase(category: Category, entries: readonly Entry[]): string[] {
-  switch (category) {
-    case 'integration':
-    case 'tool': {
-      const names = [...new Set(entries.map((entry) => entry.name!))];
-      return names.map((name) => `${category === 'integration' ? 'Used' : 'Called'} ${name}`);
-    }
+  switch (kind) {
+    case 'subagent':
+    case 'delegate':
+    case 'workflow':
+    case 'artifact':
+      return undefined;
     case 'edit':
-      return [many(new Set(entries.map((entry) => entry.file)).size, 'Edited a file', 'Edited files')];
-    case 'explore':
-      return ['Read files'];
-    case 'shell':
-      return [many(entries.length, 'Ran a command', 'Ran commands')];
-    case 'web':
-      return ['Searched the web'];
+    case 'write':
+      return { key: 'edit', target: normalizedPath(args.file_path) || undefined };
+    case 'read':
+      return { key: 'read', target: normalizedPath(args.file_path) || undefined };
+    case 'grep':
+    case 'glob':
+      return { key: 'grep', target: displayText(args.pattern ?? args.glob) || undefined };
+    case 'list':
+      return { key: kind };
+    case 'shell': {
+      const summary = commandSummary(part);
+      return summary ? { key: summary.kind, target: summary.target } : { key: 'shell' };
+    }
+    case 'web-search':
+      return { key: 'web' };
+    case 'mcp':
+      return { key: `mcp:${mcpName(part.toolName).server}` };
     case 'fetch':
-      return [many(entries.length, 'Fetched a page', 'Fetched pages')];
+      return { key: kind };
+    default:
+      return { key: 'tool' };
   }
 }
-
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 export interface GroupSummary {
-  /** "Read files, ran commands". */
+  /** "Ran 2 commands, 1 failed". */
   readonly label: string;
   /** The first category's kind: what the row's icon shows. */
-  readonly kind?: GroupKind;
+  readonly kind?: ToolKind;
 }
 
-export function groupSummary(parts: readonly ToolPart[]): GroupSummary {
-  const entries = parts.map(entryOf).filter((entry): entry is Entry => entry !== undefined);
-  const byCategory = new Map<Category, Entry[]>();
-  for (const entry of entries) {
-    const bucket = byCategory.get(entry.category);
-    if (bucket) bucket.push(entry);
-    else byCategory.set(entry.category, [entry]);
+export function groupSummary(parts: readonly ToolPart[], failed = 0): GroupSummary {
+  const tallies = new Map<string, { targets: Set<string>; anonymous: number }>();
+  for (const part of parts) {
+    const entry = classify(part);
+    if (!entry) continue;
+    const tally = tallies.get(entry.key) ?? { targets: new Set<string>(), anonymous: 0 };
+    if (entry.target) tally.targets.add(entry.target);
+    else tally.anonymous++;
+    tallies.set(entry.key, tally);
   }
-  const present = ORDER.filter((category) => byCategory.has(category));
-  const phrases = present.flatMap((category) => phrase(category, byCategory.get(category)!));
-  if (!phrases.length) return { label: many(parts.length, 'Called a tool', 'Called tools') };
-  const lead = byCategory.get(present[0]!)![0]!;
-  return { label: phrases.map((text, index) => (index ? lower(text) : text)).join(', '), kind: lead.kind };
+  const servers = [...tallies.keys()].filter((key) => key.startsWith('mcp:'));
+  const keys = [...ORDER.filter((key) => tallies.has(key)), ...servers];
+  const texts = keys.map((key) => {
+    const tally = tallies.get(key)!;
+    const count = tally.targets.size + tally.anonymous;
+    if (key.startsWith('mcp:')) return `called ${key.slice(4)}${count === 1 ? '' : ` ${plural(count, 'time')}`}`;
+    return phrases[key as Category](count);
+  });
+  const shown =
+    texts.length > MAX_PARTS + 1 ? [...texts.slice(0, MAX_PARTS), `${texts.length - MAX_PARTS} more`] : texts;
+  if (failed) shown.push(`${failed} failed`);
+  const text = shown.join(', ') || `called ${plural(parts.length, 'tool')}`;
+  const lead = keys[0];
+  return {
+    label: text.charAt(0).toUpperCase() + text.slice(1),
+    kind: lead === undefined ? undefined : lead.startsWith('mcp:') ? 'mcp' : KINDS[lead as Category],
+  };
 }
 
 /** The present-tense words of a call that runs, by its kind, when its row's own verb is not the one to show. */

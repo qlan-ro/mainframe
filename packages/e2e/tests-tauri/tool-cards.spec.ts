@@ -434,7 +434,7 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     const failed = rows.nth(1);
     await expect(failed).toContainText('failed');
     await expect(failed.getByTestId('chat-call-body')).toContainText('Error');
-    await expect(page.locator('[data-testid^="chat-work-failed-"]')).toHaveText('1 failed');
+    await expect(page.locator('[data-testid^="chat-work-toggle-"]')).toHaveAccessibleName(/, 1 tool call failed/);
   });
 });
 
@@ -653,16 +653,19 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
     await sendMessage(page, 'Run the test suite, then run a bad command');
     await waitForIdle(page, 60_000);
 
-    const failed = page.locator('[data-testid^="chat-work-failed-"]');
-    await expect(failed).toHaveText('1 failed');
-    await failed.click();
+    // The record names the failure (Trace's Whole Turn); its reveal shows on hover beside it.
+    await expect(page.locator('[data-testid^="chat-work-toggle-"]')).toHaveAccessibleName(/, 1 command failed/);
+    await page.locator('[data-testid^="chat-work-header-"]').hover();
+    await page.locator('[data-testid^="chat-work-failed-"]').click();
 
     const bad = toolRow(page, 'Bash').nth(1);
     await expect(bad).toContainText('exit 127');
     // It is open already: an unresolved failure opens by itself.
     await expect(bad.getByTestId('chat-bash-output')).toContainText('exit 127');
     await expect(toolRow(page, 'Bash').nth(0)).toContainText('exit 0');
-    await expect(bad.locator('span.text-fail')).toHaveText(/exit 127/);
+    await expect(
+      bad.locator('[data-slot="trace-line"][data-status="error"] [data-slot="trace-description"]').first(),
+    ).toHaveText(/exit 127/);
     await expect(bad.getByText('Failed:', { exact: true })).toBeAttached();
     await expect(bad.getByTestId('chat-bash-output').getByText('exit 127')).toHaveClass(/text-mf-tr-term-err/);
 
@@ -713,8 +716,8 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
 
   test('a long run of calls is one row, which opens on its steps', async () => {
     const { page } = app;
-    // The run that holds the four reads, among the turn's runs: it says what it did, with no count (T1h).
-    const group = page.locator('[data-activity-group]').filter({ hasText: /^Done: Read files$/ });
+    // The run that holds the four reads, among the turn's runs: it counts what it did by kind (T1h, #471).
+    const group = page.locator('[data-activity-group]').filter({ hasText: /^Done: Read \d+ files?$/ });
     await openRow(group);
     await expect(group.locator('[data-tool="Read"]')).toHaveCount(4);
   });

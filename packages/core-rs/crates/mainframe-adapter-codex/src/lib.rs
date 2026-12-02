@@ -64,6 +64,7 @@ pub(crate) mod rollout_unified_exec;
 pub mod session;
 pub(crate) mod session_state;
 pub mod skills;
+mod spawn_brief;
 pub(crate) mod thread_item_render;
 pub(crate) mod thread_item_variants;
 pub mod thread_registry;

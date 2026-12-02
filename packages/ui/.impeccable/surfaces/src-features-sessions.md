@@ -18,6 +18,8 @@ Rows stay one line and 28 px tall. Virtualised list. Status must stay readable a
 
 At boot the sidebar, its empty state ("No sessions yet", "0 projects") and the new-session welcome are not painted until the remembered chat is restored (`boot-restore`); they show the final list at once, and the welcome only when there is nothing to restore.
 
+The chat column registers Find for the active session. When workspace fills the content row, ⌘F switches to chat before it opens the search field. The selected workspace tab stays open.
+
 ## Direction contract
 THESIS: the project always leads and status replaces the time. This replaces a status glyph that pushed the project out.
 OWN-WORLD: project letter tile, title, then one trailing value: a spinner, "needs you" in amber, or the time. No counts, no badges, no Unattended mark on rows.

@@ -15,7 +15,7 @@ import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
 import { AgentSteps } from '../messages/turn/AgentSteps';
-import { RowAction, RowDisclosure } from '../messages/turn/RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from '../messages/turn/RowDisclosure';
 import { RowGlyph } from '../messages/turn/RowGlyph';
 import { StopAction } from '../messages/turn/StopAction';
 import { useToolFacts, type ToolRowProps } from '../messages/turn/ToolRow';
@@ -130,6 +130,7 @@ function resultText({ part, parsed, result, status }: TaskBodyProps): string | u
 
 function TaskBody(props: TaskBodyProps) {
   const { part, parsed, status, messageId, onOpen } = props;
+  const parentChatId = useTranscriptScope().chatId;
   const refused = !parsed && resolveResultText(part.result).truncated;
   const note = NOTES[status];
   const shared = {
@@ -145,7 +146,13 @@ function TaskBody(props: TaskBodyProps) {
     <div data-testid={parsed ? `chat-tool-delegate-task-body-${parsed.taskId}` : 'chat-tool-delegate-task-prompt'}>
       {parsed ? (
         <Suspense fallback={null}>
-          <TaskChatSteps chatId={parsed.childChatId} taskId={parsed.taskId} onOpen={onOpen} {...shared} />
+          <TaskChatSteps
+            chatId={parsed.childChatId}
+            taskId={parsed.taskId}
+            onOpen={onOpen}
+            promptFromChatId={parentChatId}
+            {...shared}
+          />
         </Suspense>
       ) : (
         <AgentSteps messages={[]} {...shared} />
@@ -187,7 +194,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
       target={title}
       where={row.where}
       receipt={<span data-status={status}>{RECEIPTS[status] ?? facts.receipt}</span>}
-      tone={status === 'failed' ? 'fail' : status === 'needs-you' ? 'warn' : undefined}
+      status={traceStatus(status)}
       actions={
         parsed && openChild ? (
           <>
@@ -210,7 +217,6 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
         ) : undefined
       }
       defaultOpen={failedOpen}
-      steps
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
