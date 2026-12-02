@@ -6,7 +6,9 @@ import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import { toolTarget } from '../../view-model/turn/tool-values';
 import type { GroupStep } from '../../view-model/turn/group-steps';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { THINKING } from '../../thread/turn-phase';
 import { RowDisclosure } from './RowDisclosure';
+import { ProgressLine, useGroupThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowIcon } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
@@ -68,6 +70,7 @@ function liveCounts(failed: number, denied: number): string | undefined {
 }
 
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
+  const thinking = useGroupThinking(step.key);
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
@@ -97,6 +100,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       // The settled label counts its failures and denials; the live one keeps them beside it.
       receipt={going ? liveCounts(failed, denied) : undefined}
       defaultOpen={failedOpen}
+      statusLine={thinking ? <ProgressLine phase={THINKING} inline /> : undefined}
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
     >
       <Steps units={step.units} turnKey={turnKey} />

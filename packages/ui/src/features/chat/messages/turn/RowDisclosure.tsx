@@ -32,6 +32,7 @@ export interface RowDisclosureProps {
   statusWord?: string;
   /** Trace's status: the line's tone, and the sweep while it runs. */
   status?: TraceStatus;
+  statusLine?: ReactNode;
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
@@ -151,14 +152,16 @@ export function RowDisclosure(props: RowDisclosureProps) {
         setOpen(next);
       }}
     >
-      <Line
-        props={props}
-        trigger={
-          <TraceCollapsibleTrigger data-testid={`${props.testId}-toggle`} title={props.name}>
-            <RowLine {...props} />
-          </TraceCollapsibleTrigger>
-        }
-      />
+      {props.statusLine ?? (
+        <Line
+          props={props}
+          trigger={
+            <TraceCollapsibleTrigger data-testid={`${props.testId}-toggle`} title={props.name}>
+              <RowLine {...props} />
+            </TraceCollapsibleTrigger>
+          }
+        />
+      )}
       {/* Rows inside keep the steps' rhythm: a 24 px line every 28 px, as Trace's list spaces them. */}
       <TraceCollapsibleContent
         data-testid={`${props.testId}-body`}
