@@ -42,6 +42,7 @@ import { useToday } from '@/lib/use-today';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { HEADER_STACK_DEPTH } from './SessionGroupHeader';
 import { SidebarScopeStrip } from './SidebarScopeStrip';
+import { OtherEnvironments } from './OtherEnvironments';
 import { SessionsSection } from './SessionsSection';
 import { FadeLabel } from '@/components/ui/fade-label';
 
@@ -143,6 +144,7 @@ export function SessionSidebar() {
         </div>
         <NewSessionRow />
         <SidebarScopeStrip />
+        <OtherEnvironments />
       </SidebarHeader>
 
       <SidebarScrollRegion tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEADER_STACK_DEPTH}>

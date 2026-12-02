@@ -193,22 +193,7 @@ export interface CreateChatBody {
   temporary?: boolean;
 }
 
-/**
- * List all chats, with optional server-side filters.
- * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
- * (daemon splits on commas; repeated params would become an array and 400)
- */
-export function listChats(
-  port: number,
-  q?: { project?: string; tags?: string[]; synthetic?: string[]; includeTemporary?: boolean },
-): Promise<Chat[]> {
-  const url = new URL(`${apiBase(port)}/api/chats`);
-  if (q?.project !== undefined) url.searchParams.set('project', q.project);
-  if (q?.tags?.length) url.searchParams.set('tags', q.tags.join(','));
-  if (q?.synthetic?.length) url.searchParams.set('synthetic', q.synthetic.join(','));
-  if (q?.includeTemporary) url.searchParams.set('includeTemporary', 'true');
-  return request<Chat[]>('GET', url.toString());
-}
+export { listChats, listChatsFrom } from './chat-list';
 
 /** Create a new daemon chat session. */
 export const createChat = (port: number, body: CreateChatBody): Promise<Chat> =>
