@@ -99,3 +99,28 @@ fn unstamped_failure_sharing_a_refusal_opening_stays_a_failure() {
         assert!(is_denied(&record, "a", 1, true, text), "{text}");
     }
 }
+
+#[test]
+fn unstamped_failure_sharing_opening_and_denial_wording_stays_a_failure() {
+    let record = json!({});
+    for text in [
+        "Permission to use the keychain failed because access has been denied by the OS",
+        "Permission to use Bash failed: access has been denied by the sandbox.",
+        "Permission to use Bash with the helper failed; the token was denied by the server.",
+        "Permission for this tool use was denied by the OS keychain.",
+        "Permission for this action has been denied by the server: HTTP 403",
+        "Permission for this command was denied by the remote: pre-receive hook declined",
+    ] {
+        assert!(!is_denied(&record, "a", 1, true, text), "{text}");
+    }
+    // Templates whose fixed clauses close around a filled-in part.
+    for text in [
+        "Permission to use Bash has been denied",
+        "Permission to use mcp__github__push has been denied: a rule covers it.",
+        "Permission to use Read with ls -R / has been denied \u{2014} a listing by type reads at scope",
+        "Permission for this tool use was denied: it requires interactive approval",
+        "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.",
+    ] {
+        assert!(is_denied(&record, "a", 1, true, text), "{text}");
+    }
+}
