@@ -79,7 +79,7 @@ function EditBody({ part, status }: ToolBodyProps) {
       </div>
     );
   if (change) return change;
-  return text ? (
+  return text && !(status === 'success' && text.trim() === 'OK') ? (
     <ResultBlock part={part} failed={false} testId="chat-edit-raw" />
   ) : (
     <BodyNote testId="chat-edit-unavailable">Diff unavailable</BodyNote>
