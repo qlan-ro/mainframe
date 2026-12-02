@@ -2,7 +2,7 @@
 import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
-import { ToolBody } from '../../tools/bodies/ToolBody';
+import { hasToolBody, ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
@@ -17,6 +17,7 @@ import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
 import { HtmlPreviewRow } from './HtmlPreviewRow';
 import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
+import { useStepThinking } from './TurnProgress';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
 import { KIND_ICONS, STATUS_WORDS } from './tool-icons';
@@ -114,6 +115,7 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
 }
 
 function StandardRow({ unit, part, turnKey }: ToolRowProps) {
+  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
   const call = useToolFacts({ unit, part });
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
@@ -132,7 +134,8 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-row-${part.toolCallId}`}
-      name={rowName({ ...facts, target })}
+      name={thinking ? 'Thinking' : rowName({ ...facts, target })}
+      {...thinkingProps}
       statusWord={STATUS_WORDS[status]}
       icon={<RowGlyph icon={KIND_ICONS[kind]} status={status} />}
       verb={facts.verb}
@@ -142,7 +145,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
       status={traceStatus(status)}
       actions={
-        FILE_KINDS.has(kind) ? (
+        !thinking && FILE_KINDS.has(kind) ? (
           <FileActions part={part} kind={kind} target={target} diff={status !== 'denied'} />
         ) : undefined
       }
@@ -152,7 +155,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
-      <ToolBody part={part} status={status} />
+      {(!thinking || hasToolBody(part, status)) && <ToolBody part={part} status={status} />}
     </RowDisclosure>
   );
 }
