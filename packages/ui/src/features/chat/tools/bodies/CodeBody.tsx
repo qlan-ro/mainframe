@@ -36,11 +36,14 @@ export function CodeBody({
   path,
   lines,
   testId,
+  openable = true,
 }: {
   id: string;
   path: string;
   lines: readonly CodeLine[];
   testId: string;
+  /** Whether `path` names a file the editor can open; a skill's body is titled SKILL.md but is no file here. */
+  openable?: boolean;
 }) {
   const more = useShowMore(id, lines.length, 12);
   const { wrap, toggle } = useWrap(id);
@@ -56,7 +59,7 @@ export function CodeBody({
         {language && <span data-testid={`${testId}-language`}>{language}</span>}
         <CodeBlockActions>
           <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
-          {path && <OpenInEditor path={path} line={start} testId={`${testId}-open`} />}
+          {path && openable && <OpenInEditor path={path} line={start} testId={`${testId}-open`} />}
           <CodeBlockCopyButton value={lines.map((line) => line.text).join('\n')} data-testid={`${testId}-copy`} />
         </CodeBlockActions>
       </CodeBlockHeader>
