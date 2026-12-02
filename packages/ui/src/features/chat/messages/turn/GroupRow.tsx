@@ -18,7 +18,8 @@ const glyph = (Icon: RowIcon) => <Icon aria-hidden className="shrink-0" />;
 function useLiveWords(unit: TurnUnit): { verb: string; target: string } {
   const part = unit.part as ToolPart;
   const facts = useToolFacts({ unit, part });
-  const { target } = useRowTarget(part, { ...facts, target: toolTarget(part).target || facts.target });
+  const { target } = useRowTarget(part, facts);
+  if (facts.kind === 'shell') return { verb: facts.verb, target };
   return { verb: RUNNING_VERBS[toolKind(part.toolName)] ?? facts.verb, target };
 }
 

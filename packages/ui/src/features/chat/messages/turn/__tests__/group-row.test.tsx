@@ -154,3 +154,64 @@ it('draws Trace’s guide line beside a list of steps, never beside a code body'
   expect(inner('chat-row-r1-body')).not.toHaveClass('border-l');
   expect(inner('chat-row-r1-body')).toHaveClass('ml-2', 'pl-4');
 });
+
+it.each([
+  ['Run the UI tests', 'Run the UI tests', 'Run the UI tests', undefined],
+  [undefined, 'Running pnpm test', 'Ran pnpm test', undefined],
+  ['Run the UI tests', 'Run the UI tests', 'Run the UI tests', { codex: { commandActions: [] } }],
+])('uses the shell description when available (%s)', (description, liveTitle, settledTitle, providerMetadata) => {
+  const turn = (live: boolean) => (
+    <TurnFixture
+      rootId={`group-${roots}`}
+      messages={[
+        user('Check the UI'),
+        assistant(
+          [
+            read('r1'),
+            bash('b', 'pnpm test', {
+              ...(live ? running : {}),
+              args: { command: 'pnpm test', ...(description && { description }) },
+              providerMetadata,
+            }),
+            ...(live ? [] : [text('Done.')]),
+          ],
+          'a',
+          live ? { running: true } : undefined,
+        ),
+      ]}
+      isRunning={live}
+    />
+  );
+  const view = render(turn(true));
+  const group = screen.getByTestId('chat-step-group-r1-toggle');
+  expect(group.querySelector('[data-slot="trace-title"]')?.textContent).toBe(liveTitle);
+  fireEvent.click(group);
+  const step = screen.getByTestId('chat-row-b-toggle');
+  expect(step.querySelector('[data-slot="trace-title"]')?.textContent).toBe(liveTitle);
+  fireEvent.click(step);
+  expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent('pnpm test');
+
+  view.rerender(turn(false));
+  expect(group).toHaveTextContent('Read 1 file, ran 1 command');
+  expect(screen.getByTestId('chat-row-b-toggle')).toHaveTextContent(settledTitle);
+});
+
+it('uses the Codex read action in the running group and step', () => {
+  const command = bash('b', 'sed -n 1,9p src/a.rs', {
+    ...running,
+    providerMetadata: {
+      codex: { commandActions: [{ type: 'read', command: 'sed', name: 'a.rs', path: 'src/a.rs' }] },
+    },
+  });
+  render(
+    <TurnFixture
+      rootId={`group-${roots}`}
+      messages={[user('Inspect the source'), assistant([read('r1'), command], 'a', { running: true })]}
+      isRunning
+    />,
+  );
+  const group = screen.getByTestId('chat-step-group-r1-toggle');
+  expect(group).toHaveTextContent('Reading src/a.rs');
+  fireEvent.click(group);
+  expect(screen.getByTestId('chat-row-b-toggle')).toHaveTextContent('Reading src/a.rs');
+});
