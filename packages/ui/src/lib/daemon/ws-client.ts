@@ -160,8 +160,8 @@ export class DaemonWsClient {
     }
   }
 
-  subscribe(chatId: string): void {
-    this.send({ type: 'subscribe', chatId });
+  subscribe(chatId: string, offerSnapshotOnly = false): void {
+    this.send({ type: 'subscribe', chatId, ...(offerSnapshotOnly ? { offerSnapshotOnly } : {}) });
   }
 
   unsubscribe(chatId: string): void {

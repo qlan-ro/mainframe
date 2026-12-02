@@ -1,6 +1,8 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChatSurface } from '@/features/sessions/new-thread/ChatSurface';
-import { useLayoutStore } from '@/store/layout';
+import { flushSync } from 'react-dom';
+import { Button } from '@/components/ui/button';
+import { useLayoutStore, type SurfaceId } from '@/store/layout';
 import { emitSurfaceIntent, onSurfaceIntent } from '@/store/surface-intents';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { subscribeToTerminalIntents } from '@/store/terminal-intent-subscriber';
@@ -9,22 +11,47 @@ import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { cn } from '@/lib/utils';
 import { useColumnEdge } from './column-edges';
 import { SurfDivider } from './SurfDivider';
-import { useWorkspaceSlide } from './use-workspace-slide';
+import { useWorkspaceSlide, type SlidePhase } from './use-workspace-slide';
 import { WorkspaceSurface } from './surfaces/WorkspaceSurface';
 
 const PANEL_LAYOUT = 'flex flex-col overflow-hidden bg-background';
 
-/** W4: what each panel keeps. In a row too narrow for both, the workspace wins. */
-const MIN_CHAT = 360;
+const MIN_CHAT = 320;
 const MIN_WORKSPACE = 320;
+const SPLIT_MIN_WIDTH = MIN_CHAT + MIN_WORKSPACE + 1;
+const PANEL_WIDTH = 'w-[max(320px,min(var(--mf-workspace-frac)*100cqw-1px,100cqw-321px))]';
+const SINGLE_PANE = 'absolute inset-0 w-full';
 
-/**
- * The workspace's width beside the chat: its share of the row, half by default,
- * held between the two minimums (the chat's counts the 1px divider), or the row
- * less the divider when the row itself is narrower. In `cqw` of the row, so the
- * panel's content keeps its final width while the panel slides.
- */
-const PANEL_WIDTH = 'w-[min(100cqw-1px,max(20rem,min(var(--mf-workspace-frac)*100cqw-1px,100cqw-22.5rem-1px)))]';
+function useNarrowRow(ref: RefObject<HTMLDivElement | null>) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const update = (width: number) => setNarrow(width > 0 && width < SPLIT_MIN_WIDTH);
+    update(row.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.target === row) update(entry.contentRect.width);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [ref]);
+  return narrow;
+}
+
+function SurfaceSwitch({ from, show }: { from: SurfaceId; show: (surface: SurfaceId) => void }) {
+  const to = from === 'chat' ? 'workspace' : 'chat';
+  const select = () => {
+    flushSync(() => show(to));
+    document.querySelector<HTMLElement>(`[data-testid="${to}-show-${from}"]`)?.focus();
+  };
+  return (
+    <header className="flex h-9 shrink-0 items-center justify-end border-b border-border px-3">
+      <Button variant="ghost" size="sm" data-testid={`${from}-show-${to}`} onClick={select}>
+        {to === 'chat' ? 'Show Chat' : 'Show Workspace'}
+      </Button>
+    </header>
+  );
+}
 
 /** Reports where the panel's left edge comes to rest, so the title bar does not chase the slide. */
 function RestingEdge() {
@@ -39,16 +66,17 @@ function RestingEdge() {
 }
 
 /** Opens and toggles surfaces on the app's intents and shortcuts. One stable subscription each. */
-function useSurfaceIntents() {
+function useSurfaceIntents(select: (surface: SurfaceId) => void, single: boolean) {
   const toggleSurface = useLayoutStore((s) => s.toggleSurface);
 
   useEffect(() => {
     return onSurfaceIntent((intent) => {
       if (intent.type !== 'activate-surface') return;
+      select(intent.surface);
       const state = useLayoutStore.getState();
       if (!state.layout.top.includes(intent.surface)) state.toggleSurface(intent.surface);
     });
-  }, []);
+  }, [select]);
   // open-file / reveal-file: opens tabs + lights the workspace.
   useEffect(() => subscribeToFileIntents(), []);
   // new-terminal: resolves cwd, creates PTY+xterm, adds a tab.
@@ -59,8 +87,8 @@ function useSurfaceIntents() {
   // These TOGGLE their surface — the `activate-surface` intent only lights an
   // inactive one, so routing them through it would silently drop the "press
   // again to hide" half of the shipped behavior.
-  useShortcutAction('workspace.toggle-chat', () => toggleSurface('chat'));
-  useShortcutAction('workspace.toggle-workspace', () => toggleSurface('workspace'));
+  useShortcutAction('workspace.toggle-chat', () => (single ? select('chat') : toggleSurface('chat')));
+  useShortcutAction('workspace.toggle-workspace', () => (single ? select('workspace') : toggleSurface('workspace')));
   // Goes through the intent rather than calling the terminal store: the
   // subscriber resolves the cwd, spawns the PTY and lights the surface, so the
   // chord and the picker row can never diverge.
@@ -68,17 +96,108 @@ function useSurfaceIntents() {
   useShortcutAction('workspace.new-url-tab', () => emitSurfaceIntent({ type: 'open-url-tab' }));
 }
 
+function WorkspacePanel({
+  phase,
+  beside,
+  single,
+  hidden,
+  select,
+}: {
+  phase: SlidePhase;
+  beside: boolean;
+  single: boolean;
+  hidden: boolean;
+  select: (surface: SurfaceId) => void;
+}) {
+  if (phase === 'closed') return null;
+  const leaving = phase === 'closing';
+  const sliding = beside && (phase === 'opening' || leaving);
+  return (
+    <div
+      data-surface="workspace"
+      data-slide={phase}
+      inert={hidden || leaving}
+      onFocusCapture={() => select('workspace')}
+      onPointerDownCapture={() => select('workspace')}
+      className={cn(
+        'relative min-w-0 overflow-hidden bg-background',
+        !beside && 'flex-1',
+        single && SINGLE_PANE,
+        hidden && 'invisible opacity-0',
+        beside && 'shrink-0',
+        beside && (leaving ? 'w-0' : PANEL_WIDTH),
+        sliding
+          ? 'transition-[width] duration-[320ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none'
+          : 'transition-none',
+        beside && phase === 'opening' && 'starting:w-0',
+      )}
+    >
+      <div className={cn('absolute inset-y-0 left-0', PANEL_LAYOUT, beside ? PANEL_WIDTH : 'w-full')}>
+        {single && <SurfaceSwitch from="workspace" show={select} />}
+        <WorkspaceSurface leaving={leaving} visible={!hidden} />
+      </div>
+    </div>
+  );
+}
+
+function useSurfaceSelection() {
+  const [selected, select] = useState<SurfaceId>('chat');
+  useEffect(
+    () =>
+      useLayoutStore.subscribe((next, prev) => {
+        if (next.activeSessionId !== prev.activeSessionId) select('chat');
+        else if (
+          next.run !== prev.run &&
+          next.layout.top.includes('workspace') &&
+          next.run?.panes.some((pane) => pane.active !== prev.run?.panes.find((old) => old.id === pane.id)?.active)
+        ) {
+          select('workspace');
+        }
+      }),
+    [],
+  );
+  return { selected, select };
+}
+
+function ChatPanel({
+  single,
+  hidden,
+  select,
+}: {
+  single: boolean;
+  hidden: boolean;
+  select: (surface: SurfaceId) => void;
+}) {
+  return (
+    <div
+      data-surface="chat"
+      inert={hidden}
+      onFocusCapture={() => select('chat')}
+      onPointerDownCapture={() => select('chat')}
+      className={cn('min-w-0 flex-1', PANEL_LAYOUT, single && SINGLE_PANE, hidden && 'invisible opacity-0')}
+    >
+      {single && <SurfaceSwitch from="chat" show={select} />}
+      <ChatSurface />
+    </div>
+  );
+}
+
 function SurfaceHostImpl() {
   const layout = useLayoutStore((s) => s.layout);
   const sessionId = useLayoutStore((s) => s.activeSessionId);
   const setTopFrac = useLayoutStore((s) => s.setTopFrac);
-  useSurfaceIntents();
 
   const rowRef = useRef<HTMLDivElement>(null);
   const chatLit = layout.top.includes('chat');
   const workspaceLit = layout.top.includes('workspace');
-  const { phase, settle } = useWorkspaceSlide({ lit: workspaceLit, beside: chatLit, sessionId });
-  const beside = chatLit && phase !== 'closed';
+  const narrow = useNarrowRow(rowRef);
+  const single = narrow && chatLit && workspaceLit;
+  const { selected, select } = useSurfaceSelection();
+  useSurfaceIntents(select, single);
+  const { phase, settle } = useWorkspaceSlide({ lit: workspaceLit, beside: chatLit && !narrow, sessionId });
+  const beside = chatLit && !narrow && phase !== 'closed';
+  const hideChat = single && selected === 'workspace';
+  const hideWorkspace = single && selected === 'chat';
   const workspaceFrac = layout.topFlex.workspace ?? 0.5;
 
   return (
@@ -88,12 +207,8 @@ function SurfaceHostImpl() {
         style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
         className="@container relative flex min-h-0 flex-1 overflow-hidden"
       >
-        {chatLit && (
-          <div data-surface="chat" className={cn('min-w-0 flex-1', PANEL_LAYOUT)}>
-            <ChatSurface />
-          </div>
-        )}
-        {chatLit && workspaceLit && <RestingEdge />}
+        {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
+        {beside && workspaceLit && <RestingEdge />}
         {beside && (
           <SurfDivider
             containerRef={rowRef}
@@ -104,28 +219,7 @@ function SurfaceHostImpl() {
             onFrac={setTopFrac}
           />
         )}
-        {phase !== 'closed' && (
-          <div
-            data-surface="workspace"
-            data-slide={phase}
-            inert={phase === 'closing'}
-            className={cn(
-              'relative min-w-0 overflow-hidden bg-background',
-              !chatLit && 'flex-1',
-              chatLit && 'shrink-0',
-              chatLit && (phase === 'closing' ? 'w-0' : PANEL_WIDTH),
-              // `transition-none`, not no class: a slide still under way would otherwise run on.
-              phase === 'opening' || phase === 'closing'
-                ? 'transition-[width] duration-[320ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none'
-                : 'transition-none',
-              phase === 'opening' && 'starting:w-0',
-            )}
-          >
-            <div className={cn('absolute inset-y-0 left-0', PANEL_LAYOUT, chatLit ? PANEL_WIDTH : 'w-full')}>
-              <WorkspaceSurface leaving={phase === 'closing'} />
-            </div>
-          </div>
-        )}
+        <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
       </div>
     </div>
   );

@@ -571,7 +571,7 @@ test.describe('§session-panel — context percentage (composer)', () => {
     await sendMessage(page, 'Explain what TypeScript generics are in two sentences.');
     await waitForIdle(page, 60_000);
 
-    await expect(percentage).toHaveText(/^\d+%$/, { timeout: 15_000 });
+    await expect(percentage).toHaveText(/^\d+% context$/, { timeout: 15_000 });
     const value = Number.parseInt((await percentage.textContent()) ?? '', 10);
     expect(value).toBeGreaterThan(0);
     expect(value).toBeLessThanOrEqual(100);

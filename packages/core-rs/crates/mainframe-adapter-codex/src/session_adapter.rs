@@ -105,9 +105,21 @@ impl AdapterSession for CodexSession {
         options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
-        Box::pin((self.spawn_inner(options, sink)).instrument(self.span.clone()))
+        Box::pin(
+            self.spawn_inner(options, sink, false)
+                .instrument(self.span.clone()),
+        )
     }
-
+    fn spawn_on_open(
+        &self,
+        options: SessionSpawnOptions,
+        sink: Arc<dyn SessionSink>,
+    ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
+        Box::pin(
+            self.spawn_inner(Some(options), Some(sink), true)
+                .instrument(self.span.clone()),
+        )
+    }
     fn send_message(
         &self,
         message: String,
@@ -154,7 +166,6 @@ impl AdapterSession for CodexSession {
     ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
         Box::pin(self.interrupt_inner().instrument(self.span.clone()))
     }
-
     fn respond_to_permission(
         &self,
         response: ControlResponse,
@@ -165,7 +176,6 @@ impl AdapterSession for CodexSession {
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin((self.read_effective_model()).instrument(self.span.clone()))
     }
-
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(
             (async move {
@@ -179,7 +189,6 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
-
     fn set_permission_mode(&self, mode: ExecutionMode) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(
             (async move {
@@ -189,7 +198,6 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
-
     fn set_plan_mode(&self, on: bool) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(
             (async move {
@@ -209,7 +217,6 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
-
     fn send_command(
         &self,
         _command: String,
@@ -223,7 +230,6 @@ impl AdapterSession for CodexSession {
             .instrument(self.span.clone()),
         )
     }
-
     fn send_queued_command(
         &self,
         _command: String,
@@ -259,7 +265,6 @@ impl AdapterSession for CodexSession {
     fn history_state(&self) -> serde_json::Value {
         self.history_state.lock_recover().clone()
     }
-
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
         Box::pin(crate::thread_registry::metadata_matches(state))
     }
@@ -267,7 +272,6 @@ impl AdapterSession for CodexSession {
     fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
         Box::pin((self.history_sources_inner()).instrument(self.span.clone()))
     }
-
     fn load_scan_records<'a>(
         &'a self,
         _canonical: Option<&'a [ChatMessage]>,
@@ -289,7 +293,6 @@ impl AdapterSession for CodexSession {
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>> {
         Box::pin((async { Ok(Vec::new()) }).instrument(self.span.clone()))
     }
-
     fn stop_background_task(
         &self,
         _task_id: String,

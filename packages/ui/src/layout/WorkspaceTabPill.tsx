@@ -27,6 +27,7 @@
  *
  * data-testid: workspace-tab-<id> / workspace-tab-title-<id> / workspace-tab-stop-<id> / workspace-tab-close-<id>.
  */
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
 import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -113,6 +114,7 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
       tabIndex={isActive ? 0 : -1}
       onClick={() => {
         activateRunTab(pane.id, tab.id);
+        emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
         if (tab.kind === 'terminal') requestTerminalFocus(tab.id);
       }}
       onDoubleClick={() => promoteFileTab(tab.id)}

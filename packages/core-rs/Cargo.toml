@@ -31,6 +31,8 @@ notify = "6"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+# The OS trust store, so an HTTPS dev server is checked the way cloudflared checks it.
+rustls-native-certs = "0.8"
 # Pairing QR in the daemon's `pair` subcommand.
 qrcode = "0.14"
 # Cron parsing for the automations scheduler.

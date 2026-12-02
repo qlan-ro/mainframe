@@ -224,11 +224,20 @@ impl ChatManager {
             .history_session(chat_id)
             .ok_or(AdapterError::Unavailable("Chat history is unavailable"))?;
         let raw = session.load_subagent_history(agent_id).await?;
+        Ok(self.prepare_child_history(chat_id, &raw))
+    }
+
+    /// Another agent's transcript of this chat (a sub-agent's or a workflow
+    /// agent's), prepared as the chat's own history is.
+    pub fn prepare_child_history(
+        &self,
+        chat_id: &str,
+        raw: &[ChatMessage],
+    ) -> Vec<mainframe_types::display::DisplayMessage> {
         let categories = self.shared.deps.get_tool_categories(chat_id);
-        Ok(self
-            .shared
+        self.shared
             .deps
-            .prepare_messages_for_client(chat_id, &raw, categories.as_ref()))
+            .prepare_messages_for_client(chat_id, raw, categories.as_ref())
     }
 
     /// Build a stateless history-load session using the chat's worktree,

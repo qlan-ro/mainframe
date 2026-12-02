@@ -63,6 +63,7 @@ pub struct CodexSessionState {
     pub resolved_turn_model: Option<String>,
     /// child thread id → delegation card.
     pub sub_agent_cards: HashMap<String, SubAgentCard>,
+    pub raw_spawn_briefs: HashMap<String, String>,
     /// child thread id → spawn prompt (captured from `spawnAgent` items).
     pub spawn_prompts: HashMap<String, String>,
     /// Per-turn dedupe: compact-done already emitted (item or legacy `thread/compacted` path).

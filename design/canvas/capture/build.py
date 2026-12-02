@@ -117,8 +117,11 @@ def main():
         body, w, h = layout(board, frames)
         body = f'<div class="dcb-board" data-mode="{{{{mode}}}}" style="width:{w}px;height:{h}px">\n{body}\n</div>'
         text = page(board["title"], css, body, w, h)
-        write_board(board["file"], text)
-        place_board(board["file"], board["title"], w, h, page_id)
+        if len(sys.argv) > 2:
+            write_board(board["file"], text, sys.argv[2])
+        else:
+            write_board(board["file"], text)
+            place_board(board["file"], board["title"], w, h, page_id)
         print(f'{board["file"]}: {len(frames)} state(s), {w}x{h}, {len(text) / 1e6:.2f} MB')
 
 

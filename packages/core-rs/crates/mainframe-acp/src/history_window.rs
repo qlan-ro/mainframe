@@ -148,6 +148,10 @@ pub(super) fn matches_item(item: &EncodedItem, id: &str) -> bool {
 fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -> bool {
     use mainframe_types::display::{DisplayContent, DisplayNode};
     content.iter().any(|block| match block {
+        DisplayContent::Node(DisplayNode::Compaction {
+            compaction: Some(metadata),
+            ..
+        }) => encoder::idle_marker::item_id(metadata) == id,
         DisplayContent::Node(DisplayNode::ToolCall { id: tool_id, .. }) => tool_id == id,
         DisplayContent::Node(DisplayNode::ToolGroup { calls }) => contains_id(calls, id),
         DisplayContent::Node(DisplayNode::TaskGroup {
@@ -174,3 +178,7 @@ fn is_queued(message: &DisplayMessage) -> bool {
         .and_then(serde_json::Value::as_bool)
         == Some(true)
 }
+
+#[cfg(test)]
+#[path = "history_window_marker_tests.rs"]
+mod marker_tests;
