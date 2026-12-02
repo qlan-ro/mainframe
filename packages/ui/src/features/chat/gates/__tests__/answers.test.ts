@@ -1,106 +1,57 @@
 /**
- * Behavior tests for assembleAnswers — the observable contract:
- *
- *  - single-select: stores first selected label as a plain string.
- *  - multi-select: stores all selected labels as a string array.
- *  - OTHER sentinel: replaced by the trimmed otherText entry.
- *  - OTHER with blank otherText: filtered out → yields '' for single-select.
- *  - two questions: both keys are present in the result.
- *
- * All expected values are hardcoded. The test never recomputes the answer by
- * iterating selections — it states the concrete outcome directly.
+ * The questionnaire's answers in the CLI's three shapes: `answers` (what the
+ * CLI reads), the structured map the daemon saves per tool call, and
+ * `annotations` (the notes).
  */
-import { describe, it, expect } from 'vitest';
-import { assembleAnswers, OTHER } from '../answers';
-import type { AskQuestion } from '../answers';
+import { describe, expect, it } from 'vitest';
+import { assembleAnswers, type AskQuestion } from '../answers';
 
-// ---------------------------------------------------------------------------
-// 1. OTHER constant has the sentinel value
-// ---------------------------------------------------------------------------
+const QUESTIONS: AskQuestion[] = [
+  { question: 'Format?', options: [{ label: 'MP4' }, { label: 'GIF' }] },
+  { question: 'Tags?', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] },
+];
 
-describe('OTHER', () => {
-  it('is the string "__other__"', () => {
-    expect(OTHER).toBe('__other__');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 2. Single-select: selected label stored as a plain string
-// ---------------------------------------------------------------------------
-
-describe('assembleAnswers — single-select', () => {
-  it('returns the selected label as a plain string under the question text key', () => {
-    const questions: AskQuestion[] = [{ question: 'Format', options: [{ label: 'MP4' }, { label: 'GIF' }] }];
-    const selections = new Map([[0, new Set(['MP4'])]]);
-    const otherText = new Map<number, string>();
-
-    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Format: 'MP4' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 3. Multi-select: all selected labels stored as an array
-// ---------------------------------------------------------------------------
-
-describe('assembleAnswers — multi-select', () => {
-  it('returns all selected labels as a string array under the question text key', () => {
-    const questions: AskQuestion[] = [
-      { question: 'Tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }, { label: 'c' }] },
-    ];
-    const selections = new Map([[0, new Set(['a', 'b'])]]);
-    const otherText = new Map<number, string>();
-
-    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Tags: ['a', 'b'] });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. OTHER selected (single-select): replaced by trimmed otherText
-// ---------------------------------------------------------------------------
-
-describe('assembleAnswers — OTHER sentinel with text', () => {
-  it('replaces the OTHER sentinel with the trimmed otherText value', () => {
-    const questions: AskQuestion[] = [{ question: 'Why', options: [{ label: 'X' }] }];
-    const selections = new Map([[0, new Set([OTHER])]]);
-    const otherText = new Map([[0, 'because reasons']]);
-
-    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Why: 'because reasons' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. OTHER selected but otherText blank → filtered out → empty string result
-// ---------------------------------------------------------------------------
-
-describe('assembleAnswers — OTHER sentinel with blank text', () => {
-  it('filters out the empty replacement and yields an empty string for single-select', () => {
-    const questions: AskQuestion[] = [{ question: 'Why', options: [{ label: 'X' }] }];
-    const selections = new Map([[0, new Set([OTHER])]]);
-    const otherText = new Map([[0, '   ']]);
-
-    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({ Why: '' });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Two questions → both keys present in the result
-// ---------------------------------------------------------------------------
-
-describe('assembleAnswers — two questions', () => {
-  it('includes a key for every question, each with the correct selected value', () => {
-    const questions: AskQuestion[] = [
-      { question: 'Format', options: [{ label: 'MP4' }, { label: 'GIF' }] },
-      { question: 'Quality', options: [{ label: 'High' }, { label: 'Low' }] },
-    ];
-    const selections = new Map([
-      [0, new Set(['GIF'])],
-      [1, new Set(['High'])],
+describe('assembleAnswers', () => {
+  it('answers a single choice with its label and a multi-select with every pick, typed answer last', () => {
+    const result = assembleAnswers(QUESTIONS, [
+      { options: ['MP4'], other: '', notes: '' },
+      { options: ['b'], other: 'a, matte', notes: '' },
     ]);
-    const otherText = new Map<number, string>();
-
-    expect(assembleAnswers(questions, selections, otherText).answers).toEqual({
-      Format: 'GIF',
-      Quality: 'High',
+    expect(result.answers).toEqual({ 'Format?': 'MP4', 'Tags?': ['b', 'a, matte'] });
+    expect(result.structured).toEqual({
+      'Format?': { options: ['MP4'] },
+      'Tags?': { options: ['b'], other: 'a, matte' },
     });
+    expect(result.annotations).toEqual({});
+  });
+
+  it('answers a single-choice question with the typed text when nothing listed is chosen', () => {
+    const result = assembleAnswers(QUESTIONS, [{ options: [], other: 'WebM', notes: '' }]);
+    expect(result.answers).toEqual({ 'Format?': 'WebM' });
+    expect(result.structured).toEqual({ 'Format?': { options: [], other: 'WebM' } });
+  });
+
+  it('leaves a skipped question out of every shape, its note with it', () => {
+    const result = assembleAnswers(QUESTIONS, [
+      { options: [], other: '', notes: 'ignored without an answer' },
+      { options: ['a'], other: '', notes: '' },
+    ]);
+    expect(result.answers).toEqual({ 'Tags?': ['a'] });
+    expect(result.structured).toEqual({ 'Tags?': { options: ['a'] } });
+    expect(result.annotations).toEqual({});
+  });
+
+  it('sends a note as the CLI annotation and keeps it in the saved answer', () => {
+    const result = assembleAnswers(QUESTIONS, [{ options: ['GIF'], other: '', notes: 'loop it' }]);
+    expect(result.annotations).toEqual({ 'Format?': { notes: 'loop it' } });
+    expect(result.structured).toEqual({ 'Format?': { options: ['GIF'], notes: 'loop it' } });
+  });
+
+  it('answers nothing when every question is skipped', () => {
+    const result = assembleAnswers(QUESTIONS, [
+      { options: [], other: '', notes: '' },
+      { options: [], other: '', notes: '' },
+    ]);
+    expect(result).toEqual({ answers: {}, structured: {}, annotations: {} });
   });
 });

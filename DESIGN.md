@@ -571,6 +571,10 @@ An outlined “N% context” button beside Send uses tabular figures. An unsent 
 - **Confirm dialog:** a 300 px card with 12 px radius and the float shadow, title at 14 px 600, body in `ink2`, buttons right-aligned.
 - **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
 
+### Questionnaire
+
+Use shadcn Questionnaire (`components/ui/questionnaire.tsx`) for questions the agent asks, live and answered. The live gate shows one question at a time in the gate card: a fieldset named by the question, native radios or checkboxes in compact 8 × 12 px rows on a `hair2` outline, a chosen row on `q` with an accent outline at 45 % and a Deep Blue Fill indicator, number shortcuts in 4 px keycaps, "Other" as the freeform field and an optional dashed note field. The answered record is the same Questionnaire frozen in the transcript where the question was asked: a full-width card (12 px radius, `card` fill, a hairline, never a bubble), every question and its options with the chosen ones checked, the user's own words as a dashed chosen row, the note under it, and "Not answered" under an open question. Its controls are disabled, so it takes no focus.
+
 ### Trace
 
 Use Trace for compact status rows and expandable groups such as the session panel's Plan. Keep warning rows on `warning`, stopped rows on `muted-foreground`, and failed rows on `fail`, including on hover. Give statuses spoken labels and use a solid 2 px inset Focus Blue outline on keyboard-focused disclosures.

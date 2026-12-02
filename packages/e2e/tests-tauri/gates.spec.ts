@@ -16,9 +16,10 @@
  *   chat-permission-details-toggle    — "Details" disclosure trigger on the permission gate
  *   chat-permission-show-rest         — scrolls to the end of what is allowed; until it was in view the allowing answers are aria-disabled
  *   chat-permission-details-pre       — raw JSON.stringify(request.input), shown when open
- *   chat-question-option-{q}-__other__ — the "Other…" option row for question index q
- *   chat-question-other-input-{q}     — free-text input, shown once "Other…" is selected
- *   chat-question-back / -next        — wizard pagination (multi-question only)
+ *   chat-question-other-input-{q}     — the Questionnaire's freeform "Other" input for question q, always shown
+ *   chat-question-notes-input-{q}     — the optional note for the agent on question q
+ *   chat-question-back / -next        — Questionnaire pagination (multi-question only)
+ *   chat-question-skip-one            — the per-question Skip (multi-question only); chat-question-skip skips all
  *   chat-plan-execmode-{default|acceptEdits|yolo} — plan gate exec-mode segmented control
  *   chat-plan-clear-context           — plan gate "Clear context" checkbox
  *   chat-gate-card                    — the shared gate card shell (width parity against chat-composer)
@@ -406,24 +407,22 @@ test.describe('§ask-question wizard extras', () => {
     cleanupTauriProject(project);
   });
 
-  test('"Other…" reveals a free-text input; Skip dismisses the gate without an answer', async () => {
+  test('"Other" is a free-text input; Skip dismisses the gate without an answer', async () => {
     const { page } = app;
     await sendMessage(page, 'Use AskUserQuestion to ask me a single-select question with 2 options');
 
     await page.locator('[data-testid="chat-question-gate"]').waitFor({ timeout: 60_000 });
     await expectGateMatchesComposerWidth(page);
 
-    // Other-input is not mounted until "Other…" is selected.
-    await expect(page.locator('[data-testid="chat-question-other-input-0"]')).toBeHidden();
-
-    await page.locator('[data-testid="chat-question-option-0-__other__"]').click();
+    // The Questionnaire's freeform input is the "Other" answer, always shown.
     const otherInput = page.locator('[data-testid="chat-question-other-input-0"]');
     await expect(otherInput).toBeVisible({ timeout: 5_000 });
     await otherInput.fill('A custom free-text answer');
     await expect(otherInput).toHaveValue('A custom free-text answer');
 
-    // Selecting "Other…" satisfies isQuestionAnswered, so Submit would be enabled too — but this
-    // test exercises Skip (submit-with-a-chosen-option is already covered by chat.spec).
+    // Typing an answer enables Submit too — but this test exercises Skip
+    // (submit-with-a-chosen-option is already covered by chat.spec).
+    await expect(page.locator('[data-testid="chat-question-submit"]')).toBeEnabled();
     await page.locator('[data-testid="chat-question-skip"]').click();
     await waitForIdle(page, 60_000);
   });
@@ -471,24 +470,18 @@ test.describe('§ask-question wizard multi-question', () => {
     await expect(gate).toContainText('2 of 2');
     await expect(page.locator('[data-testid="chat-question-back"]')).toBeVisible();
 
-    // Q2 is multiSelect — OptionRow renders a Checkbox (role=checkbox), not the radio indicator.
-    // The Checkbox is `aria-hidden="true"` + `pointer-events-none` (AskQuestionWizard.tsx — the
-    // outer `role="button"` OptionRow div is the real interactive/accessible element, the inner
-    // Checkbox is purely decorative so screen readers aren't double-announced). That means
-    // `getByRole('checkbox')` (accessibility-tree-based) can never find it — live-verified: it
-    // times out even though the checkbox renders correctly. Query the literal DOM `role`
-    // attribute instead (Radix's `CheckboxPrimitive.Root` sets `role="checkbox"` as a real DOM
-    // attribute regardless of `aria-hidden`), which is what this test actually needs to assert.
+    // Q2 is multiSelect — the Questionnaire renders native checkboxes (radios for Q1). Each
+    // option row is the label of its native input, which overlays the row.
     const staging = page.locator('[data-testid="chat-question-option-1-Staging"]');
     const production = page.locator('[data-testid="chat-question-option-1-Production"]');
-    await expect(staging.locator('[role="checkbox"]')).toBeVisible();
+    await expect(staging.locator('input[type="checkbox"]')).toBeAttached();
 
     await staging.click();
-    await expect(staging.locator('[role="checkbox"]')).toHaveAttribute('data-state', 'checked');
+    await expect(staging.locator('input[type="checkbox"]')).toBeChecked();
     await production.click();
     // Toggling a second option does not clear the first (multiSelect, unlike the Q1 radio branch).
-    await expect(staging.locator('[role="checkbox"]')).toHaveAttribute('data-state', 'checked');
-    await expect(production.locator('[role="checkbox"]')).toHaveAttribute('data-state', 'checked');
+    await expect(staging.locator('input[type="checkbox"]')).toBeChecked();
+    await expect(production.locator('input[type="checkbox"]')).toBeChecked();
 
     // Back returns to Q1 with its selection preserved.
     await page.locator('[data-testid="chat-question-back"]').click();

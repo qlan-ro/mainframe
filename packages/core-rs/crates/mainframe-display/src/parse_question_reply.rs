@@ -51,6 +51,9 @@ pub(super) fn parse(
     body = body.trim_end();
     if let Some((answers, _)) = body.rsplit_once("\". Read the answers carefully") {
         body = &body[..answers.len() + 1];
+    } else if let Some((answers, _)) = body.rsplit_once(". Read the answers carefully") {
+        // The last answer carries a note, so no closing quote precedes the instruction.
+        body = answers;
     } else if body.ends_with("\".") {
         body = &body[..body.len() - 1];
     }
@@ -58,21 +61,29 @@ pub(super) fn parse(
     for question in questions.iter().rev() {
         let marker = format!("\"{}\"=\"", question.question);
         if let Some(value) = body.strip_prefix(&marker) {
-            answers.push(entry(
-                question,
-                selections(value.strip_suffix('"')?, question),
-            ));
+            answers.push(noted(question, value)?);
             answers.reverse();
             return Some(answers);
         }
-        let separator = format!("\", {marker}");
+        let separator = format!(", {marker}");
         if let Some(boundary) = body.rfind(&separator) {
-            let value = body[boundary + separator.len()..].strip_suffix('"')?;
-            answers.push(entry(question, selections(value, question)));
-            body = &body[..boundary + 1];
+            answers.push(noted(question, &body[boundary + separator.len()..])?);
+            body = &body[..boundary];
         }
     }
     None
+}
+
+/// One answer's value up to its closing quote, and the note the CLI writes
+/// after it from the answer's `annotations` (`"Q"="A" notes: N`).
+fn noted(question: &KnownQuestion, segment: &str) -> Option<AskUserQuestionAnswer> {
+    let (value, notes) = match segment.rsplit_once("\" notes: ") {
+        Some((value, notes)) => (value, Some(notes.trim()).filter(|notes| !notes.is_empty())),
+        None => (segment.strip_suffix('"')?, None),
+    };
+    let mut answer = entry(question, selections(value, question));
+    answer.notes = notes.map(str::to_owned);
+    Some(answer)
 }
 
 pub(crate) fn structured_answers(
@@ -114,6 +125,11 @@ pub(crate) fn structured_answers(
                     .and_then(|index| usize::try_from(index).ok())
                     .filter(|index| other.is_some() && *index <= options.len());
                 answer.other = other;
+                answer.notes = selection
+                    .get("notes")
+                    .and_then(Value::as_str)
+                    .filter(|notes| !notes.is_empty())
+                    .map(str::to_owned);
                 return Some(answer);
             }
             let answer = match value {
@@ -152,6 +168,61 @@ pub(crate) fn render_question_reply(
 
 #[cfg(test)]
 mod tests {
+    use super::super::KnownQuestionOption;
+    use super::{KnownQuestion, parse, structured_answers};
+
+    fn labels(answer: &[mainframe_types::shared_str::SharedStr]) -> Vec<&str> {
+        answer.iter().map(|label| label.as_str()).collect()
+    }
+
+    fn questions() -> Vec<KnownQuestion> {
+        let option = |label: &str| KnownQuestionOption {
+            label: label.into(),
+        };
+        vec![
+            KnownQuestion {
+                question: "Format?".into(),
+                multi_select: None,
+                options: Some(vec![option("MP4"), option("GIF")]),
+            },
+            KnownQuestion {
+                question: "Tags?".into(),
+                multi_select: Some(true),
+                options: Some(vec![option("a"), option("b")]),
+            },
+        ]
+    }
+
+    #[test]
+    fn reads_the_notes_the_cli_writes_after_each_answer() {
+        let body = r#""Format?"="GIF" notes: loop it, "Tags?"="b, a" notes: both, please. Read the answers carefully — they may request clarification."#;
+        let answers = parse(body, &questions()).unwrap();
+        assert_eq!(labels(&answers[0].answer), ["GIF"]);
+        assert_eq!(answers[0].notes.as_deref(), Some("loop it"));
+        assert_eq!(labels(&answers[1].answer), ["b", "a"]);
+        assert_eq!(answers[1].notes.as_deref(), Some("both, please"));
+    }
+
+    #[test]
+    fn answers_without_notes_parse_as_before() {
+        let body = r#""Format?"="MP4", "Tags?"="a". Read the answers carefully."#;
+        let answers = parse(body, &questions()).unwrap();
+        assert_eq!(labels(&answers[0].answer), ["MP4"]);
+        assert_eq!(labels(&answers[1].answer), ["a"]);
+        assert!(answers.iter().all(|answer| answer.notes.is_none()));
+    }
+
+    #[test]
+    fn saved_answers_keep_their_note() {
+        let saved = serde_json::json!({
+            "Format?": {"options": ["GIF"], "notes": "loop it"},
+            "Tags?": {"options": ["b"], "other": "a, matte"},
+        });
+        let answers = structured_answers(saved.as_object().unwrap(), &questions());
+        assert_eq!(answers[0].notes.as_deref(), Some("loop it"));
+        assert_eq!(answers[1].notes, None);
+        assert_eq!(answers[1].other.as_deref(), Some("a, matte"));
+    }
     #[test]
     fn undecoded_question_result_keeps_original_content() {
         let block = serde_json::from_value(serde_json::json!({

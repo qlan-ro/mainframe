@@ -1,14 +1,14 @@
 /**
- * Behavior tests for AskUserQuestionGate — the observable contract for the
- * Back/Next wizard component:
+ * Behavior tests for AskUserQuestionGate on shadcn Questionnaire — the
+ * observable contract:
  *
  *  1. Single question: renders root, question text, option testids; submit
  *     shown (not Next); submit disabled until an option is selected.
  *  2. Single-select submit: selects an option and submits → reply called once
  *     with the full ControlResponse including answers.
  *  3. Multi-select submit: two options selected → answers contains an array.
- *  4. Other row: clicking __other__ shows a text input; typing and submitting
- *     uses the typed text as the answer.
+ *  4. Other: the freeform input is always there; typing in it answers with
+ *     the typed text.
  *  5. Two-question wizard: step counter shown; Next (not Submit) on Q1; Back
  *     visible on Q2; Q1 selection preserved on Back; Submit on Q2; full
  *     answers on submit.
@@ -135,9 +135,9 @@ describe('AskUserQuestionGate', () => {
     expect(screen.getByTestId('chat-question-option-0-MP4')).toBeInTheDocument();
     expect(screen.getByTestId('chat-question-option-0-GIF')).toBeInTheDocument();
 
-    // On a single question, submit is shown and Next is not.
-    expect(screen.getByTestId('chat-question-submit')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-question-next')).toBeNull();
+    // On a single question, submit is shown and Next is not (the kit keeps it mounted, hidden).
+    expect(screen.getByTestId('chat-question-submit')).toBeVisible();
+    expect(screen.getByTestId('chat-question-next')).not.toBeVisible();
 
     // Submit must be disabled before any selection.
     expect(screen.getByTestId('chat-question-submit')).toBeDisabled();
@@ -178,65 +178,55 @@ describe('AskUserQuestionGate', () => {
   // 3. Multi-select with a listed label and Other
   // -------------------------------------------------------------------------
 
-  it('keeps Other and a listed option separate when Other is selected first', () => {
+  it('keeps Other and a listed option separate when Other is typed first', () => {
     wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-    fireEvent.click(screen.getByTestId('chat-question-option-0-__other__'));
     fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'a, matte' } });
     fireEvent.click(screen.getByTestId('chat-question-option-0-b'));
     fireEvent.click(screen.getByTestId('chat-question-submit'));
     const response = reply.mock.calls[0]![0];
     expect(response.updatedInput).toEqual({
       ...multi().request.input,
-      answers: { 'Pick tags': ['a, matte', 'b'] },
+      answers: { 'Pick tags': ['b', 'a, matte'] },
     });
-    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte', otherIndex: 0 } });
+    expect(response.questionAnswers).toEqual({ 'Pick tags': { options: ['b'], other: 'a, matte' } });
   });
 
   // -------------------------------------------------------------------------
-  // 3b. Indicators follow the shadcn questionnaire kit's choice recipe: the
-  //     shared v2 Checkbox for multi-select, a size-4 filled dot for single.
+  // 3b. Native controls (the kit's): radios for single choice, checkboxes for
+  //     multi-select, and a single choice and the typed answer exclude each other.
   // -------------------------------------------------------------------------
 
-  it('multi-select option row renders the shared Checkbox primitive as its indicator', () => {
+  it('renders native radios for a single choice and native checkboxes for a multi-select', () => {
+    const { unmount } = wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
+    expect(screen.getAllByRole('radio').map((input) => (input as HTMLInputElement).value)).toEqual(['MP4', 'GIF']);
+    unmount();
     wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-
-    const option = screen.getByTestId('chat-question-option-0-a');
-    const indicator = option.querySelector('button[role="checkbox"]');
-    expect(indicator).not.toBeNull();
+    expect(screen.getAllByRole('checkbox').map((input) => (input as HTMLInputElement).value)).toEqual(['a', 'b']);
   });
 
-  it('single-select option row radio indicator fills when selected', () => {
+  it('answers a single choice with the typed text once typing replaces the chosen option', () => {
     wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-
-    const option = screen.getByTestId('chat-question-option-0-MP4');
-    const indicator = option.querySelector('[data-radio-indicator]');
-    expect(indicator).not.toBeNull();
-    expect(indicator).toHaveClass('size-4', 'border-muted-foreground');
-
-    fireEvent.click(option);
-    expect(indicator).toHaveClass('border-[5px]', 'border-accent-fill');
+    fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
+    fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'WebM' } });
+    expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
+    fireEvent.click(screen.getByTestId('chat-question-submit'));
+    expect(reply.mock.calls[0]![0].updatedInput).toEqual({
+      ...single().request.input,
+      answers: { 'Pick a format': 'WebM' },
+    });
   });
 
   // -------------------------------------------------------------------------
-  // 4. Other row: clicking __other__ shows text input; typing and submitting
-  //    uses the typed text as the answer.
+  // 4. Other: the freeform input is always offered; typing in it answers.
   // -------------------------------------------------------------------------
 
-  it('clicking the __other__ option shows a text input; typing and submitting uses the typed text as the answer', () => {
+  it('the Other input is always offered, named, and typing in it answers with the typed text', () => {
     wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
 
-    // The Other option is always rendered.
-    expect(screen.getByTestId('chat-question-option-0-__other__')).toBeInTheDocument();
-
-    // Text input is not visible until Other is selected.
-    expect(screen.queryByTestId('chat-question-other-input-0')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('chat-question-option-0-__other__'));
-
-    // Text input appears, with an enter-transition on reveal.
     const input = screen.getByTestId('chat-question-other-input-0');
-    expect(input).toBeInTheDocument();
-    expect(input).toHaveClass('animate-in', 'fade-in-0');
+    expect(input).toBeVisible();
+    expect(input).toHaveAccessibleName('Other answer');
+    expect(screen.getByTestId('chat-question-submit')).toBeDisabled();
 
     fireEvent.change(input, { target: { value: 'custom answer' } });
     fireEvent.click(screen.getByTestId('chat-question-submit'));
@@ -256,9 +246,9 @@ describe('AskUserQuestionGate', () => {
     // Step 1 of 2 counter is shown.
     expect(screen.getByText(/1 of 2/)).toBeInTheDocument();
 
-    // Submit is absent on step 1; Next is present.
-    expect(screen.queryByTestId('chat-question-submit')).toBeNull();
-    expect(screen.getByTestId('chat-question-next')).toBeInTheDocument();
+    // Submit is hidden on step 1; Next is shown.
+    expect(screen.getByTestId('chat-question-submit')).not.toBeVisible();
+    expect(screen.getByTestId('chat-question-next')).toBeVisible();
 
     // Next is disabled until Q1 has a selection.
     expect(screen.getByTestId('chat-question-next')).toBeDisabled();
@@ -270,15 +260,16 @@ describe('AskUserQuestionGate', () => {
     // Advance to Q2.
     fireEvent.click(screen.getByTestId('chat-question-next'));
 
-    // Q2 options are now visible.
-    expect(screen.getByTestId('chat-question-option-1-b1')).toBeInTheDocument();
-    expect(screen.getByTestId('chat-question-option-1-b2')).toBeInTheDocument();
+    // Q2 options are now visible, Q1's are not.
+    expect(screen.getByTestId('chat-question-option-1-b1')).toBeVisible();
+    expect(screen.getByTestId('chat-question-option-1-b2')).toBeVisible();
+    expect(screen.getByTestId('chat-question-option-0-a1')).not.toBeVisible();
 
     // Back button is shown on Q2.
-    expect(screen.getByTestId('chat-question-back')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-question-back')).toBeVisible();
 
-    // Submit is present on the last question.
-    expect(screen.getByTestId('chat-question-submit')).toBeInTheDocument();
+    // Submit is shown on the last question.
+    expect(screen.getByTestId('chat-question-submit')).toBeVisible();
 
     // Go back to Q1.
     fireEvent.click(screen.getByTestId('chat-question-back'));
@@ -409,11 +400,11 @@ describe('AskUserQuestionGate', () => {
 
     expect(screen.getByTestId('chat-question-text')).toHaveTextContent('Delete ⟨U+202E⟩gnihton⟨U+202C⟩?');
     expect(screen.getByTestId('chat-question-context')).toHaveTextContent('Cle⟨U+200B⟩an');
-    expect(screen.getByRole('radiogroup')).toHaveAccessibleName('Delete ⟨U+202E⟩gnihton⟨U+202C⟩?');
-    const [yes] = screen.getAllByRole('radio');
+    expect(screen.getByRole('group', { name: 'Delete ⟨U+202E⟩gnihton⟨U+202C⟩?' })).toBeInTheDocument();
+    const yes = screen.getByTestId('chat-question-option-0-Ye\u200Bs');
     expect(yes).toHaveTextContent('Ye⟨U+200B⟩sall⟨U+2066⟩');
 
-    fireEvent.click(yes!);
+    fireEvent.click(yes);
     fireEvent.click(screen.getByTestId('chat-question-submit'));
     expect(reply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -456,17 +447,12 @@ describe('AskUserQuestionGate', () => {
     );
   });
 
-  it('exposes single-select rows as a radiogroup and multi-select rows as checkboxes', () => {
-    const { unmount } = wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
-    expect(screen.getByRole('radiogroup', { name: 'Pick a format' })).toBeInTheDocument();
-    expect(screen.getByTestId('chat-question-option-0-MP4')).toHaveAttribute('role', 'radio');
-    expect(screen.getByTestId('chat-question-option-0-MP4')).toHaveAttribute('aria-checked', 'false');
+  it("names each question's fieldset by its question, and its radios by their labels", () => {
+    wrap(<AskUserQuestionGate entry={single()} reply={reply} />);
+    const group = screen.getByRole('group', { name: 'Pick a format' });
+    expect(group.tagName).toBe('FIELDSET');
+    expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
     fireEvent.click(screen.getByTestId('chat-question-option-0-MP4'));
-    expect(screen.getByTestId('chat-question-option-0-MP4')).toHaveAttribute('aria-checked', 'true');
-    unmount();
-
-    wrap(<AskUserQuestionGate entry={multi()} reply={reply} />);
-    expect(screen.getByRole('group', { name: 'Pick tags' })).toBeInTheDocument();
-    expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0);
+    expect(screen.getByRole('radio', { name: 'MP4' })).toBeChecked();
   });
 });

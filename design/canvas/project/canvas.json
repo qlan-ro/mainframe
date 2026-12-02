@@ -590,6 +590,22 @@
       "w": 640,
       "x": 9200,
       "y": 0
+    },
+    "Chat-Composer-Questions.dc.html": {
+      "h": 920,
+      "page": "composer",
+      "title": "Chat — question gate on Questionnaire",
+      "w": 1360,
+      "x": 0,
+      "y": 12091
+    },
+    "Chat-Thread-Questions.dc.html": {
+      "h": 2360,
+      "page": "transcript",
+      "title": "Chat transcript · answered questions",
+      "w": 1360,
+      "x": 10900,
+      "y": 0
     }
   },
   "createdOnFiles": {
@@ -660,12 +676,14 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-Thread-Questions.dc.html",
     "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
     "Chat-States-Live.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
+    "Chat-Composer-Questions.dc.html",
     "Chat-ComposerSteer.dc.html",
     "Chat-SessionPanel-Modes.dc.html",
     "Chat-SessionPanel-States.dc.html",

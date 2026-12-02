@@ -1,0 +1,76 @@
+/**
+ * The frozen record rebuilt from history alone (todo #444): the call's input
+ * holds the questions, and the answers come from the best source left.
+ */
+import { render, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import type { ToolPart } from '../../../view-model/turn/types';
+import { QuestionCard } from '../QuestionCard';
+
+const questions = [
+  { question: 'Format?', header: 'Export', options: [{ label: 'MP4' }, { label: 'GIF' }] },
+  { question: 'Tags?', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] },
+];
+const call = (result: unknown) =>
+  ({
+    type: 'tool-call',
+    toolCallId: 'toolu_1',
+    toolName: 'AskUserQuestion',
+    args: { questions },
+    result,
+    status: { type: 'complete' },
+    providerMetadata: { mainframe: { acpStatus: 'completed' } },
+  }) as unknown as ToolPart;
+const REPLY = 'The user answered: "Format?"="GIF" notes: loop it, "Tags?"="b, a, matte". Read the answers carefully.';
+const checked = () =>
+  Array.from(screen.getByTestId('chat-ask-card').querySelectorAll('input'), (input) =>
+    input.checked ? [input.value] : [],
+  ).flat();
+
+it('uses the saved answers first: choices, the typed answer and the note', () => {
+  // The daemon's `claude-question-answers/<toolUseId>.json`, decoded onto the result.
+  const askUserQuestion = [
+    { question: 'Format?', answer: ['GIF'], choices: ['GIF'], notes: 'loop it' },
+    { question: 'Tags?', answer: ['b', 'a, matte'], choices: ['b'], other: 'a, matte' },
+  ];
+  render(<QuestionCard part={call({ content: REPLY, askUserQuestion })} />);
+  expect(checked()).toEqual(['GIF', 'b', '__own_answer__']);
+  expect(screen.getAllByTestId('chat-ask-answer')[2]).toHaveTextContent('Written by you: a, matte');
+  expect(screen.getByTestId('chat-ask-answer-notes')).toHaveTextContent('Note: “loop it”');
+});
+
+it('without the saved answers, uses the CLI answer map: offered labels are chosen, the rest is typed', () => {
+  // The daemon decodes the provider's `answers` map: labels only, no `choices`.
+  const askUserQuestion = [
+    { question: 'Format?', answer: ['GIF'] },
+    { question: 'Tags?', answer: ['b', 'a, matte'] },
+  ];
+  render(<QuestionCard part={call({ content: REPLY, askUserQuestion })} />);
+  expect(checked()).toEqual(['GIF', 'b', '__own_answer__']);
+  expect(screen.getAllByTestId('chat-ask-answer')[2]).toHaveTextContent('Written by you: a, matte');
+});
+
+it('without either, parses the reply text', () => {
+  const reply = 'The user answered: "Format?"="MP4", "Tags?"="a". Read the answers carefully.';
+  render(<QuestionCard part={call(reply)} />);
+  expect(checked()).toEqual(['MP4', 'a']);
+  expect(screen.queryAllByTestId('chat-ask-status')).toHaveLength(0);
+});
+
+it('when nothing can be read from an answer reply, shows the questions with "Answer not recorded"', () => {
+  render(<QuestionCard part={call('The user answered: "Unknown?"="Example".')} />);
+  expect(screen.getAllByTestId('chat-ask-question-text').map((el) => el.textContent)).toEqual(['Format?', 'Tags?']);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Answer not recorded',
+    'Answer not recorded',
+  ]);
+  expect(screen.queryByText('Example', { exact: false })).toBeNull();
+  expect(checked()).toEqual([]);
+});
+
+it('marks the one question left unanswered as "Not answered"', () => {
+  const askUserQuestion = [{ question: 'Tags?', answer: ['a'], choices: ['a'] }];
+  render(<QuestionCard part={call({ content: '', askUserQuestion })} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual(['Not answered']);
+  expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answered: Format? · Tags?');
+});
