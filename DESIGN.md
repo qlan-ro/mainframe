@@ -510,7 +510,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 - **Card lift** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.04), 0 3px 10px rgba(0,0,0,.05)`): the composer card and its top strip. Dark: `0 1px 2px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.25)`.
 - **Float** (`box-shadow: 0 0 0 1px <hair>, 0 2px 4px rgba(0,0,0,.06), 0 10px 30px rgba(0,0,0,.16)`): menus, confirm dialogs, the shortcuts sheet and the floating session panel. Dark: `0 2px 4px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.5)`.
 - **Selected tab** (`box-shadow: inset 0 0 0 1px <hair>, 0 1px 2px rgba(0,0,0,.05)`): the selected session or workspace tab, a white sheet raised one step from the title bar.
-- **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (Sonner's own, `box-shadow: 0 4px 12px rgba(0,0,0,.1)`, with a hairline border).
+- **Tooltip** (`box-shadow: 0 4px 14px rgba(0,0,0,.2)`) and **Toast** (`box-shadow: 0 6px 20px rgb(0 0 0 / 0.2)`).
 - **Focused composer** (`outline: 2px solid <focus>` on the card's own edge, card lift unchanged): replaces the hairline while the card has focus. No translucent halo.
 - **Gate halo** (`border: 1px solid <accent 40%>; box-shadow: 0 0 0 3px <accent 15%>`): a pending gate, in amber (`warn-dot`) for permission gates.
 - **Scrims**: the floating panel's scrim is the sheet at 40 %, and the shortcuts sheet's is `rgba(0,0,0,.32)`.
@@ -620,7 +620,7 @@ Exception: the HTML file preview keeps the engine's own scrollbars. It is a sand
 ### Tooltips and toasts
 Tooltips: inverted (`tipbg`, `tipink`), 12 px, 7 px radius, max 280 px, clamped to the composer card's edge.
 
-Toasts are stock shadcn Sonner (`components/ui/sonner.tsx`), centred under the header, 56 px from the top at every viewport width: the popover surface with a hairline border, `--radius`, 13 px, the app's font, a kind icon, Sonner's close button on persistent toasts, and Sonner's action (primary) and cancel (secondary, Details) buttons. Errors, permission asks and background requests persist; the rest leave after 4.2 s. Every toast-like notice is raised through `mfToast` (`lib/toast.ts`), never by hand.
+At the owner's request (2026-12-02), Sonner toasts use the tooltip's inverted palette with a borderless pill for short info and success messages. Toasts with descriptions or controls use a taller 9 px rounded card with room for actions and an in-card close button where applicable. The single toaster stays centred 56 px from the top. Errors, permission asks and background requests persist. Other toasts default to 4.2 s. Raise every toast through `mfToast` (`lib/toast.ts`).
 
 ### Motion
 Motion is functional and short:
