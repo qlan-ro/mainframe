@@ -26,6 +26,14 @@
       "x": 10100,
       "y": 0
     },
+    "Proposal-TurnNavigator.dc.html": {
+      "h": 1450,
+      "page": "proposals",
+      "title": "Turn navigator",
+      "w": 1680,
+      "x": 800,
+      "y": 0
+    },
     "Automations-Editor.dc.html": {
       "h": 900,
       "page": "automations",
@@ -400,9 +408,9 @@
       "y": 2140
     },
     "Workspace-Run.dc.html": {
-      "h": 1280,
+      "h": 1960,
       "page": "workspace",
-      "title": "Workspace — empty, process and URL entry",
+      "title": "Workspace — empty, process, URL entry and tunnel states",
       "w": 3024,
       "x": 0,
       "y": 4451
@@ -632,6 +640,7 @@
     }
   },
   "order": [
+    "Proposal-TurnNavigator.dc.html",
     "Proposal-CheckpointFork.dc.html",
     "Chat-Thread-Checkpoints.dc.html",
     "Main.dc.html",

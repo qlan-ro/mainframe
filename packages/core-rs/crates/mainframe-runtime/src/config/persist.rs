@@ -28,15 +28,21 @@ pub(super) fn save_config_in(
     })
 }
 
-/// Removes the persisted tunnel token and URL. Env overrides still apply.
-pub fn clear_tunnel_credentials() -> Result<(), ConfigError> {
-    clear_tunnel_credentials_in(&get_data_dir()?)
+/// Turns the remote-access tunnel off and, with `clear_credentials`, removes
+/// its persisted token and URL, in one atomic write: a failure leaves the
+/// whole file as it was, never a disabled flag without the cleared
+/// credentials or the reverse. Env overrides still apply.
+pub fn disable_tunnel(clear_credentials: bool) -> Result<(), ConfigError> {
+    disable_tunnel_in(&get_data_dir()?, clear_credentials)
 }
 
-pub(super) fn clear_tunnel_credentials_in(dir: &Path) -> Result<(), ConfigError> {
+pub(super) fn disable_tunnel_in(dir: &Path, clear_credentials: bool) -> Result<(), ConfigError> {
     update_file(dir, |file| {
-        file.remove("tunnelToken");
-        file.remove("tunnelUrl");
+        file.insert("tunnel".to_string(), Value::Bool(false));
+        if clear_credentials {
+            file.remove("tunnelToken");
+            file.remove("tunnelUrl");
+        }
     })
 }
 

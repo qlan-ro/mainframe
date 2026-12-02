@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use mainframe_launch::parse_launch_config;
+use mainframe_launch::{parse_launch_config, preview_tunnel_label};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -88,11 +88,14 @@ async fn get_status(
     let manager = ctx.infra.launch_registry.get_or_create(&project_id, &path);
     let statuses = manager.get_all_statuses();
 
-    // Include tunnel URLs for running processes (keyed `preview:<name>`).
+    // Include tunnel URLs for running processes, looked up under this scope's
+    // own preview label so a same-named config elsewhere never answers.
     let mut tunnel_urls: HashMap<String, String> = HashMap::new();
     if let Some(tunnel_manager) = ctx.infra.launch_registry.tunnel_manager.as_ref() {
         for name in statuses.keys() {
-            if let Some(url) = tunnel_manager.get_url(&format!("preview:{name}")) {
+            if let Some(url) =
+                tunnel_manager.get_url(&preview_tunnel_label(&project_id, &path, name))
+            {
                 tunnel_urls.insert(name.clone(), url);
             }
         }

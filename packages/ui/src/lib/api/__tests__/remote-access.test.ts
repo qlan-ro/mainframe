@@ -50,12 +50,25 @@ describe('remote-access api', () => {
     expect(url).toBe('http://127.0.0.1:31415/api/tunnel/start');
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body)).toEqual({ token: 't', url: 'https://x' });
-    expect(out).toEqual({ url: 'https://x' });
+    // An older daemon reports no save outcome: taken as saved.
+    expect(out).toEqual({ url: 'https://x', saved: true });
+  });
+  it('startTunnel reports a start whose config the daemon could not save (#438)', async () => {
+    mockFetchOk({ url: 'https://x', saved: false, saveError: 'disk full' });
+    expect(await startTunnel(PORT, { token: 't', url: 'https://x' })).toEqual({
+      url: 'https://x',
+      saved: false,
+      saveError: 'disk full',
+    });
   });
   it('stopTunnel POSTs /api/tunnel/stop with opts', async () => {
     const fn = mockFetchEmpty();
-    await stopTunnel(PORT, { clearConfig: true });
+    expect(await stopTunnel(PORT, { clearConfig: true })).toEqual({ saved: true });
     expect(JSON.parse(fn.mock.calls[0]![1].body)).toEqual({ clearConfig: true });
+  });
+  it('stopTunnel reports a stop whose config the daemon could not save (#438)', async () => {
+    mockFetchOk({ saved: false, saveError: 'disk full' });
+    expect(await stopTunnel(PORT)).toEqual({ saved: false, saveError: 'disk full' });
   });
   it('getTunnelConfig GETs /api/tunnel/config', async () => {
     mockFetchOk({ hasToken: true, url: 'https://x' });

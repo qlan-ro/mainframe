@@ -19,6 +19,7 @@ dashmap = { workspace = true }
 dirs = { workspace = true }
 reqwest = { workspace = true }
 mainframe-types = { workspace = true }
+rustls-native-certs = { workspace = true }
 
 [dev-dependencies]
 mainframe-runtime = { workspace = true, features = ["test-support"] }

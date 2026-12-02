@@ -13,14 +13,20 @@ import { screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { usePortTunnelsStore } from '@/store/port-tunnels';
-import { startPortTunnel, stopPortTunnel } from '@/lib/api/tunnel-ports';
+import { releasePortTunnel, startPortTunnel, stopPortTunnel } from '@/lib/api/tunnel-ports';
+import { ApiRequestError } from '@/lib/api/http';
 import { releaseUrlTunnelConsumers, clearUrlTunnelConsumers } from '@/features/url-tab/tunnel-consumers';
 import { URL_TAB_TUNNEL_TIMEOUT_MS } from '../resolve-url-target';
 import { installFakeHost, seedStores, setPortEntry, renderTab } from './url-tab-tunnel-harness';
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
+  useActiveIdentity: () => ({
+    projectId: 'proj-A',
+    chatId: 'chat-1',
+    consumerId: expect.stringMatching(/:t1$/),
+    scheme: 'http',
+  }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -34,6 +40,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({
 vi.mock('@/lib/api/tunnel-ports', () => ({
   startPortTunnel: vi.fn(),
   stopPortTunnel: vi.fn(),
+  releasePortTunnel: vi.fn(),
 }));
 
 function deletePortEntry(port: number): void {
@@ -53,6 +60,9 @@ beforeEach(() => {
   vi.mocked(useDaemonIsLocal).mockReturnValue(false);
   vi.mocked(startPortTunnel).mockResolvedValue({ url: 'https://abc.trycloudflare.com' });
   vi.mocked(stopPortTunnel).mockResolvedValue(undefined);
+  // A daemon that predates consumers (#438): release answers 404, so these
+  // cases pin the client-side ownership fallback that decides whether to stop.
+  vi.mocked(releasePortTunnel).mockRejectedValue(new ApiRequestError('Not found', [], 404));
 });
 
 afterEach(() => {
@@ -92,7 +102,8 @@ describe('UrlTabInstance — a hung earlier attempt rejects after a successful r
     });
 
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-    releaseUrlTunnelConsumers(['t1']);
+    // The legacy fallback stops after the 404 release settles.
+    await act(async () => releaseUrlTunnelConsumers(['t1']));
     expect(stopPortTunnel).toHaveBeenCalledWith(31415, 5173);
   });
 });
@@ -100,7 +111,13 @@ describe('UrlTabInstance — a hung earlier attempt rejects after a successful r
 describe('UrlTabInstance — the non-terminal watchdog fires, then the tunnel becomes ready (round-5 defect 2)', () => {
   it('keeps the claim through the watchdog and still stops the tunnel on release', async () => {
     vi.useFakeTimers();
-    vi.mocked(startPortTunnel).mockImplementation(() => new Promise(() => {}));
+    let answerStart!: (value: { url: string }) => void;
+    vi.mocked(startPortTunnel).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerStart = resolve;
+        }),
+    );
 
     renderTab('http://localhost:5173/');
 
@@ -113,12 +130,15 @@ describe('UrlTabInstance — the non-terminal watchdog fires, then the tunnel be
     });
     expect(screen.getByTestId('url-tab-body-failed')).toBeInTheDocument();
 
+    // The daemon answers the start once the tunnel is up, after the watchdog.
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => answerStart({ url: 'https://abc.trycloudflare.com' }));
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
 
-    releaseUrlTunnelConsumers(['t1']);
+    // The legacy fallback stops after the 404 release settles.
+    await act(async () => releaseUrlTunnelConsumers(['t1']));
     expect(stopPortTunnel).toHaveBeenCalledWith(31415, 5173);
   });
 });
@@ -154,7 +174,8 @@ describe('UrlTabInstance — Retry pressed while the entry is ready never re-ado
       setPortEntry(5173, { state: 'ready', url: 'https://foreign.trycloudflare.com', dnsVerified: true });
     });
 
-    releaseUrlTunnelConsumers(['t1']);
+    // The legacy fallback stops after the 404 release settles.
+    await act(async () => releaseUrlTunnelConsumers(['t1']));
     expect(stopPortTunnel).not.toHaveBeenCalledWith(31415, 5173);
   });
 });
@@ -166,18 +187,22 @@ describe('UrlTabInstance — a session-switch unmount does not lose this tab’s
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
 
     // A session switch unmounts the tab without ever releasing it — the port
-    // entry stays `ready`, so no new start is issued on remount.
+    // entry stays `ready`, so the remount re-joins as a consumer (#438) and
+    // shows the tunnel once the daemon acknowledges it; it moves no claim.
     unmount();
 
     renderTab('http://localhost:5173/');
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
+    expect(startPortTunnel).toHaveBeenCalledTimes(2);
 
-    releaseUrlTunnelConsumers(['t1']);
+    // The legacy fallback stops after the 404 release settles.
+    await act(async () => releaseUrlTunnelConsumers(['t1']));
     expect(stopPortTunnel).toHaveBeenCalledWith(31415, 5173);
   });
 });
@@ -189,6 +214,7 @@ describe('UrlTabInstance — a revocation that happens entirely while unmounted 
     act(() => {
       setPortEntry(5173, { state: 'ready', url: 'https://abc.trycloudflare.com', dnsVerified: true });
     });
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
     expect(startPortTunnel).toHaveBeenCalledTimes(1);
 
@@ -206,12 +232,16 @@ describe('UrlTabInstance — a revocation that happens entirely while unmounted 
     });
 
     // Remounting must not re-adopt the foreign tunnel as if this tab still
-    // owned it, and issues no new start against an already-`ready` port.
+    // owned it; against an already-`ready` port it only joins as a consumer,
+    // and the daemon answers the join with the tunnel it joined.
+    vi.mocked(startPortTunnel).mockResolvedValueOnce({ url: 'https://foreign.trycloudflare.com' });
     renderTab('http://localhost:5173/');
+    await act(async () => {});
     expect(screen.getByTestId('url-tab-body-loaded')).toBeInTheDocument();
-    expect(startPortTunnel).toHaveBeenCalledTimes(1);
+    expect(startPortTunnel).toHaveBeenCalledTimes(2);
 
-    releaseUrlTunnelConsumers(['t1']);
+    // The legacy fallback stops after the 404 release settles.
+    await act(async () => releaseUrlTunnelConsumers(['t1']));
     expect(stopPortTunnel).not.toHaveBeenCalledWith(31415, 5173);
   });
 });

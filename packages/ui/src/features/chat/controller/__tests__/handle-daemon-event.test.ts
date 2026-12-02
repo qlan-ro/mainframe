@@ -37,7 +37,7 @@ describe('handleDaemonEvent — chat.updated isRunning, facadeAttached gating', 
     expect(result).toEqual({ kind: 'event', event: { type: 'run.stopped' } });
   });
 
-  it('isRunning: true maps to run.started regardless of facadeAttached, which says whether the run may be older', () => {
+  it('isRunning: true is only a fallback while the facade is detached', () => {
     const attached = handleDaemonEvent(
       { type: 'chat.updated', chat: { id: CHAT_ID, isRunning: true } } as never,
       CHAT_ID,
@@ -49,7 +49,7 @@ describe('handleDaemonEvent — chat.updated isRunning, facadeAttached gating', 
       false,
     );
 
-    expect(attached).toEqual({ kind: 'event', event: { type: 'run.started' } });
+    expect(attached).toEqual({ kind: 'noop' });
     expect(detached).toEqual({ kind: 'event', event: { type: 'run.started', replayed: true } });
   });
 });

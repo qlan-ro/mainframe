@@ -6,7 +6,16 @@ export interface TunnelStatus {
   url: string | null;
   verified: boolean;
 }
-export interface TunnelStartResult {
+/**
+ * Whether the daemon persisted the tunnel config the action changed. A tunnel
+ * can start (or stop) while that write fails: running and saved are separate
+ * outcomes. An older daemon does not report it; it is taken as saved.
+ */
+export interface TunnelSaveOutcome {
+  saved: boolean;
+  saveError?: string;
+}
+export interface TunnelStartResult extends TunnelSaveOutcome {
   url: string;
 }
 export interface TunnelConfig {
@@ -29,14 +38,25 @@ export async function getTunnelStatus(port: number): Promise<TunnelStatus> {
   return { running: d.running, url: (d.url ?? null) as string | null, verified: d.verified };
 }
 
+function saveOutcome(d: Record<string, unknown>): TunnelSaveOutcome {
+  const saved = d.saved !== false;
+  return saved || typeof d.saveError !== 'string' ? { saved } : { saved, saveError: d.saveError };
+}
+
 export async function startTunnel(port: number, config?: { token?: string; url?: string }): Promise<TunnelStartResult> {
   const d = obj(await request<unknown>('POST', `${apiBase(port)}/api/tunnel/start`, config ?? {}));
   if (typeof d.url !== 'string') throw new Error('remote-access: bad start result');
-  return { url: d.url };
+  return { url: d.url, ...saveOutcome(d) };
 }
 
-export function stopTunnel(port: number, opts?: { clearConfig?: boolean }): Promise<void> {
-  return requestEmpty('POST', `${apiBase(port)}/api/tunnel/stop`, opts ?? {});
+/**
+ * Stop the daemon tunnel. With `clearConfig`, a clear the daemon could not
+ * complete rejects, so the caller keeps showing the saved config.
+ */
+export async function stopTunnel(port: number, opts?: { clearConfig?: boolean }): Promise<TunnelSaveOutcome> {
+  const d = await request<unknown>('POST', `${apiBase(port)}/api/tunnel/stop`, opts ?? {});
+  // An older daemon answers with no data at all.
+  return d == null ? { saved: true } : saveOutcome(obj(d));
 }
 
 export async function getTunnelConfig(port: number): Promise<TunnelConfig> {

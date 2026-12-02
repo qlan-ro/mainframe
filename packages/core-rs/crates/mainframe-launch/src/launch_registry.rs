@@ -111,6 +111,9 @@ pub async fn shutdown_launches_and_tunnels(launches: &LaunchRegistry, tunnels: &
 }
 
 #[cfg(test)]
+#[path = "launch_registry_scope_tests.rs"]
+mod scope_tests;
+#[cfg(test)]
 #[path = "launch_registry_shutdown_tests.rs"]
 mod shutdown_tests;
 #[cfg(test)]

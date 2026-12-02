@@ -42,6 +42,26 @@ pub enum ChatNotificationKind {
     AttentionRequest,
 }
 
+/// The scheme a quick tunnel uses to reach its localhost origin. A dev server
+/// that only speaks HTTPS must be reached over HTTPS; forwarding to it over
+/// plain HTTP would silently downgrade (or break) it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OriginScheme {
+    #[default]
+    Http,
+    Https,
+}
+
+impl OriginScheme {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Http => "http",
+            Self::Https => "https",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TunnelState {
