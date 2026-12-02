@@ -66,12 +66,17 @@ pub fn encode_range(
         })
         .collect();
     let cards = encoder::turns::TaskCards::of(messages);
-    for turn in encoder::turns::turn_spans(messages)
-        .into_iter()
-        .filter(|turn| turn.start >= span.start && turn.end <= span.end)
-    {
+    let mut rounds = encoder::turns::Rounds::of(messages);
+    for turn in encoder::turns::turn_spans(messages) {
+        // Counted over every turn: a page's rounds are the transcript's.
+        let round = rounds
+            .as_mut()
+            .map(|rounds| rounds.next(messages, turn.clone()));
+        if turn.start < span.start || turn.end > span.end {
+            continue;
+        }
         let slice = &mut containers[turn.start - span.start..turn.end - span.start];
-        encoder::turns::annotate(messages, turn, slice, &cards);
+        encoder::turns::annotate(messages, turn, slice, &cards, round);
     }
     containers
         .drain(start - span.start..end - span.start)

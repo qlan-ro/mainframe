@@ -158,3 +158,118 @@ async fn task_result_stall_retries_after_queue_read_error() {
     manager.drain_scheduled_queue("c").await.unwrap();
     assert_eq!(sent(&session), ["result", "next"]);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn task_result_waits_for_native_compaction_and_dispatches_once() {
+    use mainframe_types::sync::LockExt as _;
+
+    let mut fake = claude();
+    fake.hold_compact_boundary = true;
+    fake.can_steer = true;
+    let (manager, deps, session) = fixture(fake).await;
+    seed_delegated_launch(&manager);
+    let compactor = super::idle_compaction_tests::compactor(&manager);
+    let worker = tokio::spawn(async move { compactor.evaluate("c").await });
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        session.started.notified(),
+    )
+    .await
+    .expect("native compaction started");
+    assert!(manager.shared.maintenance.active("c"));
+    let active = manager.shared.active("c").unwrap();
+    active.lock_recover().chat.process_state = Some(Some(ProcessState::Working));
+
+    let result = "<mainframe-task-result task=\"task\" chat=\"child\" status=\"completed\">\nDone\n</mainframe-task-result>";
+    assert!(matches!(
+        manager.steer_message("c", result).await,
+        Err(SendError::NoActiveTurn(_))
+    ));
+    active.lock_recover().chat.process_state = Some(Some(ProcessState::Idle));
+    manager
+        .enqueue_task_result("c", result, "Review", &["task".into()])
+        .await
+        .unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert!(session.steered.lock_recover().is_empty());
+    assert!(sent(&session).is_empty());
+    assert_eq!(deps.idle_queue_list("c").unwrap().len(), 1);
+
+    session.finish.notify_one();
+    worker.await.unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    manager.drain_scheduled_queue("c").await.unwrap();
+    assert_eq!(sent(&session), [result]);
+    assert!(deps.idle_queue_list("c").unwrap().is_empty());
+    assert_task_completion_points_to_launch(&manager);
+}
+
+fn seed_delegated_launch(manager: &ChatManager) {
+    use mainframe_types::sync::LockExt as _;
+
+    let launch = serde_json::from_value(serde_json::json!({
+        "id": "launch-message",
+        "chatId": "c",
+        "type": "assistant",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "content": [{
+            "type": "tool_use",
+            "id": "launch-call",
+            "name": "mcp__mainframe__delegate_task",
+            "input": {}
+        }]
+    }))
+    .unwrap();
+    let reply = serde_json::from_value(serde_json::json!({
+        "id": "launch-reply",
+        "chatId": "c",
+        "type": "tool_result",
+        "timestamp": "2026-01-01T00:00:01Z",
+        "content": [{
+            "type": "tool_result",
+            "toolUseId": "launch-call",
+            "content": "{\"taskId\":\"task\",\"childChatId\":\"child\"}",
+            "isError": false
+        }]
+    }))
+    .unwrap();
+    let mut messages = manager.shared.messages.lock_recover();
+    messages.append("c", launch);
+    messages.append("c", reply);
+}
+
+fn assert_task_completion_points_to_launch(manager: &ChatManager) {
+    use mainframe_acp::encoder::{EncodedItem, encode_containers};
+    use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
+    use mainframe_types::sync::LockExt as _;
+
+    let raw = manager
+        .shared
+        .messages
+        .lock_recover()
+        .get("c")
+        .unwrap()
+        .clone();
+    let display = mainframe_display::display_pipeline::prepare_messages_for_client(&raw, None);
+    let encoded = encode_containers(&display, None);
+    let stamps: Vec<_> = encoded
+        .iter()
+        .flatten()
+        .filter_map(|item| {
+            let meta = match item {
+                EncodedItem::Message { meta, .. }
+                | EncodedItem::Thought { meta, .. }
+                | EncodedItem::ToolCall { meta, .. } => meta.as_ref()?,
+            };
+            meta.get(MAINFRAME_META_NAMESPACE)?.get("turn")
+        })
+        .collect();
+    let completion = stamps
+        .iter()
+        .find_map(|stamp| stamp.get("completes"))
+        .unwrap();
+    assert_eq!(
+        completion,
+        &serde_json::json!([{"call": "launch-call", "status": "completed"}])
+    );
+}

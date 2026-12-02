@@ -1,0 +1,112 @@
+use super::*;
+use crate::chat_manager::idle_compaction_tests::fixture;
+use crate::chat_manager::idle_test_session::IdleTestSession;
+use crate::chat_manager::maintenance_queue_quiescence::tests::{claude, codex};
+
+const RESULT: &str = "<mainframe-task-result task=\"task\" chat=\"child\" status=\"completed\">\nDone\n</mainframe-task-result>";
+
+fn working(manager: &ChatManager) {
+    let active = manager.shared.active("c").unwrap();
+    active.lock_recover().chat.process_state = Some(Some(ProcessState::Working));
+}
+
+fn claude_steering() -> IdleTestSession {
+    let mut session = claude();
+    session.can_steer = true;
+    session.replay_ack = true;
+    session
+}
+
+fn sink(session: &IdleTestSession) -> Arc<dyn mainframe_adapter_api::SessionSink> {
+    session.sink.lock_recover().as_ref().unwrap().clone()
+}
+
+#[tokio::test]
+async fn claude_task_steer_settles_on_the_replay_of_its_input() {
+    let (manager, _, session) = fixture(claude_steering()).await;
+    working(&manager);
+    let handoff = manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
+    assert_eq!(handoff, SteerHandoff::AwaitingReceipt);
+    assert_eq!(session.steered.lock_recover().as_slice(), [RESULT]);
+    // Stdin took the line; the CLI has not read it.
+    assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Pending);
+
+    sink(&session).on_queued_processed("in-1");
+    assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Consumed);
+    // Read once: a settled receipt is not reported again.
+    assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Lost);
+}
+
+#[tokio::test]
+async fn claude_task_steer_is_lost_when_the_subprocess_exits_before_its_receipt() {
+    let (manager, _, session) = fixture(claude_steering()).await;
+    working(&manager);
+    let handoff = manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
+    assert_eq!(handoff, SteerHandoff::AwaitingReceipt);
+
+    sink(&session).on_exit(Some(1));
+    assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Lost);
+    // A replay that never came cannot settle it later either.
+    sink(&session).on_queued_processed("in-1");
+    assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Lost);
+}
+
+#[tokio::test]
+async fn codex_task_steer_settles_on_the_providers_answer() {
+    let (manager, _, session) = fixture(codex()).await;
+    working(&manager);
+    let handoff = manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
+    assert_eq!(handoff, SteerHandoff::Consumed);
+    assert_eq!(session.steered.lock_recover().as_slice(), [RESULT]);
+    assert!(manager.shared.input_receipts.is_empty());
+}
+
+#[tokio::test]
+async fn refused_task_steer_leaves_no_receipt_behind() {
+    let (manager, _, session) = fixture(claude_steering()).await;
+    // Idle: no turn to steer into.
+    assert!(matches!(
+        manager.steer_task_input("c", RESULT, "in-1").await,
+        Err(SendError::NoActiveTurn(_))
+    ));
+    assert!(session.steered.lock_recover().is_empty());
+    assert!(manager.shared.input_receipts.is_empty());
+}
+
+fn user(id: &str, text: &str, metadata: Option<serde_json::Value>) -> ChatMessage {
+    serde_json::from_value(serde_json::json!({
+        "id": id,
+        "chatId": "c",
+        "type": "user",
+        "timestamp": "2026-01-01T00:00:00Z",
+        "content": [{"type": "text", "text": text}],
+        "metadata": metadata,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn provider_history_receipt_matches_the_input_or_its_result_marker() {
+    let markers = ["<mainframe-task-result task=\"task\"".to_owned()];
+    // Claude records a steer read mid-turn as a queued command naming its uuid.
+    let queued = user(
+        "q1",
+        "anything",
+        Some(serde_json::json!({"steered": true, "providerInputUuid": "in-1"})),
+    );
+    assert!(holds_input(&queued, "in-1", &markers));
+    assert!(!holds_input(&queued, "in-2", &[]));
+    // A prompt the provider recorded under the input's own id.
+    assert!(holds_input(&user("in-1", "x", None), "in-1", &[]));
+    // Codex records the steered text.
+    assert!(holds_input(&user("u1", RESULT, None), "in-9", &markers));
+    assert!(!holds_input(
+        &user("u1", "unrelated", None),
+        "in-9",
+        &markers
+    ));
+    // An assistant quoting the marker is no receipt.
+    let mut quoted = user("a1", RESULT, None);
+    quoted.r#type = ChatMessageType::Assistant;
+    assert!(!holds_input(&quoted, "in-9", &markers));
+}

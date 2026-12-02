@@ -230,3 +230,36 @@ fn a_parent_reads_every_open_descendant_but_not_past_a_finished_task() {
         vec![grandchild.id]
     );
 }
+
+#[test]
+fn a_steer_attempt_survives_until_its_delivery_settles() {
+    let repos = setup();
+    let mut owed = task("t1", "p", "c1", "1");
+    owed.status = TaskStatus::Completed;
+    owed.delivery = TaskDelivery::Owed;
+    repos.tasks.insert(&owed).unwrap();
+    let mut other = task("t2", "p", "c2", "2");
+    other.status = TaskStatus::Completed;
+    other.delivery = TaskDelivery::Owed;
+    repos.tasks.insert(&other).unwrap();
+
+    let ids = ["t1".to_owned(), "t2".to_owned()];
+    repos.tasks.set_steer_attempt(&ids, Some("in-1")).unwrap();
+    assert_eq!(
+        repos.tasks.list_owed_steer_attempts().unwrap(),
+        [("t1".into(), "in-1".into()), ("t2".into(), "in-1".into())]
+    );
+
+    // Rewriting an owed task keeps its attempt; any other delivery clears it.
+    owed.updated_at = "3".into();
+    repos.tasks.update(&owed).unwrap();
+    owed.delivery = TaskDelivery::Delivered;
+    repos.tasks.update(&owed).unwrap();
+    assert_eq!(
+        repos.tasks.list_owed_steer_attempts().unwrap(),
+        [("t2".into(), "in-1".into())]
+    );
+
+    repos.tasks.set_steer_attempt(&ids[1..], None).unwrap();
+    assert!(repos.tasks.list_owed_steer_attempts().unwrap().is_empty());
+}

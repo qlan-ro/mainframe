@@ -61,6 +61,11 @@ pub trait AdapterSession: Send + Sync {
     fn turn_quiescence(&self) -> InputQuiescence {
         self.input_quiescence()
     }
+    /// Also busy for work outliving a turn (a background shell, a Codex
+    /// terminal) and its follow-up turn: a delegated task is done once quiet.
+    fn work_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
     fn native_compact(
         &self,
         _request: crate::idle_compaction::NativeCompactionRequest,
@@ -157,7 +162,6 @@ pub trait AdapterSession: Send + Sync {
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }
-
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
     }
@@ -218,7 +222,6 @@ pub trait AdapterSession: Send + Sync {
     ) -> BoxFuture<'_, Result<std::sync::Arc<Vec<ChatMessage>>, AdapterError>> {
         Box::pin(async { Err(AdapterError::Unsupported("read sub-agent history")) })
     }
-
     // Codex overrides this because its PR scan reconstructs tool output from rollout files.
     fn load_scan_records<'a>(
         &'a self,
@@ -270,16 +273,13 @@ pub trait AdapterSession: Send + Sync {
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }
-
     /// Dependencies observed during the last load; `None` disables snapshot writes.
     fn history_dependencies(&self) -> Option<Vec<crate::HistoryDependency>> {
         Some(Vec::new())
     }
-
     fn history_state(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
-
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
         Box::pin(async move { state.is_null() })
     }

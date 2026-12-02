@@ -186,7 +186,7 @@ impl ChatManager {
             Some(message_uuid.clone()),
         );
         let handoff = match delivery {
-            Delivery::Steer => {
+            Delivery::Steer | Delivery::InputSteer(_) => {
                 let steer = SteerMessage {
                     chat_id,
                     content,

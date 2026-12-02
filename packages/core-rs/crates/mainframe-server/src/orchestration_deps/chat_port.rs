@@ -7,7 +7,7 @@ use mainframe_chat::chat_manager::ChatManager;
 use mainframe_orchestration::errors::{PortError, cap_chars};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchRequest, ModelView, OrchestrationPort,
-    PendingPermissionView,
+    PendingPermissionView, SteerOutcome, SteerReceipt,
 };
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{Chat, ChatMessage, NO_PROJECT_ID, ProcessState};
@@ -16,6 +16,9 @@ use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
 use crate::db::Db;
+
+#[path = "chat_port_steer.rs"]
+mod steer;
 
 const PERMISSION_SUMMARY_CHARS: usize = 200;
 
@@ -52,7 +55,15 @@ impl DaemonOrchestrationPort {
     pub(super) async fn view(&self, chat: Chat) -> ChatView {
         let pending = self.pending_permission(&chat.id).await;
         let queued = self.chats.queued_message_count(&chat.id);
-        chat_view(chat, pending, queued)
+        let provider_busy = self
+            .chats
+            .get_session_for_chat(&chat.id)
+            .is_some_and(|session| {
+                session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
+            });
+        let mut view = chat_view(chat, pending, queued);
+        view.background_work |= provider_busy;
+        view
     }
 }
 
@@ -78,6 +89,7 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         plan_mode: chat.plan_mode.unwrap_or(false),
         status: chat.status,
         working: turn_running || queued > 0,
+        background_work: chat.background_activity.is_some(),
         queued_only: !turn_running && queued > 0,
         pending_permission: pending,
         temporary: chat.temporary,
@@ -203,6 +215,28 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .await
                 .map_err(|err| PortError::Internal(err.to_string()))
         })
+    }
+
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        input_id: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome> {
+        Box::pin(self.steer_input(chat_id, text, input_id))
+    }
+
+    fn steer_receipt(&self, chat_id: &str, input_id: &str) -> SteerReceipt {
+        self.input_receipt(chat_id, input_id)
+    }
+
+    fn provider_received<'a>(
+        &'a self,
+        chat_id: &'a str,
+        input_id: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
+        Box::pin(self.transcript_holds(chat_id, input_id, task_ids))
     }
 
     fn steer<'a>(

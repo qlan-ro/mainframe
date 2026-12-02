@@ -15,6 +15,7 @@ pub(crate) enum UserContainer {
     Steered,
     Queued,
     TaskResult,
+    SteeredTaskResult,
 }
 
 pub(crate) fn user_container(message: &DisplayMessage) -> Option<UserContainer> {
@@ -29,7 +30,11 @@ pub(crate) fn user_container(message: &DisplayMessage) -> Option<UserContainer> 
         DisplayContent::Leaf(LeafContent::Text { text, .. }) => Some(text.as_str()),
         _ => None,
     })) {
-        UserContainer::TaskResult
+        if flag(message, "steered") {
+            UserContainer::SteeredTaskResult
+        } else {
+            UserContainer::TaskResult
+        }
     } else if flag(message, "steered") {
         UserContainer::Steered
     } else {
