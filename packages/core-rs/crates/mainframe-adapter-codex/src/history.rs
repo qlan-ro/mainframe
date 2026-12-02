@@ -155,6 +155,7 @@ pub(crate) fn tool_result_block(
     structured_patch: Option<Vec<DiffHunk>>,
 ) -> MessageContent {
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
@@ -242,6 +243,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             tool_use_id,
             content,
             is_error,
+            denied,
             structured_patch,
             original_file,
             modified_file,
@@ -251,6 +253,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             tool_use_id,
             content,
             is_error,
+            denied,
             structured_patch,
             original_file,
             modified_file,

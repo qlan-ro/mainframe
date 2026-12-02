@@ -124,6 +124,7 @@ pub(crate) fn to_tool_call_result_with_decoders(
     let MessageContent::Node(MessageContentNode::ToolResult {
         content,
         is_error,
+        denied,
         structured_patch,
         original_file,
         modified_file,
@@ -147,6 +148,7 @@ pub(crate) fn to_tool_call_result_with_decoders(
     Some(ToolCallResult {
         content: t.content,
         is_error: *is_error,
+        denied: *denied,
         // `block.structuredPatch && {…}` — present when Some (an empty array is truthy).
         structured_patch: structured_patch.clone(),
         // `block.originalFile && {…}` — an empty string is falsy → omitted.

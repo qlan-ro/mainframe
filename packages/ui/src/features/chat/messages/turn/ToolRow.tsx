@@ -54,7 +54,8 @@ export function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: str
   return { target: toFileRef(facts.target, bases).relative, filePath: argText(part, 'file_path') };
 }
 
-function FileActions({ part, kind, target }: { part: ToolPart; kind: string; target: string }) {
+/** `diff`: the edit has a change to show; a denied one never made it. */
+function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: string; target: string; diff: boolean }) {
   const { openFile, revealFile } = useOpenFile();
   const openEdit = useOpenEdit(part);
   const path = argText(part, 'file_path');
@@ -72,7 +73,7 @@ function FileActions({ part, kind, target }: { part: ToolPart; kind: string; tar
       >
         <FileInput />
       </RowAction>
-      {kind === 'edit' && (
+      {kind === 'edit' && diff && (
         <RowAction
           label={`Open ${target} in the diff editor`}
           testId={`chat-row-open-diff-${part.toolCallId}`}
@@ -138,7 +139,11 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       where={facts.where}
       receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
       status={traceStatus(status)}
-      actions={FILE_KINDS.has(kind) ? <FileActions part={part} kind={kind} target={target} /> : undefined}
+      actions={
+        FILE_KINDS.has(kind) ? (
+          <FileActions part={part} kind={kind} target={target} diff={status !== 'denied'} />
+        ) : undefined
+      }
       defaultOpen={failedOpen}
       filePath={filePath}
       tool={part.toolName}

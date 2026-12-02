@@ -60,6 +60,7 @@ fn tool_result_msg(id: &str, tool_use_id: &str, content: &str) -> ChatMessage {
         chat_id: "c1".to_string(),
         r#type: ChatMessageType::ToolResult,
         content: vec![MessageContent::Node(MessageContentNode::ToolResult {
+            denied: false,
             tool_use_id: tool_use_id.to_string(),
             content: content.to_string(),
             is_error: false,

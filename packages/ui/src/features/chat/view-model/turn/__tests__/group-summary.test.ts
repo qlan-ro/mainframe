@@ -23,6 +23,11 @@ it('says how many failed after the counts, as the Whole Turn does', () => {
   });
 });
 
+it('counts denied calls after the failures, apart from them (#563)', () => {
+  expect(groupSummary([bash('a'), bash('b'), bash('c')], 1, 1).label).toBe('Ran 3 commands, 1 failed, 1 denied');
+  expect(groupSummary([bash('a'), bash('b')], 0, 1).label).toBe('Ran 2 commands, 1 denied');
+});
+
 it('counts a file once however often it was touched', () => {
   expect(groupSummary([edit('/a.ts'), edit('/a.ts'), call('Write', { file_path: '/b.ts' })]).label).toBe(
     'Edited 2 files',

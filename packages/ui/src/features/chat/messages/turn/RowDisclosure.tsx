@@ -54,19 +54,21 @@ export interface RowDisclosureProps {
   anchor?: { 'data-activity-id'?: string; 'data-activity-group'?: string };
 }
 
-/** The status Trace draws for a row's own: needs-you and approval warn, stopped is muted, queued waits. */
+/**
+ * The status Trace draws for a row's own: needs-you warns, stopped is muted, queued waits. A call waiting on an
+ * approval runs (the question is the gate's card), and a denied one has no status, as in shadcn's Tool recipe.
+ */
 export function traceStatus(status: string): TraceStatus | undefined {
   switch (status) {
     case 'running':
+    case 'awaiting-approval':
       return 'running';
     case 'failed':
       return 'error';
-    case 'awaiting-approval':
     case 'needs-you':
       return 'warn';
     case 'stopped':
     case 'interrupted':
-    case 'declined':
       return 'stopped';
     case 'queued':
       return 'pending';

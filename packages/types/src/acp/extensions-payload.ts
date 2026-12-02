@@ -165,6 +165,8 @@ export const ItemMetaSchema = z
      */
     streaming: z.boolean().optional(),
     presentationSources: PresentationSourcesSchema.optional().catch(undefined),
+    /** On a failed tool call: it never ran, because the user or a permission rule refused it (#563). */
+    toolDenied: z.boolean().optional(),
     /** Set on a sub-agent card whose earlier steps a turn row left out (#467). */
     subagentEarlierSteps: z.boolean().optional(),
     /** Where the item sits in its turn (#467). */

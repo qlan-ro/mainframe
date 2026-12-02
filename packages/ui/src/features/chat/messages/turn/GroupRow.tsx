@@ -69,6 +69,10 @@ function Steps({ units, turnKey }: { units: readonly TurnUnit[]; turnKey?: strin
   );
 }
 
+function liveCounts(failed: number, denied: number): string | undefined {
+  return [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(', ') || undefined;
+}
+
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
@@ -77,7 +81,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const running = statuses.lastIndexOf('running');
   const live = useLiveWords(step.units[running < 0 ? step.units.length - 1 : running]!);
   const failed = statuses.filter((status) => status === 'failed').length;
-  const summary = groupSummary(parts, failed);
+  const denied = statuses.filter((status) => status === 'denied').length;
+  const summary = groupSummary(parts, failed, denied);
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   const going = running >= 0;
   const leadKind = going ? toolKind(parts[running]!.toolName) : summary.kind;
@@ -97,8 +102,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={label}
       target={going ? live.target : undefined}
-      // The settled label counts its failures; the live one keeps them beside it.
-      receipt={going && failed ? `${failed} failed` : undefined}
+      // The settled label counts its failures and denials; the live one keeps them beside it.
+      receipt={going ? liveCounts(failed, denied) : undefined}
       defaultOpen={failedOpen}
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
     >

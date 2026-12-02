@@ -87,7 +87,14 @@ function toolPart(parsed: ParsedItem, children: ChildrenMap): ContentPart {
   const subagentFact = parseSubagentFact(facts?.[toolCallId]);
   // A turn row carries a card with its last steps only (todo #467); a client that streamed more draws the same.
   const earlierSteps = parsed.meta.subagentEarlierSteps === true;
-  const mainframe = { ...lifecycle, ...(subagentFact && { subagentFact }), ...(earlierSteps && { earlierSteps }) };
+  // Refused, not failed: ACP has no status for a call that never ran (#563).
+  const denied = parsed.meta.toolDenied === true;
+  const mainframe = {
+    ...lifecycle,
+    ...(subagentFact && { subagentFact }),
+    ...(earlierSteps && { earlierSteps }),
+    ...(denied && { denied }),
+  };
   return {
     type: 'tool-call',
     toolCallId,

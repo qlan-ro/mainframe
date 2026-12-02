@@ -4,7 +4,15 @@ import type { ChatPermissionEntry } from '../controller/chat-thread-state';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { GateCardShell, GATE_BODY_INSET, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import { ItemActions, ItemContent, ItemHeader, ItemMedia } from '@/components/ui/item';
+import {
+  GateActions,
+  GateCardShell,
+  GATE_BODY_INSET,
+  GATE_BUTTON,
+  GATE_OUTLINE,
+  GATE_PRIMARY,
+} from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { AskQuestionWizard } from './AskQuestionWizard';
 import { assembleAnswers, selectedAnswer } from './answers';
@@ -72,7 +80,7 @@ function WizardFooter({ current, total, isAnswered, onSkip, onBack, onNext, onSu
   const isLast = current === total - 1;
 
   return (
-    <div className={cn('flex items-center gap-2 pr-4 pb-3.5', GATE_BODY_INSET)}>
+    <GateActions className={cn('flex-nowrap pt-0 pr-4 pb-3.5', GATE_BODY_INSET)}>
       <Button
         variant="outline"
         size="sm"
@@ -116,7 +124,7 @@ function WizardFooter({ current, total, isAnswered, onSkip, onBack, onNext, onSu
           Submit
         </Button>
       )}
-    </div>
+    </GateActions>
   );
 }
 
@@ -182,15 +190,20 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
     <div data-testid="chat-question-gate" role="group" aria-label="Question from the agent">
       <GateCardShell>
         {/* The question is the title; its context sits under it, with no label above (G4). */}
-        <div className="flex items-start gap-2.5 px-4 pt-3.5 pb-2.5">
-          <span
+        <ItemHeader className="items-start justify-start gap-2.5 px-4 pt-3.5 pb-2.5">
+          <ItemMedia
+            variant="icon"
             data-testid="gate-head-tile"
-            className="mt-px inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary/12 text-accent-ink"
+            className="mt-px size-6 rounded-sm border-0 bg-primary/12 text-accent-ink"
           >
             <QuestionIcon className="size-3.5" />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <h3 data-testid="chat-question-text" className="text-title font-semibold text-foreground">
+          </ItemMedia>
+          <ItemContent className="min-w-0 gap-0">
+            <h3
+              data-slot="item-title"
+              data-testid="chat-question-text"
+              className="text-title font-semibold text-foreground"
+            >
               <bdi>{title}</bdi>
             </h3>
             {(details || asker) && (
@@ -204,16 +217,18 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
                 )}
               </span>
             )}
-          </div>
+          </ItemContent>
           {questions.length > 1 && (
-            <Badge
-              variant="outline"
-              className="h-auto shrink-0 rounded-sm border-input px-1.5 py-px font-mono text-caption/[normal] font-medium text-ink-secondary tabular-nums"
-            >
-              {current + 1} of {questions.length}
-            </Badge>
+            <ItemActions>
+              <Badge
+                variant="outline"
+                className="h-auto shrink-0 rounded-sm border-input px-1.5 py-px font-mono text-caption/[normal] font-medium text-ink-secondary tabular-nums"
+              >
+                {current + 1} of {questions.length}
+              </Badge>
+            </ItemActions>
           )}
-        </div>
+        </ItemHeader>
         {activeQuestion && (
           <AskQuestionWizard
             question={activeQuestion}

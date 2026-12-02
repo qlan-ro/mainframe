@@ -280,9 +280,10 @@ describe('a call that is not the last thing the session does', () => {
   });
 });
 
-it('waits for both while the call itself asks to be allowed', async () => {
+it('runs in the row and needs you in the tab while the call itself asks to be allowed', async () => {
+  // The question is the gate's card, so the row is a plain running line (T1k); the tab still says it waits on you.
   const both = await draw({ messages: inTurn(agent(running), true), session: 'running', pending: 'call-1' });
-  expect(both).toEqual({ row: 'awaiting-approval', tab: 'needs-you', spins: false });
+  expect(both).toEqual({ row: 'running', tab: 'needs-you', spins: true });
 });
 
 it('offers Stop in neither for a CLI that can’t stop one agent', async () => {
