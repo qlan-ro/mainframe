@@ -40,9 +40,12 @@ interface Entry {
   settled?: boolean;
 }
 
+export type SubagentHistoryEntry = Entry;
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
 export const useSubagentHistoryStore = create<{ entries: ReadonlyMap<string, Entry> }>(() => ({ entries: new Map() }));
-export const historyKey = (chatId: string, agentId: string) => JSON.stringify([chatId, agentId]);
+/** `scope` narrows the identity further: a workflow agent's run and native ids, so a retry at the same index is apart. */
+export const historyKey = (chatId: string, agentId: string, ...scope: string[]) =>
+  JSON.stringify([chatId, agentId, ...scope]);
 
 export function releaseSubagentHistory(chatId: string) {
   const entries = new Map(useSubagentHistoryStore.getState().entries);

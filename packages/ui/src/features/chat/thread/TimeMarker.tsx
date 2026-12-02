@@ -1,3 +1,4 @@
+import { Checkpoint } from '../messages/Checkpoint';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
 import { isPlaceholder } from '../view-model/placeholder';
@@ -12,11 +13,8 @@ export function TimeMarker({ index }: { index: number }) {
   );
   if (!label) return null;
   return (
-    <div
-      data-testid="chat-time-marker"
-      className="mt-1 -mb-1 flex justify-center mf-tr-clock text-(--mf-tr-muted) tabular-nums"
-    >
+    <Checkpoint data-testid="chat-time-marker" className="mt-1 -mb-1 mf-tr-clock text-(--mf-tr-muted) tabular-nums">
       {label}
-    </div>
+    </Checkpoint>
   );
 }

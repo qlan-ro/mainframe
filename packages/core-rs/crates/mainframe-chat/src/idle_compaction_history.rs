@@ -185,7 +185,11 @@ fn internal_id(id: &str, uuid: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message_cache::MessageCache;
+    use mainframe_display::incremental::IncrementalProjector;
+    use mainframe_types::{acp::extensions::HistoryPageParams, content::LeafContent};
     use mainframe_types::{chat::ChatMessageType, compaction::CompactionOrigin};
+
     fn message(id: &str, content: Vec<MessageContent>) -> ChatMessage {
         ChatMessage {
             id: id.into(),
@@ -196,6 +200,55 @@ mod tests {
             metadata: None,
         }
     }
+    #[test]
+    fn reloaded_idle_boundary_keeps_its_paging_item_id() {
+        let request = NativeCompactionRequest {
+            id: "request".into(),
+            session_generation: "session".into(),
+            command_uuid: "internal".into(),
+            origin: CompactionOrigin::Idle,
+        };
+        let mut earlier = message(
+            "earlier",
+            vec![MessageContent::Leaf(LeafContent::Text {
+                text: "Earlier prompt".into(),
+                parent_tool_use_id: None,
+            })],
+        );
+        earlier.r#type = ChatMessageType::User;
+        let mut history = vec![
+            earlier,
+            message(
+                "boundary",
+                vec![MessageContent::Node(MessageContentNode::Compaction {
+                    compaction: None,
+                    parent_tool_use_id: None,
+                })],
+            ),
+        ];
+        let metadata = request.metadata(Some("boundary"));
+        merge(&mut history, &[request], &[metadata]);
+        assert_eq!(history[1].id, "request");
+
+        let display = MessageCache::new().display_snapshot("c", &history, None, None, || {
+            Box::new(IncrementalProjector::new())
+        });
+        let page = mainframe_acp::history_page::prepare(
+            &display,
+            &HistoryPageParams {
+                session_id: "c".into(),
+                before: "boundary".into(),
+                turns: Some(1),
+                items: None,
+                containers: None,
+                until_item_id: None,
+            },
+            Default::default(),
+        );
+        assert_ne!(page.result.stale, Some(true));
+        assert_eq!(page.containers.len(), 1);
+    }
+
     #[test]
     fn idle_history_hides_only_recorded_command_and_marks_matched_boundary() {
         let request = NativeCompactionRequest {

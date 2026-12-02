@@ -170,6 +170,7 @@ async fn usage_events_become_usage_updates() {
             percentage: 1.5,
             total_tokens: 3_000,
             max_tokens: 200_000,
+            breakdown: None,
         },
     });
 

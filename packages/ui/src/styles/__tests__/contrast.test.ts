@@ -142,7 +142,7 @@ function inkOn(ink: RGBA, bg: RGBA): number {
 
 describe('token sources', () => {
   it('follows the app’s entry sheet, overrides included', () => {
-    expect(SHEETS.map((sheet) => sheet.name)).toEqual([V2_SHEET, BRIDGE_SHEET, ENTRY_SHEET]);
+    expect(SHEETS.map((sheet) => sheet.name)).toEqual([V2_SHEET, BRIDGE_SHEET, 'styles/toasts.css', ENTRY_SHEET]);
     // Every token the entry sheet sets on the root must reach the cascade; a new
     // selector there would be skipped in silence.
     const known = new Set(Object.values(THEME_LAYERS).flat());
