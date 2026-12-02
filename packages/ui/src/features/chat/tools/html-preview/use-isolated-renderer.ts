@@ -1,11 +1,17 @@
 /**
  * Keeps one isolated renderer (todo #437) over its row. The renderer is a
  * native view composited above the app, so the row's slot is only a place
- * holder: the renderer opens at the slot's rect, follows it on scroll and
- * resize, is clipped to the part of the slot every scrolling ancestor shows,
- * hides while a menu or dialog overlaps it, and closes with the slot. It
- * opens only once the slot is on screen (`visible`); the frame unmounts the
- * slot when it leaves.
+ * holder: the renderer opens at the slot's rect, is clipped to the part of
+ * the slot every scrolling ancestor shows, hides while a menu or dialog
+ * overlaps it, and closes with the slot. It opens only once the slot is on
+ * screen (`visible`) and, read again right before the open, shows a positive
+ * area; the frame unmounts the slot when it leaves.
+ *
+ * The slot can move without any event: a row above it grows, the composer
+ * resizes the transcript, a banner appears. So while the renderer is open the
+ * hook reads the placement every animation frame and sends it only when it
+ * changed. Reading a few rects from a laid-out page is cheap, the host hears
+ * only real moves, and WebKit stops the frames while the window is hidden.
  *
  * Native calls are chained: a move can never reach the host before its open,
  * and a close always comes last. An open the host refuses goes to
@@ -26,6 +32,20 @@ let rendererSeq = 0;
 
 function clips(style: CSSStyleDeclaration): boolean {
   return style.overflowX !== 'visible' || style.overflowY !== 'visible';
+}
+
+/** Whether a placement shows any of the page: its frame and clip overlap with a positive area (`layout` in `policy.rs`). */
+export function showsArea({ frame, clip }: Placement): boolean {
+  const w = Math.min(frame.x + frame.w, clip.x + clip.w) - Math.max(frame.x, clip.x);
+  const h = Math.min(frame.y + frame.h, clip.y + clip.h) - Math.max(frame.y, clip.y);
+  return w > 0 && h > 0;
+}
+
+const sameRect = (a: Rect, b: Rect) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+function samePlacement(a: Placement | null, b: Placement | null): boolean {
+  if (!a || !b) return a === b;
+  return sameRect(a.frame, b.frame) && sameRect(a.clip, b.clip);
 }
 
 /** The slot's rect, and what of the window its scrolling ancestors leave in view, in window-logical pixels. */
@@ -68,61 +88,72 @@ interface RendererOptions {
   onOpenFailed: (message: string) => void;
 }
 
+/**
+ * Opens renderer `id` once `read` gives a placement that shows some of the
+ * page, then sends each change of placement, every animation frame, until the
+ * returned cleanup closes it. Calls are chained, so the close comes last.
+ */
+function trackSlot(
+  id: string,
+  document: string,
+  read: () => Placement | null,
+  onOpenFailed: (message: string) => void,
+): () => void {
+  let live = true;
+  let opened = false;
+  let sent: Placement | null = null;
+  let chain: Promise<unknown> = Promise.resolve();
+  const enqueue = (op: () => Promise<unknown>, what: string) => {
+    chain = chain.then(op).catch((err: unknown) => console.warn(`[html-preview] ${what}`, err));
+  };
+  const open = (placement: Placement) => {
+    opened = true;
+    sent = placement;
+    chain = htmlPreviewOpen(id, document, placement).catch((err: unknown) => {
+      console.warn('[html-preview] open', err);
+      if (live) onOpenFailed(err instanceof Error ? err.message : String(err));
+    });
+  };
+  let raf = 0;
+  const track = () => {
+    raf = requestAnimationFrame(track);
+    const placement = read();
+    if (!opened) {
+      if (placement && showsArea(placement)) open(placement);
+      return;
+    }
+    if (samePlacement(placement, sent)) return;
+    sent = placement;
+    enqueue(() => htmlPreviewPlace(id, placement), 'place');
+  };
+  track();
+  return () => {
+    live = false;
+    cancelAnimationFrame(raf);
+    if (opened) enqueue(() => htmlPreviewClose(id), 'close');
+  };
+}
+
 export function useIsolatedRenderer(
   slotRef: RefObject<HTMLElement | null>,
   document: string,
   { visible, onOpenFailed }: RendererOptions,
 ): void {
   const [id] = useState(() => `preview-${++rendererSeq}`);
+  // A menu or dialog opened over the page hides it, so the overlay shows; the next frame puts it back.
   const occluded = usePreviewOcclusion(slotRef, true);
   const occludedRef = useRef(occluded);
-  const placeRef = useRef<() => void>(() => {});
   const onOpenFailedRef = useRef(onOpenFailed);
+  useEffect(() => {
+    occludedRef.current = occluded;
+  }, [occluded]);
   useEffect(() => {
     onOpenFailedRef.current = onOpenFailed;
   }, [onOpenFailed]);
 
   useEffect(() => {
     if (!visible) return;
-    let live = true;
-    let chain: Promise<unknown> = Promise.resolve();
-    const enqueue = (op: () => Promise<unknown>, what: string) => {
-      chain = chain.then(op).catch((err: unknown) => console.warn(`[html-preview] ${what}`, err));
-    };
     const read = () => (occludedRef.current || !slotRef.current ? null : placementOf(slotRef.current));
-    let raf = 0;
-    const place = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const placement = read();
-        enqueue(() => htmlPreviewPlace(id, placement), 'place');
-      });
-    };
-    placeRef.current = place;
-
-    chain = htmlPreviewOpen(id, document, read()).catch((err: unknown) => {
-      console.warn('[html-preview] open', err);
-      if (live) onOpenFailedRef.current(err instanceof Error ? err.message : String(err));
-    });
-    const resize = new ResizeObserver(place);
-    if (slotRef.current) resize.observe(slotRef.current);
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    return () => {
-      live = false;
-      placeRef.current = () => {};
-      if (raf) cancelAnimationFrame(raf);
-      resize.disconnect();
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-      enqueue(() => htmlPreviewClose(id), 'close');
-    };
+    return trackSlot(id, document, read, (message) => onOpenFailedRef.current(message));
   }, [id, document, slotRef, visible]);
-
-  // A menu or dialog opened over the page: hide it so the overlay shows; put it back when it closes.
-  useEffect(() => {
-    occludedRef.current = occluded;
-    placeRef.current();
-  }, [occluded]);
 }

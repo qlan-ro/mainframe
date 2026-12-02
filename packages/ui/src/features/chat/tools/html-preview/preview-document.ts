@@ -7,8 +7,6 @@
  * The same policy also leads the document as a meta tag, so it still holds
  * if the document is ever loaded some other way.
  */
-import { probeScript } from './probe-script';
-
 /** The renderer's policy without its sandbox, which only a header can carry. Kept equal to `policy.rs`. */
 export const PREVIEW_CSP = [
   "default-src 'none'",
@@ -48,17 +46,4 @@ function head(): string {
  */
 export function previewDocument(html: string): string {
   return head() + html;
-}
-
-/** The probe: the preview's policy, a flag an inline script sets, and the probe script, inline like any page's. */
-export function probeDocument(target: string): string {
-  // The target is embedded in an inline script as JSON, which does not escape `</script`: refuse one that could
-  // close the element.
-  if (/<\/script/i.test(target)) throw new Error('invalid probe target');
-  return (
-    head() +
-    '<body><script>window.__mfInlineScripts=true</script>' +
-    `<script>${probeScript(target)}</script>` +
-    '</body></html>'
-  );
 }

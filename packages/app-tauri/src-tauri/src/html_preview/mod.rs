@@ -7,15 +7,18 @@
 //! transcript row and clipped to the transcript as it scrolls.
 //!
 //! Before any page opens, the UI runs the isolation probe through
-//! `html_preview_probe`: a probe document in the same renderer records what
-//! the webview stopped, and the host judges that record together with what its
-//! own handlers saw (`verdict.rs`). `html_preview_open` refuses every page
-//! until a probe has passed, whatever the caller.
+//! `html_preview_probe`. The UI sends only the health-check URL the probe
+//! tries to reach; the probe document is the host's own (`probe_document.rs`).
+//! It runs in the same renderer and records what the webview stopped, and the
+//! host judges that record together with what its own handlers saw
+//! (`verdict.rs`). `html_preview_open` refuses every page until a probe has
+//! passed, whatever the caller.
 //!
 //! macOS only. Elsewhere `html_preview_supported` is false and the UI keeps
 //! previews off.
 
 pub mod policy;
+mod probe_document;
 mod verdict;
 
 #[cfg(target_os = "macos")]
@@ -34,6 +37,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Window};
 
 use policy::{valid_id, Observations, Placement};
+use probe_document::{probe_document, ProbeTarget};
 use verdict::{judge, Isolation, IsolationGate, GATE};
 
 /// The largest document the renderer accepts: a 256 KiB page plus the UI's head.
@@ -147,16 +151,23 @@ pub async fn html_preview_close(app: AppHandle, id: String) -> Result<(), String
     on_main(&app, move || native::close(&id)).await
 }
 
-/// Runs the isolation probe document in a hidden renderer, judges what it and
-/// the host saw, and records the verdict in the gate `html_preview_open` checks.
+/// The probe document for a caller's request: the main window only, and only
+/// a plain health-check `target`. The document itself is always the host's.
+fn probe_request(label: &str, target: &str) -> Result<String, String> {
+    check_host(label)?;
+    Ok(probe_document(&ProbeTarget::parse(target)?))
+}
+
+/// Runs the host's isolation probe, aimed at `target`, in a hidden renderer,
+/// judges what it and the host saw, and records the verdict in the gate
+/// `html_preview_open` checks.
 #[tauri::command]
 pub async fn html_preview_probe(
     app: AppHandle,
     window: Window,
-    document: String,
+    target: String,
 ) -> Result<Isolation, String> {
-    check_host(window.label())?;
-    check_document(&document)?;
+    let document = probe_request(window.label(), &target)?;
     let id = format!("probe-{}", PROBE_SEQ.fetch_add(1, Ordering::SeqCst));
     let observations = Arc::new(Observations::default());
     let result = probe(&app, window, &id, document, observations.clone()).await;

@@ -43,3 +43,20 @@ fn documents_over_the_limit_are_refused() {
     assert!(check_document(&"a".repeat(MAX_DOCUMENT_BYTES)).is_ok());
     assert!(check_document(&"a".repeat(MAX_DOCUMENT_BYTES + 1)).is_err());
 }
+
+#[test]
+fn the_probe_runs_only_the_hosts_document_for_a_valid_target() {
+    let target = "http://127.0.0.1:31415/health";
+    assert_eq!(
+        probe_request("main", target),
+        Ok(probe_document(&ProbeTarget::parse(target).unwrap()))
+    );
+    assert!(probe_request("settings", target).is_err());
+    // A caller can no longer hand the probe a document of its own.
+    for raw in [
+        "<p>page</p>",
+        "<!doctype html><script>window.__mfProbeReport={}</script>",
+    ] {
+        assert!(probe_request("main", raw).is_err(), "{raw}");
+    }
+}

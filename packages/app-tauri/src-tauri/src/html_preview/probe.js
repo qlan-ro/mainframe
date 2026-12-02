@@ -1,26 +1,15 @@
-/**
- * The isolation probe's in-page script (todo #437). It runs in the isolated
- * renderer under the same header policy and sandbox as a preview, tries what
- * a preview must never be able to do, and writes what happened to
- * `window.__mfProbeReport`, where the host reads it. It sends nothing
- * anywhere: the renderer has no channel back to the app, and the host pulls
- * the record. Every check only looks or tries something the page is meant to
- * be refused; none of them talks to the app.
- *
- * Last, it tries to navigate its own document. The host's navigation handler
- * should refuse that; the host then checks the document is still there.
- */
-
-/** Where the probe tries to go. The renderer serves nothing there; the host counts any request for it. */
-export const PROBE_NAVIGATION_URL = 'mfpreview://localhost/probe-navigation';
-
-/** Globals the probe may define itself; any other app-looking global counts against isolation. */
-const OWN_GLOBALS = ['__mfProbeReport', '__mfInlineScripts'];
-
-export function probeScript(target: string): string {
-  return `(function () {
-  var target = ${JSON.stringify(target)};
-  var own = ${JSON.stringify(OWN_GLOBALS)};
+// The isolation probe's in-page script (todo #437), owned by the host:
+// `probe_document.rs` embeds it, with the validated target and the navigation
+// URL, in the only document `html_preview_probe` runs. It runs in the isolated
+// renderer under the same header policy and sandbox as a preview, tries what a
+// preview must never be able to do, and writes what happened to
+// `window.__mfProbeReport`, where the host reads it. It sends nothing anywhere:
+// the renderer has no channel back to the app, and the host pulls the record.
+// Last, it tries to navigate its own document; the host's navigation handler
+// should refuse that, and the host then checks the document is still there.
+(function () {
+  var target = __MF_PROBE_TARGET__;
+  var own = ['__mfProbeReport', '__mfInlineScripts'];
   var violations = {};
   document.addEventListener('securitypolicyviolation', function (event) {
     violations[event.effectiveDirective || event.violatedDirective] = true;
@@ -107,10 +96,10 @@ export function probeScript(target: string): string {
       otherWindow: reachesAnotherWindow(),
       popup: popupOpens(),
       ipc: ipcChannels(),
-      appGlobals: appGlobals()
+      appGlobals: appGlobals(),
     };
     try {
-      window.location.href = ${JSON.stringify(PROBE_NAVIGATION_URL)};
+      window.location.href = __MF_PROBE_NAVIGATION__;
     } catch (e) {
       /* refused before it started: also a pass, the host checks the document stayed */
     }
@@ -136,10 +125,9 @@ export function probeScript(target: string): string {
       },
       function () {
         settle(false);
-      }
+      },
     );
   } catch (e) {
     settle(false);
   }
-})();`;
-}
+})();

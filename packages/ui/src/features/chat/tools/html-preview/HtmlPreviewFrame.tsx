@@ -12,6 +12,10 @@ import { useIsolatedRenderer } from './use-isolated-renderer';
 
 export const PREVIEW_HEIGHT = { collapsed: 320, expanded: 640 } as const;
 
+/** Some of the slot shows: an edge touching the transcript's edge intersects with no area, which shows nothing. */
+const showsArea = (entry: IntersectionObserverEntry) =>
+  entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+
 /**
  * Whether the slot shows, and `onLeave` (keep it stable) whenever it doesn't.
  * The observer clips to every scrolling ancestor, so a slot scrolled out of the
@@ -24,7 +28,7 @@ function useOnScreen(onLeave: () => void) {
     const node = ref.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) setVisible(true);
+      if (entry && showsArea(entry)) setVisible(true);
       else onLeave();
     });
     observer.observe(node);

@@ -21,21 +21,46 @@ const PAGE = '<button onclick="this.textContent=1">0</button>';
 const REFERENCE = '{"previewId":"hp_0123","title":"Counter","bytes":4200}';
 const CODEX = `[{"text":${JSON.stringify(REFERENCE)},"type":"text"}]`;
 
+/** An observer entry: the slot shows (`true`), is off screen (`false`), or touches the edge with no area (`'edge'`). */
+function entry(shown: boolean | 'edge'): IntersectionObserverEntry {
+  const intersectionRect = { width: shown === false ? 0 : 400, height: shown === true ? 320 : 0 };
+  return { isIntersecting: shown !== false, intersectionRect } as IntersectionObserverEntry;
+}
+
 /** Whether a slot is on screen when the observer first reports it. */
-let onScreen = true;
+let onScreen: boolean | 'edge' = true;
 class OnScreenObserver {
   constructor(private readonly callback: IntersectionObserverCallback) {}
   observe() {
-    this.callback([{ isIntersecting: onScreen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+    this.callback([entry(onScreen)], this as unknown as IntersectionObserver);
   }
   disconnect() {}
 }
+
+/** Lays out the running page's slot (jsdom lays out nothing): 400 x 320 inside a 1 px border, well inside the window. */
+function layOutSlot() {
+  const isSlot = (node: Element) => node.getAttribute('data-testid') === 'html-preview-hr-frame';
+  const box = { left: 20, top: 100, width: 402, height: 322, right: 422, bottom: 422, x: 20, y: 100 } as DOMRect;
+  const empty = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 } as DOMRect;
+  return [
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return isSlot(this) ? box : empty;
+    }),
+    ...(['clientLeft', 'clientTop', 'clientWidth', 'clientHeight'] as const).map((key, i) =>
+      vi.spyOn(Element.prototype, key, 'get').mockImplementation(function (this: Element) {
+        return isSlot(this) ? [1, 1, 400, 320][i]! : 0;
+      }),
+    ),
+  ];
+}
+let layout: { mockRestore(): void }[] = [];
 
 let roots = 0;
 beforeEach(() => {
   roots++;
   onScreen = true;
   vi.stubGlobal('IntersectionObserver', OnScreenObserver);
+  layout = layOutSlot();
   // These tests run the page, so this client has the isolated renderer (the desktop app on macOS; see the last tests).
   native.htmlPreviewSupported.mockReset();
   native.htmlPreviewSupported.mockResolvedValue(true);
@@ -56,7 +81,10 @@ beforeEach(() => {
   probe.verifyIsolation.mockResolvedValue({ verified: true });
   probe.forgetIsolation.mockReset();
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const spy of layout) spy.mockRestore();
+});
 
 function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
   const part = tool({
@@ -165,6 +193,17 @@ it('never opens a page whose slot is off screen when it arrives, and stops it th
   expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
 });
 
+it('never opens a page whose slot only touches the transcript edge, and stops it there', async () => {
+  // The observer counts an edge-to-edge touch as intersecting, but no part of the page would show.
+  onScreen = 'edge';
+  show();
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
+  expect(await screen.findByText('Stopped when it scrolled out of view.')).toBeInTheDocument();
+  await act(async () => {});
+  expect(frame()).toBeNull();
+  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+});
+
 it('says when the host refuses to open the page, and runs it again on retry', async () => {
   native.htmlPreviewOpen.mockRejectedValueOnce('html previews open only after the isolation check passes');
   show();
@@ -213,8 +252,7 @@ it('unmounts a page that scrolls out of view and keeps its space', async () => {
   try {
     show();
     await run();
-    const seen = (isIntersecting: boolean) =>
-      act(() => report([{ isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver));
+    const seen = (shown: boolean) => act(() => report([entry(shown)], {} as IntersectionObserver));
     seen(true);
     expect(frame()).not.toBeNull();
     seen(false);

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::policy::HostObservations;
 
-/// The probe page's record (`probe-script.ts`). Every field is required: a
+/// The probe page's record (`probe.js`). Every field is required: a
 /// record missing one, or holding the wrong type, is no record at all.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

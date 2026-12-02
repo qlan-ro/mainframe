@@ -66,20 +66,99 @@ describe('placementOf', () => {
 });
 
 describe('useIsolatedRenderer', () => {
+  /** Where the slot is (border box). Tests move it by reassigning; nothing fires an event. */
+  let slotBox = rect(20, 100, 402, 322);
+  /** Animation frames the hook asked for, run by `nextFrame`. */
+  let frames: FrameRequestCallback[] = [];
+
+  async function nextFrame() {
+    const due = frames;
+    frames = [];
+    await act(async () => due.forEach((callback) => callback(0)));
+  }
+
   beforeEach(() => {
     for (const call of Object.values(native)) {
       call.mockReset();
       call.mockResolvedValue(undefined);
     }
+    slotBox = rect(20, 100, 402, 322);
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {
+      frames = [];
+    });
+    // The slot has a 1 px border around a 400 x 320 page; jsdom's window (1024 x 768) is the only clip.
+    const isSlot = (node: Element) => node instanceof HTMLElement && node.dataset.slot !== undefined;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return isSlot(this) ? slotBox : rect(0, 0, 0, 0);
+    });
+    vi.spyOn(Element.prototype, 'clientLeft', 'get').mockImplementation(function (this: Element) {
+      return isSlot(this) ? 1 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientTop', 'get').mockImplementation(function (this: Element) {
+      return isSlot(this) ? 1 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return isSlot(this) ? 400 : 0;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return isSlot(this) ? 320 : 0;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   const onOpenFailed = vi.fn();
+  const WINDOW = { x: 0, y: 0, w: 1024, h: 768 };
 
   function Slot({ document, visible = true }: { document: string; visible?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
     useIsolatedRenderer(ref, document, { visible, onOpenFailed });
-    return <div ref={ref} />;
+    return <div ref={ref} data-slot="" />;
   }
+
+  it('follows the slot when content above it moves it, with no scroll, resize or slot resize', async () => {
+    render(<Slot document="<p>page</p>" />);
+    await act(async () => {});
+    expect(native.htmlPreviewOpen).toHaveBeenCalledWith(expect.any(String), '<p>page</p>', {
+      frame: { x: 21, y: 101, w: 400, h: 320 },
+      clip: WINDOW,
+    });
+    // Let whatever the mount itself scheduled settle, so only the move below can send a placement.
+    await nextFrame();
+    native.htmlPreviewPlace.mockClear();
+    // A row above grows by 160 px: the slot moves, its size and every scroll position stay put.
+    slotBox = rect(20, 260, 402, 322);
+    await nextFrame();
+    expect(native.htmlPreviewPlace).toHaveBeenCalledTimes(1);
+    expect(native.htmlPreviewPlace).toHaveBeenCalledWith(expect.any(String), {
+      frame: { x: 21, y: 261, w: 400, h: 320 },
+      clip: WINDOW,
+    });
+    // Frames where nothing moved send nothing.
+    await nextFrame();
+    await nextFrame();
+    expect(native.htmlPreviewPlace).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens only once the slot shows a positive area, rechecked right before opening', async () => {
+    // The slot's top edge sits exactly on the window's bottom edge: it touches the clip but shows nothing.
+    slotBox = rect(20, 767, 402, 322);
+    render(<Slot document="<p>page</p>" />);
+    await act(async () => {});
+    await nextFrame();
+    expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+    slotBox = rect(20, 500, 402, 322);
+    await nextFrame();
+    expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(1);
+    expect(native.htmlPreviewOpen).toHaveBeenCalledWith(expect.any(String), '<p>page</p>', {
+      frame: { x: 21, y: 501, w: 400, h: 320 },
+      clip: WINDOW,
+    });
+  });
 
   it('opens nothing until the slot is on screen', async () => {
     const view = render(<Slot document="<p>page</p>" visible={false} />);

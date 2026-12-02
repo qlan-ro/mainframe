@@ -46,13 +46,11 @@ describe('runProbe', () => {
     native.htmlPreviewProbe.mockReset();
   });
 
-  it('runs the probe document in the isolated renderer and reads the verdict that came back', async () => {
+  it('sends the host only the health-check target and reads the verdict that came back', async () => {
     native.htmlPreviewProbe.mockResolvedValue({ verified: true, failures: [] });
     await expect(runProbe('http://127.0.0.1:31415/health')).resolves.toEqual({ verified: true });
-    const [document] = native.htmlPreviewProbe.mock.calls[0] as [string];
-    expect(document).toContain("connect-src 'none'");
-    expect(document).toContain('"http://127.0.0.1:31415/health"');
-    expect(document).toContain('window.__mfProbeReport');
+    // The probe document is the host's own (`probe_document.rs`); the UI supplies no markup.
+    expect(native.htmlPreviewProbe.mock.calls).toEqual([['http://127.0.0.1:31415/health']]);
   });
 
   it('fails closed when the renderer cannot run the probe', async () => {

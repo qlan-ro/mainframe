@@ -2,8 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_CSP, previewDocument, probeDocument } from '../preview-document';
-import { PROBE_NAVIGATION_URL } from '../probe-script';
+import { PREVIEW_CSP, previewDocument } from '../preview-document';
 
 const directives = (csp: string) => new Map(csp.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
 
@@ -41,11 +40,6 @@ describe('previewDocument', () => {
     expect(rustConstant('DOCUMENT_CSP')).toBe(`${PREVIEW_CSP}; sandbox allow-scripts`);
   });
 
-  it('tries to navigate to a URL the renderer serves nothing at', () => {
-    expect(PROBE_NAVIGATION_URL.startsWith(rustConstant('DOCUMENT_URL'))).toBe(true);
-    expect(PROBE_NAVIGATION_URL).not.toBe(rustConstant('DOCUMENT_URL'));
-  });
-
   it('puts the host policy first, so the page can add rules but never precede them', () => {
     const page =
       '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *">' +
@@ -60,27 +54,5 @@ describe('previewDocument', () => {
   it('keeps markup that tries to close the head early behind the policy', () => {
     const doc = previewDocument('</head><meta http-equiv="Content-Security-Policy" content="default-src *">');
     expect(policyOf(doc)).toBe(PREVIEW_CSP);
-  });
-});
-
-describe('probeDocument', () => {
-  it('runs the probe inline under exactly the preview policy, with no external script', () => {
-    const doc = probeDocument('http://127.0.0.1:31415/health');
-    expect(policyOf(doc)).toBe(PREVIEW_CSP);
-    const scripts = Array.from(new DOMParser().parseFromString(doc, 'text/html').querySelectorAll('script'));
-    expect(scripts).toHaveLength(2);
-    expect(scripts.every((script) => !script.hasAttribute('src'))).toBe(true);
-    expect(scripts[1]?.textContent).toContain('"http://127.0.0.1:31415/health"');
-  });
-
-  it('looks for the IPC channels without using them', () => {
-    const doc = probeDocument('http://127.0.0.1:31415/health');
-    expect(doc).toContain('webkit.messageHandlers');
-    expect(doc).not.toContain('postMessage');
-    expect(doc).not.toContain('invoke');
-  });
-
-  it('refuses a target that could close its script', () => {
-    expect(() => probeDocument('http://x/</script><script>')).toThrow('invalid probe target');
   });
 });

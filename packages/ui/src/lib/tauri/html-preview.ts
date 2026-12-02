@@ -2,7 +2,7 @@
  * Typed wrappers over the isolated renderer for `html_render` previews
  * (`src-tauri/src/html_preview`, todo #437). The renderer is a native child
  * webview with no IPC, so these commands are the only way in or out: the app
- * runs the isolation probe, then opens, places and closes renderers. The host
+ * runs the host's isolation probe, then opens, places and closes renderers. The host
  * judges the probe and refuses to open a page until one has passed.
  */
 import { invoke } from '@tauri-apps/api/core';
@@ -44,7 +44,11 @@ export function htmlPreviewClose(id: string): Promise<void> {
   return invoke('html_preview_close', { id });
 }
 
-/** Runs the probe; resolves to the host's verdict, `{ verified, failures }`, unchecked (`isolation-probe.ts` checks it). */
-export function htmlPreviewProbe(document: string): Promise<unknown> {
-  return invoke<unknown>('html_preview_probe', { document });
+/**
+ * Runs the host's isolation probe, aimed at `target` (the daemon's health check). The host builds the probe
+ * document itself and accepts only a plain health-check URL here. Resolves to its verdict, `{ verified, failures }`,
+ * unchecked (`isolation-probe.ts` checks it).
+ */
+export function htmlPreviewProbe(target: string): Promise<unknown> {
+  return invoke<unknown>('html_preview_probe', { target });
 }

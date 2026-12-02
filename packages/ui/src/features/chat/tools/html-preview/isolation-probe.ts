@@ -1,10 +1,12 @@
 /**
  * Verifies, once per window, that the isolated renderer enforces a preview's
- * isolation before any agent HTML mounts (todo #437). The probe document runs
- * in the renderer itself (`html_preview_probe`) under the preview's policy.
- * It records whether a request, an image, a nested frame, storage, cookies,
- * another window, a popup, the app's IPC or app globals were within reach,
- * then tries to navigate itself.
+ * isolation before any agent HTML mounts (todo #437). The probe document is
+ * the host's own (`src-tauri/src/html_preview/probe_document.rs`): this side
+ * sends only the health-check URL it tries to reach. It runs in the renderer
+ * itself (`html_preview_probe`) under the preview's policy and records
+ * whether a request, an image, a nested frame, storage, cookies, another
+ * window, a popup, the app's IPC or app globals were within reach, then tries
+ * to navigate itself.
  *
  * The host judges that record (`src-tauri/src/html_preview/verdict.rs`): it
  * needs a complete record with every field of the right type, adds what its
@@ -13,7 +15,6 @@
  * previews off, and the row names the checks that failed.
  */
 import { htmlPreviewProbe } from '@/lib/tauri/html-preview';
-import { probeDocument } from './preview-document';
 
 export type Isolation =
   | { readonly verified: true }
@@ -41,7 +42,7 @@ export function readVerdict(value: unknown): Isolation {
 /** Runs one probe in the isolated renderer. `target` is a harmless URL it tries to reach (the daemon's health check). */
 export async function runProbe(target: string): Promise<Isolation> {
   try {
-    return readVerdict(await htmlPreviewProbe(probeDocument(target)));
+    return readVerdict(await htmlPreviewProbe(target));
   } catch {
     return failed(['the isolation check could not run']);
   }
