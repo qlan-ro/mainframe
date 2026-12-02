@@ -1,7 +1,7 @@
 /**
- * §transcript-work — a turn's work row end to end: the "Finished work" setting,
- * a permission request answered while the row is open and while it is folded,
- * and how a turn ended.
+ * §transcript-work — a turn's record end to end: the "Finished work" setting,
+ * a permission request on the plain list (its progress indicator says the turn
+ * waits; the turn has no record until it ends), and how a turn ended.
  *
  * Recordings: `messaging` (a Bash turn), `permissions-interactive` (a Write that
  * is asked for twice) and `turn-finished` (a Bash turn its provider completed).
@@ -36,6 +36,20 @@ async function openAppearance(page: Page) {
   await expect(page.getByTestId('settings-surface')).toBeVisible();
   await page.getByTestId('settings-nav-general').click();
 }
+
+/** Turns the plain transcript list on: its running turn says what it does in one progress indicator. */
+async function usePlainList(page: Page) {
+  await openAppearance(page);
+  await page.getByTestId('settings-nav-chat').click();
+  const toggle = page.getByTestId('settings-chat-plain-transcript');
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('shell-rail-chats').click();
+  await waitForDialogScrimsGone(page);
+}
+
+/** The plain list's progress indicator under the running turn (`TurnProgress`). */
+const progressText = (page: Page) => page.getByTestId('chat-turn-progress-text');
 
 async function chooseFinishedWork(page: Page, id: 'fold' | 'open') {
   await openAppearance(page);
@@ -80,27 +94,27 @@ test.describe('§transcript-work — finished work', () => {
 test.describe('§transcript-work — permission requests', () => {
   const pageFor = recordedChat('permissions-interactive', 'default');
 
-  test('a turn that waits says so, and can be answered open or folded', async () => {
+  test('a turn that waits says so, has no record until it ends, and its request can be answered', async () => {
     const page = pageFor();
+    await usePlainList(page);
     await sendMessage(page, 'Create a file at /tmp/mf-e2e-test.txt with content "hello"');
     await expect(page.getByTestId('chat-permission-gate')).toBeVisible({ timeout: 45_000 });
-    const work = workRows(page).last();
-    await expect(work).toHaveAccessibleName(/^Waiting on you/);
-    await expect(work).toHaveAttribute('aria-expanded', 'true');
+    await expect(progressText(page)).toHaveText('Waiting on you');
+    await expect(workRows(page)).toHaveCount(0);
     await expect(toolRow(page, 'Write').last()).toContainText('needs approval');
     await page.getByTestId('chat-permission-option-reject-once').click();
     await waitForIdle(page, 60_000);
+    await expect(workRows(page)).toHaveCount(1);
 
     await sendMessage(page, 'Create /tmp/mf-e2e-test.txt again');
     await expect(page.getByTestId('chat-permission-gate')).toBeVisible({ timeout: 45_000 });
-    await expect(work).toHaveAccessibleName(/^Waiting on you/);
-    await work.click();
-    await expect(work).toHaveAttribute('aria-expanded', 'false');
+    await expect(progressText(page)).toHaveText('Waiting on you');
+    await expect(workRows(page)).toHaveCount(1);
     await page.getByTestId('chat-permission-option-allow-once').click();
     await waitForIdle(page, 60_000);
     await expect(page.getByTestId('chat-permission-gate')).toHaveCount(0);
-    // This recording says nothing of how its turns end, so neither does the row.
-    await expect(work).toHaveAccessibleName(/^Worked/);
+    // This recording says nothing of how its turns end, so neither does the record.
+    await expect(workRows(page).last()).toHaveAccessibleName(/^Worked/);
   });
 });
 

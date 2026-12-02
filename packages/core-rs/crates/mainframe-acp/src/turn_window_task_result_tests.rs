@@ -5,7 +5,7 @@ use serde_json::json;
 const DELIVERED: &str = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
 
 #[test]
-fn a_turn_window_keeps_a_delivered_result_with_its_prompt() {
+fn a_delivered_result_opens_a_turn_of_its_own() {
     let messages = [
         user("old"),
         user("current"),
@@ -13,7 +13,10 @@ fn a_turn_window_keeps_a_delivered_result_with_its_prompt() {
         user(DELIVERED),
         reply("more"),
     ];
-    assert_eq!(TurnIndex::new(&messages).start_before(messages.len(), 1), 1);
+    let index = TurnIndex::new(&messages);
+    assert_eq!(index.count(), 3);
+    assert_eq!(index.start_before(messages.len(), 1), 3);
+    assert_eq!(index.start_before(messages.len(), 2), 1);
 }
 
 #[test]

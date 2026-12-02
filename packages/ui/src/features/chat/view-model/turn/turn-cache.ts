@@ -3,9 +3,12 @@
  * messages, turns and slices a chunk did not touch keep their objects, so the
  * rows that read them do not re-render.
  */
+import type { TurnCompletion } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { messageUnits } from './turn-units';
-import type { MessageSlice, Turn, TurnScope, TurnUnit } from './types';
+import { completesOf, sameCompletes, type CompletionSources, type Linked } from './completions';
+import type { Draft } from './turn-drafts';
+import type { MessageSlice, ToolPart, Turn, TurnScope, TurnUnit } from './types';
 
 const same = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((value, i) => value === b[i]);
 
@@ -13,6 +16,7 @@ function sameSlice(a: MessageSlice, b: MessageSlice): boolean {
   return (
     a.turnKey === b.turnKey &&
     a.hiddenPromptEvent === b.hiddenPromptEvent &&
+    sameCompletes(a.opens, b.opens) &&
     a.header === b.header &&
     a.footer === b.footer &&
     a.follows === b.follows &&
@@ -69,28 +73,71 @@ interface CachedTurn extends Built {
   readonly units: readonly (readonly TurnUnit[])[];
   /** Whatever else the turn is built from. */
   readonly state: string;
+  /** Its calls by id, read once there is a late result to link (`launches`). */
+  calls?: ReadonlyMap<string, ToolPart>;
+  /** The calls of the entry it replaced, handed back while every call is the same part. */
+  readonly priorCalls?: ReadonlyMap<string, ToolPart>;
+}
+interface CachedEnds {
+  readonly metadata: TranscriptMessage['metadata'];
+  readonly ends: readonly TurnCompletion[];
 }
 interface CachedUnits {
   readonly message: TranscriptMessage;
   readonly units: readonly TurnUnit[];
 }
 
-export class TurnCache {
+export class TurnCache implements CompletionSources {
   private scope = '';
   private messages = new Map<string, CachedUnits>();
   private turns = new Map<string, CachedTurn>();
+  private ends = new Map<string, CachedEnds>();
   private seenMessages = new Set<string>();
   private seenTurns = new Set<string>();
+  private seenEnds = new Set<string>();
+  /** The model's last linking of ends to launches (`completionsOf`). */
+  linked?: Linked;
 
   begin(scope: TurnScope): void {
     const key = JSON.stringify([scope.rootThreadId, scope.ancestors, [...scope.pendingToolIds].sort()]);
     if (key !== this.scope) {
       this.messages.clear();
       this.turns.clear();
+      this.ends.clear();
       this.scope = key;
     }
     this.seenMessages.clear();
     this.seenTurns.clear();
+    this.seenEnds.clear();
+  }
+
+  completes(message: TranscriptMessage): readonly TurnCompletion[] {
+    this.seenEnds.add(message.id);
+    const previous = this.ends.get(message.id);
+    if (previous && previous.metadata === message.metadata) return previous.ends;
+    const ends = completesOf(message);
+    this.ends.set(message.id, { metadata: message.metadata, ends });
+    return ends;
+  }
+
+  /**
+   * Read after `turn` ran for every draft of this build: a draft's entry holds its units, kept or rebuilt. A rebuilt
+   * turn whose calls are the parts it had (only its text grew) hands back the map it had, so a linking keyed on it
+   * holds (`completionsOf`).
+   */
+  launches(draft: Draft): ReadonlyMap<string, ToolPart> {
+    const turn = this.turns.get(draft.key);
+    if (turn?.calls) return turn.calls;
+    let calls: ReadonlyMap<string, ToolPart> = new Map(
+      draft.units.flatMap((units) =>
+        units.flatMap(({ part }) => (part.type === 'tool-call' ? [[part.toolCallId, part] as const] : [])),
+      ),
+    );
+    const prior = turn?.priorCalls;
+    if (prior && prior.size === calls.size && [...calls].every(([call, part]) => prior.get(call) === part))
+      calls = prior;
+    if (turn) turn.calls = calls;
+    return calls;
   }
 
   units(message: TranscriptMessage, scope: TurnScope): readonly TurnUnit[] {
@@ -137,13 +184,14 @@ export class TurnCache {
         return prior && sameSlice(prior, slice) ? prior : slice;
       }),
     };
-    this.turns.set(key, { ...kept, messages, units, state });
+    this.turns.set(key, { ...kept, messages, units, state, priorCalls: previous?.calls ?? previous?.priorCalls });
     return kept;
   }
 
   finish(): void {
     for (const key of this.messages.keys()) if (!this.seenMessages.has(key)) this.messages.delete(key);
     for (const key of this.turns.keys()) if (!this.seenTurns.has(key)) this.turns.delete(key);
+    for (const key of this.ends.keys()) if (!this.seenEnds.has(key)) this.ends.delete(key);
   }
 }
 

@@ -4,7 +4,14 @@
  * and its final text (`answer`). Rows render per message, so a long turn stays
  * virtualized and a streamed chunk re-renders only the message it touched.
  */
-import type { TaskStatus, TranscriptPresentation, TurnFacts, TurnItemMeta } from '@qlan-ro/mainframe-types';
+import type {
+  TaskStatus,
+  TranscriptPresentation,
+  TurnCompletion,
+  TurnFacts,
+  TurnItemMeta,
+} from '@qlan-ro/mainframe-types';
+import type { Completion } from './completions';
 import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
 import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
@@ -101,6 +108,8 @@ export interface MessageSlice {
   readonly work: readonly TurnUnit[];
   readonly markers: readonly TurnUnit[];
   readonly hiddenPromptEvent?: string;
+  /** On a hidden prompt's reply that opens its turn: the work the hidden prompt says ended. */
+  readonly opens?: readonly TurnCompletion[];
   readonly answer: readonly TurnUnit[];
   /** The message that carries the turn's work row. */
   readonly header: boolean;
@@ -130,7 +139,12 @@ export interface TurnModel {
   readonly taskResults: ReadonlyMap<string, TaskStatus>;
   /** Skill tool call → the text the CLI loaded for it. */
   readonly skills: ReadonlyMap<string, LoadedSkill>;
-  /** The turn the transcript ends in, while the thread runs. */
+  /** Launching call → how its work ended, for work that outlived its turn (`completions.ts`). */
+  readonly completions: ReadonlyMap<string, Completion>;
+  /**
+   * The turn the transcript ends in, while it is in progress: the agent works or waits on the viewer in it, or a
+   * prompt on its way has not opened the next one yet. It has no record and does not fold.
+   */
   readonly runningKey?: string;
 }
 

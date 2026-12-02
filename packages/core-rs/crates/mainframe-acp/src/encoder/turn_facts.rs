@@ -91,6 +91,8 @@ pub(crate) struct Contribution {
     pub stream_ms: Option<u64>,
     /// Its sub-agents' own items, read for their scopes (`turns_scopes.rs`).
     pub children: Vec<super::scopes::ChildItem>,
+    /// Work of an earlier turn's it says ended (`turn_facts_ends.rs`).
+    pub ends: ends::Ends,
 }
 
 pub(super) fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -135,7 +137,11 @@ fn kind_of(items: &[EncodedItem]) -> Option<Kind> {
 
 /// Read one container's encoded `items`.
 pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
-    let mut out = Contribution::default();
+    let ends = ends::read(items);
+    let mut out = Contribution {
+        ends,
+        ..Contribution::default()
+    };
     if let Some(kind) = kind_of(items) {
         out.kind = kind;
         return out;
@@ -275,6 +281,8 @@ fn tool(
 
 #[path = "turn_facts_calls.rs"]
 mod calls;
+#[path = "turn_facts_ends.rs"]
+pub(crate) mod ends;
 #[path = "turn_facts_names.rs"]
 mod names;
 #[path = "turn_facts_presented.rs"]

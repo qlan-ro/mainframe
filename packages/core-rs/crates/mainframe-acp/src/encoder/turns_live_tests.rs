@@ -209,7 +209,7 @@ fn a_card_that_learns_its_task_late_restamps_the_results_in_later_turns() {
 }
 
 #[test]
-fn delivered_task_result_stamps_match_full_encoding_in_one_turn() {
+fn a_delivered_task_result_opens_a_turn_whose_stamps_match_the_full_encoding() {
     let delivered = "<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>";
     let messages = [
         user("u1"),
@@ -227,18 +227,17 @@ fn delivered_task_result_stamps_match_full_encoding_in_one_turn() {
         .flatten()
         .map(|item| stamp_of(item).unwrap())
         .collect();
-    assert!(stamps.iter().all(|stamp| stamp.id == "turn:u1"));
+    let ids: Vec<&str> = stamps.iter().map(|stamp| stamp.id.as_str()).collect();
+    assert_eq!(ids, ["turn:u1", "turn:u1", "turn:r1", "turn:r1"]);
     assert_eq!(
         stamps[2].role,
         mainframe_types::acp::extensions::TurnRole::Prompt
     );
-    assert_eq!(stamps[2].part, 1);
-    assert_eq!(stamps[3].part, 1);
-    let leading = super::super::turn_spans(&messages[2..]);
-    assert_eq!(leading.len(), 1);
-    assert_eq!(leading[0], 0..2);
-    let leading = encode_containers(&messages[2..], None);
-    let result = stamp_of(&leading[0][0]).unwrap();
-    assert_eq!(result.id, "turn:r1");
-    assert_eq!(result.part, 1);
+    assert_eq!((stamps[2].part, stamps[3].part), (0, 0));
+    let alone = encode_containers(&messages[2..], None);
+    let result = stamp_of(&alone[0][0]).unwrap();
+    assert_eq!((result.id.as_str(), result.part), ("turn:r1", 0));
 }
+
+#[path = "turns_live_tests_completes.rs"]
+mod completes;

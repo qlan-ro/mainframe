@@ -37,14 +37,17 @@ pub(crate) fn on_sub_agent_activity(
     state: &mut CodexSessionState,
 ) {
     match classify_sub_agent_kind(&item.kind) {
-        SubAgentKind::Started => open_card(
-            &item.agent_thread_id,
-            item.id.clone(),
-            item.agent_path.as_deref(),
-            None,
-            sink,
-            state,
-        ),
+        SubAgentKind::Started => {
+            let brief = state.raw_spawn_briefs.remove(&item.id);
+            open_card(
+                &item.agent_thread_id,
+                item.id.clone(),
+                item.agent_path.as_deref(),
+                brief.as_deref(),
+                sink,
+                state,
+            );
+        }
         SubAgentKind::Interrupted => {
             state.command_state.clear_thread(&item.agent_thread_id);
             resolve_card(
@@ -53,6 +56,11 @@ pub(crate) fn on_sub_agent_activity(
                 sink,
                 state,
             );
+        }
+        SubAgentKind::Completed => {
+            if let Some(card) = state.sub_agent_cards.get(&item.agent_thread_id) {
+                sink.on_subagent_facts(&card.card_id, crate::collab_protocol::completion_facts());
+            }
         }
         SubAgentKind::Interacted | SubAgentKind::Unknown => tracing::debug!(
             kind = %item.kind,

@@ -1,6 +1,7 @@
 /**
  * Messages → turn drafts, by the daemon's turn stamps (todo #467). One rule for a
- * chat's own transcript and a sub-agent's: a prompt at part 0 ends the open turn,
+ * chat's own transcript and a sub-agent's: a prompt at part 0 ends the open turn (a
+ * delivered result is such a prompt: the turn it wakes is its own),
  * a reply stamped with another turn (in a sub-agent's steps, another round) opens
  * one, and a new part starts where the stamp's part changes (a steered prompt, a
  * delivered result, a background reply).
@@ -97,8 +98,9 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
     const stamp = meta?.turn;
     if (message.role === 'user') {
       if (!sent(message)) continue;
-      // A steered prompt or a delivered result goes on in the turn it came in: the reply after it opens the next part.
-      if (stamp && stamp.part > 0) continue;
+      // A steered prompt goes on in the turn it came in: the reply after it opens the next part. In a sub-agent's
+      // steps, so does any prompt of the agent's round its draft already holds (a result delivered to it).
+      if (stamp && (stamp.part > 0 || (stamp.round !== undefined && open?.placedAt === draftKey(stamp)))) continue;
       open = undefined;
       lead = stamp;
       continue;

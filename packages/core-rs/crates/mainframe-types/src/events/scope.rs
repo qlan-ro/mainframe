@@ -59,6 +59,8 @@ impl DaemonEvent {
             Self::ChatNotification { .. }
                 | Self::AutomationNotification { .. }
                 | Self::ChatOffloaded { .. }
+                | Self::WorktreeOfferRaised { .. }
+                | Self::WorktreeOfferResolved { .. }
         )
     }
 }

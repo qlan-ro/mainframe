@@ -53,7 +53,16 @@ async fn a_sub_agent_turn_streams_the_same_items_live_and_from_history() {
 #[tokio::test]
 async fn a_background_task_reply_streams_the_same_items_live_and_from_history() {
     let (live, history) = prompt_groups().await;
-    assert_stream_eq(&live, &history, "claude prompt groups, item stream");
+    let live = support::without_presented_facts(without_live_presentation(stream_turns(
+        &live,
+        Level::Full,
+    )));
+    let history = support::without_presented_facts(without_live_presentation(stream_turns(
+        &history,
+        Level::Full,
+    )));
+    assert_eq!(live.len(), 2, "the prompt's turn and the reply's");
+    assert_turns_eq(&live, &history, "claude prompt groups, item stream");
 }
 
 #[tokio::test]
@@ -179,15 +188,15 @@ fn delivered_entries() -> [serde_json::Value; 4] {
 }
 
 #[tokio::test]
-async fn delivered_task_result_stays_in_one_turn_live_and_from_history() {
+async fn a_delivered_task_result_opens_a_turn_of_its_own_live_and_from_history() {
     let entries = delivered_entries();
     let transcript: String = entries.iter().map(|entry| format!("{entry}\n")).collect();
     let live = claude_runs::run_live(&entries);
     let history = claude_runs::run_history(SESSION, &transcript, &[]).await;
     assert_stream_eq(&live, &history, "delivered task result");
     let turns = stream_turns(&history, Level::Full);
-    assert_eq!(turns.len(), 1);
-    assert_eq!(turns[0].len(), 4);
+    let sizes: Vec<usize> = turns.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [2, 2]);
 }
 
 #[tokio::test]
@@ -239,11 +248,11 @@ async fn delivered_task_result_history_tail_matches_full_turn_row_window() {
     );
     let rows = page.result.rows.unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(expected.items.len(), 4);
+    // The delivered result opens the last turn: the result and its reply.
+    assert_eq!(expected.items.len(), 2);
     assert_eq!(rows[0].turn_id, expected.turn_id);
-    let (preceding, delivered_and_reply) = expected.items.split_at(2);
-    assert_eq!(rows[0].items, delivered_and_reply[..1]);
-    assert_eq!(rows[0].items_before, Some(preceding.len()));
+    assert_eq!(rows[0].items, expected.items[..1]);
+    assert_eq!(rows[0].items_before.unwrap_or(0), 0);
 }
 
 async fn run_window(

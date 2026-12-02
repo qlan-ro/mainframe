@@ -13,8 +13,11 @@ import { TurnFixture, assistant, bash, running, text, tool, user } from './fixtu
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
+/** Each turn with work, in order: open or folded. The running turn has no record and its steps are open. */
 const opened = () =>
-  screen.queryAllByTestId(/^chat-work-toggle-/).map((header) => header.getAttribute('aria-expanded') === 'true');
+  Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="chat-work-toggle-"], [data-running-turn]')).map(
+    (header) => header.dataset.runningTurn !== undefined || header.getAttribute('aria-expanded') === 'true',
+  );
 
 const prompt = user('Go', 'u1');
 const live = [prompt, assistant([bash('b1', 'ls', running)], 'a1', { running: true })];
@@ -139,25 +142,16 @@ describe('running steps on the plain list', () => {
     },
   );
 
-  it('keeps a manually collapsed turn closed as steps arrive', () => {
+  it('gives the running turn nothing to fold: its steps show as they arrive', () => {
     useUiPrefs.setState({ showRunningSteps: true });
     const { scroll } = controller(true);
     const rootId = `manual-${roots}`;
     const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
-    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
     const more = [prompt, assistant([bash('b1', 'ls'), bash('b2', 'pwd', running)], 'a1', { running: true })];
     view.rerender(<TurnFixture rootId={rootId} messages={more} scroll={scroll} />);
-    expect(opened()).toEqual([false]);
-  });
-
-  it('keeps a manually expanded turn open at completion', () => {
-    const { scroll } = controller(true);
-    const rootId = `manual-${roots}`;
-    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
-    const toggle = screen.getByTestId(/^chat-work-toggle-/);
-    fireEvent.click(toggle);
-    fireEvent.click(toggle);
+    expect(screen.getByTestId('chat-row-b2')).toBeVisible();
     view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
-    expect(opened()).toEqual([true]);
+    expect(opened()).toEqual([false]);
   });
 });

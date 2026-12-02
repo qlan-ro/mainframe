@@ -14,6 +14,7 @@ import { isOpenStep } from './tool-status';
 import type { MainframeMessageMeta } from '../message-meta';
 import { isMarkerUnit, messageMeta } from './turn-units';
 import { taskResultStatuses } from '../../markers/task-results';
+import { completesOf, completionsOf } from './completions';
 import type { LoadedSkill, MessageSlice, PartEvidence, PartState, Turn, TurnModel, TurnScope, TurnUnit } from './types';
 
 /**
@@ -120,9 +121,12 @@ function turnOf(
 function slicesOf(draft: Draft, answer: ReadonlySet<TurnUnit>): MessageSlice[] {
   const parts = draft.messages.map((message, index) => {
     const units = draft.units[index]!;
+    const hiddenPromptEvent = draft.notifications.get(message.id);
+    const opens = hiddenPromptEvent === undefined ? undefined : completesOf(message);
     return {
       messageId: message.id,
-      hiddenPromptEvent: draft.notifications.get(message.id),
+      hiddenPromptEvent,
+      ...(opens?.length && { opens }),
       work: units.filter((unit) => !isMarkerUnit(unit) && !answer.has(unit)),
       markers: units.filter(isMarkerUnit),
       answer: units.filter((unit) => answer.has(unit)),
@@ -170,6 +174,25 @@ function absorption(messages: readonly TranscriptMessage[]) {
   return { absorbedBy, skills };
 }
 
+/**
+ * The turn still in progress: the last one while the agent works or waits on the viewer in it, or, under a message
+ * that was sent and has no answer yet, the newest turn of the run that goes on (the message joins it, or opens the
+ * next turn once its answer comes).
+ */
+function inProgress(
+  drafts: readonly Draft[],
+  last: Draft | undefined,
+  standing: ReadonlyMap<Draft, Standing>,
+  turns: ReadonlyMap<string, Turn>,
+): string | undefined {
+  if (last) return standing.get(last)!.running || turns.get(last.key)!.live ? last.key : undefined;
+  for (let index = drafts.length - 1; index >= 0; index--) {
+    const draft = drafts[index]!;
+    if (standing.get(draft)!.inRun || turns.get(draft.key)!.live) return draft.key;
+  }
+  return undefined;
+}
+
 export function buildTurns(
   messages: readonly TranscriptMessage[],
   scope: TurnScope,
@@ -193,6 +216,8 @@ export function buildTurns(
     turns.set(draft.key, built.turn);
     for (const slice of built.slices) slices.set(slice.messageId, slice);
   }
+  cache.linked = completionsOf(messages, drafts, cache);
+  const completions = cache.linked.result;
   cache.finish();
   const { absorbedBy, skills } = absorption(messages);
   return {
@@ -202,6 +227,7 @@ export function buildTurns(
     absorbedBy,
     taskResults: taskResultStatuses(messages),
     skills,
-    runningKey: last && standing.get(last)!.running ? last.key : undefined,
+    completions,
+    runningKey: inProgress(drafts, last, standing, turns),
   };
 }

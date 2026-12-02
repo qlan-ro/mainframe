@@ -1,6 +1,6 @@
 use super::*;
 use crate::encoder::encode_containers;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn message(id: &str, kind: &str, content: Value, meta: Value) -> DisplayMessage {
     serde_json::from_value(json!({

@@ -171,7 +171,7 @@ describe('liveChildren', () => {
   });
 });
 
-it('counts child work, needs-you first', () => {
+it('counts child work and the ones that wait on you, never the ones that run', () => {
   const live: LiveChildren = {
     ...NO_CHILDREN,
     byCall: new Map([
@@ -184,8 +184,6 @@ it('counts child work, needs-you first', () => {
   expect(childCounts([...children, child({ toolCallId: 'w', kind: 'workflow' })], live)).toEqual({
     who: '4 agents, 1 workflow',
     needsYou: 1,
-    running: 1,
-    queued: 1,
   });
   expect(childCounts([], live)).toBeUndefined();
 });

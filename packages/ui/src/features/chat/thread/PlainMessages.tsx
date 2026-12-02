@@ -3,6 +3,8 @@ import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { isPlaceholder } from '../view-model/placeholder';
 import type { TranscriptMessage } from '../view-model/transcript-message';
+import { messageMeta } from '../view-model/transcript-message';
+import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 import { TimeMarker } from './TimeMarker';
@@ -19,6 +21,8 @@ interface Row {
   user: boolean;
   /** assistant-ui's stand-in for a reply that has not begun: its id changes whenever the message before it does. */
   standIn: boolean;
+  /** A prompt queued behind the running turn, not sent yet. */
+  queued: boolean;
 }
 
 /**
@@ -26,7 +30,12 @@ interface Row {
  * draws that the turn is being worked on, and must not be taken out and built again under the reader.
  */
 const STAND_IN_KEY = 'reply-stand-in';
-const rowMark = (message: TranscriptMessage) => (isPlaceholder(message) ? 'p' : message.role === 'user' ? 'u' : 'x');
+const PROGRESS_KEY = 'turn-progress';
+function rowMark(message: TranscriptMessage): string {
+  if (isPlaceholder(message)) return 'p';
+  if (message.role !== 'user') return 'x';
+  return messageMeta(message)?.queued === true ? 'q' : 'u';
+}
 
 /** One message. Its index comes from the list, once, not from a search per row. */
 const MessageRow = memo(function MessageRow({ index, components }: { index: number; components: MessageComponents }) {
@@ -46,12 +55,28 @@ function useRows(): Row[] {
   return useMemo(
     () =>
       serialized
-        ? serialized
-            .split('\0')
-            .map((row, index) => ({ id: row.slice(1), index, user: row[0] === 'u', standIn: row[0] === 'p' }))
+        ? serialized.split('\0').map((row, index) => ({
+            id: row.slice(1),
+            index,
+            user: row[0] === 'u' || row[0] === 'q',
+            standIn: row[0] === 'p',
+            queued: row[0] === 'q',
+          }))
         : [],
     [serialized],
   );
+}
+
+/**
+ * Where the running turn's progress indicator goes among `rows`: after the newest sent message (`statusAnchorId`'s
+ * rule: queued prompts and the stand-in come after it), or after the last row before it that is drawn.
+ */
+function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
+  let anchor = loaded.length - 1;
+  while (anchor >= 0 && (loaded[anchor]!.queued || loaded[anchor]!.standIn)) anchor--;
+  let at = rows.length - 1;
+  while (at >= 0 && rows[at]!.index > anchor) at--;
+  return at;
 }
 
 /**
@@ -60,10 +85,10 @@ function useRows(): Row[] {
  * The newest rows mount first and the rest follows in slices (`use-tail-first-rows.ts`). A folded
  * turn's messages that draw nothing get no row (`use-folded-away-rows.ts`).
  *
- * No turn status row here (the legacy list keeps its own): a row under the newest message is removed and
- * built again on every appended message, and each time the position came back short of the bottom by its
- * height for a frame or two. The turn's own work row says it is working, and before the turn has one the reply's
- * stand-in does (`ReplyPending`); the composer's strip lists the tasks.
+ * The running turn's progress indicator (`TurnProgress`) is one keyed element among the rows, after the newest sent
+ * message: a message appended under it goes in before it, so the indicator is never taken out and built again (a row
+ * rebuilt under the newest message came back short of the bottom by its height for a frame or two). The composer's
+ * strip lists the tasks.
  */
 export function PlainMessages({ components }: { components: MessageComponents }) {
   const loaded = useRows();
@@ -81,6 +106,11 @@ export function PlainMessages({ components }: { components: MessageComponents })
   const scroll = useTranscriptScroll();
   const rows = useTailFirstRows(all, scroll, orderOf);
   const userCount = loaded.filter((row) => row.user).length;
+  // One flat list of keyed siblings, so the indicator keeps its element while rows are added around it.
+  const children = rows.map(({ id, index, standIn }) => (
+    <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
+  ));
+  children.splice(progressAt(rows, loaded) + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
@@ -98,9 +128,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
         // to come.
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
-        {rows.map(({ id, index, standIn }) => (
-          <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
-        ))}
+        {children}
       </div>
     </DisclosureStateProvider>
   );

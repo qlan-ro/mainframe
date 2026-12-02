@@ -24,6 +24,13 @@ import { daemonWs } from '../../../lib/daemon/ws-client';
 class ChatControllerRegistry {
   private readonly controllers = new Map<string, AcpChatController>();
 
+  private readonly listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
   get(chatId: string): AcpChatController | undefined {
     return this.controllers.get(chatId);
   }
@@ -52,6 +59,7 @@ class ChatControllerRegistry {
     }
     controller.setRemoteId(remoteId);
     this.controllers.set(remoteId, controller);
+    if (stale !== controller) this.listeners.forEach((listener) => listener());
   }
 
   dispose(chatId: string): void {
@@ -64,6 +72,7 @@ class ChatControllerRegistry {
     for (const [id, entry] of this.controllers) {
       if (entry === controller) this.controllers.delete(id);
     }
+    this.listeners.forEach((listener) => listener());
   }
 
   disposeAll(): void {

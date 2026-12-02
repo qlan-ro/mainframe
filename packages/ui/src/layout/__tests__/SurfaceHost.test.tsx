@@ -4,19 +4,23 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore } from '@/store/layout';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({
-  ChatSurface: () => <div data-testid="chat-surface-stub" />,
+  ChatSurface: () => (
+    <div data-testid="chat-surface-stub">
+      <textarea aria-label="Draft" />
+    </div>
+  ),
 }));
 vi.mock('../surfaces/WorkspaceSurface', () => ({
   WorkspaceSurface: ({ leaving }: { leaving?: boolean }) => (
     <div data-testid="workspace-surface-stub" data-leaving={leaving} />
   ),
-}));
-vi.mock('@/store/intent-subscriber', () => ({
-  subscribeToFileIntents: () => () => {},
 }));
 vi.mock('@/store/terminal-intent-subscriber', () => ({
   subscribeToTerminalIntents: () => () => {},
@@ -186,4 +190,76 @@ describe('SurfaceHost — slide (W4)', () => {
       expect(slide()).toBe('closing');
     });
   });
+});
+
+function observeWidth() {
+  const observers: ResizeObserverCallback[] = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        observers.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  return (value: number) =>
+    act(() =>
+      observers.forEach((resize) =>
+        resize(
+          [
+            {
+              target: screen.getByTestId('chat-surface-stub').parentElement?.parentElement,
+              contentRect: { width: value },
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        ),
+      ),
+    );
+}
+
+it('switches between mounted panes below their combined minimum width', () => {
+  const width = observeWidth();
+  place(['chat', 'workspace']);
+  render(<SurfaceHost />);
+  const chat = screen.getByTestId('chat-surface-stub');
+  const work = screen.getByTestId('workspace-surface-stub');
+  const draft = screen.getByRole('textbox', { name: 'Draft' });
+  fireEvent.change(draft, { target: { value: 'half a draft' } });
+  width(640);
+  expect(work.closest('[inert]')).not.toBeNull();
+  fireEvent.click(screen.getByTestId('chat-show-workspace'));
+  expect(chat.closest('[inert]')).not.toBeNull();
+  expect(work.closest('[inert]')).toBeNull();
+  act(() => shortcutAction('workspace.toggle-chat')?.(0));
+  expect(work.closest('[inert]')).not.toBeNull();
+  const agent = { chatId: 'chat-1', toolCallId: 'second', title: 'Second agent' };
+  act(() => openSubagentTab({ ...agent, toolCallId: 'first', title: 'First agent' }));
+  act(() => openSubagentTab(agent));
+  expect(work.closest('[inert]')).toBeNull();
+  act(() => emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' }));
+  expect(work.closest('[inert]')).not.toBeNull();
+  act(() => openSubagentTab(agent, { focus: true }));
+  expect(work.closest('[inert]')).toBeNull();
+  width(641);
+  expect(chat.closest('[inert]')).toBeNull();
+  expect(screen.getByTestId('workspace-surface-stub')).toBe(work);
+  expect(screen.getByTestId('chat-surface-stub')).toBe(chat);
+  expect(draft).toHaveValue('half a draft');
+  const pane = useLayoutStore.getState().run?.panes.find((pane) => pane.active === 'agent-second');
+  expect(pane?.tabs.map((tab) => tab.id)).toEqual(expect.arrayContaining(['agent-first', 'agent-second']));
+});
+
+it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reopens the selected tab', (type) => {
+  const width = observeWidth();
+  render(<SurfaceHost />);
+  width(640);
+  act(() => emitSurfaceIntent({ type, path: 'README.md' }));
+  expect(workspace()?.closest('[inert]')).toBeNull();
+  fireEvent.click(screen.getByTestId('workspace-show-chat'));
+  expect(workspace()?.closest('[inert]')).not.toBeNull();
+  act(() => emitSurfaceIntent({ type, path: 'README.md' }));
+  expect(workspace()?.closest('[inert]')).toBeNull();
 });

@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useUiPrefs } from '@/store/ui-prefs';
 import {
   TurnFixture,
   assistant,
@@ -37,7 +38,11 @@ vi.mock('../../../orchestration/TaskChatSteps', async () => {
 });
 
 let roots = 0;
-beforeEach(() => roots++);
+// What an agent's transcript holds: its finished turns stay open (`nested-turns.test.tsx` covers their records).
+beforeEach(() => {
+  roots++;
+  useUiPrefs.setState({ finishedWork: 'open' });
+});
 
 function show(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
   return render(
@@ -132,10 +137,13 @@ it('keeps the prompt’s own message when it carries more than its text', () => 
   expect(screen.getByTestId('agent').querySelector('img[src="data:image/png;base64,BB"]')).not.toBeNull();
 });
 
-it('reads a task prompt through the marker the daemon wraps it in', () => {
+it('keeps the initial task prompt attributed inside the parent transcript', () => {
   const wrapped = `<mainframe-agent-message from="parent" kind="task">\n${PROMPT}\n</mainframe-agent-message>`;
   show([user(wrapped, 'p'), assistant([text('Ok.')], 'a')], { prompt: PROMPT });
   expect(agent().getAllByText(PROMPT)).toHaveLength(1);
+  const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
+  expect(taskPrompt.getByTestId('chat-user-bubble')).toHaveTextContent(PROMPT);
+  expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
   expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-agent-message');
 });
 
@@ -195,11 +203,11 @@ it('folds the calls of an agent that still works, with the one in progress, and 
     prompt: PROMPT,
     outcome: 'going',
   });
-  expect(agent().getByRole('button', { name: 'Running 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().getByRole('button', { name: 'Running pnpm test' })).toHaveAttribute('aria-expanded', 'false');
   expect(agent().queryByTestId('chat-row-b2')).toBeNull();
   view.unmount();
   show([user(PROMPT, 'p'), assistant([bash('b1', 'pnpm build'), bash('b2', 'pnpm test')], 'a')], { prompt: PROMPT });
-  expect(agent().getByRole('button', { name: 'Ran 2 commands' })).toHaveAttribute('aria-expanded', 'false');
+  expect(agent().getByRole('button', { name: 'Ran commands' })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it('keeps what it brought back before while it works again', () => {

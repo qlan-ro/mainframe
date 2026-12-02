@@ -79,6 +79,10 @@ fn parse_agent(entry: &Value) -> ClaudeWorkflowAgent {
             .get("resultPreview")
             .and_then(Value::as_str)
             .map(str::to_string),
+        prompt_preview: entry
+            .get("promptPreview")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         last_tool_name: entry
             .get("lastToolName")
             .and_then(Value::as_str)

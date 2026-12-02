@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, bash, stamps, text, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
 
@@ -13,7 +14,11 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 let roots = 0;
-beforeEach(() => roots++);
+// A window's rows across a landing page: its finished turns stay open (`nested-turns.test.tsx` covers their records).
+beforeEach(() => {
+  roots++;
+  useUiPrefs.setState({ finishedWork: 'open' });
+});
 
 function steps(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
   return (

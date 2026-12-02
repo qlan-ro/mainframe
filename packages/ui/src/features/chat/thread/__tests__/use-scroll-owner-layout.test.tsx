@@ -137,18 +137,36 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
     expect(bottomGap()).toBe(0);
   });
 
+  it('stays at the tail as the progress indicator collapses under streaming text and comes back', async () => {
+    view.rerender(<Harness turn="running" />);
+    resized();
+    expect(bottomGap()).toBe(0);
+    // Text streams: the indicator's line (36 px) leaves the bottom of the content and the browser clamps.
+    layout.height -= 36;
+    clamp();
+    await rowsChange(layout.height);
+    fireEvent.scroll(viewport);
+    expect(following()).toBe(true);
+    expect(bottomGap()).toBe(0);
+    // A step comes: the line is back and the tail is followed down to it.
+    layout.height += 36;
+    resized();
+    expect(following()).toBe(true);
+    expect(bottomGap()).toBe(0);
+  });
+
   it('follows expanded steps as they grow and stays at the tail when the turn folds', () => {
     useUiPrefs.setState({ showRunningSteps: true, finishedWork: 'fold' });
     view.rerender(<Harness turn="running" />);
-    const toggle = screen.getByTestId(/^chat-work-toggle-/);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // The running turn has no record: its steps show as they come.
+    expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
     layout.height = 2300;
     resized();
     expect(bottomGap()).toBe(0);
 
     layout.height = 1800;
     view.rerender(<Harness turn="done" />);
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId(/^chat-work-toggle-/)).toHaveAttribute('aria-expanded', 'false');
     clamp();
     fireEvent.scroll(viewport);
     expect(following()).toBe(true);

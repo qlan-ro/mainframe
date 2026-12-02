@@ -6,7 +6,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
-import { TurnFixture, assistant, prompt as asked, stamps, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, chatWork, openAgentWork, prompt as asked, stamps, text, tool, user } from './fixtures';
 import { historyKey, releaseSubagentHistory, useSubagentHistoryStore } from '../subagent-history-store';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -46,6 +46,8 @@ function loaded(toolCallId: string, messages: readonly ThreadMessage[], before?:
 }
 
 const open = (id: string) => {
+  // A finished agent's steps fold into its own record.
+  openAgentWork();
   const toggle = screen.getByTestId(`chat-row-${id}-toggle`);
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
 };
@@ -53,7 +55,7 @@ const source = (toolCallId: string) => screen.getByTestId(`expand-${toolCallId}`
 
 function show(parent: ToolCallMessagePart, rootId: string, followups: ThreadMessage[] = []) {
   render(<TurnFixture rootId={rootId} messages={[user('Hi'), assistant([parent], 'parent-m'), ...followups]} />);
-  const header = screen.getByTestId(/^chat-work-toggle-/);
+  const header = chatWork()[0]!;
   if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header);
   open(parent.toolCallId);
 }

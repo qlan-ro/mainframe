@@ -136,36 +136,39 @@ fn prose(turn: &[mainframe_acp::EncodedItem]) -> Vec<(String, Value, Value)> {
         .collect()
 }
 
-/// The #526 target (owner, 29 Nov: decision 3): a background task's reply
-/// stays in the turn of the prompt it follows and starts a new part; the
-/// prose before it stays its own item and stays an answer. Live and history
-/// agree.
+/// A background task's reply opens a turn of its own (the CLI runs one for
+/// it), after the turn of the prompt it follows; each turn's last prose is its
+/// answer. Live and history agree.
 #[tokio::test]
-async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_from_history() {
+async fn a_background_task_reply_opens_a_turn_of_its_own_live_and_from_history() {
     let (live, history) = prompt_groups().await;
-    let live = turns(&live, Level::Structure);
-    let history = turns(&history, Level::Structure);
+    let live = support::without_presented_facts(turns(&live, Level::Structure));
+    let history = support::without_presented_facts(turns(&history, Level::Structure));
     for (side, turns) in [("live", &live), ("history", &history)] {
-        assert_eq!(turns.len(), 1, "{side}: one turn for one visible prompt");
-        let answers: Vec<_> = prose(&turns[0])
-            .into_iter()
-            .filter(|(_, role, _)| role == "answer")
-            .collect();
+        assert_eq!(turns.len(), 2, "{side}: the prompt's turn and the reply's");
+        let answers = |turn: &[mainframe_acp::EncodedItem]| -> Vec<_> {
+            prose(turn)
+                .into_iter()
+                .filter(|(_, role, _)| role == "answer")
+                .collect()
+        };
         assert_eq!(
-            answers,
-            vec![
-                (
-                    "Both checks finished.".to_string(),
-                    json!("answer"),
-                    json!(0)
-                ),
-                (
-                    "Progress: the build passed.".to_string(),
-                    json!("answer"),
-                    json!(1)
-                ),
-            ],
-            "{side}: each part's last prose is its own answer item, in order"
+            answers(&turns[0]),
+            vec![(
+                "Both checks finished.".to_string(),
+                json!("answer"),
+                json!(0)
+            )],
+            "{side}: the prompt's turn keeps its answer"
+        );
+        assert_eq!(
+            answers(&turns[1]),
+            vec![(
+                "Progress: the build passed.".to_string(),
+                json!("answer"),
+                json!(0)
+            )],
+            "{side}: the reply's turn has its own"
         );
     }
     assert_turns_eq(
@@ -182,8 +185,8 @@ async fn a_background_task_reply_starts_a_new_part_of_the_same_turn_live_and_fro
 #[tokio::test]
 async fn a_background_task_reply_matches_field_for_field_live_and_from_history() {
     let (live, history) = prompt_groups().await;
-    let live = full_turns_without_live_presentation(&live);
-    let history = full_turns_without_live_presentation(&history);
+    let live = support::without_presented_facts(full_turns_without_live_presentation(&live));
+    let history = support::without_presented_facts(full_turns_without_live_presentation(&history));
     assert_turns_eq(
         &live,
         &history,
@@ -204,8 +207,29 @@ async fn turn_rows_are_the_same_live_and_from_history() {
         ("sub-agent turn", subagent().await),
         ("background reply", prompt_groups().await),
     ] {
-        let live = support::row_values(&live, Level::Structure);
-        let history = support::row_values(&history, Level::Structure);
+        let mut live = support::row_values(&live, Level::Structure);
+        let mut history = support::row_values(&history, Level::Structure);
+        if what == "background reply" {
+            // The reply's turn reads presented facts only live (`without_presented_facts`).
+            for row in live.iter_mut().chain(history.iter_mut()) {
+                if let Some(row) = row.as_object_mut() {
+                    row.remove("facts");
+                    for item in row
+                        .get_mut("items")
+                        .and_then(Value::as_array_mut)
+                        .into_iter()
+                        .flatten()
+                    {
+                        if let Some(turn) = item
+                            .pointer_mut("/_meta/_mainframe.dev/turn")
+                            .and_then(Value::as_object_mut)
+                        {
+                            turn.remove("facts");
+                        }
+                    }
+                }
+            }
+        }
         assert!(!live.is_empty(), "{what}: no rows");
         assert_eq!(
             live, history,
