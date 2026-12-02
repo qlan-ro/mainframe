@@ -33,17 +33,21 @@ it('uses the settled Claude tool group while trailing reasoning has no visible c
   );
 });
 
-it('places Thinking after a queued steering message with an image', () => {
-  const steer = prompt('Check this too', 'steer', { turn: 'user', part: 1 }, { queued: true, steered: true });
+it.each([
+  ['delivered', { steered: true }],
+  ['queued', { queued: true, steered: true }],
+] as const)('places Thinking after a %s steering message with an image', (_state, flags) => {
+  const steer = prompt('Check this too', 'steer', { turn: 'user', part: 1 }, flags);
   const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   show(
-    [prompt('Check the project'), { ...steer, content: [text('Check this too'), { type: 'image', image }] }],
+    [prompt('Check the project'), { ...steer, content: [{ type: 'image', image }, text('Check this too')] }],
     start(),
   );
-  const progress = screen.getByTestId('chat-turn-progress');
-  expect(
-    screen.getByText('Check this too').compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+  const bubble = screen.getByText('Check this too').closest('[data-tr-message]')!;
+  expect(bubble.querySelector('img')).toBeVisible();
+  expect(bubble.compareDocumentPosition(screen.getByTestId('chat-turn-progress'))).toEqual(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
 });
 
 it('renders the next tool group directly after a steered message', () => {
