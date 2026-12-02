@@ -1,8 +1,8 @@
 /** The transcript's message chrome: the path menu, copying a reply, footers and times. */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, plainList, prompt, running, stamp, stamps, system, text, user } from './fixtures';
+import { assistant, bash, failed, plainList, prompt, running, stamp, stamps, system, text, user } from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -12,7 +12,12 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 beforeEach(() => useUiPrefs.setState({ finishedWork: 'fold', showRunningSteps: false }));
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe('the path menu', () => {
   it('wraps a message once, and none wraps the error a turn ended on', () => {
@@ -103,8 +108,11 @@ describe('footers and times', () => {
     expect(screen.queryByTestId(progressId)).toBeNull();
     expect(reply().getAllByTestId('chat-message-timestamp')).toHaveLength(1);
   });
+});
 
+describe('the retained command group', () => {
   it.each(['later text', 'turn settlement'])('restores the retained command summary on %s', async (exit) => {
+    vi.useFakeTimers();
     useUiPrefs.setState({ finishedWork: 'open' });
     const messages = (active: boolean, live = true) => [
       prompt('Check the project'),
@@ -118,7 +126,13 @@ describe('footers and times', () => {
     view.update(messages(false));
     expect(within(row as HTMLElement).getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
 
-    const thinking = await screen.findByText('Thinking', {}, { timeout: 2500 });
+    await advance(1000);
+    expect(screen.queryByText('Thinking')).toBeNull();
+    await advance(3999);
+    expect(screen.queryByText('Thinking')).toBeNull();
+    await advance(1);
+    const thinking = screen.getByText('Thinking');
+    expect(thinking.closest('[data-slot=trace-line]')).toHaveAttribute('data-status', 'running');
     expect(row).toContainElement(thinking);
     expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
 
@@ -137,4 +151,40 @@ describe('footers and times', () => {
     show([user('Hi'), assistant([text('Hello')])]);
     expect(screen.getAllByTestId('chat-time-marker')).toHaveLength(1);
   });
+});
+
+it.each(['send', 'commentary'])('waits one second at the %s boundary', async (boundary) => {
+  vi.useFakeTimers();
+  const messages = [prompt('Check the project')];
+  if (boundary === 'commentary') messages.push(assistant([text('Checking the project.')]));
+  show(messages, { isRunning: true, scroll: plainList() });
+  await advance(999);
+  expect(screen.queryByText('Thinking')).toBeNull();
+  await advance(1);
+  expect(screen.getByText('Thinking')).toBeVisible();
+});
+
+it('keeps the failed step mounted and open when the finished record folds', () => {
+  show(
+    [
+      prompt('Check the project'),
+      assistant([bash('failed', 'pnpm lint', failed), text('Lint failed.')], 'a', {
+        stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
+      }),
+    ],
+    { scroll: plainList() },
+  );
+  const summary = screen.getByRole('button', { name: /Worked.*1 command failed/ });
+  expect(summary.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
+  fireEvent.click(summary);
+  const step = screen.getByTestId('chat-row-failed-toggle');
+  expect(step).toHaveTextContent('Failed to run pnpm lint');
+  if (step.getAttribute('aria-expanded') === 'false') fireEvent.click(step);
+  expect(step).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(summary);
+  expect(step).toBeInTheDocument();
+  expect(step).not.toBeVisible();
+  fireEvent.click(summary);
+  expect(step).toBeVisible();
+  expect(step).toHaveAttribute('aria-expanded', 'true');
 });

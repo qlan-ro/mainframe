@@ -34,14 +34,9 @@ function unseenCommands(children: LiveChildren, since: number | undefined, messa
   return started.filter((call) => !loaded.has(call)).length;
 }
 
-/**
- * What the running turn's progress indicator says (`TurnProgress`, and the legacy list's status row): the one place
- * a phase label is read (`turn-phase.ts`). A label holds for a second, so two labels never flicker into each other;
- * hiding and showing again happen at once, and Thinking after a quiet gap waits that gap's second.
- *
- * `live` false (no turn runs): hidden, and nothing here re-renders its reader.
- */
-export function useTurnProgress(live: boolean): TurnPhase {
+type QuietBoundary = { delay: number; key: string | null };
+
+export function useTurnProgress(live: boolean, boundary?: QuietBoundary): TurnPhase {
   const { pendingToolIds } = useTranscriptScope();
   const stopping = useChatExtrasSelector((extras) => live && extras?.state.runState.type === 'cancelling');
   const compacting = useChatExtrasSelector((extras) => live && extras?.state.compacting === true);
@@ -65,32 +60,32 @@ export function useTurnProgress(live: boolean): TurnPhase {
     if (!live) return 'hidden';
     const unseen = { agents: 0, commands: unseenCommands(children, since, messages) };
     const inputs = { stopping, compacting, awaitingInput, reconnecting, runningRows: runningRows(children), unseen };
-    return encodePhase(turnPhase(inputs, messages, pendingToolIds));
+    const phase = turnPhase(inputs, messages, pendingToolIds);
+    return encodePhase(boundary && phase === THINKING ? QUIET : phase);
   });
-  return useHeldPhase(phase);
+  return useHeldPhase(phase, boundary);
 }
 
-/** Whether a quiet gap has lasted its second. */
-function useQuietElapsed(quiet: boolean): boolean {
-  const [elapsed, setElapsed] = useState(false);
+function useQuietElapsed(quiet: boolean, delay: number, key: string | null): boolean {
+  const [elapsed, setElapsed] = useState<{ delay: number; key: string | null }>();
   useEffect(() => {
     if (!quiet) return;
-    const timer = setTimeout(() => setElapsed(true), QUIET_MS);
+    const timer = setTimeout(() => setElapsed({ delay, key }), delay);
     return () => {
       clearTimeout(timer);
-      setElapsed(false);
+      setElapsed(undefined);
     };
-  }, [quiet]);
-  return quiet && elapsed;
+  }, [quiet, delay, key]);
+  return quiet && elapsed?.key === key && elapsed.delay === delay;
 }
 
 /**
- * A phase (`encodePhase`) as the indicator shows it: a quiet gap is hidden for its first second and reads Thinking
+ * A phase (`encodePhase`) as the indicator shows it: a quiet gap is hidden until its timer expires and reads Thinking
  * after it; a label holds for a second against the next, and hiding or showing again happens at once.
  */
-export function useHeldPhase(phase: string): TurnPhase {
+export function useHeldPhase(phase: string, boundary?: QuietBoundary): TurnPhase {
   const quiet = phase === QUIET.kind;
-  const elapsed = useQuietElapsed(quiet);
+  const elapsed = useQuietElapsed(quiet, boundary?.delay ?? QUIET_MS, boundary?.key ?? null);
   const shown = quiet ? (elapsed ? encodePhase(THINKING) : HIDDEN.kind) : phase;
   const decoded = decode(shown);
   const identity = decoded.kind === 'label' ? decoded.identity : decoded.kind;

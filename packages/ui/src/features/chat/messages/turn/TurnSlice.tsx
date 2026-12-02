@@ -1,8 +1,9 @@
 import { useTraceExplored } from './use-trace-turn-state';
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '../../view-model/turn/types';
+import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
@@ -20,12 +21,44 @@ import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
 import type { Step } from '../../view-model/turn/group-steps';
 
-/**
- * A step's entries: the answer's text, an event marker, or (while the turn is open) the step and its late ends. A
- * finished turn's steps sit under its record; a running turn has none, so its steps start on the column's edge, with
- * its text and its progress indicator.
- */
-function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: string, running: boolean): ReactNode[] {
+function SliceWork({
+  id,
+  turnKey,
+  open,
+  running,
+  retained,
+  children,
+}: {
+  id?: string;
+  turnKey: string;
+  open: boolean;
+  running: boolean;
+  retained: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div id={id} data-work-turn={turnKey} hidden={!open} className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}>
+      {retained ? (
+        <TraceCollapsible open={open} onOpenChange={ignoreOpenChange} retain={false}>
+          <TraceCollapsibleContent inset={false} keepMounted>
+            {children}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+function stepEntries(
+  slice: MessageSlice,
+  step: Step,
+  open: boolean,
+  ended: string,
+  running: boolean,
+  retained: boolean,
+): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
   if (slice.answer.includes(unit))
     return [
@@ -39,16 +72,12 @@ function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: stri
         <EventMarker unit={unit} part={unit.part} />
       </div>,
     ];
+  const id = slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined;
   const wrapWork = (row: ReactNode) =>
-    open && (
-      <div
-        key={step.key}
-        id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
-        data-work-turn={slice.turnKey}
-        className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}
-      >
+    (open || retained) && (
+      <SliceWork key={step.key} id={id} turnKey={slice.turnKey} {...{ open, running, retained }}>
         {row}
-      </div>
+      </SliceWork>
     );
   const { part } = unit;
   if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview')
@@ -56,12 +85,21 @@ function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: stri
       <StepEntry key={step.key} step={step} turnKey={slice.turnKey} wrapFallback={wrapWork} />,
       ...(open ? completedRows(step, ended, slice.turnKey) : []),
     ];
-  if (!open) return [];
+  if (!open && !retained) return [];
   const row = part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />;
   return [
     wrapWork(step.type === 'group' ? <GroupProgress stepKey={step.key}>{row}</GroupProgress> : row),
-    ...completedRows(step, ended, slice.turnKey),
+    ...(open ? completedRows(step, ended, slice.turnKey) : []),
   ];
+}
+
+const ignoreOpenChange = () => undefined;
+
+function useKeepStepsMounted(open: boolean) {
+  const plain = useTranscriptScroll()?.owned === true;
+  const [visited, setVisited] = useState(open);
+  if (plain && open && !visited) setVisited(true);
+  return plain && (open || visited);
 }
 
 function useEntries(slice: MessageSlice): ReactNode[] {
@@ -69,8 +107,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
-  // The steps that begin in this message: a run of calls may take in the next messages' calls too, and a run that
-  // began in an earlier message has taken this one's (`use-slice-steps.ts`).
+  const retained = useKeepStepsMounted(open);
   const steps = useSliceSteps(slice);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
@@ -78,7 +115,7 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running));
+  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
   return entries;
 }
 

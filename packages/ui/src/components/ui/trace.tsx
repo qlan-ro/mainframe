@@ -130,6 +130,7 @@ function TraceCollapsibleTrigger({
 }
 
 function TraceCollapsibleContent({
+  keepMounted = false,
   inset = true,
   guide = true,
   animate = true,
@@ -137,6 +138,7 @@ function TraceCollapsibleContent({
   children,
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & {
+  keepMounted?: boolean;
   inset?: boolean;
   /** The guide line beside an inset list of steps; off for a body that carries its own border (code, a diff, a terminal). */
   guide?: boolean;
@@ -146,8 +148,10 @@ function TraceCollapsibleContent({
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
+      forceMount={keepMounted ? true : undefined}
       className={cn(
         'min-w-0',
+        keepMounted && 'data-closed:hidden',
         !inset && className,
         inset &&
           animate &&

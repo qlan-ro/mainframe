@@ -1,23 +1,12 @@
-/**
- * The running turn's progress indicator, at its bottom: the sign that a turn runs when nothing else on screen shows
- * it. It shows from the moment a message is sent (the optimistic `run.started`), before anything comes back, and says what the
- * turn does now (`use-turn-progress.ts`): Thinking, at once after the send and after a quiet second between steps.
- * While anything on screen shows the turn works (its streaming text, a running row) it shows nothing and takes no
- * space, so it never repeats a step's words or leaves a blank band under the text. A request that waits on the
- * viewer reads "Waiting on you". Once the turn is over the indicator is gone and the turn's record says how it went.
- *
- * One element for the whole list (`PlainMessages` keeps it after the newest sent message), kept while hidden: a phase
- * change re-renders it alone and never rebuilds it.
- */
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
-import { Spinner } from './RowGlyph';
+import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
-import { THINKING, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
+import { THINKING, QUIET_MS, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import type { ToolPart } from '../../view-model/turn/types';
@@ -37,7 +26,6 @@ const ThinkingOwner = createContext<string | undefined>(undefined);
 
 export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const live = useTurnLive();
-  const phase = useTurnProgress(live);
   const group = useTailGroup();
   const turn = useTurnSelector(({ model }) => model.runningKey, undefined);
   const anchor = useThreadMessagesSelector(statusAnchorId);
@@ -48,7 +36,11 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const [previous, setPrevious] = useState<string>();
   const retained = active || previous === source ? source : undefined;
   if (previous !== retained) setPrevious(retained);
-  const owner = retained && phase.kind === 'label' && phase.text === 'Thinking' ? candidate?.key : undefined;
+  const phase = useTurnProgress(live, {
+    delay: retained ? 5000 : QUIET_MS,
+    key: retained ?? anchor,
+  });
+  const owner = retained && phase.kind === 'label' && phase.identity === 'Thinking' ? candidate?.key : undefined;
   return (
     <TailPhase.Provider value={live && !owner ? phase : null}>
       <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
@@ -83,15 +75,21 @@ export function ProgressLine({
   const needsYou = phase.kind === 'needs-you';
   return (
     <div data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
-      <div role="status" className="flex min-h-6.5 min-w-0 items-center gap-2 text-sm/[22px]">
-        {needsYou ? <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-warning" /> : <Spinner />}
-        <span
-          data-testid={`${testId}-text`}
-          className={cn('min-w-0 truncate font-medium', needsYou ? 'text-warning' : 'text-(--mf-tr-ink)')}
-        >
+      <TraceLine
+        role="status"
+        status={needsYou ? 'warn' : 'running'}
+        statusLabel=""
+        className="min-h-6.5 text-sm/[22px]"
+      >
+        {needsYou && (
+          <TraceIcon>
+            <ShieldAlert />
+          </TraceIcon>
+        )}
+        <TraceTitle data-testid={`${testId}-text`} className={cn('font-medium', !needsYou && 'text-(--mf-tr-ink)')}>
           {needsYou ? 'Waiting on you' : phase.text}
-        </span>
-      </div>
+        </TraceTitle>
+      </TraceLine>
     </div>
   );
 }
