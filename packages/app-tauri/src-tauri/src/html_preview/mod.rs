@@ -183,6 +183,8 @@ pub async fn html_preview_probe(
             return Err(e);
         }
     };
+    #[cfg(debug_assertions)]
+    let verdict = verdict::force_debug_failure_once(verdict);
     GATE.record(&verdict);
     Ok(verdict)
 }

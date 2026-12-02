@@ -46,6 +46,19 @@ impl Isolation {
     }
 }
 
+#[cfg(debug_assertions)]
+pub(super) fn force_debug_failure_once(verdict: Isolation) -> Isolation {
+    static TRIGGERED: AtomicBool = AtomicBool::new(false);
+    if verdict.verified
+        && std::env::var_os("MAINFRAME_DEBUG_HTML_PREVIEW_FAIL_PROBE").as_deref()
+            == Some(std::ffi::OsStr::new("1"))
+        && !TRIGGERED.swap(true, Ordering::SeqCst)
+    {
+        return Isolation::from_failures(vec!["simulated failure of the network request check".into()]);
+    }
+    verdict
+}
+
 pub const NOT_FINISHED: &str = "the isolation check did not finish";
 pub const INCOMPLETE: &str = "the isolation check's record was incomplete";
 

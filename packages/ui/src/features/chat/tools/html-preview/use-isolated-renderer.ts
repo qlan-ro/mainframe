@@ -26,7 +26,7 @@ import {
   type Placement,
   type Rect,
 } from '@/lib/tauri/html-preview';
-import { usePreviewOcclusion } from '@/features/preview/use-preview-occlusion';
+import { previewIsOccluded } from '@/features/preview/use-preview-occlusion';
 
 let rendererSeq = 0;
 
@@ -71,6 +71,17 @@ export function placementOf(slot: HTMLElement): Placement | null {
     top = Math.max(top, r.top);
     right = Math.min(right, r.right);
     bottom = Math.min(bottom, r.bottom);
+    if (node.hasAttribute('data-mf-chat-thread')) {
+      const footer = node.querySelector(':scope > [data-preview-clip-footer]');
+      if (footer) bottom = Math.min(bottom, footer.getBoundingClientRect().top);
+    }
+  }
+  const visibleLeft = Math.max(left, frame.left);
+  const visibleTop = Math.max(top, frame.top);
+  const visibleRight = Math.min(right, frame.left + frame.width);
+  const visibleBottom = Math.min(bottom, frame.top + frame.height);
+  if (previewIsOccluded(new DOMRect(visibleLeft, visibleTop, visibleRight - visibleLeft, visibleBottom - visibleTop))) {
+    return null;
   }
   // Under UI page zoom a CSS pixel is `zoom` window-logical pixels.
   const z = getUiZoom();
@@ -140,20 +151,14 @@ export function useIsolatedRenderer(
   { visible, onOpenFailed }: RendererOptions,
 ): void {
   const [id] = useState(() => `preview-${++rendererSeq}`);
-  // A menu or dialog opened over the page hides it, so the overlay shows; the next frame puts it back.
-  const occluded = usePreviewOcclusion(slotRef, true);
-  const occludedRef = useRef(occluded);
   const onOpenFailedRef = useRef(onOpenFailed);
-  useEffect(() => {
-    occludedRef.current = occluded;
-  }, [occluded]);
   useEffect(() => {
     onOpenFailedRef.current = onOpenFailed;
   }, [onOpenFailed]);
 
   useEffect(() => {
     if (!visible) return;
-    const read = () => (occludedRef.current || !slotRef.current ? null : placementOf(slotRef.current));
+    const read = () => (slotRef.current ? placementOf(slotRef.current) : null);
     return trackSlot(id, document, read, (message) => onOpenFailedRef.current(message));
   }, [id, document, slotRef, visible]);
 }

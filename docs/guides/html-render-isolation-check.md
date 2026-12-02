@@ -16,7 +16,7 @@ The isolated renderer (`packages/app-tauri/src-tauri/src/html_preview/`) is buil
 
 No capability names the renderer, because it is not a Tauri webview and has no IPC to grant. `policy_tests.rs` pins the configuration and checks the builder source for the calls that would add a way back into the app.
 
-The UI keeps the renderer over the transcript row (`use-isolated-renderer.ts`). It opens only once the row's slot is on screen and, read again right before the open, shows a positive area. While open it reads the slot's placement every animation frame and moves the page only when that changed, so it follows the row through scrolls, resizes and layout shifts with no event, such as a row above growing. It is clipped to the transcript, hides while a menu or dialog overlaps it, and closes when the row stops, scrolls fully out of view or unmounts. A slot that is already off screen when the page arrives stops without opening. If the host refuses to open the page, the row says why and offers **Try again**.
+The UI keeps the renderer over the transcript row (`use-isolated-renderer.ts`). It opens only once the row's slot is on screen and, read again right before the open, shows a positive area. While open it reads the slot's placement every animation frame and moves the page only when that changed, so it follows the row through scrolls, resizes and layout shifts with no event, such as a row above growing. It is clipped above the sticky composer and gate, hides while the jump button, a toast, a popover, a menu or a dialog overlaps the visible page, and closes when the row stops, scrolls fully out of view or unmounts. A slot that is already off screen when the page arrives stops without opening. If the host refuses to open the page, the row says why and offers **Try again**.
 
 ## The probe
 
@@ -25,6 +25,8 @@ Before the first page opens in a window, the app asks the host to run the probe 
 The host judges the probe (`verdict.rs`). The record must be finished and complete, with every field present and of the right type; anything less fails. A pass opens the gate that `html_preview_open` checks, so the host refuses to open any page until a probe has passed, whoever asks. A later failing probe closes the gate again.
 
 Any failing check, an incomplete record, or no record within the time limit, keeps previews off. The row then names every failed check, for example "Failed: the app's IPC was reachable (webkit.messageHandlers.ipc)". A pass is kept for the window's life; a failure is tried again on the next **Try again**.
+
+To exercise a refusal, launch a debug build with `MAINFRAME_DEBUG_HTML_PREVIEW_FAIL_PROBE=1`. The first otherwise successful probe reports “simulated failure of the network request check.” Check that the row names the failure and keeps the page off. Press **Try again** to run the real probe again. Release builds ignore the variable.
 
 ## Steps
 

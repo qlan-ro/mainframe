@@ -48,6 +48,36 @@ describe('placementOf', () => {
     });
   });
 
+  it('clips at the sticky footer and follows composer or gate growth', () => {
+    const { slot, transcript } = mountTranscript(250);
+    transcript.setAttribute('data-mf-chat-thread', '');
+    const footer = document.createElement('div');
+    footer.setAttribute('data-preview-clip-footer', '');
+    transcript.appendChild(footer);
+    let footerTop = 530;
+    footer.getBoundingClientRect = () => rect(0, footerTop, 800, 650 - footerTop);
+    expect(placementOf(slot)?.clip).toEqual({ x: 0, y: 50, w: 800, h: 480 });
+    footerTop = 400;
+    expect(placementOf(slot)?.clip).toEqual({ x: 0, y: 50, w: 800, h: 350 });
+  });
+
+  it.each(['data-preview-overlay', 'data-sonner-toast', 'data-radix-popper-content-wrapper'])(
+    'hides the page for a visible overlapping %s',
+    (attribute) => {
+      const { slot } = mountTranscript(250);
+      const overlay = document.createElement('div');
+      overlay.setAttribute(attribute, '');
+      document.body.appendChild(overlay);
+      let overlayTop = 572;
+      overlay.getBoundingClientRect = () => rect(100, overlayTop, 80, 40);
+      expect(placementOf(slot)).not.toBeNull();
+      overlayTop = 400;
+      expect(placementOf(slot)).toBeNull();
+      overlay.style.visibility = 'hidden';
+      expect(placementOf(slot)).not.toBeNull();
+    },
+  );
+
   it('scales to window pixels under UI zoom', () => {
     zoom.getUiZoom.mockReturnValue(2);
     const { slot } = mountTranscript(100);

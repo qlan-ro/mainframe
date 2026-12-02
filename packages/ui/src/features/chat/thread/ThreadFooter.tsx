@@ -45,6 +45,7 @@ export function ThreadFooter({
   return (
     <div
       ref={footerRef}
+      data-preview-clip-footer={sticky ? '' : undefined}
       className={`flex max-h-[calc(100cqh-2rem)] shrink-0 flex-col bg-background${sticky ? ' sticky bottom-0 mt-auto' : ''}`}
     >
       <div

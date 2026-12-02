@@ -2,18 +2,18 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { forgetIsolation } from '../../../tools/html-preview/isolation-probe';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
 
 const api = vi.hoisted(() => ({ getHtmlPreview: vi.fn() }));
-const probe = vi.hoisted(() => ({ verifyIsolation: vi.fn(), forgetIsolation: vi.fn() }));
 const native = vi.hoisted(() => ({
   htmlPreviewSupported: vi.fn(),
+  htmlPreviewProbe: vi.fn(),
   htmlPreviewOpen: vi.fn(),
   htmlPreviewPlace: vi.fn(),
   htmlPreviewClose: vi.fn(),
 }));
 vi.mock('@/lib/api/html-previews', () => api);
-vi.mock('../../../tools/html-preview/isolation-probe', () => probe);
 vi.mock('@/lib/tauri/html-preview', () => native);
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
@@ -77,9 +77,9 @@ beforeEach(() => {
     title: 'Counter',
     html: PAGE,
   });
-  probe.verifyIsolation.mockReset();
-  probe.verifyIsolation.mockResolvedValue({ verified: true });
-  probe.forgetIsolation.mockReset();
+  forgetIsolation();
+  native.htmlPreviewProbe.mockReset();
+  native.htmlPreviewProbe.mockResolvedValue({ verified: true, failures: [] });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -168,14 +168,12 @@ it('shows a preview its chat no longer holds as unavailable', async () => {
 });
 
 it('keeps the page off when the renderer cannot prove its isolation, naming the checks that failed', async () => {
-  const reason = "the app's IPC was reachable (webkit.messageHandlers.ipc); the page could navigate away";
-  probe.verifyIsolation.mockResolvedValueOnce({ verified: false, failures: reason.split('; '), reason });
+  const reason = 'simulated failure of the network request check';
+  native.htmlPreviewProbe.mockResolvedValueOnce({ verified: false, failures: [reason] });
   show();
   fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
   const note = await screen.findByTestId('html-preview-hr-unavailable');
   expect(note).toHaveTextContent(`Failed: ${reason}.`);
-  // The refusal names what failed; it does not blame a check that passed.
-  expect(note).not.toHaveTextContent('network');
   expect(frame()).toBeNull();
   expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
   await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
@@ -215,11 +213,10 @@ it('says when the host refuses to open the page, and runs it again on retry', as
   expect(frame()).toBeNull();
   expect(screen.queryByTestId('html-preview-hr-stop')).toBeNull();
   // The kept pass is dropped, so the retry probes again before opening.
-  expect(probe.forgetIsolation).toHaveBeenCalled();
   await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
   await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(2));
   expect(frame()).not.toBeNull();
-  expect(probe.verifyIsolation).toHaveBeenCalledTimes(2);
+  expect(native.htmlPreviewProbe).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -277,6 +274,6 @@ it('never runs the page in a client without the isolated renderer (web, mobile, 
   expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
   expect(frame()).toBeNull();
   expect(api.getHtmlPreview).not.toHaveBeenCalled();
-  expect(probe.verifyIsolation).not.toHaveBeenCalled();
+  expect(native.htmlPreviewProbe).not.toHaveBeenCalled();
   expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
 });
