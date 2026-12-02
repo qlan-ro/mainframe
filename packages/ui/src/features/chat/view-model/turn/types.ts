@@ -17,7 +17,7 @@ import type { AgentCallFacts } from '@/features/workspace-chat/agent-status';
 import type { ToolCallPartState, TranscriptMessage, TranscriptPartState } from '../transcript-message';
 
 export type ToolPart = ToolCallPartState;
-export type ToolStatus = 'running' | 'success' | 'failed' | 'stopped' | 'declined' | 'awaiting-approval' | 'unknown';
+export type ToolStatus = 'running' | 'success' | 'failed' | 'stopped' | 'denied' | 'awaiting-approval' | 'unknown';
 export type DiffStats = { added: number; removed: number };
 
 export interface TurnScope {

@@ -38,6 +38,7 @@ fn bash_tool_use(id: &str, command: &str) -> MessageContent {
 
 fn tool_result(tool_use_id: &str, content: &str, is_error: bool) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
@@ -316,8 +317,7 @@ fn tool_result_reusing_a_consumed_tool_use_id_emits_nothing_the_second_time() {
     );
     assert_eq!(inner.prs().len(), 1);
 
-    // Same tool_use_id, no matching on_message this time — the meta from the
-    // first result was evicted (mirrors user_event.rs:465-467).
+    // Same id, no on_message: the first result evicted the meta (user_event.rs).
     sink.on_tool_result(
         vec![tool_result(
             "tu1",

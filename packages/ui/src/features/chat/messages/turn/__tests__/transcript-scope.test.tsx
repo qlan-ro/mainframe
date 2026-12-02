@@ -138,7 +138,7 @@ it('refreshes permission statuses and carries root identity and pending IDs thro
   const view = render(<ScopeFixture messages={messages} state={state} />);
   await screen.findByText('Reading');
   view.rerender(<ScopeFixture messages={messages} state={withPermission(state)} />);
-  await screen.findByText('Wants to read');
+  await waitFor(() => expect(readScope()?.pendingToolIds).toEqual(['active-read']));
   expect(readScope()).toMatchObject({
     rootThreadId: 'side-root',
     chatId: 'scope-chat',

@@ -62,6 +62,7 @@ pub(super) fn tool_use(id: &str, name: &str, input: Value) -> MessageContent {
 
 pub(super) fn tool_result(id: &str, content: &str, is_error: bool) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: id.to_string(),
         content: content.to_string(),
         is_error,

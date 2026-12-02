@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, prompt, running, stamp, stamps, text, tool, user } from './fixtures';
+import { assistant, bash, denied, failed, prompt, running, stamp, stamps, text, tool, user } from './fixtures';
 import { header, isOpen, show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -45,6 +45,22 @@ describe('failures', () => {
     // The last step failed, so its output is already visible.
     expect(await screen.findByTestId('chat-bash-output')).toHaveTextContent('boom');
     await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
+  });
+
+  it('never counts a denied step: the record and its tone stay neutral, and the row stays closed (#563)', () => {
+    show([
+      prompt('Hi'),
+      assistant([bash('ok', 'node --version'), bash('no', 'rm -rf build', denied), text('Fine.')], 'message', {
+        // The daemon stamps no outcome on a refused call.
+        stamps: [stamp('user', 'work'), stamp('user', 'work'), stamp('user', 'answer')],
+      }),
+    ]);
+    expect(header()).toHaveAccessibleName('Worked');
+    expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+    expect(screen.queryByRole('button', { name: /Show the failed step/ })).toBeNull();
+    fireEvent.click(header());
+    expect(screen.getByTestId('chat-step-group-ok-toggle')).toHaveAccessibleName('Done: Ran 2 commands, 1 denied');
+    expect(isOpen()).toBe(true);
   });
 
   it('reads a retried failure in grey and leaves its row closed', async () => {

@@ -60,8 +60,7 @@ impl ChatSurface for RecordingSurface {
     }
 }
 
-/// A caller-chosen, stable id so a history array's length and order are easy
-/// to assert on without depending on `nanoid`'s randomness.
+/// A stable id, so a history's length and order assert without `nanoid`.
 fn numbered_message(n: usize) -> ChatMessage {
     ChatMessage {
         id: format!("h{n}"),
@@ -78,6 +77,7 @@ fn numbered_message(n: usize) -> ChatMessage {
 
 fn tool_result_content(tool_use_id: &str) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: tool_use_id.to_string(),
         content: "done".to_string(),
         is_error: false,

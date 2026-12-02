@@ -253,7 +253,7 @@ export function markerFacts(part: ToolPart, context: MarkerContext): MarkerFacts
   const tried = facts.icon === 'plan' ? facts : { ...facts, label: RUNNING[part.toolName] ?? facts.label };
   if (status === 'failed') return { ...tried, receipt: 'failed', state: 'failed', body: answered(true) };
   if (running) return { ...facts, label: RUNNING[part.toolName] ?? facts.label, receipt: undefined, state: 'running' };
-  if (status === 'stopped' || status === 'declined')
+  if (status === 'stopped' || status === 'denied')
     return { ...tried, receipt: status, state: 'done', body: answered(false) };
   if (status === 'unknown') return { ...tried, receipt: 'no result', state: 'done' };
   // A plan that isn't approved comes back with what to change.

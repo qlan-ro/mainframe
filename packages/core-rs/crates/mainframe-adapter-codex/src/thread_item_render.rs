@@ -15,6 +15,7 @@ use crate::history::{
     text_block, thinking_block, tool_result_block, tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
+use crate::item_outcome::item_result_block;
 use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
@@ -126,9 +127,10 @@ fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink
         vendor_metadata(&c.id),
     );
     sink.on_tool_result(
-        vec![tool_result_block(
+        vec![item_result_block(
             &c.id,
             &c.aggregated_output,
+            &c.status,
             is_exec_error(c.exit_code),
             None,
         )],
@@ -138,7 +140,7 @@ fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink
 
 fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
     let is_completed = f.status != "inProgress";
-    let is_error = f.status == "failed" || f.status == "declined";
+    let is_error = f.status == "failed";
     for (index, change) in f.changes.iter().enumerate() {
         let tool_id = format!("{}:{}", f.id, index);
         let is_add = matches!(change.kind, crate::item_types::PatchChangeKind::Add);
@@ -152,7 +154,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
             let sp = parse_unified_diff(&change.diff);
             let sp = if sp.is_empty() { None } else { Some(sp) };
             sink.on_tool_result(
-                vec![tool_result_block(&tool_id, "OK", is_error, sp)],
+                vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                 Some(format!("{tool_id}:result")),
             );
         }

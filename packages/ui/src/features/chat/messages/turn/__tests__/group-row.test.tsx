@@ -6,7 +6,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, failed, running, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, denied, failed, running, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -43,6 +43,35 @@ it('says how many of its calls failed, in the fail tone, and announces the failu
   const toggle = screen.getByTestId('chat-step-group-b-toggle');
   expect(toggle).toHaveAccessibleName('Failed: Ran 2 commands, 1 failed');
   expect(toggle.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'error');
+});
+
+it('counts a denied call beside the failures, never as one: no fail tone, and the row inside reads “Denied …”', () => {
+  show([bash('b', 'node --version'), bash('c', 'rm -rf build', denied)]);
+  const toggle = screen.getByTestId('chat-step-group-b-toggle');
+  expect(toggle).toHaveAccessibleName('Done: Ran 2 commands, 1 denied');
+  expect(toggle.querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+  fireEvent.click(toggle);
+  const row = screen.getByTestId('chat-row-c-toggle');
+  expect(row).toHaveAccessibleName('Denied running rm -rf build');
+  expect(row.querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
+  expect(within(row).queryByText('Failed')).toBeNull();
+});
+
+it('offers no diff for a denied edit: the change never happened', () => {
+  const edit = (id: string, more = {}) =>
+    tool({
+      toolCallId: id,
+      toolName: 'Edit',
+      args: { file_path: `/src/${id}.ts`, old_string: 'a', new_string: 'b' },
+      ...more,
+    });
+  show([edit('e1'), edit('e2', denied)]);
+  const toggle = screen.getByTestId('chat-step-group-e1-toggle');
+  expect(toggle).toHaveAccessibleName('Done: Edited 2 files, 1 denied');
+  fireEvent.click(toggle);
+  expect(screen.getByTestId('chat-row-e2-toggle')).toHaveAccessibleName(/^Denied editing .*e2\.ts$/);
+  expect(screen.getByTestId('chat-row-open-diff-e1')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-row-open-diff-e2')).toBeNull();
 });
 
 it('keeps a failure’s tone while a later call runs, sweeping and saying it runs, then settles as failed', () => {

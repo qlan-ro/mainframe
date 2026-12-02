@@ -14,6 +14,7 @@ fn tool_message(id: &str, result: &str) -> DisplayMessage {
             input: Default::default(),
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
+                denied: false,
                 content: result.to_string(),
                 is_error: false,
                 structured_patch: None,

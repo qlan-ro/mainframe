@@ -18,7 +18,7 @@ pub(super) fn convert_user_entry(
             content_blocks.push(text_block(s.clone()));
         }
         Some(Value::Array(arr)) => {
-            content_blocks.extend(build_tool_result_blocks(message, tool_use_result));
+            content_blocks.extend(build_tool_result_blocks(entry, message, tool_use_result));
             content_blocks.extend(extract_user_content_blocks(
                 arr,
                 &ExtractOpts {

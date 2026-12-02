@@ -72,13 +72,14 @@ function classify(part: ToolPart): { key: Category | `mcp:${string}`; target?: s
 }
 
 export interface GroupSummary {
-  /** "Ran 2 commands, 1 failed". */
+  /** "Ran 2 commands, 1 failed", "Edited 2 files, 1 denied". */
   readonly label: string;
   /** The first category's kind: what the row's icon shows. */
   readonly kind?: ToolKind;
 }
 
-export function groupSummary(parts: readonly ToolPart[], failed = 0): GroupSummary {
+/** `denied`: calls refused before they ran. They are counted beside the failures, never as failures (#563). */
+export function groupSummary(parts: readonly ToolPart[], failed = 0, denied = 0): GroupSummary {
   const tallies = new Map<string, { targets: Set<string>; anonymous: number }>();
   for (const part of parts) {
     const entry = classify(part);
@@ -99,6 +100,7 @@ export function groupSummary(parts: readonly ToolPart[], failed = 0): GroupSumma
   const shown =
     texts.length > MAX_PARTS + 1 ? [...texts.slice(0, MAX_PARTS), `${texts.length - MAX_PARTS} more`] : texts;
   if (failed) shown.push(`${failed} failed`);
+  if (denied) shown.push(`${denied} denied`);
   const text = shown.join(', ') || `called ${plural(parts.length, 'tool')}`;
   const lead = keys[0];
   return {

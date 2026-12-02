@@ -8,7 +8,7 @@
       "title": "Chat — agent prompts",
       "w": 1328,
       "x": 0,
-      "y": 15077
+      "y": 16005
     },
     "Proposal-CheckpointFork.dc.html": {
       "h": 160,
@@ -448,7 +448,7 @@
       "y": 7631
     },
     "Chat-States-Failures.dc.html": {
-      "h": 1040,
+      "h": 1968,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -557,7 +557,7 @@
       "title": "Chat — a turn at work",
       "w": 1792,
       "x": 0,
-      "y": 11105
+      "y": 12033
     },
     "Chat-RequestToasts.dc.html": {
       "h": 760,
