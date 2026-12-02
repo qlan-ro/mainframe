@@ -156,10 +156,10 @@ it('keeps the same call in two agents apart', () => {
 
 it('shows a background command as running and its output in its row', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
+    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() - 5000 },
   ] as never);
   const command = bash('cmd', 'pnpm dev', {
-    args: { command: 'pnpm dev', run_in_background: true },
+    args: { command: 'pnpm dev', description: 'Serve', run_in_background: true },
     result: 'Started bg',
   });
   render(
@@ -172,7 +172,7 @@ it('shows a background command as running and its output in its row', async () =
   // A background command does not hold its turn open (T1e).
   expect(isOpen()).toBe(false);
   fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running/));
+  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running · Serve.*\b5s\b/));
   fireEvent.click(screen.getByTestId('chat-row-cmd-toggle'));
   expect(await screen.findByTestId('chat-bash-output')).toHaveTextContent('output so far');
   await act(async () => {});
@@ -218,7 +218,7 @@ it('folds a command in progress into its run though the running work lists it', 
   );
   await act(async () => {});
   // The run's row is live with the call in progress: its present tense and its command, never its description.
-  expect(screen.getByTestId('chat-step-group-build-toggle')).toHaveAccessibleName('Running sleep 60');
+  expect(screen.getByTestId('chat-step-group-build-toggle')).toHaveAccessibleName('Running · Wait for the check');
   expect(screen.getByTestId('chat-step-group-build-toggle')).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByTestId('chat-row-cmd')).toBeNull();
 });

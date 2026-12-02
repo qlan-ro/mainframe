@@ -194,3 +194,23 @@ it.each([
   expect(group).toHaveTextContent('Read 1 file, ran 1 command');
   expect(screen.getByTestId('chat-row-b-toggle')).toHaveTextContent(settledTitle);
 });
+
+it('uses the Codex read action in the running group and step', () => {
+  const command = bash('b', 'sed -n 1,9p src/a.rs', {
+    ...running,
+    providerMetadata: {
+      codex: { commandActions: [{ type: 'read', command: 'sed', name: 'a.rs', path: 'src/a.rs' }] },
+    },
+  });
+  render(
+    <TurnFixture
+      rootId={`group-${roots}`}
+      messages={[user('Inspect the source'), assistant([read('r1'), command], 'a', { running: true })]}
+      isRunning
+    />,
+  );
+  const group = screen.getByTestId('chat-step-group-r1-toggle');
+  expect(group).toHaveTextContent('Reading src/a.rs');
+  fireEvent.click(group);
+  expect(screen.getByTestId('chat-row-b-toggle')).toHaveTextContent('Reading src/a.rs');
+});
