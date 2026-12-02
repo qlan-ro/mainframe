@@ -15,6 +15,7 @@
  * "Not answered" is kept for a question a decoded answer set leaves out.
  */
 import type { AskUserQuestionAnswer } from '@qlan-ro/mainframe-types';
+import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import { record } from '../../view-model/turn/values';
 import type { ToolPart } from '../../view-model/turn/types';
 import { recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
@@ -51,7 +52,13 @@ function hasStructure(entry: unknown): boolean {
   return Array.isArray(value?.choices) || typeof value?.other === 'string';
 }
 
+export function questionFailed(part: ToolPart): boolean {
+  const status = resolveToolStatus(part, new Set());
+  return status === 'failed' || status === 'stopped' || status === 'denied';
+}
+
 function resolveAnswers(part: ToolPart, questions: readonly QuestionArg[], reply: string): AskUserQuestionAnswer[] {
+  if (questionFailed(part)) return [];
   const result = record(part.result);
   const entries = Array.isArray(result?.askUserQuestion) ? (result.askUserQuestion as AskUserQuestionAnswer[]) : [];
   if (entries.some(hasStructure)) return entries;

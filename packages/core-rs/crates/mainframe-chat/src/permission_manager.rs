@@ -192,7 +192,7 @@ impl PermissionManager {
                         parent_tool_use_id: None,
                         ..
                     }) => {
-                        if !answered_tool_use_ids.contains(id) {
+                        if name != "AskUserQuestion" && !answered_tool_use_ids.contains(id) {
                             self.pending_permissions.insert(
                                 chat_id.to_string(),
                                 VecDeque::from([ControlRequest {
