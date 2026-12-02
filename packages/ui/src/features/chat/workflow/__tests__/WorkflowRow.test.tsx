@@ -156,7 +156,8 @@ describe('WorkflowRow', () => {
   it('opens a launch that failed in prose on what it said', async () => {
     render(<Row result="Permission to use Workflow was denied" isError />);
     const row = screen.getByTestId('chat-workflow-launcher-tc-wf-1');
-    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Failed:');
+    expect(row.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
+    expect(row.querySelector('[data-slot=trace-title]')).toHaveTextContent('Failed to start Workflow');
     await userEvent.click(screen.getByTestId('chat-workflow-launcher-tc-wf-1-toggle'));
     expect(row).toHaveTextContent('Permission to use Workflow was denied');
   });
