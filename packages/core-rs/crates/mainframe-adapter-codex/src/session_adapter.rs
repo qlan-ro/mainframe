@@ -152,11 +152,9 @@ impl AdapterSession for CodexSession {
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))
     }
-
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((self.kill_inner()).instrument(self.span.clone()))
     }
-
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { self.interrupt_with_outcome().await.map(|_| ()) })
     }
