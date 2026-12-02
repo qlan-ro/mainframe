@@ -8,17 +8,22 @@ import { useTranscriptScope, type TranscriptScope } from '../../messages/turn/tr
 import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { FrozenQuestionnaire } from './FrozenQuestionnaire';
-import { questionRecords, replyOf } from './question-record';
+import { NOT_ANSWERED, NOT_RECORDED, questionRecords, replyOf } from './question-record';
 
 /** The CLI's replies when nothing was answered. */
 const SKIPPED = 'User skipped the question';
 const NONE_ANSWERED = 'The user did not answer the questions.';
 
-/** What an unanswered question waits on: only a live turn or a pending request still waits for the viewer. */
+/**
+ * How a question with no decoded answer stands. A skip or a refusal says the
+ * viewer answered nothing; any other result is an answer nothing could read.
+ * Without a result, only a live turn or a pending request still waits.
+ */
 function openStatus(part: ToolPart, scope: TranscriptScope, presentation: TurnUnit['presentation']): string {
   const reply = replyOf(part).trim();
   if (reply === SKIPPED) return 'Skipped';
-  if (reply === NONE_ANSWERED || part.result !== undefined) return 'Not answered';
+  if (reply === NONE_ANSWERED) return NOT_ANSWERED;
+  if (part.result !== undefined) return part.isError ? NOT_ANSWERED : NOT_RECORDED;
   const status = settledStatus(
     part,
     scope.pendingToolIds,
@@ -26,7 +31,7 @@ function openStatus(part: ToolPart, scope: TranscriptScope, presentation: TurnUn
     wasCancelled({ part, presentation }, scope.cancelled === true),
   );
   if (status === 'running' || status === 'awaiting-approval') return 'Waiting for your answer';
-  return status === 'stopped' ? 'Stopped, not answered' : 'Not answered';
+  return status === 'stopped' ? 'Stopped, not answered' : NOT_ANSWERED;
 }
 
 /** "Answered: …", or what it still waits on when nothing is answered yet. */

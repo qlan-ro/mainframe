@@ -9,12 +9,15 @@
  * 2. the CLI's own answer map (`answers` on the result or the input);
  * 3. the reply text, parsed (the daemon's entries without `choices`, else
  *    `recoverQuestionAnswers` here);
- * 4. none: an answer reply nothing parses marks every question "Answer not recorded".
+ * 4. none: a result nothing decodes marks every question "Answer not recorded"
+ *    (`QuestionCard`'s open status), unless it is a skip or a refusal.
+ *
+ * "Not answered" is kept for a question a decoded answer set leaves out.
  */
 import type { AskUserQuestionAnswer } from '@qlan-ro/mainframe-types';
 import { record } from '../../view-model/turn/values';
 import type { ToolPart } from '../../view-model/turn/types';
-import { isQuestionReply, recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
+import { recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
 
 export interface QuestionArg {
   question: string;
@@ -34,6 +37,7 @@ export interface QuestionRecord {
 }
 
 export const NOT_RECORDED = 'Answer not recorded';
+export const NOT_ANSWERED = 'Not answered';
 
 export function questionsOf(part: ToolPart): QuestionArg[] {
   const questions = record(part.args)?.questions;
@@ -82,14 +86,14 @@ export function replyOf(part: ToolPart): string {
 
 /**
  * Every question in the order asked, answered or not, then any answer whose
- * question is gone from the input. `openStatus` names what an unanswered one
- * waits on; an answer reply nothing could parse overrides it.
+ * question is gone from the input. `openStatus` says how the questions stand
+ * when no answer decoded; once one did, the others are "Not answered".
  */
 export function questionRecords(part: ToolPart, openStatus: string): QuestionRecord[] {
   const questions = questionsOf(part);
   const reply = replyOf(part);
   const answers = resolveAnswers(part, questions, reply);
-  const status = !answers.length && isQuestionReply(reply) ? NOT_RECORDED : openStatus;
+  const status = answers.length ? NOT_ANSWERED : openStatus;
   const matched = matchAnswers(answers, questions);
   const byQuestion = new Map(matched.map(({ entry, question }) => [question, entry]));
   const asked = questions.map((question) => {

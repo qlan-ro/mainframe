@@ -1,42 +1,54 @@
 //! What `resolve` answers with: the decision an approval turns into, and the
-//! single answer string a `requestUserInput` turns into.
+//! per-question answers a `requestUserInput` turns into.
 
 use mainframe_adapter_api::ControlResponse;
 use mainframe_types::adapter::{ControlBehavior, PermissionScope};
 use serde_json::{Value, json};
 
 use super::PendingApproval;
+use super::question_answers::per_question_answers;
 use crate::jsonrpc::JsonRpcError;
 
 /// Answer a `requestUserInput`, which expects
-/// `{ answers: { [questionId]: { answers: string[] } } }`.
+/// `{ answers: { [questionId]: { answers: string[] } } }`: each question id
+/// carries the answer given to that question, and a question left
+/// unanswered is left out.
 pub(super) fn answer_user_input(
     entry: PendingApproval,
     response: &ControlResponse,
 ) -> Result<(), JsonRpcError> {
-    let Some(answer_string) = choose_request_user_input_answer(&entry, response) else {
-        tracing::info!(
-            request_id = %response.request_id,
-            tool_name = %entry.tool_name,
-            "codex user input declined"
-        );
-        return (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }));
+    let answers = if entry.tool_name == "ExitPlanMode" {
+        plan_exit_answers(&entry, response)
+    } else if response.behavior == ControlBehavior::Deny {
+        serde_json::Map::new()
+    } else {
+        per_question_answers(&question_ids(&entry, response), response)
     };
-    let mut answers = serde_json::Map::new();
-    for qid in collect_question_ids(&entry, response) {
-        answers.insert(qid, json!({ "answers": [answer_string.clone()] }));
-    }
     tracing::info!(
         request_id = %response.request_id,
         behavior = ?response.behavior,
         tool_name = %entry.tool_name,
-        answer_string,
+        answered = answers.len(),
         "codex user input resolved"
     );
     (entry.respond)(
         entry.json_rpc_id,
         json!({ "answers": Value::Object(answers) }),
     )
+}
+
+/// The plan exit's single answer string, under every question id.
+fn plan_exit_answers(
+    entry: &PendingApproval,
+    response: &ControlResponse,
+) -> serde_json::Map<String, Value> {
+    let Some(answer) = exit_plan_mode_answer(entry, response) else {
+        return serde_json::Map::new();
+    };
+    question_ids(entry, response)
+        .into_iter()
+        .map(|(id, _)| (id, json!({ "answers": [answer.clone()] })))
+        .collect()
 }
 
 /// Answer an approval with the decision string Codex names.
@@ -55,45 +67,33 @@ pub(super) fn answer_approval(
     (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
 }
 
-/// Gather the question IDs that need an `answers` entry. Prefer the ids captured
-/// when the request arrived; fall back to ids echoed via `response.updatedInput.questions`.
-fn collect_question_ids(entry: &PendingApproval, response: &ControlResponse) -> Vec<String> {
-    let from_entry: Vec<String> = entry
-        .questions
-        .as_ref()
-        .map(|qs| {
-            qs.iter()
-                .filter_map(|q| match q {
-                    Value::String(_) => None,
-                    _ => q
-                        .get("id")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(|s| s.to_string()),
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if !from_entry.is_empty() {
-        return from_entry;
+/// Each question's id and text. Prefer the questions captured when the
+/// request arrived; fall back to those echoed in `updatedInput.questions`.
+pub(super) fn question_ids(
+    entry: &PendingApproval,
+    response: &ControlResponse,
+) -> Vec<(String, String)> {
+    let pairs = |questions: &[Value]| -> Vec<(String, String)> {
+        questions
+            .iter()
+            .filter_map(|q| {
+                let id = q.get("id")?.as_str().filter(|s| !s.is_empty())?;
+                let text = q.get("question").and_then(Value::as_str).unwrap_or("");
+                Some((id.to_string(), text.to_string()))
+            })
+            .collect()
+    };
+    let captured = entry.questions.as_deref().map(pairs).unwrap_or_default();
+    if !captured.is_empty() {
+        return captured;
     }
-    let echoed = response
+    response
         .updated_input
         .as_ref()
         .and_then(|m| m.get("questions"))
-        .and_then(|v| v.as_array());
-    let Some(echoed) = echoed else {
-        return Vec::new();
-    };
-    echoed
-        .iter()
-        .filter_map(|q| {
-            q.get("id")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.is_empty())
-                .map(|s| s.to_string())
-        })
-        .collect()
+        .and_then(Value::as_array)
+        .map(|qs| pairs(qs))
+        .unwrap_or_default()
 }
 
 /// Codex emits one option per group for `requestUserInput`; the gate and the
@@ -104,28 +104,6 @@ fn flat_labels(entry: &PendingApproval) -> Vec<String> {
         .as_ref()
         .map(|groups| groups.iter().flatten().cloned().collect())
         .unwrap_or_default()
-}
-
-/// The single answer string to deliver for a requestUserInput, or `None` when
-/// the response carries nothing this gate could say — a decline.
-fn choose_request_user_input_answer(
-    entry: &PendingApproval,
-    response: &ControlResponse,
-) -> Option<String> {
-    if entry.tool_name == "ExitPlanMode" {
-        return exit_plan_mode_answer(entry, response);
-    }
-    if response.behavior == ControlBehavior::Deny {
-        return None;
-    }
-    // Prefer explicit message (free-text path)
-    if let Some(msg) = &response.message
-        && !msg.is_empty()
-    {
-        return Some(msg.clone());
-    }
-    // Fall back to option selection delivered in updatedInput.answers
-    Some(extract_answer_from_updated_input(response))
 }
 
 /// The plan-exit answer: `behavior` picks between Codex's own "yes"/"no"
@@ -177,33 +155,4 @@ fn exit_plan_mode_answer(entry: &PendingApproval, response: &ControlResponse) ->
         );
     }
     answer
-}
-
-/// Extract the user's selection from `response.updatedInput.answers` (keyed by
-/// question text). Returns the first non-empty value; arrays flatten to the first.
-fn extract_answer_from_updated_input(response: &ControlResponse) -> String {
-    let Some(raw_answers) = response
-        .updated_input
-        .as_ref()
-        .and_then(|m| m.get("answers"))
-    else {
-        return String::new();
-    };
-    let Some(obj) = raw_answers.as_object() else {
-        return String::new();
-    };
-    for val in obj.values() {
-        if let Some(arr) = val.as_array() {
-            if let Some(first) = arr.first().and_then(|v| v.as_str())
-                && !first.is_empty()
-            {
-                return first.to_string();
-            }
-        } else if let Some(s) = val.as_str()
-            && !s.is_empty()
-        {
-            return s.to_string();
-        }
-    }
-    String::new()
 }

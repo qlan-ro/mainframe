@@ -119,9 +119,9 @@ it.each<[string, Partial<TranscriptScope>, string]>([
   expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName(`${text}: Which window first? · Ship today?`);
 });
 
-it('hides unrecognized raw replies', () => {
+it('hides unrecognized raw replies, which record no answer', () => {
   render(<QuestionCard part={part('The user dismissed the question.')} />);
-  expect(statuses()).toEqual(['Not answered', 'Not answered']);
+  expect(statuses()).toEqual(['Answer not recorded', 'Answer not recorded']);
   expect(screen.queryByText('The user dismissed the question.')).toBeNull();
 });
 

@@ -100,6 +100,9 @@ pub struct CodexSessionState {
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
     pub presentation: crate::transcript_presentation::PresentationStateByThread,
+    /// The parent thread's last started item, as `(turn id, item id)`: where
+    /// a question asked now sits in its turn (`question_log`).
+    pub last_started_item: Option<(String, String)>,
 }
 
 impl CodexSessionState {

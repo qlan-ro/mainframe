@@ -11,13 +11,14 @@ const questions = [
   { question: 'Format?', header: 'Export', options: [{ label: 'MP4' }, { label: 'GIF' }] },
   { question: 'Tags?', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] },
 ];
-const call = (result: unknown) =>
+const call = (result: unknown, isError?: boolean) =>
   ({
     type: 'tool-call',
     toolCallId: 'toolu_1',
     toolName: 'AskUserQuestion',
     args: { questions },
     result,
+    isError,
     status: { type: 'complete' },
     providerMetadata: { mainframe: { acpStatus: 'completed' } },
   }) as unknown as ToolPart;
@@ -73,4 +74,23 @@ it('marks the one question left unanswered as "Not answered"', () => {
   render(<QuestionCard part={call({ content: '', askUserQuestion })} />);
   expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual(['Not answered']);
   expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answered: Format? · Tags?');
+});
+
+it('when a completed result is opaque and no answers were saved, says "Answer not recorded", not "Not answered"', () => {
+  // No reply prefix, no saved answers, no answer map: nothing says the viewer skipped anything.
+  render(<QuestionCard part={call({ content: 'Done.' })} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Answer not recorded',
+    'Answer not recorded',
+  ]);
+  expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answer not recorded: Format? · Tags?');
+  expect(screen.queryByText('Done.', { exact: false })).toBeNull();
+});
+
+it('keeps "Not answered" for a refused question, whose result is an error', () => {
+  render(<QuestionCard part={call('The user declined to answer.', true)} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Not answered',
+    'Not answered',
+  ]);
 });

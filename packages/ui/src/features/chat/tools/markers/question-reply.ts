@@ -14,10 +14,6 @@ interface Question {
   options?: { label: string }[];
 }
 
-export function isQuestionReply(reply: string): boolean {
-  return PREFIXES.some((prefix) => reply.startsWith(prefix));
-}
-
 function selections(value: string, question: Question, legacy: boolean): string[] {
   if (!question.multiSelect) return [value];
   if (legacy)

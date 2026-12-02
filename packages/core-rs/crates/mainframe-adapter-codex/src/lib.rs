@@ -50,6 +50,8 @@ pub mod jsonrpc;
 pub(crate) mod orchestration_args;
 pub(crate) mod parent_id_sink;
 pub mod plan_mode_handler;
+pub(crate) mod question_log;
+pub mod question_record;
 pub mod quota_identity;
 pub mod quota_pull;
 pub mod quota_rate_limit;
