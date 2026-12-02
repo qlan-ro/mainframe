@@ -3,7 +3,7 @@
  * holds the questions, and the answers come from the best source left.
  */
 import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ToolPart } from '../../../view-model/turn/types';
 import { QuestionCard } from '../QuestionCard';
 
@@ -93,4 +93,41 @@ it('keeps "Not answered" for a refused question, whose result is an error', () =
     'Not answered',
     'Not answered',
   ]);
+});
+
+describe('twin questions: two Codex ids, the same text', () => {
+  const twins = [
+    { id: 'deploy_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+    { id: 'test_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+  ];
+  const twinCall = (result: unknown) => ({ ...call(result), args: { questions: twins } }) as unknown as ToolPart;
+  const statuses = () => screen.queryAllByTestId('chat-ask-status').map((el) => el.textContent);
+
+  it('draws each saved answer on the question with its id', () => {
+    const askUserQuestion = [
+      { question: 'Which environment?', questionId: 'deploy_env', answer: ['Prod'], choices: ['Prod'] },
+      { question: 'Which environment?', questionId: 'test_env', answer: ['Staging'], choices: ['Staging'] },
+    ];
+    render(<QuestionCard part={twinCall({ content: '', askUserQuestion })} />);
+    expect(checked()).toEqual(['Prod', 'Staging']);
+    expect(statuses()).toEqual([]);
+  });
+
+  it('keeps the skipped twin "Not answered" and the answer on the other', () => {
+    const askUserQuestion = [
+      { question: 'Which environment?', questionId: 'test_env', answer: ['Prod'], choices: ['Prod'] },
+    ];
+    render(<QuestionCard part={twinCall({ content: '', askUserQuestion })} />);
+    const [first, second] = screen.getAllByTestId('chat-ask-question');
+    expect(first).toHaveTextContent('Not answered');
+    expect(second!.querySelector<HTMLInputElement>('input[value="Prod"]')!.checked).toBe(true);
+    expect(statuses()).toEqual(['Not answered']);
+  });
+
+  it('reads an answer map the record keeps by id', () => {
+    render(<QuestionCard part={twinCall({ content: '', answers: { test_env: 'Staging' } })} />);
+    const [first, second] = screen.getAllByTestId('chat-ask-question');
+    expect(first).toHaveTextContent('Not answered');
+    expect(second!.querySelector<HTMLInputElement>('input[value="Staging"]')!.checked).toBe(true);
+  });
 });

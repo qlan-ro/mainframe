@@ -100,3 +100,78 @@ fn a_bare_message_answers_no_question_of_several() {
     );
     assert_eq!(calls.lock().unwrap()[0].1, json!({ "answers": {} }));
 }
+
+/// Two questions with distinct Codex ids and the same text, as Codex may ask.
+fn ask_twins() -> (ApprovalHandler, Calls, ControlRequest) {
+    let rec = Recorder::new();
+    let handler = ApprovalHandler::new(rec.sink());
+    handler.set_plan_context(PlanContext::default());
+    let (respond, calls) = recording_respond();
+    let options =
+        json!([{ "label": "Staging", "description": "" }, { "label": "Prod", "description": "" }]);
+    handler.handle_request(
+        "item/tool/requestUserInput",
+        &json!({
+            "threadId": "thread-1",
+            "turnId": "turn-1",
+            "itemId": "call-2",
+            "questions": [
+                { "id": "deploy_env", "header": "Deploy", "question": "Which environment?", "options": options },
+                { "id": "test_env", "header": "Tests", "question": "Which environment?", "options": options },
+            ],
+        }),
+        RequestId::Number(31),
+        respond,
+    );
+    let request = rec.permissions()[0].clone();
+    (handler, calls, request)
+}
+
+#[test]
+fn twin_questions_each_get_their_own_choice() {
+    // The gate keys a question that has a Codex id by that id.
+    let (handler, calls, request) = ask_twins();
+    resolve(
+        &handler,
+        decision_for(
+            &request,
+            json!({
+                "behavior": "allow",
+                "toolName": "AskUserQuestion",
+                "updatedInput": { "answers": { "deploy_env": "Prod", "test_env": "Staging" } },
+                "questionAnswers": {
+                    "deploy_env": { "options": ["Prod"] },
+                    "test_env": { "options": ["Staging"] },
+                },
+            }),
+        ),
+    );
+    assert_eq!(
+        calls.lock().unwrap()[0].1,
+        json!({ "answers": {
+            "deploy_env": { "answers": ["Prod"] },
+            "test_env": { "answers": ["Staging"] },
+        } })
+    );
+}
+
+#[test]
+fn a_skipped_twin_gets_no_answer() {
+    let (handler, calls, request) = ask_twins();
+    resolve(
+        &handler,
+        decision_for(
+            &request,
+            json!({
+                "behavior": "allow",
+                "toolName": "AskUserQuestion",
+                "updatedInput": { "answers": { "test_env": "Prod" } },
+                "questionAnswers": { "test_env": { "options": ["Prod"] } },
+            }),
+        ),
+    );
+    assert_eq!(
+        calls.lock().unwrap()[0].1,
+        json!({ "answers": { "test_env": { "answers": ["Prod"] } } })
+    );
+}

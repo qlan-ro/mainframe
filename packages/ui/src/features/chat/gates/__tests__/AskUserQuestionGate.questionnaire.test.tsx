@@ -49,6 +49,21 @@ describe('AskUserQuestionGate on Questionnaire', () => {
     expect(response.questionAnswers).toEqual({ Q2: { options: ['b2'] } });
   });
 
+  it('answers twin Codex questions (same text, distinct ids) under their own ids, a skipped twin under none', () => {
+    const twins = [
+      { id: 'deploy_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+      { id: 'test_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+    ];
+    const reply = vi.fn<ReplyFn>();
+    render(<AskUserQuestionGate entry={entry(twins)} reply={reply} />);
+    fireEvent.click(screen.getByTestId('chat-question-skip-one'));
+    fireEvent.click(screen.getByTestId('chat-question-option-1-Prod'));
+    fireEvent.click(screen.getByTestId('chat-question-submit'));
+    const response = reply.mock.calls[0]![0];
+    expect((response.updatedInput as { answers: unknown }).answers).toEqual({ test_env: 'Prod' });
+    expect(response.questionAnswers).toEqual({ test_env: { options: ['Prod'] } });
+  });
+
   it('skipping every question one by one skips the whole request', async () => {
     const reply = vi.fn<ReplyFn>();
     render(<AskUserQuestionGate entry={entry(TWO)} reply={reply} />);

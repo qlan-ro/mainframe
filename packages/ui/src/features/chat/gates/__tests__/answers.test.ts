@@ -54,4 +54,27 @@ describe('assembleAnswers', () => {
     ]);
     expect(result).toEqual({ answers: {}, structured: {}, annotations: {} });
   });
+
+  it('keys a question that has a Codex id by that id, so twin questions keep apart', () => {
+    const twins: AskQuestion[] = [
+      { id: 'deploy_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+      { id: 'test_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+    ];
+    const both = assembleAnswers(twins, [
+      { options: ['Prod'], other: '', notes: 'after review' },
+      { options: ['Staging'], other: '', notes: '' },
+    ]);
+    expect(both.answers).toEqual({ deploy_env: 'Prod', test_env: 'Staging' });
+    expect(both.structured).toEqual({
+      deploy_env: { options: ['Prod'], notes: 'after review' },
+      test_env: { options: ['Staging'] },
+    });
+    expect(both.annotations).toEqual({ deploy_env: { notes: 'after review' } });
+    const skippedFirst = assembleAnswers(twins, [
+      { options: [], other: '', notes: '' },
+      { options: ['Prod'], other: '', notes: '' },
+    ]);
+    expect(skippedFirst.answers).toEqual({ test_env: 'Prod' });
+    expect(skippedFirst.structured).toEqual({ test_env: { options: ['Prod'] } });
+  });
 });

@@ -9,6 +9,7 @@ const SUFFIXES = [
 ];
 
 interface Question {
+  id?: string;
   question: string;
   multiSelect?: boolean;
   options?: { label: string }[];
@@ -64,14 +65,28 @@ export function recoverQuestionAnswers(reply: string, questions: readonly Questi
   return [];
 }
 
+/**
+ * An answer map's entries, in question order. The map is keyed by Codex
+ * question id when any key is one (the record Mainframe keeps for Codex),
+ * else by question text (the Claude CLI's map, or an older client's).
+ */
 export function structuredQuestionAnswers(value: unknown, questions: readonly Question[]) {
   const answers = record(value);
   if (!answers) return undefined;
-  return questions.flatMap(({ question }) => {
-    const answer = Object.prototype.hasOwnProperty.call(answers, question) ? answers[question] : undefined;
-    if (typeof answer === 'string') return [{ question, answer: [answer] }];
+  const has = (key: string | undefined): key is string =>
+    key !== undefined && Object.prototype.hasOwnProperty.call(answers, key);
+  const byId = questions.some(({ id }) => has(id));
+  return questions.flatMap(({ id, question }) => {
+    const key = byId ? id : question;
+    const answer = has(key) ? answers[key] : undefined;
+    const entry = (labels: string[]): AskUserQuestionAnswer => ({
+      question,
+      answer: labels,
+      ...(id && { questionId: id }),
+    });
+    if (typeof answer === 'string') return [entry([answer])];
     if (Array.isArray(answer) && answer.every((label): label is string => typeof label === 'string')) {
-      return [{ question, answer }];
+      return [entry(answer)];
     }
     return [];
   });

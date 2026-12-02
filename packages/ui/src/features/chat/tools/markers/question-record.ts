@@ -20,6 +20,8 @@ import type { ToolPart } from '../../view-model/turn/types';
 import { recoverQuestionAnswers, structuredQuestionAnswers } from './question-reply';
 
 export interface QuestionArg {
+  /** Codex's question id; two Codex questions may share their text. */
+  id?: string;
   question: string;
   header?: string;
   options?: { label: string; description?: string }[];
@@ -60,13 +62,24 @@ function resolveAnswers(part: ToolPart, questions: readonly QuestionArg[], reply
   return entries.length ? entries : recoverQuestionAnswers(reply, questions);
 }
 
-/** Each answer with the question it answers; a question the CLI reworded is the one in its place. */
+/**
+ * Each answer with the question it answers: the question with its Codex id,
+ * else the first question with its text not already answered, else (a
+ * question the CLI reworded) the unanswered question in its place.
+ */
 function matchAnswers(answers: readonly AskUserQuestionAnswer[], questions: readonly QuestionArg[]) {
-  const asked = (text: string) => questions.find(({ question }) => question === text);
-  const taken = new Set(answers.map((entry) => asked(entry.question)));
+  const taken = new Set<QuestionArg>();
+  const claim = (question: QuestionArg | undefined) => {
+    if (question) taken.add(question);
+    return question;
+  };
+  const byId = (id: string | undefined) => (id ? questions.find((question) => question.id === id) : undefined);
+  const byText = (text: string) => questions.find((question) => !taken.has(question) && question.question === text);
+  const named = answers.map((entry) => claim(byId(entry.questionId) ?? byText(entry.question)));
   return answers.map((entry, index) => {
-    const inPlace = taken.has(questions[index]) ? undefined : questions[index];
-    return { entry, question: asked(entry.question) ?? inPlace ?? { question: entry.question } };
+    const asked = questions[index];
+    const inPlace = () => (asked && !taken.has(asked) ? claim(asked) : undefined);
+    return { entry, question: named[index] ?? inPlace() ?? { question: entry.question } };
   });
 }
 

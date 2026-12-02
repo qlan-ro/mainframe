@@ -46,7 +46,7 @@ async fn a_kept_question_is_rebuilt_after_the_item_it_followed() {
         "turnId": "turn-1",
         "afterItemId": "a1",
         "questions": [{ "id": "format", "question": "Format?", "options": [{ "label": "GIF" }] }],
-        "answers": { "Format?": { "options": ["GIF"] } },
+        "answers": { "format": { "options": ["GIF"] } },
     });
     std::fs::write(
         records.join("codex-question-records/turn-1.jsonl"),

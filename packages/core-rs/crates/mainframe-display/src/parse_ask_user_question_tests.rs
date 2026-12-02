@@ -6,6 +6,7 @@ const SUFFIX: &str = ". You can now continue with the user's answers in mind.";
 fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
     AskUserQuestionAnswer {
         question: q.to_string(),
+        question_id: None,
         answer: a.iter().map(|&s| s.into()).collect(),
         choices: None,
         other: None,
@@ -17,6 +18,7 @@ fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
 
 fn kq(question: &str, multi_select: Option<bool>) -> KnownQuestion {
     KnownQuestion {
+        id: None,
         question: question.to_string(),
         multi_select,
         options: None,
@@ -115,6 +117,7 @@ fn anchored_keeps_free_text_verbatim() {
 fn anchored_splits_multi_select_only_for_multiselect() {
     let s = format!("{PREFIX}\"Pick\"=\"Red,Blue\"{SUFFIX}");
     let q = KnownQuestion {
+        id: None,
         question: "Pick".to_string(),
         multi_select: Some(true),
         options: Some(vec![

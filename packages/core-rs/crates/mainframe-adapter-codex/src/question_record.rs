@@ -5,8 +5,9 @@
 //! back as the JSON-RPC reply. Mainframe therefore keeps the record itself:
 //! one JSON line per answered question in
 //! `<data dir>/codex-question-records/<turnId>.jsonl`, with the questions,
-//! the answers keyed by question text (the shape of the Claude answer store),
-//! and the item the question followed. History splices it back into its turn
+//! the answers in the shape of the Claude answer store but keyed by Codex
+//! question id (two questions may share their text), and the item the
+//! question followed. History splices it back into its turn
 //! as a `mainframeQuestion` item, so a reload rebuilds the same
 //! `AskUserQuestion` call and result the live session drew.
 
@@ -42,7 +43,7 @@ pub struct QuestionItem {
     pub after_item_id: Option<String>,
     /// Codex's own `questions` array, as the gate received it.
     pub questions: Value,
-    /// Answers keyed by question text; `None` when nothing was answered.
+    /// Answers keyed by question id; `None` when nothing was answered.
     #[serde(default)]
     pub answers: Option<Value>,
 }
@@ -146,8 +147,9 @@ pub(crate) fn load(root: &Path, turn_id: &str) -> Vec<QuestionItem> {
         .collect()
 }
 
-/// `turns` with each kept question placed after the item it followed, or
-/// `None` when no turn has one.
+/// `turns` with each kept question placed after the item it followed, in
+/// the order asked (a later question after an earlier one with the same
+/// anchor), or `None` when no turn has one.
 pub(crate) fn splice(turns: &[ThreadReadTurn], root: &Path) -> Option<Vec<ThreadReadTurn>> {
     let mut found = false;
     let spliced = turns
@@ -169,6 +171,11 @@ pub(crate) fn splice(turns: &[ThreadReadTurn], root: &Path) -> Option<Vec<Thread
                             .position(|item| item_id(item).as_deref() == Some(anchor))
                     })
                     .map_or(turn.items.len(), |index| index + 1);
+                let at = at
+                    + turn.items[at..]
+                        .iter()
+                        .take_while(|item| matches!(item, ThreadItem::MainframeQuestion(_)))
+                        .count();
                 turn.items.insert(at, ThreadItem::MainframeQuestion(record));
             }
             turn
