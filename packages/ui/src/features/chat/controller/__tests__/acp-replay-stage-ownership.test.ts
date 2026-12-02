@@ -292,6 +292,7 @@ describe('AcpSessionPlane — run state and the settled cursor derive from the w
     client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' }); // captured on B's own stage
     host.dispatch.mockClear();
     client.emitReplayComplete(CHAT_ID); // B publishes — starts the run from B's own captured state
+    await tick(); // run state waits for the resume to confirm the subscription
 
     expect(eventsOf(host)).toContainEqual({ type: 'run.started', replayed: true });
     expect(idsOf(lastOf(transcripts(host))!.messages)).toEqual(['b-1']); // B's own content, not mixed with A's

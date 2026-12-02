@@ -14,8 +14,9 @@
  * its frames are routed live by `AcpTranscriptStore.apply()` regardless of
  * status, so nothing ever reads it.
  */
-import type { RevisionCursor, SessionUpdate } from '@qlan-ro/mainframe-types';
+import type { RevisionCursor } from '@qlan-ro/mainframe-types';
 import type { AcpItemAccumulator } from '../view-model/acp-item-accumulator';
+import type { RunSnapshot } from './acp-run-state';
 import { TurnRowBook } from './turn-row-book';
 
 export type ReplayStageStatus = 'open' | 'published' | 'discarded';
@@ -27,7 +28,7 @@ export class ReplayStage {
    * once this stage's own `completeReplay()` runs, against the items that
    * stage actually published. Never dispatched live mid-replay.
    */
-  pendingState: Extract<SessionUpdate, { sessionUpdate: 'state_update' }> | null = null;
+  pendingState: RunSnapshot | null = null;
   /**
    * THIS stage's own `session/resume` reply cursor (todo #377) — set by
    * `ReplayWindowCoordinator.openWindow()` right after the stage is created,

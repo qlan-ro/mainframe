@@ -15,6 +15,9 @@
  * "facade live" only when active; only the active thread renders, so an
  * inactive thread reading `ready` without a live stream is harmless.
  */
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
+import type { ChatActionHost } from './chat-actions';
 import { getChat, getChatWorkflowRuns } from '../../../lib/api/chats';
 import type { AcpClientHandle } from './acp-chat-controller';
 import { ReplayCancelledError } from './acp-replay-window';
@@ -120,5 +123,41 @@ export class ChatPlaneLoader {
         if (this.host.isDisposed() || !this.host.isActive()) return;
       }
     }
+  }
+}
+
+export class ChatConfigReconciler {
+  private readonly targetId = getActiveDaemon().id;
+  private configVersion = 0;
+  private modelRequests = 0;
+
+  constructor(
+    private readonly host: ChatActionHost,
+    private readonly isDisposed: () => boolean,
+  ) {}
+
+  observe(event: ChatStateEvent): void {
+    if (event.type === 'chat.config.updated') this.configVersion += 1;
+  }
+
+  async reconcile(chatId: string, request: () => Promise<Chat | undefined>): Promise<void> {
+    const matches = () =>
+      !this.isDisposed() && this.host.getDaemonId() === chatId && getActiveDaemon().id === this.targetId;
+    const usable = (chat: Chat | undefined): chat is Chat =>
+      chat?.id === chatId &&
+      typeof chat.adapterId === 'string' &&
+      (chat.model === undefined || typeof chat.model === 'string');
+    if (!matches()) return;
+    const atStart = this.configVersion;
+    const requestId = ++this.modelRequests;
+    const response = await request();
+    if (!matches()) return;
+    // A response is only current when nothing else has changed or is changing the chat; otherwise ask the daemon.
+    const current = this.configVersion === atStart && requestId === this.modelRequests && usable(response);
+    const version = ++this.configVersion;
+    const chat = current ? response : await getChat(this.host.getPort(), chatId);
+    if (!matches() || this.configVersion !== version) return;
+    if (!usable(chat)) throw new Error('Could not reload the chat configuration');
+    this.host.dispatch({ type: 'chat.config.updated', chat });
   }
 }
