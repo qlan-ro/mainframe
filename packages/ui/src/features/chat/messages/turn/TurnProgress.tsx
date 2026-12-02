@@ -62,11 +62,12 @@ export function ProgressLine({
   testId?: string;
   inline?: boolean;
 }) {
+  const Container = inline ? 'span' : 'div';
   if (phase.kind !== 'label' && phase.kind !== 'needs-you')
-    return <div data-testid={testId} data-phase="hidden" aria-hidden className="h-0" />;
+    return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
   const needsYou = phase.kind === 'needs-you';
   return (
-    <div data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
+    <Container data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
       <TraceLine
         role="status"
         status={needsYou ? 'warn' : 'running'}
@@ -82,6 +83,6 @@ export function ProgressLine({
           {needsYou ? 'Waiting on you' : phase.text}
         </TraceTitle>
       </TraceLine>
-    </div>
+    </Container>
   );
 }

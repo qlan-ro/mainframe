@@ -125,6 +125,23 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
   );
 }
 
+function DisclosureLine({ props }: { props: RowDisclosureProps }) {
+  return (
+    <Line
+      props={props}
+      trigger={
+        <TraceCollapsibleTrigger
+          data-testid={`${props.testId}-toggle`}
+          title={props.name}
+          quietChevron={!!props.statusLine}
+        >
+          {props.statusLine ?? <RowLine {...props} />}
+        </TraceCollapsibleTrigger>
+      }
+    />
+  );
+}
+
 export function RowDisclosure(props: RowDisclosureProps) {
   const { open, setOpen } = useRowOpen(props.rowKey, props.defaultOpen, props.earlierKeys);
   const { rowRef, beforeToggle } = useRowAnchor(open);
@@ -138,7 +155,7 @@ export function RowDisclosure(props: RowDisclosureProps) {
   if (!props.children)
     return (
       <div {...root} data-state="closed">
-        <Line props={props} />
+        <Line props={props} trigger={props.statusLine} />
       </div>
     );
   return (
@@ -152,16 +169,7 @@ export function RowDisclosure(props: RowDisclosureProps) {
         setOpen(next);
       }}
     >
-      {props.statusLine ?? (
-        <Line
-          props={props}
-          trigger={
-            <TraceCollapsibleTrigger data-testid={`${props.testId}-toggle`} title={props.name}>
-              <RowLine {...props} />
-            </TraceCollapsibleTrigger>
-          }
-        />
-      )}
+      <DisclosureLine props={props} />
       {/* Rows inside keep the steps' rhythm: a 24 px line every 28 px, as Trace's list spaces them. */}
       <TraceCollapsibleContent
         data-testid={`${props.testId}-body`}

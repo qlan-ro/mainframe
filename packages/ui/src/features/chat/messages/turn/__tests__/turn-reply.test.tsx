@@ -139,8 +139,7 @@ describe('the retained command group', () => {
     const thinking = screen.getByText('Thinking');
     expectShimmerLine(thinking.closest('[data-slot=trace-line]')!);
     expect(row).toContainElement(thinking);
-    expect(thinking.closest('button')).toBeNull();
-    expect(screen.queryByTestId('chat-step-group-a-toggle')).toBeNull();
+    expect(thinking.closest('button')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chat-step-group-a-body')).toBeVisible();
 
     if (exit === 'later text') {
@@ -154,6 +153,7 @@ describe('the retained command group', () => {
       expect(screen.queryByText('Thinking')).toBeNull();
       await advance(1);
       expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Thinking');
+      expect(screen.queryByRole('button', { name: 'Thinking' })).toBeNull();
       expect(row).not.toContainElement(screen.getByText('Thinking'));
     } else {
       view.update(messages(false, false), { isRunning: false });
@@ -178,15 +178,25 @@ describe('the retained command group', () => {
         : []),
       assistant(commands, 'commands', { stamps: stamps('user', ['work', 'work']) }),
     ];
-    show(messages, { isRunning: true, scroll: plainList() });
+    const view = show(messages, { isRunning: true, scroll: plainList() });
     const row = screen.getByRole('button', { name: /Ran 2 commands/ });
     const work = row.closest('[data-work-turn]');
     await advance(4999);
     expect(screen.queryByText('Thinking')).toBeNull();
     await advance(1);
     expect(screen.getAllByText('Thinking')).toHaveLength(1);
-    expect(row).not.toBeInTheDocument();
+    expect(row).toHaveAccessibleName('Thinking');
     expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
+    const trigger = screen.getByRole('button', { name: 'Thinking' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chat-step-group-a-body')).toHaveTextContent('pwd');
+    view.update([
+      ...messages,
+      assistant([text('Checking the result.')], 'commentary', { stamps: stamps('user', ['work']) }),
+    ]);
+    expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('takes over when settled commands arrive in an already mounted live turn', async () => {
@@ -209,7 +219,7 @@ describe('the retained command group', () => {
     await advance(1);
     expect(screen.getAllByText('Thinking')).toHaveLength(1);
     expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
-    expect(row).not.toBeInTheDocument();
+    expect(row).toHaveAccessibleName('Thinking');
     expect(screen.getAllByTestId('chat-turn-progress')).toHaveLength(1);
   });
 

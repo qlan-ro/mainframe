@@ -90,7 +90,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       // A page of older messages can put an earlier call in front of the run: it was keyed by a later one then.
       earlierKeys={step.units.slice(1).map((unit) => `group:${unit.key}`)}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
-      name={going ? `${label} ${live.target}`.trim() : label}
+      name={thinking ? 'Thinking' : going ? `${label} ${live.target}`.trim() : label}
       // Spoken once where the live verb says it already ("Running pnpm test").
       statusWord={STATUS_WORDS[going ? 'running' : 'success']}
       status={going ? 'running' : undefined}
