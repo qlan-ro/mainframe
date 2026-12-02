@@ -6,7 +6,9 @@ import { noWindowHost } from './history-host-kit';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 
 function fixture() {
-  const client = makeFakeAcpClient({ capabilities: { windowedHistory: true, historySearch: true } });
+  const client = makeFakeAcpClient({
+    capabilities: { windowedHistory: true, historySearch: true, historyAround: true },
+  });
   const held = new Set(['new']);
   let state: HistoryLoadState | undefined;
   let active = true;
@@ -37,7 +39,7 @@ function fixture() {
   };
 }
 
-beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT }));
+beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT, plainTranscript: true }));
 
 describe('windowed history loading', () => {
   it('applies the whole load-through synchronously and retains the lowered floor', async () => {
@@ -107,6 +109,28 @@ describe('windowed history loading', () => {
     }
   });
 
+  it('keeps export paging errors in the live transcript while showing a search result', async () => {
+    const f = fixture();
+    f.client.historyAround = vi.fn().mockResolvedValue({
+      firstItemId: 'earlier',
+      lastItemId: 'result',
+      hasBefore: true,
+      hasAfter: true,
+    });
+    expect(await f.history.load('result')).toBe(true);
+    f.client.historyPage = vi.fn(async (_, apply) => {
+      apply({ hasMore: true, stale: true, floorItemId: 'new' });
+    });
+
+    expect(await f.history.loadLive()).toBe(false);
+    expect(f.client.historyPage).toHaveBeenCalledTimes(2);
+    expect(f.state()?.detached?.hasBefore).toBe(true);
+    expect(f.state()?.error).toBeUndefined();
+    expect(await f.history.load()).toBe(true);
+    expect(f.history.returnToTail()).toBe(true);
+    expect(f.state()?.error).toBe('Could not load earlier messages');
+  });
+
   it('retries stale pages only once and surfaces failures for the load action', async () => {
     const f = fixture();
     f.client.historyPage = vi.fn(async (_, apply) => {
@@ -114,6 +138,11 @@ describe('windowed history loading', () => {
     });
     expect(await f.history.load()).toBe(false);
     expect(f.client.historyPage).toHaveBeenCalledTimes(2);
+    expect(f.state()).toMatchObject({
+      hasMore: true,
+      loading: false,
+      error: 'Could not load earlier messages',
+    });
     f.client.historyPage = vi.fn().mockRejectedValue(new Error('disconnected'));
     await expect(f.history.load()).rejects.toThrow('disconnected');
     expect(f.state()).toMatchObject({ loading: false, error: 'disconnected' });

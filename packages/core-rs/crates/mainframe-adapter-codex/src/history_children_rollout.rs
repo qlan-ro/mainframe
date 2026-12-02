@@ -88,6 +88,16 @@ impl<'a> Turns<'a> {
     fn flush(&mut self, status: &str, end: Option<&Value>) {
         let mut items = parse_response_items(&self.kept, &mut self.counter, self.has_users);
         let mut completed = std::mem::take(&mut self.completed);
+        if !self.has_users {
+            // Codex stores injected context as role:user response items.
+            items.retain(|item| !matches!(item, ThreadItem::UserMessage(_)));
+            let user_items = completed
+                .iter()
+                .filter(|item| item["type"] == "UserMessage")
+                .filter_map(|item| serde_json::from_value(item.clone()).ok())
+                .map(ThreadItem::UserMessage);
+            items.splice(..0, user_items);
+        }
         for item in &mut items {
             let kind = kind(item);
             let at = completed

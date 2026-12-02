@@ -79,3 +79,13 @@ it('double-click restores the 780px default', () => {
   fireEvent.doubleClick(screen.getByTestId('transcript-width-handle-left'));
   expect(useUiPrefs.getState().transcriptWidth).toBe(780);
 });
+
+it('names the gestures for screen readers without a hover tooltip', () => {
+  renderHarness();
+  const handles = screen.getAllByRole('separator', { name: 'Resize transcript' });
+  expect(handles).toHaveLength(2);
+  for (const handle of handles) {
+    expect(handle.getAttribute('title')).toBeNull();
+    expect(handle.getAttribute('aria-description')).toBe('Drag to resize · double-click to reset');
+  }
+});

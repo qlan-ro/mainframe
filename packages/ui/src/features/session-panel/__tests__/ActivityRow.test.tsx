@@ -230,11 +230,14 @@ describe('ActivityRow — workflow', () => {
     expect(screen.getByTestId('session-panel-workflow-phase-2')).not.toHaveAttribute('data-status', 'running');
   });
 
-  it('opens the run’s detail from a running agent', async () => {
-    render(<ActivityRow row={workflow} run={run} now={60_000} onActivate={onActivate} />);
+  it('opens a running agent on its own, not the run’s detail (R13)', async () => {
+    const onOpenAgent = vi.fn();
+    render(<ActivityRow row={workflow} run={run} now={60_000} onActivate={onActivate} onOpenAgent={onOpenAgent} />);
     fireEvent.click(screen.getByTestId('session-panel-activity-task:wf-1'));
     await userEvent.click(screen.getByTestId('session-panel-workflow-agent-ui'));
-    expect(await screen.findByTestId('chat-workflow-panel-wf-1')).toBeInTheDocument();
+    expect(onOpenAgent).toHaveBeenCalledOnce();
+    expect(onOpenAgent.mock.calls[0]![0]).toMatchObject({ agentId: 'ui', label: 'Typecheck ui' });
+    expect(screen.queryByTestId('chat-workflow-panel-wf-1')).toBeNull();
   });
 
   it('jumps instead when no run is known', () => {
@@ -256,8 +259,8 @@ describe('ActivityRow — workflow', () => {
     fireEvent.click(screen.getByTestId('session-panel-activity-task:wf-1'));
     const strays = within(screen.getByRole('group', { name: 'Agents outside the phases' }));
     expect(strays.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Open Stray check, failed, 4s',
-      'Open Stray build, running, 18s',
+      'Open Stray check in the workspace, failed, 4s',
+      'Open Stray build in the workspace, running, 18s',
     ]);
   });
 

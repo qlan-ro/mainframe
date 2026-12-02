@@ -14,7 +14,7 @@ import { BodyNote } from '../tools/bodies/Surface';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
 import { useTaskChat, type TaskChatView } from './use-task-chat';
 
-export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after'> {
+export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
   taskId: string;
   /** Opens the child chat; absent while its list row has not loaded. */
@@ -58,6 +58,7 @@ export function TaskChatSteps({ chatId, taskId, onOpen, ...steps }: TaskChatStep
             <AgentSteps
               {...steps}
               messages={view.messages}
+              startsLate={view.hiddenCount > 0}
               chatId={chatId}
               pendingToolIds={view.pendingToolIds}
               before={

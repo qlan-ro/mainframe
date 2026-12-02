@@ -10,30 +10,33 @@
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { useNow } from '@/lib/use-now';
 import { neutralizedRun } from './workflow-agent-view';
+import { WorkflowAgentOpenerProvider, type OpenWorkflowAgent } from './workflow-agent-opener';
 import { runKey } from './workflow-progress';
 import { WorkflowPhaseList } from './WorkflowPhaseList';
 import { WorkflowRunPanelHeader } from './WorkflowRunPanelHeader';
 import { WorkflowRunUnavailable } from './WorkflowRunUnavailable';
 import { WorkflowStaleBanner } from './WorkflowStaleBanner';
 
-export function WorkflowRunPanel({ run }: { run: ClaudeWorkflowRun }) {
+export function WorkflowRunPanel({ run, onOpenAgent }: { run: ClaudeWorkflowRun; onOpenAgent?: OpenWorkflowAgent }) {
   const now = useNow();
   const view = neutralizedRun(run, now);
   const key = runKey(view);
 
   return (
-    <div data-testid={`chat-workflow-panel-${key}`} className="flex max-h-[min(440px,56vh)] flex-col">
-      <WorkflowRunPanelHeader run={view} now={now} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1.5">
-        {view.status === 'unavailable' ? (
-          <WorkflowRunUnavailable />
-        ) : (
-          <>
-            <WorkflowStaleBanner run={view} now={now} />
-            <WorkflowPhaseList run={view} />
-          </>
-        )}
+    <WorkflowAgentOpenerProvider value={onOpenAgent ?? null}>
+      <div data-testid={`chat-workflow-panel-${key}`} className="flex max-h-[min(440px,56vh)] flex-col">
+        <WorkflowRunPanelHeader run={view} now={now} />
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 py-1.5">
+          {view.status === 'unavailable' ? (
+            <WorkflowRunUnavailable />
+          ) : (
+            <>
+              <WorkflowStaleBanner run={view} now={now} />
+              <WorkflowPhaseList run={view} />
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    </WorkflowAgentOpenerProvider>
   );
 }

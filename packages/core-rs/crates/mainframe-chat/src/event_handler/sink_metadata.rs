@@ -36,6 +36,12 @@ impl SessionSinkImpl {
         if self.shared.maintenance.active(&self.chat_id) {
             return;
         }
+        if let Some(cell) = self.shared.active(&self.chat_id) {
+            // Replaced every report, so a turn without a breakdown never keeps
+            // showing an older one.
+            cell.lock_recover().context_breakdown =
+                mainframe_types::adapter::ContextBreakdown::of(&usage);
+        }
         // Persist the CLI's own totals so the meter survives reloads and
         // dormant-chat turns instead of regressing to a catalog-window guess
         // (#197). `chat.updated` is broadcast ungated (unlike chat.contextUsage,
@@ -66,7 +72,10 @@ impl SessionSinkImpl {
         }
         self.notify_surface(ChatSurfaceEvent::Usage {
             chat_id: self.chat_id.clone(),
-            usage,
+            usage: ContextUsage {
+                breakdown: None,
+                ..usage
+            },
         });
     }
 

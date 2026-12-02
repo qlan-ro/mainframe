@@ -296,3 +296,15 @@ describe('outside a reply', () => {
     expect(startPortTunnel).not.toHaveBeenCalled();
   });
 });
+
+it('previews the actual destination without starting a tunnel', () => {
+  renderLink();
+  expect(link()).toHaveAccessibleDescription('Opens through a tunnel');
+  fireEvent.focus(link());
+  const card = screen.getByRole('tooltip', { name: 'Server destination' });
+  expect(card).toHaveTextContent('Opens through a tunnel');
+  emit({ state: 'ready', label: 'port:5173', url: TUNNEL_URL });
+  expect(card).toHaveTextContent(TUNNEL_URL);
+  expect(link()).toHaveAccessibleDescription(TUNNEL_URL);
+  expect(startPortTunnel).not.toHaveBeenCalled();
+});
