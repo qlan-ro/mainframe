@@ -49,8 +49,18 @@ const NONE: ReadonlySet<string> = new Set();
 const OWN_ROWS: ReadonlySet<ToolKind> = new Set(['artifact', 'html-preview']);
 
 export function canGroupTool({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
+  return (
+    part.type === 'tool-call' &&
+    !OWN_ROWS.has(toolKind(part.toolName)) &&
+    canShowToolProgress({ part }, { pending, background, open })
+  );
+}
+
+export function canShowToolProgress(
+  { part }: Pick<TurnUnit, 'part'>,
+  { pending, background = NONE, open = false }: Grouping,
+): boolean {
   if (part.type !== 'tool-call' || isMarkerTool(part.toolName) || isChildWork(part.toolName)) return false;
-  if (OWN_ROWS.has(toolKind(part.toolName))) return false;
   if (background.has(part.toolCallId) && runsInBackground(part)) return false;
   const status = resolveToolStatus(part, pending);
   return status === 'success' || status === 'failed' || status === 'denied' || (open && status === 'running');

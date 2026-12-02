@@ -6,7 +6,10 @@
  * The turn is grouped once per model, whichever of its slices asks first. A slice re-renders only when its own
  * steps changed: the array it got before is handed back while every step and unit in it is the same object.
  */
-import { groupTurnSteps, canGroupTool, type Step } from '../../view-model/turn/group-steps';
+import { groupTurnSteps, canShowToolProgress, type Step } from '../../view-model/turn/group-steps';
+import { toolKind } from '../../view-model/turn/tool-kind';
+import { resolveToolStatus } from '../../view-model/turn/tool-status';
+import { inlinePreviewReference } from './inline-preview-reference';
 import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useTranscriptScope } from './transcript-scope';
@@ -99,7 +102,14 @@ export function useTailStep(): Step | undefined {
       tail = steps[steps.length - 1] ?? tail;
     }
     if (tail?.type === 'group') return tail.live ? tail : undefined;
-    if (tail && canGroupTool(tail.unit, { pending: pendingToolIds, background: value.children.background }))
+    const part = tail?.unit.part;
+    if (
+      part?.type === 'tool-call' &&
+      toolKind(part.toolName) === 'html-preview' &&
+      inlinePreviewReference(part, resolveToolStatus(part, pendingToolIds))
+    )
+      return undefined;
+    if (tail && canShowToolProgress(tail.unit, { pending: pendingToolIds, background: value.children.background }))
       return tail;
     return undefined;
   }, undefined);
