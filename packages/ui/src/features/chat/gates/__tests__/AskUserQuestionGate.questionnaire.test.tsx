@@ -1,7 +1,7 @@
 /**
  * What the Questionnaire rebuild adds to the question gate (#472): the
- * per-question Skip beside the whole-request one, notes sent as the CLI's
- * `annotations`, and the kit's keyboard model.
+ * per-question Skip beside the whole-request one, no note field (notes go in
+ * "Other"), and the kit's keyboard model.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -78,24 +78,17 @@ describe('AskUserQuestionGate on Questionnaire', () => {
     });
   });
 
-  it('sends a note as the CLI annotation, and Enter in the note does not submit', () => {
+  it('has no note field, and sends no note: a note is written in "Other"', () => {
     const reply = vi.fn<ReplyFn>();
     render(<AskUserQuestionGate entry={entry(ONE)} reply={reply} />);
-    fireEvent.click(screen.getByTestId('chat-question-option-0-GIF'));
-    const note = screen.getByTestId('chat-question-notes-input-0');
-    expect(note).toHaveAccessibleName('Note for the agent');
-    fireEvent.change(note, { target: { value: 'loop it' } });
-    const enter = fireEvent.keyDown(note, { key: 'Enter' });
-    expect(enter).toBe(false);
-    expect(reply).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('chat-question-notes-input-0')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull();
+    expect(screen.getAllByRole('textbox')).toEqual([screen.getByTestId('chat-question-other-input-0')]);
+    fireEvent.change(screen.getByTestId('chat-question-other-input-0'), { target: { value: 'GIF, and loop it' } });
     fireEvent.click(screen.getByTestId('chat-question-submit'));
     const response = reply.mock.calls[0]![0];
-    expect(response.updatedInput).toEqual({
-      questions: ONE,
-      answers: { 'Pick a format': 'GIF' },
-      annotations: { 'Pick a format': { notes: 'loop it' } },
-    });
-    expect(response.questionAnswers).toEqual({ 'Pick a format': { options: ['GIF'], notes: 'loop it' } });
+    expect(response.updatedInput).toEqual({ questions: ONE, answers: { 'Pick a format': 'GIF, and loop it' } });
+    expect(response.questionAnswers).toEqual({ 'Pick a format': { options: [], other: 'GIF, and loop it' } });
   });
 
   it('a number key picks the option with that shortcut', () => {

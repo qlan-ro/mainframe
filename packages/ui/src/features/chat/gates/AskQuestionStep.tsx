@@ -1,12 +1,11 @@
 /**
  * One AskUserQuestion question as a shadcn Questionnaire item: a fieldset
  * named by the question, native radios (or checkboxes for a multi-select),
- * the freeform input as "Other", and an optional note for the agent.
+ * and the freeform input as "Other", where the owner also writes any note.
  */
-import { useId, type KeyboardEvent } from 'react';
+import { useId } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { QuestionIcon } from '@/components/ui/glyphs';
-import { Input } from '@/components/ui/input';
 import {
   QuestionnaireChoice,
   QuestionnaireChoices,
@@ -17,7 +16,7 @@ import {
 } from '@/components/ui/questionnaire';
 import { cn } from '@/lib/utils';
 import { GATE_BODY_INSET } from './shared/GateShell';
-import { noteField, questionField, type AskQuestion } from './answers';
+import { questionField, type AskQuestion } from './answers';
 import { QuestionChoiceText } from './question-choice';
 import { visibleLine, visibleText } from './visible-text';
 
@@ -31,11 +30,6 @@ export interface AskQuestionStepProps {
   onStatusChange: (index: number, status: QuestionnaireItemStatus) => void;
 }
 
-/** Enter in a one-line field would submit the form natively; the note is no answer to continue from. */
-function holdEnter(event: KeyboardEvent<HTMLInputElement>) {
-  if (event.key === 'Enter') event.preventDefault();
-}
-
 /** The question is the title; its context sits under it, with no label above (G4). */
 function StepHead({
   question,
@@ -47,7 +41,7 @@ function StepHead({
   const header = question.header && visibleLine(question.header);
   const details = [header, question.multiSelect ? 'select all that apply' : undefined].filter(Boolean).join(' · ');
   return (
-    <div className={cn('flex items-start gap-2.5 px-4 pt-3.5 pb-2.5', counted && 'pr-16')}>
+    <div className={cn('flex items-start gap-2.5 px-4 pt-3 pb-2', counted && 'pr-16')}>
       <span
         data-testid="gate-head-tile"
         className="mt-px inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary/12 text-accent-ink"
@@ -99,16 +93,6 @@ export function AskQuestionStep({ question, index, asker, counted, onStatusChang
           placeholder="Other: write your own answer"
         />
       </QuestionnaireChoices>
-      <div className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
-        <Input
-          name={noteField(index)}
-          data-testid={`chat-question-notes-input-${index}`}
-          aria-label="Note for the agent"
-          placeholder="Add a note for the agent (optional)"
-          onKeyDown={holdEnter}
-          className="h-7 rounded-md border-dashed border-input bg-transparent px-2.5 text-meta shadow-none"
-        />
-      </div>
     </QuestionnaireItem>
   );
 }

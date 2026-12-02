@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it } from 'vitest';
 import type { ToolPart } from '../../../view-model/turn/types';
@@ -48,11 +48,9 @@ it.each([true, false])('records structured answers and the note (live=%s)', (liv
 
 it('keeps the questionnaire frozen: every control disabled, nothing focusable, focus left alone', () => {
   const before = document.activeElement;
-  render(
-    <QuestionCard
-      part={part({ content: '', askUserQuestion: [{ question: 'Which window first?', answer: ['Weekly'] }] })}
-    />,
-  );
+  const call = part({ content: '', askUserQuestion: [{ question: 'Which window first?', answer: ['Weekly'] }] });
+  const args = { questions: [{ question: 'Which window first?', options: [{ label: 'Weekly' }] }] };
+  render(<QuestionCard part={{ ...call, args }} />);
   const card = screen.getByTestId('chat-ask-card');
   expect(document.activeElement).toBe(before);
   const controls = card.querySelectorAll('input');
@@ -60,6 +58,20 @@ it('keeps the questionnaire frozen: every control disabled, nothing focusable, f
   controls.forEach((input) => expect(input).toBeDisabled());
   expect(card.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')).toHaveLength(0);
   expect(screen.getByRole('radio', { name: 'Weekly' })).toBeChecked();
+  // With one question there is nothing to page through.
+  expect(screen.queryByTestId('chat-ask-pager')).toBeNull();
+  expect(screen.queryByTestId('chat-ask-progress')).toBeNull();
+});
+
+it('with several questions, only the pager takes focus: every question control stays disabled', () => {
+  const askUserQuestion = [{ question: 'Which window first?', answer: ['Weekly'] }];
+  render(<QuestionCard part={part({ content: '', askUserQuestion })} />);
+  const card = screen.getByTestId('chat-ask-card');
+  card.querySelectorAll('input').forEach((input) => expect(input).toBeDisabled());
+  expect([...card.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')]).toEqual([
+    screen.getByRole('button', { name: 'Back to the previous question' }),
+    screen.getByRole('button', { name: 'Next question' }),
+  ]);
 });
 
 it('is a full-width card in the transcript column, not a bubble', () => {
@@ -91,7 +103,9 @@ it.each([
   ['the second', { question: 'Ship today?', answer: ['Yes'] }, 'Which window first?'],
 ])('keeps the question left open when only %s was answered', (_which, entry, left) => {
   render(<QuestionCard part={part({ content: '', askUserQuestion: [entry] })} />);
+  if (left === 'Ship today?') fireEvent.click(screen.getByTestId('chat-ask-next'));
   expect(screen.getByText(left)).toBeVisible();
+  expect(screen.getByRole('group', { name: left })).toHaveTextContent('Not answered');
   expect(statuses()).toEqual(['Not answered']);
 });
 

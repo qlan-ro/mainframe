@@ -592,7 +592,7 @@
       "y": 0
     },
     "Chat-Composer-Questions.dc.html": {
-      "h": 920,
+      "h": 880,
       "page": "composer",
       "title": "Chat — question gate on Questionnaire",
       "w": 1360,
@@ -600,7 +600,7 @@
       "y": 12351
     },
     "Chat-Thread-Questions.dc.html": {
-      "h": 2360,
+      "h": 2320,
       "page": "transcript",
       "title": "Chat transcript · answered questions",
       "w": 1360,

@@ -4,11 +4,11 @@
  * question, shown one at a time, native radios and checkboxes, number
  * shortcuts, arrow keys, Enter to continue and ⌘/Ctrl+Enter from anywhere.
  *
- * Two additions sit beside the kit's own parts, as the owner decided (#472):
+ * One addition sits beside the kit's own parts, as the owner decided (#472):
  * the whole-request Skip is a plain button next to the per-question
- * `QuestionnaireSkip`, and each question takes an optional note, sent as the
- * CLI's `annotations`. Next and Submit wait for an answer or a skip, as the
- * docs' Navigation State example does.
+ * `QuestionnaireSkip`. There is no note field: the owner writes notes in
+ * "Other". Next and Submit wait for an answer or a skip, as the docs'
+ * Navigation State example does.
  */
 import { useCallback, useState, type SubmitEvent } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
@@ -24,7 +24,14 @@ import {
 } from '@/components/ui/questionnaire';
 import { cn } from '@/lib/utils';
 import type { ChatPermissionEntry } from '../controller/chat-thread-state';
-import { GateCardShell, GATE_BODY_INSET, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import {
+  GateCardShell,
+  GATE_BODY_INSET,
+  GATE_BUTTON,
+  GATE_COUNTER,
+  GATE_OUTLINE,
+  GATE_PRIMARY,
+} from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { AskQuestionStep } from './AskQuestionStep';
 import { assembleAnswers, questionField, readPicks, type AskQuestion } from './answers';
@@ -53,7 +60,7 @@ function useStatuses() {
 function GateProgress() {
   return (
     <QuestionnaireProgress
-      className="absolute top-3.5 right-4 rounded-sm border border-input px-1.5 py-px font-mono text-caption/[normal] text-ink-secondary"
+      className={cn('absolute top-3 right-4', GATE_COUNTER)}
       render={(props, state) => (
         <span {...props}>
           {state.current} of {state.total}
@@ -66,7 +73,7 @@ function GateProgress() {
 /** Skip all (the owner's addition, #472), then the kit's Skip, Back, Next and Submit. */
 function GateActions({ several, waiting, onSkipAll }: { several: boolean; waiting: boolean; onSkipAll: () => void }) {
   return (
-    <QuestionnaireActions className={cn('pr-4 pb-3.5', GATE_BODY_INSET)}>
+    <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
       <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
         {several ? 'Skip all' : 'Skip'}
       </Button>
@@ -100,10 +107,10 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const picks = readPicks(event.currentTarget, questions.length);
-    const { answers, structured, annotations } = assembleAnswers(questions, picks);
+    const { answers, structured } = assembleAnswers(questions, picks);
     // Every question skipped one by one is the whole request skipped.
     const none = Object.keys(answers).length === 0;
-    void reply(buildAskUserQuestionResponse(entry, none ? undefined : answers, structured, annotations));
+    void reply(buildAskUserQuestionResponse(entry, none ? undefined : answers, structured));
   };
 
   return (

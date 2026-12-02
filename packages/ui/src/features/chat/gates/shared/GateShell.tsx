@@ -24,6 +24,10 @@ export const GATE_BODY_INSET = 'pl-[calc(1rem+1.5rem+0.625rem)]';
 /** A gate's primary answer: white text needs the deeper blue (DESIGN.md, Deep Blue Fill). */
 export const GATE_PRIMARY = 'bg-accent-fill text-white hover:brightness-108';
 
+/** A gate's "1 of 3" counter badge; the answered question's pager draws the same one. */
+export const GATE_COUNTER =
+  'rounded-sm border border-input px-1.5 py-px font-mono text-caption/[normal] text-ink-secondary';
+
 /** Every answer's button, and the outlined and refusing ones (DESIGN.md, Buttons). */
 export const GATE_BUTTON = 'h-8 text-row font-medium shadow-none';
 export const GATE_OUTLINE =

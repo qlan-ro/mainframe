@@ -4,13 +4,15 @@
  * shadcn Questionnaire (`npx shadcn add questionnaire`, radix-vega), on the
  * `@shadcn/react/questionnaire` primitive. The parts, their slots and their
  * state attributes are the registry's; the classes follow Mainframe's tokens:
- * compact rows aligned to the gate's text (G4), the solid focus line (C3), the
+ * compact 6 × 12 px rows aligned to the gate's text (G4), the solid focus line (C3), the
  * deep-blue fill for a chosen indicator, and the queue well for a chosen row.
  *
  * Mainframe additions, both documented by the primitive's own state:
  * - `QuestionnaireChoice` also styles `data-disabled` rows that stay checked,
  *   so a frozen answer (every control disabled) still reads at full contrast.
  * - The navigation parts take Mainframe's gate button sizes from the caller.
+ * - `QuestionnaireItem` draws the inset focus line when the kit moves keyboard
+ *   focus onto it (the next question after Enter).
  */
 import * as React from 'react';
 import { Questionnaire as QuestionnairePrimitive } from '@shadcn/react/questionnaire';
@@ -44,7 +46,7 @@ function QuestionnaireItem({ className, ...props }: React.ComponentProps<typeof 
   return (
     <QuestionnairePrimitive.Item
       data-slot="questionnaire-item"
-      className={cn('flex min-w-0 flex-col border-0 p-0 outline-none', className)}
+      className={cn('flex min-w-0 flex-col border-0 p-0 outline-none focus-visible:focus-line-inset', className)}
       {...props}
     />
   );
@@ -77,14 +79,14 @@ function QuestionnaireChoices({ className, ...props }: React.ComponentProps<type
   return (
     <QuestionnairePrimitive.Choices
       data-slot="questionnaire-choices"
-      className={cn('group/questionnaire-choices grid min-w-0 gap-1.5', className)}
+      className={cn('group/questionnaire-choices grid min-w-0 gap-1', className)}
       {...props}
     />
   );
 }
 
 const CHOICE =
-  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 rounded-md border border-input bg-transparent px-3 py-2 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[>input:focus-visible]:focus-line-inset data-checked:border-primary/45 data-checked:bg-queue-well data-invalid:border-fail data-disabled:cursor-default data-disabled:hover:bg-transparent data-disabled:data-checked:hover:bg-queue-well';
+  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 rounded-md border border-input bg-transparent px-3 py-1.5 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[input:focus-visible]:focus-line-inset data-checked:border-primary/45 data-checked:bg-queue-well data-invalid:border-fail data-disabled:cursor-default data-disabled:hover:bg-transparent data-disabled:data-checked:hover:bg-queue-well';
 
 const INDICATOR =
   'pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-[4px] border border-muted-foreground group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-accent-fill group-data-checked/questionnaire-choice:bg-accent-fill group-data-checked/questionnaire-choice:text-white';

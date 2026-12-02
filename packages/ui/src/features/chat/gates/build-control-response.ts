@@ -39,15 +39,12 @@ export function buildAskUserQuestionResponse(
   e: ChatPermissionEntry,
   answers: Record<string, string | string[]> | undefined,
   structured?: Record<string, QuestionSelection>,
-  annotations?: Record<string, { notes: string }>,
 ): ControlResponse {
   if (!answers) return { ...base(e), behavior: 'deny' };
-  const notes = annotations && Object.keys(annotations).length > 0 ? { annotations } : {};
   return {
     ...base(e),
     behavior: 'allow',
-    // The CLI writes each note into its reply as `notes: …` (it reads `annotations` beside `answers`).
-    updatedInput: { ...e.request.input, answers, ...notes },
+    updatedInput: { ...e.request.input, answers },
     ...(structured && { questionAnswers: structured }),
   };
 }

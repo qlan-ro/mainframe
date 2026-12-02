@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { mfToast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import { DelegatedGateProbes } from './DelegatedGateProbes';
 import { GateCard } from './GateCard';
 import { GateGuard } from './GateGuard';
@@ -13,10 +14,17 @@ import { useGateQueue, type PendingGate } from './use-gate-queue';
  * task (G5, `useGateQueue`).
  *
  * The slot is pinned so a gate never scrolls out of reach: a user reading back
- * through the transcript still sees what is blocking the run. The 45vh cap
- * bounds the slot, and it shrinks first inside the scrollport-bounded footer
- * so the composer stays usable when Find reduces the available space. The slot
- * scrolls internally when it reaches either cap.
+ * through the transcript still sees what is blocking the run. A permission or
+ * plan gate is capped at 45vh. A question has no cap of its own: it may take
+ * all the room above the composer that the scrollport-bounded footer allows
+ * (`ThreadFooter` lets a question take the transcript strip it leaves for the
+ * other gates), so three options and "Other" show whole in a 500 px window.
+ * Either way the slot
+ * shrinks first inside the footer, so the composer stays usable and the card
+ * never sits behind it, and the slot scrolls internally at its cap. A question
+ * that still overflows fades at the cut edge (`scroll-fade-y` draws a ramp only
+ * where content continues). The other gates keep their answers pinned to the
+ * slot's bottom edge, which a fade would cover.
  *
  * `px-1` with a matching `-mx-1` gives the card's accent ring room inside a
  * scroll container (`overflow-y-auto` computes the other axis to `auto` too)
@@ -68,6 +76,7 @@ function FrontGate({ gate, more }: { gate: PendingGate; more: number }) {
 
 export function ChatGateMount() {
   const { front, more } = useGateQueue();
+  const question = front?.entry.request.toolName === 'AskUserQuestion';
   return (
     <>
       <DelegatedGateProbes />
@@ -80,7 +89,13 @@ export function ChatGateMount() {
           data-chat-gate
           role="group"
           aria-label="Pending request"
-          className="-mx-1 mb-2 min-h-[min(6rem,45vh)] max-h-[45vh] shrink-[100] overflow-y-auto px-1 py-1"
+          // `ThreadFooter` gives a pending question more room.
+          data-gate-kind={question ? 'question' : undefined}
+          className={cn(
+            '-mx-1 mb-2 min-h-[min(6rem,45vh)] shrink-[100] overflow-y-auto px-1 py-1',
+            // A 40 px ramp, at full depth until the first 16 px of scroll: a short overflow still reads as cut.
+            question ? 'scroll-fade-y [--scroll-fade-reveal:1rem] [--scroll-fade-size:2.5rem]' : 'max-h-[45vh]',
+          )}
         >
           <FrontGate gate={front} more={more} />
         </div>

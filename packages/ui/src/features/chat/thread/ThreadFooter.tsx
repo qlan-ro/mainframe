@@ -44,7 +44,9 @@ export function ThreadFooter({
   return (
     <div
       ref={footerRef}
-      className={`flex max-h-[calc(100cqh-2rem)] shrink-0 flex-col bg-background${sticky ? ' sticky bottom-0 mt-auto' : ''}`}
+      // The footer leaves a strip of transcript above it; a pending question may take that
+      // strip too, so a short window still shows it whole (ChatGateMount).
+      className={`flex max-h-[calc(100cqh-2rem)] shrink-0 flex-col bg-background has-data-[gate-kind=question]:max-h-[100cqh]${sticky ? ' sticky bottom-0 mt-auto' : ''}`}
     >
       <div
         data-testid="chat-thread-footer"

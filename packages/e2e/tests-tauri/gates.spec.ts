@@ -17,7 +17,6 @@
  *   chat-permission-show-rest         — scrolls to the end of what is allowed; until it was in view the allowing answers are aria-disabled
  *   chat-permission-details-pre       — raw JSON.stringify(request.input), shown when open
  *   chat-question-other-input-{q}     — the Questionnaire's freeform "Other" input for question q, always shown
- *   chat-question-notes-input-{q}     — the optional note for the agent on question q
  *   chat-question-back / -next        — Questionnaire pagination (multi-question only)
  *   chat-question-skip-one            — the per-question Skip (multi-question only); chat-question-skip skips all
  *   chat-plan-execmode-{default|acceptEdits|yolo} — plan gate exec-mode segmented control
