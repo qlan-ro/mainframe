@@ -155,3 +155,42 @@ it('draws Trace’s guide line beside a list of steps, never beside a code body'
   expect(inner('chat-row-r1-body')).not.toHaveClass('border-l');
   expect(inner('chat-row-r1-body')).toHaveClass('ml-2', 'pl-4');
 });
+
+it.each([
+  ['Run the UI tests', 'Running · Run the UI tests', 'Run the UI tests'],
+  [undefined, 'Running pnpm test', 'Ran pnpm test'],
+])('uses the shell description when available (%s)', (description, liveTitle, settledTitle) => {
+  const turn = (live: boolean) => (
+    <TurnFixture
+      rootId={`group-${roots}`}
+      messages={[
+        user('Check the UI'),
+        assistant(
+          [
+            read('r1'),
+            bash('b', 'pnpm test', {
+              ...(live ? running : {}),
+              args: { command: 'pnpm test', ...(description && { description }) },
+            }),
+            ...(live ? [] : [text('Done.')]),
+          ],
+          'a',
+          live ? { running: true } : undefined,
+        ),
+      ]}
+      isRunning={live}
+    />
+  );
+  const view = render(turn(true));
+  const group = screen.getByTestId('chat-step-group-r1-toggle');
+  expect(group).toHaveTextContent(liveTitle);
+  fireEvent.click(group);
+  const step = screen.getByTestId('chat-row-b-toggle');
+  expect(step).toHaveTextContent(liveTitle);
+  fireEvent.click(step);
+  expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent('pnpm test');
+
+  view.rerender(turn(false));
+  expect(group).toHaveTextContent('Read 1 file, ran 1 command');
+  expect(screen.getByTestId('chat-row-b-toggle')).toHaveTextContent(settledTitle);
+});
