@@ -46,6 +46,17 @@ it('places Thinking after a queued steering message with an image', () => {
   ).toBeTruthy();
 });
 
+it('renders the next tool group directly after a steered message', () => {
+  const steer = prompt('Check this too', 'steer', { turn: 'user', part: 1 }, { queued: true, steered: true });
+  show(
+    [prompt('Check the project'), steer, assistant(tools, 'tools', { stamps: stamps('user', ['work', 'work']) })],
+    start(),
+  );
+  const group = screen.getByTestId('chat-step-group-list');
+  const message = screen.getByText('Check this too').closest('[data-tr-message]');
+  expect(group.closest('[data-message-id="tools"]')?.previousElementSibling).toBe(message);
+});
+
 it('puts the live line directly below Codex prose without an extra padded row', async () => {
   show(
     [
@@ -69,4 +80,21 @@ it('puts the live line directly below Codex prose without an extra padded row', 
   await advance(5000);
   expect(progress).toHaveTextContent('Thinking');
   expect(screen.queryByRole('button', { name: 'Thinking' })).toBeNull();
+});
+
+it('keeps Thinking below a visible completion row', async () => {
+  show(
+    [
+      prompt('Check the project'),
+      assistant(tools, 'tools', {
+        stamps: stamps('user', ['work', 'work'], { completes: [{ call: 'status', status: 'completed' }] }),
+      }),
+    ],
+    start(),
+  );
+  expect(screen.getByTestId('chat-completed-status')).toBeVisible();
+  await advance(5000);
+  const completion = screen.getByTestId('chat-completed-status');
+  const progress = screen.getByTestId('chat-turn-progress-text');
+  expect(completion.compareDocumentPosition(progress) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
