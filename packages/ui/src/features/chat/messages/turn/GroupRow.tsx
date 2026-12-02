@@ -100,6 +100,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       // The settled label counts its failures and denials; the live one keeps them beside it.
       receipt={going ? liveCounts(failed, denied) : undefined}
       defaultOpen={failedOpen}
+      announcement={thinking ? 'Thinking' : ''}
       statusLine={thinking ? <ProgressLine phase={THINKING} inline /> : undefined}
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
     >

@@ -33,6 +33,7 @@ export interface RowDisclosureProps {
   /** Trace's status: the line's tone, and the sweep while it runs. */
   status?: TraceStatus;
   statusLine?: ReactNode;
+  announcement?: string;
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
@@ -115,6 +116,11 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
     // A right-click on the row, not on its body, offers the file's paths.
     <div data-file-path={props.filePath} className={LINE}>
       {trigger ?? <RowLine {...props} />}
+      {props.announcement !== undefined && (
+        <span role="status" className="sr-only">
+          {props.announcement}
+        </span>
+      )}
       {props.press && (
         <Slot.Root className="absolute inset-0 rounded-md outline-none focus-visible:focus-line-inset">
           {props.press}

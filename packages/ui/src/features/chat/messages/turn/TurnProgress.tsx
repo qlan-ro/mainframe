@@ -69,7 +69,7 @@ export function ProgressLine({
   return (
     <Container data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
       <TraceLine
-        role="status"
+        role={inline ? undefined : 'status'}
         status={needsYou ? 'warn' : 'running'}
         statusLabel=""
         className="min-h-6.5 text-sm/[22px]"

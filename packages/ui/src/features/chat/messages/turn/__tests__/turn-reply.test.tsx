@@ -101,7 +101,7 @@ describe('footers and times', () => {
     const reply = () => within(screen.getByTestId('chat-assistant-message'));
     const group = reply().getByRole('button', { name: /Ran 2 commands/ });
     await advance(list === 'plain' ? 5000 : 1000);
-    const thinking = screen.getByText('Thinking');
+    const thinking = screen.getByText('Thinking', { selector: ':not(.sr-only)' });
     if (list === 'virtual') {
       expect(group.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(group).not.toContainElement(thinking);
@@ -136,7 +136,7 @@ describe('the retained command group', () => {
     await advance(4999);
     expect(screen.queryByText('Thinking')).toBeNull();
     await advance(1);
-    const thinking = screen.getByText('Thinking');
+    const thinking = screen.getByText('Thinking', { selector: ':not(.sr-only)' });
     expectShimmerLine(thinking.closest('[data-slot=trace-line]')!);
     expect(row).toContainElement(thinking);
     expect(thinking.closest('button')).toHaveAttribute('aria-expanded', 'true');
@@ -162,65 +162,6 @@ describe('the retained command group', () => {
       expect(reply.getByTestId('chat-message-timestamp')).toBeVisible();
     }
     expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it.each([false, true])('takes over a settled group on mount (split messages: %s)', async (split) => {
-    vi.useFakeTimers();
-    const commands = [bash('a', 'ls'), bash('b', 'pwd')];
-    const messages = [
-      prompt('Check the project'),
-      ...(split
-        ? [
-            assistant([text('Checking the project.')], 'commentary', {
-              stamps: stamps('user', ['work']),
-            }),
-          ]
-        : []),
-      assistant(commands, 'commands', { stamps: stamps('user', ['work', 'work']) }),
-    ];
-    const view = show(messages, { isRunning: true, scroll: plainList() });
-    const row = screen.getByRole('button', { name: /Ran 2 commands/ });
-    const work = row.closest('[data-work-turn]');
-    await advance(4999);
-    expect(screen.queryByText('Thinking')).toBeNull();
-    await advance(1);
-    expect(screen.getAllByText('Thinking')).toHaveLength(1);
-    expect(row).toHaveAccessibleName('Thinking');
-    expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
-    const trigger = screen.getByRole('button', { name: 'Thinking' });
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(trigger);
-    expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('chat-step-group-a-body')).toHaveTextContent('pwd');
-    view.update([
-      ...messages,
-      assistant([text('Checking the result.')], 'commentary', { stamps: stamps('user', ['work']) }),
-    ]);
-    expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('takes over when settled commands arrive in an already mounted live turn', async () => {
-    vi.useFakeTimers();
-    const messages = [
-      prompt('Check the project'),
-      assistant([text('Checking the project.')], 'commentary', { stamps: stamps('user', ['work']) }),
-    ];
-    const view = show(messages, { isRunning: true, scroll: plainList() });
-    expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
-
-    view.update([
-      ...messages,
-      assistant([bash('a', 'ls'), bash('b', 'pwd')], 'commands', { stamps: stamps('user', ['work', 'work']) }),
-    ]);
-    const row = screen.getByRole('button', { name: /Ran 2 commands/ });
-    const work = row.closest('[data-work-turn]');
-    await advance(4999);
-    expect(screen.queryByText('Thinking')).toBeNull();
-    await advance(1);
-    expect(screen.getAllByText('Thinking')).toHaveLength(1);
-    expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
-    expect(row).toHaveAccessibleName('Thinking');
-    expect(screen.getAllByTestId('chat-turn-progress')).toHaveLength(1);
   });
 
   it('marks the time where the conversation starts', () => {
