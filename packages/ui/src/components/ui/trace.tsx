@@ -110,8 +110,9 @@ function TraceCollapsible({
 function TraceCollapsibleTrigger({
   className,
   children,
+  quietChevron = false,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild'>) {
+}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild'> & { quietChevron?: boolean }) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
@@ -122,7 +123,13 @@ function TraceCollapsibleTrigger({
       {...props}
     >
       {children}
-      <TraceIcon className="transition-transform motion-reduce:transition-none group-aria-expanded/trace-collapsible-trigger:rotate-90">
+      <TraceIcon
+        className={cn(
+          'transition-transform motion-reduce:transition-none group-aria-expanded/trace-collapsible-trigger:rotate-90',
+          quietChevron &&
+            'opacity-0 group-hover/trace-collapsible-trigger:opacity-100 group-focus-visible/trace-collapsible-trigger:opacity-100 group-aria-expanded/trace-collapsible-trigger:opacity-100',
+        )}
+      >
         <ChevronRightIcon />
       </TraceIcon>
     </CollapsibleTrigger>

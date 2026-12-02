@@ -32,6 +32,8 @@ export interface RowDisclosureProps {
   statusWord?: string;
   /** Trace's status: the line's tone, and the sweep while it runs. */
   status?: TraceStatus;
+  statusLine?: ReactNode;
+  announcement?: string;
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
@@ -114,6 +116,11 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
     // A right-click on the row, not on its body, offers the file's paths.
     <div data-file-path={props.filePath} className={LINE}>
       {trigger ?? <RowLine {...props} />}
+      {props.announcement !== undefined && (
+        <span role="status" className="sr-only">
+          {props.announcement}
+        </span>
+      )}
       {props.press && (
         <Slot.Root className="absolute inset-0 rounded-md outline-none focus-visible:focus-line-inset">
           {props.press}
@@ -121,6 +128,23 @@ function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNo
       )}
       {props.actions && <span className="relative -my-1 flex shrink-0 items-center">{props.actions}</span>}
     </div>
+  );
+}
+
+function DisclosureLine({ props }: { props: RowDisclosureProps }) {
+  return (
+    <Line
+      props={props}
+      trigger={
+        <TraceCollapsibleTrigger
+          data-testid={`${props.testId}-toggle`}
+          title={props.name}
+          quietChevron={!!props.statusLine}
+        >
+          {props.statusLine ?? <RowLine {...props} />}
+        </TraceCollapsibleTrigger>
+      }
+    />
   );
 }
 
@@ -137,7 +161,7 @@ export function RowDisclosure(props: RowDisclosureProps) {
   if (!props.children)
     return (
       <div {...root} data-state="closed">
-        <Line props={props} />
+        <Line props={props} trigger={props.statusLine} />
       </div>
     );
   return (
@@ -151,14 +175,7 @@ export function RowDisclosure(props: RowDisclosureProps) {
         setOpen(next);
       }}
     >
-      <Line
-        props={props}
-        trigger={
-          <TraceCollapsibleTrigger data-testid={`${props.testId}-toggle`} title={props.name}>
-            <RowLine {...props} />
-          </TraceCollapsibleTrigger>
-        }
-      />
+      <DisclosureLine props={props} />
       {/* Rows inside keep the steps' rhythm: a 24 px line every 28 px, as Trace's list spaces them. */}
       <TraceCollapsibleContent
         data-testid={`${props.testId}-body`}

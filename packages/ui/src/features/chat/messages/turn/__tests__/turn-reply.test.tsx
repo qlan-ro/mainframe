@@ -89,7 +89,8 @@ describe('footers and times', () => {
     expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
   });
 
-  it.each(['plain', 'virtual'])('shows Thinking below settled commands in the %s list', async (list) => {
+  it.each(['plain', 'virtual'])('hides the assistant clock while the %s list shows Thinking', async (list) => {
+    vi.useFakeTimers();
     const progressId = list === 'plain' ? 'chat-turn-progress' : 'chat-turn-status';
     const parts = [text('Checking the project.'), bash('a', 'ls'), bash('b', 'git status')];
     const messages = (running: boolean) => [
@@ -99,9 +100,12 @@ describe('footers and times', () => {
     const view = show(messages(true), { isRunning: true, scroll: list === 'plain' ? plainList() : undefined });
     const reply = () => within(screen.getByTestId('chat-assistant-message'));
     const group = reply().getByRole('button', { name: /Ran 2 commands/ });
-    const thinking = await screen.findByText('Thinking', {}, { timeout: 2500 });
-    expect(group.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(group).not.toContainElement(thinking);
+    await advance(list === 'plain' ? 5000 : 1000);
+    const thinking = screen.getByText('Thinking', { selector: ':not(.sr-only)' });
+    if (list === 'virtual') {
+      expect(group.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(group).not.toContainElement(thinking);
+    }
     expect(reply().queryByTestId('chat-message-timestamp')).toBeNull();
 
     view.update(messages(false), { isRunning: false });
@@ -124,27 +128,40 @@ describe('the retained command group', () => {
     const view = show(messages(true), { isRunning: true, scroll: plainList() });
     const row = screen.getByRole('button', { name: /Running git status/ }).closest('[data-work-turn]')!;
     view.update(messages(false));
-    expect(within(row as HTMLElement).getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
+    const trigger = within(row as HTMLElement).getByRole('button', { name: /Ran 2 commands/ });
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chat-step-group-a-body')).toBeVisible();
 
-    await advance(1000);
-    expect(screen.queryByText('Thinking')).toBeNull();
-    await advance(3999);
+    await advance(4999);
     expect(screen.queryByText('Thinking')).toBeNull();
     await advance(1);
-    const thinking = screen.getByText('Thinking');
+    const thinking = screen.getByText('Thinking', { selector: ':not(.sr-only)' });
     expectShimmerLine(thinking.closest('[data-slot=trace-line]')!);
     expect(row).toContainElement(thinking);
-    expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
+    expect(thinking.closest('button')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chat-step-group-a-body')).toBeVisible();
 
     if (exit === 'later text') {
-      view.update([...messages(false), assistant([text('Done')], 'answer', { running: true })]);
+      view.update([
+        ...messages(false),
+        assistant([text('Checking the result.')], 'commentary', {
+          stamps: stamps('user', ['work']),
+        }),
+      ]);
+      await advance(999);
+      expect(screen.queryByText('Thinking')).toBeNull();
+      await advance(1);
+      expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Thinking');
+      expect(screen.queryByRole('button', { name: 'Thinking' })).toBeNull();
+      expect(row).not.toContainElement(screen.getByText('Thinking'));
     } else {
       view.update(messages(false, false), { isRunning: false });
       expect(screen.queryByTestId('chat-turn-progress')).toBeNull();
       const reply = within(screen.getByTestId('chat-assistant-message'));
       expect(reply.getByTestId('chat-message-timestamp')).toBeVisible();
     }
-    expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('marks the time where the conversation starts', () => {

@@ -9,7 +9,6 @@ import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '../../view-model/turn/tool-kind';
-import { GroupProgress } from './TurnProgress';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
@@ -87,10 +86,7 @@ function stepEntries(
     ];
   if (!open && !retained) return [];
   const row = part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />;
-  return [
-    wrapWork(step.type === 'group' ? <GroupProgress stepKey={step.key}>{row}</GroupProgress> : row),
-    ...(open ? completedRows(step, ended, slice.turnKey) : []),
-  ];
+  return [wrapWork(row), ...(open ? completedRows(step, ended, slice.turnKey) : [])];
 }
 
 const ignoreOpenChange = () => undefined;
