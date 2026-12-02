@@ -16,29 +16,67 @@ const DENIAL_KINDS: [&str; 5] = [
     "automode-parsing-error",
 ];
 
-/// How a refusal opens when nothing stamped it: whole sentences of the CLI's
-/// prompt rejection and its action, command and tool-use refusals.
-const DENIAL_OPENINGS: [&str; 5] = [
+/// The CLI's refusals that open with a fixed clause, each spelled up to where
+/// its filled-in part (a reason, a feedback note) begins: the prompt's
+/// rejections and the action, command and tool-use refusals.
+const REFUSAL_OPENINGS: [&str; 8] = [
     "The user doesn't want to proceed with this tool use.",
-    "Permission for this action has been denied",
-    "Permission for this action was denied by ",
-    "Permission for this command was denied by ",
-    "Permission for this tool use was denied",
+    "The user doesn't want to take this action right now.",
+    "Permission for this action has been denied. Reason: ",
+    "Permission for this action was denied by the Claude Code auto mode classifier. Reason: ",
+    "Permission for this command was denied by a built-in Claude Code safety check",
+    "Permission for this tool use was denied. It requires approval, and this session has no approval surface",
+    "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file).",
+    "Permission for this tool use was denied: it requires interactive approval",
 ];
 
+/// What the CLI writes right after "has been denied" in a tool refusal:
+/// nothing, the sentence's end, an explanation, the rule, or the mode.
+const DENIED_CLAUSE_ENDS: [&str; 5] = [
+    ".",
+    ": ",
+    " by your rule ",
+    " because Claude Code is running in don't ask mode.",
+    " \u{2014} ",
+];
+
+/// Whether `rest` (what follows a tool name) closes as a tool refusal: a hook's
+/// "denied by …", or "has been denied" and one of its fixed clause ends,
+/// optionally after "with <command or input>".
+fn closes_as_tool_refusal(rest: &str) -> bool {
+    let closes = |tail: &str| {
+        tail.is_empty()
+            || DENIED_CLAUSE_ENDS
+                .iter()
+                .any(|clause| tail.starts_with(clause))
+    };
+    if rest.starts_with("denied by ") {
+        return true;
+    }
+    if let Some(tail) = rest.strip_prefix("has been denied") {
+        return closes(tail);
+    }
+    rest.starts_with("with ")
+        && rest
+            .match_indices(" has been denied")
+            .any(|(at, matched)| closes(&rest[at + matched.len()..]))
+}
+
 /// Whether an unstamped error reads as one of the CLI's refusal templates, or
-/// as Mainframe's own deny answer (`session_prompt::denial_message`). A
-/// template's variable part (a tool, a command, a rule) sits between a fixed
-/// opening and a fixed denial clause on its first line, so an ordinary
-/// failure that merely opens the same way is no refusal.
+/// as Mainframe's own deny answer (`session_prompt::denial_message`). Each
+/// template's fixed clauses must all be there, around its variable part (a
+/// tool, a command, a rule), so an ordinary failure that merely shares an
+/// opening or the word "denied" is no refusal.
 fn reads_as_refusal(content: &str) -> bool {
     let first = content.lines().next().unwrap_or_default();
     content == "User denied permission"
-        || DENIAL_OPENINGS
+        || REFUSAL_OPENINGS
             .iter()
             .any(|opening| first.starts_with(opening))
-        || (first.starts_with("Permission to use ")
-            && (first.contains(" has been denied") || first.contains(" denied by ")))
+        || first
+            .strip_prefix("Permission to use ")
+            .and_then(|named| named.split_once(' '))
+            .is_some_and(|(_tool, rest)| closes_as_tool_refusal(rest))
         || (first.starts_with("Claude requested permissions to use ")
             && first.ends_with(", but you haven't granted it yet."))
 }
