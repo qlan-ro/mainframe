@@ -109,6 +109,7 @@ fn finish_parent(
     // A card the child never resolved itself (no `wait`, no own `turn/completed`)
     // closes here so it does not stay open forever once the parent moves on.
     collab_card::resolve_open_cards_on_parent_turn_end(sink, state);
+    state.raw_spawn_briefs.clear();
     // Backstop: a row whose card was already resolved by another route can
     // never survive the turn.
     end_all_activity(state);
@@ -220,6 +221,8 @@ pub(crate) fn handle_token_usage(
         percentage: usage.input_tokens as f64 / max_tokens as f64 * 100.0,
         total_tokens: usage.input_tokens,
         max_tokens,
+        // app-server reports token types, not what fills the window.
+        breakdown: None,
     });
 }
 

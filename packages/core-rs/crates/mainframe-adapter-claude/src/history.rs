@@ -110,6 +110,15 @@ pub(crate) async fn load_history_in_dir_with_index(
 #[path = "history_child.rs"]
 mod history_child;
 pub(crate) use history_child::load as load_child;
+
+/// A workflow agent's transcript (`subagents/workflows/<runId>/agent-<id>.jsonl`),
+/// converted as a sub-agent's is. A missing file is an error.
+pub async fn load_workflow_agent(
+    path: std::path::PathBuf,
+) -> Result<std::sync::Arc<Vec<ChatMessage>>, mainframe_adapter_api::AdapterError> {
+    let path = path.to_string_lossy().into_owned();
+    run_history_worker(move || history_child::load_file(path)).await?
+}
 #[path = "history_agent_facts.rs"]
 pub(crate) mod history_agent_facts;
 #[path = "history_worker.rs"]

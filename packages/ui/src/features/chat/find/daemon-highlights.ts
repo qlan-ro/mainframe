@@ -2,7 +2,7 @@ import type { FindMatch } from './find-in-chat-store';
 import { rangeFromOffsets } from './search-messages';
 
 export function messageElement(chatId: string, messageId: string): HTMLElement | undefined {
-  const viewport = [...document.querySelectorAll<HTMLElement>('[data-mf-chat-thread]')].find(
+  const viewport = [...document.querySelectorAll<HTMLElement>('[data-chat-column] [data-mf-chat-thread]')].find(
     (el) => el.dataset.mfChatId === chatId,
   );
   return [...(viewport?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])].find(

@@ -249,13 +249,12 @@ impl ChatLifecycleManager {
 
         if chat.process_state == Some(Some(ProcessState::Working)) {
             let is_yolo = chat.permission_mode == Some(ExecutionMode::Yolo);
-            // TS: `if yolo → start; else if !hasPending → start`. Both branches call
-            // startChat, so the identical arms collapse to one guard (hasPending is
-            // still short-circuited when yolo, matching the original evaluation).
             let no_pending = || !self.shared.permissions.lock_recover().has_pending(chat_id);
             if is_yolo || no_pending() {
                 self.start_chat(chat_id).await;
             }
+        } else {
+            self.resume_idle_codex_on_open(chat_id).await;
         }
 
         self.publish_resume_state(chat_id);
@@ -269,44 +268,6 @@ impl ChatLifecycleManager {
             true
         } else {
             false
-        }
-    }
-
-    pub async fn start_chat(&self, chat_id: &str) {
-        // See `load_chat`'s matching wait: a start racing an offload must not
-        // read the registry mid-teardown.
-        self.await_offload(chat_id).await;
-        // A start is a use, whether or not it ends up spawning.
-        self.touch(chat_id);
-        if let Some(cell) = self.get_active(chat_id) {
-            let (spawned, process) = {
-                let guard = cell.lock_recover();
-                let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
-                let process = guard.session.as_ref().and_then(|s| s.get_process_info());
-                (spawned, process)
-            };
-            if spawned {
-                if let Some(process) = process {
-                    self.shared.emit(DaemonEvent::ProcessStarted {
-                        chat_id: chat_id.to_string(),
-                        process,
-                    });
-                }
-                return;
-            }
-        }
-
-        let Some(notify) = self.claim_start(chat_id).await else {
-            return;
-        };
-        let result = self.do_start_chat(chat_id).await;
-        drop(notify);
-        if let Err(err) = result {
-            warn!(error = ?err, chat_id, "startChat failed");
-            self.shared.emit(DaemonEvent::Error {
-                chat_id: Some(chat_id.to_string()),
-                error: err.to_string(),
-            });
         }
     }
 
@@ -571,7 +532,7 @@ impl ChatLifecycleManager {
         normalize_saved_default_model(saved.as_deref()).filter(|model| model != "default")
     }
 
-    async fn do_start_chat(&self, chat_id: &str) -> Result<(), LifecycleError> {
+    async fn do_start_chat(&self, chat_id: &str, opening: bool) -> Result<(), LifecycleError> {
         self.load_chat_for_start(chat_id).await?;
 
         let cell = self
@@ -627,8 +588,8 @@ impl ChatLifecycleManager {
         self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
 
         options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
-        let process = session.spawn(Some(options), Some(sink)).await?;
-        self.announce_spawn(chat_id, process);
+        self.spawn_and_announce(chat_id, session, options, sink, opening)
+            .await?;
         Ok(())
     }
     async fn release_archived_scope(

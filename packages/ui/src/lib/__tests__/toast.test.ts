@@ -2,13 +2,12 @@
 /**
  * mfToast unit tests — the native-sonner reimplementation.
  *
- * Slots are React elements (footer + in-card close), so tests render them.
- * Pins the type→policy table (errors/permission persist with a close button,
- * the rest auto-dismiss), the chatId→Open-session CTA, and the details
- * affordance (a Details action-slot button that parks the payload for
- * ToastDetailsHost).
+ * Pins the type→policy table (errors/permission persist with sonner's close
+ * button, the rest auto-dismiss), the chatId→Open-session CTA in sonner's
+ * action slot, the details affordance (a Details button in the cancel slot
+ * that parks the payload for ToastDetailsHost) and request toasts.
  */
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import * as React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { toast } from 'sonner';
@@ -45,32 +44,29 @@ function renderSlot(el: unknown) {
 }
 
 describe('mfToast — type policy', () => {
-  it('errors persist: Infinity duration, generated id, in-card close (sonner closeButton off)', () => {
+  it('errors persist: Infinity duration, generated id, sonner close button', () => {
     mfToast.error('Push failed', { description: 'why' });
     const { title, opts } = lastCall('error');
     expect(title).toBe('Push failed');
     expect(opts.duration).toBe(Infinity);
-    expect(opts.closeButton).toBe(false);
+    expect(opts.closeButton).toBe(true);
     expect(typeof opts.id).toBe('string');
-    renderSlot(opts.action);
-    fireEvent.click(screen.getByTestId('toast-close'));
-    expect(toast.dismiss).toHaveBeenCalledWith(opts.id);
   });
 
   it('permission renders as a persistent warning toast with a close', () => {
     mfToast.permission('Workspace not trusted', { description: 'why' });
     const { opts } = lastCall('warning');
     expect(opts.duration).toBe(Infinity);
-    renderSlot(opts.action);
-    expect(screen.getByTestId('toast-close')).toBeTruthy();
+    expect(opts.closeButton).toBe(true);
   });
 
-  it('success auto-dismisses with no slots', () => {
+  it('success auto-dismisses with no buttons', () => {
     mfToast.success('Branch pushed');
     const { opts } = lastCall('success');
     expect(opts.duration).not.toBe(Infinity);
     expect(opts.closeButton).toBe(false);
     expect(opts.action).toBeUndefined();
+    expect(opts.cancel).toBeUndefined();
   });
 
   it('each raise gets its own id', () => {
@@ -82,32 +78,29 @@ describe('mfToast — type policy', () => {
 });
 
 describe('mfToast — actions', () => {
-  it('chatId produces an Open session button that runs then dismisses', async () => {
+  it('chatId puts Open session in sonner’s action slot', async () => {
     const { openSessionById } = await import('@/lib/session-nav');
     mfToast.info('Turn finished', { chatId: 'chat-1' });
     const { opts } = lastCall('info');
-    renderSlot(opts.action);
-    fireEvent.click(screen.getByTestId('toast-action'));
+    expect(opts.action.label).toBe('Open session');
+    opts.action.onClick();
     expect(openSessionById).toHaveBeenCalledWith('chat-1');
-    expect(toast.dismiss).toHaveBeenCalledWith(opts.id);
   });
 
   it('an explicit action takes precedence over the chatId CTA', () => {
     const onClick = vi.fn();
     mfToast.info('Turn finished', { chatId: 'chat-1', action: { label: 'Retry', onClick } });
-    renderSlot(lastCall('info').opts.action);
-    expect(screen.getByTestId('toast-action').textContent).toBe('Retry');
-    fireEvent.click(screen.getByTestId('toast-action'));
-    expect(onClick).toHaveBeenCalled();
+    const { opts } = lastCall('info');
+    expect(opts.action).toEqual({ label: 'Retry', onClick });
   });
 });
 
 describe('mfToast — details affordance', () => {
-  it('details adds a Details button that parks the payload for the host dialog', () => {
+  it('details puts a Details button in sonner’s cancel slot that parks the payload for the host dialog', () => {
     mfToast.error('Agent Error', { description: 'exit 1', details: 'stack trace here' });
     const { opts } = lastCall('error');
-    renderSlot(opts.action);
-    fireEvent.click(screen.getByTestId('toast-details'));
+    expect(opts.cancel.label).toBe('Details');
+    opts.cancel.onClick();
     expect(useToastDetails.getState().payload).toEqual({
       title: 'Agent Error',
       description: 'exit 1',
@@ -117,8 +110,24 @@ describe('mfToast — details affordance', () => {
 
   it('no details and no description → no Details button', () => {
     mfToast.error('Agent Error');
-    renderSlot(lastCall('error').opts.action);
-    expect(screen.queryByTestId('toast-details')).toBeNull();
+    expect(lastCall('error').opts.cancel).toBeUndefined();
+  });
+});
+
+describe('mfToast — request toasts', () => {
+  it('persist until dismissed by id, cannot be swiped away, and draw their own body', () => {
+    mfToast.request({ id: 'req-1', tone: 'warning', title: 'Tool Request · a', body: 'body' });
+    const { title, opts } = lastCall('warning');
+    expect(title).toBe('Tool Request · a');
+    expect(opts).toMatchObject({
+      id: 'req-1',
+      description: 'body',
+      duration: Infinity,
+      dismissible: false,
+      closeButton: false,
+    });
+    mfToast.dismiss('req-1');
+    expect(toast.dismiss).toHaveBeenCalledWith('req-1');
   });
 });
 
@@ -136,8 +145,7 @@ describe('mfToast — clamped description', () => {
     expect(mocked.error).toHaveBeenCalledTimes(2);
     const second = lastCall('error').opts;
     expect(second.id).toBe(first.id);
-    renderSlot(second.action);
-    fireEvent.click(screen.getByTestId('toast-details'));
+    second.cancel.onClick();
     expect(useToastDetails.getState().payload?.details).toBe('long text');
   });
 

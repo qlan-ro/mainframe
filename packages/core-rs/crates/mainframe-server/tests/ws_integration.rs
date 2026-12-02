@@ -62,6 +62,41 @@ async fn subscribe_emits_the_offer_snapshot_then_ack() {
     assert_eq!(ack["chatId"], "c1");
 }
 
+#[tokio::test]
+async fn offer_snapshot_only_receives_offers_without_subscribing_to_chat_events() {
+    use mainframe_types::{events::DaemonEvent, worktree_offer::WorktreeOfferOutcome};
+
+    let server = spawn_test_server(None).await;
+    let mut ws = WsClient::connect(server.addr, "/", None).await.unwrap();
+    ws.wait_for("connection.ready").await;
+    let chat_id = "idle-chat";
+    ws.send_json(&json!({
+        "type": "subscribe",
+        "chatId": chat_id,
+        "offerSnapshotOnly": true,
+    }))
+    .await;
+    assert_eq!(
+        ws.wait_for("worktree.offer.snapshot").await["offers"],
+        json!([])
+    );
+    let ack = ws.wait_for("subscribe:ack").await;
+    assert_eq!(ack["chatId"], chat_id);
+    let _ = server.ctx.core.broadcast.send(DaemonEvent::ChatEnded {
+        chat_id: chat_id.into(),
+    });
+    let _ = server
+        .ctx
+        .core
+        .broadcast
+        .send(DaemonEvent::WorktreeOfferResolved {
+            chat_id: chat_id.into(),
+            worktree_path: "/project/worktree".into(),
+            outcome: WorktreeOfferOutcome::Dismissed,
+        });
+    assert_eq!(ws.read_event().await["type"], "worktree.offer.resolved");
+}
+
 // ── file subscriptions ───────────────────────────────────────────────────────
 
 #[tokio::test]

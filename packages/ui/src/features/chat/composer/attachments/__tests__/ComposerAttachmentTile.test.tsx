@@ -1,17 +1,21 @@
 /** A pending file or image (C14): its tile's name, detail, lead and controls. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 let attachment: { name: string; type: string; file?: { size: number } };
 let src: string | undefined;
+const remove = vi.fn();
 
 vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({}),
   useAuiState: (selector: (s: unknown) => unknown) => selector({ attachment, threadListItem: { id: 't1' } }),
   ComposerPrimitive: {
     Attachments: ({ children }: { children: () => React.ReactNode }) => <>{children()}</>,
   },
-  AttachmentPrimitive: { Remove: ({ children }: { children: React.ReactNode }) => <>{children}</> },
+  AttachmentPrimitive: {
+    Remove: ({ children }: { children: React.ReactNode }) => <span onClick={remove}>{children}</span>,
+  },
 }));
 vi.mock('@/components/ui/assistant-ui/attachment', () => ({
   useAttachmentSrc: () => src,
@@ -88,6 +92,17 @@ it('can be removed', () => {
   expect(screen.getByRole('button', { name: 'Remove a.ts' })).toBeInTheDocument();
 });
 
+it('can remove a pasted-text tile through the attachment primitive', () => {
+  tile({
+    name: 'pasted-text-1.txt',
+    type: 'document',
+    file: new File(['text'], 'pasted-text-1.txt', { type: 'application/vnd.mainframe.pasted-text' }),
+  });
+  expect(screen.getByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove pasted-text-1.txt' }));
+  expect(remove).toHaveBeenCalledOnce();
+});
+
 it('is the same size whatever it holds', () => {
   const short = tile({ name: 'a.ts', type: 'document' }).className;
   document.body.innerHTML = '';
@@ -95,4 +110,13 @@ it('is the same size whatever it holds', () => {
   expect(long).toBe(short);
   expect(short).toContain('w-43');
   expect(short).toContain('h-10');
+});
+
+it('does not preview a manual upload with a generated-looking name', () => {
+  tile({
+    name: 'pasted-text-1.txt',
+    type: 'document',
+    file: new File(['text'], 'pasted-text-1.txt', { type: 'text/plain' }),
+  });
+  expect(screen.queryByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeNull();
 });

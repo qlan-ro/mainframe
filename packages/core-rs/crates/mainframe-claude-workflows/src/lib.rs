@@ -10,7 +10,9 @@
     allow(clippy::too_many_lines, reason = "Test assertions and scenarios")
 )]
 
+pub mod agent_files;
 pub mod bridge;
+mod journal;
 pub mod merge;
 pub mod reconcile;
 pub mod record;

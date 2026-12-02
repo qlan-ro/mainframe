@@ -36,7 +36,7 @@ pub(crate) fn parse_client_event(raw: &str) -> Result<ClientEvent, ClientEventEr
 /// this adds the min-length, content-or-attachments, and identifier-charset rules.
 fn validate(event: &ClientEvent) -> Result<(), RefinementError> {
     match event {
-        ClientEvent::Subscribe { chat_id } | ClientEvent::Unsubscribe { chat_id } => {
+        ClientEvent::Subscribe { chat_id, .. } | ClientEvent::Unsubscribe { chat_id } => {
             non_empty(chat_id, "chatId")
         }
         ClientEvent::SubscribeFile {

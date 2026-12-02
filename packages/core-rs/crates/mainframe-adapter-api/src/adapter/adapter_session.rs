@@ -125,9 +125,15 @@ pub trait AdapterSession: Send + Sync {
         options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>>;
+    fn spawn_on_open(
+        &self,
+        options: SessionSpawnOptions,
+        sink: Arc<dyn SessionSink>,
+    ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
+        self.spawn(Some(options), Some(sink))
+    }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn get_process_info(&self) -> Option<AdapterProcess>;
-
     fn send_message(
         &self,
         message: String,
@@ -139,7 +145,6 @@ pub trait AdapterSession: Send + Sync {
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>>;
-
     fn interrupt_with_outcome(
         &self,
     ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
