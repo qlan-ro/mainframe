@@ -17,6 +17,16 @@ impl ModelSession {
     }
 
     pub async fn with_models(chat_model: Option<&str>, provider_model: Option<&str>) -> Self {
+        let fixture = Self::cold(chat_model, provider_model, "").await;
+        fixture.resume().await;
+        fixture
+    }
+
+    pub async fn cold(
+        chat_model: Option<&str>,
+        provider_model: Option<&str>,
+        history: &str,
+    ) -> Self {
         let harness = spawn_facade_server(Arc::new(ClaudeAdapter::default())).await;
         let root = &harness.server.ctx.core.data_dir;
         let exe = root.join("claude-model-cli");
@@ -28,7 +38,7 @@ impl ModelSession {
         std::fs::write(root.join("configured-model"), "claude-fable-5-1").unwrap();
         std::fs::write(root.join("transcript-model"), "claude-opus-5-5").unwrap();
         let transcript = root.join("transcript.jsonl");
-        std::fs::write(&transcript, "").unwrap();
+        std::fs::write(&transcript, history).unwrap();
         let executable = exe.to_string_lossy().into_owned();
         let chat_id = harness.chat_id.clone();
         let chat_model = chat_model.map(str::to_owned);
@@ -56,9 +66,7 @@ impl ModelSession {
             })
             .await
             .unwrap();
-        let fixture = Self(harness);
-        fixture.resume().await;
-        fixture
+        Self(harness)
     }
 
     pub fn manager(&self) -> &Arc<ChatManager> {

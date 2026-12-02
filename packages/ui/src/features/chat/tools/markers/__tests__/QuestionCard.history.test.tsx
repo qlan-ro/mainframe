@@ -2,10 +2,17 @@
  * The frozen record rebuilt from history alone (todo #444): the call's input
  * holds the questions, and the answers come from the best source left.
  */
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ChatGateMount } from '../../../gates/ChatGateMount';
 import type { ToolPart } from '../../../view-model/turn/types';
+import { TranscriptScopeProvider } from '../../../messages/turn/transcript-scope';
 import { QuestionCard } from '../QuestionCard';
+
+vi.mock('../../../gates/use-gate-queue', () => ({
+  useGateQueue: () => ({ front: undefined, more: 0, waitingCalls: new Set() }),
+}));
+vi.mock('../../../gates/DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
 
 const questions = [
   { question: 'Format?', header: 'Export', options: [{ label: 'MP4' }, { label: 'GIF' }] },
@@ -130,4 +137,34 @@ describe('twin questions: two Codex ids, the same text', () => {
     expect(first).toHaveTextContent('Not answered');
     expect(second!.querySelector<HTMLInputElement>('input[value="Staging"]')!.checked).toBe(true);
   });
+});
+
+it('keeps an earlier answer on its own call when a later identical question is interrupted', () => {
+  const resolved = call({
+    content: 'The user answered: "Format?"="Use the compact preset". Read the answers carefully.',
+    askUserQuestion: [
+      { question: 'Format?', answer: ['Use the compact preset'], choices: [], other: 'Use the compact preset' },
+    ],
+  });
+  const unresolved = {
+    ...call(undefined),
+    toolCallId: 'toolu_2',
+    status: { type: 'running' } as const,
+    providerMetadata: undefined,
+  };
+  render(
+    <TranscriptScopeProvider value={{ rootThreadId: 'history', ancestors: [], pendingToolIds: new Set(), live: false }}>
+      <QuestionCard part={resolved} />
+      <QuestionCard part={unresolved} />
+      <ChatGateMount />
+    </TranscriptScopeProvider>,
+  );
+  const [answered, interrupted] = screen.getAllByTestId('chat-ask-card');
+  expect(answered).toHaveAccessibleName('Answered: Format? · Tags?');
+  expect(within(answered!).getByTestId('chat-ask-answer')).toHaveTextContent('Written by you: Use the compact preset');
+  expect(interrupted).toHaveAccessibleName('Interrupted, not answered: Format? · Tags?');
+  expect(within(interrupted!).queryByTestId('chat-ask-answer')).toBeNull();
+  for (const choice of within(interrupted!).getAllByRole('radio')) expect(choice).toBeDisabled();
+  expect(screen.queryByTestId('chat-question-gate')).toBeNull();
+  expect(screen.queryByTestId('chat-permission-gate')).toBeNull();
 });

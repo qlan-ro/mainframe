@@ -25,8 +25,23 @@ model = aliases.get(requested, requested)
 with (root / "launches.jsonl").open("a") as log:
     log.write(json.dumps(args) + "\n")
 
+question = root / "question-request"
+if question.exists() and "--resume" in args and "--no-session-persistence" not in args:
+    emit({
+        "type": "control_request",
+        "request_id": question.read_text(),
+        "request": {
+            "subtype": "can_use_tool",
+            "tool_name": "AskUserQuestion",
+            "tool_use_id": "toolu_format",
+            "input": {"questions": [{"question": "Which format?", "options": [{"label": "GIF"}]}]},
+        },
+    })
+
 for line in sys.stdin:
     request = json.loads(line)
+    if request.get("type") == "control_response" and question.exists():
+        (root / "question-reply.json").write_text(json.dumps(request["response"]))
     if request.get("type") != "control_request":
         continue
     control = request["request"]
