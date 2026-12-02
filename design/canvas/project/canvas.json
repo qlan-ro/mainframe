@@ -448,7 +448,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 2160,
+      "h": 2420,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -557,7 +557,7 @@
       "title": "Chat — steering with attachments",
       "w": 1536,
       "x": 0,
-      "y": 9951
+      "y": 10211
     },
     "Chat-States-Live.dc.html": {
       "h": 3812,
@@ -597,7 +597,7 @@
       "title": "Chat — question gate on Questionnaire",
       "w": 1360,
       "x": 0,
-      "y": 12091
+      "y": 12351
     },
     "Chat-Thread-Questions.dc.html": {
       "h": 2360,
