@@ -2,7 +2,20 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, plainList, prompt, running, stamp, stamps, system, text, user } from './fixtures';
+import {
+  assistant,
+  bash,
+  denied,
+  failed,
+  plainList,
+  prompt,
+  running,
+  stamp,
+  stamps,
+  system,
+  text,
+  user,
+} from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -143,6 +156,32 @@ it('lets Thinking take over a settled single command until commentary arrives', 
   expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   await advance(1000);
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Thinking');
+});
+
+it('keeps the denial details available when Thinking takes over', async () => {
+  vi.useFakeTimers();
+  show(
+    [
+      prompt('Check the project'),
+      assistant([bash('a', 'ls', { ...denied, result: '' })], 'a', {
+        running: true,
+        stamps: stamps('user', ['work']),
+      }),
+    ],
+    { isRunning: true, scroll: plainList() },
+  );
+
+  const row = screen.getByTestId('chat-row-a');
+  const original = within(row).getByTestId('chat-row-a-toggle');
+  fireEvent.click(original);
+  expect(within(row).getByText('Denied before it ran')).toBeVisible();
+  fireEvent.click(original);
+
+  await advance(5000);
+  const trigger = within(row).getByRole('button', { name: 'Thinking' });
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(within(row).getByText('Denied before it ran')).toBeVisible();
 });
 
 describe('the retained command group', () => {
