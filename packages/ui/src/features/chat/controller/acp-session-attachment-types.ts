@@ -77,7 +77,7 @@ export interface AcpSessionClientPort {
     historyRetry?: true | string,
   ): Promise<ResumeSessionResponse>;
   historyPage?(params: HistoryPageParams, apply: (page: HistoryPageResult) => void): Promise<unknown>;
-  subagentHistoryExport?(sessionId: string, agentId: string): Promise<string>;
+  subagentHistoryExport?(sessionId: string, agentId: string, workflowRunId?: string): Promise<string>;
   historySearch?(sessionId: string, query: string): Promise<HistorySearchResult>;
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void;
   /** Drop this session's live stream on the daemon (D2 dormancy) — `_mainframe.dev/session_detach`. */

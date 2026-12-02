@@ -29,19 +29,17 @@ pub fn convert_thread_items<'a>(
     children: impl Into<ChildSources<'a>>,
     agent_meta_by_thread: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
-    let ChildSources {
-        items: child_items_by_thread,
-        turns: child_turns,
-    } = children.into();
+    let children = children.into();
     let mut messages: Vec<ChatMessage> = Vec::new();
     // Stash spawnAgent prompts (keyed by child thread id) so the matching `wait`
     // item can use them as the TaskGroup card's description.
-    let mut spawn_prompts: HashMap<String, String> = HashMap::new();
+    let spawn_prompts = crate::history_collab_resolve::spawn_prompts(items);
     let mut cards: CardMap = HashMap::new();
     let ctx = CollabCtx {
         chat_id,
-        child_items_by_thread,
-        child_turns,
+        child_items_by_thread: children.items,
+        child_turns: children.turns,
+        rollout_briefs: children.rollout_briefs,
         agent_meta_by_thread,
     };
 
@@ -148,7 +146,7 @@ pub fn convert_thread_items<'a>(
                 messages.push(message);
             }
             ThreadItem::CollabAgentToolCall(item) => {
-                handle_collab_tool_call(item, &mut messages, &mut spawn_prompts, &mut cards, &ctx);
+                handle_collab_tool_call(item, &mut messages, &spawn_prompts, &mut cards, &ctx);
             }
             ThreadItem::SubAgentActivity(a) => {
                 handle_sub_agent_activity(a, &mut messages, &spawn_prompts, &mut cards, &ctx);
@@ -200,7 +198,7 @@ pub fn convert_thread_items<'a>(
     messages
 }
 
-fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
+pub(crate) fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
     u.content
         .as_ref()
         .and_then(|blocks| {

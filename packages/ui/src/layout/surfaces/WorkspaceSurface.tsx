@@ -30,6 +30,7 @@ import { isConversationTab, type RunPane, type RunTab } from '@/store/run-pane';
 interface WorkspacePaneViewProps {
   pane: RunPane;
   primary: boolean;
+  visible: boolean;
   scopeKey: string | null;
   projectId?: string;
 }
@@ -37,11 +38,13 @@ interface WorkspacePaneViewProps {
 function WorkspaceTabBody({
   tab,
   active,
+  visible,
   scopeKey,
   projectId,
 }: {
   tab: RunTab;
   active: boolean;
+  visible: boolean;
   scopeKey: string | null;
   projectId?: string;
 }) {
@@ -50,14 +53,14 @@ function WorkspaceTabBody({
   // workspace tabs are global, so the active chat may not resolve to this tab's scope.
   const tabScope = tab.scopeKey ?? scopeKey;
   if (tab.kind === 'terminal') {
-    return <TerminalInstance terminalId={tab.id} visible={active} />;
+    return <TerminalInstance terminalId={tab.id} visible={active && visible} />;
   }
   if (tab.kind === 'preview') {
     return (
       <PreviewInstance
         tabId={tab.id}
         config={tab.config}
-        visible={active}
+        visible={active && visible}
         scopeKey={tabScope ?? undefined}
         projectId={projectId ?? undefined}
         port={tab.port ?? null}
@@ -71,7 +74,7 @@ function WorkspaceTabBody({
       <UrlTabInstance
         tabId={tab.id}
         url={tab.url ?? ''}
-        visible={active}
+        visible={active && visible}
         scopeKey={tabScope ?? undefined}
         projectId={projectId ?? undefined}
       />
@@ -99,7 +102,7 @@ function WorkspaceTabBody({
   );
 }
 
-function WorkspacePaneView({ pane, primary, scopeKey, projectId }: WorkspacePaneViewProps) {
+function WorkspacePaneView({ pane, primary, visible, scopeKey, projectId }: WorkspacePaneViewProps) {
   return (
     <div data-testid={`workspace-pane-${pane.id}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {!primary && <WorkspaceTabStrip pane={pane} />}
@@ -109,6 +112,7 @@ function WorkspacePaneView({ pane, primary, scopeKey, projectId }: WorkspacePane
             key={t.id}
             tab={t}
             active={t.id === pane.active}
+            visible={visible}
             scopeKey={scopeKey}
             projectId={projectId}
           />
@@ -119,7 +123,7 @@ function WorkspacePaneView({ pane, primary, scopeKey, projectId }: WorkspacePane
 }
 
 /** `leaving`: the panel is sliding out, so an emptied one shows nothing rather than the empty state (W5). */
-export function WorkspaceSurface({ leaving = false }: { leaving?: boolean } = {}) {
+export function WorkspaceSurface({ leaving = false, visible = true }: { leaving?: boolean; visible?: boolean } = {}) {
   const { run, scopeKey: activeScopeKey, projectId } = useScopedRun();
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const hasContent = run && run.panes.some((p) => p.tabs.length > 0);
@@ -150,7 +154,13 @@ export function WorkspaceSurface({ leaving = false }: { leaving?: boolean } = {}
                   i > 0 ? (run.dir === 'h' ? 'border-t border-border' : 'border-l border-border') : ''
                 }`}
               >
-                <WorkspacePaneView pane={pane} primary={i === 0} scopeKey={scopeKey} projectId={projectId} />
+                <WorkspacePaneView
+                  pane={pane}
+                  primary={i === 0}
+                  visible={visible}
+                  scopeKey={scopeKey}
+                  projectId={projectId}
+                />
               </div>
             ))}
           </div>

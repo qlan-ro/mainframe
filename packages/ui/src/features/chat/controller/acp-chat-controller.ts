@@ -180,8 +180,15 @@ export class AcpChatController {
       this.listeners.delete(listener);
     };
   }
-  public subscribeLive(): () => void {
-    return this.liveSub.subscribe();
+
+  /**
+   * Side-band WS subscription. Offer observers can skip transcript warm-up.
+   * Ref-counted + idempotent (StrictMode-safe). No-op for a local thread.
+   * The facade plane is gated separately, by `setActive` — the runtime
+   * hook's `opts.active` effect calls both.
+   */
+  public subscribeLive(warmTranscript = true): () => void {
+    return this.liveSub.subscribe(warmTranscript);
   }
   private isLocalOnly(): boolean {
     return this.daemonId.startsWith('__LOCALID_');
@@ -241,6 +248,7 @@ export class AcpChatController {
     return this.stop.cancel();
   }
   public async replyToPermission(response: ControlResponse, selectedOptionId?: string): Promise<void> {
+    if (!this.getState().interactions.permissions[response.requestId]) return;
     this.plane.replyToPermission(response, selectedOptionId);
   }
   public sendHeld(messageId: string): Promise<void> {

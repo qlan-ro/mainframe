@@ -1,13 +1,7 @@
 'use client';
 
-/**
- * ProviderSwitchMarker — the divider a provider segment opens with (a switch
- * between providers, or a fresh session on the same one). The CompactionPill
- * recipe (`Marker variant="separator"`); the
- * hint names the target model and the totals of the segment that ended.
- */
 import { providerSwitchLabel, type ProviderSwitchMarker as Marker_ } from '@qlan-ro/mainframe-types';
-import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
+import { Checkpoint } from './Checkpoint';
 import { Hint } from '@/components/ui/hint';
 import { Repeat } from 'lucide-react';
 import { useAdapters } from '@/store/adapters';
@@ -46,16 +40,16 @@ export function ProviderSwitchMarker({ marker }: { marker: Marker_ }) {
         </span>
       }
     >
-      <Marker
-        variant="separator"
+      <Checkpoint
         data-testid={`chat-provider-switch-marker-${marker.segmentId}`}
         className="mf-tr-divider select-none"
-      >
-        <MarkerIcon className="size-3">
+        iconClassName="size-3"
+        icon={
           <Repeat data-testid={`chat-provider-switch-logo-${marker.segmentId}`} className="size-3" strokeWidth={1.5} />
-        </MarkerIcon>
-        <MarkerContent>{providerSwitchLabel(marker)}</MarkerContent>
-      </Marker>
+        }
+      >
+        {providerSwitchLabel(marker)}
+      </Checkpoint>
     </Hint>
   );
 }

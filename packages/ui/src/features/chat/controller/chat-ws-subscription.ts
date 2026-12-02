@@ -32,6 +32,7 @@ export class ChatWsSubscription {
   private warm: Promise<void> = Promise.resolve();
   /** The last warm-up request failed, so the next open of the socket asks again. */
   private warmFailed = false;
+  private warmingEnabled = false;
   /** The failed warm-up was already retried on an open socket. */
   private retried = false;
   /** The socket was seen down since the last subscribe. */
@@ -47,7 +48,18 @@ export class ChatWsSubscription {
     } while (current !== this.warm);
   }
 
-  attach(): void {
+  setTranscriptWarmup(enabled: boolean): void {
+    if (enabled === this.warmingEnabled) return;
+    this.warmingEnabled = enabled;
+    if (enabled) {
+      this.subscribeAndWarm();
+    } else {
+      this.host.ws.unsubscribe(this.host.chatId);
+      this.warmFailed = false;
+    }
+  }
+
+  attach(warmTranscript = true): void {
     if (this.unsubscribeFromWs) return;
     const { ws } = this.host;
 
@@ -55,9 +67,11 @@ export class ChatWsSubscription {
       if (this.host.isDisposed()) return;
       // The ack itself carries nothing the side-band consumes.
       if (event.type === 'subscribe:ack' && event.chatId === this.host.chatId) return;
+      if (!this.warmingEnabled && !isOfferObserverEvent(event)) return;
       this.host.onEvent(event);
     });
 
+    this.warmingEnabled = warmTranscript;
     this.subscribeAndWarm();
 
     // A subscription made before the socket first opens needs nothing on that open: its frame is
@@ -74,7 +88,7 @@ export class ChatWsSubscription {
   }
 
   detach(): void {
-    this.host.ws.unsubscribe(this.host.chatId);
+    if (this.warmingEnabled) this.host.ws.unsubscribe(this.host.chatId);
     this.unsubscribeFromWs?.();
     this.unsubscribeFromWs = null;
     this.unsubscribeFromConn?.();
@@ -84,8 +98,12 @@ export class ChatWsSubscription {
   private subscribeAndWarm(): void {
     this.sawDrop = false;
     this.retried = false;
-    this.host.ws.subscribe(this.host.chatId);
-    this.warmUp();
+    if (this.warmingEnabled) {
+      this.host.ws.subscribe(this.host.chatId);
+      this.warmUp();
+    } else {
+      this.host.ws.subscribe(this.host.chatId, true);
+    }
   }
 
   /**
@@ -96,6 +114,7 @@ export class ChatWsSubscription {
     this.warmFailed = false;
     this.warm = resumeChat(this.host.port, this.host.chatId, { waitFor: 'transcript', initialWindow: true }).catch(
       (err: unknown) => {
+        if (!this.warmingEnabled || !this.unsubscribeFromWs) return;
         this.warmFailed = true;
         console.warn('[chat-ws] resumeChat failed', err);
         if (this.host.ws.connected && !this.retried && !this.host.isDisposed()) {
@@ -105,4 +124,13 @@ export class ChatWsSubscription {
       },
     );
   }
+}
+
+function isOfferObserverEvent(event: DaemonEvent): boolean {
+  return (
+    event.type === 'chat.updated' ||
+    event.type === 'worktree.offer.snapshot' ||
+    event.type === 'worktree.offer.raised' ||
+    event.type === 'worktree.offer.resolved'
+  );
 }

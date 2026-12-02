@@ -181,10 +181,8 @@ export function SubagentTabBody({
   savedNestedCall,
 }: SubagentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The tab has no Find. While it is in front and the focus is anywhere in it, its pill included,
-  // it claims the chord so the chat's Find does not open on another transcript.
   const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
-  useShortcutAction('chat.find', ignore, inTab);
+  useShortcutAction('chat.stop', ignore, inTab);
   const controller = useChatController(chatId, useDaemonPort());
   useKeepAttached(controller);
   useHoldConversation(chatId);

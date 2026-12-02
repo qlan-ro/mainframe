@@ -59,7 +59,8 @@ export function TranscriptWidthHandle({
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize transcript"
-      title="Drag to resize · double-click to reset"
+      // No native `title`: its tooltip covered the composer's queued-message strip.
+      aria-description="Drag to resize · double-click to reset"
       onPointerDown={onPointerDown}
       onDoubleClick={() => setTranscriptWidth(TRANSCRIPT_DEFAULT_WIDTH)}
       // Inside the column's 20px padding, never past its edge: the viewport

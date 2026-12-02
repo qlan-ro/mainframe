@@ -101,3 +101,12 @@ export function useAnswerText(): (messageId: string) => string {
     [store],
   );
 }
+
+export function useTurnModelReader() {
+  return useContext(Context)?.model;
+}
+
+export const NestedPreviewTurnModel = createContext<{
+  model: TurnModel;
+  ancestors: readonly string[];
+} | null>(null);

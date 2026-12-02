@@ -40,6 +40,7 @@ export interface MainframeMessageMeta {
    *  size subline AND the capture-chip image lookup (kind==='image' names
    *  align positionally with the message's image parts, by daemon construction). */
   readonly attachmentPreviews?: ReadonlyArray<{
+    readonly id?: string;
     readonly name: string;
     readonly kind: 'image' | 'file';
     readonly sizeBytes?: number;

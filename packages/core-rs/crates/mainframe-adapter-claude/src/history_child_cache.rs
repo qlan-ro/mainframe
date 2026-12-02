@@ -23,8 +23,14 @@ static CACHE: LazyLock<Mutex<ChildCache>> =
     LazyLock::new(|| Mutex::new(ChildCache::new(CACHE_BUDGET_BYTES)));
 static SWEEPER: Once = Once::new();
 
+/// One version of a file: its length, its mtime, and which file it is (device
+/// and inode), so a file replaced by another reads as changed.
 #[derive(PartialEq, Eq)]
-pub(super) struct Stamp(pub(super) u64, pub(super) SystemTime);
+pub(super) struct Stamp(
+    pub(super) u64,
+    pub(super) SystemTime,
+    pub(super) Option<(u64, u64)>,
+);
 
 impl Stamp {
     pub(super) fn read(path: &Path) -> std::io::Result<Self> {
@@ -32,7 +38,20 @@ impl Stamp {
         if !metadata.is_file() {
             return Err(std::io::ErrorKind::NotFound.into());
         }
-        Ok(Self(metadata.len(), metadata.modified()?))
+        #[cfg(unix)]
+        let identity = {
+            use std::os::unix::fs::MetadataExt as _;
+            Some((metadata.dev(), metadata.ino()))
+        };
+        #[cfg(not(unix))]
+        let identity = None;
+        Ok(Self(metadata.len(), metadata.modified()?, identity))
+    }
+
+    /// The same file, grown since `self`: the only change a cached parse is
+    /// carried on through. Any other change is read again from the start.
+    pub(super) fn grew_into(&self, next: &Self) -> bool {
+        self.2 == next.2 && next.0 > self.0
     }
 }
 
@@ -40,11 +59,17 @@ pub(super) struct ChildEntry {
     pub(super) path: String,
     pub(super) stamp: Stamp,
     pub(super) messages: Messages,
+    /// Where the parse stopped, so a grown file is read on from there.
+    pub(super) parse: super::ParseState,
 }
 
-pub(super) fn cached(path: &str, stamp: &Stamp) -> Option<Messages> {
-    let entry = CACHE.lock_recover().get(path, stamp, Instant::now())?;
-    Some(Arc::clone(&entry.messages))
+/// The cached messages when the file is unchanged; otherwise the entry the
+/// file has changed since, taken out of the cache for the caller to carry on.
+pub(super) fn lookup(path: &str, stamp: &Stamp) -> Result<Messages, Option<Arc<ChildEntry>>> {
+    CACHE
+        .lock_recover()
+        .lookup(path, stamp, Instant::now())
+        .map(|entry| Arc::clone(&entry.messages))
 }
 
 pub(super) fn keep(entry: Arc<ChildEntry>) {
@@ -109,11 +134,24 @@ impl ChildCache {
         Some(cached.entry)
     }
 
+    #[cfg(test)]
     fn get(&mut self, path: &str, stamp: &Stamp, now: Instant) -> Option<Arc<ChildEntry>> {
+        self.lookup(path, stamp, now).ok()
+    }
+
+    fn lookup(
+        &mut self,
+        path: &str,
+        stamp: &Stamp,
+        now: Instant,
+    ) -> Result<Arc<ChildEntry>, Option<Arc<ChildEntry>>> {
         self.evict_idle(now);
-        let entry = self.take(path).filter(|entry| &entry.stamp == stamp)?;
+        let entry = self.take(path).ok_or(None)?;
+        if &entry.stamp != stamp {
+            return Err(Some(entry));
+        }
         self.insert(Arc::clone(&entry), now);
-        Some(entry)
+        Ok(entry)
     }
 
     fn insert(&mut self, entry: Arc<ChildEntry>, now: Instant) {
@@ -148,13 +186,14 @@ mod tests {
     fn entry(path: &str, bytes: u64) -> Arc<ChildEntry> {
         Arc::new(ChildEntry {
             path: path.into(),
-            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH),
+            stamp: Stamp(bytes, SystemTime::UNIX_EPOCH, None),
             messages: Arc::default(),
+            parse: Default::default(),
         })
     }
 
     fn stamp(bytes: u64) -> Stamp {
-        Stamp(bytes, SystemTime::UNIX_EPOCH)
+        Stamp(bytes, SystemTime::UNIX_EPOCH, None)
     }
 
     fn paths(cache: &ChildCache) -> Vec<&str> {

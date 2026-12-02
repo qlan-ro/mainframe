@@ -21,6 +21,8 @@ async fn main() {
 }
 
 async fn run_daemon() {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let fd_limit = mainframe_runtime::process::fd_limit::raise();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let parent_exit = watch_sidecar_parent(
         args.iter()
@@ -40,6 +42,8 @@ async fn run_daemon() {
         }
     };
     let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    log_fd_limit(fd_limit);
 
     // Resolve the login-shell PATH once at boot and thread it into every child
     // spawn (adapters, title generation, LSP, launch, background-task probes).
@@ -75,6 +79,14 @@ async fn run_daemon() {
     };
     if let Err(error) = daemon.serve(shutdown_signal(parent_exit)).await {
         fatal("daemon server failed", &error);
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn log_fd_limit(fd_limit: Result<(Option<u64>, Option<u64>), impl std::fmt::Display>) {
+    match fd_limit {
+        Ok((before, after)) => info!(?before, ?after, "daemon open file limit"),
+        Err(error) => tracing::warn!(%error, "could not raise daemon open file limit"),
     }
 }
 

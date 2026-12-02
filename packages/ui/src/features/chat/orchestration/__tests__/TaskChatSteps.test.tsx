@@ -1,7 +1,7 @@
 import { TurnFixture } from '../../messages/turn/__tests__/fixtures';
 import { assistant, bash, failed, user } from '../../messages/turn/__tests__/fixtures';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
@@ -37,7 +37,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
 import { createChatThreadState } from '../../controller/chat-thread-state';
 import { TaskChatSteps } from '../TaskChatSteps';
 
-function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
+function show(overrides: Partial<TaskChatView>, onOpen?: () => void, prompt?: string) {
   view.mockReturnValue({
     messages: [],
     hiddenCount: 0,
@@ -55,6 +55,8 @@ function show(overrides: Partial<TaskChatView>, onOpen?: () => void) {
         messageId="m-parent"
         toolCallId="tu-1"
         outcome="done"
+        prompt={prompt}
+        promptFromChatId="parent"
         onOpen={onOpen}
       />
     </TooltipProvider>
@@ -94,6 +96,32 @@ describe('TaskChatSteps', () => {
     expect(screen.getByTestId('chat-tool-delegate-task-transcript-task_kid')).toHaveTextContent('21 earlier messages');
     await userEvent.click(screen.getByTestId('chat-tool-delegate-task-open-full-task_kid'));
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('attributes and clamps the recorded brief when the initial prompt has left the window', async () => {
+    const brief = 'Review the migration plan. '.repeat(30).trim();
+    show({ messages: [user(brief, 'follow-up')], hiddenCount: 24 }, undefined, brief);
+    expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+    const prompt = within(screen.getByTestId('chat-agent-prompt'));
+    const expand = prompt.getByRole('button', { name: 'Read more' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(expand);
+    expect(screen.getAllByText(brief)).toHaveLength(2);
+    expect(prompt.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps the parent attribution when another agent repeats the brief', () => {
+    const brief = 'Review the migration plan.';
+    const followUp = user(
+      `<mainframe-agent-message from="peer" kind="send">${brief}</mainframe-agent-message>`,
+      'follow-up',
+    );
+    show({ messages: [followUp], hiddenCount: 24 }, undefined, brief);
+
+    const prompt = within(screen.getByTestId('chat-agent-prompt'));
+    expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+    expect(screen.getByTestId('chat-agent-message-card-follow-up')).toHaveTextContent('From chat peer');
+    expect(screen.getAllByText(brief)).toHaveLength(2);
   });
 
   it('says that the chat could not be loaded over the messages it has', () => {
