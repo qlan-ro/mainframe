@@ -3,7 +3,6 @@ import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { isPlaceholder } from '../view-model/placeholder';
 import type { TranscriptMessage } from '../view-model/transcript-message';
-import { messageMeta } from '../view-model/transcript-message';
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
@@ -21,8 +20,6 @@ interface Row {
   user: boolean;
   /** assistant-ui's stand-in for a reply that has not begun: its id changes whenever the message before it does. */
   standIn: boolean;
-  /** A prompt queued behind the running turn, not sent yet. */
-  queued: boolean;
 }
 
 /**
@@ -34,7 +31,7 @@ const PROGRESS_KEY = 'turn-progress';
 function rowMark(message: TranscriptMessage): string {
   if (isPlaceholder(message)) return 'p';
   if (message.role !== 'user') return 'x';
-  return messageMeta(message)?.queued === true ? 'q' : 'u';
+  return 'u';
 }
 
 /** One message. Its index comes from the list, once, not from a search per row. */
@@ -58,25 +55,12 @@ function useRows(): Row[] {
         ? serialized.split('\0').map((row, index) => ({
             id: row.slice(1),
             index,
-            user: row[0] === 'u' || row[0] === 'q',
+            user: row[0] === 'u',
             standIn: row[0] === 'p',
-            queued: row[0] === 'q',
           }))
         : [],
     [serialized],
   );
-}
-
-/**
- * Where the running turn's progress indicator goes among `rows`: after the newest sent message (`statusAnchorId`'s
- * rule: queued prompts and the stand-in come after it), or after the last row before it that is drawn.
- */
-function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
-  let anchor = loaded.length - 1;
-  while (anchor >= 0 && (loaded[anchor]!.queued || loaded[anchor]!.standIn)) anchor--;
-  let at = rows.length - 1;
-  while (at >= 0 && rows[at]!.index > anchor) at--;
-  return at;
 }
 
 /**
@@ -85,7 +69,7 @@ function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
  * The newest rows mount first and the rest follows in slices (`use-tail-first-rows.ts`). A folded
  * turn's messages that draw nothing get no row (`use-folded-away-rows.ts`).
  *
- * The running turn's progress indicator (`TurnProgress`) is one keyed element among the rows, after the newest sent
+ * The running turn's progress indicator (`TurnProgress`) is one keyed element among the rows, after the newest displayed
  * message: a message appended under it goes in before it, so the indicator is never taken out and built again (a row
  * rebuilt under the newest message came back short of the bottom by its height for a frame or two). The composer's
  * strip lists the tasks.
@@ -110,7 +94,9 @@ export function PlainMessages({ components }: { components: MessageComponents })
   const children = rows.map(({ id, index, standIn }) => (
     <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
   ));
-  children.splice(progressAt(rows, loaded) + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
+  let tail = rows.length - 1;
+  while (tail >= 0 && rows[tail]!.standIn) tail--;
+  children.splice(tail + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();

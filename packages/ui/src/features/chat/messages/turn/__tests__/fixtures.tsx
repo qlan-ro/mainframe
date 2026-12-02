@@ -108,7 +108,7 @@ export const prompt = (
   const { turn = id, ...rest } = more;
   return user(value, id, { ...custom, turn: stamp(turn, 'prompt', rest) });
 };
-export const user = (value: string, id = 'user', custom: object = {}): ThreadMessage =>
+export const user = (value: string, id = 'user', custom: object = {}): Extract<ThreadMessage, { role: 'user' }> =>
   ({
     id,
     role: 'user',
@@ -116,7 +116,7 @@ export const user = (value: string, id = 'user', custom: object = {}): ThreadMes
     content: [{ type: 'text', text: value }],
     attachments: [],
     metadata: { custom: { mainframe: custom } },
-  }) as unknown as ThreadMessage;
+  }) as unknown as Extract<ThreadMessage, { role: 'user' }>;
 export const system = (id: string, custom: object): ThreadMessage =>
   ({
     id,
