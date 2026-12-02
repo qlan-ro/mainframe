@@ -6,6 +6,7 @@
  * lines before keep their nodes. A foreground command's output arrives once, when it ends:
  * neither adapter forwards it while the command runs.
  */
+import { memo, type ReactNode } from 'react';
 import { TerminalIcon } from 'lucide-react';
 import { stripEscapes } from '@/lib/terminal-lines';
 import { useHighlightedCode } from '@/lib/use-highlighted-code';
@@ -19,6 +20,11 @@ import {
   CodeBlockTitle,
 } from '@/components/ui/code-block';
 import { useWrap, WrapToggle } from './code-frame';
+
+/** A printed line; rows already on screen keep their highlighted node, so they skip rendering. */
+const TerminalLine = memo(function TerminalLine({ line }: { line: ReactNode }) {
+  return <CodeBlockLine>{line}</CodeBlockLine>;
+});
 
 export function TerminalBody({ id, command, output }: { id: string; command?: string; output: string }) {
   const printed = stripEscapes(output);
@@ -51,7 +57,7 @@ export function TerminalBody({ id, command, output }: { id: string; command?: st
             {command}
           </CodeBlockLine>
         )}
-        {text && lines.map((line, index) => <CodeBlockLine key={index}>{line}</CodeBlockLine>)}
+        {text && lines.map((line, index) => <TerminalLine key={index} line={line} />)}
       </CodeBlockContent>
     </CodeBlock>
   );
