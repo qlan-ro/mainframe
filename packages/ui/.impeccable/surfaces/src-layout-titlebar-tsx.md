@@ -28,6 +28,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 Toasts are fixed at the top centre, 56 px below the window edge, so they clear the title bar without shifting the shell.
 
+Simple agent questions can be answered directly in the request toast. Inline replies use the question ID when available, so Codex can match an answer even when questions share the same wording. Questions without an ID still use their text.
+
 ## Memorable moment
 Opening the workspace adds a third segment whose separator lands exactly on the panel's edge.
 
