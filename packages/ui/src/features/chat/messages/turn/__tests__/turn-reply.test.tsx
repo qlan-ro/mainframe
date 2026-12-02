@@ -189,6 +189,30 @@ describe('the retained command group', () => {
     expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
   });
 
+  it('takes over when settled commands arrive in an already mounted live turn', async () => {
+    vi.useFakeTimers();
+    const messages = [
+      prompt('Check the project'),
+      assistant([text('Checking the project.')], 'commentary', { stamps: stamps('user', ['work']) }),
+    ];
+    const view = show(messages, { isRunning: true, scroll: plainList() });
+    expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
+
+    view.update([
+      ...messages,
+      assistant([bash('a', 'ls'), bash('b', 'pwd')], 'commands', { stamps: stamps('user', ['work', 'work']) }),
+    ]);
+    const row = screen.getByRole('button', { name: /Ran 2 commands/ });
+    const work = row.closest('[data-work-turn]');
+    await advance(4999);
+    expect(screen.queryByText('Thinking')).toBeNull();
+    await advance(1);
+    expect(screen.getAllByText('Thinking')).toHaveLength(1);
+    expect(screen.getByText('Thinking').closest('[data-work-turn]')).toBe(work);
+    expect(row).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('chat-turn-progress')).toHaveLength(1);
+  });
+
   it('marks the time where the conversation starts', () => {
     show([user('Hi'), assistant([text('Hello')])]);
     expect(screen.getAllByTestId('chat-time-marker')).toHaveLength(1);
