@@ -5,7 +5,7 @@ import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, failed, stamp, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, failed, stamp, tool, user, prompt } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -44,7 +44,7 @@ it('keeps six different failures closed after later successes and still counts a
       ]}
     />,
   );
-  expect(header()).toHaveAccessibleName('Worked, 6 commands failed');
+  expect(header()).toHaveAccessibleName('Worked');
   expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
   // They are steps of one run with the calls that came after: its row counts them and stays closed.
   const run = screen.getByTestId('chat-step-group-bad-0');
@@ -52,6 +52,29 @@ it('keeps six different failures closed after later successes and still counts a
   expect(within(run).getByTestId('chat-step-group-bad-0-toggle')).toHaveAccessibleName(/, 6 failed$/);
   fireEvent.click(screen.getByTestId('chat-step-group-bad-0-toggle'));
   for (const failure of failures) expect(row(failure.toolCallId)).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('keeps the record and command group neutral and marks the failed command itself', () => {
+  render(
+    <TurnFixture
+      rootId="aggregate-tone"
+      messages={[
+        prompt('Check the project', 'hi', { facts: { durationMs: 124_000 } }),
+        assistant([bash('ok', 'pwd'), bash('bad', 'pnpm lint', failed)], 'message', {
+          stamps: [stamp('hi', 'work'), stamp('hi', 'work', { outcome: 'failed' })],
+        }),
+      ]}
+    />,
+  );
+  const record = header();
+  const group = screen.getByTestId('chat-step-group-ok-toggle');
+  const step = row('bad');
+  expect(record).toHaveAccessibleName('Worked for 2m 04s');
+  expect(group).toHaveAccessibleName(/Ran 2 commands, 1 failed/);
+  expect(step).toHaveAccessibleName(/Failed to run pnpm lint/);
+  expect(step.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
+  expect(group.querySelector('[data-status=error]')).toBeNull();
+  expect(record.querySelector('[data-status=error]')).toBeNull();
 });
 
 it('opens only the last of two consecutive failures, and the run that holds them', () => {
@@ -196,7 +219,7 @@ it.each([
   expect(row('bash')).toHaveAttribute('aria-expanded', expanded);
 });
 
-it('keeps a launch acknowledgment in the retry count and opens the earlier failure after cancellation', () => {
+it('opens the earlier failure after cancellation', () => {
   const failedLaunch = { ...delegatedLaunch(), ...failed, toolCallId: 'failed-task' };
   const stamps = [stamp('hi', 'work', { outcome: 'retried' }), stamp('hi', 'work')];
   const messages = [
@@ -205,7 +228,7 @@ it('keeps a launch acknowledgment in the retry count and opens the earlier failu
     taskResult('cancelled'),
   ];
   render(<TurnFixture rootId="retry-launch" messages={messages} />);
-  expect(header()).toHaveAccessibleName(/1 failed, retried/);
+  expect(header()).toHaveAccessibleName('Worked, 2 agents');
   expect(within(screen.getAllByTestId('chat-tool-delegate-task-card')[0]!).getByRole('button')).toHaveAttribute(
     'aria-expanded',
     'true',

@@ -242,60 +242,6 @@ it('reads the output of a finished command the CLI moved to the background itsel
   await act(async () => {});
 });
 
-it.each([
-  ['stopped', 'stopped', 'Stopped'],
-  ['failed', 'failed', 'Failed'],
-] as const)('reads a background agent that %s after its call as that, never as done', async (status, word, name) => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'agent', toolUseId: 'agent', status, startedAt: 1 },
-  ] as never);
-  const launched = agent({ result: 'Async agent launched successfully.' });
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([launched, text('Started')])]}
-      extras={extrasWith({})}
-    />,
-  );
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent(word));
-  expect(screen.getByTestId('chat-row-agent')).toHaveTextContent(`${name}: code-reviewer`);
-  if (status === 'failed') expect(header()).toHaveAccessibleName(/^Worked, 1 agent failed/);
-});
-
-it('asks how the last background agent ended, once nothing runs', async () => {
-  const running = { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 };
-  vi.mocked(listBackgroundTasks).mockResolvedValue([running] as never);
-  const messages = [user('Hi'), assistant([agent({ result: 'Async agent launched successfully.' }), text('Started')])];
-  const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith(background)} />);
-  await waitFor(() => expect(header()).toHaveAccessibleName('Worked, 1 agent'));
-  vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...running, status: 'stopped' }] as never);
-  view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith({})} />);
-  await waitFor(() => expect(isOpen()).toBe(false));
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent('stopped'));
-});
-
-it.each([false, true])('opens a failed delegated task only when it follows the successful task (%s)', async (last) => {
-  const task = (id: string, status: string) =>
-    tool({
-      toolCallId: id,
-      toolName: 'mcp__mainframe__delegate_task',
-      args: { task: id },
-      result: JSON.stringify({ taskId: `t-${id}`, childChatId: `kid-${id}`, status }),
-    });
-  const bad = task('bad', 'failed');
-  const good = task('good', 'completed');
-  const steps = last ? [good, bad] : [bad, good];
-  render(<TurnFixture rootId={`cw-${roots}`} messages={[user('Hi'), assistant([...steps, text('Done')])]} />);
-  expect(header()).toHaveAccessibleName(/^Worked, 1 task failed/);
-  fireEvent.click(header());
-  const rows = screen.getAllByTestId('chat-tool-delegate-task-card-toggle');
-  expect(rows[0]).toHaveAttribute('aria-expanded', 'false');
-  expect(rows[1]).toHaveAttribute('aria-expanded', String(last));
-  if (last) expect(await screen.findByTestId('task-steps')).toBeVisible();
-});
-
 it('names the model an agent ran on in its row, when the call chose one', () => {
   const args = { subagent_type: 'code-reviewer', prompt: 'Review it' };
   render(

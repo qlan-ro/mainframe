@@ -173,8 +173,8 @@ it('keeps the failed step mounted and open when the finished record folds', () =
     ],
     { scroll: plainList() },
   );
-  const summary = screen.getByRole('button', { name: /Worked.*1 command failed/ });
-  expect(summary.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
+  const summary = screen.getByRole('button', { name: /^Worked$/ });
+  expect(summary.querySelector('[data-slot=trace-line]')).not.toHaveAttribute('data-status', 'error');
   fireEvent.click(summary);
   const step = screen.getByTestId('chat-row-failed-toggle');
   expect(step).toHaveTextContent('Failed to run pnpm lint');
@@ -209,7 +209,7 @@ it('shimmers the running command title without a spinner', () => {
   expectShimmerLine(screen.getByTestId('chat-row-active-toggle').querySelector('[data-slot=trace-line]')!);
 });
 
-it('gives the finished record an error tone after a successful retry', () => {
+it('keeps the finished record neutral after a successful retry', () => {
   show(
     [
       prompt('Check the project'),
@@ -219,6 +219,6 @@ it('gives the finished record an error tone after a successful retry', () => {
     ],
     { scroll: plainList() },
   );
-  const summary = screen.getByRole('button', { name: /Worked.*1 failed, retried/ });
-  expect(summary.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
+  const summary = screen.getByRole('button', { name: /^Worked$/ });
+  expect(summary.querySelector('[data-slot=trace-line]')).not.toHaveAttribute('data-status', 'error');
 });

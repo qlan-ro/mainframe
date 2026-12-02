@@ -38,11 +38,11 @@ it('counts what the run did by kind on one Trace line, with Trace’s chevron ri
   expect(line.nextElementSibling!.querySelector('.lucide-chevron-right')).not.toBeNull();
 });
 
-it('says how many of its calls failed, in the fail tone, and announces the failure', () => {
+it('counts failed calls in the neutral summary', () => {
   show([bash('b', 'node --version'), bash('c', 'pnpm --version', failed)]);
   const toggle = screen.getByTestId('chat-step-group-b-toggle');
-  expect(toggle).toHaveAccessibleName('Failed: Ran 2 commands, 1 failed');
-  expect(toggle.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'error');
+  expect(toggle).toHaveAccessibleName('Done: Ran 2 commands, 1 failed');
+  expect(toggle.querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status', 'error');
 });
 
 it('counts a denied call beside the failures, never as one: no fail tone, and the row inside reads “Denied …”', () => {
@@ -96,7 +96,7 @@ it('opens a denied edit on why it never ran, never on the change it proposed', (
   expect(within(body).queryByTestId('chat-tool-error')).toBeNull();
 });
 
-it('keeps a failure’s tone while a later call runs, sweeping and saying it runs, then settles as failed', () => {
+it('keeps the failure count while another call runs and settles with a neutral summary', () => {
   const turn = (calls: Parameters<typeof assistant>[0], live: boolean) => (
     <TurnFixture
       rootId={`group-${roots}`}
@@ -109,11 +109,10 @@ it('keeps a failure’s tone while a later call runs, sweeping and saying it run
   const toggle = screen.getByTestId('chat-step-group-b-toggle');
   const line = toggle.querySelector('[data-slot="trace-line"]')!;
   expect(toggle).toHaveAccessibleName(/^Running: Reading .*r1\.ts\s*1 failed$/);
-  expect(line).toHaveAttribute('data-status', 'error');
-  expect(line.querySelector('[data-slot="trace-title"]')).toHaveClass('shimmer');
+  expect(line).toHaveAttribute('data-status', 'running');
   view.rerender(turn([lint, read('r1'), text('Done.')], false));
-  expect(toggle).toHaveAccessibleName('Failed: Read 1 file, ran 1 command, 1 failed');
-  expect(line).toHaveAttribute('data-status', 'error');
+  expect(toggle).toHaveAccessibleName('Done: Read 1 file, ran 1 command, 1 failed');
+  expect(line).not.toHaveAttribute('data-status', 'error');
   expect(line.querySelector('[data-slot="trace-title"]')).not.toHaveClass('shimmer');
 });
 

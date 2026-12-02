@@ -32,8 +32,6 @@ export interface RowDisclosureProps {
   statusWord?: string;
   /** Trace's status: the line's tone, and the sweep while it runs. */
   status?: TraceStatus;
-  /** Trace's running sweep on a line whose tone says something else: a live group that holds a failure. */
-  sweep?: boolean;
   icon: ReactNode;
   verb: ReactNode;
   strong?: boolean;
@@ -90,7 +88,7 @@ function RowLine(props: RowDisclosureProps) {
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
     <TraceLine status={status} statusLabel={spokenStatus(props)}>
       <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
-      <TraceTitle className={cn(props.strong && 'font-medium', props.sweep && 'shimmer')}>
+      <TraceTitle className={cn(props.strong && 'font-medium')}>
         {props.verb}
         {target && (
           <>

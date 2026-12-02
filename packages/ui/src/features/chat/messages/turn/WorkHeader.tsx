@@ -7,7 +7,6 @@ import {
   TraceTitle,
   type TraceStatus,
 } from '@/components/ui/trace';
-import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { formatTurnDuration } from '../../format-step';
 import { failureText } from '../../view-model/turn/failure-text';
 import type { ToolKind } from '../../view-model/turn/tool-kind';
@@ -32,7 +31,6 @@ const STATE_WORDS: Record<PartState, string> = {
 
 const STATE_TONES: Partial<Record<PartState, TraceStatus>> = {
   'needs-you': 'warn',
-  error: 'error',
   stopped: 'stopped',
 };
 
@@ -101,7 +99,7 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   );
 }
 
-/** Opens the turn on the step its record counts as failed (T1b). */
+/** Opens the turn on a failed or retried step (T1b). */
 function FailedReveal({ turn, ids, text }: { turn: Turn; ids: readonly string[]; text: string }) {
   const reveal = useRevealStep(turn.key);
   if (!text) return null;
@@ -128,10 +126,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn);
   const failed = failures(turn, live);
-  const plain = useTranscriptScroll()?.owned === true;
-  const stepTone = failed.ids.length || (!turn.live && turn.retried.length) ? 'error' : undefined;
-  const tone = plain && !turn.live ? (stepTone ?? STATE_TONES[state]) : (STATE_TONES[state] ?? stepTone);
-  const shown = title(turn, failed.text);
+  const shown = title(turn, turn.needsYou || state === 'stopped' ? failed.text : '');
   return (
     <TraceCollapsible
       ref={rowRef}
@@ -149,7 +144,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
           aria-controls={open ? workId(turn.key) : undefined}
           aria-label={recordName(state, shown, turn, live)}
         >
-          <TraceLine status={tone} statusLabel="">
+          <TraceLine status={STATE_TONES[state]} statusLabel="">
             <TraceTitle>{shown}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>

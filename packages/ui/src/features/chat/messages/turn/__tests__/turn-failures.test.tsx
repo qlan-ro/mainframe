@@ -35,9 +35,8 @@ describe('failures', () => {
         stamps: [stamp('user', 'work', { outcome: 'failed' }), stamp('user', 'answer')],
       }),
     ]);
-    // The record names the failure in the fail tone (Trace's Whole Turn); beside it, a press opens the turn on it.
-    expect(header()).toHaveAccessibleName('Worked, 1 command failed');
-    expect(header().querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'error');
+    expect(header()).toHaveAccessibleName('Worked');
+    expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status', 'error');
     const count = screen.getByRole('button', { name: 'Show the failed step' });
     expect(count.parentElement).toHaveAttribute('data-retried', 'false');
     fireEvent.click(count);
@@ -70,7 +69,7 @@ describe('failures', () => {
         stamps: [stamp('user', 'work', { outcome: 'retried' }), stamp('user', 'work'), stamp('user', 'answer')],
       }),
     ]);
-    expect(header()).toHaveAccessibleName('Worked, 1 failed, retried');
+    expect(header()).toHaveAccessibleName('Worked');
     expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
     expect(screen.getByRole('button', { name: 'Show the step' }).parentElement).toHaveAttribute('data-retried', 'true');
     fireEvent.click(header());
