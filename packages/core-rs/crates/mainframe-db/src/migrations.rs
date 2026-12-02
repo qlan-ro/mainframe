@@ -8,6 +8,7 @@ mod special;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
+mod v39_html_previews;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -236,6 +237,10 @@ const MIGRATIONS: &[Migration] = &[
         "steer_input_id",
         "ALTER TABLE delegated_tasks ADD COLUMN steer_input_id TEXT"
     ),
+    Migration {
+        version: 39,
+        up: v39_html_previews::up,
+    },
 ];
 
 pub fn migrations() -> &'static [Migration] {

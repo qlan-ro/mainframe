@@ -70,6 +70,7 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         // bearer tokens; outside the auth layer (its loopback bypass would
         // admit any local process) and outside the compressor.
         .merge(routes::mcp::router())
+        .merge(routes::html_previews::document_router())
         .merge(crate::external_mcp::router())
         // axum's built-in 2 MB extractor limit shadows the layer below unless
         // disabled — without this, any body over ~2 MB (a ~1.5 MB attachment,
@@ -171,6 +172,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::external_sessions::router())
         .merge(routes::background_tasks::router())
         .merge(routes::delegated_tasks::router())
+        .merge(routes::html_previews::router())
         .merge(routes::adapters::router())
         .merge(routes::adapter_catalog::router())
         .merge(routes::skills_cli::router())

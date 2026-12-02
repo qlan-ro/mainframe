@@ -21,6 +21,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   delegate: ['task', 'tasks'],
   workflow: ['workflow', 'workflows'],
   artifact: ['artifact', 'artifacts'],
+  'html-preview': ['tool call', 'tool calls'],
 };
 
 export function failureText(failed: readonly ToolKind[], retried: number): string {

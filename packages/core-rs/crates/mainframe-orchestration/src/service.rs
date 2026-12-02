@@ -13,13 +13,14 @@ use crate::credentials::CredentialRegistry;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
-use crate::ports::{ChatView, OrchestrationPort, TaskStore};
+use crate::ports::{ChatView, OrchestrationPort, PreviewStore, TaskStore};
 use crate::state::{ChatState, derive_state};
 use crate::turn_flags::Hold;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
     pub(crate) tasks: Arc<dyn TaskStore>,
+    pub(crate) previews: Arc<dyn PreviewStore>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -57,6 +58,7 @@ impl OrchestrationService {
     pub fn new(
         port: Arc<dyn OrchestrationPort>,
         tasks: Arc<dyn TaskStore>,
+        previews: Arc<dyn PreviewStore>,
         version: &str,
         daemon_port: u16,
     ) -> Self {
@@ -67,6 +69,7 @@ impl OrchestrationService {
         Self {
             port,
             tasks,
+            previews,
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,

@@ -184,3 +184,23 @@ fn synthesizes_setup_disabled_command_error() {
                        "content":"/artifacts isn't available while DISABLE_TELEMETRY is set."}});
     assert!(synthesize_command_error(&prompt, "c1").is_none());
 }
+
+/// History replays an `html_render` call (todo #437) without its document,
+/// as the live stream does.
+#[test]
+fn drops_the_document_from_an_html_render_call_in_history() {
+    let entry = json!({
+        "type": "assistant",
+        "uuid": "a1",
+        "timestamp": "2026-12-01T00:00:01Z",
+        "message": { "content": [{
+            "type": "tool_use", "id": "toolu_1", "name": "mcp__mainframe__html_render",
+            "input": { "html": "<p>x</p>", "title": "Chart" }
+        }]}
+    });
+    let msg = convert_history_entry(&entry, "c1", &mut std::collections::HashSet::new()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&msg.content[0]).unwrap()["input"],
+        json!({ "title": "Chart", "htmlBytes": 8 })
+    );
+}

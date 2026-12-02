@@ -4,6 +4,7 @@
 
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::orchestration::DelegatedTask;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -191,6 +192,29 @@ pub enum SteerReceipt {
     /// Gone without a receipt (the provider exited, say): only its own
     /// transcript can tell whether it read the input first.
     Lost,
+}
+
+/// How storing an `html_render` preview ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreviewPublish {
+    Stored(HtmlPreview),
+    /// The chat already holds this preview (a retried call).
+    Existing(HtmlPreview),
+    /// This tool call already published a different preview.
+    CallTaken,
+    /// Storing it would take the chat past `chat_budget` bytes.
+    OverBudget {
+        used: usize,
+    },
+}
+
+/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
+pub trait PreviewStore: Send + Sync {
+    fn publish(
+        &self,
+        preview: HtmlPreview,
+        chat_budget: usize,
+    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
 }
 
 pub trait OrchestrationPort: Send + Sync {

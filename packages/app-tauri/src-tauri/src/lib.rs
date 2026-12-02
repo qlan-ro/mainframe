@@ -8,6 +8,7 @@ mod memory_logger;
 mod menu;
 mod presence;
 mod preview;
+mod preview_frame_policy;
 mod quit;
 mod shell_env;
 mod sidecar;
@@ -211,6 +212,7 @@ pub fn run() {
                         tauri::http::header::CACHE_CONTROL,
                         tauri::http::HeaderValue::from_static("no-store"),
                     );
+                    preview_frame_policy::allow_daemon_frames(response.headers_mut(), daemon_port());
                 })
                 .build()
                 .expect("failed to create main window");

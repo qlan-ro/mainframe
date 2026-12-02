@@ -5,18 +5,20 @@ import { groupSteps, type Step } from '../../view-model/turn/group-steps';
 import type { TurnUnit } from '../../view-model/turn/types';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { ImageRow, TextUnit, ThoughtRow } from './TextUnit';
-import { ToolRow } from './ToolRow';
+import { ToolRow, type ToolRowProps } from './ToolRow';
 import { GroupRow } from './GroupRow';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
 
-export const StepUnit = memo(function StepUnit({ unit, turnKey }: { unit: TurnUnit; turnKey?: string }) {
+type StepOptions = Pick<ToolRowProps, 'turnKey' | 'wrapFallback'>;
+
+export const StepUnit = memo(function StepUnit({ unit, ...options }: StepOptions & { unit: TurnUnit }) {
   const { part } = unit;
   if (part.type === 'reasoning') return <ThoughtRow unit={unit} />;
   if (part.type === 'image') return <ImageRow unit={unit} />;
   if (part.type !== 'tool-call') return <TextUnit unit={unit} step />;
   if (isMarkerTool(part.toolName)) return <EventMarker unit={unit} part={part} />;
-  return <ToolRow unit={unit} part={part} turnKey={turnKey} />;
+  return <ToolRow unit={unit} part={part} {...options} />;
 });
 
 /** The calls among `units` whose background command still runs. */
@@ -45,11 +47,11 @@ export function useSteps(units: readonly TurnUnit[], open = false, keepExpanded 
   );
 }
 
-export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {
+export function StepEntry({ step, ...options }: StepOptions & { step: Step }) {
   return step.type === 'group' ? (
-    <GroupRow step={step} turnKey={turnKey} />
+    <GroupRow step={step} turnKey={options.turnKey} />
   ) : (
-    <StepUnit unit={step.unit} turnKey={turnKey} />
+    <StepUnit unit={step.unit} {...options} />
   );
 }
 

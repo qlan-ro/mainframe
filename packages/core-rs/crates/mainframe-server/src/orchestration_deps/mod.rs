@@ -17,6 +17,7 @@ use crate::db::Db;
 
 mod chat_port;
 mod launch;
+mod preview_store;
 pub(crate) mod push;
 mod task_store;
 mod workspace;
@@ -34,6 +35,7 @@ mod support;
 mod handoff_tests;
 
 pub use chat_port::DaemonOrchestrationPort;
+pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;
 
@@ -49,13 +51,20 @@ pub fn build_orchestration(
     daemon_port: u16,
 ) -> Arc<OrchestrationService> {
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
+    let previews = Arc::new(DbPreviewStore::new(db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
         adapters,
         broadcast,
     ));
-    let service = Arc::new(OrchestrationService::new(port, tasks, version, daemon_port));
+    let service = Arc::new(OrchestrationService::new(
+        port,
+        tasks,
+        previews,
+        version,
+        daemon_port,
+    ));
     chats.set_orchestration_hooks(Arc::new(ChatOrchestrationHooks {
         service: Arc::downgrade(&service),
     }));

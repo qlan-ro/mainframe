@@ -133,11 +133,14 @@ pub(crate) fn image_block(media_type: &str, data: &str) -> MessageContent {
     })
 }
 
+/// A call as the transcript holds it; an `html_render` call (todo #437)
+/// keeps its size but not its document, on the live stream and on replay.
 pub(crate) fn tool_use_block(
     id: &str,
     name: &str,
-    input: HashMap<String, Value>,
+    mut input: HashMap<String, Value>,
 ) -> MessageContent {
+    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolUse {
         timing: None,
         command_execution: None,

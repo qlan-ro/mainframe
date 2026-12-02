@@ -52,6 +52,8 @@ mod test_port_state;
 #[cfg(test)]
 mod test_port_steer;
 #[cfg(test)]
+mod test_previews;
+#[cfg(test)]
 mod test_support;
 #[cfg(test)]
 mod test_tasks;

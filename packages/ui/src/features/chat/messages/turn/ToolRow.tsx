@@ -1,5 +1,5 @@
-/** One step of a turn (T1a). Agents, delegated tasks, workflows and artifacts have rows of their own. */
-import { memo, useMemo } from 'react';
+/** One step of a turn (T1a). Agents, delegated tasks, workflows, artifacts and HTML previews have rows of their own. */
+import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
 import { ToolBody } from '../../tools/bodies/ToolBody';
@@ -15,6 +15,7 @@ import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
+import { HtmlPreviewRow } from './HtmlPreviewRow';
 import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
@@ -30,6 +31,7 @@ export interface ToolRowProps {
   part: ToolPart;
   /** The turn the row belongs to; absent in a sub-agent's own steps. */
   turnKey?: string;
+  wrapFallback?: (row: ReactNode) => ReactNode;
 }
 
 export function useToolFacts({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>): ToolRowFacts {
@@ -165,6 +167,8 @@ export const ToolRow = memo(function ToolRow(props: ToolRowProps) {
       return <WorkflowRow {...props} />;
     case 'artifact':
       return <ArtifactRow {...props} />;
+    case 'html-preview':
+      return <HtmlPreviewRow {...props} />;
     default:
       return <StandardRow {...props} />;
   }

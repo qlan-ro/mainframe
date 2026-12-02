@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
+import { toolKind } from '../../view-model/turn/tool-kind';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
@@ -37,17 +38,26 @@ function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: stri
         <EventMarker unit={unit} part={unit.part} />
       </div>,
     ];
+  const wrapWork = (row: ReactNode) =>
+    open && (
+      <div
+        key={step.key}
+        id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
+        data-work-turn={slice.turnKey}
+        className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}
+      >
+        {row}
+      </div>
+    );
+  const { part } = unit;
+  if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview')
+    return [
+      <StepEntry key={step.key} step={step} turnKey={slice.turnKey} wrapFallback={wrapWork} />,
+      ...(open ? completedRows(step, ended, slice.turnKey) : []),
+    ];
   if (!open) return [];
   return [
-    <div
-      key={step.key}
-      id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
-      data-work-turn={slice.turnKey}
-      // A finished turn's steps hang under its record on Trace's guide line, in step with Trace's own rows.
-      className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}
-    >
-      {unit.part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />}
-    </div>,
+    wrapWork(part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />),
     ...completedRows(step, ended, slice.turnKey),
   ];
 }

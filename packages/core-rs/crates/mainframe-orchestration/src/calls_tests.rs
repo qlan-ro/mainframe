@@ -62,3 +62,21 @@ fn a_disconnect_abandons_the_call_without_cancelling_it() {
     assert!(call.abandoned.is_cancelled());
     assert!(!call.cancel.is_cancelled());
 }
+
+#[test]
+fn reads_the_provider_tool_call_id_each_cli_sends() {
+    use serde_json::json;
+    let claude = json!({ "name": "x", "_meta": { "claudecode/toolUseId": "toolu_01A" } });
+    let codex = json!({ "name": "x", "_meta": { "callId": "call_9", "threadId": "t" } });
+    assert_eq!(provider_tool_call_id(&claude).as_deref(), Some("toolu_01A"));
+    assert_eq!(provider_tool_call_id(&codex).as_deref(), Some("call_9"));
+    for params in [
+        json!({ "name": "x" }),
+        json!({ "_meta": { "progressToken": 1 } }),
+        json!({ "_meta": { "callId": 7 } }),
+        json!({ "_meta": { "callId": "../x" } }),
+        json!({ "_meta": { "callId": "a".repeat(129) } }),
+    ] {
+        assert_eq!(provider_tool_call_id(&params), None, "{params}");
+    }
+}

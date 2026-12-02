@@ -1,5 +1,6 @@
-import { resumedAgentId } from '../subagent-facts';
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
+import { parseHtmlPreviewRef, type HtmlPreviewRef } from '@qlan-ro/mainframe-types';
+import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
 import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
 import { summarizeCommandActions } from './command-actions';
@@ -71,6 +72,8 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return mono(displayText(args.name ?? args.workflow));
     case 'artifact':
       return prose(describeArtifactCall(args, resolveResultText(part.result).text).label ?? '');
+    case 'html-preview':
+      return prose(displayText(args.title) || 'HTML preview');
     case 'mcp': {
       const { server, tool } = mcpName(part.toolName);
       return mono(tool, `on ${server}`);
@@ -137,4 +140,10 @@ export const argText = (part: ToolPart, key: string): string => text(record(part
 export function describedWords(part: ToolPart): { verb: string; target: string } | undefined {
   const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
   return first ? { verb: first, target: rest.join(' ') } : undefined;
+}
+
+/** The preview an `html_render` call published: a reference in its own result, and none for a failed call. */
+export function publishedPreview(part: ToolPart): HtmlPreviewRef | null {
+  if (part.isError || part.result === undefined) return null;
+  return parseHtmlPreviewRef(resolveResultText(part.result).text);
 }

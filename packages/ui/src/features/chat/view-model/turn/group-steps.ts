@@ -1,5 +1,5 @@
 /** Folds a run of consecutive tool calls into one step. Pure. */
-import { isChildWork, isMarkerTool, toolKind } from './tool-kind';
+import { isChildWork, isMarkerTool, toolKind, type ToolKind } from './tool-kind';
 import { resolveToolStatus } from './tool-status';
 import { runsInBackground } from './tool-values';
 import type { MessageSlice, TurnUnit } from './types';
@@ -41,14 +41,16 @@ const NONE: ReadonlySet<string> = new Set();
  * A call that is over, whether it went well, failed or was denied (the row that stands for the run counts its
  * failures and denials), or one in progress while the work is. Anything else ends a run: text, a thought, a picture,
  * an event pill, a call that waits on the viewer or that was stopped, one with no outcome in work that is over, and the
- * calls with a row of their own kind (child work and artifacts).
+ * calls with a row of their own kind (child work, artifacts and HTML previews).
  *
  * A command that returned while its work goes on (`runsInBackground`) keeps its row. The list of running work alone
  * does not say that: it names every command in progress, and the one the agent waits on is an ordinary step.
  */
+const OWN_ROWS: ReadonlySet<ToolKind> = new Set(['artifact', 'html-preview']);
+
 function joins({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
   if (part.type !== 'tool-call' || isMarkerTool(part.toolName) || isChildWork(part.toolName)) return false;
-  if (toolKind(part.toolName) === 'artifact') return false;
+  if (OWN_ROWS.has(toolKind(part.toolName))) return false;
   if (background.has(part.toolCallId) && runsInBackground(part)) return false;
   const status = resolveToolStatus(part, pending);
   return status === 'success' || status === 'failed' || status === 'denied' || (open && status === 'running');
