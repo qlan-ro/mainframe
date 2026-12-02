@@ -1,11 +1,11 @@
 /**
- * mfToast — the app's one toast API, on stock shadcn Sonner (components/ui/sonner).
+ * mfToast — the app's one toast API, on Sonner (components/ui/sonner).
  *
  * Every raise goes through here rather than sonner directly, so type→duration
  * policy and the details affordance stay in one place. Errors and permission
  * asks persist (Infinity + sonner's close button); the rest auto-dismiss.
  * Buttons use sonner's own slots: the primary action in `action`, Details in
- * `cancel`, so the stock card draws them.
+ * `cancel`, so Sonner handles them.
  *
  * `details` is the escape hatch for abstract failures ("Agent Error"): pass
  * the raw payload (stack, stderr, response body) and the toast grows a

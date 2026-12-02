@@ -170,6 +170,94 @@ body[data-scroll-locked] { --removed-body-scroll-bar-size: 0px; }
 .dcb-board[data-mode=dark] .dcb-caption b{color:#ececec}
 .dcb-board[data-mode=dark] :is(.dcb-caption,.dcb-subtitle) code{background:rgba(255,255,255,.09)}
 
+[data-sonner-toaster] [data-sonner-toast] {
+  --popover: var(--tooltip);
+  --popover-foreground: var(--tooltip-foreground);
+  --foreground: var(--tooltip-foreground);
+  --muted-foreground: color-mix(in srgb, var(--tooltip-foreground) 75%, var(--tooltip));
+  --sidebar-accent: color-mix(in srgb, var(--tooltip-foreground) 14%, var(--tooltip));
+  --success: #4cc38a;
+  --warning: #f0b35a;
+  --fail: #e48aa3;
+  font-family: var(--font-sans);
+}
+.dark [data-sonner-toaster] [data-sonner-toast] {
+  --success: #1d7a46;
+  --warning: #8a4b00;
+  --fail: #b04466;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
+    :has([data-description], [data-button], [data-close-button])
+  ) {
+  display: block;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:is([data-type='success'], [data-type='info']):not(
+    :has([data-description], [data-button], [data-close-button])
+  ) [data-icon] {
+  display: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-content] {
+  flex: 1 0 calc(100% - 24px);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:has([data-close-button]) {
+  padding-inline-end: 36px;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  inset: 8px 8px auto auto;
+  inset-inline: auto 8px;
+  transform: none;
+  border: 0;
+  background: var(--sidebar-accent);
+  color: var(--popover-foreground);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] > [data-button]:not([data-button] ~ [data-button]) {
+  margin-inline-start: auto;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  background: var(--popover-foreground);
+  color: var(--popover);
+}
+
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-cancel] {
+  background: var(--sidebar-accent);
+  color: var(--popover-foreground);
+}
+
 </style>
 </helmet>
 <div class="dcb-board" data-mode="{{mode}}" style="width:1536px;height:2060px">
