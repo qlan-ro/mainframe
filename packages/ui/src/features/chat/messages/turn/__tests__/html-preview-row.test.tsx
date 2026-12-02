@@ -6,8 +6,15 @@ import { TurnFixture, assistant, failed, running, text, tool, user } from './fix
 
 const api = vi.hoisted(() => ({ getHtmlPreview: vi.fn() }));
 const probe = vi.hoisted(() => ({ verifyIsolation: vi.fn() }));
+const native = vi.hoisted(() => ({
+  htmlPreviewSupported: vi.fn(),
+  htmlPreviewOpen: vi.fn(),
+  htmlPreviewPlace: vi.fn(),
+  htmlPreviewClose: vi.fn(),
+}));
 vi.mock('@/lib/api/html-previews', () => api);
 vi.mock('../../../tools/html-preview/isolation-probe', () => probe);
+vi.mock('@/lib/tauri/html-preview', () => native);
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
 const PAGE = '<button onclick="this.textContent=1">0</button>';
@@ -17,8 +24,13 @@ const CODEX = `[{"text":${JSON.stringify(REFERENCE)},"type":"text"}]`;
 let roots = 0;
 beforeEach(() => {
   roots++;
-  // These tests run the page; a build may do so only with the mount gate on (see the last test).
-  vi.stubEnv('VITE_HTML_PREVIEW_MOUNT', '1');
+  // These tests run the page, so this client has the isolated renderer (the desktop app on macOS; see the last tests).
+  native.htmlPreviewSupported.mockReset();
+  native.htmlPreviewSupported.mockResolvedValue(true);
+  for (const call of [native.htmlPreviewOpen, native.htmlPreviewPlace, native.htmlPreviewClose]) {
+    call.mockReset();
+    call.mockResolvedValue(undefined);
+  }
   useUiPrefs.setState({ finishedWork: 'open' });
   api.getHtmlPreview.mockReset();
   api.getHtmlPreview.mockResolvedValue({
@@ -29,9 +41,9 @@ beforeEach(() => {
     html: PAGE,
   });
   probe.verifyIsolation.mockReset();
-  probe.verifyIsolation.mockResolvedValue({ verified: true, scripts: true });
+  probe.verifyIsolation.mockResolvedValue({ verified: true });
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => vi.unstubAllGlobals());
 
 function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
   const part = tool({
@@ -49,70 +61,82 @@ function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
 const frame = () => screen.queryByTestId('html-preview-hr-frame');
 
 async function run() {
-  fireEvent.click(screen.getByTestId('html-preview-hr-run'));
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
   await waitFor(() => expect(frame()).not.toBeNull());
   return frame()!;
+}
+
+/** The document the renderer was opened with. */
+function opened(): string {
+  expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(1);
+  return native.htmlPreviewOpen.mock.calls[0]![1] as string;
 }
 
 it.each([
   ['Claude', REFERENCE],
   ['Codex', CODEX],
-])('mounts a %s preview only when asked, sandboxed behind the host policy', async (_provider, result) => {
-  show({ result });
-  expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Rendered');
-  expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
-  expect(frame()).toBeNull();
-  expect(api.getHtmlPreview).not.toHaveBeenCalled();
+])(
+  'mounts a %s preview only when asked, in the isolated renderer behind the host policy',
+  async (_provider, result) => {
+    show({ result });
+    expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Published');
+    expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
+    expect(await screen.findByTestId('html-preview-hr-run')).toBeEnabled();
+    expect(frame()).toBeNull();
+    expect(api.getHtmlPreview).not.toHaveBeenCalled();
+    expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
 
-  const iframe = await run();
-  // Resolved through this row's own call: the daemon answers only for the call that published it.
-  expect(api.getHtmlPreview).toHaveBeenCalledWith('chat-fixture', 'hp_0123', 'hr', expect.any(AbortSignal));
-  expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
-  expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
-  expect(iframe).toHaveAttribute('title', 'Counter');
-  expect(iframe).not.toHaveAttribute('src');
-  const doc = iframe.getAttribute('srcdoc') ?? '';
-  expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf(PAGE));
-  expect(doc).toContain("connect-src 'none'");
-  expect(doc.endsWith(PAGE)).toBe(true);
-});
+    const slot = await run();
+    // Resolved through this row's own call: the daemon answers only for the call that published it.
+    expect(api.getHtmlPreview).toHaveBeenCalledWith('chat-fixture', 'hp_0123', 'hr', expect.any(AbortSignal));
+    // The page never enters the app's own document: the row holds an empty slot.
+    expect(slot).toBeEmptyDOMElement();
+    expect(slot).toHaveAttribute('aria-label', 'Counter');
+    expect(document.querySelector('iframe')).toBeNull();
+    await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalled());
+    const doc = opened();
+    expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf(PAGE));
+    expect(doc).toContain("connect-src 'none'");
+    expect(doc.endsWith(PAGE)).toBe(true);
+  },
+);
 
-it('expands and collapses at fixed heights, and stops', async () => {
+it('expands and collapses at fixed heights, and stops, closing the renderer', async () => {
   show();
-  const iframe = await run();
-  const box = iframe.parentElement!;
+  const box = await run();
   expect(box.style.height).toBe('320px');
   fireEvent.click(screen.getByTestId('html-preview-hr-expand'));
   expect(box.style.height).toBe('640px');
   fireEvent.click(screen.getByTestId('html-preview-hr-expand'));
   expect(box.style.height).toBe('320px');
+  await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalled());
+  const id = native.htmlPreviewOpen.mock.calls[0]![0] as string;
   fireEvent.click(screen.getByTestId('html-preview-hr-stop'));
   expect(frame()).toBeNull();
   expect(screen.getByTestId('html-preview-hr-run')).toBeEnabled();
-});
-
-it('says when the page’s scripts cannot run here', async () => {
-  probe.verifyIsolation.mockResolvedValue({ verified: true, scripts: false });
-  show();
-  await run();
-  expect(screen.getByTestId('html-preview-hr-no-scripts')).toBeInTheDocument();
+  await waitFor(() => expect(native.htmlPreviewClose).toHaveBeenCalledWith(id));
 });
 
 it('shows a preview its chat no longer holds as unavailable', async () => {
   api.getHtmlPreview.mockRejectedValue(new ApiRequestError('Preview not found', [], 404));
   show();
-  fireEvent.click(screen.getByTestId('html-preview-hr-run'));
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
   expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent('no longer available');
   expect(frame()).toBeNull();
   expect(screen.queryByTestId('html-preview-hr-retry')).toBeNull();
 });
 
-it('keeps the page off when the window cannot prove its isolation', async () => {
-  probe.verifyIsolation.mockResolvedValueOnce({ verified: false, reason: 'a network request went out' });
+it('keeps the page off when the renderer cannot prove its isolation, naming the checks that failed', async () => {
+  const reason = "the app's IPC was reachable (webkit.messageHandlers.ipc); the page could navigate away";
+  probe.verifyIsolation.mockResolvedValueOnce({ verified: false, failures: reason.split('; '), reason });
   show();
-  fireEvent.click(screen.getByTestId('html-preview-hr-run'));
-  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent('network access');
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
+  const note = await screen.findByTestId('html-preview-hr-unavailable');
+  expect(note).toHaveTextContent(`Failed: ${reason}.`);
+  // The refusal names what failed; it does not blame a check that passed.
+  expect(note).not.toHaveTextContent('network');
   expect(frame()).toBeNull();
+  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
   await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
   await waitFor(() => expect(frame()).not.toBeNull());
 });
@@ -121,13 +145,15 @@ it.each([
   ['is in flight', running],
   ['failed', failed],
   ['carries no reference', { result: 'Here is the preview: {"previewId":"hp_0123","bytes":1}' }],
-])('offers no preview for a call that %s', (_what, over) => {
+])('offers no preview for a call that %s', async (_what, over) => {
   show(over);
+  await act(async () => {});
   expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
 });
 
-it('ignores a reference that did not come from an html_render result', () => {
+it('ignores a reference that did not come from an html_render result', async () => {
   show({ toolName: 'Bash', args: { command: 'echo' } }, [text(REFERENCE)]);
+  await act(async () => {});
   expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
   expect(api.getHtmlPreview).not.toHaveBeenCalled();
 });
@@ -151,6 +177,7 @@ it('unmounts a page that scrolls out of view and keeps its space', async () => {
     expect(frame()).not.toBeNull();
     seen(false);
     expect(frame()).toBeNull();
+    await waitFor(() => expect(native.htmlPreviewClose).toHaveBeenCalled());
     const button = screen.getByTestId('html-preview-hr-run');
     expect(button.parentElement).toHaveStyle({ height: '320px' });
     expect(button.parentElement).toHaveTextContent('Stopped when it scrolled out of view.');
@@ -159,14 +186,17 @@ it('unmounts a page that scrolls out of view and keeps its space', async () => {
   }
 });
 
-it('never runs the page in a build whose renderer has not been verified', () => {
-  vi.stubEnv('VITE_HTML_PREVIEW_MOUNT', '');
+it('never runs the page in a client without the isolated renderer (web, mobile, other platforms)', async () => {
+  native.htmlPreviewSupported.mockResolvedValue(false);
   show();
-  expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Rendered');
+  expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Published');
   expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
-  expect(screen.getByTestId('html-preview-hr-off')).toHaveTextContent('Interactive previews are off');
+  expect(await screen.findByTestId('html-preview-hr-off')).toHaveTextContent(
+    'Interactive previews aren’t available here',
+  );
   expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
   expect(frame()).toBeNull();
   expect(api.getHtmlPreview).not.toHaveBeenCalled();
   expect(probe.verifyIsolation).not.toHaveBeenCalled();
+  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
 });

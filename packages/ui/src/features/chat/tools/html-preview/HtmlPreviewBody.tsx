@@ -6,19 +6,28 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { BodyNote } from '../bodies/Surface';
 import { HtmlPreviewFrame, PREVIEW_HEIGHT } from './HtmlPreviewFrame';
-import { previewMountEnabled } from './mount-gate';
+import { usePreviewRenderer } from './mount-gate';
 import { useHtmlPreview, type PreviewState } from './use-html-preview';
 
-/** Shown instead of the run control while this build may not run pages (`mount-gate.ts`). */
+/** Shown instead of the run control where this client has no isolated renderer (`mount-gate.ts`). */
 const MOUNT_OFF =
-  'Interactive previews are off in this version of Mainframe. It runs an agent’s page only in a renderer ' +
-  'verified to block the page’s network, navigation and access to the app.';
+  'Interactive previews aren’t available here. Mainframe runs an agent’s page only in the macOS desktop app, ' +
+  'in an isolated view that blocks the page’s network, navigation and access to the app.';
 
-const UNAVAILABLE: Record<Extract<PreviewState, { status: 'unavailable' }>['reason'], string> = {
+type Unavailable = Extract<PreviewState, { status: 'unavailable' }>;
+
+const UNAVAILABLE: Record<Unavailable['reason'], string> = {
   gone: 'This preview is no longer available. It was deleted with its chat, or another chat or call published it.',
-  isolation: "This preview stays off: Mainframe couldn't confirm that this window blocks the page's network access.",
+  isolation: "This preview stays off: Mainframe couldn't confirm the page would be isolated.",
   error: "The preview couldn't be loaded.",
 };
+
+/** The note for a preview that can't show. An isolation refusal names the checks that failed. */
+function unavailableText(state: Unavailable): string {
+  if (state.reason === 'isolation' && state.detail)
+    return `This preview stays off: Mainframe couldn't confirm the page would be isolated. Failed: ${state.detail}.`;
+  return UNAVAILABLE[state.reason];
+}
 
 function Placeholder({
   state,
@@ -35,7 +44,7 @@ function Placeholder({
   const note =
     state.status === 'idle' && state.paused
       ? 'Stopped when it scrolled out of view.'
-      : 'Runs the agent’s page in a sandbox with no network access.';
+      : 'Runs the agent’s page in an isolated view with no network access.';
   return (
     <div
       className="flex flex-col items-start justify-center gap-1.5 rounded-[8px] border border-dashed border-border px-3 py-2.5"
@@ -59,7 +68,9 @@ interface BodyProps {
 }
 
 export function HtmlPreviewBody(props: BodyProps) {
-  if (!previewMountEnabled())
+  const renderer = usePreviewRenderer();
+  if (renderer === 'checking') return null;
+  if (renderer === 'unavailable')
     return (
       <div data-testid={`${props.testId}-off`}>
         <BodyNote>{MOUNT_OFF}</BodyNote>
@@ -78,7 +89,7 @@ function RunnablePreview({ chatId, toolCallId, reference, testId }: BodyProps) {
   if (state.status === 'unavailable')
     return (
       <div data-testid={`${testId}-unavailable`}>
-        <BodyNote>{UNAVAILABLE[state.reason]}</BodyNote>
+        <BodyNote>{unavailableText(state)}</BodyNote>
         {state.reason !== 'gone' && (
           <Button variant="outline" size="xs" data-testid={`${testId}-retry`} onClick={run}>
             Try again
@@ -120,11 +131,6 @@ function RunnablePreview({ chatId, toolCallId, reference, testId }: BodyProps) {
           <Square />
           Stop
         </Button>
-        {!state.scripts && (
-          <span data-testid={`${testId}-no-scripts`} className="mf-tr-meta ml-1 text-muted-foreground">
-            Scripts don’t run in this window; the page shows without them.
-          </span>
-        )}
       </div>
     </div>
   );

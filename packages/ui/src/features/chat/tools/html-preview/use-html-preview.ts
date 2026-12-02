@@ -1,7 +1,7 @@
 /**
  * One preview's life (todo #437): idle until the user runs it, then the
- * document (through the authenticated chat API) and the window's isolation
- * verdict, then the frame. Running again after a pause or a reopen starts
+ * document (through the authenticated chat API) and the isolated renderer's
+ * verdict, then the page in that renderer. Running again after a pause or a reopen starts
  * over: a preview keeps no state of its own between mounts.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -13,7 +13,7 @@ import { verifyIsolation } from './isolation-probe';
 export type PreviewState =
   | { readonly status: 'idle'; readonly paused?: boolean }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly html: string; readonly scripts: boolean }
+  | { readonly status: 'ready'; readonly html: string }
   | { readonly status: 'unavailable'; readonly reason: 'gone' | 'isolation' | 'error'; readonly detail?: string };
 
 async function load(
@@ -28,7 +28,7 @@ async function load(
       verifyIsolation(`${apiBase()}/health`),
     ]);
     if (!isolation.verified) return { status: 'unavailable', reason: 'isolation', detail: isolation.reason };
-    return { status: 'ready', html: preview.html, scripts: isolation.scripts };
+    return { status: 'ready', html: preview.html };
   } catch (err: unknown) {
     if (err instanceof ApiRequestError && err.status === 404) return { status: 'unavailable', reason: 'gone' };
     return { status: 'unavailable', reason: 'error', detail: err instanceof Error ? err.message : undefined };

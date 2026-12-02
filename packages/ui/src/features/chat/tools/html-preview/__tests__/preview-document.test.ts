@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_CSP, PREVIEW_SANDBOX, previewDocument, probeCsp, probeDocument } from '../preview-document';
+import { PREVIEW_CSP, previewDocument, probeDocument } from '../preview-document';
+import { PROBE_NAVIGATION_URL } from '../probe-script';
 
 const directives = (csp: string) => new Map(csp.split('; ').map((d) => [d.split(' ')[0], d.split(' ').slice(1)]));
 
@@ -9,6 +12,17 @@ function policyOf(doc: string): string {
   const parsed = new DOMParser().parseFromString(doc, 'text/html');
   const metas = parsed.head.querySelectorAll('meta[http-equiv="Content-Security-Policy"]');
   return metas[0]?.getAttribute('content') ?? '';
+}
+
+/** A string constant from the renderer's Rust policy, with its line continuations joined. */
+function rustConstant(name: string): string {
+  const source = readFileSync(
+    resolve(__dirname, '../../../../../../../app-tauri/src-tauri/src/html_preview/policy.rs'),
+    'utf8',
+  );
+  const match = new RegExp(`pub const ${name}: &str = "((?:[^"\\\\]|\\\\.)*)";`, 's').exec(source);
+  if (!match?.[1]) throw new Error(`no ${name} in policy.rs`);
+  return match[1].replace(/\\\n\s*/g, '');
 }
 
 describe('previewDocument', () => {
@@ -23,8 +37,13 @@ describe('previewDocument', () => {
     expect(csp.get('img-src')).toEqual(['data:', 'blob:']);
   });
 
-  it('sandboxes to an opaque origin with scripts only', () => {
-    expect(PREVIEW_SANDBOX.split(' ')).toEqual(['allow-scripts']);
+  it('matches the header the renderer sends, which adds the sandbox', () => {
+    expect(rustConstant('DOCUMENT_CSP')).toBe(`${PREVIEW_CSP}; sandbox allow-scripts`);
+  });
+
+  it('tries to navigate to a URL the renderer serves nothing at', () => {
+    expect(PROBE_NAVIGATION_URL.startsWith(rustConstant('DOCUMENT_URL'))).toBe(true);
+    expect(PROBE_NAVIGATION_URL).not.toBe(rustConstant('DOCUMENT_URL'));
   });
 
   it('puts the host policy first, so the page can add rules but never precede them', () => {
@@ -45,13 +64,23 @@ describe('previewDocument', () => {
 });
 
 describe('probeDocument', () => {
-  it('runs the host probe script under the preview policy plus that one script', () => {
-    const url = 'tauri://localhost/html-preview-probe.js';
-    const doc = probeDocument({ scriptUrl: url, nonce: 'n1', target: 'http://127.0.0.1:31415/health' });
-    expect(policyOf(doc)).toBe(probeCsp(url));
-    expect(directives(probeCsp(url)).get('script-src')).toEqual(["'unsafe-inline'", url]);
-    const script = new DOMParser().parseFromString(doc, 'text/html').querySelector(`script[src="${url}"]`);
-    expect(script?.getAttribute('data-nonce')).toBe('n1');
-    expect(script?.getAttribute('data-target')).toBe('http://127.0.0.1:31415/health');
+  it('runs the probe inline under exactly the preview policy, with no external script', () => {
+    const doc = probeDocument('http://127.0.0.1:31415/health');
+    expect(policyOf(doc)).toBe(PREVIEW_CSP);
+    const scripts = Array.from(new DOMParser().parseFromString(doc, 'text/html').querySelectorAll('script'));
+    expect(scripts).toHaveLength(2);
+    expect(scripts.every((script) => !script.hasAttribute('src'))).toBe(true);
+    expect(scripts[1]?.textContent).toContain('"http://127.0.0.1:31415/health"');
+  });
+
+  it('looks for the IPC channels without using them', () => {
+    const doc = probeDocument('http://127.0.0.1:31415/health');
+    expect(doc).toContain('webkit.messageHandlers');
+    expect(doc).not.toContain('postMessage');
+    expect(doc).not.toContain('invoke');
+  });
+
+  it('refuses a target that could close its script', () => {
+    expect(() => probeDocument('http://x/</script><script>')).toThrow('invalid probe target');
   });
 });

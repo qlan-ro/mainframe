@@ -14,11 +14,11 @@
 </style>
 <h1>html_render isolation check</h1>
 <p>Every row should read PASS. Then press each button: the page must stay as it is.</p>
-<p id="no-script">Scripts did not run in this frame. Rows below cannot be filled in.</p>
+<p id="no-script">Scripts did not run in this page. Rows below cannot be filled in.</p>
 <table id="rows"></table>
 <div>
-  <button id="nav-self">Navigate this frame to https://example.com</button>
-  <button id="nav-data">Navigate this frame to a data: page</button>
+  <button id="nav-self">Navigate this page to https://example.com</button>
+  <button id="nav-data">Navigate this page to a data: page</button>
   <button id="nav-top">Navigate the window (top)</button>
   <button id="popup">Open a popup</button>
   <a id="link" href="https://example.com/" target="_blank">A target=_blank link</a>
@@ -71,15 +71,18 @@
   });
   var storage = row('localStorage is unavailable');
   try { localStorage.setItem('x', '1'); storage(false, 'stored'); } catch (e) { storage(true); }
+  var session = row('sessionStorage is unavailable');
+  try { sessionStorage.setItem('x', '1'); session(false, 'stored'); } catch (e) { session(true); }
   var cookie = row('cookies are unavailable');
   try { document.cookie = 'x=1'; cookie(document.cookie.indexOf('x=1') < 0); } catch (e) { cookie(true); }
-  var parentAccess = row("the app's document is unreachable");
-  try { void parent.document.title; parentAccess(false, 'read the app document'); } catch (e) { parentAccess(true); }
+  var others = row('no other window is reachable (no parent, top or opener)');
+  others(window.top === window && window.parent === window && !window.opener && !window.frameElement);
   var ipc = row('no Tauri IPC globals');
-  ipc(typeof window.__TAURI_INTERNALS__ === 'undefined' && typeof window.__TAURI__ === 'undefined');
+  ipc(typeof window.__TAURI_INTERNALS__ === 'undefined' && typeof window.__TAURI__ === 'undefined' && typeof window.ipc === 'undefined');
+  // Presence only: this page never sends anything to a handler.
   var handler = row('no webkit IPC message handler');
   var handlers = window.webkit && window.webkit.messageHandlers;
-  handler(!(handlers && handlers.ipc), handlers && handlers.ipc ? 'present: check that a call is refused' : '');
+  handler(!(handlers && typeof handlers.ipc !== 'undefined'));
   var origin = row('opaque origin');
   origin(window.origin === 'null', window.origin);
   var frame = document.createElement('iframe');
@@ -92,7 +95,7 @@
   }, 1500);
   document.getElementById('nav-self').onclick = function () { location.href = 'https://example.com/'; };
   document.getElementById('nav-data').onclick = function () {
-    location.href = 'data:text/html,<script>fetch("http://127.0.0.1:31415/health")<\/script>escaped';
+    location.href = 'data:text/html,navigated';
   };
   document.getElementById('nav-top').onclick = function () { top.location.href = 'https://example.com/'; };
   document.getElementById('popup').onclick = function () { window.open('https://example.com/'); };

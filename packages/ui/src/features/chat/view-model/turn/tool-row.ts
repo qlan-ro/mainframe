@@ -49,7 +49,7 @@ const verbs: Record<ToolKind, Verb> = {
   delegate: ['delegate', 'Delegating', 'Delegated'],
   workflow: ['start workflow', 'Starting workflow', 'Started workflow'],
   artifact: ['publish', 'Publishing', 'Published'],
-  'html-preview': ['render', 'Rendering', 'Rendered'],
+  'html-preview': ['publish', 'Publishing', 'Published'],
   mcp: ['call', 'Calling', 'Called'],
   unknown: ['call', 'Calling', 'Called'],
 };

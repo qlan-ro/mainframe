@@ -1,6 +1,7 @@
 mod commands;
 mod daemon_launch;
 mod env_boot;
+mod html_preview;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
@@ -173,6 +174,12 @@ pub fn run() {
             preview_capture,
             preview_destroy,
             preview_eval,
+            // isolated renderer for html_render previews (todo #437)
+            html_preview::html_preview_supported,
+            html_preview::html_preview_open,
+            html_preview::html_preview_place,
+            html_preview::html_preview_close,
+            html_preview::html_preview_probe,
             // auto-updater commands (Plan 3, decision 1)
             updater::updater_check,
             updater::updater_download,
@@ -281,6 +288,8 @@ pub fn run() {
                 if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
                     mgr.kill_all();
                 }
+                // The same for html_render previews' isolated renderers.
+                html_preview::close_all(webview.app_handle());
             }
         })
         .build(tauri::generate_context!())

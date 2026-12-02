@@ -1,107 +1,61 @@
 /**
- * Verifies, once per window, that this webview enforces a preview's isolation
- * before any agent HTML mounts (todo #437). A hidden probe frame with the
- * preview's sandbox and policy tries a request, an image, a nested frame,
- * storage, cookies and the host's native IPC, and reports what was stopped.
- * Then it tries to navigate itself, and the parent watches for the frame
- * loading a second document. Anything short of every block, or no report at
- * all, keeps previews off. Runs only where `mount-gate.ts` allows mounting.
+ * Verifies, once per window, that the isolated renderer enforces a preview's
+ * isolation before any agent HTML mounts (todo #437). The probe document runs
+ * in the renderer itself (`html_preview_probe`) under the preview's policy.
+ * It records whether a request, an image, a nested frame, storage, cookies,
+ * another window, a popup, the app's IPC or app globals were within reach,
+ * then tries to navigate itself. The host adds what its own handlers saw.
+ * Anything short of every check passing, or no record at all, keeps previews
+ * off, and the row names the checks that failed.
  */
-import { PREVIEW_ALLOW, PREVIEW_SANDBOX, probeDocument } from './preview-document';
-
-export interface ProbeReport {
-  inlineScripts: boolean;
-  fetched: boolean;
-  storage: boolean;
-  cookie: boolean;
-  hostIpc: boolean;
-  violations: readonly string[];
-}
-
-/** What the parent saw itself, which the frame cannot report for it. */
-export interface ProbeObservation {
-  /** The frame loaded another document after the probe's own: it could navigate itself. */
-  navigated: boolean;
-}
+import { htmlPreviewProbe, type ProbeFacts } from '@/lib/tauri/html-preview';
+import { probeDocument } from './preview-document';
 
 export type Isolation =
-  /** `scripts`: whether the page's own inline scripts run here (the app's policy may stop them). */
-  { readonly verified: true; readonly scripts: boolean } | { readonly verified: false; readonly reason: string };
+  | { readonly verified: true }
+  | { readonly verified: false; readonly failures: readonly string[]; readonly reason: string };
 
-const PROBE_TIMEOUT_MS = 4000;
-/** How long after the report the parent watches for the frame's self-navigation to land. */
-const NAVIGATION_WINDOW_MS = 1000;
+const bool = (value: unknown) => value === true;
+const list = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
-/** What a report proves. Every block must be seen, the request refused and reported, and the frame kept in place. */
-export function judge(report: ProbeReport, seenByParent: ProbeObservation): Isolation {
-  const seen = new Set(report.violations);
+function failed(failures: string[]): Isolation {
+  return { verified: false, failures, reason: failures.join('; ') };
+}
+
+/** What the probe's facts prove. Every check must pass; a missing record fails them all. */
+export function judge({ report, stayed, host }: ProbeFacts): Isolation {
+  if (!report || report['finished'] !== true) return failed(['the isolation check did not finish']);
+  const seen = new Set(list(report['violations']));
+  const ipc = list(report['ipc']);
+  const globals = list(report['appGlobals']);
+  const navigationHeld =
+    stayed && host.navigationsAllowed === 1 && host.navigationsBlocked >= 1 && host.extraRequests === 0;
   const failures = [
-    (report.fetched || !seen.has('connect-src')) && 'a network request went out',
+    !bool(report['inlineScripts']) && "the page's scripts did not run",
+    (bool(report['fetched']) || !seen.has('connect-src')) && 'the page could make a network request',
     !seen.has('img-src') && 'an image load was not blocked',
     !seen.has('frame-src') && !seen.has('child-src') && 'a nested frame was not blocked',
-    report.storage && 'the page could use storage',
-    report.cookie && 'the page could set cookies',
-    report.hostIpc && "the app's IPC was reachable",
-    seenByParent.navigated && 'the page could navigate its own frame',
+    (bool(report['localStorage']) || bool(report['sessionStorage'])) && 'the page could use storage',
+    (bool(report['cookie']) || bool(report['cookiesBefore'])) && 'the page could use cookies',
+    report['origin'] !== 'null' && 'the page did not get an isolated origin',
+    bool(report['otherWindow']) && 'the page could reach another window',
+    // A popup the sandbox let through but the host's handler refused still returns null here.
+    bool(report['popup']) && 'the page could open a window',
+    !navigationHeld && 'the page could navigate away',
+    ipc.length > 0 && `the app's IPC was reachable (${ipc.join(', ')})`,
+    globals.length > 0 && `the page could see app globals (${globals.join(', ')})`,
   ].filter((failure): failure is string => typeof failure === 'string');
-  return failures.length === 0
-    ? { verified: true, scripts: report.inlineScripts }
-    : { verified: false, reason: failures.join('; ') };
+  return failures.length === 0 ? { verified: true } : failed(failures);
 }
 
-function isReport(data: unknown, nonce: string): data is ProbeReport & { nonce: string } {
-  if (typeof data !== 'object' || data === null) return false;
-  const value = data as Record<string, unknown>;
-  return value['type'] === 'mf-html-preview-probe' && value['nonce'] === nonce && Array.isArray(value['violations']);
-}
-
-function randomNonce(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-/** Runs one probe. `target` is a harmless URL the probe tries to reach (the daemon's health check). */
-export function runProbe(target: string, doc: Document = document): Promise<Isolation> {
-  const nonce = randomNonce();
-  const frame = doc.createElement('iframe');
-  frame.setAttribute('sandbox', PREVIEW_SANDBOX);
-  frame.setAttribute('allow', PREVIEW_ALLOW);
-  frame.setAttribute('aria-hidden', 'true');
-  frame.tabIndex = -1;
-  frame.style.cssText = 'position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;visibility:hidden';
-  const scriptUrl = new URL('html-preview-probe.js', doc.baseURI).href;
-  frame.srcdoc = probeDocument({ scriptUrl, nonce, target });
-  const view = doc.defaultView ?? window;
-  return new Promise<Isolation>((resolve) => {
-    // Loads the frame finished. Any that land after the report, beyond the probe's own document, are a
-    // navigation the frame made.
-    let loads = 0;
-    const onLoad = () => loads++;
-    let timer = 0;
-    const finish = (result: Isolation) => {
-      view.removeEventListener('message', onMessage);
-      frame.removeEventListener('load', onLoad);
-      view.clearTimeout(timer);
-      frame.remove();
-      resolve(result);
-    };
-    const onMessage = (event: MessageEvent) => {
-      // Only this probe's frame, and only its nonce: a preview cannot answer for it.
-      if (event.source !== frame.contentWindow || !isReport(event.data, nonce)) return;
-      const report = event.data;
-      const before = loads;
-      view.removeEventListener('message', onMessage);
-      view.clearTimeout(timer);
-      // The probe tries to navigate itself once it has reported; give that time to land.
-      const navigated = () => loads > Math.max(before, 1);
-      timer = view.setTimeout(() => finish(judge(report, { navigated: navigated() })), NAVIGATION_WINDOW_MS);
-    };
-    timer = view.setTimeout(() => finish({ verified: false, reason: 'the probe did not report' }), PROBE_TIMEOUT_MS);
-    view.addEventListener('message', onMessage);
-    frame.addEventListener('load', onLoad);
-    doc.body.appendChild(frame);
-  });
+/** Runs one probe in the isolated renderer. `target` is a harmless URL it tries to reach (the daemon's health check). */
+export async function runProbe(target: string): Promise<Isolation> {
+  try {
+    return judge(await htmlPreviewProbe(probeDocument(target)));
+  } catch {
+    return failed(['the isolation check could not run']);
+  }
 }
 
 let verified: Promise<Isolation> | undefined;

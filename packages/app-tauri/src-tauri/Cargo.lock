@@ -82,6 +82,7 @@ dependencies = [
  "ureq",
  "url",
  "which",
+ "wry",
 ]
 
 [[package]]

@@ -1,98 +1,118 @@
-// @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { judge, runProbe, type ProbeReport } from '../isolation-probe';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ProbeFacts } from '@/lib/tauri/html-preview';
+import { judge, runProbe } from '../isolation-probe';
 
-const BLOCKED: ProbeReport = {
+const native = vi.hoisted(() => ({ htmlPreviewProbe: vi.fn() }));
+vi.mock('@/lib/tauri/html-preview', () => native);
+
+/** Everything the renderer must show: what a passing probe records, and what the host saw. */
+const REPORT = {
+  finished: true,
   inlineScripts: true,
   fetched: false,
-  storage: false,
-  cookie: false,
-  hostIpc: false,
   violations: ['connect-src', 'img-src', 'frame-src'],
+  localStorage: false,
+  sessionStorage: false,
+  cookie: false,
+  cookiesBefore: false,
+  origin: 'null',
+  otherWindow: false,
+  popup: false,
+  ipc: [],
+  appGlobals: [],
 };
-const STAYED = { navigated: false };
+const HOST = { navigationsAllowed: 1, navigationsBlocked: 1, newWindowsBlocked: 0, extraRequests: 0 };
+const PASS: ProbeFacts = { report: REPORT, stayed: true, host: HOST };
+
+const withReport = (patch: object): ProbeFacts => ({ ...PASS, report: { ...REPORT, ...patch } });
 
 describe('judge', () => {
-  it('passes only when every block was seen', () => {
-    expect(judge(BLOCKED, STAYED)).toEqual({ verified: true, scripts: true });
-    expect(judge({ ...BLOCKED, inlineScripts: false }, STAYED)).toEqual({ verified: true, scripts: false });
-    expect(judge({ ...BLOCKED, violations: ['connect-src', 'img-src', 'child-src'] }, STAYED).verified).toBe(true);
+  it('passes only when every check passed', () => {
+    expect(judge(PASS)).toEqual({ verified: true });
+    expect(judge(withReport({ violations: ['connect-src', 'img-src', 'child-src'] }))).toEqual({ verified: true });
+    // A window the sandbox let through but the host refused never opened: still a pass.
+    expect(judge({ ...PASS, host: { ...HOST, newWindowsBlocked: 1 } })).toEqual({ verified: true });
   });
 
   it.each([
-    ['a request went out', { fetched: true }],
-    ['the request was never reported', { violations: ['img-src', 'frame-src'] }],
-    ['an image loaded', { violations: ['connect-src', 'frame-src'] }],
-    ['a nested frame loaded', { violations: ['connect-src', 'img-src'] }],
-    ['storage worked', { storage: true }],
-    ['cookies worked', { cookie: true }],
-    ['the host IPC was there', { hostIpc: true }],
-  ])('fails when %s', (_what, patch) => {
-    expect(judge({ ...BLOCKED, ...patch }, STAYED).verified).toBe(false);
+    ['a request went out', { fetched: true }, 'the page could make a network request'],
+    ['the request was never reported', { violations: ['img-src', 'frame-src'] }, 'network request'],
+    ['an image loaded', { violations: ['connect-src', 'frame-src'] }, 'an image load was not blocked'],
+    ['a nested frame loaded', { violations: ['connect-src', 'img-src'] }, 'a nested frame was not blocked'],
+    ['local storage worked', { localStorage: true }, 'the page could use storage'],
+    ['session storage worked', { sessionStorage: true }, 'the page could use storage'],
+    ['cookies worked', { cookie: true }, 'the page could use cookies'],
+    ['cookies were already there', { cookiesBefore: true }, 'the page could use cookies'],
+    ['the origin was not opaque', { origin: 'mfpreview://localhost' }, 'isolated origin'],
+    ['another window was reachable', { otherWindow: true }, 'the page could reach another window'],
+    ['a popup opened', { popup: true }, 'the page could open a window'],
+    [
+      'the native IPC channel was there',
+      { ipc: ['webkit.messageHandlers.ipc'] },
+      "the app's IPC was reachable (webkit.messageHandlers.ipc)",
+    ],
+    ['Tauri globals were there', { ipc: ['__TAURI_INTERNALS__'] }, "the app's IPC was reachable"],
+    ['app globals were there', { appGlobals: ['__mfDaemonToken'] }, 'the page could see app globals'],
+    ['scripts did not run', { inlineScripts: false }, "the page's scripts did not run"],
+  ])('fails, naming the check, when %s', (_what, patch, named) => {
+    const result = judge(withReport(patch));
+    expect(result.verified).toBe(false);
+    if (!result.verified) expect(result.reason).toContain(named);
   });
 
-  it('fails when the frame navigated itself', () => {
-    expect(judge(BLOCKED, { navigated: true })).toEqual({
+  it.each([
+    ['the document was replaced', { stayed: false }],
+    ['the navigation handler never refused anything', { host: { ...HOST, navigationsBlocked: 0 } }],
+    ['a second load was let through', { host: { ...HOST, navigationsAllowed: 2 } }],
+    ['the scheme was asked for something else', { host: { ...HOST, extraRequests: 1 } }],
+  ])('fails on navigation when %s', (_what, patch) => {
+    expect(judge({ ...PASS, ...patch })).toEqual({
       verified: false,
-      reason: 'the page could navigate its own frame',
+      failures: ['the page could navigate away'],
+      reason: 'the page could navigate away',
     });
+  });
+
+  it('names every failing check, not just the first', () => {
+    const result = judge({ ...withReport({ ipc: ['webkit.messageHandlers.ipc'] }), stayed: false });
+    expect(result).toEqual({
+      verified: false,
+      failures: ['the page could navigate away', "the app's IPC was reachable (webkit.messageHandlers.ipc)"],
+      reason: "the page could navigate away; the app's IPC was reachable (webkit.messageHandlers.ipc)",
+    });
+  });
+
+  it('fails closed without a finished record', () => {
+    for (const report of [null, { ...REPORT, finished: false }]) {
+      expect(judge({ ...PASS, report })).toEqual({
+        verified: false,
+        failures: ['the isolation check did not finish'],
+        reason: 'the isolation check did not finish',
+      });
+    }
   });
 });
 
 describe('runProbe', () => {
-  afterEach(() => vi.useRealTimers());
-
-  function probeFrame(): HTMLIFrameElement {
-    const frame = document.querySelector<HTMLIFrameElement>('iframe[sandbox]');
-    if (!frame) throw new Error('no probe frame');
-    return frame;
-  }
-
-  const nonceOf = (frame: HTMLIFrameElement) => /data-nonce="([0-9a-f]+)"/.exec(frame.srcdoc)?.[1];
-
-  function post(data: object, source: Window | null) {
-    window.dispatchEvent(new MessageEvent('message', { data, source }));
-  }
-
-  it('mounts a sandboxed probe and takes only its own frame’s report', async () => {
-    const result = runProbe('http://127.0.0.1:31415/health');
-    const frame = probeFrame();
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
-    expect(frame.srcdoc).toContain('html-preview-probe.js');
-    const nonce = nonceOf(frame);
-    // Another window, or the right window with a wrong nonce, is ignored.
-    post({ type: 'mf-html-preview-probe', nonce, ...BLOCKED }, window);
-    post({ type: 'mf-html-preview-probe', nonce: 'forged', ...BLOCKED }, frame.contentWindow);
-    post({ type: 'mf-html-preview-probe', nonce, ...BLOCKED, fetched: true }, frame.contentWindow);
-    await expect(result).resolves.toEqual({ verified: false, reason: 'a network request went out' });
-    expect(document.querySelector('iframe[sandbox]')).toBeNull();
+  beforeEach(() => {
+    native.htmlPreviewProbe.mockReset();
   });
 
-  it('fails when the frame loads a second document after reporting', async () => {
-    vi.useFakeTimers();
-    const result = runProbe('http://127.0.0.1:31415/health');
-    const frame = probeFrame();
-    frame.dispatchEvent(new Event('load')); // the probe document itself
-    post({ type: 'mf-html-preview-probe', nonce: nonceOf(frame), ...BLOCKED }, frame.contentWindow);
-    frame.dispatchEvent(new Event('load')); // the probe's self-navigation landed
-    vi.advanceTimersByTime(1000);
-    await expect(result).resolves.toEqual({ verified: false, reason: 'the page could navigate its own frame' });
+  it('runs the probe document in the isolated renderer and judges what came back', async () => {
+    native.htmlPreviewProbe.mockResolvedValue(PASS);
+    await expect(runProbe('http://127.0.0.1:31415/health')).resolves.toEqual({ verified: true });
+    const [document] = native.htmlPreviewProbe.mock.calls[0] as [string];
+    expect(document).toContain("connect-src 'none'");
+    expect(document).toContain('"http://127.0.0.1:31415/health"');
+    expect(document).toContain('window.__mfProbeReport');
   });
 
-  it('passes when the frame stays on its document through the watch', async () => {
-    vi.useFakeTimers();
-    const result = runProbe('http://127.0.0.1:31415/health');
-    const frame = probeFrame();
-    frame.dispatchEvent(new Event('load'));
-    post({ type: 'mf-html-preview-probe', nonce: nonceOf(frame), ...BLOCKED }, frame.contentWindow);
-    vi.advanceTimersByTime(1000);
-    await expect(result).resolves.toEqual({ verified: true, scripts: true });
-  });
-
-  it('fails closed when the probe never reports', async () => {
-    vi.useFakeTimers();
-    const result = runProbe('http://127.0.0.1:31415/health');
-    vi.advanceTimersByTime(4000);
-    await expect(result).resolves.toEqual({ verified: false, reason: 'the probe did not report' });
+  it('fails closed when the renderer cannot run the probe', async () => {
+    native.htmlPreviewProbe.mockRejectedValue(new Error('html previews are not supported on this platform'));
+    await expect(runProbe('http://127.0.0.1:31415/health')).resolves.toEqual({
+      verified: false,
+      failures: ['the isolation check could not run'],
+      reason: 'the isolation check could not run',
+    });
   });
 });

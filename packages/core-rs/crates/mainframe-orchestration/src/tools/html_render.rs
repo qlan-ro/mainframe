@@ -1,6 +1,7 @@
 //! `html_render`: publish a self-contained HTML document as a preview in the
-//! chat's transcript (todo #437). The transcript row names the preview; this
-//! version of the app does not run the page. The preview is stored
+//! chat's transcript (todo #437). The transcript row names the preview, and
+//! the macOS desktop app runs the page on request in an isolated renderer;
+//! other clients show only its title and size. The preview is stored
 //! once, bound to the calling chat (the credential's identity) and to the
 //! provider's id for the publishing tool call (from the request's `_meta`),
 //! and the result is a small reference. The client resolves it through the
@@ -27,8 +28,9 @@ pub(super) fn definition() -> ToolDef {
         title: "Publish an HTML preview",
         description: "Publish a self-contained HTML document as a preview in this chat's \
             transcript, for example a chart, a table or a UI mock-up the user asked to see. \
-            The transcript lists the preview by title and size; this version of Mainframe does \
-            not display the page itself, so also describe the result in your reply. A page \
+            The transcript lists the preview by title and size, and the user can open the page \
+            there in the Mainframe desktop app on macOS. Other clients show only the title and \
+            size, so also describe the result in your reply. A page \
             gets no network access: inline every script, style, image (as a data: URL) and \
             font. It cannot call Mainframe or open links. Up to 256 KiB per document.",
         input_schema: object_schema(

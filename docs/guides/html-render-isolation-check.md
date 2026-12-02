@@ -1,38 +1,49 @@
 # `html_render` isolation check
 
-`html_render` previews (todo #437) are published, stored and listed in every build, but **no shipped build runs the page**. The row shows the preview's title and size with the note "Interactive previews are off in this version of Mainframe". The gate is in code: `previewMountEnabled()` in `packages/ui/src/features/chat/tools/html-preview/mount-gate.ts`.
+`html_render` previews (todo #437) are published, stored and listed in every client. Only the macOS desktop app runs the page, and only in the **isolated renderer**: a native child webview that the app builds with wry directly, not through Tauri. Web and mobile clients, and the desktop app on other platforms, show the title and size with the note "Interactive previews aren't available here".
 
-The gate stays closed because the `srcdoc` iframe renderer cannot be shown to meet the isolation contract from here:
+## Why a separate renderer
 
-- an iframe sandbox stops top navigation but not the frame's own navigation, and the frame's Content Security Policy does not govern where the frame itself goes;
-- the native IPC channel the webview exposes (`window.webkit.messageHandlers` on macOS, `chrome.webview` on Windows, `window.ipc` on Linux) may be reachable from a sandboxed frame;
-- jsdom enforces neither the sandbox nor the policy, so component tests cannot settle any of this.
+The first renderer was a sandboxed `srcdoc` iframe inside the app's webview. Live QA on macOS showed `window.webkit.messageHandlers.ipc` reachable from that frame, and the frame could navigate itself. Every webview Tauri creates, child webviews included, gets Tauri's IPC handler, initialization scripts and `tauri:`/`ipc:` protocols (`tauri-runtime-wry` calls `with_ipc_handler` unconditionally), so no Tauri webview or capability setting can remove them.
 
-Open the gate only after a renderer passes every step below in the shipped webview, by changing `mount-gate.ts` in a reviewed PR.
+The isolated renderer (`packages/app-tauri/src-tauri/src/html_preview/`) is built without any of them:
 
-The opt-in cannot reach a release: `vite.config.ts` fails any build that sets `VITE_HTML_PREVIEW_MOUNT=1` unless it is a Tauri debug build (`TAURI_ENV_DEBUG=true`, as `tauri build --debug` sets). The release pipeline builds without `--debug`, so a release build carrying the opt-in stops with an error. The rule is `mount-policy.ts`, beside the gate.
+- no IPC handler, so wry registers no `webkit.messageHandlers.ipc` and no `window.ipc`;
+- no initialization scripts, so no `__TAURI_INTERNALS__`;
+- one scheme of its own (`mfpreview:`) that serves the page once, with a `Content-Security-Policy` response header the page cannot remove: no requests or nested loads, plus `sandbox allow-scripts` for an opaque origin with no storage, cookies, popups or top navigation;
+- a non-persistent data store, no devtools, no downloads;
+- a navigation handler that allows the first load of the document and refuses everything after it, and a new-window handler that refuses every window.
 
-A transcript never holds the page itself. The daemon stores each published document once, within the chat's budget, and both adapters replace the call's `html` input with `htmlBytes` (its size) on the live stream and on replay, refused publishes included.
+No capability names the renderer, because it is not a Tauri webview and has no IPC to grant. `policy_tests.rs` pins the configuration and checks the builder source for the calls that would add a way back into the app.
 
-## What still guards a build with the gate open
+The UI keeps the renderer over the transcript row (`use-isolated-renderer.ts`). It follows the row on scroll and resize, is clipped to the transcript, hides while a menu or dialog overlaps it, and closes when the row stops, scrolls fully out of view or unmounts.
 
-Before the first page mounts, a hidden probe frame (`packages/ui/public/html-preview-probe.js`) runs under the preview's sandbox and policy. It must see a request, an image and a nested frame blocked, have no storage, cookies, Tauri globals or native IPC channel, and then fail to navigate itself: the parent counts the frame's loads after the report. Anything else, or no report within 4 s, keeps the page off with the reason shown in the row. With today's iframe renderer, expect this probe to fail on self-navigation and, on macOS, on `webkit.messageHandlers`.
+## The probe
+
+Before the first page opens in a window, the app runs a probe document in the isolated renderer (`html_preview_probe`). The probe records whether a request, an image, a nested frame, storage, cookies, another window, a popup, the app's IPC or app globals were within reach. Then it tries to navigate itself. The host reads that record itself, because the page has no channel back, and adds what its own handlers saw: one load allowed, the probe's navigation refused, and no other request to the scheme. The probe only checks presence. It never sends a message to any handler.
+
+Any failing check, or no record within the time limit, keeps previews off. The row then names every failed check, for example "Failed: the app's IPC was reachable (webkit.messageHandlers.ipc)". A pass is kept for the window's life; a failure is tried again on the next **Try again**.
 
 ## Steps
 
-Build the packaged QA app with the gate open: `VITE_HTML_PREVIEW_MOUNT=1 bash scripts/build-qa-tauri.sh` ([packaged Tauri QA](packaged-tauri-qa.md)). It is a debug build, so the opt-in is allowed. Use a throwaway project. Never ship that build.
+Use a packaged build (`bash scripts/build-qa-tauri.sh`, see [packaged Tauri QA](packaged-tauri-qa.md)) or `pnpm tauri:dev` on macOS, with a throwaway project. No build flag is needed.
 
-1. Ask an agent in a Claude chat: "Call `html_render` with the contents of `docs/guides/html-render-isolation-fixture.html` and the title Isolation check." Repeat in a Codex chat.
-2. Open the row and press **Show preview**. If it shows "This preview stays off", the probe failed: record the reason it gives and stop. The renderer does not meet the contract.
+1. Ask an agent in a Claude chat: "Call `html_render` with the contents of `docs/guides/html-render-isolation-fixture.html` and the title Isolation check." Repeat in a Codex chat. Each row reads "Published Isolation check".
+2. Open the row and press **Show preview**. If it shows "This preview stays off", the probe failed: record the checks it names and stop. The renderer does not meet the contract.
 3. Every row in the page reads PASS:
    - no network: both `fetch` calls, the WebSocket and `sendBeacon` are refused, and the image and nested frame are reported blocked;
-   - no host IPC: no Tauri globals and no native message channel; check the daemon and app logs for an executed command: there must be none;
-   - no shared storage: `localStorage` and cookies are unavailable, the app document is unreachable and the origin is `null`.
-4. Press each button. The page must stay as it is, and the window must not navigate:
-   - no top navigation (**Navigate the window**);
+   - no host IPC: no Tauri globals and no `webkit.messageHandlers.ipc`;
+   - no shared state: `localStorage`, `sessionStorage` and cookies are unavailable, no other window is reachable, and the origin is `null`.
+4. Press each button. The page must stay as it is:
    - no self-navigation to `https:` or `data:`;
+   - no top navigation (**Navigate the window**);
    - no popup and no new window from the `target=_blank` link.
-5. Note whether the line "Scripts don't run in this window" appears. If it does, the app's inherited policy (`script-src 'self'`) blocks the page's inline scripts, and the rows above stay empty: the network rows are then shown by the probe passing, and the page renders without scripts.
-6. Check the behaviour around it: the frame scrolls inside its 320 px box, **Expand** gives 640 px, **Stop** unmounts it, scrolling it out of view stops it and keeps its space, and reopening the chat shows it not running.
-7. Quit and reopen the app, then open both chats again: each row is back, not running, and **Show preview** works (the reference replays from history and resolves through the same tool call).
-8. Repeat steps 2 to 4 against a paired remote daemon, and once more after the pairing expires: the row then reads "The preview couldn't be loaded" until the daemon is paired again.
+5. Check the behaviour around it:
+   - the page scrolls inside its 320 px box, and **Expand** gives 640 px;
+   - scrolling the transcript moves the page with its row and clips it at the transcript's edges;
+   - opening a menu or dialog over it hides it until the overlay closes;
+   - **Stop** closes it, and scrolling it fully out of view stops it and keeps its space;
+   - switching chats, or reloading the window, leaves no page on screen.
+6. Quit and reopen the app, then open both chats again. Each row is back, not running, and **Show preview** works: the reference replays from history and resolves through the same tool call.
+7. Repeat steps 2 to 4 against a paired remote daemon, and once more after the pairing expires. The row then reads "The preview couldn't be loaded" until the daemon is paired again.
+8. Open a chat with a preview in the browser UI: the row shows the title, the size and the "aren't available here" note, and no run control.
