@@ -129,7 +129,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const state = turnState(turn);
   const failed = failures(turn, live);
   const plain = useTranscriptScroll()?.owned === true;
-  const stepTone = failed.ids.length ? 'error' : undefined;
+  const stepTone = failed.ids.length || (!turn.live && turn.retried.length) ? 'error' : undefined;
   const tone = plain && !turn.live ? (stepTone ?? STATE_TONES[state]) : (STATE_TONES[state] ?? stepTone);
   const shown = title(turn, failed.text);
   return (

@@ -89,7 +89,7 @@ function RowLine(props: RowDisclosureProps) {
   return (
     // A live row's verb may say its status already ("Running pnpm test"): it is spoken once.
     <TraceLine status={status} statusLabel={spokenStatus(props)}>
-      <TraceIcon>{props.icon}</TraceIcon>
+      <TraceIcon className="empty:hidden">{props.icon}</TraceIcon>
       <TraceTitle className={cn(props.strong && 'font-medium', props.sweep && 'shimmer')}>
         {props.verb}
         {target && (

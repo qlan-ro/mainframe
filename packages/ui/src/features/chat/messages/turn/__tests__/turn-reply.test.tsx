@@ -132,7 +132,7 @@ describe('the retained command group', () => {
     expect(screen.queryByText('Thinking')).toBeNull();
     await advance(1);
     const thinking = screen.getByText('Thinking');
-    expect(thinking.closest('[data-slot=trace-line]')).toHaveAttribute('data-status', 'running');
+    expectShimmerLine(thinking.closest('[data-slot=trace-line]')!);
     expect(row).toContainElement(thinking);
     expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
 
@@ -187,4 +187,39 @@ it('keeps the failed step mounted and open when the finished record folds', () =
   fireEvent.click(summary);
   expect(step).toBeVisible();
   expect(step).toHaveAttribute('aria-expanded', 'true');
+});
+
+function expectShimmerLine(line: Element) {
+  expect(line).toHaveAttribute('data-status', 'running');
+  expect(line.className).toContain('data-[status=running]:*:data-[slot=trace-title]:shimmer');
+  expect(line.querySelector('[data-slot=trace-title]')).toHaveClass('motion-reduce:shimmer-none');
+  expect(line.querySelector('.animate-spin, .lucide-loader-circle, .lucide-loader-2')).toBeNull();
+}
+
+it('shimmers the running command title without a spinner', () => {
+  show(
+    [
+      prompt('Check the project'),
+      assistant([bash('active', 'pnpm lint', running)], 'a', {
+        running: true,
+        stamps: stamps('user', ['work']),
+      }),
+    ],
+    { isRunning: true, scroll: plainList() },
+  );
+  expectShimmerLine(screen.getByTestId('chat-row-active-toggle').querySelector('[data-slot=trace-line]')!);
+});
+
+it('gives the finished record an error tone after a successful retry', () => {
+  show(
+    [
+      prompt('Check the project'),
+      assistant([bash('failed', 'pnpm lint', failed), bash('retry', 'pnpm lint'), text('Lint passed.')], 'a', {
+        stamps: [stamp('user', 'work', { outcome: 'retried' }), stamp('user', 'work'), stamp('user', 'answer')],
+      }),
+    ],
+    { scroll: plainList() },
+  );
+  const summary = screen.getByRole('button', { name: /Worked.*1 failed, retried/ });
+  expect(summary.querySelector('[data-slot=trace-line]')).toHaveAttribute('data-status', 'error');
 });
