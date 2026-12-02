@@ -132,7 +132,7 @@ describe('a command that says what it is for', () => {
 
   it('is named by that, not by its command line', () => {
     expect(row(described)).toMatchObject({ verb: 'Wait', target: 'for the check', mono: false });
-    expect(rowName(row(described, 'running'))).toBe('Running · Wait for the check');
+    expect(rowName(row(described, 'running'))).toBe('Wait for the check');
     expect(rowName(toolRowFacts(described, 'success'))).toBe('Wait for the check');
   });
 

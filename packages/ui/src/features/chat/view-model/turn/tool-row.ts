@@ -164,14 +164,15 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus): ToolRowFacts {
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   // Not where the viewer decides on it: an approval is given to the command itself.
   const decided = status === 'awaiting-approval' || status === 'denied';
-  const described = kind === 'shell' && !summary && !decided ? describedWords(part) : undefined;
+  const described =
+    kind === 'shell' && !decided && (status === 'running' || !summary) ? describedWords(part) : undefined;
   return {
     kind,
     status,
     ...toolTarget(part),
     verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
     ...(described && {
-      verb: status === 'running' ? `Running · ${described.verb}` : described.verb,
+      verb: described.verb,
       target: described.target,
       mono: false,
     }),

@@ -157,9 +157,10 @@ it('draws Trace’s guide line beside a list of steps, never beside a code body'
 });
 
 it.each([
-  ['Run the UI tests', 'Running · Run the UI tests', 'Run the UI tests'],
-  [undefined, 'Running pnpm test', 'Ran pnpm test'],
-])('uses the shell description when available (%s)', (description, liveTitle, settledTitle) => {
+  ['Run the UI tests', 'Run the UI tests', 'Run the UI tests', undefined],
+  [undefined, 'Running pnpm test', 'Ran pnpm test', undefined],
+  ['Run the UI tests', 'Run the UI tests', 'Run the UI tests', { codex: { commandActions: [] } }],
+])('uses the shell description when available (%s)', (description, liveTitle, settledTitle, providerMetadata) => {
   const turn = (live: boolean) => (
     <TurnFixture
       rootId={`group-${roots}`}
@@ -171,6 +172,7 @@ it.each([
             bash('b', 'pnpm test', {
               ...(live ? running : {}),
               args: { command: 'pnpm test', ...(description && { description }) },
+              providerMetadata,
             }),
             ...(live ? [] : [text('Done.')]),
           ],
@@ -183,10 +185,10 @@ it.each([
   );
   const view = render(turn(true));
   const group = screen.getByTestId('chat-step-group-r1-toggle');
-  expect(group).toHaveTextContent(liveTitle);
+  expect(group.querySelector('[data-slot="trace-title"]')?.textContent).toBe(liveTitle);
   fireEvent.click(group);
   const step = screen.getByTestId('chat-row-b-toggle');
-  expect(step).toHaveTextContent(liveTitle);
+  expect(step.querySelector('[data-slot="trace-title"]')?.textContent).toBe(liveTitle);
   fireEvent.click(step);
   expect(screen.getByTestId('chat-row-b-body')).toHaveTextContent('pnpm test');
 
