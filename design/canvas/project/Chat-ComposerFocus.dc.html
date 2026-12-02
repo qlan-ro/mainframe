@@ -347,6 +347,18 @@ body[data-scroll-locked] { --removed-body-scroll-bar-size: 0px; }
 }
 .data-checked\:bg-queue-well:where([data-checked]:not([data-checked="false"])) { background-color: var(--queue-well); }
 }
+[data-testid="chat-ask-card"] [data-slot="questionnaire-choice"][data-disabled] { opacity: 1; }
+[data-testid="chat-ask-card"] [data-slot="questionnaire-choice-label"] span { color: var(--muted-foreground); }
+[data-testid="chat-ask-card"] [data-slot="questionnaire-choice"][data-disabled][data-checked] {
+  border-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  background-color: var(--muted);
+}
+[data-testid="chat-ask-card"] [data-disabled][data-checked] > [data-slot="questionnaire-choice-indicator"] {
+  border-color: var(--muted-foreground);
+  background-color: var(--muted-foreground);
+  color: var(--card);
+}
+[data-testid="chat-ask-card"] [data-checked] [data-slot="questionnaire-choice-indicator-dot"] { background-color: currentColor; }
 </style>
 </helmet>
 <div class="dcb-board" data-mode="{{mode}}" style="width:2772px;height:2420px">

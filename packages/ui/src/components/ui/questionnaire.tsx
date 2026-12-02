@@ -8,8 +8,6 @@
  * deep-blue fill for a chosen indicator, and the queue well for a chosen row.
  *
  * Mainframe additions, both documented by the primitive's own state:
- * - `QuestionnaireChoice` also styles `data-disabled` rows that stay checked,
- *   so a frozen answer (every control disabled) still reads at full contrast.
  * - The navigation parts take Mainframe's gate button sizes from the caller.
  * - `QuestionnaireItem` draws the inset focus line when the kit moves keyboard
  *   focus onto it (the next question after Enter).
@@ -86,10 +84,10 @@ function QuestionnaireChoices({ className, ...props }: React.ComponentProps<type
 }
 
 const CHOICE =
-  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 rounded-md border border-input bg-transparent px-3 py-1.5 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[input:focus-visible]:focus-line-inset data-checked:border-primary/45 data-checked:bg-queue-well data-invalid:border-fail data-disabled:cursor-default data-disabled:hover:bg-transparent data-disabled:data-checked:hover:bg-queue-well';
+  'group/questionnaire-choice relative flex cursor-pointer items-start gap-2.5 rounded-md border border-input bg-transparent px-3 py-1.5 text-start text-transcript/[1.45] transition-colors outline-none select-none hover:bg-sidebar-accent has-[input:focus-visible]:focus-line-inset data-checked:border-primary/45 data-checked:bg-queue-well data-invalid:border-fail data-disabled:cursor-default data-disabled:hover:bg-transparent data-disabled:data-checked:border-muted-foreground/45 data-disabled:data-checked:bg-muted data-disabled:data-checked:hover:bg-muted';
 
 const INDICATOR =
-  'pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-[4px] border border-muted-foreground group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-accent-fill group-data-checked/questionnaire-choice:bg-accent-fill group-data-checked/questionnaire-choice:text-white';
+  'pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-[4px] border border-muted-foreground group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-accent-fill group-data-checked/questionnaire-choice:bg-accent-fill group-data-checked/questionnaire-choice:text-white group-[[data-disabled][data-checked]]/questionnaire-choice:border-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground group-[[data-disabled][data-checked]]/questionnaire-choice:text-card';
 
 function QuestionnaireChoice({
   children,
@@ -105,7 +103,7 @@ function QuestionnaireChoice({
       <span aria-hidden="true" data-slot="questionnaire-choice-indicator" className={INDICATOR}>
         <span
           data-slot="questionnaire-choice-indicator-dot"
-          className="hidden size-1.5 rounded-full bg-white group-data-[type=checkbox]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
+          className="hidden size-1.5 rounded-full bg-current group-data-[type=checkbox]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
         />
         <Check
           data-slot="questionnaire-choice-indicator-check"

@@ -96,6 +96,16 @@ it('shows every option, with only the chosen ones checked, in a multi-select', (
     ['c', true],
   ]);
   expect(screen.getAllByTestId('chat-ask-option')).toHaveLength(1);
+  expect(screen.getByText('b')).toHaveClass('text-muted-foreground');
+  for (const row of screen.getAllByTestId('chat-ask-answer')) {
+    expect(row).toHaveClass(
+      'data-disabled:data-checked:border-muted-foreground/45',
+      'data-disabled:data-checked:bg-muted',
+    );
+    expect(row.querySelector('[data-slot="questionnaire-choice-indicator"]')).toHaveClass(
+      'group-[[data-disabled][data-checked]]/questionnaire-choice:bg-muted-foreground',
+    );
+  }
 });
 
 it.each([

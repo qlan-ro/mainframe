@@ -46,13 +46,13 @@ function OwnAnswer({ text }: { text: string }) {
       disabled
       data-testid="chat-ask-answer"
       data-listed="false"
-      className="border-dashed data-checked:border-input"
+      className="border-dashed"
     >
       <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
         <Pencil aria-hidden className="size-3" />
         Your answer
       </span>
-      <span className="text-row/[20.55px] break-words whitespace-pre-wrap text-foreground">
+      <span className="text-row/[20.55px] break-words whitespace-pre-wrap text-muted-foreground">
         <span className="sr-only">Written by you: </span>
         {visibleText(text)}
       </span>
@@ -96,9 +96,8 @@ function FrozenChoices({ record }: { record: QuestionRecord }) {
             disabled
             data-testid={testId}
             data-listed="true"
-            className={cn(!isPicked && 'opacity-70')}
           >
-            <QuestionChoiceText label={option.label} description={option.description} testId={testId} />
+            <QuestionChoiceText label={option.label} description={option.description} testId={testId} frozen />
           </QuestionnaireChoice>
         );
       })}
