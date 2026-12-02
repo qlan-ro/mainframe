@@ -1,5 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { getProjectFile } from '@/lib/api/files';
+import { languageOfPath } from '@/lib/highlighter';
+import { useHighlightedCode } from '@/lib/use-highlighted-code';
+import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
 import { useActiveBasesStore, type ActiveFileTree } from '@/store/active-bases-store';
 import { ChatFileBasesContext, useFileBases } from '../tools/chat-file-bases';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
@@ -29,31 +32,50 @@ function readExcerpt(tree: ActiveFileTree, path: string, turn: string | undefine
 }
 
 function FileExcerpt({ tree, path, turn }: { tree: ActiveFileTree; path: string; turn?: string }) {
-  const [content, setContent] = useState<string>();
+  const [content, setContent] = useState<{ text: string; plain?: boolean }>();
   useEffect(() => {
     let active = true;
     void readExcerpt(tree, path, turn).then(
       (text) => {
-        if (active) setContent(text || 'Empty file');
+        if (active) setContent(text ? { text } : { text: 'Empty file', plain: true });
       },
       () => {
-        if (active) setContent('Preview unavailable');
+        if (active) setContent({ text: 'Preview unavailable', plain: true });
       },
     );
     return () => {
       active = false;
     };
   }, [tree, path, turn]);
-  return <PreviewCode text={content ?? 'Loading preview…'} />;
+  const { text, plain } = content ?? { text: 'Loading preview…', plain: true };
+  return <PreviewCode text={text} language={languageOfPath(path)} plain={plain} />;
 }
 
-function PreviewCode({ text, plain = false }: { text: string; plain?: boolean }) {
+/**
+ * The excerpt as a standalone Code Block: no step owns a link's preview, so it sits in the
+ * tooltip outside any Trace. It wraps, is capped as the docs' Height example caps a block,
+ * and takes no tab stop inside the tooltip. A status ("Loading preview…") is plain text.
+ */
+function PreviewCode({ text, language = '', plain = false }: { text: string; language?: string; plain?: boolean }) {
   const report = useContext(PreviewDescription);
   useLayoutEffect(() => {
     report?.(text);
   }, [report, text]);
   if (plain) return text;
-  return <pre className="max-h-52 overflow-hidden whitespace-pre-wrap break-all font-mono">{text}</pre>;
+  return <ExcerptBlock text={text} language={language} />;
+}
+
+function ExcerptBlock({ text, language }: { text: string; language: string }) {
+  const lines = useHighlightedCode(text, language);
+  return (
+    <CodeBlock size="sm" data-testid="chat-link-file-excerpt">
+      <CodeBlockContent wrap tabIndex={-1} className="max-h-52">
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
 }
 
 export function FilePreview({ path }: { path: string }) {
@@ -72,7 +94,7 @@ export function FilePreview({ path }: { path: string }) {
     : readModel?.();
   const turn = messageId ? model?.slices.get(messageId)?.turnKey : undefined;
   const diff = turn ? findTurnDiff(model, turn, path, bases) : undefined;
-  if (diff) return <PreviewCode text={previewExcerpt(diff)} />;
+  if (diff) return <PreviewCode text={previewExcerpt(diff)} language="diff" />;
   const tree = ownTree ?? (ownBases ? null : activeTree);
   if (!tree) return <PreviewCode text="Preview unavailable" plain />;
   const identity = turn && JSON.stringify([scope.rootThreadId, scope.chatId, scope.subagentId, scope.ancestors, turn]);

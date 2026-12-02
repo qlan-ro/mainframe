@@ -14,7 +14,7 @@ function SkillBody({ body, id }: { body: Extract<MarkerBody, { type: 'skill' }>;
         </BodyNote>
       )}
       {body.args && <BodyNote>Arguments: {body.args}</BodyNote>}
-      <CodeBody id={id} path="SKILL.md" lines={plainLines(body.content)} testId="chat-skill-content" />
+      <CodeBody id={id} path="SKILL.md" openable={false} lines={plainLines(body.content)} testId="chat-skill-content" />
     </>
   );
 }

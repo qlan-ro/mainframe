@@ -5,13 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolPart, ToolStatus } from '../../../view-model/turn/types';
 import { ToolBody, hasToolBody } from '../ToolBody';
 
-vi.mock('../../chat-tool-context', () => ({ useChatId: () => 'chat', useOpenFile: () => ({}) }));
+vi.mock('../../chat-tool-context', () => ({
+  useChatId: () => 'chat',
+  useOpenFile: () => ({ openFile: files.openFile, revealFile: files.revealFile, openDiff: files.openDiff }),
+}));
 vi.mock('../../../links/use-open-link', () => ({ useOpenLink: () => ({ open: opened, openIn: opened }) }));
 vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundStart: () => background.startedAt }));
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
 }));
-vi.mock('@/lib/shiki-tokens', () => ({ useShikiTokens: () => null, TokenLine: () => null }));
 vi.mock('../../ToolResultExpand', () => ({
   ToolResultExpand: ({
     toolUseId,
@@ -31,10 +33,16 @@ vi.mock('../../ToolResultExpand', () => ({
   ),
 }));
 const opened = vi.fn();
-const { background } = vi.hoisted(() => ({ background: { startedAt: undefined as number | undefined } }));
+const { background, files } = vi.hoisted(() => ({
+  background: { startedAt: undefined as number | undefined },
+  files: { openFile: vi.fn(), revealFile: vi.fn(), openDiff: vi.fn() },
+}));
 beforeEach(() => {
   background.startedAt = undefined;
+  vi.clearAllMocks();
 });
+const lineTexts = (frame: HTMLElement) =>
+  [...frame.querySelectorAll('[data-slot=code-block-line-content]')].map((line) => line.textContent);
 
 const part = (toolName: string, args: object, result?: unknown) =>
   ({
@@ -61,10 +69,22 @@ describe('ToolBody', () => {
     expect(screen.getByText('Diff unavailable')).toBeVisible();
   });
 
+  it('renders tool code through focusable Code Block lines', () => {
+    show(part('Read', { file_path: 'a.ts' }, '     8→const a = 1;\n     9→'));
+    const frame = screen.getByTestId('read-card-code-preview');
+    expect(frame).toHaveAttribute('data-slot', 'code-block');
+    expect(frame.querySelector('pre')).toHaveAttribute('tabindex', '0');
+    expect(frame.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(2);
+  });
+
   it('numbers a read file as the CLI numbered it, its reminders apart', () => {
     const reminder = '<system-reminder>\nMind the license.\n</system-reminder>';
     show(part('Read', { file_path: 'a.ts' }, `     8→const a = 1;\n     9→\n\n${reminder}`));
-    expect(screen.getByTestId('read-card-code-preview').textContent).toBe('8const a = 1;9');
+    const frame = screen.getByTestId('read-card-code-preview');
+    // Code Block's own gutter, started at the file's line: `startLine` resets the counter one below it.
+    expect(frame.querySelector('pre')).toHaveAttribute('data-numbered', 'true');
+    expect(frame.querySelector('pre')!.style.counterReset).toBe('line 7');
+    expect(lineTexts(frame)).toEqual(['const a = 1;', '\n']);
     expect(screen.getByTestId('chat-read-reminder')).toHaveTextContent('Mind the license.');
     expect(screen.queryByText(/system-reminder/)).toBeNull();
   });
@@ -101,7 +121,7 @@ describe('ToolBody', () => {
       'last',
     ].join('\n');
     show(part('Bash', { command: 'x' }, output));
-    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ xokdocsplainlast');
+    expect(screen.getByTestId('chat-bash-output').textContent).toBe('$ xokdocsplain\nlast');
   });
 
   it('clamps a long file and shows the rest on request', () => {
@@ -115,17 +135,30 @@ describe('ToolBody', () => {
   it('draws an edit with one line number per row and its sign', () => {
     show(part('Edit', { file_path: 'a.ts', old_string: 'one\ntwo', new_string: 'one\nthree' }, 'ok'));
     const lines = [...screen.getByTestId('chat-edit-diff').querySelectorAll<HTMLElement>('[data-diff]')];
-    expect(lines.map((line) => [line.dataset.diff, line.textContent])).toEqual([
-      ['ctx', '1one'],
-      ['del', '2Removed: −two'],
-      ['add', '2Added: +three'],
+    // The number is the gutter's counter, set per line; the sign is the variant's marker.
+    expect(
+      lines.map((line) => [line.dataset.diff, line.dataset.variant, line.style.counterSet, line.textContent]),
+    ).toEqual([
+      ['ctx', 'default', 'line 1', 'one'],
+      ['del', 'removed', 'line 2', 'Removed: two'],
+      ['add', 'added', 'line 2', 'Added: three'],
     ]);
+  });
+
+  it('pads every body with Code Block’s own spacing, the diff included', () => {
+    const { unmount } = show(part('Edit', { file_path: 'a.ts', old_string: 'one', new_string: 'two' }, 'ok'));
+    const diff = screen.getByTestId('chat-edit-diff').querySelector('pre')!.className;
+    unmount();
+    show(part('Read', { file_path: 'a.ts' }, 'one'));
+    const read = document.querySelector('[data-slot=code-block-content]')!.className;
+    expect(diff).toBe(read);
+    expect(diff).not.toMatch(/(^|\s)\S*py-1(\s|$)/);
   });
 
   it('shows why an edit failed, and what it tried to change', () => {
     show(part('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }, 'String not found'), 'failed');
     expect(screen.getByTestId('chat-tool-error')).toHaveTextContent('String not found');
-    expect(screen.getByTestId('chat-edit-diff')).toHaveTextContent('−a');
+    expect(screen.getByTestId('chat-edit-diff')).toHaveTextContent('Removed: a');
   });
 
   it.each([
@@ -145,18 +178,18 @@ describe('ToolBody', () => {
     'shows a written file whole, however its lines look (%j)',
     (content) => {
       show(part('Write', { file_path: 'a.tsv', content }, 'File created successfully at: a.tsv'));
-      const shown = [...screen.getByTestId('chat-write-code').children].map(
-        (line) => line.lastElementChild!.textContent,
-      );
+      const shown = [
+        ...screen.getByTestId('chat-write-code').querySelectorAll('[data-slot=code-block-line-content]'),
+      ].map((line) => (line.textContent === '\n' ? '' : line.textContent));
       expect(shown.join('\n')).toBe(content);
     },
   );
 
   it('keeps every line of a read whose file starts with a number of its own', () => {
     show(part('Read', { file_path: 'a.tsv' }, '7\tone\n12\ttwo\nplain'));
-    const shown = [...screen.getByTestId('read-card-code-preview').children].map(
-      (l) => l.lastElementChild!.textContent,
-    );
+    const shown = [
+      ...screen.getByTestId('read-card-code-preview').querySelectorAll('[data-slot=code-block-line-content]'),
+    ].map((l) => l.textContent);
     expect(shown.join('\n')).toBe('7\tone\n12\ttwo\nplain');
   });
 
@@ -176,7 +209,9 @@ describe('ToolBody', () => {
 
   it('shows a written file’s content', () => {
     show(part('Write', { file_path: 'a.ts', content: 'x' }, 'File created successfully at: a.ts'));
-    expect(screen.getByTestId('chat-write-code')).toHaveTextContent('1x');
+    const frame = screen.getByTestId('chat-write-code');
+    expect(frame.querySelector('[data-slot=code-block-title]')).toHaveTextContent('a.ts');
+    expect(lineTexts(frame)).toEqual(['x']);
   });
 
   it('prints a command and its output, without escape codes', () => {

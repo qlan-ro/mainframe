@@ -23,6 +23,10 @@
   --mf-tr-term-muted: var(--mf-tr-muted);
   --mf-tr-term-ok: var(--mf-tr-ok);
   --mf-tr-term-err: var(--crit);
+  /* The code inks on a changed line's tint (below). */
+  --mf-tr-tint-kw: oklch(from var(--mf-code-kw) 0.46 c h);
+  --mf-tr-tint-str: oklch(from var(--mf-code-str) 0.46 c h);
+  --mf-tr-tint-fn: oklch(from var(--mf-code-fn) 0.46 c h);
 }
 .dark {
   --mf-tr-add-ink: #4cc38a;
@@ -33,6 +37,9 @@
   --mf-tr-term-muted: #a3a3ab;
   --mf-tr-term-ok: #7ee787;
   --mf-tr-term-err: #ff8a80;
+  --mf-tr-tint-kw: var(--mf-code-kw);
+  --mf-tr-tint-str: var(--mf-code-str);
+  --mf-tr-tint-fn: var(--mf-code-fn);
 }
 
 /* The surfaces that tint their ground re-point the app's inks to the ones above. */
@@ -161,19 +168,19 @@
   font-weight: 500;
   color: var(--muted-foreground);
 }
-/* Changed lines keep their own ink on a tint; only the +/− column is coloured. */
-div.mf-tr-add {
+/* A changed line is a tint over the code surface. Its code is highlighted like any other line (#474), so the
+   code inks that would drop under 4.5:1 on the darker ground darken with it (light only: dark keeps 4.6:1). */
+.mf-tr-add {
   background: color-mix(in srgb, var(--mf-tr-ok) 14%, transparent);
 }
-div.mf-tr-del {
+.mf-tr-del {
   background: color-mix(in srgb, var(--mf-tr-del) 14%, transparent);
 }
-
-.mf-tr-add .text-mf-tr-ok {
-  color: var(--mf-tr-add-ink);
-}
-.mf-tr-del .text-mf-tr-del {
-  color: var(--mf-tr-del-ink);
+.mf-tr-add,
+.mf-tr-del {
+  --mf-code-kw: var(--mf-tr-tint-kw);
+  --mf-code-str: var(--mf-tr-tint-str);
+  --mf-code-fn: var(--mf-tr-tint-fn);
 }
 .mf-tr-table {
   --mf-tr-table-font: -apple-system, 'system-ui', 'SF Pro Text', system-ui, sans-serif;
