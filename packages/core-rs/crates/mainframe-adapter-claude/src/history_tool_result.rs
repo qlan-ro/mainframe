@@ -156,7 +156,10 @@ pub(super) fn question_result(
     }
 }
 
+/// The tool results of a user `record` (live event or transcript entry),
+/// each marked refused when the CLI says it never ran (`tool_denial.rs`).
 pub(crate) fn build_tool_result_blocks(
+    record: &Value,
     message: &Value,
     tur: Option<&Value>,
 ) -> Vec<MessageContent> {
@@ -179,6 +182,10 @@ pub(crate) fn build_tool_result_blocks(
     let modified_file = derive_modified_file(tur, original_text);
     let original_file = original_text.map(SharedStr::from);
 
+    let results = raw_content
+        .iter()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_result"))
+        .count();
     let mut blocks: Vec<MessageContent> = Vec::new();
     for block in raw_content {
         if block.get("type").and_then(Value::as_str) != Some("tool_result") {
@@ -188,14 +195,14 @@ pub(crate) fn build_tool_result_blocks(
             .get("tool_use_id")
             .and_then(Value::as_str)
             .unwrap_or("");
+        let text = extract_tool_result_content(block.get("content"));
+        let is_error = js_truthy(block.get("is_error"));
+        let denied = crate::tool_denial::is_denied(record, tool_use_id, results, is_error, &text);
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
             tool_use_id: tool_use_id.to_string(),
-            content: question_result(
-                extract_tool_result_content(block.get("content")),
-                tur,
-                || crate::question_answers::load(tool_use_id),
-            ),
-            is_error: js_truthy(block.get("is_error")),
+            content: question_result(text, tur, || crate::question_answers::load(tool_use_id)),
+            is_error,
+            denied,
             structured_patch: sp.clone(),
             original_file: original_file.clone(),
             modified_file: modified_file.clone(),

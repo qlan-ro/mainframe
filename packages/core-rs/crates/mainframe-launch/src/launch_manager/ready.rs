@@ -49,7 +49,8 @@ impl Inner {
         let inner = self.clone();
         let name = name.to_string();
         tokio::spawn(async move {
-            let event = match tunnel.start(port, &preview_label(&name), None).await {
+            let label = preview_tunnel_label(&inner.project_id, &inner.project_path, &name);
+            let event = match tunnel.start(port, &label, None).await {
                 Ok(url) => DaemonEvent::LaunchTunnel {
                     project_id: inner.project_id.clone(),
                     effective_path: inner.project_path.clone(),
@@ -72,11 +73,23 @@ impl Inner {
 
     pub(super) async fn stop_preview(&self, name: &str) {
         if let Some(tunnel) = &self.tunnel_manager {
-            tunnel.stop(&preview_label(name)).await;
+            tunnel
+                .stop(&preview_tunnel_label(
+                    &self.project_id,
+                    &self.project_path,
+                    name,
+                ))
+                .await;
         }
     }
 }
 
-fn preview_label(name: &str) -> String {
-    format!("preview:{name}")
+/// The `TunnelManager` label of a Run preview. A config name alone is not
+/// unique: two projects, or two worktrees of one project, can each run a config
+/// named `web`, and a shared label would let one start or stop kill the other's
+/// tunnel. The scope is JSON-encoded so no project id, path or name can make two
+/// scopes collide.
+pub fn preview_tunnel_label(project_id: &str, effective_path: &str, name: &str) -> String {
+    let scope = serde_json::json!([project_id, effective_path, name]);
+    format!("preview:{scope}")
 }

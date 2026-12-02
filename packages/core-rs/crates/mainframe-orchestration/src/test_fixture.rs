@@ -23,6 +23,7 @@ pub(crate) struct Fixture {
 
 pub(crate) fn fixture() -> Fixture {
     let port = FakePort::new();
+    port.lock().steer_fails = true;
     let mut parent = port.add_chat("parent");
     parent.working = true;
     parent.permission_mode = ExecutionMode::AcceptEdits;

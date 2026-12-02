@@ -160,3 +160,42 @@ async fn retrying_one_failed_segment_leaves_the_other_untouched() {
     assert_eq!(reads(&sessions["a-1"]), 1);
     assert_eq!(reads(&sessions["b-1"]), 2);
 }
+
+/// A user message the provider recorded for the steered input `in-1`.
+fn steered_input() -> ChatMessage {
+    let mut message = text("q-steer", ChatMessageType::User, "steered".into(), 59);
+    message.metadata = Some(HashMap::from([(
+        "providerInputUuid".to_owned(),
+        serde_json::json!("in-1"),
+    )]));
+    message
+}
+
+/// A steer's receipt in a composed chat is read from every provider session
+/// it uses. One that cannot be read is an error, never proof the provider
+/// did not get the input (that would send the result a second time).
+#[tokio::test]
+async fn a_composed_steer_receipt_fails_when_its_provider_session_is_unreadable() {
+    let cases = [
+        (claude_then_codex as fn() -> _, "c-1"),
+        (claude_then_codex, "x-1"),
+        (codex_then_claude, "x-1"),
+        (codex_then_claude, "c-1"),
+    ];
+    for (fixture, holder) in cases {
+        let (layout, mut transcripts) = fixture();
+        for transcript in &mut transcripts {
+            if transcript.provider_id == holder {
+                transcript.messages.push(steered_input());
+            }
+        }
+        let (_, manager, sessions) = composed_manager((layout, transcripts));
+        let found = manager.provider_received_input("c1", "in-1", &[]).await;
+        assert!(matches!(found, Ok(true)), "{holder}: {found:?}");
+
+        let fails = sessions[holder].history_fails.as_ref().unwrap();
+        fails.store(true, Ordering::SeqCst);
+        let unreadable = manager.provider_received_input("c1", "in-1", &[]).await;
+        assert!(unreadable.is_err(), "{holder}: {unreadable:?}");
+    }
+}

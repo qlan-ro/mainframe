@@ -85,4 +85,20 @@ impl TaskStore for DbTaskStore {
         let now = now_iso8601();
         Box::pin(self.call(move |d| d.delegated_tasks.interrupt_unfinished(&now)))
     }
+
+    fn set_steer_attempt<'a>(
+        &'a self,
+        task_ids: &'a [String],
+        input_id: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        let (task_ids, input_id) = (task_ids.to_vec(), input_id.map(str::to_owned));
+        Box::pin(self.call(move |d| {
+            d.delegated_tasks
+                .set_steer_attempt(&task_ids, input_id.as_deref())
+        }))
+    }
+
+    fn owed_steer_attempts(&self) -> BoxFuture<'_, Result<Vec<(String, String)>, PortError>> {
+        Box::pin(self.call(|d| d.delegated_tasks.list_owed_steer_attempts()))
+    }
 }

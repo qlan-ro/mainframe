@@ -153,7 +153,9 @@ export const names = () =>
 export const opened = () =>
   headers().map((header) => isRunning(header) || header.getAttribute('aria-expanded') === 'true');
 export const states = () =>
-  headers().map((header) => (isRunning(header) ? 'running' : header.parentElement!.dataset.workState));
+  headers().map((header) =>
+    isRunning(header) ? 'running' : header.closest<HTMLElement>('[data-work-state]')!.dataset.workState,
+  );
 
 /** What each provider says about a part of a turn that goes on. */
 export const PROVIDERS: [string, Partial<TranscriptPresentation> | undefined][] = [

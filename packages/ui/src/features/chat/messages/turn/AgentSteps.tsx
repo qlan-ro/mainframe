@@ -21,9 +21,11 @@ import { visibleMessageText } from '../../markers/message-markers';
 import { parseAgentMessage } from '../../markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
+import { AgentMessageCard } from '../AgentMessageCard';
 import { AssistantMessage } from '../AssistantMessage';
 import { NestedTranscriptProvider } from '../nested-transcript-context';
 import type { AgentOutcome } from './agent-outcome';
+import { FilePreviewMessage } from '../../links/FilePreview';
 import { Prose } from './Prose';
 import { StepList } from './StepList';
 import { NestedTranscriptScope, useTranscriptScope, type NestedScope } from './transcript-scope';
@@ -62,6 +64,7 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   outcome: AgentOutcome;
   prompt?: string;
   promptLabel?: string;
+  promptFromChatId?: string;
   /** What came back through the call or a delivered message. */
   result?: string;
   /** Drawn in place of `result`'s text: one the daemon cut short, with the rest on request. */
@@ -74,13 +77,17 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   /** The held steps stop before the agent's end (its newest pages were dropped): none of them is its answer. */
   endsEarly?: boolean;
   startsLate?: boolean;
+  previewSteps?: number;
+  earlierSteps?: ReactNode;
   resultRound?: 'initial' | 'resume';
 }
 
+function rawUserText(message: TranscriptMessage): string {
+  return visibleMessageText(message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
+}
+
 function userText(message: TranscriptMessage): string {
-  const text = visibleMessageText(
-    message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'),
-  );
+  const text = rawUserText(message);
   return parseAgentMessage(text)?.body ?? text;
 }
 
@@ -144,17 +151,40 @@ interface NestedView {
   /** The steps a message of the agent's contributes. */
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
+  readonly attributedPromptId?: string;
+  readonly beforePreview?: ReadonlySet<string>;
 }
+/** Keeps the newest `limit` steps; messages before the first kept step move behind the earlier-steps line. */
+function previewView(view: NestedView, limit?: number): { view: NestedView; hasEarlier: boolean } {
+  if (limit === undefined) return { view, hasEarlier: false };
+  const steps = [...view.steps];
+  const visible = steps.flatMap(([id, units]) => (view.hidden.has(id) ? [] : units));
+  if (visible.length <= limit) return { view, hasEarlier: false };
+  const latest = new Set(visible.slice(-limit));
+  const beforePreview = new Set<string>();
+  let reachedPreview = false;
+  const shown = steps.map(([id, units]) => {
+    const kept = units.filter((unit) => latest.has(unit));
+    reachedPreview ||= kept.length > 0;
+    if (!reachedPreview && id !== view.attributedPromptId) beforePreview.add(id);
+    return [id, kept] as const;
+  });
+  return { view: { ...view, steps: new Map(shown), beforePreview }, hasEarlier: true };
+}
+
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
 function useShown(): { id: string; view: NestedView; shown: boolean } {
   const id = useMessageId();
   const view = useContext(View);
-  return { id, view, shown: !view.hidden.has(id) };
+  return { id, view, shown: !view.hidden.has(id) && !view.beforePreview?.has(id) };
 }
 
 function NestedUser() {
-  return useShown().shown ? <boundedMessageComponents.UserMessage /> : null;
+  const { id, view, shown } = useShown();
+  if (!shown) return null;
+  const message = <boundedMessageComponents.UserMessage />;
+  return id === view.attributedPromptId ? <div data-testid="chat-agent-prompt">{message}</div> : message;
 }
 function NestedSystem() {
   return useShown().shown ? <boundedMessageComponents.SystemMessage /> : null;
@@ -163,6 +193,7 @@ function NestedAssistant() {
   const { id, view } = useShown();
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   const { record, shown } = useNestedSlice(id);
+  if (view.beforePreview?.has(id)) return null;
   return (
     <MessageRenderBoundary>
       {record}
@@ -172,18 +203,45 @@ function NestedAssistant() {
 }
 const components = { UserMessage: NestedUser, AssistantMessage: NestedAssistant, SystemMessage: NestedSystem };
 
-function Steps({
-  messages,
-  outcome,
-  prompt,
-  promptLabel = 'Prompt',
-  result = '',
-  bare,
-  endsEarly = false,
-  startsLate,
-  resultRound,
-  ...rest
-}: AgentStepsProps) {
+function usePromptView(
+  { messages, prompt, bare, startsLate, previewSteps }: AgentStepsProps,
+  nested: Nested,
+  own: boolean,
+) {
+  return useMemo(() => {
+    const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
+    const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
+    const asked = attributedPromptId ? '' : prompt || (first ? userText(first) : '');
+    const steps = [...nested.units].map(
+      ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
+    );
+    const hidden = new Set(nested.absorbed);
+    if (first && !attributedPromptId) hidden.add(first.id);
+    return { asked, ...previewView({ steps: new Map(steps), hidden, attributedPromptId }, previewSteps) };
+  }, [messages, prompt, bare, startsLate, previewSteps, nested, own]);
+}
+
+function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
+  if (!asked || props.bare) return null;
+  if (props.promptFromChatId && props.prompt) {
+    return (
+      <div data-testid="chat-agent-prompt" className="flex min-w-0 flex-col">
+        <AgentMessageCard
+          messageId={props.toolCallId}
+          parsed={{ type: 'agent-message', message: { fromChatId: props.promptFromChatId, kind: 'task', body: asked } }}
+        />
+      </div>
+    );
+  }
+  return (
+    <Block label={props.promptLabel ?? 'Prompt'} testId="chat-agent-prompt">
+      <Prose text={asked} />
+    </Block>
+  );
+}
+
+function Steps(props: AgentStepsProps) {
+  const { messages, outcome, prompt, result = '', bare, endsEarly = false, startsLate, resultRound } = props;
   const scope = useTranscriptScope();
   const isRunning = outcome === 'going';
   const model = useMemo(() => buildTurns(messages, { ...scope, isRunning }), [messages, scope, isRunning]);
@@ -196,54 +254,44 @@ function Steps({
       : messages.length;
   const nested = useMemo(() => nest(messages, scope, end, model), [messages, scope, end, model]);
   const auiMessages = useMemo(() => toAuiMessages(messages), [messages]);
-  const first = useMemo(
-    () => (bare && !prompt ? undefined : promptMessage(messages, prompt)),
-    [messages, prompt, bare],
-  );
-  const asked = prompt || (first ? userText(first) : '');
   const { text, own, delivered, label } = bare
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
-  const view = useMemo<NestedView>(() => {
-    const steps = [...nested.units].map(
-      ([id, units]) => [id, own ? units.filter((unit) => !nested.answer.has(unit)) : units] as const,
-    );
-    return { steps: new Map(steps), hidden: new Set([...nested.absorbed, ...(first ? [first.id] : [])]) };
-  }, [nested, own, first]);
+  const { asked, view, hasEarlier } = usePromptView(props, nested, own);
+  const answerMessageId = own && !delivered ? nested.answer.values().next().value?.messageId : undefined;
   return (
-    <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
-      {asked && !bare && (
-        <Block label={promptLabel} testId="chat-agent-prompt">
-          <Prose text={asked} />
-        </Block>
-      )}
-      {rest.before}
-      <View.Provider value={view}>
-        <NestedSkills.Provider value={nested.skills}>
-          <ReadonlyThreadProvider messages={auiMessages}>
-            <NestedFailedOpen.Provider value={disclosure}>
-              <NestedTurnsProvider model={model} liveChildren={children}>
+    <NestedTurnsProvider model={model} liveChildren={children}>
+      <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
+        <StepPrompt props={props} asked={asked} />
+        {props.before}
+        {hasEarlier && props.earlierSteps}
+        <View.Provider value={view}>
+          <NestedSkills.Provider value={nested.skills}>
+            <ReadonlyThreadProvider messages={auiMessages}>
+              <NestedFailedOpen.Provider value={disclosure}>
                 <ThreadPrimitive.Messages components={components} />
-              </NestedTurnsProvider>
-            </NestedFailedOpen.Provider>
-          </ReadonlyThreadProvider>
-          {isRunning && (
-            <NestedProgress
-              messages={messages}
-              model={model}
-              liveChildren={children}
-              pendingToolIds={scope.pendingToolIds}
-            />
-          )}
-        </NestedSkills.Provider>
-      </View.Provider>
-      {rest.after}
-      {text && (
-        <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
-          {delivered && rest.resultBody ? rest.resultBody : <Prose text={text} />}
-        </Block>
-      )}
-    </div>
+              </NestedFailedOpen.Provider>
+            </ReadonlyThreadProvider>
+            {isRunning && (
+              <NestedProgress
+                messages={messages}
+                model={model}
+                liveChildren={children}
+                pendingToolIds={scope.pendingToolIds}
+              />
+            )}
+          </NestedSkills.Provider>
+        </View.Provider>
+        {props.after}
+        {text && (
+          <Block label={label} tone={label === 'Error' ? 'fail' : undefined} testId="chat-agent-result">
+            <FilePreviewMessage.Provider value={answerMessageId}>
+              {delivered && props.resultBody ? props.resultBody : <Prose text={text} />}
+            </FilePreviewMessage.Provider>
+          </Block>
+        )}
+      </div>
+    </NestedTurnsProvider>
   );
 }
 

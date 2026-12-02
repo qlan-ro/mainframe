@@ -1,0 +1,54 @@
+{
+  "totalTokens": 44449,
+  "maxTokens": 1000000,
+  "categories": [
+    {
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 2733,
+      "kind": "used"
+    },
+    {
+      "id": "system_tools",
+      "label": "System tools",
+      "tokens": 13225,
+      "kind": "used"
+    },
+    {
+      "id": "custom_agents",
+      "label": "Custom agents",
+      "tokens": 3176,
+      "kind": "used"
+    },
+    {
+      "id": "memory_files",
+      "label": "Memory files",
+      "tokens": 1592,
+      "kind": "used"
+    },
+    {
+      "id": "skills",
+      "label": "Skills",
+      "tokens": 9966,
+      "kind": "used"
+    },
+    {
+      "id": "messages",
+      "label": "Messages",
+      "tokens": 13757,
+      "kind": "used"
+    },
+    {
+      "id": "autocompact_buffer",
+      "label": "Autocompact buffer",
+      "tokens": 33000,
+      "kind": "buffer"
+    },
+    {
+      "id": "free_space",
+      "label": "Free space",
+      "tokens": 922551,
+      "kind": "free"
+    }
+  ]
+}

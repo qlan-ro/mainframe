@@ -21,8 +21,9 @@ impl OrchestrationService {
             .into_iter()
             .map(|e| AgentOutboxEntry {
                 system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
-                delivery: (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }))
-                    .then_some(OutboxDelivery::Stalled),
+                delivery: (e.steer.as_ref().is_some_and(|attempt| !attempt.awaiting)
+                    || (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. })))
+                .then_some(OutboxDelivery::Stalled),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,
@@ -104,8 +105,9 @@ impl OrchestrationService {
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 let event = tokio::select! {
-                    _ = tick.tick(), if svc.has_tracked_tasks() => {
+                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
                         svc.reconcile_tracked_tasks().await;
+                        svc.retry_stalled_steers().await;
                         continue;
                     }
                     event = rx.recv() => event,

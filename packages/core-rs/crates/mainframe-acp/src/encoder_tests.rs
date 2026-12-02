@@ -67,8 +67,7 @@ fn image(data: &str, media_type: &str) -> DisplayContent {
     })
 }
 
-/// The uniform per-item meta every encoder item carries: timestamp + container
-/// id under the namespace, plus any extras.
+/// Every encoder item's meta: timestamp and container id, plus any extras.
 fn base_meta(container: &str) -> Value {
     json!({ MAINFRAME_META_NAMESPACE: {
         "timestamp": "2026-08-28T00:00:00.000Z",
@@ -101,6 +100,7 @@ fn tool_call(id: &str, name: &str, category: ToolCategory, result: Option<&str>)
         input: HashMap::new(),
         category,
         result: result.map(|content| ToolCallResult {
+            denied: false,
             content: content.to_string(),
             is_error: false,
             structured_patch: None,

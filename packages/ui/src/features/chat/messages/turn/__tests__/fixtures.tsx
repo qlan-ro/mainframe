@@ -34,6 +34,12 @@ export const failed = {
   result: 'Exit code 1\nboom',
   providerMetadata: { mainframe: { acpStatus: 'failed' } },
 } as const;
+/** Refused before it ran (#563): ACP says `failed`, the daemon's `toolDenied` says why. */
+export const denied = {
+  isError: true,
+  result: 'User denied permission',
+  providerMetadata: { mainframe: { acpStatus: 'failed', denied: true } },
+} as const;
 
 export const text = (value: string) => ({ type: 'text', text: value }) as const;
 

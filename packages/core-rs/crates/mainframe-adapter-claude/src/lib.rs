@@ -23,6 +23,7 @@ mod artifact_publish;
 pub mod assistant_event;
 pub mod cliproxy;
 pub mod constants;
+mod context_breakdown;
 pub mod context_files;
 mod effective_model;
 pub mod events;
@@ -59,6 +60,7 @@ pub mod task_events;
 pub mod title_generator;
 #[cfg(test)]
 mod title_generator_tests;
+pub(crate) mod tool_denial;
 pub mod transcript;
 mod transcript_presentation;
 pub mod trust_store;

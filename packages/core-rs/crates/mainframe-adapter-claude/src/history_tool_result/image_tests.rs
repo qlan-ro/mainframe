@@ -67,7 +67,7 @@ fn build_blocks_fills_images_field_from_tool_result_content() {
             }
         ]
     });
-    let blocks = build_tool_result_blocks(&message, None);
+    let blocks = build_tool_result_blocks(&Value::Null, &message, None);
     assert_eq!(blocks.len(), 1);
     match &blocks[0] {
         MessageContent::Node(MessageContentNode::ToolResult {

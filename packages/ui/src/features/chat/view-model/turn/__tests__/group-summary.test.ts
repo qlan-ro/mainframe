@@ -5,36 +5,61 @@ import { bash, call } from './fixtures';
 const read = (file: string) => call('Read', { file_path: file });
 const edit = (file: string) => call('Edit', { file_path: file });
 
-it('names each category once, in the fixed order, whatever order the calls came in', () => {
+it('counts each kind, in the order of weight, whatever order the calls came in', () => {
   expect(groupSummary([bash('pnpm test'), read('/a.ts'), call('Grep', { pattern: 'x' })])).toEqual({
-    label: 'Read files, ran a command',
-    kind: 'explore',
+    label: 'Read 1 file, searched 1 pattern, ran 1 command',
+    kind: 'read',
   });
-  expect(
-    groupSummary([call('WebSearch', { query: 'q' }), edit('/a.ts'), bash('ls'), call('mcp__github__get_issue', {})]),
-  ).toEqual({ label: 'Used Github, edited a file, ran a command, searched the web', kind: 'mcp' });
+  expect(groupSummary([call('WebSearch', { query: 'q' }), edit('/a.ts'), call('mcp__github__get_issue', {})])).toEqual({
+    label: 'Edited 1 file, searched the web, called Github',
+    kind: 'edit',
+  });
 });
 
-it('says past tense, sentence case first, and the number the calls make', () => {
-  expect(groupSummary([bash('a'), bash('b')]).label).toBe('Ran commands');
-  expect(groupSummary([call('WebFetch', { url: 'a' }), call('WebFetch', { url: 'b' })]).label).toBe('Fetched pages');
-  expect(groupSummary([call('WebSearch', {}), call('WebSearch', {})]).label).toBe('Searched the web');
+it('says how many failed after the counts, as the Whole Turn does', () => {
+  expect(groupSummary([bash('node --version'), bash('pnpm --version')], 1)).toEqual({
+    label: 'Ran 2 commands, 1 failed',
+    kind: 'shell',
+  });
 });
 
-it('says "Edited a file" for one file however often it changed, and "Edited files" for more', () => {
-  expect(groupSummary([edit('/a.ts'), edit('/a.ts')])).toEqual({ label: 'Edited a file', kind: 'edit' });
-  expect(groupSummary([edit('/a.ts'), call('Write', { file_path: '/b.ts' })]).label).toBe('Edited files');
+it('counts denied calls after the failures, apart from them (#563)', () => {
+  expect(groupSummary([bash('a'), bash('b'), bash('c')], 1, 1).label).toBe('Ran 3 commands, 1 failed, 1 denied');
+  expect(groupSummary([bash('a'), bash('b')], 0, 1).label).toBe('Ran 2 commands, 1 denied');
 });
 
-it('reads a command that only read or searched as exploration', () => {
+it('counts a file once however often it was touched', () => {
+  expect(groupSummary([edit('/a.ts'), edit('/a.ts'), call('Write', { file_path: '/b.ts' })]).label).toBe(
+    'Edited 2 files',
+  );
+  expect(groupSummary([read('/a.ts'), read('/b.ts'), read('/c.ts')]).label).toBe('Read 3 files');
+});
+
+it('counts a command that only read or searched as what it did', () => {
   const search = bash('rg foo', {
     providerMetadata: { codex: { commandActions: [{ type: 'search', command: 'rg foo', query: 'foo' }] } },
   });
-  expect(groupSummary([search, read('/a.ts')])).toEqual({ label: 'Read files', kind: 'explore' });
+  expect(groupSummary([search, read('/a.ts')])).toEqual({
+    label: 'Read 1 file, searched 1 pattern',
+    kind: 'read',
+  });
 });
 
-it('names other tools by name, as they came, and never counts steps', () => {
-  const { label } = groupSummary([call('TodoWrite', {}), bash('x'), call('NotebookEdit', {}), call('TodoWrite', {})]);
-  expect(label).toBe('Ran a command, called TodoWrite, called NotebookEdit');
-  expect(label).not.toMatch(/\d/);
+it('folds a long tail, and counts tools it has no word for', () => {
+  const parts = [call('WebFetch', { url: 'a' }), call('mcp__github__get_issue', {}), read('a'), bash('x'), edit('b')];
+  expect(groupSummary(parts).label).toBe('Edited 1 file, read 1 file, ran 1 command, 2 more');
+  expect(groupSummary([call('TodoWrite', {}), call('NotebookEdit', {})])).toEqual({
+    label: 'Called 2 tools',
+    kind: 'unknown',
+  });
+});
+
+it('counts the calls to each integration server, so repeated calls read apart from one', () => {
+  const issue = () => call('mcp__linear__get_issue', {});
+  expect(groupSummary([issue(), bash('ls'), issue(), call('mcp__github__get_issue', {})])).toEqual({
+    label: 'Ran 1 command, called Linear 2 times, called Github',
+    kind: 'shell',
+  });
+  expect(groupSummary([issue(), issue()]).label).toBe('Called Linear 2 times');
+  expect(groupSummary([issue()]).label).toBe('Called Linear');
 });

@@ -6,6 +6,8 @@ import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
+import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
+import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import {
   cancelDelegatedTask,
   readBackgroundTaskOutput,
@@ -88,6 +90,21 @@ export function useActivateActivity(chatId: string) {
       jump?.();
     };
   };
+}
+
+/** A workflow agent row (R13): its own Agent tab, with the keyboard handed to it as Activity hands it to a sub-agent's. */
+export function useOpenWorkflowAgent(chatId: string, columnId: PanelColumnId) {
+  const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+  return useCallback(
+    (run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent) => {
+      setOverlayOpen(columnId, false);
+      openWorkflowAgentTab(
+        { chatId, taskId: run.taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
+        { focus: true },
+      );
+    },
+    [chatId, columnId, setOverlayOpen],
+  );
 }
 
 export function useActivityActions(

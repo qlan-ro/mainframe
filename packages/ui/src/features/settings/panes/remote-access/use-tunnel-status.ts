@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { daemonWs } from '../../../../lib/daemon/ws-client';
 import { getTunnelStatus, startTunnel, stopTunnel } from '../../../../lib/api/remote-access';
-import type { TunnelStatus } from '../../../../lib/api/remote-access';
+import type { TunnelSaveOutcome, TunnelStatus } from '../../../../lib/api/remote-access';
 
 /**
  * UI states derived from the daemon's tunnel:status events and the initial
@@ -9,6 +9,12 @@ import type { TunnelStatus } from '../../../../lib/api/remote-access';
  * not just that cloudflared registered the connection.
  */
 export type TunnelUiState = 'idle' | 'starting' | 'verifying' | 'ready' | 'unreachable' | 'error';
+
+/**
+ * What a start or stop did. `ok` says whether the action itself happened;
+ * `saved` whether the daemon also persisted the config it changed (#438).
+ */
+export type TunnelActionResult = ({ ok: true; url?: string } & TunnelSaveOutcome) | { ok: false; error: string };
 
 export interface UseTunnelStatusResult {
   state: TunnelUiState;
@@ -18,8 +24,8 @@ export interface UseTunnelStatusResult {
   togglingAction: 'start' | 'stop' | null;
   running: boolean;
   verified: boolean;
-  start: (opts?: { token?: string; url?: string }) => Promise<{ url: string } | null>;
-  stop: (opts?: { clearConfig?: boolean }) => Promise<void>;
+  start: (opts?: { token?: string; url?: string }) => Promise<TunnelActionResult>;
+  stop: (opts?: { clearConfig?: boolean }) => Promise<TunnelActionResult>;
   retryVerify: () => Promise<void>;
 }
 
@@ -87,7 +93,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   }, []);
 
   const start = useCallback(
-    async (opts?: { token?: string; url?: string }): Promise<{ url: string } | null> => {
+    async (opts?: { token?: string; url?: string }): Promise<TunnelActionResult> => {
       setTogglingAction('start');
       genRef.current += 1;
       try {
@@ -98,12 +104,13 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
         // Refresh after the HTTP call resolves to converge on daemon state in
         // case a WS broadcast was missed while the socket was briefly disconnected.
         await refresh();
-        return result;
+        return { ok: true, ...result };
       } catch (err) {
         console.warn('[settings/use-tunnel-status] tunnel start failed', err);
-        setErrorMsg(err instanceof Error ? err.message : String(err));
+        const error = err instanceof Error ? err.message : String(err);
+        setErrorMsg(error);
         setState('error');
-        return null;
+        return { ok: false, error };
       } finally {
         setTogglingAction(null);
       }
@@ -112,22 +119,28 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   );
 
   const stop = useCallback(
-    async (opts?: { clearConfig?: boolean }) => {
+    async (opts?: { clearConfig?: boolean }): Promise<TunnelActionResult> => {
       setTogglingAction('stop');
       genRef.current += 1;
       try {
-        await stopTunnel(port, opts);
+        const outcome = await stopTunnel(port, opts);
         setState('idle');
         setUrl(null);
         setErrorMsg(null);
+        return { ok: true, ...outcome };
       } catch (err) {
         console.warn('[settings/use-tunnel-status] tunnel stop failed', err);
-        setErrorMsg(err instanceof Error ? err.message : String(err));
+        const error = err instanceof Error ? err.message : String(err);
+        setErrorMsg(error);
+        // The daemon may have stopped the tunnel before the part that failed
+        // (a clear); read back what is actually running.
+        await refresh();
+        return { ok: false, error };
       } finally {
         setTogglingAction(null);
       }
     },
-    [port],
+    [port, refresh],
   );
 
   const retryVerify = useCallback(async () => {

@@ -6,6 +6,7 @@
 import type {
   Chat,
   ChatSegment,
+  ClaudeWorkflowAgentFiles,
   ClaudeWorkflowRun,
   SessionTuning,
   ExecutionMode,
@@ -40,6 +41,18 @@ export const getChatTurnHealth = (port: number, chatId: string): Promise<{ stall
 /** Workflow-run seed for the facade path — the transcript itself arrives over `/acp/{profile}`. */
 export const getChatWorkflowRuns = (port: number, chatId: string): Promise<ClaudeWorkflowRun[]> =>
   request<ClaudeWorkflowRun[]>('GET', `${apiBase(port)}/api/chats/${chatId}/workflow-runs`);
+
+/** One workflow agent's saved files (its Agent tab, W8): which exist, its prompt, and the journal's start and result. */
+export const getWorkflowAgentFiles = (
+  port: number,
+  chatId: string,
+  runId: string,
+  agentId: string,
+): Promise<ClaudeWorkflowAgentFiles> =>
+  request<ClaudeWorkflowAgentFiles>(
+    'GET',
+    `${apiBase(port)}/api/chats/${chatId}/workflow-runs/${encodeURIComponent(runId)}/agents/${encodeURIComponent(agentId)}`,
+  );
 
 // ── Degraded-chat recovery (missing transcript / missing worktree) ──────────
 

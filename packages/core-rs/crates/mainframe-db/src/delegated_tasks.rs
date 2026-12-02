@@ -92,11 +92,13 @@ impl DelegatedTasksRepository {
         Ok(())
     }
 
-    /// Writes every mutable column of `task`.
+    /// Writes every mutable column of `task`. A delivery other than owed
+    /// settles any steer attempt, so its record goes too.
     pub fn update(&self, task: &DelegatedTask) -> Result<(), DbError> {
         self.db.execute(
-            "UPDATE delegated_tasks SET status = ?, summary = ?, error = ?, cancel_reason = ?, \
-             delivery = ?, updated_at = ?, completed_at = ? WHERE id = ?",
+            "UPDATE delegated_tasks SET status = ?1, summary = ?2, error = ?3, cancel_reason = ?4, \
+             delivery = ?5, updated_at = ?6, completed_at = ?7, \
+             steer_input_id = CASE WHEN ?5 = 'owed' THEN steer_input_id END WHERE id = ?8",
             rusqlite::params![
                 task.status.as_str(),
                 task.summary,
@@ -164,6 +166,32 @@ impl DelegatedTasksRepository {
 
     pub fn list_owed(&self) -> Result<Vec<DelegatedTask>, DbError> {
         self.query("WHERE delivery = 'owed' ORDER BY completed_at, id", &[])
+    }
+
+    /// Records (or with `None` clears) the provider input these tasks'
+    /// results were steered as.
+    pub fn set_steer_attempt(
+        &self,
+        task_ids: &[String],
+        input_id: Option<&str>,
+    ) -> Result<(), DbError> {
+        let mut stmt = self
+            .db
+            .prepare("UPDATE delegated_tasks SET steer_input_id = ? WHERE id = ?")?;
+        for task_id in task_ids {
+            stmt.execute(rusqlite::params![input_id, task_id])?;
+        }
+        Ok(())
+    }
+
+    /// Every owed task's recorded steer input, as `(task_id, input_id)`.
+    pub fn list_owed_steer_attempts(&self) -> Result<Vec<(String, String)>, DbError> {
+        let mut stmt = self.db.prepare(
+            "SELECT id, steer_input_id FROM delegated_tasks \
+             WHERE delivery = 'owed' AND steer_input_id IS NOT NULL ORDER BY id",
+        )?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
     /// Boot: the CLIs died with the previous daemon, so no live task can

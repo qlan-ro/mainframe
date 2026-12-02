@@ -76,7 +76,7 @@ async function show(given: Scene = {}) {
   await act(async () => new Promise((resolve) => setTimeout(resolve)));
   return view;
 }
-const stops = () => screen.queryAllByRole('button', { name: /^Stop/ });
+const stops = () => screen.queryAllByRole('button', { name: /^Stop(ping)? / });
 const stop = () => screen.getByTestId('chat-task-stop-agent');
 
 beforeEach(() => {

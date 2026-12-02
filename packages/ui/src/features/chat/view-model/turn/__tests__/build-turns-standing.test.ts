@@ -116,7 +116,6 @@ describe('child work', () => {
       { toolCallId: 'task', kind: 'agent', status: 'unknown' },
       { toolCallId: 'flow', kind: 'workflow', status: 'success' },
     ]);
-    expect(turn.summary).toBe('ran 1 command');
   });
 });
 

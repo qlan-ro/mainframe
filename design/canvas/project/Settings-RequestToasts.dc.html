@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings — in-app requests</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.requests { font:14px system-ui; margin:24px; padding:16px; }
+.requests label, .requests p { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:10px 0; }
+.requests select { font:inherit; padding:4px 8px; border-radius:6px; }
+</style>
+</helmet>
+<fieldset class="requests">
+<legend>In-app requests</legend>
+<label>Tool Request <select><option>In the session only</option><option>Also as a toast</option></select></label>
+<label>User Question <select><option>In the session only</option><option>Also as a toast</option></select></label>
+<label>Plan Approval <select><option>In the session only</option><option>Also as a toast</option></select></label>
+<p><span>Worktree Switch</span><span>Also as a toast</span></p>
+</fieldset>
+</x-dc>
+</body>
+</html>

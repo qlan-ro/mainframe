@@ -5,7 +5,6 @@ import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
 import { Composer } from '../composer/Composer';
 import { BottomStrip } from '../composer/strips/BottomStrip';
 import { DraftStrip } from '../composer/strips/DraftStrip';
-import { WorktreeSwitchBanner } from '../composer/WorktreeSwitchBanner';
 import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
 import { ChatGateMount } from '../gates/ChatGateMount';
 import { useChatExtras } from '../runtime/chat-extras';
@@ -60,7 +59,6 @@ export function ThreadFooter({
             </p>
           ) : (
             <>
-              {variant !== 'side' && <WorktreeSwitchBanner />}
               {variant !== 'side' && <AgentOutboxChip />}
               <ThreadFooterInput variant={variant} />
             </>

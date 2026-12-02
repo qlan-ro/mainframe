@@ -165,10 +165,12 @@ fn complete_history(
     from_pages: bool,
 ) {
     let manager = std::sync::Arc::clone(&ctx.chat.chat_manager);
-    if !windowed && manager.is_chat_loaded(&chat_id) {
-        return;
-    }
+    let already_loaded = !windowed && manager.is_chat_loaded(&chat_id);
     tokio::spawn(async move {
+        if already_loaded {
+            manager.resume_idle_codex_on_open(&chat_id).await;
+            return;
+        }
         manager.load_chat(&chat_id).await;
         manager.publish_initial_history_state(&chat_id);
         if from_pages {
@@ -177,8 +179,9 @@ fn complete_history(
         if let Some((request, options)) = tail {
             ctx.chat
                 .facade_hub
-                .persist_loaded_tail(manager, request, options)
+                .persist_loaded_tail(manager.clone(), request, options)
                 .await;
         }
+        manager.resume_idle_codex_on_open(&chat_id).await;
     });
 }
