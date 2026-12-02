@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use mainframe_types::acp::content::ContentBlock;
 use mainframe_types::acp::tool_call::ToolCallContent;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::names::{is_line_end, trim_start_js};
 
@@ -228,4 +228,20 @@ pub(crate) fn delegate_task_id(text: &str) -> Option<String> {
     let value: Value = serde_json::from_str(&text[start..=end]).ok()?;
     value.get("childChatId")?.as_str()?;
     Some(value.get("taskId")?.as_str()?.to_string())
+}
+
+/// The name the desktop draws a call under: every sub-agent is a `Task`.
+pub(super) fn tool_name<'a>(
+    title: &'a str,
+    ns: &Map<String, Value>,
+    result: &ResultText<'_>,
+) -> &'a str {
+    let subagent = ns.get("subagent").and_then(Value::as_bool) == Some(true);
+    if (subagent || (title == "SendMessage" && resumed_agent(result.get())))
+        && title != "CollabAgent"
+    {
+        "Task"
+    } else {
+        title
+    }
 }

@@ -15,7 +15,7 @@ import { BodyNote } from '../../tools/bodies/Surface';
 import { HistoricalAgentSteps } from './HistoricalAgentSteps';
 import { AgentSteps } from './AgentSteps';
 import { useAgentStop, useAgentWork } from './agent-world';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { StopAction } from './StopAction';
 import { useStepDuration } from './StepClock';
@@ -146,9 +146,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
         historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
       )}
-      tone={
-        status === 'failed' ? 'fail' : status === 'needs-you' || status === 'awaiting-approval' ? 'warn' : undefined
-      }
+      status={traceStatus(status)}
       actions={
         chatId && (
           <>
@@ -171,7 +169,6 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         )
       }
       defaultOpen={failed}
-      steps
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >

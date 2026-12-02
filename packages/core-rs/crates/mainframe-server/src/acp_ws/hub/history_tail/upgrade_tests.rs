@@ -2,8 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn old_encoded_tail_format_forces_history_reconstruction() {
-    // 1: an early format; 5: the turn boundaries before late results opened turns.
-    for old in [1, 5] {
+    for old in [1, 5, 6] {
         reopens_an_older_tail(old).await;
     }
 }

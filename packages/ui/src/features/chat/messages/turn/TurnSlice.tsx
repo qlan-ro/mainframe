@@ -10,6 +10,7 @@ import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
+import { TRACE_GUIDE } from './RowDisclosure';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
@@ -42,7 +43,8 @@ function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: stri
       key={step.key}
       id={slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined}
       data-work-turn={slice.turnKey}
-      className={cn('min-w-0', !running && 'pl-5.5')}
+      // A finished turn's steps hang under its record on Trace's guide line, in step with Trace's own rows.
+      className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}
     >
       {unit.part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />}
     </div>,

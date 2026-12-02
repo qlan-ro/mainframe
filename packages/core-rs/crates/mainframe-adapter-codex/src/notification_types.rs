@@ -151,3 +151,19 @@ pub struct PlanDeltaParams {
     pub item_id: String,
     pub delta: String,
 }
+
+pub(crate) fn handle_unmapped(method: &str) {
+    match method {
+        "turn/diff/updated"
+        | "turn/plan/updated"
+        | "thread/closed"
+        | "thread/status/changed"
+        | "item/commandExecution/outputDelta"
+        | "item/fileChange/outputDelta"
+        | "item/reasoning/summaryTextDelta"
+        | "item/reasoning/textDelta"
+        | "thread/name/updated" => {}
+        _ if method.starts_with("codex/event/") => {}
+        _ => tracing::debug!(method, "unhandled notification"),
+    }
+}

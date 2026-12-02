@@ -157,3 +157,22 @@ fn legacy_children_at_the_same_fallback_position_keep_their_own_turn_and_card() 
         assert_eq!(p.parent_tool_use_id.as_deref(), Some(card));
     }
 }
+
+#[test]
+fn child_rollout_keeps_recorded_user_input_without_exposing_injected_context() {
+    let raw = concat!(
+        r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Injected context"}]}}"#,
+        "\n",
+        r#"{"type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"input","content":[{"type":"text","text":"Read the diff."}]}}}"#,
+        "\n",
+    );
+    let (items, _) = super::rollout::child_turns(raw, "child");
+    assert_eq!(items.len(), 1);
+    let ThreadItem::UserMessage(input) = &items[0] else {
+        panic!("expected recorded child input");
+    };
+    assert_eq!(
+        crate::history_convert::user_message_text(input),
+        "Read the diff."
+    );
+}

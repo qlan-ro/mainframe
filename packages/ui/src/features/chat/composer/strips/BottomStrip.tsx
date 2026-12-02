@@ -10,6 +10,7 @@
  * column's.
  */
 import { useContext, useState } from 'react';
+import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useAuiState } from '@assistant-ui/react';
 import { FolderGit2, Lock, Monitor, Timer } from 'lucide-react';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -231,7 +232,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
   const [strip, setStrip] = useState<HTMLElement | null>(null);
   const chat = useChatExtrasSelector((extras) => extras?.state.chatConfig ?? null);
   const listed = useListedSession();
-  const inColumn = useAuiState((s) => s.threadListItem?.id === s.threads.mainThreadId);
+  const inColumn = useContext(PanelColumnContext) === 'main';
   const session = chat ?? listed;
   if (session == null || session.id.startsWith('__LOCALID_')) return null;
   if (!session.temporary && session.noProject) return null;

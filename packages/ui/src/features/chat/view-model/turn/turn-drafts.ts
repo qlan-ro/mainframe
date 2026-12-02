@@ -100,7 +100,12 @@ export function draftTurns(messages: readonly TranscriptMessage[], scope: TurnSc
       if (!sent(message)) continue;
       // A steered prompt goes on in the turn it came in: the reply after it opens the next part. In a sub-agent's
       // steps, so does any prompt of the agent's round its draft already holds (a result delivered to it).
-      if (stamp && (stamp.part > 0 || (stamp.round !== undefined && open?.placedAt === draftKey(stamp)))) continue;
+      if (
+        stamp &&
+        (stamp.part > 0 ||
+          ((meta?.steered === true || stamp.round !== undefined) && open?.placedAt === draftKey(stamp)))
+      )
+        continue;
       open = undefined;
       lead = stamp;
       continue;

@@ -80,6 +80,7 @@ fn flattened_child_history_keeps_content_without_borrowing_parent_turn_context()
         {"type":"subAgentActivity","id":"activity","kind":"started","agentThreadId":"child","agentPath":"/root/child"}
     ]}])).unwrap();
     let children = crate::history_load::Children {
+        rollout_briefs: None,
         items: HashMap::from([(
             "child".into(),
             serde_json::from_value(json!([
@@ -121,6 +122,7 @@ fn a_child_read_with_its_turns_stamps_each_step_with_its_own_turn_under_the_card
         ]}]))
         .unwrap();
     let children = crate::history_load::Children {
+        rollout_briefs: None,
         items: HashMap::from([("child".into(), child_turns[0].items.clone())]),
         turns: HashMap::from([("child".into(), child_turns)]),
     };

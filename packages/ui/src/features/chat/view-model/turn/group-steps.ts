@@ -38,9 +38,9 @@ export interface Grouping {
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * A call that is over, whether it went well or failed (the row that stands for the run counts its failures), or
- * one in progress while the work is. Anything else ends a run: text, a thought, a picture, an event pill, a call
- * that waits on the viewer or that they declined or stopped, one with no outcome in work that is over, and the
+ * A call that is over, whether it went well, failed or was denied (the row that stands for the run counts its
+ * failures and denials), or one in progress while the work is. Anything else ends a run: text, a thought, a picture,
+ * an event pill, a call that waits on the viewer or that was stopped, one with no outcome in work that is over, and the
  * calls with a row of their own kind (child work, artifacts and HTML previews).
  *
  * A command that returned while its work goes on (`runsInBackground`) keeps its row. The list of running work alone
@@ -53,7 +53,7 @@ function joins({ part }: TurnUnit, { pending, background = NONE, open = false }:
   if (OWN_ROWS.has(toolKind(part.toolName))) return false;
   if (background.has(part.toolCallId) && runsInBackground(part)) return false;
   const status = resolveToolStatus(part, pending);
-  return status === 'success' || status === 'failed' || (open && status === 'running');
+  return status === 'success' || status === 'failed' || status === 'denied' || (open && status === 'running');
 }
 
 export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step[] {

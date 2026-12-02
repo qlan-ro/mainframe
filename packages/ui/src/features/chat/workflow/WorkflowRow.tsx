@@ -3,11 +3,12 @@
  * opens the run's panel, anchored to itself. A launch that never produced a run
  * id (a failure, or a call still in flight) has no panel to open.
  */
+import { useCallback } from 'react';
 import { PanelRight } from 'lucide-react';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNow } from '@/lib/use-now';
-import { RowDisclosure } from '../messages/turn/RowDisclosure';
+import { RowDisclosure, traceStatus } from '../messages/turn/RowDisclosure';
 import { RowGlyph } from '../messages/turn/RowGlyph';
 import { KIND_ICONS, STATUS_WORDS, type RowStatus } from '../messages/turn/tool-icons';
 import { useToolFacts, type ToolRowProps } from '../messages/turn/ToolRow';
@@ -18,7 +19,8 @@ import { ResultBlock } from '../tools/bodies/ResultText';
 import { KeyValue, Surface } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
 import type { ToolPart } from '../view-model/turn/types';
-import { neutralizedRun } from './workflow-agent-view';
+import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
+import { neutralizedRun, type ViewAgent } from './workflow-agent-view';
 import { parseWorkflowLaunch, runMetaString, unavailableRun } from './workflow-progress';
 import { useWorkflowRun } from './use-workflow-run';
 import { WorkflowRunPanel } from './WorkflowRunPanel';
@@ -59,6 +61,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
   const launch = parseWorkflowLaunch(resolveResultText(part.result).text);
   const run = useWorkflowRun(launch.taskId);
   const now = useNow();
+  const openAgent = useOpenRunAgent(run?.taskId);
   const name = launch.workflowName ?? run?.workflowName ?? (facts.target || 'Workflow');
   const started = launch.runId !== undefined && !launch.error;
   const effective = started ? (run ?? unavailableRun(launch)) : undefined;
@@ -80,28 +83,13 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
       target={name}
       mono
       receipt={receipt}
-      tone={status === 'failed' ? 'fail' : undefined}
+      status={traceStatus(status)}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
-      press={
-        effective && (
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-testid={`chat-workflow-launcher-open-${launch.runId}`}
-              aria-label={`Open the run of ${name}`}
-            />
-          </PopoverTrigger>
-        )
-      }
-      trailing={
-        effective && (
-          <span aria-hidden className="pointer-events-none flex w-9 shrink-0 items-center pl-px text-(--mf-tr-muted)">
-            <PanelRight className="size-3.5" />
-          </span>
-        )
-      }
+      press={effective && <LauncherPress runId={launch.runId} name={name} />}
+      trailing={effective && <PanelRight />}
       defaultOpen={failedOpen || launch.error !== undefined}
+      output
     >
       {said ? <LaunchBody part={part} failed={status === 'failed'} error={launch.error} /> : undefined}
     </RowDisclosure>
@@ -117,8 +105,35 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
         className="w-[380px] overflow-hidden p-0"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <WorkflowRunPanel run={effective} />
+        <WorkflowRunPanel run={effective} onOpenAgent={openAgent} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** Opens one of the run's agents in its own Agent tab, focused. */
+function useOpenRunAgent(taskId: string | undefined) {
+  const { chatId } = useTranscriptScope();
+  return useCallback(
+    (agent: ViewAgent) => {
+      if (!chatId || !taskId) return;
+      openWorkflowAgentTab(
+        { chatId, taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
+        { focus: true },
+      );
+    },
+    [chatId, taskId],
+  );
+}
+
+function LauncherPress({ runId, name }: { runId: string | undefined; name: string }) {
+  return (
+    <PopoverTrigger asChild>
+      <button
+        type="button"
+        data-testid={`chat-workflow-launcher-open-${runId}`}
+        aria-label={`Open the run of ${name}`}
+      />
+    </PopoverTrigger>
   );
 }

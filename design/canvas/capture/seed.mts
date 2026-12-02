@@ -1,5 +1,9 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { DatabaseSync } from 'node:sqlite';
 // Seeding helpers: realistic, stable projects and sessions, so boards read like the app in use and
 // re-capturing an unchanged screen gives the same board.
+import { createHash } from 'node:crypto';
+import { CAPTURE_TIME } from './determinism.mts';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -9,6 +13,22 @@ import { workspace } from '../../../packages/e2e/helpers/tauri/page-objects.js';
 import { createTauriChat } from '../../../packages/e2e/helpers/tauri/setup.js';
 import { WORK_DIR } from './isolation.mts';
 import type { Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
+
+const scope = new AsyncLocalStorage<{ dataDir: string; aliases: Map<string, string> }>();
+
+export function withCaptureSeed<T>(dataDir: string, run: () => T): T {
+  return scope.run({ dataDir, aliases: new Map() }, run);
+}
+
+function fixture() {
+  const state = scope.getStore();
+  if (!state) throw new Error('Missing isolated capture seed scope');
+  return state;
+}
+
+export function captureAliases(): [string, string][] {
+  return [...fixture().aliases];
+}
 
 const PROJECTS_DIR = path.join(WORK_DIR, 'projects');
 
@@ -42,11 +62,35 @@ export async function seedProject(name: string, files: Record<string, string> = 
     writeFileSync(path.join(dir, file), text);
   }
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.email=capture@mainframe.test', '-c', 'user.name=Capture', ...args], { cwd: dir });
+    execFileSync('git', ['-c', 'user.email=capture@mainframe.test', '-c', 'user.name=Capture', ...args], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: new Date(CAPTURE_TIME).toISOString(),
+        GIT_COMMITTER_DATE: new Date(CAPTURE_TIME).toISOString(),
+      },
+    });
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'Initial commit');
-  const { id } = await api<{ id: string }>('POST', '/api/projects', { path: dir, name });
+  const id = createHash('sha256')
+    .update('~/Code/' + name)
+    .digest('hex')
+    .slice(0, 20);
+  const stamp = new Date(CAPTURE_TIME).toISOString();
+  const db = new DatabaseSync(path.join(fixture().dataDir, 'mainframe.db'));
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare('INSERT INTO projects (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)').run(
+      id,
+      name,
+      dir,
+      stamp,
+      stamp,
+    );
+  } finally {
+    db.close();
+  }
   return id;
 }
 
@@ -56,9 +100,23 @@ export async function reload(page: Page): Promise<void> {
   await waitConnected(page);
 }
 
+export async function createCaptureChat(
+  page: Page,
+  projectId: string,
+  key: string,
+  permissionMode?: Parameters<typeof createTauriChat>[2],
+): Promise<string> {
+  const id = await createTauriChat(page, projectId, permissionMode);
+  const stableId = createHash('sha256')
+    .update(JSON.stringify([projectId, key, fixture().aliases.size]))
+    .digest('hex');
+  fixture().aliases.set(id, stableId.slice(0, 20));
+  return id;
+}
+
 /** Creates, opens and names a session. */
 export async function seedChat(page: Page, projectId: string, title: string): Promise<string> {
-  const id = await createTauriChat(page, projectId);
+  const id = await createCaptureChat(page, projectId, title);
   await renameChat(page, id, title);
   return id;
 }
@@ -116,7 +174,7 @@ const HOUR = 3_600_000;
 
 /** Plan usage for both providers; the mock daemon has none. */
 export async function stubUsage(page: Page): Promise<void> {
-  const now = Date.now();
+  const now = CAPTURE_TIME;
   // Half an hour of slack keeps the rounded "resets in 3h" the same for as long as a run takes.
   const window = (kind: string, usedPercent: number, hours: number) => ({
     kind,

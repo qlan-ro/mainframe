@@ -25,6 +25,7 @@ impl TunnelManager {
                     url: None,
                     dns_verified: None,
                     error: None,
+                    scheme: None,
                 });
             }
         })

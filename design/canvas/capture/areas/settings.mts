@@ -1,4 +1,4 @@
-// Settings & dialogs: errors and field focus. The other Settings-* boards are not captured by this tool yet (README).
+import { addStaticState } from '../static-states.mts';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
@@ -121,5 +121,26 @@ const area: CaptureArea = {
     },
   ],
 };
+
+for (const [file, title, pane] of [
+  ['Settings-Surface', 'Settings', 'general'],
+  ['Settings-Controls', 'Settings controls', 'general'],
+  ['Settings-Panes', 'Settings panes', 'providers'],
+]) {
+  addStaticState(area, file, title, async ({ page }) => {
+    await page.getByTestId('shell-rail-settings').click();
+    if (pane !== 'general') await page.getByTestId('settings-nav-' + pane).click();
+    await page.getByTestId('settings-pane-' + pane).waitFor();
+  });
+}
+
+addStaticState(area, 'Settings-SetupAdvisor', 'Setup Advisor', async ({ page }) => {
+  await page.getByTestId('shell-rail-advisor').click();
+});
+
+addStaticState(area, 'Settings-Palette', 'Search palette', async ({ page }) => {
+  await page.getByTestId('main-toolbar-search').click();
+  await page.getByTestId('search-palette-input').waitFor();
+});
 
 export default area;

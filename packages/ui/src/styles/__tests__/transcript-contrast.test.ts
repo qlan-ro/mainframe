@@ -39,13 +39,13 @@ function tintShare(selector: string): number {
   return Number(share) / 100;
 }
 
-/** The share of `--mf-tr-hover` a row's hover fills with, as its component states it. */
-function hoverShare(component: string): number {
+/** The full-row hover fills a row's component states: a cover over the row whose hover paints a ground. */
+function hoverFills(component: string): number {
   const source = readFileSync(new URL(`../../features/chat/messages/turn/${component}.tsx`, import.meta.url), 'utf8');
-  const covers = [...source.matchAll(/absolute inset-0[^'"]*hover:bg-\(--mf-tr-hover\)(?:\/(\d+))?(?=[ '"])/g)];
-  if (covers.length !== 1) throw new Error(`${component} has ${covers.length} hover fills`);
-  return Number(covers[0]![1] ?? 100) / 100;
+  return [...source.matchAll(/absolute inset-0[^'"]*hover:bg-/g)].length;
 }
+
+const TRACE = readFileSync(new URL('../../components/ui/trace.tsx', import.meta.url), 'utf8');
 
 const CSS = readFileSync(new URL('../../features/chat/transcript.css', import.meta.url), 'utf8');
 
@@ -98,11 +98,13 @@ describe.each(['light', 'dark'] as const)('the transcript’s text in %s', (them
     for (const [name, ground] of Object.entries(grounds)) all(INKS, name, ground);
   });
   it.each(['RowDisclosure', 'WorkHeader'])('reads on a hovered row of %s', (component) => {
-    all(
-      INKS.map((ink) => (ink === '--muted-foreground' ? '--mf-tr-muted' : ink)),
-      `a hovered ${component}`,
-      over(tint('--mf-tr-hover', hoverShare(component)), background),
-    );
+    // On Trace (#471) a hovered row keeps the thread's ground: the trigger turns its ink to foreground (fail and
+    // warn keep theirs) and paints nothing, and no cover of the row's own paints one either.
+    expect(hoverFills(component)).toBe(0);
+    const trigger = /'group\/trace-collapsible-trigger [^']*'/.exec(TRACE)?.[0] ?? '';
+    expect(trigger).toContain('hover:text-foreground');
+    expect(trigger).not.toMatch(/hover:bg-/);
+    all(['--foreground', '--fail', '--warning'], `a hovered ${component}`, background);
   });
   const BUBBLE_INKS = ['--foreground', '--muted-foreground', '--primary'].map(bubbleToken);
   it('reads in the user’s bubble', () => all(BUBBLE_INKS, 'the bubble', bubble));

@@ -13,8 +13,9 @@ const input = (overrides: Partial<UrlTabTunnelInput> = {}): UrlTabTunnelInput =>
   isLocal: false,
   daemonPort: 31415,
   entry: undefined,
-  watching: false,
   startUrl: null,
+  startError: null,
+  hasChat: true,
   timedOut: false,
   everHadEntry: false,
   ...overrides,
@@ -57,6 +58,20 @@ describe('resolveUrlTabTarget — direct (steps 1–2)', () => {
 describe('resolveUrlTabTarget — daemonPort not yet known (step 3)', () => {
   it('a loopback URL with daemonPort null is pending', () => {
     expect(resolveUrlTabTarget(input({ daemonPort: null }))).toEqual({ kind: 'pending', port: 5173 });
+  });
+
+  it('a failed tunnel-list seed is a retryable failure, not an endless pending (#438)', () => {
+    expect(resolveUrlTabTarget(input({ daemonPort: null, seedError: 'Network request failed' }))).toEqual({
+      kind: 'failed',
+      error: 'Couldn’t load the daemon’s tunnel settings: Network request failed',
+    });
+  });
+
+  it('an unseeded tab whose watchdog fired fails instead of pending forever (#438)', () => {
+    expect(resolveUrlTabTarget(input({ daemonPort: null, timedOut: true }))).toEqual({
+      kind: 'failed',
+      error: 'The daemon did not report its tunnel settings within 120 seconds',
+    });
   });
 });
 
@@ -111,38 +126,41 @@ describe('resolveUrlTabTarget — starting entry (step 8)', () => {
   });
 });
 
-describe('resolveUrlTabTarget — ready entry, adopting (step 7, AC8)', () => {
-  it('adopting a ready tunnel is tunnelled regardless of dnsVerified', () => {
+describe('resolveUrlTabTarget — ready entry, before this tab is acknowledged (step 7, #438)', () => {
+  it('adopting a ready tunnel waits for this tab’s own start, however verified the tunnel is', () => {
+    for (const dnsVerified of [false, true]) {
+      const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified };
+      expect(resolveUrlTabTarget(input({ entry, startUrl: null }))).toEqual({ kind: 'pending', port: 5173 });
+    }
+  });
+
+  it("this tab's own POST answering opens it, verified or not", () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: false }))).toEqual({
+    expect(resolveUrlTabTarget(input({ entry, startUrl: 'https://a.trycloudflare.com' }))).toEqual({
       kind: 'tunnelled',
       url: 'https://a.trycloudflare.com/',
     });
   });
-});
 
-describe("resolveUrlTabTarget — ready entry, watching this tab's own start (step 7)", () => {
-  it('not yet dns-verified and no startUrl is pending', () => {
-    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: null }))).toEqual({
-      kind: 'pending',
-      port: 5173,
-    });
+  it('an acknowledgement for a replaced tunnel never shows its replacement', () => {
+    const entry: PortTunnelEntry = { state: 'ready', url: 'https://b.trycloudflare.com', dnsVerified: true };
+    const target = resolveUrlTabTarget(input({ entry, startUrl: 'https://a.trycloudflare.com' }));
+    expect(target).toEqual({ kind: 'pending', port: 5173 });
   });
 
-  it('dns-verified opens the gate to tunnelled', () => {
+  it('a refused join fails even though the tunnel is live', () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: null }))).toEqual({
-      kind: 'tunnelled',
-      url: 'https://a.trycloudflare.com/',
+    expect(resolveUrlTabTarget(input({ entry, startError: 'Chat not found' }))).toEqual({
+      kind: 'failed',
+      error: 'Chat not found',
     });
   });
 
-  it("this tab's own POST answering opens the gate to tunnelled", () => {
-    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: false };
-    expect(resolveUrlTabTarget(input({ entry, watching: true, startUrl: 'https://a.trycloudflare.com' }))).toEqual({
-      kind: 'tunnelled',
-      url: 'https://a.trycloudflare.com/',
+  it('without a chat to start it for, it fails at once instead of waiting', () => {
+    const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com', dnsVerified: true };
+    expect(resolveUrlTabTarget(input({ entry, hasChat: false }))).toEqual({
+      kind: 'failed',
+      error: 'Open a chat to tunnel port 5173: a tunnel is started for a chat',
     });
   });
 });
@@ -171,9 +189,10 @@ describe('resolveUrlTabTarget — timeout (step 8, AC9)', () => {
     });
   });
 
-  it('a URL that arrives after the timeout is non-terminal: the ready entry still wins', () => {
+  it('a URL that arrives after the timeout is non-terminal: the acknowledged tunnel still wins', () => {
     const entry: PortTunnelEntry = { state: 'ready', url: 'https://a.trycloudflare.com' };
-    expect(resolveUrlTabTarget(input({ entry, watching: false, timedOut: true }))).toEqual({
+    const startUrl = 'https://a.trycloudflare.com';
+    expect(resolveUrlTabTarget(input({ entry, startUrl, timedOut: true }))).toEqual({
       kind: 'tunnelled',
       url: 'https://a.trycloudflare.com/',
     });
@@ -214,5 +233,49 @@ describe('composeTunnelUrl (D12)', () => {
     expect(composeTunnelUrl('https://x.trycloudflare.com', 'http://localhost:5173/')).toBe(
       'https://x.trycloudflare.com/',
     );
+  });
+});
+
+describe('resolveUrlTabTarget — an HTTPS dev server (#438)', () => {
+  const HTTPS = 'https://localhost:8443/app';
+
+  it('is refused before launch on a daemon that would forward it over plain HTTP', () => {
+    expect(resolveUrlTabTarget(input({ url: HTTPS }))).toEqual({
+      kind: 'rejected',
+      port: 8443,
+      reason:
+        'This daemon can’t tunnel HTTPS dev servers. Update Mainframe on the daemon’s machine, or serve the app over HTTP.',
+    });
+  });
+
+  it('starts as pending on a daemon that keeps the scheme', () => {
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true }))).toEqual({ kind: 'pending', port: 8443 });
+  });
+
+  it('never loads through a running plain-HTTP tunnel on the same port', () => {
+    const entry: PortTunnelEntry = {
+      state: 'ready',
+      url: 'https://abc.trycloudflare.com',
+      dnsVerified: true,
+      scheme: 'http',
+    };
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry }))).toEqual({
+      kind: 'failed',
+      error: 'Port 8443 is already tunnelled over HTTP; stop that tunnel to open it over HTTPS',
+    });
+  });
+
+  it('loads through a tunnel that kept the HTTPS scheme', () => {
+    const entry: PortTunnelEntry = {
+      state: 'ready',
+      url: 'https://abc.trycloudflare.com',
+      dnsVerified: true,
+      scheme: 'https',
+    };
+    const startUrl = 'https://abc.trycloudflare.com';
+    expect(resolveUrlTabTarget(input({ url: HTTPS, httpsOrigins: true, entry, startUrl }))).toEqual({
+      kind: 'tunnelled',
+      url: 'https://abc.trycloudflare.com/app',
+    });
   });
 });

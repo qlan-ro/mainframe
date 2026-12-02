@@ -75,6 +75,12 @@ const frame = () => screen.queryByTestId<HTMLIFrameElement>('html-preview-hr-fra
 it('mounts only after positive intersection and unmounts when it leaves', async () => {
   show();
   expect(screen.getByText('Published')).toBeInTheDocument();
+  const row = screen.getByTestId('chat-row-hr');
+  expect(row).toHaveAttribute('data-slot', 'trace-collapsible');
+  const body = screen.getByTestId('chat-row-hr-body');
+  const content = body.querySelector('[data-slot="trace-collapsible-content-inner"]');
+  expect(content).toBeInTheDocument();
+  expect(content).not.toHaveClass('border-l');
   act(() => report(true, 0));
   expect(frame()).toBeNull();
   expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();

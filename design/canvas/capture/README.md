@@ -70,12 +70,12 @@ node design/canvas/proposals/shot.cjs design/canvas/project/Shell-Window.dc.html
 
 This renders the board in the canvas runtime (`design/canvas/proposals/render/support.js`, see `design/README.md`). Compare it with `.work/<Board>.<state>.png`.
 
+The capture clock uses a fixed UTC instant. Browser-generated UUIDs use a per-group seed, project IDs derive from fixture paths, and seeded Git commits use fixed dates. Daemon turn timings and native content can still vary. See the [design drift check](../../README.md#checking-board-drift) for comparison commands and the list of excluded boards.
+
 ## Known limits
 
 - **Interactive boards are not captured.** A board whose states switch on click (`Shell-Flow` and the other `*-Flow` boards) needs its logic written into the board. `Shell-Flow` is still the 11 Nov capture.
-- **Only some boards have states yet.** Shell has `Shell-Window`, `Shell-States` and `Shell-TitleBar`. Workspace also has `Workspace-Tabs`, and Transcript `Chat-Window`. Session panel has all of its boards. The other areas start with the one board their first capture added; their older boards come from the 11–13 Nov captures until the PR that changes that area adds their states here.
 - `Shell-TitleBar` no longer draws the preview-tab strip, which 2.16 shows only as an italic title; the rail's hover states are one state instead of five.
 - Mock sessions: provider marks and model names are the mock adapter's placeholders, and turns come from `packages/e2e/fixtures/recordings`.
-- **Not deterministic:** clock times, turn durations and the project colours (hashed from a random id) differ between runs, so a re-capture always changes some bytes.
 - Scroll-driven edge fades (`scroll-fade-*`) are not drawn, because animations are off in a frame.
 - A frame is static HTML at one window size: media queries see the canvas's width, not the frame's. Container queries are right.

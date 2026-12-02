@@ -1,4 +1,4 @@
-//! `HtmlPreviewsRepository` (migration 38).
+//! `HtmlPreviewsRepository` (migration 39).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

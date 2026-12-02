@@ -7,7 +7,6 @@
 import type { TurnFacts } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { failedSteps, hasUnknownStep, nestedPending, turnChildren, workTools } from './turn-roles';
-import { turnSummary } from './turn-summary';
 import { TurnCache } from './turn-cache';
 import { draftTurns, type Draft, type Drafts } from './turn-drafts';
 import { isOpenStep } from './tool-status';
@@ -110,7 +109,6 @@ function turnOf(
     durationMs: running ? undefined : facts?.durationMs,
     costUsd: facts?.costUsd,
     lastMessageId: draft.messages[draft.messages.length - 1]!.id,
-    summary: turnSummary(tools, work.filter((unit) => unit.part.type === 'image').length),
     hasWork: work.length > 0,
     ...failedSteps(work, scope.pendingToolIds, live),
     children: turnChildren(tools, scope.pendingToolIds, live),

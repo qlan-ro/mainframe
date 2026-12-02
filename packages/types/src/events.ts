@@ -105,6 +105,8 @@ export type DaemonEvent =
       url?: string;
       dnsVerified?: boolean;
       error?: string;
+      /** A quick tunnel's origin scheme, on the events of its start. */
+      scheme?: 'http' | 'https';
     }
   | { type: 'file:changed'; path: string }
   | { type: 'subscribe:file:ack'; requestedPath: string; resolvedPath: string }
@@ -144,7 +146,7 @@ export type DaemonEvent =
     };
 
 export type ClientEvent =
-  | { type: 'subscribe'; chatId: string }
+  | { type: 'subscribe'; chatId: string; offerSnapshotOnly?: boolean }
   | { type: 'unsubscribe'; chatId: string }
   | { type: 'subscribe:file'; path: string; projectId?: string; chatId?: string }
   | { type: 'unsubscribe:file'; path: string; projectId?: string; chatId?: string };

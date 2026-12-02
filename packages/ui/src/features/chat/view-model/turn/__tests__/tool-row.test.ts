@@ -100,8 +100,10 @@ describe('verb and receipt by status', () => {
     ['running', 'Running', undefined],
     ['success', 'Ran', 'exit 0'],
     ['stopped', 'Ran', 'stopped'],
-    ['declined', 'Did not run', 'declined'],
-    ['awaiting-approval', 'Wants to run', 'needs approval'],
+    // shadcn's Tool recipe: "Denied …", with nothing to say it failed or stopped.
+    ['denied', 'Denied running', undefined],
+    // The question is the gate's card: the row runs while it waits (T1k).
+    ['awaiting-approval', 'Running', undefined],
     ['unknown', 'Ran', 'no result'],
   ])('%s', (status, verb, receipt) => expect(row(bash('x'), status)).toMatchObject({ verb, receipt }));
 
@@ -111,8 +113,10 @@ describe('verb and receipt by status', () => {
     expect(row(call('mcp__a__b', {}, { isError: true }), 'failed').receipt).toBe('failed');
   });
 
-  it('claims no change for an edit that failed', () => {
-    expect(row(call('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' }), 'failed').diff).toBeUndefined();
+  it('claims no change for an edit that failed or was denied', () => {
+    const edit = call('Edit', { file_path: 'a', old_string: 'a', new_string: 'b' });
+    expect(row(edit, 'failed').diff).toBeUndefined();
+    expect(row(edit, 'denied')).toMatchObject({ verb: 'Denied editing', target: 'a', diff: undefined });
   });
 });
 
@@ -134,10 +138,10 @@ describe('a command that says what it is for', () => {
 
   it('shows the command itself where the viewer decides on it', () => {
     expect(row(described, 'awaiting-approval')).toMatchObject({
-      verb: 'Wants to run',
+      verb: 'Running',
       target: 'for i in $(seq 1 12); do az repos pr list; done',
       mono: true,
     });
-    expect(row(described, 'declined')).toMatchObject({ verb: 'Did not run', mono: true });
+    expect(row(described, 'denied')).toMatchObject({ verb: 'Denied running', mono: true });
   });
 });

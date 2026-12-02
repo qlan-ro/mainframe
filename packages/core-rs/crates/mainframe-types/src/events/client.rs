@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum ClientEvent {
     #[serde(rename = "subscribe")]
-    Subscribe { chat_id: String },
+    Subscribe {
+        chat_id: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        offer_snapshot_only: bool,
+    },
     #[serde(rename = "unsubscribe")]
     Unsubscribe { chat_id: String },
     #[serde(rename = "subscribe:file")]

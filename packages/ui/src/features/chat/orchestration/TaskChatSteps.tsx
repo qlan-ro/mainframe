@@ -1,10 +1,10 @@
 /**
  * A delegated task's read-only steps inside its row.
  *
- * Bounded to the latest `TASK_CHAT_WINDOW` messages; when more exist, a line
- * counts them and opens the full chat. Lazy-loaded and mounted only while the
- * row is open: mounting is what attaches the child's stream (`useTaskChat`).
+ * The child's stream attaches only while the row is open. An expanded live
+ * row previews three steps and pages earlier steps on request.
  */
+import { useState } from 'react';
 import { PanelRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { OwnFiles } from '@/features/workspace-chat/OwnFiles';
@@ -14,7 +14,7 @@ import { BodyNote } from '../tools/bodies/Surface';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
 import { useTaskChat, type TaskChatView } from './use-task-chat';
 
-export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after'> {
+export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
   taskId: string;
   /** Opens the child chat; absent while its list row has not loaded. */
@@ -47,8 +47,57 @@ function emptyText(loadState: TaskChatView['loadState']): string {
   return loadState.type === 'ready' ? 'No messages yet.' : "Loading the task's chat…";
 }
 
+function EarlierSteps({
+  taskId,
+  onExpand,
+  load,
+}: {
+  taskId: string;
+  onExpand: () => void;
+  load?: () => Promise<boolean>;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const onClick = async () => {
+    onExpand();
+    if (!load) return;
+    setLoading(true);
+    setError(false);
+    try {
+      setError(!(await load()));
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <>
+      <Button
+        data-testid={`chat-tool-delegate-task-earlier-${taskId}`}
+        variant="ghost"
+        size="sm"
+        disabled={loading}
+        onClick={() => void onClick()}
+      >
+        {loading ? 'Loading steps…' : 'Earlier steps'}
+      </Button>
+      {error && <BodyNote>Couldn't load earlier steps.</BodyNote>}
+    </>
+  );
+}
+
 export function TaskChatSteps({ chatId, taskId, onOpen, ...steps }: TaskChatStepsProps) {
-  const view = useTaskChat(chatId);
+  const [expanded, setExpanded] = useState(false);
+  const view = useTaskChat(chatId, expanded);
+  const earlier = (
+    <EarlierSteps
+      taskId={taskId}
+      onExpand={() => setExpanded(true)}
+      load={view.hasEarlier ? view.loadEarlier : undefined}
+    />
+  );
+  const showEarlier = view.hasEarlier || (!expanded && view.hiddenCount > 0);
   const note = view.messages.length === 0 || view.loadState.type === 'error' ? emptyText(view.loadState) : undefined;
   return (
     <div data-testid={`chat-tool-delegate-task-transcript-${taskId}`} className="min-w-0">
@@ -58,10 +107,14 @@ export function TaskChatSteps({ chatId, taskId, onOpen, ...steps }: TaskChatStep
             <AgentSteps
               {...steps}
               messages={view.messages}
+              startsLate={view.hiddenCount > 0}
               chatId={chatId}
               pendingToolIds={view.pendingToolIds}
+              previewSteps={steps.outcome === 'going' && !expanded ? 3 : undefined}
+              earlierSteps={!showEarlier && earlier}
               before={
                 <>
+                  {showEarlier && earlier}
                   {view.hiddenCount > 0 && <EarlierMessages count={view.hiddenCount} taskId={taskId} onOpen={onOpen} />}
                   {note && <BodyNote testId={`chat-tool-delegate-task-empty-${taskId}`}>{note}</BodyNote>}
                 </>

@@ -1,4 +1,4 @@
-//! `html_previews` (migration 38): previews published with `html_render`.
+//! `html_previews` (migration 39): previews published with `html_render`.
 //! Rows are immutable and each tool call publishes at most one. The id is
 //! derived from the chat, the call and the content, so a retried publish finds
 //! the row the first attempt wrote, and a read must name the same chat and

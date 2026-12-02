@@ -52,8 +52,6 @@ const markers: ReadonlySet<string> = new Set([
   'PushNotification',
 ]);
 
-export const EXPLORE_KINDS: ReadonlySet<ToolKind> = new Set(['read', 'glob', 'grep', 'list']);
-
 export function toolKind(name: string): ToolKind {
   return kinds.get(name) ?? (name.startsWith('mcp__') ? 'mcp' : 'unknown');
 }

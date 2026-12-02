@@ -9,6 +9,7 @@ import { OwnFiles } from '@/features/workspace-chat/OwnFiles';
 import { getFileTree } from '@/lib/api/files';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useActiveBasesStore } from '@/store/active-bases-store';
+import { useFileTreeMemory } from '@/store/file-tree-memory';
 import { useFilesStore } from '@/store/files';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
 import { useLayoutStore } from '@/store/layout';
@@ -91,6 +92,8 @@ beforeEach(() => {
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, run: null });
   useWorkspaceFilesPanel.setState({ openByScope: {} });
   useFilesStore.setState({ revealTarget: null });
+  // Expanded folders are remembered per root; start every case collapsed.
+  useFileTreeMemory.setState({ roots: [] });
   useActiveBasesStore.getState().setActiveBases({ worktreePath: '/wt/current', projectPath: '/repo' }, scopeKey, {
     projectId: 'p1',
     chatId: 'parent',
@@ -180,8 +183,8 @@ it.each([false, true])('rechecks the nested reveal on Refresh (removed: %s)', as
   expect(getFileTree).toHaveBeenCalledWith(1, 'p1', 'src', 'parent');
   if (removed) {
     expect(screen.queryByTestId('file-tree-row-src/a.ts')).toBeNull();
-    expect(screen.queryByTestId('file-tree-row-src/new.ts')).toBeNull();
-    fireEvent.click(screen.getByTestId('file-tree-row-src'));
+    // The folder stays open across Refresh (expansion is remembered, #431); the
+    // new listing shows without carrying the stale reveal's highlight.
     expect(await screen.findByTestId('file-tree-row-src/new.ts')).not.toHaveAttribute('data-highlighted');
   } else {
     const row = await screen.findByTestId('file-tree-row-src/a.ts');

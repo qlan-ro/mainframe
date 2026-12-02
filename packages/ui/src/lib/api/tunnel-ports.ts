@@ -4,7 +4,13 @@
  * Separate from `remote-access.ts`, which owns the single `daemon`-labelled
  * tunnel and its persisted config; these are ephemeral and per-chat.
  */
-import type { PortTunnelInfo, PortTunnelStartRequest, PortTunnelsList } from '@qlan-ro/mainframe-types';
+import type {
+  PortTunnelInfo,
+  PortTunnelReleaseResult,
+  PortTunnelStartRequest,
+  PortTunnelsList,
+  PortTunnelVerifyResult,
+} from '@qlan-ro/mainframe-types';
 import { apiBase, request, requestEmpty } from './http';
 
 function obj(data: unknown): Record<string, unknown> {
@@ -18,7 +24,10 @@ function parseInfo(entry: unknown): PortTunnelInfo | null {
   if (typeof e['port'] !== 'number') return null;
   const state = e['state'] === 'ready' ? 'ready' : 'starting';
   const url = typeof e['url'] === 'string' ? e['url'] : undefined;
-  return url !== undefined ? { port: e['port'], state, url } : { port: e['port'], state };
+  const info: PortTunnelInfo = url !== undefined ? { port: e['port'], state, url } : { port: e['port'], state };
+  if (e['scheme'] === 'http' || e['scheme'] === 'https') info.scheme = e['scheme'];
+  if (typeof e['dnsVerified'] === 'boolean' || e['dnsVerified'] === null) info.dnsVerified = e['dnsVerified'];
+  return info;
 }
 
 export async function startPortTunnel(port: number, body: PortTunnelStartRequest): Promise<{ url: string }> {
@@ -31,10 +40,38 @@ export function stopPortTunnel(port: number, portNum: number): Promise<void> {
   return requestEmpty('POST', `${apiBase(port)}/api/tunnel/ports/stop`, { port: portNum });
 }
 
-export async function listPortTunnels(port: number): Promise<PortTunnelsList> {
-  const d = obj(await request<unknown>('GET', `${apiBase(port)}/api/tunnel/ports`));
+/**
+ * One consumer stops showing `portNum`; the daemon stops the tunnel only when
+ * no other consumer holds it. A daemon that predates consumers answers 404
+ * (an `ApiRequestError` with `status === 404`).
+ */
+export async function releasePortTunnel(
+  port: number,
+  portNum: number,
+  consumerId: string,
+): Promise<PortTunnelReleaseResult> {
+  const d = obj(
+    await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/release`, { port: portNum, consumerId }),
+  );
+  return { released: d['released'] === true, stopped: d['stopped'] === true };
+}
+
+/**
+ * Re-check a ready tunnel's DNS after a timed-out check. The daemon also
+ * broadcasts the outcome, which is what the store applies.
+ */
+export async function verifyPortTunnelDns(port: number, portNum: number): Promise<PortTunnelVerifyResult> {
+  const d = obj(await request<unknown>('POST', `${apiBase(port)}/api/tunnel/ports/verify`, { port: portNum }));
+  if (typeof d['dnsVerified'] !== 'boolean') throw new Error('tunnel-ports: bad verify result');
+  return typeof d['url'] === 'string'
+    ? { dnsVerified: d['dnsVerified'], url: d['url'] }
+    : { dnsVerified: d['dnsVerified'] };
+}
+
+export async function listPortTunnels(port: number, signal?: AbortSignal): Promise<PortTunnelsList> {
+  const d = obj(await request<unknown>('GET', `${apiBase(port)}/api/tunnel/ports`, undefined, signal));
   if (typeof d['daemonPort'] !== 'number') throw new Error('tunnel-ports: bad tunnel list');
   const raw = Array.isArray(d['tunnels']) ? d['tunnels'] : [];
   const tunnels = raw.map(parseInfo).filter((t): t is PortTunnelInfo => t !== null);
-  return { tunnels, daemonPort: d['daemonPort'] };
+  return { tunnels, daemonPort: d['daemonPort'], httpsOrigins: d['httpsOrigins'] === true };
 }

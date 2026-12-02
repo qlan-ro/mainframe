@@ -10,7 +10,7 @@ import { useChatId } from '../../tools/chat-tool-context';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { HtmlPreviewBody } from '../../tools/html-preview/HtmlPreviewBody';
 import { publishedPreview } from '../../view-model/turn/tool-values';
-import { RowDisclosure } from './RowDisclosure';
+import { RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
 import { receiptText, useToolFacts, type ToolRowProps } from './ToolRow';
@@ -41,7 +41,8 @@ export function HtmlPreviewRow({ unit, part, turnKey }: ToolRowProps) {
       verb={facts.verb}
       target={title}
       receipt={receiptText(reference ? size(reference.bytes) : facts.receipt, duration)}
-      tone={failed ? 'fail' : undefined}
+      status={traceStatus(status)}
+      output
       defaultOpen={failedOpen || reference !== null}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
@@ -53,7 +54,7 @@ export function HtmlPreviewRow({ unit, part, turnKey }: ToolRowProps) {
           reference={reference}
           testId={`html-preview-${part.toolCallId}`}
         />
-      ) : failed || status === 'success' ? (
+      ) : failed || status === 'success' || status === 'denied' ? (
         <ResultBlock part={part} failed={failed} testId="html-preview-result" />
       ) : undefined}
     </RowDisclosure>

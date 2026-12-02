@@ -66,12 +66,17 @@ pub fn encode_range(
         })
         .collect();
     let cards = encoder::turns::TaskCards::of(messages);
-    for turn in encoder::turns::turn_spans(messages)
-        .into_iter()
-        .filter(|turn| turn.start >= span.start && turn.end <= span.end)
-    {
+    let mut rounds = encoder::turns::Rounds::of(messages);
+    for turn in encoder::turns::turn_spans(messages) {
+        // Counted over every turn: a page's rounds are the transcript's.
+        let round = rounds
+            .as_mut()
+            .map(|rounds| rounds.next(messages, turn.clone()));
+        if turn.start < span.start || turn.end > span.end {
+            continue;
+        }
         let slice = &mut containers[turn.start - span.start..turn.end - span.start];
-        encoder::turns::annotate(messages, turn, slice, &cards);
+        encoder::turns::annotate(messages, turn, slice, &cards, round);
     }
     containers
         .drain(start - span.start..end - span.start)
@@ -143,6 +148,10 @@ pub(super) fn matches_item(item: &EncodedItem, id: &str) -> bool {
 fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -> bool {
     use mainframe_types::display::{DisplayContent, DisplayNode};
     content.iter().any(|block| match block {
+        DisplayContent::Node(DisplayNode::Compaction {
+            compaction: Some(metadata),
+            ..
+        }) => encoder::idle_marker::item_id(metadata) == id,
         DisplayContent::Node(DisplayNode::ToolCall { id: tool_id, .. }) => tool_id == id,
         DisplayContent::Node(DisplayNode::ToolGroup { calls }) => contains_id(calls, id),
         DisplayContent::Node(DisplayNode::TaskGroup {
@@ -169,3 +178,7 @@ fn is_queued(message: &DisplayMessage) -> bool {
         .and_then(serde_json::Value::as_bool)
         == Some(true)
 }
+
+#[cfg(test)]
+#[path = "history_window_marker_tests.rs"]
+mod marker_tests;

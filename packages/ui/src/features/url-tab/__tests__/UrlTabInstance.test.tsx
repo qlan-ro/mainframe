@@ -20,7 +20,12 @@ import { useSandboxStore } from '@/store/sandbox';
 
 vi.mock('@/features/chat/composer/draft-content/use-add-to-draft', () => ({ useAddToDraft: () => vi.fn() }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
-  useActiveIdentity: () => ({ projectId: 'proj-A', chatId: 'chat-1' }),
+  useActiveIdentity: () => ({
+    projectId: 'proj-A',
+    chatId: 'chat-1',
+    consumerId: expect.stringMatching(/:t1$/),
+    scheme: 'http',
+  }),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({
@@ -34,6 +39,7 @@ vi.mock('@/lib/daemon/use-daemon-is-local', () => ({
 vi.mock('@/lib/api/tunnel-ports', () => ({
   startPortTunnel: vi.fn(),
   stopPortTunnel: vi.fn(),
+  releasePortTunnel: vi.fn().mockResolvedValue({ released: true, stopped: false }),
 }));
 
 import { UrlTabInstance } from '../UrlTabInstance';

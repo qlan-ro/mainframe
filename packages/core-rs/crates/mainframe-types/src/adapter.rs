@@ -3,9 +3,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
+mod context_usage;
 mod control_update;
 mod interrupt_outcome;
 mod message_metadata;
+pub use context_usage::{ContextBreakdown, ContextCategory, ContextCategoryKind, ContextUsage};
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
 pub use interrupt_outcome::InterruptOutcome;
 pub use message_metadata::{MessageMetadata, MessageUsage};
@@ -191,14 +193,6 @@ pub struct ControlResponse {
     pub clear_context: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<PermissionScope>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ContextUsage {
-    pub percentage: f64,
-    pub total_tokens: i64,
-    pub max_tokens: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

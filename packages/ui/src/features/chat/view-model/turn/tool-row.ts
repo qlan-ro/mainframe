@@ -27,38 +27,39 @@ export interface ToolRowFacts extends ToolTarget {
   readonly verb: string;
   /** An agent's name leads its row. */
   readonly strong?: boolean;
-  /** "8 lines", "exit 0", "declined"; the row appends the duration. */
+  /** "8 lines", "exit 0", "stopped"; the row appends the duration. */
   readonly receipt?: string;
   readonly diff?: DiffStats;
   readonly timing?: ToolTiming;
   readonly reportedDurationMs?: number;
 }
 
-type Verb = readonly [base: string, running: string, past: string];
+type Verb = readonly [running: string, past: string];
 const verbs: Record<ToolKind, Verb> = {
-  read: ['read', 'Reading', 'Read'],
-  edit: ['edit', 'Editing', 'Edited'],
-  write: ['write', 'Writing', 'Wrote'],
-  grep: ['search', 'Searching', 'Searched'],
-  glob: ['find', 'Finding', 'Found'],
-  list: ['list', 'Listing', 'Listed'],
-  'web-search': ['search the web', 'Searching the web', 'Searched the web'],
-  fetch: ['fetch', 'Fetching', 'Fetched'],
-  shell: ['run', 'Running', 'Ran'],
-  subagent: ['run', 'Running', 'Ran'],
-  delegate: ['delegate', 'Delegating', 'Delegated'],
-  workflow: ['start workflow', 'Starting workflow', 'Started workflow'],
-  artifact: ['publish', 'Publishing', 'Published'],
-  'html-preview': ['publish', 'Publishing', 'Published'],
-  mcp: ['call', 'Calling', 'Called'],
-  unknown: ['call', 'Calling', 'Called'],
+  read: ['Reading', 'Read'],
+  edit: ['Editing', 'Edited'],
+  write: ['Writing', 'Wrote'],
+  grep: ['Searching', 'Searched'],
+  glob: ['Finding', 'Found'],
+  list: ['Listing', 'Listed'],
+  'web-search': ['Searching the web', 'Searched the web'],
+  fetch: ['Fetching', 'Fetched'],
+  shell: ['Running', 'Ran'],
+  subagent: ['Running', 'Ran'],
+  delegate: ['Delegating', 'Delegated'],
+  workflow: ['Starting workflow', 'Started workflow'],
+  artifact: ['Publishing', 'Published'],
+  'html-preview': ['Publishing', 'Published'],
+  mcp: ['Calling', 'Called'],
+  unknown: ['Calling', 'Called'],
 };
 
 function verbFor(kind: ToolKind, status: ToolStatus): string {
-  const [base, running, past] = verbs[kind];
-  if (status === 'running') return running;
-  if (status === 'declined') return `Did not ${base}`;
-  if (status === 'awaiting-approval') return `Wants to ${base}`;
+  const [running, past] = verbs[kind];
+  // Waiting on the viewer, a call is a plain running line: the question is the gate's card, not the row (T1k).
+  if (status === 'running' || status === 'awaiting-approval') return running;
+  // shadcn's Tool recipe: "Denied …", as plain as a call that ran.
+  if (status === 'denied') return `Denied ${running.charAt(0).toLowerCase()}${running.slice(1)}`;
   return past;
 }
 
@@ -133,13 +134,12 @@ function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus): string | u
     return code === undefined ? 'failed' : `exit ${code}`;
   }
   if (status === 'success') return doneReceipt(part, kind);
-  if (status === 'stopped' || status === 'declined') return status;
-  if (status === 'awaiting-approval') return 'needs approval';
+  if (status === 'stopped') return status;
   return status === 'unknown' ? 'no result' : undefined;
 }
 
 function diffStats(part: ToolPart, kind: ToolKind, status: ToolStatus): DiffStats | undefined {
-  if (status === 'failed' || (kind !== 'edit' && kind !== 'write')) return undefined;
+  if (status === 'failed' || status === 'denied' || (kind !== 'edit' && kind !== 'write')) return undefined;
   if (kind === 'write' && createsFile(part)) return undefined;
   return resolveToolDiff(kind === 'edit' ? 'Edit' : 'Write', part.args, part.result).stats ?? undefined;
 }
@@ -163,7 +163,7 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus): ToolRowFacts {
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   // Not where the viewer decides on it: an approval is given to the command itself.
-  const decided = status === 'awaiting-approval' || status === 'declined';
+  const decided = status === 'awaiting-approval' || status === 'denied';
   const described = kind === 'shell' && !summary && !decided ? describedWords(part) : undefined;
   return {
     kind,

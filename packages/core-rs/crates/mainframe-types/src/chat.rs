@@ -214,6 +214,9 @@ pub enum MessageContentNode {
         tool_use_id: String,
         content: String,
         is_error: bool,
+        /// The call never ran: the user or a permission rule refused it (#563).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        denied: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         /// Shared, not copied, by every later copy of the result (display
         /// item, encoded item), like the file text below.

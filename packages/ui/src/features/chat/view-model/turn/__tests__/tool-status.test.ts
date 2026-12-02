@@ -38,7 +38,7 @@ it.each([
 
 it.each([
   [{ id: 'approval' }, 'awaiting-approval'],
-  [{ id: 'approval', approved: false }, 'declined'],
+  [{ id: 'approval', approved: false }, 'denied'],
   [{ id: 'approval', resolution: 'cancelled' }, 'stopped'],
   [{ id: 'approval', resolution: 'expired' }, 'stopped'],
   [{ id: 'approval', approved: true }, 'success'],
@@ -50,6 +50,14 @@ it('gives correlated pending approval priority over all terminal facts', () => {
   expect(resolveToolStatus(tool({ isError: true, approval: { id: 'a', approved: false } }), new Set(['call']))).toBe(
     'awaiting-approval',
   );
+});
+
+it('reads a call the daemon says was refused as denied, not failed (#563)', () => {
+  const refused = { isError: true, providerMetadata: { mainframe: { acpStatus: 'failed', denied: true } } } as const;
+  expect(resolveToolStatus(tool(refused), new Set())).toBe('denied');
+  expect(
+    resolveToolStatus(tool({ ...refused, providerMetadata: { mainframe: { acpStatus: 'failed' } } }), new Set()),
+  ).toBe('failed');
 });
 
 it('gives explicit failure priority over completed lifecycle', () => {

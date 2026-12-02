@@ -124,7 +124,7 @@ pub(crate) fn collect_subagent_tool_results(
         return;
     }
     let tool_use_result = entry.get("toolUseResult");
-    let blocks = build_tool_result_blocks(message, tool_use_result);
+    let blocks = build_tool_result_blocks(entry, message, tool_use_result);
     for block in blocks {
         if let MessageContent::Node(MessageContentNode::ToolResult { tool_use_id, .. }) = &block {
             results.insert(tool_use_id.clone(), block);
@@ -226,6 +226,7 @@ pub(crate) fn attach_subagent_tool_results(
                     tool_use_id,
                     content,
                     is_error,
+                    denied,
                     structured_patch,
                     original_file,
                     modified_file,
@@ -237,6 +238,7 @@ pub(crate) fn attach_subagent_tool_results(
                     tool_use_id: tool_use_id.clone(),
                     content: content.clone(),
                     is_error: *is_error,
+                    denied: *denied,
                     structured_patch: structured_patch.clone(),
                     original_file: original_file.clone(),
                     modified_file: modified_file.clone(),

@@ -26,6 +26,7 @@ fn tool_use(id: &str) -> MessageContent {
 
 fn tool_result(tool_use_id: &str) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: tool_use_id.to_string(),
         content: "R".to_string(),
         is_error: false,

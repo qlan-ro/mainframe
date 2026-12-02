@@ -62,7 +62,7 @@ fn build_blocks_filters_to_tool_results() {
             { "type": "tool_result", "tool_use_id": "tu_1", "content": "OK", "is_error": false }
         ]
     });
-    let blocks = build_tool_result_blocks(&message, None);
+    let blocks = build_tool_result_blocks(&Value::Null, &message, None);
     assert_eq!(blocks.len(), 1);
     match &blocks[0] {
         MessageContent::Node(MessageContentNode::ToolResult {
@@ -87,10 +87,71 @@ fn retains_structured_question_answers_from_claude_sidecar() {
         "content": "The user answered: \"Color?\"=\"Blue, with a matte finish\"."
     }]});
     let sidecar = json!({"answers": {"Color?": ["Blue, with a matte finish"]}});
-    let blocks = build_tool_result_blocks(&message, Some(&sidecar));
+    let blocks = build_tool_result_blocks(&Value::Null, &message, Some(&sidecar));
     assert!(matches!(
         blocks.as_slice(),
         [MessageContent::Node(MessageContentNode::ToolResult { content, .. })]
             if serde_json::from_str::<Value>(content).unwrap() == sidecar
     ));
+}
+
+fn denied_flags(record: &Value) -> Vec<(String, bool, bool)> {
+    let message = &record["message"];
+    build_tool_result_blocks(record, message, None)
+        .into_iter()
+        .map(|block| match block {
+            MessageContent::Node(MessageContentNode::ToolResult {
+                tool_use_id,
+                is_error,
+                denied,
+                ..
+            }) => (tool_use_id, is_error, denied),
+            other => panic!("expected tool_result, got {other:?}"),
+        })
+        .collect()
+}
+
+/// The CLI's live `user` event for a rejected edit, as stream-json sends it (#563).
+#[test]
+fn a_rejected_call_in_the_live_stream_is_denied_not_failed() {
+    let event = json!({
+        "type": "user",
+        "message": { "role": "user", "content": [
+            { "type": "tool_result", "tool_use_id": "toolu_edit", "is_error": true,
+              "content": "User denied permission" }
+        ]},
+        "tool_result_meta": [{ "id": "toolu_edit", "non_execution_kind": "user-rejected" }],
+    });
+    assert_eq!(
+        denied_flags(&event),
+        vec![("toolu_edit".into(), true, true)]
+    );
+}
+
+/// The same rejection as the saved transcript records it, and a plain failure beside it.
+#[test]
+fn a_rejected_call_in_history_is_denied_and_a_failure_is_not() {
+    let entry = json!({
+        "type": "user",
+        "toolDenialKind": "permission-rule",
+        "message": { "role": "user", "content": [
+            { "type": "tool_result", "tool_use_id": "toolu_bash", "is_error": true,
+              "content": "Permission to use Bash has been denied." }
+        ]},
+    });
+    assert_eq!(
+        denied_flags(&entry),
+        vec![("toolu_bash".into(), true, true)]
+    );
+    let failure = json!({
+        "type": "user",
+        "message": { "role": "user", "content": [
+            { "type": "tool_result", "tool_use_id": "toolu_make", "is_error": true,
+              "content": "Exit code 2" }
+        ]},
+    });
+    assert_eq!(
+        denied_flags(&failure),
+        vec![("toolu_make".into(), true, false)]
+    );
 }

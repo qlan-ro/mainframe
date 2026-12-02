@@ -11,7 +11,7 @@ import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
 import { cn } from '@/lib/utils';
 import { UnattendedConfirmDialog } from '../composer/config-toolbar/UnattendedConfirmDialog';
 import { useUnattendedGuard } from '../composer/config-toolbar/use-unattended-confirm';
-import { GateCardShell, GateHead, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import { GateActions, GateCardShell, GateHead, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
 import { markdownComponents } from '../parts/markdown-text';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { buildPlanResponse } from './build-control-response';
@@ -91,7 +91,7 @@ function ActionRow({
   onReject: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 px-4 pt-1 pb-3">
+    <GateActions className="flex-nowrap">
       <Button
         size="sm"
         ref={approveRef}
@@ -119,7 +119,7 @@ function ActionRow({
       >
         Reject
       </Button>
-    </div>
+    </GateActions>
   );
 }
 

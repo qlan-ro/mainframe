@@ -259,3 +259,31 @@ async fn a_read_nobody_is_left_to_receive_acknowledges_nothing() {
     assert_eq!(f.tasks.find(&task.id).unwrap().delivery, TaskDelivery::Owed);
     assert!(f.svc.outbox.has_for("parent"));
 }
+
+#[tokio::test]
+async fn idle_child_with_background_work_waits_for_the_follow_up_turn() {
+    let f = fixture();
+    f.port.lock().steer_fails = false;
+    let task = delegated(&f).await;
+    let child = &task.child_chat_id;
+    f.port.update(child, |c| c.background_work = true);
+    finish(&f, child, "interim").await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Running);
+    assert!(f.port.lock().steered.is_empty());
+
+    f.port.update(child, |c| {
+        c.background_work = false;
+        c.working = true;
+    });
+    announce(&f.svc, child).await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Running);
+    finish(&f, child, "final answer").await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Completed);
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Delivered
+    );
+    let state = f.port.lock();
+    assert_eq!(state.steered.len(), 1);
+    assert!(state.steered[0].1.contains("final answer"));
+}
