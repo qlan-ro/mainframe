@@ -1,0 +1,261 @@
+import {
+  escape,
+  openTab,
+  openWorkspaceFiles,
+  parkPointer,
+  seedWorkbench,
+  stubUsage,
+  WORKSPACE_FILES,
+} from '../../seed.mts';
+import { TAB_FILES, VIEWER_FILES, talkedSession, fileBesideTree } from './workspace-seed.mts';
+import type { CaptureArea } from '../../types.mts';
+
+export const groups: CaptureArea['groups'] = [
+  {
+    board: 'Chat-SideChat',
+    launch: { recordingKey: 'messaging' },
+    before: stubUsage,
+    seed: async (ctx) => {
+      await talkedSession(ctx, 'What is 2 + 2? Reply with just the number.', 'Where is greeting defined?');
+    },
+    states: [
+      {
+        id: 'side-chat-tab',
+        caption:
+          '**Side chat, in its tab.** The header’s side-chat button opens it, and takes the tab away again while it is in front.',
+        setup: async ({ page, vars }) => {
+          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
+          await page.locator('[data-testid^="side-chat-header-"]').waitFor();
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+      { id: 'side-chat-dark', caption: '**Dark.**', crop: [860, 0, 580, 900], theme: 'dark' },
+      {
+        id: 'side-chat-discard',
+        caption: '**Discard asks first.** It is the only action that deletes the side chat.',
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="side-chat-discard-"]').click();
+          await page.getByTestId('side-chat-discard-dialog').waitFor();
+        },
+        wait: 600,
+      },
+      {
+        id: 'side-chat-hidden',
+        caption: '**Tab closed.** The side chat, and a message typed but not sent, are kept; the button stays blue.',
+        crop: [317, 48, 1123, 180],
+        setup: async ({ page, vars }) => {
+          await page.getByTestId('side-chat-discard-dialog').getByRole('button', { name: 'Cancel' }).click();
+          await page.getByTestId(`side-chat-toggle-${vars['chat']}`).click();
+          await page.getByTestId('workspace-surface').waitFor({ state: 'detached' });
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+    ],
+  },
+  {
+    board: 'Workspace-Files',
+    before: stubUsage,
+    seed: async ({ page }) => {
+      const { chats } = await seedWorkbench(page, VIEWER_FILES);
+      await openTab(page, chats.at(-1)!);
+      await fileBesideTree(page, 'UsageCapsule.tsx');
+      await page.getByTestId('workspace-files-open').click();
+      await parkPointer(page);
+    },
+    states: [
+      { id: 'file-tree', caption: '**A file and the docked tree** (W3). The tree pushes the content.', wait: 1_200 },
+      { id: 'file-tree-dark', caption: '**Dark.**', theme: 'dark' },
+    ],
+  },
+  {
+    board: 'Workspace-Viewers',
+    before: stubUsage,
+    seed: async ({ page }) => {
+      const { chats } = await seedWorkbench(page, VIEWER_FILES);
+      await openTab(page, chats.at(-1)!);
+    },
+    states: [
+      {
+        id: 'viewer-markdown',
+        caption: '**Markdown.**',
+        crop: [860, 0, 580, 640],
+        setup: ({ page }) => fileBesideTree(page, 'quota.md'),
+        wait: 1_200,
+      },
+      {
+        id: 'viewer-csv',
+        caption: '**CSV.**',
+        crop: [860, 0, 580, 640],
+        setup: ({ page }) => fileBesideTree(page, 'usage.csv'),
+        wait: 1_200,
+      },
+      {
+        id: 'viewer-svg',
+        caption: '**SVG.**',
+        crop: [860, 0, 580, 640],
+        // The file picker leaves images out, so the tree opens it.
+        setup: async ({ page }) => {
+          await page.getByTestId('workspace-files-open').click();
+          await page.getByTestId('file-tree-row-logo.svg').dblclick();
+          await page.getByTestId('viewer-svg').waitFor();
+          await page.getByTestId('workspace-files-collapse').click();
+          await parkPointer(page);
+        },
+        wait: 1_200,
+      },
+    ],
+  },
+  {
+    board: 'Workspace-Run',
+    before: stubUsage,
+    seed: async ({ page }) => {
+      const { chats } = await seedWorkbench(page, {
+        ...WORKSPACE_FILES,
+        '.mainframe/launch.json': JSON.stringify({
+          version: '1.0',
+          configurations: [
+            { name: 'worker', runtimeExecutable: 'sh', runtimeArgs: ['-c', 'echo listening on 8080; sleep 600'] },
+            { name: 'typecheck', runtimeExecutable: 'true', runtimeArgs: [] },
+          ],
+        }),
+      });
+      await openTab(page, chats.at(-1)!);
+    },
+    states: [
+      {
+        id: 'run-empty',
+        caption:
+          '**Opened with nothing in it (W5).** Closing the last tab collapses the workspace instead of showing this.',
+        setup: async ({ page }) => {
+          await page.getByTestId('surface-rail-workspace').click();
+          await page.getByTestId('workspace-empty-state').waitFor();
+          await parkPointer(page);
+        },
+        wait: 900,
+      },
+      {
+        id: 'run-console',
+        caption: '**A launched process.** Its output fills the panel; the tab has its Stop (W7).',
+        setup: async ({ page }) => {
+          await page.getByTestId('workspace-picker-launch-worker').click();
+          await page.locator('[data-testid^="workspace-tab-stop-"]').waitFor({ timeout: 15_000 });
+          await parkPointer(page);
+        },
+        wait: 1_500,
+      },
+      {
+        id: 'run-url-entry',
+        caption: '**URL…** The entry takes the tabs’ place: a native webview would cover a floating one (W7).',
+        crop: [780, 0, 660, 120],
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="workspace-tab-strip-add-"]').click();
+          await page.locator('[data-testid^="workspace-pane-open-url-"]').click();
+          await page.getByTestId('workspace-url-entry-input').waitFor();
+        },
+        wait: 600,
+      },
+    ],
+  },
+  {
+    board: 'Workspace-Tabs',
+    before: stubUsage,
+    seed: async ({ page }) => {
+      const { chats } = await seedWorkbench(page, {
+        ...WORKSPACE_FILES,
+        '.mainframe/launch.json': JSON.stringify({
+          version: '1.0',
+          configurations: [
+            { name: 'ui-dev', runtimeExecutable: 'sleep', runtimeArgs: ['600'] },
+            { name: 'typecheck', runtimeExecutable: 'true', runtimeArgs: [] },
+          ],
+        }),
+      });
+      await openTab(page, chats.at(-1)!);
+    },
+    states: [
+      {
+        id: 'workspace-empty',
+        caption: '**Nothing open.** `+` and Files stay in the title bar; the panel is the empty state.',
+        crop: [780, 0, 660, 640],
+        setup: async ({ page }) => {
+          await page.getByTestId('surface-rail-workspace').click();
+          await page.getByTestId('workspace-empty-state').waitFor();
+          await parkPointer(page);
+        },
+      },
+      {
+        id: 'workspace-add-menu',
+        caption: '**The `+` menu.** A file, a terminal (⌘J), a URL (⌘T) or a launch configuration.',
+        crop: [780, 0, 660, 640],
+        setup: async ({ page }) => {
+          await page.getByTestId('workspace-tab-strip-add-empty').click();
+          await page.getByTestId('workspace-add-menu-empty').waitFor();
+        },
+      },
+      {
+        id: 'workspace-tabs',
+        caption: '**Four tabs.** The selected one keeps its whole title; the others shrink to 60 px.',
+        crop: [780, 0, 660, 260],
+        setup: async ({ page }) => {
+          await escape(page);
+          await openWorkspaceFiles(page, TAB_FILES);
+          await parkPointer(page);
+        },
+      },
+      {
+        id: 'workspace-tab-hover',
+        caption: '**Hover.** The close button lies over the end of the title, so it takes no space.',
+        crop: [780, 0, 660, 120],
+        setup: async ({ page }) => page.locator('[data-testid^="workspace-tab-"][role="tab"]').first().hover(),
+        wait: 800,
+      },
+      {
+        id: 'workspace-tabs-overflow',
+        caption: '**Overflow.** In a narrow panel the row scrolls, and the selected tab stays in view.',
+        crop: [780, 0, 660, 120],
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="workspace-tab-"][role="tab"]').first().click();
+          const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
+          await page.mouse.move(divider.x, 500);
+          await page.mouse.down();
+          await page.mouse.move(1010, 500, { steps: 4 });
+          await page.mouse.up();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'workspace-narrow',
+        caption: '**320 px panel.** A selected title longer than the row fades at its end; its close button stays.',
+        crop: [780, 0, 660, 120],
+        setup: async ({ page }) => {
+          await page.locator('[data-testid^="workspace-tab-"][role="tab"]').last().click();
+          const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
+          await page.mouse.move(divider.x, 500);
+          await page.mouse.down();
+          await page.mouse.move(1400, 500, { steps: 4 });
+          await page.mouse.up();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+      {
+        id: 'workspace-files',
+        caption: '**Files on.** The toggle keeps a soft fill while the tree is docked.',
+        crop: [780, 0, 660, 360],
+        setup: async ({ page }) => {
+          const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
+          await page.mouse.move(divider.x, 500);
+          await page.mouse.down();
+          await page.mouse.move(800, 500, { steps: 4 });
+          await page.mouse.up();
+          await page.getByTestId('workspace-files-open').click();
+          await parkPointer(page);
+        },
+        wait: 800,
+      },
+    ],
+  },
+];
