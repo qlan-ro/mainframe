@@ -1,0 +1,133 @@
+/**
+ * The frozen record rebuilt from history alone (todo #444): the call's input
+ * holds the questions, and the answers come from the best source left.
+ */
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { ToolPart } from '../../../view-model/turn/types';
+import { QuestionCard } from '../QuestionCard';
+
+const questions = [
+  { question: 'Format?', header: 'Export', options: [{ label: 'MP4' }, { label: 'GIF' }] },
+  { question: 'Tags?', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] },
+];
+const call = (result: unknown, isError?: boolean) =>
+  ({
+    type: 'tool-call',
+    toolCallId: 'toolu_1',
+    toolName: 'AskUserQuestion',
+    args: { questions },
+    result,
+    isError,
+    status: { type: 'complete' },
+    providerMetadata: { mainframe: { acpStatus: 'completed' } },
+  }) as unknown as ToolPart;
+const REPLY = 'The user answered: "Format?"="GIF" notes: loop it, "Tags?"="b, a, matte". Read the answers carefully.';
+const checked = () =>
+  Array.from(screen.getByTestId('chat-ask-card').querySelectorAll('input'), (input) =>
+    input.checked ? [input.value] : [],
+  ).flat();
+
+it('uses the saved answers first: choices, the typed answer and the note', () => {
+  // The daemon's `claude-question-answers/<toolUseId>.json`, decoded onto the result.
+  const askUserQuestion = [
+    { question: 'Format?', answer: ['GIF'], choices: ['GIF'], notes: 'loop it' },
+    { question: 'Tags?', answer: ['b', 'a, matte'], choices: ['b'], other: 'a, matte' },
+  ];
+  render(<QuestionCard part={call({ content: REPLY, askUserQuestion })} />);
+  expect(checked()).toEqual(['GIF', 'b', '__own_answer__']);
+  expect(screen.getAllByTestId('chat-ask-answer')[2]).toHaveTextContent('Written by you: a, matte');
+  expect(screen.getByTestId('chat-ask-answer-notes')).toHaveTextContent('Note: “loop it”');
+});
+
+it('without the saved answers, uses the CLI answer map: offered labels are chosen, the rest is typed', () => {
+  // The daemon decodes the provider's `answers` map: labels only, no `choices`.
+  const askUserQuestion = [
+    { question: 'Format?', answer: ['GIF'] },
+    { question: 'Tags?', answer: ['b', 'a, matte'] },
+  ];
+  render(<QuestionCard part={call({ content: REPLY, askUserQuestion })} />);
+  expect(checked()).toEqual(['GIF', 'b', '__own_answer__']);
+  expect(screen.getAllByTestId('chat-ask-answer')[2]).toHaveTextContent('Written by you: a, matte');
+});
+
+it('without either, parses the reply text', () => {
+  const reply = 'The user answered: "Format?"="MP4", "Tags?"="a". Read the answers carefully.';
+  render(<QuestionCard part={call(reply)} />);
+  expect(checked()).toEqual(['MP4', 'a']);
+  expect(screen.queryAllByTestId('chat-ask-status')).toHaveLength(0);
+});
+
+it('when nothing can be read from an answer reply, shows the questions with "Answer not recorded"', () => {
+  render(<QuestionCard part={call('The user answered: "Unknown?"="Example".')} />);
+  expect(screen.getAllByTestId('chat-ask-question-text').map((el) => el.textContent)).toEqual(['Format?', 'Tags?']);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Answer not recorded',
+    'Answer not recorded',
+  ]);
+  expect(screen.queryByText('Example', { exact: false })).toBeNull();
+  expect(checked()).toEqual([]);
+});
+
+it('marks the one question left unanswered as "Not answered"', () => {
+  const askUserQuestion = [{ question: 'Tags?', answer: ['a'], choices: ['a'] }];
+  render(<QuestionCard part={call({ content: '', askUserQuestion })} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual(['Not answered']);
+  expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answered: Format? · Tags?');
+});
+
+it('when a completed result is opaque and no answers were saved, says "Answer not recorded", not "Not answered"', () => {
+  // No reply prefix, no saved answers, no answer map: nothing says the viewer skipped anything.
+  render(<QuestionCard part={call({ content: 'Done.' })} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Answer not recorded',
+    'Answer not recorded',
+  ]);
+  expect(screen.getByTestId('chat-ask-card')).toHaveAccessibleName('Answer not recorded: Format? · Tags?');
+  expect(screen.queryByText('Done.', { exact: false })).toBeNull();
+});
+
+it('keeps "Not answered" for a refused question, whose result is an error', () => {
+  render(<QuestionCard part={call('The user declined to answer.', true)} />);
+  expect(screen.getAllByTestId('chat-ask-status').map((el) => el.textContent)).toEqual([
+    'Not answered',
+    'Not answered',
+  ]);
+});
+
+describe('twin questions: two Codex ids, the same text', () => {
+  const twins = [
+    { id: 'deploy_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+    { id: 'test_env', question: 'Which environment?', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+  ];
+  const twinCall = (result: unknown) => ({ ...call(result), args: { questions: twins } }) as unknown as ToolPart;
+  const statuses = () => screen.queryAllByTestId('chat-ask-status').map((el) => el.textContent);
+
+  it('draws each saved answer on the question with its id', () => {
+    const askUserQuestion = [
+      { question: 'Which environment?', questionId: 'deploy_env', answer: ['Prod'], choices: ['Prod'] },
+      { question: 'Which environment?', questionId: 'test_env', answer: ['Staging'], choices: ['Staging'] },
+    ];
+    render(<QuestionCard part={twinCall({ content: '', askUserQuestion })} />);
+    expect(checked()).toEqual(['Prod', 'Staging']);
+    expect(statuses()).toEqual([]);
+  });
+
+  it('keeps the skipped twin "Not answered" and the answer on the other', () => {
+    const askUserQuestion = [
+      { question: 'Which environment?', questionId: 'test_env', answer: ['Prod'], choices: ['Prod'] },
+    ];
+    render(<QuestionCard part={twinCall({ content: '', askUserQuestion })} />);
+    const [first, second] = screen.getAllByTestId('chat-ask-question');
+    expect(first).toHaveTextContent('Not answered');
+    expect(second!.querySelector<HTMLInputElement>('input[value="Prod"]')!.checked).toBe(true);
+    expect(statuses()).toEqual(['Not answered']);
+  });
+
+  it('reads an answer map the record keeps by id', () => {
+    render(<QuestionCard part={twinCall({ content: '', answers: { test_env: 'Staging' } })} />);
+    const [first, second] = screen.getAllByTestId('chat-ask-question');
+    expect(first).toHaveTextContent('Not answered');
+    expect(second!.querySelector<HTMLInputElement>('input[value="Staging"]')!.checked).toBe(true);
+  });
+});

@@ -448,7 +448,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 2160,
+      "h": 2420,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -557,7 +557,7 @@
       "title": "Chat — steering with attachments",
       "w": 1536,
       "x": 0,
-      "y": 9951
+      "y": 10211
     },
     "Chat-States-Live.dc.html": {
       "h": 3812,
@@ -589,6 +589,22 @@
       "title": "Settings — in-app requests",
       "w": 640,
       "x": 9200,
+      "y": 0
+    },
+    "Chat-Composer-Questions.dc.html": {
+      "h": 880,
+      "page": "composer",
+      "title": "Chat — question gate on Questionnaire",
+      "w": 1360,
+      "x": 0,
+      "y": 12351
+    },
+    "Chat-Thread-Questions.dc.html": {
+      "h": 2320,
+      "page": "transcript",
+      "title": "Chat transcript · answered questions",
+      "w": 1360,
+      "x": 10900,
       "y": 0
     }
   },
@@ -660,12 +676,14 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-Thread-Questions.dc.html",
     "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
     "Chat-States-Live.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
+    "Chat-Composer-Questions.dc.html",
     "Chat-ComposerSteer.dc.html",
     "Chat-SessionPanel-Modes.dc.html",
     "Chat-SessionPanel-States.dc.html",

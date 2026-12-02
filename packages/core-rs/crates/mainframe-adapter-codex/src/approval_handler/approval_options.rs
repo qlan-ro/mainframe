@@ -37,9 +37,8 @@ pub(crate) fn approval_triad() -> Vec<PermissionOption> {
 /// `AskUserQuestion`'s options: one per flattened Codex choice that carries
 /// a label, all `AllowOnce` — selecting any offered choice picks an answer,
 /// never a decline. Each option's meta carries `updatedInput.answers`
-/// keyed by the question text, the same shape
-/// `extract_answer_from_updated_input` already reads off a rich
-/// `_mainframe.dev` answer.
+/// keyed by the question text, which `question_answers` reads as an older
+/// client's text-keyed answer (it reaches a single question).
 pub(crate) fn ask_user_question_options(
     request_id: &str,
     question_text: &str,

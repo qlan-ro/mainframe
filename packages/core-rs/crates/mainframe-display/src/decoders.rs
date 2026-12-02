@@ -59,20 +59,7 @@ impl ToolResultDecoders for MainframeDecoders {
                         },
                         |answers| structured_answers(answers, known),
                     );
-                for entry in &mut decoded {
-                    if answers[&entry.question].get("legacy").is_none()
-                        && let Some(old) = legacy.iter().find(|old| old.question == entry.question)
-                    {
-                        entry.answer.clone_from(&old.answer);
-                        if let Some(other) = &entry.other {
-                            for value in &mut entry.answer {
-                                if value == other {
-                                    *value = other.clone();
-                                }
-                            }
-                        }
-                    }
-                }
+                keep_reply_labels(&mut decoded, answers, &legacy);
             }
             return Some(decoded);
         }
@@ -161,5 +148,38 @@ impl ToolResultDecoders for DecoderSet {
                 .cloned()
                 .unwrap_or_else(|| std::sync::Arc::new(NoopDecoders)),
         )
+    }
+}
+
+/// Each decoded answer takes the labels the reply showed, unless its saved
+/// selection kept its own (`legacy`).
+fn keep_reply_labels(
+    decoded: &mut [AskUserQuestionAnswer],
+    answers: &serde_json::Map<String, Value>,
+    reply: &[AskUserQuestionAnswer],
+) {
+    for entry in decoded {
+        let key = entry
+            .question_id
+            .as_deref()
+            .filter(|id| answers.contains_key(*id))
+            .unwrap_or(&entry.question);
+        if answers.get(key).and_then(|v| v.get("legacy")).is_some() {
+            continue;
+        }
+        let Some(old) = reply.iter().find(|old| {
+            old.question == entry.question
+                && (old.question_id.is_none() || old.question_id == entry.question_id)
+        }) else {
+            continue;
+        };
+        entry.answer.clone_from(&old.answer);
+        if let Some(other) = &entry.other {
+            for value in &mut entry.answer {
+                if value == other {
+                    *value = other.clone();
+                }
+            }
+        }
     }
 }

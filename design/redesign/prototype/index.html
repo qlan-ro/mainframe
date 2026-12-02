@@ -692,12 +692,15 @@ input[type=range]{width:100%;accent-color:var(--accent);height:24px}
 .mk.open+.mkb{display:block}
 .mkb .ans{font-size:13.5px}
 .mkb .ans>:first-child{margin-top:0}.mkb .ans>:last-child{margin-bottom:0}
-/* An answered question stays outside the work, as the record of what you chose. */
-.qa{align-self:stretch;max-width:600px;margin:2px auto;width:100%;box-sizing:border-box;border-radius:12px;box-shadow:inset 0 0 0 1px var(--hair);background:var(--card);padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+/* An answered question stays outside the work, as the record of what you chose: the gate's Questionnaire,
+   frozen, full width in the transcript column (T1g, #444/#472). Never a bubble. */
+.qa{align-self:stretch;margin:2px 0;width:100%;box-sizing:border-box;border-radius:12px;box-shadow:inset 0 0 0 1px var(--hair);background:var(--card);padding:12px 16px;display:flex;flex-direction:column;gap:8px}
 .qa .qah{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--meta)}
 .qa .qah .ic{width:14px;height:14px}
-.qa .qat{font-size:13.5px;font-weight:500;color:var(--ink)}
-.qa .qaa{display:flex;flex-wrap:wrap;gap:6px}
+.qa .qat{font-size:14px;font-weight:500;color:var(--ink)}
+.qa .qaa{display:flex;flex-direction:column;gap:6px}
+.qa .qopt{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:var(--q);box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 45%,transparent);font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+.qa .qind{flex:none;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:5px solid var(--accent-fill)}
 .qa .qan{margin:0;font-size:12.5px;color:var(--meta)}
 /* Question card rhythm (G4, picked in Live mode): the question is the title, its context sits under it,
    options and actions align to the text column, rows are compact. */
@@ -1952,7 +1955,7 @@ function childWork(rows){
   return {C,live,going:live.need+live.run+live.queued,agents:C.filter(r=>CHILD_I[r.i]==='agent').length,flows:C.filter(r=>CHILD_I[r.i]==='workflow').length};
 }
 function mkHtml(r){
-  if(r.askd) return `<div class="qa" role="group" aria-label="Question, answered: ${esc(r.q)}"><div class="qah">${ic('ask')}<span>${esc(r.hd||'Question')} · answered</span></div><div class="qat">${esc(r.q)}</div><div class="qaa">${r.a.map(x=>`<span class="tchip">${ic('check')}${esc(x)}</span>`).join('')}</div>${r.note?`<p class="qan">Note: “${esc(r.note)}”</p>`:''}</div>`;
+  if(r.askd) return `<section class="qa" aria-label="Answered: ${esc(r.q)}"><div class="qah">${ic('ask')}<span>${esc(r.hd||'Question')} · answered</span></div><div class="qat">${esc(r.q)}</div><div class="qaa">${r.a.map(x=>`<span class="qopt"><span class="qind"></span>${esc(x)}</span>`).join('')}</div>${r.note?`<p class="qan">Note: “${esc(r.note)}”</p>`:''}</section>`;
   const has=r.body!==undefined,id='mk'+(++tcN);
   const v=r.st==='run'?`<span class="mkv">${spin('sm')}${esc(r.m||'')}</span>`:r.m?`<span class="mkv">${esc(r.m)}</span>`:'';
   const lab=`${esc(r.v)}${r.t?` <b class="${r.sans?'':'mono'}">${esc(r.t)}</b>`:''}`;

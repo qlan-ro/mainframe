@@ -271,7 +271,7 @@ fn plan_item_fields(item: &Value) -> Option<(String, String)> {
     Some((id, text))
 }
 
-fn presentation_for_item(
+pub(crate) fn presentation_for_item(
     thread: Option<&str>,
     turn: Option<&str>,
     item: &Value,

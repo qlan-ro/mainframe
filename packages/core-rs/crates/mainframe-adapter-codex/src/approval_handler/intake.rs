@@ -13,6 +13,7 @@ use crate::types::RequestId;
 
 use super::approval_options::{approval_triad, ask_user_question_options, exit_plan_mode_options};
 use super::{ApprovalHandler, PendingApproval, RespondFn};
+use crate::question_log::AskedQuestion;
 
 impl ApprovalHandler {
     #[expect(
@@ -158,9 +159,20 @@ impl ApprovalHandler {
                 method: method.to_string(),
                 tool_name: tool_name.clone(),
                 option_labels,
-                questions,
+                questions: questions.clone(),
+                tool_use_id: tool_use_id.clone(),
             },
         );
+        if tool_name == "AskUserQuestion"
+            && let Some(log) = self.question_log()
+        {
+            log.asked(AskedQuestion {
+                id: tool_use_id.clone(),
+                thread_id: str_field(params, "threadId"),
+                turn_id: str_field(params, "turnId"),
+                questions: questions.map(Value::Array).unwrap_or(Value::Null),
+            });
+        }
 
         tracing::info!(
             mainframe_request_id,

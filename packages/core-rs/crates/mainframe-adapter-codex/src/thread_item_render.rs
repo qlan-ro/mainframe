@@ -52,6 +52,8 @@ pub(crate) fn render_completed_item(
         ThreadItem::ImageView(_) => skip_item("imageView"),
         ThreadItem::Sleep(_) => skip_item("sleep"),
         ThreadItem::HookPrompt(_) => skip_item("hookPrompt"),
+        // Codex never sends one; `question_log` draws the question live.
+        ThreadItem::MainframeQuestion(_) => skip_item("mainframeQuestion"),
         ThreadItem::SubAgentActivity(a) => collab_card::on_sub_agent_activity(&a, sink, state),
         ThreadItem::WebSearch(w) => render_web_search(&w, sink),
         ThreadItem::UserMessage(_) => {

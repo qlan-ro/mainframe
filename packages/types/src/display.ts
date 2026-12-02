@@ -8,6 +8,8 @@ import type { ProviderSwitchMarker } from './segment.js';
 
 export interface AskUserQuestionAnswer {
   question: string;
+  /** The Codex id of the question this answers; absent for Claude, whose question texts are unique. */
+  questionId?: string;
   answer: string[];
   choices?: string[];
   other?: string;
