@@ -15,6 +15,7 @@ import { useLayoutStore } from '@/store/layout';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { UrlTabToolbar } from './UrlTabToolbar';
 import { UrlTabBodyState } from './UrlTabBodyState';
+import { UrlTabDnsNotice } from './UrlTabDnsNotice';
 import { useUrlTabTunnel } from './use-url-tab-tunnel';
 import { urlTabTitle } from './url-tab-id';
 
@@ -44,7 +45,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
     if (visible) setHasBeenVisible(true);
   }, [visible]);
 
-  const { target, retry, reloadNonce } = useUrlTabTunnel({ tabId, url, active: hasBeenVisible });
+  const { target, retry, reloadNonce, dns } = useUrlTabTunnel({ tabId, url, active: hasBeenVisible });
   const loadUrl = hasBeenVisible && (target.kind === 'direct' || target.kind === 'tunnelled') ? target.url : null;
 
   const handle = useWebviewMount({
@@ -99,6 +100,7 @@ export function UrlTabInstance({ tabId, url, visible, projectId }: UrlTabInstanc
         inspectActive={inspectActive}
         regionActive={regionSelectActive}
       />
+      {dns.recheck && <UrlTabDnsNotice onRecheck={dns.recheck} checking={dns.checking} />}
       <div ref={containerRef} className="relative min-h-0 flex-1">
         <UrlTabBodyState
           target={target}

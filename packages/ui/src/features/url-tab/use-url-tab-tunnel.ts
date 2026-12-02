@@ -13,7 +13,12 @@
  */
 import { useEffect, useMemo } from 'react';
 import { classifyLocalhostUrl } from '@qlan-ro/mainframe-types';
-import { usePortTunnelsStore, useTunnelDaemonPort } from '@/store/port-tunnels';
+import {
+  usePortTunnelSeedError,
+  usePortTunnelsStore,
+  useTunnelDaemonPort,
+  useTunnelHttpsOrigins,
+} from '@/store/port-tunnels';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -21,6 +26,8 @@ import { registerUrlTunnelConsumer, releaseUrlTunnelConsumers } from './tunnel-c
 import { useTunnelClaim } from './use-tunnel-claim';
 import { useTunnelAttempt } from './use-tunnel-attempt';
 import { useDnsReload } from './use-dns-reload';
+import { tunnelConsumerId } from './tunnel-consumer-id';
+import { useDnsRecheck, type DnsRecheck } from './use-dns-recheck';
 import type { UrlTabTarget } from './resolve-url-target';
 
 export interface UrlTabTunnel {
@@ -29,6 +36,8 @@ export interface UrlTabTunnel {
   retry: () => void;
   /** Bumped once when the tunnel's DNS verifies after the tab already loaded. */
   reloadNonce: number;
+  /** The recheck offered while the loaded tunnel's DNS check has timed out. */
+  dns: DnsRecheck;
 }
 
 export interface UrlTabTunnelArgs {
@@ -42,6 +51,9 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   const isLocal = useDaemonIsLocal();
   const httpPort = useDaemonPort();
   const daemonPort = useTunnelDaemonPort();
+  const seedError = usePortTunnelSeedError();
+  const httpsOrigins = useTunnelHttpsOrigins();
+  const consumerId = useMemo(() => tunnelConsumerId(tabId), [tabId]);
   const chatId = useActiveIdentity().chatId;
 
   // A local daemon or a non-loopback address needs no tunnel at all, so it
@@ -53,6 +65,7 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
   // registered — and so run — ahead of the same commit's `start-issued`.
   const { owns, note } = useTunnelClaim({ tabId, httpPort, port });
   const { target, retry } = useTunnelAttempt({
+    tabId,
     url,
     isLocal,
     daemonPort,
@@ -60,10 +73,14 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     chatId,
     port,
     entry,
+    seedError,
+    httpsOrigins,
     active,
+    consumerId,
     note,
   });
   const reloadNonce = useDnsReload({ targetKind: target.kind, dnsVerified: entry?.dnsVerified === true });
+  const dns = useDnsRecheck({ httpPort, port, entry, loaded: target.kind === 'tunnelled' });
 
   // Registration reads the claim against *this* render's port: on the render
   // where `port` flips, the claim still names the old one, so `started` is
@@ -79,5 +96,5 @@ export function useUrlTabTunnel({ tabId, url, active }: UrlTabTunnelArgs): UrlTa
     registerUrlTunnelConsumer(tabId, { port, started: owns, daemonHttpPort: httpPort });
   }, [active, tabId, port, owns, httpPort]);
 
-  return { target, retry, reloadNonce };
+  return { target, retry, reloadNonce, dns };
 }
