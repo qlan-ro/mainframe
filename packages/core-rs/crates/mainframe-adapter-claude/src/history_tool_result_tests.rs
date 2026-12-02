@@ -155,3 +155,35 @@ fn a_rejected_call_in_history_is_denied_and_a_failure_is_not() {
         vec![("toolu_make".into(), true, false)]
     );
 }
+
+#[test]
+fn successful_synthetic_question_keeps_its_origin_without_answers() {
+    let record = json!({
+        "isSynthetic": true,
+        "message": {"content": [{
+            "type": "tool_result", "tool_use_id": "fictional_synthetic_question",
+            "is_error": false, "content": "The user answered: \"Format?\"=\"GIF\"."
+        }]}
+    });
+    let sidecar = json!({"answers": {"Format?": "GIF"}});
+    let blocks = build_tool_result_blocks(&record, &record["message"], Some(&sidecar));
+    assert!(matches!(
+        blocks.as_slice(),
+        [MessageContent::Node(MessageContentNode::ToolResult { content, is_error: false, .. })]
+            if serde_json::from_str::<Value>(content).unwrap() == json!({"questionReplyOrigin": "synthetic"})
+    ));
+}
+
+#[test]
+fn legacy_saved_answer_does_not_establish_origin() {
+    let reply = question_result(
+        "The user answered: \"Format?\"=\"GIF\".".into(),
+        Some(&json!({"answers": {"Format?": "GIF"}})),
+        false,
+        || Some(json!({"Format?": {"options": ["GIF"]}})),
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&reply).unwrap(),
+        json!({"questionReplyOrigin": "unverified"})
+    );
+}

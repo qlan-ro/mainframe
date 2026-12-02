@@ -39,6 +39,13 @@ impl ToolResultDecoders for MainframeDecoders {
         input: Option<&HashMap<String, Value>>,
         result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
+        if result
+            .and_then(|value| value.get("questionReplyOrigin"))
+            .and_then(Value::as_str)
+            .is_some_and(|origin| matches!(origin, "synthetic" | "unverified"))
+        {
+            return Some(Vec::new());
+        }
         let questions = crate::display_helpers::extract_known_questions(input);
         let answers = result
             .and_then(|value| value.get("answers")?.as_object())

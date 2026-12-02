@@ -5,10 +5,10 @@
  * chosen, the viewer's own words, the note, and any question left open.
  */
 import { useTranscriptScope, type TranscriptScope } from '../../messages/turn/transcript-scope';
-import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
+import { resolveToolStatus, settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { FrozenQuestionnaire } from './FrozenQuestionnaire';
-import { NOT_ANSWERED, NOT_RECORDED, questionRecords, replyOf } from './question-record';
+import { NOT_ANSWERED, NOT_RECORDED, questionFailed, questionRecords, replyOf } from './question-record';
 
 /** The CLI's replies when nothing was answered. */
 const SKIPPED = 'User skipped the question';
@@ -22,8 +22,10 @@ const NONE_ANSWERED = 'The user did not answer the questions.';
 function openStatus(part: ToolPart, scope: TranscriptScope, presentation: TurnUnit['presentation']): string {
   const reply = replyOf(part).trim();
   if (reply === SKIPPED) return 'Skipped';
-  if (reply === NONE_ANSWERED) return NOT_ANSWERED;
-  if (part.result !== undefined) return part.isError ? NOT_ANSWERED : NOT_RECORDED;
+  if (reply === NONE_ANSWERED || reply === 'The user declined to answer.') return NOT_ANSWERED;
+  if (resolveToolStatus(part, new Set()) === 'denied') return NOT_ANSWERED;
+  if (questionFailed(part)) return 'Interrupted, not answered';
+  if (part.result !== undefined) return NOT_RECORDED;
   const status = settledStatus(
     part,
     scope.pendingToolIds,

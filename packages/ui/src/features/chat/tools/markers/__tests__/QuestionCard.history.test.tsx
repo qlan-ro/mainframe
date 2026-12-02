@@ -2,10 +2,22 @@
  * The frozen record rebuilt from history alone (todo #444): the call's input
  * holds the questions, and the answers come from the best source left.
  */
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ChatGateMount } from '../../../gates/ChatGateMount';
+import type { PendingGate } from '../../../gates/use-gate-queue';
 import type { ToolPart } from '../../../view-model/turn/types';
+import { TranscriptScopeProvider } from '../../../messages/turn/transcript-scope';
 import { QuestionCard } from '../QuestionCard';
+
+const queue = vi.hoisted(() => ({ front: undefined as PendingGate | undefined }));
+vi.mock('../../../gates/use-gate-queue', () => ({
+  useGateQueue: () => ({ front: queue.front, more: 0, waitingCalls: new Set() }),
+}));
+afterEach(() => {
+  queue.front = undefined;
+});
+vi.mock('../../../gates/DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
 
 const questions = [
   { question: 'Format?', header: 'Export', options: [{ label: 'MP4' }, { label: 'GIF' }] },
@@ -130,4 +142,70 @@ describe('twin questions: two Codex ids, the same text', () => {
     expect(first).toHaveTextContent('Not answered');
     expect(second!.querySelector<HTMLInputElement>('input[value="Staging"]')!.checked).toBe(true);
   });
+});
+
+it('keeps an earlier answer on its own call when a later identical question is interrupted', () => {
+  const resolved = call({
+    content: 'The user answered: "Format?"="Use the compact preset". Read the answers carefully.',
+    askUserQuestion: [
+      { question: 'Format?', answer: ['Use the compact preset'], choices: [], other: 'Use the compact preset' },
+    ],
+  });
+  const unresolved = {
+    ...call({ content: '{"questionReplyOrigin":"synthetic"}' }),
+    toolCallId: 'toolu_2',
+  };
+  render(
+    <TranscriptScopeProvider value={{ rootThreadId: 'history', ancestors: [], pendingToolIds: new Set(), live: false }}>
+      <QuestionCard part={resolved} />
+      <QuestionCard part={unresolved} />
+    </TranscriptScopeProvider>,
+  );
+  const [answered, interrupted] = screen.getAllByTestId('chat-ask-card');
+  expect(answered).toHaveAccessibleName('Answered: Format? · Tags?');
+  expect(within(answered!).getByTestId('chat-ask-answer')).toHaveTextContent('Written by you: Use the compact preset');
+  expect(interrupted).toHaveAccessibleName('Interrupted, not answered: Format? · Tags?');
+  expect(within(interrupted!).queryByTestId('chat-ask-answer')).toBeNull();
+  for (const choice of within(interrupted!).getAllByRole('radio')) expect(choice).toBeDisabled();
+});
+
+it.each(['synthetic', 'unverified'])('does not attribute a %s reply to the user', (questionReplyOrigin) => {
+  render(
+    <QuestionCard
+      part={call({
+        content: JSON.stringify({ questionReplyOrigin }),
+        answers: { 'Format?': 'Use the compact preset' },
+        askUserQuestion: [
+          { question: 'Format?', answer: ['Use the compact preset'], choices: [], other: 'Use the compact preset' },
+        ],
+      })}
+    />,
+  );
+  expect(screen.queryByTestId('chat-ask-answer')).toBeNull();
+});
+
+it('routes a reissued question with a fresh request id to the questionnaire', () => {
+  queue.front = {
+    key: 'history:fresh',
+    chatId: 'history',
+    adapterId: 'claude',
+    mode: undefined,
+    from: null,
+    reply: vi.fn(),
+    entry: {
+      requestId: 'fresh',
+      askedAt: 0,
+      options: [],
+      request: {
+        requestId: 'fresh',
+        toolUseId: 'toolu_1',
+        toolName: 'AskUserQuestion',
+        input: { questions },
+        suggestions: [],
+      },
+    },
+  };
+  render(<ChatGateMount />);
+  expect(screen.getByTestId('chat-question-gate')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-permission-gate')).toBeNull();
 });
