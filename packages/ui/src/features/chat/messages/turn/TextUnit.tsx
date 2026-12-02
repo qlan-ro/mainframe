@@ -48,6 +48,7 @@ export function ImageRow({ unit }: { unit: TurnUnit }) {
       icon={<RowGlyph icon={ImagePlus} status="success" />}
       verb="Generated image"
       receipt="1 image"
+      output
     >
       <ZoomableImage
         src={unit.part.image}

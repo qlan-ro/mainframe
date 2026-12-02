@@ -131,12 +131,15 @@ function TraceCollapsibleTrigger({
 
 function TraceCollapsibleContent({
   inset = true,
+  guide = true,
   animate = true,
   className,
   children,
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & {
   inset?: boolean;
+  /** The guide line beside an inset list of steps; off for a body that carries its own border (code, a diff, a terminal). */
+  guide?: boolean;
   /** The height animation; off where something else holds the row in place (the transcript's row anchor). */
   animate?: boolean;
 }) {
@@ -156,7 +159,8 @@ function TraceCollapsibleContent({
         <div
           data-slot="trace-collapsible-content-inner"
           className={cn(
-            'mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground',
+            'mt-2 mb-1 min-w-0 pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground',
+            guide ? 'ml-[calc(--spacing(2)-1px)] border-l' : 'ml-2',
             className,
           )}
         >
