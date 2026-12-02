@@ -1,8 +1,10 @@
 /**
  * A command and what it printed, on the terminal's ground (T1b). As the Code Block docs put
- * output in a Trace, it wraps and scrolls inside a capped block. It streams through
- * `useHighlightedCode`'s `terminal` language: while a command runs, only the lines that
- * arrived since the last chunk are coloured, and the lines before keep their nodes.
+ * output in a Trace, it wraps and scrolls inside a capped block. It colours through
+ * `useHighlightedCode`'s `terminal` language, so output that grows (a background command's,
+ * re-read while it runs) colours only the lines that arrived since the last read, and the
+ * lines before keep their nodes. A foreground command's output arrives once, when it ends:
+ * neither adapter forwards it while the command runs.
  */
 import { TerminalIcon } from 'lucide-react';
 import { stripEscapes } from '@/lib/terminal-lines';
@@ -19,8 +21,10 @@ import {
 import { useWrap, WrapToggle } from './code-frame';
 
 export function TerminalBody({ id, command, output }: { id: string; command?: string; output: string }) {
-  const text = stripEscapes(output).replace(/\n$/, '');
-  const lines = useHighlightedCode(text, 'terminal');
+  const printed = stripEscapes(output);
+  // The hook drops the closing newline itself; Copy takes the same text.
+  const lines = useHighlightedCode(printed, 'terminal');
+  const text = printed.replace(/\n$/, '');
   const { wrap, toggle } = useWrap(`terminal:${id}`, true);
   return (
     <CodeBlock size="sm" variant="terminal" data-testid="chat-bash-region">

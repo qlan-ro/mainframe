@@ -1,14 +1,14 @@
 /**
  * shadcn Code Block's `useHighlightedCode` (`hooks/use-highlighted-code.ts` from the
- * registry), unchanged but for the import path and the highlighter's type.
+ * registry), unchanged but for the import path, the highlighter's type, and its loading
+ * step lifted out as `useHighlighter` so a diff can highlight each side on its own.
  */
 import * as React from 'react';
 
 import { loadHighlighter, type LoadedHighlighter } from '@/lib/highlighter';
 
-export function useHighlightedCode(value: string, language: string) {
-  // A trailing newline would render as an extra empty line.
-  const code = value.endsWith('\n') ? value.slice(0, -1) : value;
+/** The highlighter for `language` once it has loaded; null before, or for a language it lacks. */
+export function useHighlighter(language: string) {
   const [loaded, setLoaded] = React.useState<{
     language: string;
     highlighter: LoadedHighlighter | null;
@@ -30,6 +30,14 @@ export function useHighlightedCode(value: string, language: string) {
       cancelled = true;
     };
   }, [language]);
+
+  return highlighter;
+}
+
+export function useHighlightedCode(value: string, language: string) {
+  // A trailing newline would render as an extra empty line.
+  const code = value.endsWith('\n') ? value.slice(0, -1) : value;
+  const highlighter = useHighlighter(language);
 
   // The complete lines, highlighted. While the code streams, only the new
   // lines are tokenized, starting from the grammar state of the last one.

@@ -12,14 +12,14 @@
  * blockquote, table) gets the hover-revealed add-note affordance via
  * MarkdownAnnotatedBlock; absent, this renders exactly as before.
  */
-import { useMemo, type ComponentPropsWithoutRef, type JSX, type ReactNode } from 'react';
+import { useMemo, type ComponentPropsWithoutRef, type JSX } from 'react';
 import Markdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { useHost } from '@/lib/host';
 import { urlTransform } from '@/features/chat/parts/markdown-url-transform';
-import { MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
+import { fenceOf, MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
 import { MarkdownAnnotatedBlock } from './MarkdownAnnotatedBlock';
 import { MarkdownNotesProvider, type MarkdownNotesContextValue } from './markdown-notes-context';
 
@@ -45,14 +45,6 @@ function Anchor({ href, children, ...props }: ElProps<'a'>) {
       {children}
     </a>
   );
-}
-
-// ── Code block ────────────────────────────────────────────────────────────────
-
-/** A fenced block, as the transcript draws one. */
-function CodeBlock({ className, children }: { className?: string; children?: ReactNode }) {
-  const raw = String(children ?? '').replace(/\n$/, '');
-  return <MarkdownCodeBlock code={raw} language={/language-(\w+)/.exec(className ?? '')?.[1]} />;
 }
 
 // ── Component map ─────────────────────────────────────────────────────────────
@@ -110,26 +102,26 @@ const components = {
       <blockquote {...p} className="my-2 border-l-[3px] border-primary/40 pl-3 text-sm text-muted-foreground" />
     </MarkdownAnnotatedBlock>
   ),
-  code: ({ className, children, ...props }: ElProps<'code'>) => {
-    // Fenced code blocks carry a language-* class; inline code does not.
-    if (className?.startsWith('language-')) {
-      return <CodeBlock className={className}>{children}</CodeBlock>;
-    }
+  // Only inline code reaches here: `pre` reads a fence from its `code` child and never renders it.
+  code: ({ node: _node, className: _className, children, ...props }: BlockProps<'code'>) => (
+    <code
+      {...props}
+      className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-mf-code-cmt"
+    >
+      {children}
+    </code>
+  ),
+  // A fence, with or without a language, is a `pre` around one `code` element: the
+  // transcript's Code Block replaces both. The wrapper keeps the fence's source position
+  // for notes (mdast-util-to-hast puts it on the pre).
+  pre: ({ node, children }: BlockProps<'pre'>) => {
+    const fence = fenceOf(children);
     return (
-      <code
-        {...props}
-        className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-mf-code-cmt"
-      >
-        {children}
-      </code>
+      <MarkdownAnnotatedBlock node={node}>
+        {fence ? <MarkdownCodeBlock code={fence.code} language={fence.language} /> : <pre>{children}</pre>}
+      </MarkdownAnnotatedBlock>
     );
   },
-  // Suppress the default pre wrapper — CodeBlock renders its own <pre>; this
-  // one only carries the fence's source position (fact: mdast-util-to-hast
-  // patches position onto both the code node and its pre wrapper).
-  pre: ({ node, children }: BlockProps<'pre'>) => (
-    <MarkdownAnnotatedBlock node={node}>{children}</MarkdownAnnotatedBlock>
-  ),
   table: ({ node, ...p }: BlockProps<'table'>) => (
     <MarkdownAnnotatedBlock node={node}>
       <div className="my-2 overflow-x-auto">

@@ -75,14 +75,24 @@ export function MarkdownCodeBlock({ code, language }: { code: string; language?:
   );
 }
 
-export function MarkdownPre({ children }: ComponentProps<'pre'>) {
+/**
+ * A fence's code and language, read from the `code` element the parser puts as a `pre`'s
+ * only child; null when the child is anything else. A fence with no language is still a
+ * fence: only its `pre` says so, since its `code` carries no class.
+ */
+export function fenceOf(children: ReactNode): { code: string; language?: string } | null {
   const child = isValidElement<{ className?: unknown; children?: ReactNode }>(children) ? children : null;
+  if (!child) return null;
   // The parser ends a fence's text with its closing newline; it is no line of code.
-  const code = textOf(child?.props.children).replace(/\n$/, '');
-  const chip = useInstructionChipForLine(code);
-  if (!child) return <pre>{children}</pre>;
+  return { code: textOf(child.props.children).replace(/\n$/, ''), language: languageOf(child.props.className) };
+}
+
+export function MarkdownPre({ children }: ComponentProps<'pre'>) {
+  const fence = fenceOf(children);
+  const chip = useInstructionChipForLine(fence?.code ?? '');
+  if (!fence) return <pre>{children}</pre>;
   if (chip) return <InstructionChip target={chip} variant="block" />;
-  return <MarkdownCodeBlock code={code} language={languageOf(child.props.className)} />;
+  return <MarkdownCodeBlock code={fence.code} language={fence.language} />;
 }
 
 export function MarkdownInlineCode({ className, children, ...props }: ComponentProps<'code'>) {

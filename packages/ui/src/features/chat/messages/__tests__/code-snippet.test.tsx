@@ -26,7 +26,7 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
-    expect(scrollArea).toHaveClass('max-h-[calc(7lh+1.125rem)]', 'overflow-y-hidden', 'scroll-fade-y');
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.375rem)]', 'overflow-y-hidden', 'scroll-fade-y');
   });
 
   it('clamps an eight-line snippet too', () => {
@@ -53,6 +53,16 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     );
   });
 
+  it('names the file’s language and wraps on demand, as a file body does', () => {
+    render(<SnippetBlock id="a" lines={lines(3)} start={42} path="src/total.ts" />);
+    expect(screen.getByTestId('chat-user-snippet-language-a')).toHaveTextContent('ts');
+    const wrap = screen.getByTestId('chat-user-snippet-wrap-a');
+    expect(screen.getByTestId('chat-user-snippet-scroll-a')).not.toHaveAttribute('data-wrap');
+    fireEvent.click(wrap);
+    expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('chat-user-snippet-scroll-a')).toHaveAttribute('data-wrap', 'true');
+  });
+
   it('still renders every line once expanded', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
@@ -72,7 +82,7 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     expect(toggleAfterCollapse).toHaveTextContent('Show all 12 lines');
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
-    expect(scrollArea).toHaveClass('max-h-[calc(7lh+1.125rem)]');
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.375rem)]');
   });
 });
 

@@ -12,15 +12,17 @@ import { useRetainedValue } from '@/components/ui/disclosure-state';
 import { useFileBases } from '../chat-file-bases';
 
 /**
- * Show More's cap while collapsed: the preview's lines, plus the content's top and
- * bottom padding in the small size beside a header (`pt-1.5` and `py-3`'s bottom: 6 and
- * 12 px), so exactly that many lines show and the last one fades. Expanded, the cap rises rather than going
- * (Show More › Max Height). Static strings, so Tailwind sees each one.
+ * Show More's cap while collapsed: the content's top padding in the small size beside a
+ * header (`pt-1.5`, 6 px) and the preview's lines, and no more. The bottom padding sits
+ * after the last rendered line inside the scroller, so counting it would uncover the top
+ * of the next line; without it exactly that many lines show, and the last one fades into
+ * the footer. Expanded, the cap rises rather than going (Show More › Max Height). Static
+ * strings, so Tailwind sees each one.
  */
 const COLLAPSED = {
-  7: 'max-h-[calc(7lh+1.125rem)] overflow-y-hidden scroll-fade-y',
-  12: 'max-h-[calc(12lh+1.125rem)] overflow-y-hidden scroll-fade-y',
-  16: 'max-h-[calc(16lh+1.125rem)] overflow-y-hidden scroll-fade-y',
+  7: 'max-h-[calc(7lh+0.375rem)] overflow-y-hidden scroll-fade-y',
+  12: 'max-h-[calc(12lh+0.375rem)] overflow-y-hidden scroll-fade-y',
+  16: 'max-h-[calc(16lh+0.375rem)] overflow-y-hidden scroll-fade-y',
 } as const;
 const EXPANDED = 'max-h-96 scroll-fade-y';
 
@@ -29,8 +31,10 @@ export type PreviewLines = keyof typeof COLLAPSED;
 /**
  * Show More for a body of `total` lines previewing `limit`. It is kept by `key`, so a
  * row scrolled away and back stays as the reader left it. `shown` is how many lines
- * to render: one past the preview while collapsed, for the fade to run into. `slack`
- * is how many lines past the preview still show whole without the control.
+ * to render: one past the preview while collapsed, so the content overflows the cap and
+ * the fade runs. `slack` is how many lines past the preview still show whole without the
+ * control: with the default two, a body of up to `limit + 2` lines shows in full (a
+ * 14-line read, an 18-line edit).
  */
 export function useShowMore(key: string, total: number, limit: PreviewLines, slack = 2) {
   const [expanded, setExpanded] = useRetainedValue(`all-lines:${key}`, false);

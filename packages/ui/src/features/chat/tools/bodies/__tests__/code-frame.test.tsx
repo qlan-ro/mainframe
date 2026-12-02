@@ -69,7 +69,7 @@ describe('a read in Code Block', () => {
     const button = screen.getByRole('button', { name: 'Show all 30 lines' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveAttribute('aria-controls', pre.id);
-    expect(pre.className).toContain('max-h-[calc(12lh+1.125rem)]');
+    expect(pre.className).toContain('max-h-[calc(12lh+0.375rem)]');
     expect(pre.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(13);
 
     fireEvent.click(button);
@@ -122,6 +122,37 @@ describe('an edit in Code Block', () => {
       'line 90',
     ]);
   });
+  it('highlights the removed and the added side each on its own', async () => {
+    // A removed `/*` opens a comment only on the old side; the new side reads on as code.
+    const sides = [
+      { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: ['-/* old', '+const a = 1;', ' const b = 2;'] },
+    ];
+    render(<DiffBody id="sides" hunks={sides} path="a.ts" testId="sides" />);
+    await waitFor(() => {
+      const rows = [...screen.getByTestId('sides').querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
+      const keyword = (row: HTMLElement) =>
+        [...row.querySelectorAll<HTMLElement>('span[style*="color"]')].find((span) => span.textContent === 'const');
+      expect(rows[0]!.querySelector<HTMLElement>('span[style*="color"]')?.style.color).toBe('var(--mf-code-cmt)');
+      expect(keyword(rows[1]!)?.style.color).toBe('var(--mf-code-kw)');
+      expect(keyword(rows[2]!)?.style.color).toBe('var(--mf-code-kw)');
+    });
+  });
+
+  it('starts each hunk from a fresh grammar state', async () => {
+    const apart = [
+      { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: [' /* the file goes on'] },
+      { oldStart: 90, oldLines: 1, newStart: 90, newLines: 1, lines: [' const c = 3;'] },
+    ];
+    render(<DiffBody id="apart" hunks={apart} path="a.ts" testId="apart" />);
+    await waitFor(() => {
+      const rows = [...screen.getByTestId('apart').querySelectorAll<HTMLElement>('[data-slot=code-block-line]')];
+      const last = rows[rows.length - 1]!;
+      const keyword = [...last.querySelectorAll<HTMLElement>('span[style*="color"]')].find(
+        (span) => span.textContent === 'const',
+      );
+      expect(keyword?.style.color).toBe('var(--mf-code-kw)');
+    });
+  });
 });
 
 describe('a terminal in Code Block', () => {
@@ -145,5 +176,14 @@ describe('a terminal in Code Block', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     });
     expect(writeText).toHaveBeenCalledWith('a.ts');
+  });
+  it('keeps a trailing blank row, once, in the rows and in Copy', async () => {
+    render(<TerminalBody id="t3" output={'first\n\n'} />);
+    const rows = [...screen.getByTestId('chat-bash-output').querySelectorAll('[data-slot=code-block-line]')];
+    expect(rows.map((row) => row.textContent)).toEqual(['first', '\n']);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    });
+    expect(writeText).toHaveBeenCalledWith('first\n');
   });
 });

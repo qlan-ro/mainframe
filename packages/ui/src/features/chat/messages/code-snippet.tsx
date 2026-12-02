@@ -12,7 +12,7 @@ import {
   CodeBlockTitle,
 } from '@/components/ui/code-block';
 import { OpenInEditor } from '../tools/bodies/CodeBody';
-import { ShowMoreFooter, useShowMore } from '../tools/bodies/code-frame';
+import { ShowMoreFooter, useShowMore, useWrap, WrapToggle } from '../tools/bodies/code-frame';
 
 /** The lines, numbered from `start` and highlighted by the file's language. */
 export function SnippetLines({
@@ -36,7 +36,10 @@ export function rangeLabel(range: { start: number; end?: number }): string {
   return range.end != null && range.end !== range.start ? `L${range.start}–${range.end}` : `L${range.start}`;
 }
 
-/** Seven lines, then Show all; the range is the title, with Open in editor and Copy. */
+/**
+ * Seven lines, then Show all. The range is the title, then the file's language, Wrap,
+ * Open in editor and Copy, as a tool's file body has them.
+ */
 export function SnippetBlock({
   id,
   lines,
@@ -51,17 +54,22 @@ export function SnippetBlock({
   path?: string;
 }) {
   const more = useShowMore(`snippet:${id}`, lines.length, 7, 0);
+  const { wrap, toggle } = useWrap(`snippet:${id}`);
+  const language = languageOfPath(path);
   return (
     <CodeBlock size="sm" data-testid={`chat-user-snippet-${id}`}>
       <CodeBlockHeader>
         <CodeBlockTitle>{rangeLabel({ start, end })}</CodeBlockTitle>
+        {language && <span data-testid={`chat-user-snippet-language-${id}`}>{language}</span>}
         <CodeBlockActions>
+          <WrapToggle wrap={wrap} onToggle={toggle} testId={`chat-user-snippet-wrap-${id}`} />
           {path && <OpenInEditor path={path} line={start} testId={`chat-user-snippet-open-${id}`} />}
           <CodeBlockCopyButton value={lines.join('\n')} data-testid={`chat-user-snippet-copy-${id}`} />
         </CodeBlockActions>
       </CodeBlockHeader>
       <SnippetLines
         {...more.content}
+        wrap={wrap}
         data-testid={`chat-user-snippet-scroll-${id}`}
         lines={lines.slice(0, more.shown)}
         start={start}
