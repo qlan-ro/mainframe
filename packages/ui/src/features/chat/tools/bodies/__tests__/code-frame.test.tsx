@@ -69,7 +69,7 @@ describe('a read in Code Block', () => {
     const button = screen.getByRole('button', { name: 'Show all 30 lines' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveAttribute('aria-controls', pre.id);
-    expect(pre.className).toContain('max-h-[calc(12lh+0.875rem)]');
+    expect(pre.className).toContain('max-h-[calc(12lh+1.125rem)]');
     expect(pre.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(13);
 
     fireEvent.click(button);

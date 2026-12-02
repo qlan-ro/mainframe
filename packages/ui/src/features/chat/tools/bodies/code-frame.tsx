@@ -13,14 +13,14 @@ import { useFileBases } from '../chat-file-bases';
 
 /**
  * Show More's cap while collapsed: the preview's lines, plus the content's top and
- * bottom padding beside a header and a footer (`pt-1.5`, `pb-2`), so exactly that many
- * lines show and the last one fades. Expanded, the cap rises rather than going
+ * bottom padding in the small size beside a header (`pt-1.5` and `py-3`'s bottom: 6 and
+ * 12 px), so exactly that many lines show and the last one fades. Expanded, the cap rises rather than going
  * (Show More › Max Height). Static strings, so Tailwind sees each one.
  */
 const COLLAPSED = {
-  7: 'max-h-[calc(7lh+0.875rem)] overflow-y-hidden scroll-fade-y',
-  12: 'max-h-[calc(12lh+0.875rem)] overflow-y-hidden scroll-fade-y',
-  16: 'max-h-[calc(16lh+0.875rem)] overflow-y-hidden scroll-fade-y',
+  7: 'max-h-[calc(7lh+1.125rem)] overflow-y-hidden scroll-fade-y',
+  12: 'max-h-[calc(12lh+1.125rem)] overflow-y-hidden scroll-fade-y',
+  16: 'max-h-[calc(16lh+1.125rem)] overflow-y-hidden scroll-fade-y',
 } as const;
 const EXPANDED = 'max-h-96 scroll-fade-y';
 

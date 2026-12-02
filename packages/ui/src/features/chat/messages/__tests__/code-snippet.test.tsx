@@ -26,7 +26,7 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
-    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.875rem)]', 'overflow-y-hidden', 'scroll-fade-y');
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+1.125rem)]', 'overflow-y-hidden', 'scroll-fade-y');
   });
 
   it('clamps an eight-line snippet too', () => {
@@ -72,7 +72,7 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     expect(toggleAfterCollapse).toHaveTextContent('Show all 12 lines');
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
-    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.875rem)]');
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+1.125rem)]');
   });
 });
 
