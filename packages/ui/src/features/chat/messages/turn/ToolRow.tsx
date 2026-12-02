@@ -146,6 +146,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       }
       defaultOpen={failedOpen}
       filePath={filePath}
+      output
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >

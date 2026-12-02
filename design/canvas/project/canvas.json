@@ -116,7 +116,7 @@
       "y": 4291
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
-      "h": 2818,
+      "h": 3064,
       "page": "session-panel",
       "title": "Session panel — Activity",
       "w": 1240,
@@ -129,7 +129,7 @@
       "title": "Session panel — from a row to the transcript",
       "w": 1536,
       "x": 0,
-      "y": 4628
+      "y": 5674
     },
     "Chat-SessionPanel-Modes.dc.html": {
       "h": 1088,
@@ -137,7 +137,7 @@
       "title": "Session panel — docked, floating, hidden",
       "w": 4252,
       "x": 0,
-      "y": 5876
+      "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
       "h": 2030,
@@ -413,7 +413,7 @@
       "title": "Workspace — floating session panel",
       "w": 1536,
       "x": 0,
-      "y": 7124
+      "y": 8170
     },
     "Workspace-Viewers.dc.html": {
       "h": 828,
@@ -461,7 +461,7 @@
       "title": "Session panel — Activity could not load",
       "w": 900,
       "x": 0,
-      "y": 9344
+      "y": 10390
     },
     "Workspace-ReviewError.dc.html": {
       "h": 1088,

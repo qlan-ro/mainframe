@@ -1,8 +1,8 @@
 /**
  * The one row of the transcript (T1), on shadcn Trace: glyph, verb, target, where and receipt on one `TraceLine`, with
- * Trace's chevron after the words and the body under Trace's guide line. A row with a body is a `TraceCollapsible`
- * whose trigger is the line; actions sit beside the trigger, never in it. The trigger is the first `aria-expanded`
- * control inside, which is how an Activity jump opens the row.
+ * Trace's chevron after the words and the body under it: a list of steps beside Trace's guide line, code or output
+ * without one. A row with a body is a `TraceCollapsible` whose trigger is the line; actions sit beside the trigger,
+ * never in it. The trigger is the first `aria-expanded` control inside, which is how an Activity jump opens the row.
  */
 import type { ReactElement, ReactNode, Ref } from 'react';
 import { Slot } from 'radix-ui';
@@ -47,6 +47,8 @@ export interface RowDisclosureProps {
   /** An icon after the words, for a row whose press opens something else. */
   trailing?: ReactNode;
   children?: ReactNode;
+  /** The body is code or a call's output (Code Block, diff, terminal), which has its own border: no guide line beside it. */
+  output?: boolean;
   defaultOpen?: boolean;
   filePath?: string;
   /** The tool the row stands for. */
@@ -160,7 +162,12 @@ export function RowDisclosure(props: RowDisclosureProps) {
         }
       />
       {/* Rows inside keep the steps' rhythm: a 24 px line every 28 px, as Trace's list spaces them. */}
-      <TraceCollapsibleContent data-testid={`${props.testId}-body`} animate={false} className="flex flex-col gap-1">
+      <TraceCollapsibleContent
+        data-testid={`${props.testId}-body`}
+        animate={false}
+        guide={!props.output}
+        className="flex flex-col gap-1"
+      >
         {props.children}
       </TraceCollapsibleContent>
     </TraceCollapsible>

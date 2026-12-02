@@ -89,6 +89,7 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
       press={effective && <LauncherPress runId={launch.runId} name={name} />}
       trailing={effective && <PanelRight />}
       defaultOpen={failedOpen || launch.error !== undefined}
+      output
     >
       {said ? <LaunchBody part={part} failed={status === 'failed'} error={launch.error} /> : undefined}
     </RowDisclosure>

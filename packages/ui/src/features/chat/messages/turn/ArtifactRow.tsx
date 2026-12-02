@@ -57,6 +57,7 @@ export function ArtifactRow({ unit, part, turnKey }: ToolRowProps) {
       actions={status === 'success' && call.url ? <OpenActions url={call.url} /> : undefined}
       defaultOpen={failedOpen}
       tool={part.toolName}
+      output
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
       {showText ? (
