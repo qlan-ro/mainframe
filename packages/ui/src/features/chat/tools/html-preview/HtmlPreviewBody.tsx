@@ -20,9 +20,6 @@ export function HtmlPreviewBody(props: BodyProps) {
   if (!chatId) {
     return <BodyNote>This preview is no longer available.</BodyNote>;
   }
-  if (typeof IntersectionObserver === 'undefined' || typeof HTMLIFrameElement === 'undefined') {
-    return <BodyNote>Interactive previews aren’t available here.</BodyNote>;
-  }
   if (!active) return null;
   return <VisiblePreview key={JSON.stringify([chatId, toolCallId, reference.previewId])} {...props} chatId={chatId} />;
 }
@@ -32,7 +29,12 @@ function VisiblePreview(props: BodyProps & { chatId: string }) {
   const visible = usePreviewVisibility(slot);
   const [height, setHeight] = useState(320);
   return (
-    <div ref={slot} style={{ minHeight: height }} data-testid={`${props.testId}-slot`}>
+    <div
+      ref={slot}
+      style={{ minHeight: height }}
+      data-activity-id={props.toolCallId}
+      data-testid={`${props.testId}-slot`}
+    >
       {visible && <FetchedPreview {...props} height={height} onHeight={setHeight} />}
     </div>
   );
@@ -46,8 +48,13 @@ function FetchedPreview({
   height,
   onHeight,
 }: BodyProps & { chatId: string; height: number; onHeight: (height: number) => void }) {
-  const [result, setResult] = useState<{ url: string } | { error: string }>();
+  const [result, setResult] = useState<{ url: string } | { error: string; retryable: boolean }>();
+  const [attempt, setAttempt] = useState(0);
   const { previewId, title } = reference;
+  const retry = () => {
+    setResult(undefined);
+    setAttempt((previous) => previous + 1);
+  };
   useEffect(() => {
     const controller = new AbortController();
     void getHtmlPreviewUrl(chatId, previewId, toolCallId, controller.signal).then(
@@ -57,6 +64,7 @@ function FetchedPreview({
       (error: unknown) => {
         if (!controller.signal.aborted) {
           setResult({
+            retryable: !(error instanceof ApiRequestError && error.status === 404),
             error:
               error instanceof ApiRequestError && error.status === 404
                 ? 'This preview is no longer available.'
@@ -66,13 +74,21 @@ function FetchedPreview({
       },
     );
     return () => controller.abort();
-  }, [chatId, previewId, toolCallId]);
+  }, [attempt, chatId, previewId, toolCallId]);
 
-  if (!result) return <BodyNote>Loading preview…</BodyNote>;
+  if (!result)
+    return <div role="status" aria-label="Loading preview" className="rounded-lg bg-muted" style={{ height }} />;
   if ('error' in result)
     return (
       <div data-testid={`${testId}-unavailable`}>
-        <BodyNote>{result.error}</BodyNote>
+        <BodyNote>
+          {result.error}
+          {result.retryable && (
+            <button type="button" className="ml-1.5 underline" onClick={retry}>
+              Retry
+            </button>
+          )}
+        </BodyNote>
       </div>
     );
   return (
@@ -82,6 +98,7 @@ function FetchedPreview({
       testId={`${testId}-frame`}
       height={height}
       onHeight={onHeight}
+      onRetry={retry}
     />
   );
 }

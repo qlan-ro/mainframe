@@ -173,7 +173,7 @@ Mark as sent, Remove and a late provider echo clear the uncertain head. The daem
 
 ### Published HTML previews
 
-The web and desktop transcripts run published HTML in a sandboxed iframe after the row enters view. The host resolves the publishing chat and call through the authenticated daemon API. The iframe loads the document with a single-use ticket that expires after 60 seconds. The daemon sends the preview's CSP in the document response. The packaged desktop allows the preview path on the local and saved paired daemon origins when the app page loads. Reload the desktop app after pairing a new daemon to pick up its origin. Mobile displays the receipt.
+The web and desktop transcripts display published HTML inline in a borderless sandboxed iframe after the preview enters view. The page stays visible when the finished work folds. The publish title names the iframe for assistive technology. The host resolves the publishing chat and call through the authenticated daemon API. The iframe loads the document with a single-use ticket that expires after 60 seconds. The daemon sends the preview's CSP in the document response. The packaged desktop allows the preview path on the local and saved paired daemon origins when the app page loads. Reload the desktop app after pairing a new daemon to pick up its origin. Mobile displays the receipt.
 
 The iframe sets `allow=""` and requests no feature delegation. Browser defaults and inherited Permissions Policy still apply, including features whose default allowlist is `*`.
 

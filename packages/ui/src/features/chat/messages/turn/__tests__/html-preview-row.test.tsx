@@ -1,10 +1,10 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { HtmlPreviewFrame } from '@/features/chat/tools/html-preview/HtmlPreviewFrame';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, chatWork, failed, running, stamps, text, tool, user } from './fixtures';
 
 const api = vi.hoisted(() => ({ getHtmlPreviewUrl: vi.fn() }));
 vi.mock('@/lib/api/html-previews', () => api);
@@ -60,7 +60,12 @@ function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
     result: REFERENCE,
     ...over,
   });
-  const messages = [user('Show it'), assistant([part, ...extra, text('Done')])];
+  const messages = [
+    user('Show it'),
+    assistant([tool(), part, ...extra, text('Done')], 'message', {
+      stamps: stamps('user', ['work', 'work', ...extra.map(() => 'work' as const), 'answer']),
+    }),
+  ];
   const conversation = (active: boolean) => (
     <ConversationVisibility.Provider value={active}>
       <TurnFixture rootId={`hr-${roots}`} messages={messages} />
@@ -74,13 +79,7 @@ const frame = () => screen.queryByTestId<HTMLIFrameElement>('html-preview-hr-fra
 
 it('mounts only after positive intersection and unmounts when it leaves', async () => {
   show();
-  expect(screen.getByText('Published')).toBeInTheDocument();
-  const row = screen.getByTestId('chat-row-hr');
-  expect(row).toHaveAttribute('data-slot', 'trace-collapsible');
-  const body = screen.getByTestId('chat-row-hr-body');
-  const content = body.querySelector('[data-slot="trace-collapsible-content-inner"]');
-  expect(content).toBeInTheDocument();
-  expect(content).not.toHaveClass('border-l');
+  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
   act(() => report(true, 0));
   expect(frame()).toBeNull();
   expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
@@ -97,6 +96,23 @@ it('mounts only after positive intersection and unmounts when it leaves', async 
   expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
 });
 
+it('keeps the borderless preview inline when the finished work folds', async () => {
+  useUiPrefs.setState({ finishedWork: 'fold' });
+  show();
+  const [toggle] = chatWork();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  act(() => report(true));
+  const iframe = await screen.findByTitle('Counter');
+  expect(iframe).toHaveClass('border-0', 'bg-transparent');
+  expect(iframe.closest('[data-work-turn]')).toBeNull();
+  expect(iframe.compareDocumentPosition(screen.getByText('Done')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(toggle!);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(toggle!);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(frame()).toBe(iframe);
+});
+
 it('unmounts the preview when switching away from a still-mounted chat', async () => {
   const setActive = show();
   act(() => report(true));
@@ -104,7 +120,7 @@ it('unmounts the preview when switching away from a still-mounted chat', async (
 
   setActive(false);
   expect(frame()).toBeNull();
-  expect(screen.getByText('Published')).toBeInTheDocument();
+  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
   expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
 
   setActive(true);
@@ -118,6 +134,8 @@ it('shows a fetch failure inline', async () => {
   show();
   act(() => report(true));
   expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent("The preview couldn't be loaded.");
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTitle('Counter')).toBeInTheDocument();
 });
 
 it('validates, throttles and clamps frame heights', async () => {

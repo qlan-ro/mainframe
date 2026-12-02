@@ -1,5 +1,5 @@
 /** One step of a turn (T1a). Agents, delegated tasks, workflows, artifacts and HTML previews have rows of their own. */
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
 import { ToolBody } from '../../tools/bodies/ToolBody';
@@ -31,6 +31,7 @@ export interface ToolRowProps {
   part: ToolPart;
   /** The turn the row belongs to; absent in a sub-agent's own steps. */
   turnKey?: string;
+  wrapFallback?: (row: ReactNode) => ReactNode;
 }
 
 export function useToolFacts({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>): ToolRowFacts {

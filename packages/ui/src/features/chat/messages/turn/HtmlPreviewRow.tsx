@@ -6,7 +6,9 @@
  * carries no reference keeps the ordinary result text.
  */
 import { useMemo } from 'react';
+import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { useChatId } from '../../tools/chat-tool-context';
+import { BodyNote } from '../../tools/bodies/Surface';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { HtmlPreviewBody } from '../../tools/html-preview/HtmlPreviewBody';
 import { publishedPreview } from '../../view-model/turn/tool-values';
@@ -21,12 +23,35 @@ function size(bytes: number): string {
   return bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`;
 }
 
-export function HtmlPreviewRow({ unit, part, turnKey }: ToolRowProps) {
-  const facts = useToolFacts({ unit, part });
-  const { status } = facts;
+export function HtmlPreviewRow({ wrapFallback, ...props }: ToolRowProps) {
+  const { part } = props;
+  const facts = useToolFacts(props);
   const chatId = useChatId();
+  const reference = useMemo(() => (facts.status === 'success' ? publishedPreview(part) : null), [facts.status, part]);
+  const canRender = typeof IntersectionObserver !== 'undefined' && typeof HTMLIFrameElement !== 'undefined';
+  if (reference && canRender) {
+    return (
+      <HtmlPreviewBody
+        chatId={chatId}
+        toolCallId={part.toolCallId}
+        reference={reference}
+        testId={`html-preview-${part.toolCallId}`}
+      />
+    );
+  }
+  const fallback = <HtmlPreviewFallback {...props} facts={facts} reference={reference} />;
+  return wrapFallback ? wrapFallback(fallback) : fallback;
+}
+
+function HtmlPreviewFallback({
+  unit,
+  part,
+  turnKey,
+  facts,
+  reference,
+}: ToolRowProps & { facts: ReturnType<typeof useToolFacts>; reference: HtmlPreviewRef | null }) {
+  const { status } = facts;
   const failed = status === 'failed';
-  const reference = useMemo(() => (status === 'success' ? publishedPreview(part) : null), [status, part]);
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const duration = useStepDuration({ ...facts, running: status === 'running' });
   const title = reference?.title ?? 'HTML preview';
@@ -48,12 +73,7 @@ export function HtmlPreviewRow({ unit, part, turnKey }: ToolRowProps) {
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
       {reference ? (
-        <HtmlPreviewBody
-          chatId={chatId}
-          toolCallId={part.toolCallId}
-          reference={reference}
-          testId={`html-preview-${part.toolCallId}`}
-        />
+        <BodyNote>Interactive previews aren’t available here.</BodyNote>
       ) : failed || status === 'success' || status === 'denied' ? (
         <ResultBlock part={part} failed={failed} testId="html-preview-result" />
       ) : undefined}

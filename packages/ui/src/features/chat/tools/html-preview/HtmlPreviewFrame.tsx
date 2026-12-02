@@ -8,10 +8,11 @@ interface FrameProps {
   title: string;
   testId: string;
   height: number;
+  onRetry?: () => void;
   onHeight: (height: number) => void;
 }
 
-export function HtmlPreviewFrame({ url, title, testId, height, onHeight }: FrameProps) {
+export function HtmlPreviewFrame({ url, title, testId, height, onHeight, onRetry }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
@@ -37,7 +38,17 @@ export function HtmlPreviewFrame({ url, title, testId, height, onHeight }: Frame
       clearTimeout(pending);
     };
   }, [onHeight]);
-  if (unavailable) return <BodyNote>The preview couldn't be loaded.</BodyNote>;
+  if (unavailable)
+    return (
+      <BodyNote>
+        The preview couldn't be loaded.
+        {onRetry && (
+          <button type="button" className="ml-1.5 underline" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </BodyNote>
+    );
   return (
     <iframe
       ref={frame}
@@ -47,7 +58,7 @@ export function HtmlPreviewFrame({ url, title, testId, height, onHeight }: Frame
       referrerPolicy="no-referrer"
       allow=""
       src={url}
-      className="block w-full rounded-lg border border-border"
+      className="block w-full border-0 bg-transparent"
       style={{ height }}
     />
   );
