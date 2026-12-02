@@ -1,90 +1,56 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HtmlPreviewFrame } from '@/features/chat/tools/html-preview/HtmlPreviewFrame';
+import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
 import { ApiRequestError } from '@/lib/api/http';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { forgetIsolation } from '../../../tools/html-preview/isolation-probe';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
 
-const api = vi.hoisted(() => ({ getHtmlPreview: vi.fn() }));
-const native = vi.hoisted(() => ({
-  htmlPreviewSupported: vi.fn(),
-  htmlPreviewProbe: vi.fn(),
-  htmlPreviewOpen: vi.fn(),
-  htmlPreviewPlace: vi.fn(),
-  htmlPreviewClose: vi.fn(),
-}));
+const api = vi.hoisted(() => ({ getHtmlPreviewUrl: vi.fn() }));
 vi.mock('@/lib/api/html-previews', () => api);
-vi.mock('@/lib/tauri/html-preview', () => native);
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
+const PREVIEW_URL = 'http://127.0.0.1:31500/api/html-preview-document/hp_0123?ticket=test';
 const PAGE = '<button onclick="this.textContent=1">0</button>';
 const REFERENCE = '{"previewId":"hp_0123","title":"Counter","bytes":4200}';
-const CODEX = `[{"text":${JSON.stringify(REFERENCE)},"type":"text"}]`;
+let report: (visible: boolean, height?: number) => void;
 
-/** An observer entry: the slot shows (`true`), is off screen (`false`), or touches the edge with no area (`'edge'`). */
-function entry(shown: boolean | 'edge'): IntersectionObserverEntry {
-  const intersectionRect = { width: shown === false ? 0 : 400, height: shown === true ? 320 : 0 };
-  return { isIntersecting: shown !== false, intersectionRect } as IntersectionObserverEntry;
-}
-
-/** Whether a slot is on screen when the observer first reports it. */
-let onScreen: boolean | 'edge' = true;
-class OnScreenObserver {
-  constructor(private readonly callback: IntersectionObserverCallback) {}
-  observe() {
-    this.callback([entry(onScreen)], this as unknown as IntersectionObserver);
+class PreviewObserver {
+  constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+    const threshold = Number(options?.threshold ?? 0);
+    let previousIntersecting: boolean | undefined;
+    let previousAboveThreshold: boolean | undefined;
+    report = (visible, height = visible ? 320 : 0) => {
+      const intersectionRatio = height / 320;
+      const aboveThreshold = intersectionRatio >= threshold;
+      if (visible === previousIntersecting && aboveThreshold === previousAboveThreshold) return;
+      previousIntersecting = visible;
+      previousAboveThreshold = aboveThreshold;
+      callback(
+        [
+          {
+            isIntersecting: visible,
+            intersectionRatio,
+            intersectionRect: { width: 400, height },
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      );
+    };
   }
+  observe() {}
   disconnect() {}
 }
-
-/** Lays out the running page's slot (jsdom lays out nothing): 400 x 320 inside a 1 px border, well inside the window. */
-function layOutSlot() {
-  const isSlot = (node: Element) => node.getAttribute('data-testid') === 'html-preview-hr-frame';
-  const box = { left: 20, top: 100, width: 402, height: 322, right: 422, bottom: 422, x: 20, y: 100 } as DOMRect;
-  const empty = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 } as DOMRect;
-  return [
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return isSlot(this) ? box : empty;
-    }),
-    ...(['clientLeft', 'clientTop', 'clientWidth', 'clientHeight'] as const).map((key, i) =>
-      vi.spyOn(Element.prototype, key, 'get').mockImplementation(function (this: Element) {
-        return isSlot(this) ? [1, 1, 400, 320][i]! : 0;
-      }),
-    ),
-  ];
-}
-let layout: { mockRestore(): void }[] = [];
 
 let roots = 0;
 beforeEach(() => {
   roots++;
-  onScreen = true;
-  vi.stubGlobal('IntersectionObserver', OnScreenObserver);
-  layout = layOutSlot();
-  // These tests run the page, so this client has the isolated renderer (the desktop app on macOS; see the last tests).
-  native.htmlPreviewSupported.mockReset();
-  native.htmlPreviewSupported.mockResolvedValue(true);
-  for (const call of [native.htmlPreviewOpen, native.htmlPreviewPlace, native.htmlPreviewClose]) {
-    call.mockReset();
-    call.mockResolvedValue(undefined);
-  }
+  vi.stubGlobal('IntersectionObserver', PreviewObserver);
   useUiPrefs.setState({ finishedWork: 'open' });
-  api.getHtmlPreview.mockReset();
-  api.getHtmlPreview.mockResolvedValue({
-    id: 'hp_0123',
-    chatId: 'chat-fixture',
-    toolCallId: 'hr',
-    title: 'Counter',
-    html: PAGE,
-  });
-  forgetIsolation();
-  native.htmlPreviewProbe.mockReset();
-  native.htmlPreviewProbe.mockResolvedValue({ verified: true, failures: [] });
+  api.getHtmlPreviewUrl.mockReset();
+  api.getHtmlPreviewUrl.mockResolvedValue(PREVIEW_URL);
 });
-afterEach(() => {
-  vi.unstubAllGlobals();
-  for (const spy of layout) spy.mockRestore();
-});
+afterEach(() => vi.unstubAllGlobals());
 
 function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
   const part = tool({
@@ -94,186 +60,125 @@ function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
     result: REFERENCE,
     ...over,
   });
-  render(
-    <TurnFixture rootId={`hr-${roots}`} messages={[user('Show it'), assistant([part, ...extra, text('Done')])]} />,
+  const messages = [user('Show it'), assistant([part, ...extra, text('Done')])];
+  const conversation = (active: boolean) => (
+    <ConversationVisibility.Provider value={active}>
+      <TurnFixture rootId={`hr-${roots}`} messages={messages} />
+    </ConversationVisibility.Provider>
   );
+  const { rerender } = render(conversation(true));
+  return (active: boolean) => rerender(conversation(active));
 }
 
-const frame = () => screen.queryByTestId('html-preview-hr-frame');
+const frame = () => screen.queryByTestId<HTMLIFrameElement>('html-preview-hr-frame');
 
-async function run() {
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  await waitFor(() => expect(frame()).not.toBeNull());
-  return frame()!;
-}
-
-/** The document the renderer was opened with. */
-function opened(): string {
-  expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(1);
-  return native.htmlPreviewOpen.mock.calls[0]![1] as string;
-}
-
-it.each([
-  ['Claude', REFERENCE],
-  ['Codex', CODEX],
-])(
-  'mounts a %s preview only when asked, in the isolated renderer behind the host policy',
-  async (_provider, result) => {
-    show({ result });
-    expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Published');
-    expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
-    expect(await screen.findByTestId('html-preview-hr-run')).toBeEnabled();
-    expect(frame()).toBeNull();
-    expect(api.getHtmlPreview).not.toHaveBeenCalled();
-    expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
-
-    const slot = await run();
-    // Resolved through this row's own call: the daemon answers only for the call that published it.
-    expect(api.getHtmlPreview).toHaveBeenCalledWith('chat-fixture', 'hp_0123', 'hr', expect.any(AbortSignal));
-    // The page never enters the app's own document: the row holds an empty slot.
-    expect(slot).toBeEmptyDOMElement();
-    expect(slot).toHaveAttribute('aria-label', 'Counter');
-    expect(document.querySelector('iframe')).toBeNull();
-    await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalled());
-    const doc = opened();
-    expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf(PAGE));
-    expect(doc).toContain("connect-src 'none'");
-    expect(doc.endsWith(PAGE)).toBe(true);
-  },
-);
-
-it('expands and collapses at fixed heights, and stops, closing the renderer', async () => {
+it('mounts only after positive intersection and unmounts when it leaves', async () => {
   show();
-  const box = await run();
-  expect(box.style.height).toBe('320px');
-  fireEvent.click(screen.getByTestId('html-preview-hr-expand'));
-  expect(box.style.height).toBe('640px');
-  fireEvent.click(screen.getByTestId('html-preview-hr-expand'));
-  expect(box.style.height).toBe('320px');
-  await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalled());
-  const id = native.htmlPreviewOpen.mock.calls[0]![0] as string;
-  fireEvent.click(screen.getByTestId('html-preview-hr-stop'));
+  expect(screen.getByText('Published')).toBeInTheDocument();
+  act(() => report(true, 0));
   expect(frame()).toBeNull();
-  expect(screen.getByTestId('html-preview-hr-run')).toBeEnabled();
-  await waitFor(() => expect(native.htmlPreviewClose).toHaveBeenCalledWith(id));
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+  act(() => report(true));
+  expect(frame()).toBeNull();
+  const iframe = await screen.findByTestId('html-preview-hr-frame');
+  expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
+  expect(iframe).toHaveAttribute('allow', '');
+  expect(iframe.getAttribute('src')).toBe(PREVIEW_URL);
+  expect(api.getHtmlPreviewUrl).toHaveBeenCalledWith(expect.any(String), 'hp_0123', 'hr', expect.any(AbortSignal));
+  act(() => report(true, 0));
+  expect(frame()).toBeNull();
+  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
 });
 
-it('shows a preview its chat no longer holds as unavailable', async () => {
-  api.getHtmlPreview.mockRejectedValue(new ApiRequestError('Preview not found', [], 404));
-  show();
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent('no longer available');
+it('unmounts the preview when switching away from a still-mounted chat', async () => {
+  const setActive = show();
+  act(() => report(true));
+  const iframe = await screen.findByTestId('html-preview-hr-frame');
+
+  setActive(false);
   expect(frame()).toBeNull();
-  expect(screen.queryByTestId('html-preview-hr-retry')).toBeNull();
+  expect(screen.getByText('Published')).toBeInTheDocument();
+  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
+
+  setActive(true);
+  expect(frame()).toBeNull();
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-frame')).not.toBe(iframe);
 });
 
-it('keeps the page off when the renderer cannot prove its isolation, naming the checks that failed', async () => {
-  const reason = 'simulated failure of the network request check';
-  native.htmlPreviewProbe.mockResolvedValueOnce({ verified: false, failures: [reason] });
+it('shows a fetch failure inline', async () => {
+  api.getHtmlPreviewUrl.mockRejectedValueOnce(new Error('offline'));
   show();
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  const note = await screen.findByTestId('html-preview-hr-unavailable');
-  expect(note).toHaveTextContent(`Failed: ${reason}.`);
-  expect(frame()).toBeNull();
-  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
-  await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
-  await waitFor(() => expect(frame()).not.toBeNull());
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent("The preview couldn't be loaded.");
 });
 
-it('never opens a page whose slot is off screen when it arrives, and stops it there', async () => {
-  // The user scrolled away while the document and the probe were pending.
-  onScreen = false;
+it('validates, throttles and clamps frame heights', async () => {
   show();
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  expect(await screen.findByText('Stopped when it scrolled out of view.')).toBeInTheDocument();
-  await act(async () => {});
-  expect(frame()).toBeNull();
-  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+  act(() => report(true));
+  await screen.findByTestId('html-preview-hr-frame');
+  const iframe = frame()!;
+  vi.useFakeTimers();
+  try {
+    const send = (source: Window | null, height: unknown) =>
+      window.dispatchEvent(new MessageEvent('message', { source, data: { type: 'mainframe-preview-height', height } }));
+    act(() => {
+      send(window, 500);
+      send(iframe.contentWindow, '500');
+      send(iframe.contentWindow, Infinity);
+      vi.advanceTimersByTime(100);
+    });
+    expect(iframe.style.height).toBe('320px');
+    act(() => {
+      send(iframe.contentWindow, 400);
+      send(iframe.contentWindow, 800);
+      vi.advanceTimersByTime(99);
+    });
+    expect(iframe.style.height).toBe('320px');
+    act(() => vi.advanceTimersByTime(1));
+    expect(iframe.style.height).toBe('640px');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
-it('never opens a page whose slot only touches the transcript edge, and stops it there', async () => {
-  // The observer counts an edge-to-edge touch as intersecting, but no part of the page would show.
-  onScreen = 'edge';
-  show();
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  expect(await screen.findByText('Stopped when it scrolled out of view.')).toBeInTheDocument();
-  await act(async () => {});
-  expect(frame()).toBeNull();
-  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+it('replaces an unresponsive frame with an inline error', () => {
+  vi.useFakeTimers();
+  try {
+    render(<HtmlPreviewFrame url={PREVIEW_URL} title="Counter" testId="preview" height={320} onHeight={vi.fn()} />);
+    expect(screen.getByTestId('preview')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(screen.queryByTestId('preview')).toBeNull();
+    expect(screen.getByText("The preview couldn't be loaded.")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
-it('says when the host refuses to open the page, and runs it again on retry', async () => {
-  native.htmlPreviewOpen.mockRejectedValueOnce('html previews open only after the isolation check passes');
+it('reports a deleted or mismatched preview as unavailable', async () => {
+  api.getHtmlPreviewUrl.mockRejectedValueOnce(new ApiRequestError('Not found', [], 404));
   show();
-  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
-  const note = await screen.findByTestId('html-preview-hr-unavailable');
-  expect(note).toHaveTextContent(
-    "The preview couldn't open: html previews open only after the isolation check passes.",
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent(
+    'This preview is no longer available.',
   );
-  expect(frame()).toBeNull();
-  expect(screen.queryByTestId('html-preview-hr-stop')).toBeNull();
-  // The kept pass is dropped, so the retry probes again before opening.
-  await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
-  await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(2));
-  expect(frame()).not.toBeNull();
-  expect(native.htmlPreviewProbe).toHaveBeenCalledTimes(2);
 });
 
 it.each([
   ['is in flight', running],
   ['failed', failed],
-  ['carries no reference', { result: 'Here is the preview: {"previewId":"hp_0123","bytes":1}' }],
-])('offers no preview for a call that %s', async (_what, over) => {
-  show(over);
-  await act(async () => {});
-  expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
+  ['carries no reference', { result: 'An ordinary result' }],
+])('keeps the normal row for a call that %s', (_what, override) => {
+  show(override);
+  expect(screen.queryByTestId('html-preview-hr-slot')).toBeNull();
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
 });
 
-it('ignores a reference that did not come from an html_render result', async () => {
-  show({ toolName: 'Bash', args: { command: 'echo' } }, [text(REFERENCE)]);
-  await act(async () => {});
-  expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
-  expect(api.getHtmlPreview).not.toHaveBeenCalled();
-});
-
-it('unmounts a page that scrolls out of view and keeps its space', async () => {
-  let report: IntersectionObserverCallback = () => {};
-  class Observer {
-    constructor(callback: IntersectionObserverCallback) {
-      report = callback;
-    }
-    observe() {}
-    disconnect() {}
-  }
-  vi.stubGlobal('IntersectionObserver', Observer);
-  try {
-    show();
-    await run();
-    const seen = (shown: boolean) => act(() => report([entry(shown)], {} as IntersectionObserver));
-    seen(true);
-    expect(frame()).not.toBeNull();
-    seen(false);
-    expect(frame()).toBeNull();
-    await waitFor(() => expect(native.htmlPreviewClose).toHaveBeenCalled());
-    const button = screen.getByTestId('html-preview-hr-run');
-    expect(button.parentElement).toHaveStyle({ height: '320px' });
-    expect(button.parentElement).toHaveTextContent('Stopped when it scrolled out of view.');
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-it('never runs the page in a client without the isolated renderer (web, mobile, other platforms)', async () => {
-  native.htmlPreviewSupported.mockResolvedValue(false);
+it('keeps the receipt when the client cannot observe visibility', () => {
+  vi.stubGlobal('IntersectionObserver', undefined);
   show();
-  expect(screen.getByTestId('chat-row-hr')).toHaveTextContent('Published');
   expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
-  expect(await screen.findByTestId('html-preview-hr-off')).toHaveTextContent(
-    'Interactive previews aren’t available here',
-  );
-  expect(screen.queryByTestId('html-preview-hr-run')).toBeNull();
-  expect(frame()).toBeNull();
-  expect(api.getHtmlPreview).not.toHaveBeenCalled();
-  expect(native.htmlPreviewProbe).not.toHaveBeenCalled();
-  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+  expect(screen.getByText('Interactive previews aren’t available here.')).toBeInTheDocument();
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
 });

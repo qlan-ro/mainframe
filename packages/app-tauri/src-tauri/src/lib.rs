@@ -1,7 +1,6 @@
 mod commands;
 mod daemon_launch;
 mod env_boot;
-mod html_preview;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
@@ -9,6 +8,7 @@ mod memory_logger;
 mod menu;
 mod presence;
 mod preview;
+mod preview_frame_policy;
 mod quit;
 mod shell_env;
 mod sidecar;
@@ -174,12 +174,6 @@ pub fn run() {
             preview_capture,
             preview_destroy,
             preview_eval,
-            // isolated renderer for html_render previews (todo #437)
-            html_preview::html_preview_supported,
-            html_preview::html_preview_open,
-            html_preview::html_preview_place,
-            html_preview::html_preview_close,
-            html_preview::html_preview_probe,
             // auto-updater commands (Plan 3, decision 1)
             updater::updater_check,
             updater::updater_download,
@@ -218,6 +212,7 @@ pub fn run() {
                         tauri::http::header::CACHE_CONTROL,
                         tauri::http::HeaderValue::from_static("no-store"),
                     );
+                    preview_frame_policy::allow_daemon_frames(response.headers_mut(), daemon_port());
                 })
                 .build()
                 .expect("failed to create main window");
@@ -288,8 +283,6 @@ pub fn run() {
                 if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
                     mgr.kill_all();
                 }
-                // The same for html_render previews' isolated renderers.
-                html_preview::close_all(webview.app_handle());
             }
         })
         .build(tauri::generate_context!())

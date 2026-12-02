@@ -166,3 +166,11 @@ Use the full `_mainframe.dev/queue_state` snapshot, `{ sessionId, refs }`, to re
 | Retry | For `delivery: "rejected"`, show Retry in place of Resume and edit. Send `PATCH /api/chats/{chatId}/queue/{messageId}` with `{ content }` containing the unchanged queued text. |
 
 Mark as sent, Remove and a late provider echo clear the uncertain head. The daemon continues an unpaused queue when it can dispatch. If the queue is paused, the next pending head offers Resume.
+
+### Published HTML previews
+
+The web and desktop transcripts run published HTML in a sandboxed iframe after the row enters view. The host resolves the publishing chat and call through the authenticated daemon API. The iframe loads the document with a single-use ticket that expires after 60 seconds. The daemon sends the preview's CSP in the document response. The packaged desktop allows the preview path on the local and saved paired daemon origins when the app page loads. Reload the desktop app after pairing a new daemon to pick up its origin. Mobile displays the receipt.
+
+The iframe sets `allow=""` and requests no feature delegation. Browser defaults and inherited Permissions Policy still apply, including features whose default allowlist is `*`.
+
+The owner accepted two iframe risks for the Tauri transition. WKWebView exposes Tauri IPC to frames, with commands guarded by the invoke key. An iframe can navigate itself and carry data in the URL. The Electron port is todo #565. Closing the two risks after the port is todo #566.

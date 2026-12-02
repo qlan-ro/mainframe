@@ -667,3 +667,11 @@ The shared `cn()` helper recognizes the named text sizes, shadows, tile radius
 and focus outlines across all UI components and themes. Competing classes in
 the same group and modifier scope resolve in argument order. The focus outline
 utilities also participate in outline conflict resolution.
+
+### Published HTML in the transcript
+
+The Published row shows the title and size. On clients that support interactive previews, opening the row displays the page automatically once its preview area is visible. The iframe fits between 320 and 640 px and scrolls internally above that limit. Leaving the viewport stops the page. A collapsed row shows the receipt.
+
+The iframe sets `allow=""` and requests no feature delegation. Browser defaults and inherited Permissions Policy still apply, including features whose default allowlist is `*`.
+
+During the Tauri transition, the owner accepts two iframe risks. WKWebView exposes Tauri IPC to frames, with commands guarded by the invoke key. An iframe can navigate itself and carry data in the URL. Todo #565 tracks the Electron port, and todo #566 tracks closing both risks after the port.

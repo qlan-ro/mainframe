@@ -68,16 +68,12 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["std", "NSError"] }
-objc2-app-kit = { version = "0.3", features = ["std", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSView", "NSResponder"] }
+objc2-app-kit = { version = "0.3", features = ["std", "NSImage", "NSBitmapImageRep", "NSGraphicsContext"] }
 objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", features = ["block2"] }
 objc2-core-graphics = { version = "0.3", features = ["std", "CGGeometry", "CGEventTypes"] }
 png = "0.17"
-# The isolated renderer for `html_render` previews (src/html_preview): a raw wry
-# child webview built without Tauri's IPC handler, initialization scripts or
-# custom protocols. Same version tauri-runtime-wry resolves, so no second copy.
-wry = { version = "0.57", default-features = false }
 
 [dev-dependencies]
 filetime = "0.2"

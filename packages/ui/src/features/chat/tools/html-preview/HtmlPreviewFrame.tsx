@@ -1,67 +1,54 @@
-/**
- * The running preview (todo #437): a slot at a fixed height that the row, not
- * the page, controls. The page itself runs in the isolated renderer, a native
- * view kept over the slot (`use-isolated-renderer.ts`); it scrolls inside its
- * own view and is clipped to the transcript. It opens only once the slot is
- * on screen, and the slot unmounts as soon as it is fully out of view or
- * clipped away, including when it never came into view.
- */
 import { useEffect, useRef, useState } from 'react';
-import { previewDocument } from './preview-document';
-import { useIsolatedRenderer } from './use-isolated-renderer';
+import { BodyNote } from '../bodies/Surface';
 
-export const PREVIEW_HEIGHT = { collapsed: 320, expanded: 640 } as const;
+const PREVIEW_READY_TIMEOUT_MS = 15_000;
 
-/** Some of the slot shows: an edge touching the transcript's edge intersects with no area, which shows nothing. */
-const showsArea = (entry: IntersectionObserverEntry) =>
-  entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
-
-/**
- * Whether the slot shows, and `onLeave` (keep it stable) whenever it doesn't.
- * The observer clips to every scrolling ancestor, so a slot scrolled out of the
- * transcript counts as gone. Without an observer the slot never counts as shown.
- */
-function useOnScreen(onLeave: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry && showsArea(entry)) setVisible(true);
-      else onLeave();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [onLeave]);
-  return { ref, visible };
+interface FrameProps {
+  url: string;
+  title: string;
+  testId: string;
+  height: number;
+  onHeight: (height: number) => void;
 }
 
-export function HtmlPreviewFrame({
-  html,
-  title,
-  expanded,
-  testId,
-  onLeave,
-  onOpenFailed,
-}: {
-  html: string;
-  title: string;
-  expanded: boolean;
-  testId: string;
-  onLeave: () => void;
-  onOpenFailed: (message: string) => void;
-}) {
-  const { ref, visible } = useOnScreen(onLeave);
-  useIsolatedRenderer(ref, previewDocument(html), { visible, onOpenFailed });
+export function HtmlPreviewFrame({ url, title, testId, height, onHeight }: FrameProps) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    const readyTimeout = setTimeout(() => setUnavailable(true), PREVIEW_READY_TIMEOUT_MS);
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    let nextHeight = 320;
+    const receive = (event: MessageEvent<unknown>) => {
+      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object' || !('type' in data) || data.type !== 'mainframe-preview-height') return;
+      if (!('height' in data) || typeof data.height !== 'number' || !Number.isFinite(data.height)) return;
+      clearTimeout(readyTimeout);
+      nextHeight = Math.max(320, Math.min(640, Math.ceil(data.height)));
+      pending ??= setTimeout(() => {
+        pending = undefined;
+        onHeight(nextHeight);
+      }, 100);
+    };
+    window.addEventListener('message', receive);
+    return () => {
+      window.removeEventListener('message', receive);
+      clearTimeout(readyTimeout);
+      clearTimeout(pending);
+    };
+  }, [onHeight]);
+  if (unavailable) return <BodyNote>The preview couldn't be loaded.</BodyNote>;
   return (
-    <div
-      ref={ref}
+    <iframe
+      ref={frame}
       data-testid={testId}
-      role="region"
-      aria-label={title}
-      className="overflow-hidden rounded-[8px] border border-border bg-white"
-      style={{ height: expanded ? PREVIEW_HEIGHT.expanded : PREVIEW_HEIGHT.collapsed }}
+      title={title}
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      allow=""
+      src={url}
+      className="block w-full rounded-lg border border-border"
+      style={{ height }}
     />
   );
 }

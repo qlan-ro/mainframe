@@ -42,7 +42,6 @@ export function HtmlPreviewRow({ unit, part, turnKey }: ToolRowProps) {
       target={title}
       receipt={receiptText(reference ? size(reference.bytes) : facts.receipt, duration)}
       tone={failed ? 'fail' : undefined}
-      // An explicit publish is meant to be seen: the row opens on its run control.
       defaultOpen={failedOpen || reference !== null}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}

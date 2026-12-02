@@ -1,7 +1,3 @@
-//! `html_render` end to end: published through `/mcp` with a chat's own
-//! credential, as Claude and Codex both call it, then read back through
-//! `GET /api/chats/{chatId}/html-previews/{previewId}`.
-
 use mainframe_types::chat::{NewChat, ProcessState};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::html_preview::MAX_HTML_PREVIEW_BYTES;
@@ -9,6 +5,10 @@ use serde_json::{Value, json};
 
 use super::{Server, StatusCode, rpc};
 use crate::chat_test_support::StubAdapter;
+
+#[path = "html_previews/document_test_support.rs"]
+mod document_test_support;
+use document_test_support::verify_document;
 
 const PAGE: &str = "<!doctype html><title>t</title><p>Hello</p>";
 
@@ -57,22 +57,6 @@ impl Server {
         let token = service.issue_launch(&chat_id, "sess").token;
         (chat_id, token.expose().to_string())
     }
-
-    /// Reads a preview as the transcript row of tool call `call` does.
-    async fn fetch_preview(
-        &self,
-        chat_id: &str,
-        preview_id: &str,
-        call: &str,
-    ) -> (StatusCode, Value) {
-        let url = format!(
-            "{}/api/chats/{chat_id}/html-previews/{preview_id}?toolCallId={call}",
-            self.base.trim_end_matches("/mcp")
-        );
-        let res = reqwest::get(url).await.unwrap();
-        let status = res.status();
-        (status, res.json().await.unwrap_or(Value::Null))
-    }
 }
 
 /// How each CLI names the calling tool call in `tools/call`'s `_meta`: Claude
@@ -118,10 +102,12 @@ async fn claude_and_codex_chats_publish_and_read_back_their_previews() {
 
         let (status, body) = server.fetch_preview(&chat_id, preview_id, &call).await;
         assert_eq!(status, StatusCode::OK, "{adapter}");
-        assert_eq!(body["data"]["html"], PAGE);
-        assert_eq!(body["data"]["chatId"], chat_id.as_str());
-        assert_eq!(body["data"]["title"], "Hello");
-        assert_eq!(body["data"]["toolCallId"], call.as_str());
+        verify_document(
+            &server,
+            preview_id,
+            body["data"]["ticket"].as_str().unwrap(),
+        )
+        .await;
     }
 }
 
@@ -150,7 +136,12 @@ async fn a_reference_resolves_only_through_the_call_that_published_it() {
             server.base.trim_end_matches("/mcp")
         );
         assert_eq!(
-            reqwest::get(unnamed).await.unwrap().status(),
+            reqwest::Client::new()
+                .post(unnamed)
+                .send()
+                .await
+                .unwrap()
+                .status(),
             StatusCode::BAD_REQUEST,
             "{adapter}: a read must name the call"
         );
