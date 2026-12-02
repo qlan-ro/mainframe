@@ -119,7 +119,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
   const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
     startedAt !== undefined
-      ? { ...call, status: 'running', verb: 'Running', timing: { startedAt } }
+      ? { ...toolRowFacts(part, 'running'), receipt: call.receipt, timing: { startedAt } }
       : end
         ? lateEnded(call, end)
         : call;

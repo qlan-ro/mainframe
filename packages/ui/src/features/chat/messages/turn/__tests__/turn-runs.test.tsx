@@ -73,8 +73,9 @@ describe('runs of calls', () => {
       isRunning: true,
     });
     expect(screen.getByTestId('chat-step-group-b1')).toBe(group);
-    // Its own words, not a description: never a step's label repeated.
-    expect(screen.getByRole('button', { name: 'Running pnpm lint' })).toBeVisible();
+    const describedGroup = screen.getByRole('button', { name: 'Running: Check the code style' });
+    expect(describedGroup).toBeVisible();
+    expect(describedGroup.querySelector('[data-slot="trace-title"]')).toHaveTextContent(/^Check the code style$/);
     // Its call is over and nothing else runs yet: the row settles to what they did.
     view.update(turn(three), { isRunning: true });
     expect(screen.getByRole('button', { name: 'Done: Ran 3 commands' })).toBeVisible();
