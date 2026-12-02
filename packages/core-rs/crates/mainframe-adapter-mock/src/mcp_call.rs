@@ -11,6 +11,9 @@
 //! shows exactly what a live CLI would. Results carry ids minted at run time
 //! (task and chat ids), which is why this cannot be a recorded `onToolResult`.
 
+use std::sync::LazyLock;
+use std::time::Duration;
+
 use mainframe_adapter_api::SessionSink;
 use mainframe_types::chat::MessageContent;
 use mainframe_types::orchestration::{MCP_SERVER_NAME, OrchestrationMcpLaunch};
@@ -21,13 +24,20 @@ use crate::fixture::{RecordedEvent, RecordedEventError};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
+/// The pump awaits each call before replaying the next event, so a daemon that
+/// never answers would stall the turn for good. A `delegate_task` in `wait`
+/// mode is the slowest legitimate call, and fixtures bound it far below this.
+const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct McpCall {
-    pub tool_use_id: String,
-    pub tool: String,
+pub(crate) struct McpCall {
+    pub(crate) tool_use_id: String,
+    pub(crate) tool: String,
     #[serde(default = "empty_object")]
-    pub arguments: Value,
+    pub(crate) arguments: Value,
 }
 
 fn empty_object() -> Value {
@@ -72,8 +82,9 @@ pub async fn call_tool(
         "method": "tools/call",
         "params": { "name": tool, "arguments": arguments },
     });
-    let response = reqwest::Client::new()
+    let response = CLIENT
         .post(&launch.url)
+        .timeout(CALL_TIMEOUT)
         .bearer_auth(launch.token.expose())
         .header("Content-Type", "application/json")
         .header("Accept", "application/json, text/event-stream")
@@ -114,16 +125,19 @@ pub(crate) fn parse_response(text: &str) -> McpOutcome {
 
 /// Replays one `mcp_call` step onto `sink`. Without a credential (a chat
 /// spawned with no orchestration server attached) the tool result says so.
+/// `false` when `still_current` turned false during the call: the session was
+/// killed, and the result is not emitted.
 pub(crate) async fn replay(
     sink: &dyn SessionSink,
     launch: Option<&OrchestrationMcpLaunch>,
     event: &RecordedEvent,
-) {
+    still_current: impl Fn() -> bool,
+) -> bool {
     let call = match parse_call(event) {
         Ok(call) => call,
         Err(error) => {
             tracing::warn!(%error, "mock-cli dropped an invalid mcp_call step");
-            return;
+            return true;
         }
     };
     let tool_name = format!("mcp__{MCP_SERVER_NAME}__{}", call.tool);
@@ -136,6 +150,9 @@ pub(crate) async fn replay(
         Some(launch) => call_tool(launch, &call.tool, call.arguments.clone()).await,
         None => McpOutcome::failed("mock-cli was spawned without an orchestration credential"),
     };
+    if !still_current() {
+        return false;
+    }
     sink.on_tool_result(
         content(
             json!([{ "type": "tool_result", "toolUseId": call.tool_use_id,
@@ -143,6 +160,7 @@ pub(crate) async fn replay(
         ),
         None,
     );
+    true
 }
 
 fn content(value: Value) -> Vec<MessageContent> {

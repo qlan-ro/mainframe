@@ -21,6 +21,38 @@ fn a_second_identity_renames_the_adapter_and_its_recordings_key() {
     );
 }
 
+/// The provider-switch e2e registers `mock-cli-b`; its sessions and skills must
+/// carry that id, or message metadata and idle compaction see the first mock.
+#[tokio::test]
+async fn a_second_identity_tags_its_sessions_and_skills() {
+    let adapter = MockCliAdapter::default().with_identity("mock-cli-b", "Mock CLI B");
+    let session = adapter.create_session(SessionOptions {
+        project_path: "/tmp/project".to_string(),
+        chat_id: None,
+        mainframe_chat_id: "chat-1".to_string(),
+        session_file_path: None,
+        fork_source: None,
+    });
+    assert_eq!(session.adapter_id(), "mock-cli-b");
+
+    let project = tempfile::tempdir().unwrap();
+    let agents = project.path().join(".claude/agents");
+    std::fs::create_dir_all(&agents).unwrap();
+    std::fs::write(agents.join("planner.md"), "# Plans\n").unwrap();
+    let listed = adapter
+        .skills()
+        .unwrap()
+        .list_agents(project.path().to_string_lossy().into_owned())
+        .await
+        .unwrap();
+    assert_eq!(listed[0].adapter_id, "mock-cli-b");
+}
+
+#[test]
+fn sanitizes_fixture_keys() {
+    assert_eq!(sanitize_key(" chat / branch -- test "), "chat-branch-test");
+}
+
 #[test]
 fn no_persistence_defaults_to_false() {
     assert!(!Adapter::capabilities(&MockCliAdapter::default()).no_persistence);

@@ -81,5 +81,8 @@ async fn list_agents_uses_capability_for_an_unfamiliar_adapter_id() {
     let (status, body) = read(response).await.unwrap();
 
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["data"][0]["id"], "mock-cli:project:agent:planner");
+    assert_eq!(
+        body["data"][0]["id"],
+        "third-provider:project:agent:planner"
+    );
 }
