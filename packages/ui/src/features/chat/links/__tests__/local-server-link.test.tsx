@@ -133,7 +133,7 @@ describe('through the tunnel, on a remote daemon', () => {
     pendingStart();
     renderLink();
     await userEvent.click(link());
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 5173, chatId: 'chat-1' });
+    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 5173, chatId: 'chat-1', scheme: 'http' });
     expect(link()).toHaveAttribute('aria-busy', 'true');
 
     emit({ state: 'ready', label: 'port:5173', url: TUNNEL_URL });
@@ -284,7 +284,7 @@ describe('outside a reply', () => {
       </TooltipProvider>,
     );
     await userEvent.click(link());
-    expect(startPortTunnel).toHaveBeenCalledWith(LOCAL_DAEMON_PORT, { port: 5173, chatId: 'chat-1' });
+    expect(startPortTunnel).toHaveBeenCalledWith(LOCAL_DAEMON_PORT, { port: 5173, chatId: 'chat-1', scheme: 'http' });
     expect(openExternal).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,4 @@
-use super::persist::{clear_tunnel_credentials_in, save_config_in, update_file};
+use super::persist::{save_config_in, update_file};
 use super::*;
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
@@ -124,7 +124,7 @@ fn tunnel_token(token: &str) -> PartialMainframeConfig {
     }
 }
 
-fn stored(dir: &Path) -> Value {
+pub(super) fn stored(dir: &Path) -> Value {
     serde_json::from_str(&fs::read_to_string(dir.join(CONFIG_FILE)).unwrap()).unwrap()
 }
 
@@ -164,21 +164,6 @@ fn save_touches_only_the_changed_keys() {
             "futureKey": { "nested": true },
             "tunnelToken": "new",
         })
-    );
-}
-
-#[test]
-fn clearing_tunnel_credentials_keeps_everything_else() {
-    let dir = tempdir().unwrap();
-    fs::write(
-        dir.path().join(CONFIG_FILE),
-        r#"{"tunnel":false,"tunnelToken":"t","tunnelUrl":"https://x","authSecret":"kept"}"#,
-    )
-    .unwrap();
-    clear_tunnel_credentials_in(dir.path()).unwrap();
-    assert_eq!(
-        stored(dir.path()),
-        serde_json::json!({ "tunnel": false, "authSecret": "kept" })
     );
 }
 

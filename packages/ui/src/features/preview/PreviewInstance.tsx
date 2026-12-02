@@ -5,7 +5,7 @@ import { usePreviewVisibility } from './use-preview-visibility';
 import { usePreviewOcclusion } from './use-preview-occlusion';
 import { usePreviewCapture } from './use-preview-capture';
 import { useTunnelFallback } from './use-tunnel-fallback';
-import { resolvePreviewUrl } from './resolve-preview-url';
+import { readScoped, resolvePreviewUrl } from './resolve-preview-url';
 import { PreviewToolbar } from './PreviewToolbar';
 import { PreviewBodyState } from './PreviewBodyState';
 import { ConsolePane } from '@/features/run/ConsolePane';
@@ -42,17 +42,11 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
   // identity so a launch never silently no-ops on an undefined prop.
   const effectiveProjectId = projectId ?? identity.projectId;
 
-  const status = useSandboxStore((s): LaunchProcessStatus | null => {
-    if (!config) return null;
-    if (scopeKey) {
-      const v = s.processStatuses[scopeKey]?.[config];
-      return v ?? null;
-    }
-    for (const scopeStatuses of Object.values(s.processStatuses)) {
-      if (config in scopeStatuses) return scopeStatuses[config] ?? null;
-    }
-    return null;
-  });
+  // Scoped like the daemon's launch registry: a same-named config in another
+  // project or worktree is a different process.
+  const status = useSandboxStore((s): LaunchProcessStatus | null =>
+    config ? readScoped(s.processStatuses, scopeKey, config) : null,
+  );
 
   const port = portProp ?? null;
   const isLocal = useDaemonIsLocal();
@@ -136,7 +130,12 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
       style={{ visibility: visible ? 'visible' : 'hidden' }}
     >
       <PreviewToolbar
-        seedUrl={port !== null ? `http://localhost:${port}` : null}
+        // The address the preview really loads: localhost on a local daemon,
+        // the tunnel on a remote one. Open in browser reads it until the
+        // webview reports its first navigation, so it must never be the remote
+        // machine's localhost (#438). Null while a remote tunnel is pending —
+        // the toolbar's actions wait for it.
+        seedUrl={resolvedUrl}
         status={status}
         device={device}
         onDeviceChange={setDevice}
