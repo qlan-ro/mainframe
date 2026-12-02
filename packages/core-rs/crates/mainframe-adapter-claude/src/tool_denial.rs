@@ -16,16 +16,32 @@ const DENIAL_KINDS: [&str; 5] = [
     "automode-parsing-error",
 ];
 
-/// How a refusal reads when nothing stamped it: the CLI's prompt rejection,
-/// its rule and mode refusals, and Mainframe's own deny answer
-/// (`session_prompt::denial_message`).
-const DENIAL_PREFIXES: [&str; 5] = [
-    "The user doesn't want to proceed with this tool use",
-    "Permission to use ",
-    "Permission for this ",
-    "Claude requested permissions to use ",
-    "User denied permission",
+/// How a refusal opens when nothing stamped it: whole sentences of the CLI's
+/// prompt rejection and its action, command and tool-use refusals.
+const DENIAL_OPENINGS: [&str; 5] = [
+    "The user doesn't want to proceed with this tool use.",
+    "Permission for this action has been denied",
+    "Permission for this action was denied by ",
+    "Permission for this command was denied by ",
+    "Permission for this tool use was denied",
 ];
+
+/// Whether an unstamped error reads as one of the CLI's refusal templates, or
+/// as Mainframe's own deny answer (`session_prompt::denial_message`). A
+/// template's variable part (a tool, a command, a rule) sits between a fixed
+/// opening and a fixed denial clause on its first line, so an ordinary
+/// failure that merely opens the same way is no refusal.
+fn reads_as_refusal(content: &str) -> bool {
+    let first = content.lines().next().unwrap_or_default();
+    content == "User denied permission"
+        || DENIAL_OPENINGS
+            .iter()
+            .any(|opening| first.starts_with(opening))
+        || (first.starts_with("Permission to use ")
+            && (first.contains(" has been denied") || first.contains(" denied by ")))
+        || (first.starts_with("Claude requested permissions to use ")
+            && first.ends_with(", but you haven't granted it yet."))
+}
 
 fn is_denial_kind(kind: Option<&str>) -> bool {
     kind.is_some_and(|kind| DENIAL_KINDS.contains(&kind))
@@ -52,10 +68,7 @@ pub(crate) fn is_denied(
     if let Some(kind) = record.get("toolDenialKind").and_then(Value::as_str) {
         return results == 1 && is_denial_kind(Some(kind));
     }
-    is_error
-        && DENIAL_PREFIXES
-            .iter()
-            .any(|prefix| content.starts_with(prefix))
+    is_error && reads_as_refusal(content)
 }
 
 #[cfg(test)]
