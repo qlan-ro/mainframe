@@ -11,10 +11,10 @@ mod support;
 use std::time::Duration;
 
 use mainframe_runtime::test_support::poll_until;
-use mainframe_types::adapter::{ControlBehavior, ControlRequest, ControlResponse};
+use support::WsClient;
 
 use model_session::{ModelSession, SESSION_ID};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn explicit_choice_survives_process_restart_and_runtime_resolution() {
@@ -157,39 +157,70 @@ async fn question_history_without_a_reissue_does_not_restore_a_gate() {
 }
 
 #[tokio::test]
-async fn reissued_question_after_resume_receives_the_answer_on_stdin() {
+async fn reissued_question_after_resume_persists_the_answer_sent_to_claude() {
+    const CHILD: &str = "MF_QUESTION_RESTART_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        submit_reissued_question().await;
+        return;
+    }
+    let data = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "reissued_question_after_resume_persists_the_answer_sent_to_claude",
+        ])
+        .env(CHILD, "1")
+        .env("MAINFRAME_DATA_DIR", data.path())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let saved = std::fs::read(
+        data.path()
+            .join("claude-question-answers/toolu_format.json"),
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&saved).unwrap(),
+        json!({"source": "structuredReply", "answers": {"Which format?": {"options": ["GIF"]}}})
+    );
+}
+
+async fn submit_reissued_question() {
     let fixture = ModelSession::cold(Some("default"), None, QUESTION_HISTORY).await;
     let root = &fixture.0.server.ctx.core.data_dir;
     std::fs::write(root.join("question-request"), "after-restart").unwrap();
     fixture.resume().await;
-    let request = wait_for_question(&fixture).await;
-    assert_eq!(request.request_id, "after-restart");
-    assert_eq!(request.tool_name, "AskUserQuestion");
-    let mut input = request.input;
-    input.insert(
-        "answers".into(),
-        serde_json::json!({"Which format?": "GIF"}),
-    );
-    fixture
-        .manager()
-        .respond_to_permission(
-            &fixture.0.chat_id,
-            ControlResponse {
-                request_id: request.request_id,
-                tool_use_id: request.tool_use_id,
-                tool_name: Some(request.tool_name),
-                behavior: ControlBehavior::Allow,
-                updated_input: Some(input),
-                question_answers: None,
-                updated_permissions: None,
-                message: None,
-                execution_mode: None,
-                clear_context: None,
-                scope: None,
-            },
-        )
-        .await
-        .unwrap();
+    let mut ws = resume_question_client(&fixture).await;
+    let gate = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let frame = ws.read_event().await;
+            if frame["method"] == "session/request_permission" {
+                break frame;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let request = &gate["params"]["_meta"]["_mainframe.dev"]["controlRequest"];
+    assert_eq!(request["requestId"], "after-restart");
+    assert_eq!(request["toolName"], "AskUserQuestion");
+    let mut input = request["input"].clone();
+    input["answers"] = json!({"Which format?": "GIF"});
+    ws.send_json(&json!({
+        "jsonrpc": "2.0", "id": gate["id"],
+        "result": {
+            "outcome": {"outcome": "selected", "optionId": "allow_once"},
+            "_meta": {"_mainframe.dev": {"controlResponse": {
+                "requestId": request["requestId"],
+                "toolUseId": request["toolUseId"],
+                "toolName": request["toolName"],
+                "behavior": "allow",
+                "updatedInput": input,
+                "questionAnswers": {"Which format?": {"options": ["GIF"]}}
+            }}}
+        }
+    }))
+    .await;
     let reply = read_question_reply(&root.join("question-reply.json")).await;
     assert_eq!(reply["request_id"], "after-restart");
     assert_eq!(
@@ -199,17 +230,26 @@ async fn reissued_question_after_resume_receives_the_answer_on_stdin() {
     fixture.stop().await;
 }
 
-async fn wait_for_question(fixture: &ModelSession) -> ControlRequest {
-    let manager = fixture.manager();
-    let chat_id = &fixture.0.chat_id;
-    poll_until(
-        Duration::from_secs(5),
-        Duration::from_millis(10),
-        async || manager.has_pending_permission(chat_id),
+async fn resume_question_client(fixture: &ModelSession) -> WsClient {
+    let mut ws = WsClient::connect(
+        fixture.0.server.addr,
+        &format!("/acp/{}", fixture.0.profile),
+        None,
     )
     .await
     .unwrap();
-    manager.get_pending_permission(chat_id).await.unwrap()
+    ws.send_json(&json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize",
+        "params": {"protocolVersion": 2, "info": {"name": "question-test", "version": "1"}}
+    }))
+    .await;
+    assert!(ws.read_event().await.get("result").is_some());
+    ws.send_json(&json!({
+        "jsonrpc": "2.0", "id": 1, "method": "session/resume",
+        "params": {"sessionId": fixture.0.chat_id, "cwd": fixture.0.server.ctx.core.data_dir}
+    }))
+    .await;
+    ws
 }
 
 async fn read_question_reply(path: &std::path::Path) -> Value {

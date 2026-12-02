@@ -53,12 +53,13 @@ function hasStructure(entry: unknown): boolean {
 }
 
 export function questionFailed(part: ToolPart): boolean {
+  if (replyOf(part) === '{"questionReplyOrigin":"synthetic"}') return true;
   const status = resolveToolStatus(part, new Set());
   return status === 'failed' || status === 'stopped' || status === 'denied';
 }
 
 function resolveAnswers(part: ToolPart, questions: readonly QuestionArg[], reply: string): AskUserQuestionAnswer[] {
-  if (questionFailed(part)) return [];
+  if (questionFailed(part) || reply === '{"questionReplyOrigin":"unverified"}') return [];
   const result = record(part.result);
   const entries = Array.isArray(result?.askUserQuestion) ? (result.askUserQuestion as AskUserQuestionAnswer[]) : [];
   if (entries.some(hasStructure)) return entries;

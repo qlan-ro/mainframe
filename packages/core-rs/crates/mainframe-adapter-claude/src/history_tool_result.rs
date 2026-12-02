@@ -123,6 +123,7 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
 pub(super) fn question_result(
     content: String,
     sidecar: Option<&Value>,
+    synthetic: bool,
     saved_answers: impl FnOnce() -> Option<Value>,
 ) -> String {
     if ![
@@ -135,8 +136,18 @@ pub(super) fn question_result(
     {
         return content;
     }
+    if synthetic {
+        return serde_json::json!({"questionReplyOrigin": "synthetic"}).to_string();
+    }
     let provider = sidecar.and_then(|value| value.get("answers"));
-    let mut saved = saved_answers();
+    let saved_record = saved_answers();
+    let mut saved = match saved_record {
+        Some(record) if record.get("source").and_then(Value::as_str) == Some("structuredReply") => {
+            record.get("answers").cloned()
+        }
+        Some(_) => return serde_json::json!({"questionReplyOrigin": "unverified"}).to_string(),
+        None => None,
+    };
     if let Some(saved) = saved.as_mut().and_then(Value::as_object_mut) {
         for (question, selection) in saved {
             if let Some(selection) = selection.as_object_mut() {
@@ -186,6 +197,9 @@ pub(crate) fn build_tool_result_blocks(
         .iter()
         .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_result"))
         .count();
+    let synthetic = ["isSynthetic", "is_synthetic", "isMeta", "is_meta"]
+        .iter()
+        .any(|key| record.get(key).and_then(Value::as_bool) == Some(true));
     let mut blocks: Vec<MessageContent> = Vec::new();
     for block in raw_content {
         if block.get("type").and_then(Value::as_str) != Some("tool_result") {
@@ -200,7 +214,9 @@ pub(crate) fn build_tool_result_blocks(
         let denied = crate::tool_denial::is_denied(record, tool_use_id, results, is_error, &text);
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
             tool_use_id: tool_use_id.to_string(),
-            content: question_result(text, tur, || crate::question_answers::load(tool_use_id)),
+            content: question_result(text, tur, synthetic, || {
+                crate::question_answers::load(tool_use_id)
+            }),
             is_error,
             denied,
             structured_patch: sp.clone(),
