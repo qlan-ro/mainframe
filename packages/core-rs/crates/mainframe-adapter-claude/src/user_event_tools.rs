@@ -52,7 +52,7 @@ pub(crate) fn subagent_user_blocks(
         let tur = event
             .get("tool_use_result")
             .or_else(|| event.get("toolUseResult"));
-        let results = build_tool_result_blocks(message, tur);
+        let results = build_tool_result_blocks(event, message, tur);
         artifacts = crate::artifact_publish::published_artifacts(&results);
         for r in results {
             let mut v = serde_json::to_value(&r).unwrap_or(Value::Null);

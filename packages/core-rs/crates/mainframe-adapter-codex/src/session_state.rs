@@ -83,6 +83,8 @@ pub struct CodexSessionState {
     pub agent_task_names: HashMap<String, String>,
     /// Child threads still working, kept past the parent turn (`child_work`).
     pub busy_children: std::collections::HashSet<String>,
+    /// Unified-exec terminals still running, by item id (`child_work`).
+    pub live_terminals: std::collections::HashSet<String>,
     /// Threads seen working before a card made them children (`child_work`).
     pub unowned_busy_threads: std::collections::HashSet<String>,
     /// A thread's work went unrecorded because `unowned_busy_threads` was
@@ -139,6 +141,7 @@ impl CodexSessionState {
         self.command_state.clear();
         self.agent_message_partial.clear();
         self.busy_children.clear();
+        self.live_terminals.clear();
         self.unowned_busy_threads.clear();
         self.unowned_overflowed = false;
         self.children_to_reconcile.clear();

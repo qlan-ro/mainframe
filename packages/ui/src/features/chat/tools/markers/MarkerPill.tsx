@@ -1,12 +1,21 @@
 /**
- * A marker (T1g): a centred pill on the spine, outside the folded work. 26 px,
- * fully rounded, hairline, icon then label. One with content opens a card
- * under it.
+ * A marker (T1g): a centred pill on the spine, outside the folded work. 26 px, fully rounded, hairline, icon then
+ * label, on shadcn Trace: its words are a `TraceLine` and one with content is a `TraceCollapsible` whose trigger is the
+ * pill and whose content is the card under it.
  */
-import { useId, type ReactNode } from 'react';
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import type { ReactElement, ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
+import {
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from '@/components/ui/trace';
 import { RowGlyph, Spinner } from '../../messages/turn/RowGlyph';
 import { useRowAnchor } from '../../messages/turn/use-row-anchor';
 import { useRowOpen } from '../../messages/turn/use-row-open';
@@ -26,27 +35,22 @@ export interface MarkerPillProps {
   children?: ReactNode;
 }
 
-function Pill(props: MarkerPillProps & { open: boolean; toggle: () => void; bodyId: string }) {
-  const { target, receipt, state = 'done', children, open } = props;
-  const expandable = Boolean(children);
-  const button = (
-    <button
-      type="button"
-      data-testid={props.testId}
-      data-state={state}
-      disabled={!expandable}
-      aria-expanded={expandable ? open : undefined}
-      aria-controls={expandable && open ? props.bodyId : undefined}
-      onClick={props.toggle}
-      className={cn(
-        'inline-flex h-6.5 max-w-full min-w-0 items-center gap-1.5 rounded-[13px] bg-card px-[11px] mf-tr-marker-label shadow-[inset_0_0_0_1px_var(--border)] text-(--mf-tr-muted) focus-visible:focus-line [&>svg]:size-3.5',
-        expandable && 'hover:bg-muted hover:text-foreground',
-        !expandable && props.hint && 'pointer-events-none',
-        state === 'failed' && 'text-fail',
-      )}
+const PILL =
+  'inline-flex h-6.5 max-w-full min-w-0 items-center gap-1.5 rounded-[13px] bg-card px-[11px] shadow-[inset_0_0_0_1px_var(--border)] focus-visible:focus-line';
+
+/** The pill's words: glyph, label and target, and its receipt after a dot. */
+function PillLine(props: MarkerPillProps) {
+  const { target, receipt, state = 'done' } = props;
+  return (
+    <TraceLine
+      status={state === 'running' ? 'running' : state === 'failed' ? 'error' : undefined}
+      statusLabel=""
+      className="mf-tr-marker-label gap-1.5 text-(--mf-tr-muted) in-[button:hover]:text-foreground"
     >
-      <RowGlyph icon={props.icon} status={state === 'failed' ? 'failed' : 'success'} />
-      <span className="min-w-0 truncate">
+      <TraceIcon className="[&_svg]:size-3.5">
+        <RowGlyph icon={props.icon} status={state === 'failed' ? 'failed' : 'success'} />
+      </TraceIcon>
+      <TraceTitle>
         {props.label}
         {target && (
           <>
@@ -56,58 +60,86 @@ function Pill(props: MarkerPillProps & { open: boolean; toggle: () => void; body
             </span>
           </>
         )}
-      </span>
+      </TraceTitle>
       {(receipt || state === 'running') && (
-        <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
+        <TraceDescription className="inline-flex items-center gap-1 text-inherit">
           <span aria-hidden className="mr-0.5">
             ·
           </span>
           {state === 'running' && <Spinner className="size-3" />}
           {receipt && <span>{receipt}</span>}
-        </span>
+        </TraceDescription>
       )}
-      {expandable && (
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-            open && 'rotate-90',
-          )}
-        />
-      )}
-    </button>
+    </TraceLine>
   );
-  if (!props.hint) return button;
+}
+
+function withHint(hint: string | undefined, pill: ReactElement, focusable: boolean): ReactNode {
+  if (!hint) return pill;
   return (
-    <Hint label={<span className="block max-w-xs break-all">{props.hint}</span>}>
-      {expandable ? (
-        button
+    <Hint label={<span className="block max-w-xs break-all">{hint}</span>}>
+      {focusable ? (
+        pill
       ) : (
         <span tabIndex={0} className="inline-flex max-w-full rounded-[13px] focus-visible:focus-line">
-          {button}
+          {pill}
         </span>
       )}
     </Hint>
   );
 }
 
+function StillPill(props: MarkerPillProps) {
+  return (
+    <div data-activity-id={props.activityId} className="flex w-full min-w-0 flex-col items-center gap-1.5">
+      {withHint(
+        props.hint,
+        <button
+          type="button"
+          disabled
+          data-testid={props.testId}
+          data-state={props.state ?? 'done'}
+          className={cn(PILL, props.state === 'failed' && 'text-fail', props.hint && 'pointer-events-none')}
+        >
+          <PillLine {...props} />
+        </button>,
+        false,
+      )}
+    </div>
+  );
+}
+
 export function MarkerPill(props: MarkerPillProps) {
   const { open, setOpen } = useRowOpen(props.rowKey);
   const { rowRef, beforeToggle } = useRowAnchor(open);
-  const bodyId = useId();
-  const toggle = () => {
-    beforeToggle();
-    setOpen(!open);
-  };
+  if (!props.children) return <StillPill {...props} />;
   return (
-    <div ref={rowRef} data-activity-id={props.activityId} className="flex w-full min-w-0 flex-col items-center gap-1.5">
-      <Pill {...props} open={open} toggle={toggle} bodyId={bodyId} />
-      {open && props.children && (
-        <MarkerCard id={bodyId} testId={`${props.testId}-body`}>
-          {props.children}
-        </MarkerCard>
+    <TraceCollapsible
+      ref={rowRef}
+      data-activity-id={props.activityId}
+      retain={false}
+      open={open}
+      onOpenChange={(next) => {
+        beforeToggle();
+        setOpen(next);
+      }}
+      className="items-center gap-1.5"
+    >
+      {withHint(
+        props.hint,
+        <TraceCollapsibleTrigger
+          data-testid={props.testId}
+          data-state={props.state ?? 'done'}
+          className={cn(PILL, 'hover:bg-muted', props.state === 'failed' && 'text-fail')}
+        >
+          <PillLine {...props} />
+        </TraceCollapsibleTrigger>,
+        true,
       )}
-    </div>
+      <TraceCollapsibleContent inset={false} className="flex w-full justify-center">
+        <MarkerCard testId={`${props.testId}-body`}>{props.children}</MarkerCard>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }
 

@@ -57,6 +57,12 @@ fn category_to_kind(category: ToolCategory) -> ToolKind {
     }
 }
 
+/// ACP has no refused status: a refused call is `failed`, with `toolDenied`
+/// saying it never ran (#563).
+fn denied(result: &Option<ToolCallResult>) -> Option<bool> {
+    result.as_ref().is_some_and(|r| r.denied).then_some(true)
+}
+
 fn status_for(result: &Option<ToolCallResult>) -> ToolCallStatus {
     match result {
         None => ToolCallStatus::InProgress,
@@ -99,6 +105,7 @@ pub(super) fn tool_call_item(
         content: result_content(name, input, result),
         meta: wrap_meta(ItemMeta {
             source_tool_call_id: Some(id.to_string()),
+            tool_denied: denied(result),
             group_id: group_id.map(str::to_string),
             tool_call_timing: timing,
             command_execution: command_execution.as_deref().cloned(),
@@ -133,6 +140,7 @@ pub(super) fn task_group_item(
         content: result_content("Task", task_args, result),
         meta: wrap_meta(ItemMeta {
             source_tool_call_id: Some(agent_id.to_string()),
+            tool_denied: denied(result),
             subagent: Some(true),
             tool_call_timing: timing,
             presentation_sources: presentation::whole(container),

@@ -1,4 +1,4 @@
-// Automations: errors. The other Automations-* boards are not captured by this tool yet (README).
+import { addStaticState } from '../static-states.mts';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
@@ -56,5 +56,22 @@ const area: CaptureArea = {
     },
   ],
 };
+
+for (const [file, title] of [
+  ['Automations-Empty', 'Automations empty state'],
+  ['Automations-Editor', 'Automation editor'],
+  ['Automations-Pickers', 'Automation project picker'],
+]) {
+  addStaticState(area, file, title, async ({ page }) => {
+    await page.getByTestId('shell-rail-automations').click();
+    if (file === 'Automations-Empty') {
+      await page.getByTestId('automations-empty-new').waitFor();
+      return;
+    }
+    await page.getByTestId('automations-sidebar-new').click();
+    await page.getByTestId('automations-editor').waitFor();
+    if (file === 'Automations-Pickers') await page.getByTestId('automations-editor-project').click();
+  });
+}
 
 export default area;

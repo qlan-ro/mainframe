@@ -3,7 +3,7 @@ import { callFacts, isBackgroundLaunch } from '@/features/workspace-chat/agent-s
 import { parseDelegateResult } from '../../orchestration/delegate-result';
 import { resolveResultText } from '../../tools/shared/result';
 import { parseWorkflowLaunch } from '../../workflow/workflow-progress';
-import { isChildWork, isMarkerTool, toolKind } from './tool-kind';
+import { isChildWork, isMarkerTool, toolKind, type ToolKind } from './tool-kind';
 import { settledStatus, wasCancelled } from './tool-status';
 import { launchedOnly } from './tool-values';
 import type { ToolPart, Turn, TurnChild, TurnUnit } from './types';
@@ -22,12 +22,15 @@ export function workTools(units: readonly TurnUnit[]): ToolPart[] {
  */
 export function failedSteps(work: readonly TurnUnit[], pending: ReadonlySet<string>, live: boolean) {
   const failed: string[] = [];
+  const failedKinds: ToolKind[] = [];
   const retried: string[] = [];
   const settledSteps: Turn['settledSteps'][number][] = [];
   for (const { part, stamp } of work) {
     if (!isTool(part) || isMarkerTool(part.toolName)) continue;
-    if (stamp?.outcome === 'failed') failed.push(part.toolCallId);
-    else if (stamp?.outcome === 'retried') retried.push(part.toolCallId);
+    if (stamp?.outcome === 'failed') {
+      failed.push(part.toolCallId);
+      failedKinds.push(toolKind(part.toolName));
+    } else if (stamp?.outcome === 'retried') retried.push(part.toolCallId);
   }
   const tools = workTools(work);
   for (let index = tools.length - 1; index >= 0; index--) {
@@ -45,7 +48,7 @@ export function failedSteps(work: readonly TurnUnit[], pending: ReadonlySet<stri
       });
     }
   }
-  return { failed, retried, settledSteps };
+  return { failed, failedKinds, retried, settledSteps };
 }
 
 /**

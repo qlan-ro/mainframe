@@ -62,7 +62,7 @@ it('folds once its model stopped though an agent runs in the background: only th
   expect(isOpen()).toBe(false);
   await waitFor(() => expect(screen.getByRole('button', { name: '1 agent: show it' })).toBeVisible());
   expect(header()).toHaveAccessibleName('Worked, 1 agent');
-  expect(header().parentElement).toHaveAttribute('data-work-state', 'neutral');
+  expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', 'neutral');
   fireEvent.click(header());
   expect(within(screen.getByTestId('chat-row-agent')).getByTestId('chat-row-agent-receipt')).toHaveTextContent(
     'running',
@@ -260,7 +260,7 @@ it.each([
   fireEvent.click(header());
   await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent(word));
   expect(screen.getByTestId('chat-row-agent')).toHaveTextContent(`${name}: code-reviewer`);
-  if (status === 'failed') expect(header()).toHaveAccessibleName(/1 failed/);
+  if (status === 'failed') expect(header()).toHaveAccessibleName(/^Worked, 1 agent failed/);
 });
 
 it('asks how the last background agent ended, once nothing runs', async () => {
@@ -288,7 +288,7 @@ it.each([false, true])('opens a failed delegated task only when it follows the s
   const good = task('good', 'completed');
   const steps = last ? [good, bad] : [bad, good];
   render(<TurnFixture rootId={`cw-${roots}`} messages={[user('Hi'), assistant([...steps, text('Done')])]} />);
-  expect(header()).toHaveAccessibleName(/1 failed/);
+  expect(header()).toHaveAccessibleName(/^Worked, 1 task failed/);
   fireEvent.click(header());
   const rows = screen.getAllByTestId('chat-tool-delegate-task-card-toggle');
   expect(rows[0]).toHaveAttribute('aria-expanded', 'false');

@@ -156,6 +156,15 @@ impl CredentialRegistry {
         self.lock().by_chat.contains_key(chat_id)
     }
 
+    pub(crate) fn has_waiter(&self, chat_id: &str) -> bool {
+        let inner = self.lock();
+        inner
+            .by_chat
+            .get(chat_id)
+            .and_then(|digest| inner.by_hash.get(digest))
+            .is_some_and(|caller| caller.waits.available_permits() < MAX_CONCURRENT_WAITS)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock_recover()
     }

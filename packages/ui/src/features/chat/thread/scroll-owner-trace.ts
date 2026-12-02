@@ -3,6 +3,7 @@ import { getHost } from '@/lib/host';
 import type { OwnerState } from './scroll-owner-state';
 
 import { listenForTraceEvents, type TraceEventKind } from './scroll-trace-events';
+import { watchMotion, type MotionKind } from './scroll-trace-motion';
 import { watchLayoutReads, type ReadKind } from './scroll-trace-reads';
 import { ROW_CHANGE_PX, trackTraceRows } from './scroll-trace-rows';
 
@@ -112,7 +113,7 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   let next = 0;
   const counts: Record<string, number> = {};
   let decision: Kind | 'none' = 'none';
-  const note = (kind: Kind | TraceEventKind | ReadKind | 'rows', detail = '') => {
+  const note = (kind: Kind | TraceEventKind | ReadKind | MotionKind | 'rows', detail = '') => {
     if (/^(pin:|release:|follow:|resize$|held$|clamp$|defer$)/.test(kind)) decision = kind as Kind;
     counts[kind] = (counts[kind] ?? 0) + 1;
     // Built before it is stored: reading the position can itself note a layout read (`scroll-trace-reads.ts`), and
@@ -224,10 +225,13 @@ export function startTrace(
   const stopEvents = listenForTraceEvents(() => viewport.dataset.mfChatId, buffer.note);
   const stopReads = watchLayoutReads(viewport, content, current, buffer.note, footer);
   const autoDump = rateLimitDumps(buffer.flush);
+  const motion = watchMotion(viewport, current, buffer.note, () => autoDump('jump', performance.now()));
   let lastSend = -Infinity;
   let drifted = false;
   const note = (kind: Kind) => {
     buffer.note(kind);
+    motion.seen();
+    if (kind === 'resize' || kind === 'held' || kind === 'scroll') motion.sample(kind);
     const now = performance.now();
     if (kind === 'defer' || kind === 'held') {
       sampleRows(true);
@@ -239,7 +243,9 @@ export function startTrace(
     if (kind === 'release:scroll' || now - lastSend <= SEND_WINDOW_MS) autoDump(kind, now);
   };
   const tick = () => {
+    motion.frame();
     sampleRows(sampleFrame());
+    motion.seen();
     const drift = current.following && viewport.clientHeight > 0 && bottomGap(viewport) > DRIFT_PX;
     if (drift && drifted && !current.recovery) autoDump('follow:drift', performance.now());
     drifted = drift;
@@ -256,6 +262,7 @@ export function startTrace(
       stopEvents();
       stopReads();
       stopInput();
+      motion.stop();
       cancelAnimationFrame(frame);
     },
   };

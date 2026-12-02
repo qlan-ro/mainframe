@@ -124,8 +124,7 @@ pub(super) async fn run_status(
     own_task(svc, ctx, &task_id).await?;
     let wait = input.wait_ms.unwrap_or(0);
     if wait == 0 {
-        let task = svc.advance(&task_id, false).await?;
-        let task = svc.acknowledge(ctx, task).await?;
+        let task = svc.advance_for_read(ctx, &task_id).await?;
         return svc.task_result(&task, None).await;
     }
     let _slot = ctx.caller.begin_wait()?;

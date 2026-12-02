@@ -45,6 +45,7 @@ pub(crate) mod history_load;
 pub(crate) mod history_page;
 pub(crate) mod image_generation_history;
 pub(crate) mod image_generation_render;
+pub(crate) mod item_outcome;
 pub mod item_types;
 pub mod jsonrpc;
 pub(crate) mod orchestration_args;

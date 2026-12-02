@@ -20,6 +20,9 @@ impl AdapterSession for CodexSession {
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.state.lock_recover().input_quiescence()
     }
+    fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.state.lock_recover().work_quiescence()
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
@@ -149,11 +152,9 @@ impl AdapterSession for CodexSession {
     fn cancel_queued_message(&self, _uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>> {
         Box::pin((async { Ok(false) }).instrument(self.span.clone()))
     }
-
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((self.kill_inner()).instrument(self.span.clone()))
     }
-
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async { self.interrupt_with_outcome().await.map(|_| ()) })
     }
