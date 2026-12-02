@@ -29,7 +29,7 @@
  *     `data-copied` is set by the native ActionBarPrimitive.Copy (asChild → our Button),
  *     not by us — see @assistant-ui/react's ActionBarCopy.
  *   chat-message-timestamp / chat-message-time-detail — the footer's time and its tooltip
- *   chat-code-copy — CodeHeader's Copy/Copied button (fenced code blocks only)
+ *   chat-code-copy — the fenced Code Block's Copy icon button (named Copy, then Copied)
  *   chat-scroll-to-bottom — ThreadPrimitive.ScrollToBottom (native `disabled` at-bottom state)
  *   find-bar / thread-find-input / thread-find-prev / thread-find-next / thread-find-close
  *   chat-thread-viewport (+ [data-mf-chat-thread]) — the scrollable transcript viewport
@@ -333,9 +333,10 @@ test.describe('§transcript — code block', () => {
     await codeCopy.waitFor({ timeout: 10_000 });
     await expect(page.getByText('typescript', { exact: true }).first()).toBeVisible();
 
-    await expect(codeCopy).toHaveText(/Copy$/);
+    // Code Block's icon button: its name says Copy, then Copied.
+    await expect(codeCopy).toHaveAccessibleName('Copy');
     await codeCopy.click();
-    await expect(codeCopy).toHaveText('Copied', { timeout: 3_000 });
+    await expect(codeCopy).toHaveAccessibleName('Copied', { timeout: 3_000 });
 
     const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
     expect(clipboardText).toContain('type Readonly<T>');
