@@ -60,6 +60,7 @@ pub mod task_events;
 pub mod title_generator;
 #[cfg(test)]
 mod title_generator_tests;
+pub(crate) mod tool_denial;
 pub mod transcript;
 mod transcript_presentation;
 pub mod trust_store;

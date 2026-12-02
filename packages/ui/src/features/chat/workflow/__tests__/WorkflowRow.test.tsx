@@ -120,14 +120,14 @@ describe('WorkflowRow', () => {
   });
 
   it.each([
-    ['completed', [agent({ state: 'done' })], 'Done: '],
+    ['completed', [agent({ state: 'done' })], 'Done:'],
     // A run with failed agents still completed; its receipt counts them.
-    ['completed', [agent({ state: 'done' }), agent({ agentId: 'a-2', state: 'error' })], 'Done: '],
-    ['failed', [], 'Failed: '],
-    ['running', [], 'Running: '],
-    ['stopped', [], 'Stopped: '],
-    ['paused', [], 'Stopped: '],
-    ['unavailable', [], 'No result recorded: '],
+    ['completed', [agent({ state: 'done' }), agent({ agentId: 'a-2', state: 'error' })], 'Done:'],
+    ['failed', [], 'Failed:'],
+    ['running', [], 'Running:'],
+    ['stopped', [], 'Stopped:'],
+    ['paused', [], 'Stopped:'],
+    ['unavailable', [], 'No result recorded:'],
   ] as const)('says where a %s run stands (AC 3)', (status, agents, word) => {
     __run = run({ status, agents: [...agents] });
     render(<Row result={launchResult()} />);
@@ -149,14 +149,14 @@ describe('WorkflowRow', () => {
     render(<Row result={JSON.stringify({ error: 'workflow script not found' })} />);
     const row = screen.getByTestId('chat-workflow-launcher-tc-wf-1');
     expect(row.textContent).toContain('workflow script not found');
-    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Failed: ');
+    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Failed:');
     expect(row.querySelector('[data-testid^="chat-workflow-launcher-open-"]')).toBeNull();
   });
 
   it('opens a launch that failed in prose on what it said', async () => {
     render(<Row result="Permission to use Workflow was denied" isError />);
     const row = screen.getByTestId('chat-workflow-launcher-tc-wf-1');
-    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Failed: ');
+    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Failed:');
     await userEvent.click(screen.getByTestId('chat-workflow-launcher-tc-wf-1-toggle'));
     expect(row).toHaveTextContent('Permission to use Workflow was denied');
   });
@@ -164,15 +164,15 @@ describe('WorkflowRow', () => {
   it('claims neither work nor an end when its record says running but its turn ended and no task is left', () => {
     __run = run({ status: 'running' });
     const { rerender } = render(<Row result={launchResult()} turnKey="t" live={false} />);
-    expect(glyphWord('chat-workflow-launcher-run_1')).toBe('No result recorded: ');
+    expect(glyphWord('chat-workflow-launcher-run_1')).toBe('No result recorded:');
     rerender(<Row result={launchResult()} turnKey="t" live />);
-    expect(glyphWord('chat-workflow-launcher-run_1')).toBe('Running: ');
+    expect(glyphWord('chat-workflow-launcher-run_1')).toBe('Running:');
   });
 
   it('renders at once while the call is in flight', () => {
     render(<Row />);
     expect(screen.getByTestId('chat-workflow-launcher-tc-wf-1')).toHaveTextContent('Starting workflow');
-    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Running: ');
+    expect(glyphWord('chat-workflow-launcher-tc-wf-1')).toBe('Running:');
   });
 
   it('can be found by its call', () => {

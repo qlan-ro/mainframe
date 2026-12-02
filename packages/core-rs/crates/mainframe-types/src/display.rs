@@ -31,6 +31,9 @@ pub struct AskUserQuestionAnswer {
 pub struct ToolCallResult {
     pub content: String,
     pub is_error: bool,
+    /// The call never ran: the user or a permission rule refused it (#563).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub denied: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub structured_patch: Option<SharedSlice<DiffHunk>>,
     #[serde(skip_serializing_if = "Option::is_none")]

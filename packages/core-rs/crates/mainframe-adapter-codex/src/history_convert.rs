@@ -14,6 +14,7 @@ use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
     CardMap, CollabCtx, handle_collab_tool_call, handle_sub_agent_activity, resolve_open_cards,
 };
+use crate::item_outcome::item_result_block;
 use crate::item_types::{PatchChangeKind, ThreadItem};
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
@@ -72,16 +73,17 @@ pub fn convert_thread_items<'a>(
                     &format!("{}:result", c.id),
                     chat_id,
                     ChatMessageType::ToolResult,
-                    vec![tool_result_block(
+                    vec![item_result_block(
                         &c.id,
                         &c.aggregated_output,
+                        &c.status,
                         is_exec_error(c.exit_code),
                         None,
                     )],
                 ));
             }
             ThreadItem::FileChange(f) => {
-                let is_error = f.status == "failed" || f.status == "declined";
+                let is_error = f.status == "failed";
                 for (index, change) in f.changes.iter().enumerate() {
                     let tool_id = format!("{}:{}", f.id, index);
                     let is_add = matches!(change.kind, PatchChangeKind::Add);
@@ -103,7 +105,7 @@ pub fn convert_thread_items<'a>(
                         &format!("{tool_id}:result"),
                         chat_id,
                         ChatMessageType::ToolResult,
-                        vec![tool_result_block(&tool_id, "OK", is_error, sp)],
+                        vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                     ));
                 }
             }

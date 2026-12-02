@@ -566,7 +566,7 @@ An outlined “N% context” button beside Send uses tabular figures. An unsent 
 - **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
 
 ### Cards / Containers
-- **Gate card:** 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile. Content aligns to a 50 px text column. Pinned above the composer, one gate at a time.
+- **Gate card:** shadcn's Item (`variant="outline"`), never a Trace line: a pending request is a question for the user, not a step the agent took. 12 px radius, `card` fill, an accent outline at 40 % with a 3 px halo at 15 % (amber for permission gates), and a 24 px tinted icon tile (`ItemMedia`). Content aligns to a 50 px text column, and the answers are the Item's actions. Pinned above the composer, one gate at a time.
 - **Session panel:** 14 px radius, `sheet` fill (in dark, card at 55 % over the sheet), a real 1 px `hair` border, and a sticky 44 px header ("Session" plus a "Sections" button). Sections are separated by inset hairlines.
 - **Confirm dialog:** a 300 px card with 12 px radius and the float shadow, title at 14 px 600, body in `ink2`, buttons right-aligned.
 - **Shortcuts sheet:** 448 px, centred over a scrim, grouped Sessions / Chat / Workspace / App, with 4 px keycaps in mono on `q`.
@@ -574,6 +574,8 @@ An outlined “N% context” button beside Send uses tabular figures. An unsent 
 ### Trace
 
 Use Trace for compact status rows and expandable groups such as the session panel's Plan. Keep warning rows on `warning`, stopped rows on `muted-foreground`, and failed rows on `fail`, including on hover. Give statuses spoken labels and use a solid 2 px inset Focus Blue outline on keyboard-focused disclosures.
+
+The transcript's rows, run groups, turn record, thinking row, marker pills and web sources are Trace too, in its "Whole Turn" shape: the record ("Worked for 2m 4s, 1 command failed"), then a group's summary ("Ran 2 commands, 1 failed"), then the rows, each nested level under Trace's guide line and indent. The chevron follows a line's words, the receipt sits after the title in `TraceDescription`, and icons take the line's tone. Rows are 24 px lines on a 28 px rhythm. Actions sit beside a trigger, never inside it. A call the user or a permission rule refused is a plain line with no status, "Denied running rm -rf build", which opens on why it never ran (never the change or output it proposed), and a group counts it apart from failures ("Ran 2 commands, 1 denied"), never in the fail tone. A call that waits on an approval is a plain running line; the question is the gate card above the composer. Transcript collapsibles open without the height animation (`animate={false}`, the row anchor holds them in place) and keep their open state in the transcript's own store (`retain={false}`).
 
 ### Inputs / Fields
 - **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). Gate text fields and "Other…" use a `hair2` outline on `card`.

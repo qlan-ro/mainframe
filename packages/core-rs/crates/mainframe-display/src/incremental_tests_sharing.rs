@@ -39,6 +39,7 @@ fn image_message(id: &str, data: &SharedStr) -> ChatMessage {
 
 fn image_result(tool_id: &str, data: &SharedStr) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
         tool_use_id: tool_id.to_string(),
         content: "captured".to_string(),
         is_error: false,

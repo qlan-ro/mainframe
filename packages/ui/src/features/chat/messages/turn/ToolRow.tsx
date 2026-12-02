@@ -15,7 +15,7 @@ import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
 import { KIND_ICONS, STATUS_WORDS } from './tool-icons';
@@ -54,7 +54,8 @@ export function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: str
   return { target: toFileRef(facts.target, bases).relative, filePath: argText(part, 'file_path') };
 }
 
-function FileActions({ part, kind, target }: { part: ToolPart; kind: string; target: string }) {
+/** `diff`: the edit has a change to show; a denied one never made it. */
+function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: string; target: string; diff: boolean }) {
   const { openFile, revealFile } = useOpenFile();
   const openEdit = useOpenEdit(part);
   const path = argText(part, 'file_path');
@@ -72,7 +73,7 @@ function FileActions({ part, kind, target }: { part: ToolPart; kind: string; tar
       >
         <FileInput />
       </RowAction>
-      {kind === 'edit' && (
+      {kind === 'edit' && diff && (
         <RowAction
           label={`Open ${target} in the diff editor`}
           testId={`chat-row-open-diff-${part.toolCallId}`}
@@ -137,10 +138,15 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       mono={facts.mono}
       where={facts.where}
       receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
-      tone={status === 'failed' ? 'fail' : status === 'awaiting-approval' ? 'warn' : undefined}
-      actions={FILE_KINDS.has(kind) ? <FileActions part={part} kind={kind} target={target} /> : undefined}
+      status={traceStatus(status)}
+      actions={
+        FILE_KINDS.has(kind) ? (
+          <FileActions part={part} kind={kind} target={target} diff={status !== 'denied'} />
+        ) : undefined
+      }
       defaultOpen={failedOpen}
       filePath={filePath}
+      output
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >

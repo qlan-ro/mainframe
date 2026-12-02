@@ -7,8 +7,10 @@ export function resolveToolStatus(part: ToolPart, pendingToolIds: ReadonlySet<st
   if (pendingToolIds.has(part.toolCallId) || (approval && approval.approved === undefined && !approval.resolution)) {
     return 'awaiting-approval';
   }
-  if (approval?.approved === false) return 'declined';
-  const lifecycle = record(part.providerMetadata?.mainframe)?.acpStatus;
+  const mainframe = record(part.providerMetadata?.mainframe);
+  // Refused before it ran, by the viewer or a permission rule: neither a failure nor a stop (#563).
+  if (approval?.approved === false || mainframe?.denied === true) return 'denied';
+  const lifecycle = mainframe?.acpStatus;
   if (approval?.resolution || lifecycle === 'cancelled') return 'stopped';
   if (part.isError === true || record(part.result)?.isError === true || lifecycle === 'failed') return 'failed';
   if (lifecycle === 'pending' || lifecycle === 'in_progress') return 'running';

@@ -156,7 +156,7 @@ fn handle_user_blocks(
     let tur = event
         .get("tool_use_result")
         .or_else(|| event.get("toolUseResult"));
-    let tool_result_content = build_tool_result_blocks(message, tur);
+    let tool_result_content = build_tool_result_blocks(event, message, tur);
     if !tool_result_content.is_empty() {
         let vendor_id = event
             .get("uuid")

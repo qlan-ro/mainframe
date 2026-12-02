@@ -36,9 +36,9 @@ function sameTurn(a: Turn, b: Turn): boolean {
     a.durationMs === b.durationMs &&
     a.costUsd === b.costUsd &&
     a.lastMessageId === b.lastMessageId &&
-    a.summary === b.summary &&
     a.hasWork === b.hasWork &&
     same(a.failed, b.failed) &&
+    same(a.failedKinds, b.failedKinds) &&
     same(a.retried, b.retried) &&
     same(a.workKeys, b.workKeys) &&
     a.settledSteps.length === b.settledSteps.length &&
