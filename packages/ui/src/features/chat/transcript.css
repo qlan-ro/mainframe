@@ -107,6 +107,9 @@
 .mf-tr-answer .aui-md > .aui-md-p:last-child {
   margin-bottom: 8px;
 }
+.mf-tr-step .aui-md > .aui-md-p:last-child {
+  margin-bottom: 2px;
+}
 .mf-tr-answer .aui-md-strong {
   font-weight: 700;
 }
