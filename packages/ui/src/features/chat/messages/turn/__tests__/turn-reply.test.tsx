@@ -84,31 +84,32 @@ describe('footers and times', () => {
     expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
   });
 
-  it('keeps Thinking below settled commands and shows the assistant clock only once the turn ends', async () => {
+  it.each(['plain', 'virtual'])('shows Thinking below settled commands in the %s list', async (list) => {
+    const progressId = list === 'plain' ? 'chat-turn-progress' : 'chat-turn-status';
     const parts = [text('Checking the project.'), bash('a', 'ls'), bash('b', 'git status')];
     const messages = (running: boolean) => [
       prompt('Check the project'),
       assistant(parts, 'a', { running, stamps: stamps('user', ['work', 'work', 'work']) }),
     ];
-    const view = show(messages(true), { isRunning: true, scroll: plainList() });
+    const view = show(messages(true), { isRunning: true, scroll: list === 'plain' ? plainList() : undefined });
     const reply = () => within(screen.getByTestId('chat-assistant-message'));
     const group = reply().getByRole('button', { name: /Ran 2 commands/ });
-    expect(screen.getByTestId('chat-turn-progress')).toHaveAttribute('data-phase', 'hidden');
     const thinking = await screen.findByText('Thinking', {}, { timeout: 2500 });
     expect(group.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group).not.toContainElement(thinking);
     expect(reply().queryByTestId('chat-message-timestamp')).toBeNull();
 
     view.update(messages(false), { isRunning: false });
-    expect(screen.queryByTestId('chat-turn-progress')).toBeNull();
+    expect(screen.queryByTestId(progressId)).toBeNull();
     expect(reply().getAllByTestId('chat-message-timestamp')).toHaveLength(1);
   });
 
-  it('uses the last running command group’s row for Thinking after it settles', async () => {
-    const messages = (active: boolean) => [
+  it.each(['later text', 'turn settlement'])('restores the retained command summary on %s', async (exit) => {
+    useUiPrefs.setState({ finishedWork: 'open' });
+    const messages = (active: boolean, live = true) => [
       prompt('Check the project'),
       assistant([bash('a', 'ls'), bash('b', 'git status', active ? running : {})], 'a', {
-        running: true,
+        running: live,
         stamps: stamps('user', ['work', 'work']),
       }),
     ];
@@ -121,7 +122,14 @@ describe('footers and times', () => {
     expect(row).toContainElement(thinking);
     expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
 
-    view.update([...messages(false), assistant([text('Done')], 'answer', { running: true })]);
+    if (exit === 'later text') {
+      view.update([...messages(false), assistant([text('Done')], 'answer', { running: true })]);
+    } else {
+      view.update(messages(false, false), { isRunning: false });
+      expect(screen.queryByTestId('chat-turn-progress')).toBeNull();
+      const reply = within(screen.getByTestId('chat-assistant-message'));
+      expect(reply.getByTestId('chat-message-timestamp')).toBeVisible();
+    }
     expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
   });
 
