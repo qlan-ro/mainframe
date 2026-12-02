@@ -1,8 +1,8 @@
 /** The transcript's message chrome: the path menu, copying a reply, footers and times. */
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
+import { assistant, bash, plainList, prompt, stamp, stamps, system, text, user } from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -11,7 +11,7 @@ vi.mock('@/lib/api/background-tasks', () => ({
   readBackgroundTaskOutput: vi.fn().mockResolvedValue(''),
 }));
 
-beforeEach(() => useUiPrefs.setState({ finishedWork: 'fold' }));
+beforeEach(() => useUiPrefs.setState({ finishedWork: 'fold', showRunningSteps: false }));
 afterEach(() => vi.clearAllMocks());
 
 describe('the path menu', () => {
@@ -82,6 +82,26 @@ describe('footers and times', () => {
     ]);
     expect(screen.getAllByTestId('chat-message-footer')).toHaveLength(2);
     expect(screen.getAllByTestId('chat-message-timestamp')).toHaveLength(2);
+  });
+
+  it('keeps Thinking below settled commands and shows the assistant clock only once the turn ends', async () => {
+    const parts = [text('Checking the project.'), bash('a', 'ls'), bash('b', 'git status')];
+    const messages = (running: boolean) => [
+      prompt('Check the project'),
+      assistant(parts, 'a', { running, stamps: stamps('user', ['work', 'work', 'work']) }),
+    ];
+    const view = show(messages(true), { isRunning: true, scroll: plainList() });
+    const reply = () => within(screen.getByTestId('chat-assistant-message'));
+    const group = reply().getByRole('button', { name: /Ran 2 commands/ });
+    expect(screen.getByTestId('chat-turn-progress')).toHaveAttribute('data-phase', 'hidden');
+    const thinking = await screen.findByText('Thinking', {}, { timeout: 2500 });
+    expect(group.compareDocumentPosition(thinking) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group).not.toContainElement(thinking);
+    expect(reply().queryByTestId('chat-message-timestamp')).toBeNull();
+
+    view.update(messages(false), { isRunning: false });
+    expect(screen.queryByTestId('chat-turn-progress')).toBeNull();
+    expect(reply().getAllByTestId('chat-message-timestamp')).toHaveLength(1);
   });
 
   it('marks the time where the conversation starts', () => {

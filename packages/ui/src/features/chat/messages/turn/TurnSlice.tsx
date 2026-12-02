@@ -114,7 +114,7 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
       )}
     >
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
-      {slice.footer && <MessageFooter />}
+      {slice.footer && <MessageFooter hideTime={running} />}
     </MessagePrimitive.Root>
   );
 }

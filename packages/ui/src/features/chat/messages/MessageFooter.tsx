@@ -65,13 +65,13 @@ export function MessageTime({ user = false }: { user?: boolean }) {
   );
 }
 
-export function MessageFooter({ user = false }: { user?: boolean }) {
+export function MessageFooter({ user = false, hideTime = false }: { user?: boolean; hideTime?: boolean }) {
   return (
     <div
       data-testid="chat-message-footer"
       className={cn('mf-tr-footer mt-1 flex h-6 items-center gap-0.5', user && 'justify-end')}
     >
-      {!user && <MessageTime />}
+      {!user && !hideTime && <MessageTime />}
       <MessageActionBar user={user} />
       {user && <MessageTime user />}
     </div>
