@@ -134,8 +134,7 @@ it('takes a reworded question for the one in its place', () => {
 it.each<[string, Partial<TranscriptScope>, string]>([
   ['in a running turn', { live: true }, 'Waiting for your answer'],
   ['with its request pending', { live: false, pendingToolIds: new Set(['q']) }, 'Waiting for your answer'],
-  // A killed or interrupted session: nothing waits for an answer any more, and nothing says it was stopped.
-  ['in a turn that ended', { live: false }, 'Interrupted, not answered'],
+  ['in a turn that ended without a result', { live: false }, 'Not answered'],
   ['in a turn that was cancelled', { live: false, cancelled: true }, 'Stopped, not answered'],
 ])('says how a question without an answer stands %s', (_when, scope, text) => {
   render(within(scope, <QuestionCard part={part(undefined, 'in_progress')} />));

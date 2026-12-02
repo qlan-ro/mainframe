@@ -33,7 +33,7 @@ function openStatus(part: ToolPart, scope: TranscriptScope, presentation: TurnUn
     wasCancelled({ part, presentation }, scope.cancelled === true),
   );
   if (status === 'running' || status === 'awaiting-approval') return 'Waiting for your answer';
-  return status === 'stopped' ? 'Stopped, not answered' : 'Interrupted, not answered';
+  return status === 'stopped' ? 'Stopped, not answered' : NOT_ANSWERED;
 }
 
 /** "Answered: …", or what it still waits on when nothing is answered yet. */

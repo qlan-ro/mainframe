@@ -152,10 +152,8 @@ it('keeps an earlier answer on its own call when a later identical question is i
     ],
   });
   const unresolved = {
-    ...call(undefined),
+    ...call({ content: '{"questionReplyOrigin":"synthetic"}' }),
     toolCallId: 'toolu_2',
-    status: { type: 'running' } as const,
-    providerMetadata: undefined,
   };
   render(
     <TranscriptScopeProvider value={{ rootThreadId: 'history', ancestors: [], pendingToolIds: new Set(), live: false }}>
