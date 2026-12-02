@@ -77,6 +77,8 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   /** The held steps stop before the agent's end (its newest pages were dropped): none of them is its answer. */
   endsEarly?: boolean;
   startsLate?: boolean;
+  previewSteps?: number;
+  earlierSteps?: ReactNode;
   resultRound?: 'initial' | 'resume';
 }
 
@@ -150,13 +152,32 @@ interface NestedView {
   readonly steps: ReadonlyMap<string, readonly TurnUnit[]>;
   readonly hidden: ReadonlySet<string>;
   readonly attributedPromptId?: string;
+  readonly beforePreview?: ReadonlySet<string>;
 }
+/** Keeps the newest `limit` steps; messages before the first kept step move behind the earlier-steps line. */
+function previewView(view: NestedView, limit?: number): { view: NestedView; hasEarlier: boolean } {
+  if (limit === undefined) return { view, hasEarlier: false };
+  const steps = [...view.steps];
+  const visible = steps.flatMap(([id, units]) => (view.hidden.has(id) ? [] : units));
+  if (visible.length <= limit) return { view, hasEarlier: false };
+  const latest = new Set(visible.slice(-limit));
+  const beforePreview = new Set<string>();
+  let reachedPreview = false;
+  const shown = steps.map(([id, units]) => {
+    const kept = units.filter((unit) => latest.has(unit));
+    reachedPreview ||= kept.length > 0;
+    if (!reachedPreview && id !== view.attributedPromptId) beforePreview.add(id);
+    return [id, kept] as const;
+  });
+  return { view: { ...view, steps: new Map(shown), beforePreview }, hasEarlier: true };
+}
+
 const View = createContext<NestedView>({ steps: new Map(), hidden: new Set() });
 
 function useShown(): { id: string; view: NestedView; shown: boolean } {
   const id = useMessageId();
   const view = useContext(View);
-  return { id, view, shown: !view.hidden.has(id) };
+  return { id, view, shown: !view.hidden.has(id) && !view.beforePreview?.has(id) };
 }
 
 function NestedUser() {
@@ -172,6 +193,7 @@ function NestedAssistant() {
   const { id, view } = useShown();
   const failed = useMessageSelector((message) => Boolean(messageMeta(message)?.errorText));
   const { record, shown } = useNestedSlice(id);
+  if (view.beforePreview?.has(id)) return null;
   return (
     <MessageRenderBoundary>
       {record}
@@ -181,7 +203,11 @@ function NestedAssistant() {
 }
 const components = { UserMessage: NestedUser, AssistantMessage: NestedAssistant, SystemMessage: NestedSystem };
 
-function usePromptView({ messages, prompt, bare, startsLate }: AgentStepsProps, nested: Nested, own: boolean) {
+function usePromptView(
+  { messages, prompt, bare, startsLate, previewSteps }: AgentStepsProps,
+  nested: Nested,
+  own: boolean,
+) {
   return useMemo(() => {
     const first = startsLate || (bare && !prompt) ? undefined : promptMessage(messages, prompt);
     const attributedPromptId = first && parseAgentMessage(rawUserText(first)) ? first.id : undefined;
@@ -191,8 +217,8 @@ function usePromptView({ messages, prompt, bare, startsLate }: AgentStepsProps, 
     );
     const hidden = new Set(nested.absorbed);
     if (first && !attributedPromptId) hidden.add(first.id);
-    return { asked, view: { steps: new Map(steps), hidden, attributedPromptId } };
-  }, [messages, prompt, bare, startsLate, nested, own]);
+    return { asked, ...previewView({ steps: new Map(steps), hidden, attributedPromptId }, previewSteps) };
+  }, [messages, prompt, bare, startsLate, previewSteps, nested, own]);
 }
 
 function StepPrompt({ props, asked }: { props: AgentStepsProps; asked: string }) {
@@ -231,13 +257,14 @@ function Steps(props: AgentStepsProps) {
   const { text, own, delivered, label } = bare
     ? bareView(nested.answerTexts, result)
     : resultView(outcome, nested.answerTexts, result);
-  const { asked, view } = usePromptView(props, nested, own);
+  const { asked, view, hasEarlier } = usePromptView(props, nested, own);
   const answerMessageId = own && !delivered ? nested.answer.values().next().value?.messageId : undefined;
   return (
     <NestedTurnsProvider model={model} liveChildren={children}>
       <div data-testid="chat-agent-steps" className="flex min-w-0 flex-col">
         <StepPrompt props={props} asked={asked} />
         {props.before}
+        {hasEarlier && props.earlierSteps}
         <View.Provider value={view}>
           <NestedSkills.Provider value={nested.skills}>
             <ReadonlyThreadProvider messages={auiMessages}>

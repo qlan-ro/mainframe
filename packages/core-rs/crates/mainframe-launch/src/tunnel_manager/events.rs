@@ -37,6 +37,7 @@ impl TunnelManager {
             url: None,
             dns_verified: None,
             error: Some(error.to_string()),
+            scheme: None,
         });
         error
     }
@@ -66,6 +67,7 @@ impl TunnelManager {
                     url: None,
                     dns_verified: None,
                     error: None,
+                    scheme: None,
                 });
             }
         });

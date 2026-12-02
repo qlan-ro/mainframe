@@ -54,3 +54,23 @@ it('claims no answer from a window whose newest pages were dropped', () => {
   view.rerender(steps(cut, { bare: false, prompt: 'Go' }));
   expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('ResultHalfway there.');
 });
+
+it('hides user and system rows that precede the live preview', () => {
+  const system: ThreadMessage = {
+    id: 'old-system',
+    role: 'system',
+    createdAt: new Date(0),
+    content: [text('Old system note')],
+    metadata: { custom: {} },
+  };
+  render(
+    steps([user('Old instruction', 'old-user'), system, ...older, ...newer], {
+      outcome: 'going',
+      previewSteps: 3,
+    }),
+  );
+  expect(agent().getByTestId('chat-row-b1')).toBeVisible();
+  expect(agent().queryByTestId('chat-row-b0')).toBeNull();
+  expect(agent().queryByText('Old instruction')).toBeNull();
+  expect(agent().queryByText('Old system note')).toBeNull();
+});

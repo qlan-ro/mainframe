@@ -23,6 +23,37 @@ export function classifyLocalhostUrl(href: string): { port: number } | null {
   return { port: url.port ? Number(url.port) : defaultPort };
 }
 
+/** How a port tunnel reaches its dev server. */
+export type OriginScheme = 'http' | 'https';
+
+/**
+ * The scheme of an http(s) URL, or `null`. A port tunnel must keep it: a dev
+ * server that only speaks HTTPS cannot be reached over plain HTTP, and
+ * forwarding it there would silently downgrade it.
+ */
+export function originScheme(href: string): OriginScheme | null {
+  try {
+    const { protocol } = new URL(href);
+    if (protocol === 'http:') return 'http';
+    if (protocol === 'https:') return 'https';
+  } catch {
+    /* expected: an unparsable href has no scheme */
+  }
+  return null;
+}
+
+/**
+ * The daemon's refusal when a port already has a tunnel over the other
+ * scheme, verbatim (`TunnelStartError::SchemeMismatch`).
+ */
+export function schemeMismatchReason(port: number, running: OriginScheme, requested: OriginScheme): string {
+  return `Port ${port} is already tunnelled over ${running.toUpperCase()}; stop that tunnel to open it over ${requested.toUpperCase()}`;
+}
+
+/** Shown instead of starting an HTTPS tunnel on a daemon that predates `scheme`. */
+export const HTTPS_ORIGINS_UNSUPPORTED =
+  'This daemon can’t tunnel HTTPS dev servers. Update Mainframe on the daemon’s machine, or serve the app over HTTP.';
+
 /**
  * Privileged ports stay unreachable: one authenticated call would otherwise
  * publish SSH or any system service on an unauthenticated public URL. The
@@ -56,6 +87,26 @@ export function parsePortTunnelLabel(label: string): number | null {
 export interface PortTunnelStartRequest {
   port: number;
   chatId: string;
+  /**
+   * Who is showing the tunnel — one client's tab. The daemon keeps the tunnel
+   * until its last consumer releases it. Omitted, the start pins the tunnel
+   * until an explicit stop (a chat chip, or an older client).
+   */
+  consumerId?: string;
+  /** The dev server's scheme; omitted means `http`. */
+  scheme?: OriginScheme;
+}
+
+export interface PortTunnelReleaseRequest {
+  port: number;
+  consumerId: string;
+}
+
+export interface PortTunnelReleaseResult {
+  /** The consumer held the port's tunnel and let go. */
+  released: boolean;
+  /** It was the last holder, so the daemon stopped the tunnel. */
+  stopped: boolean;
 }
 
 export interface PortTunnelStartResponse {
@@ -67,6 +118,22 @@ export interface PortTunnelInfo {
   port: number;
   url?: string;
   state: 'starting' | 'ready';
+  /** Absent from a daemon that predates HTTPS origins (it always used HTTP). */
+  scheme?: OriginScheme;
+  /**
+   * Whether the hostname resolved at the tunnel's last DNS check: `false` after
+   * a timed-out check, `null` while starting. Absent from an older daemon.
+   */
+  dnsVerified?: boolean | null;
+}
+
+export interface PortTunnelVerifyResult {
+  dnsVerified: boolean;
+  /**
+   * The tunnel URL the check was about (additive, #438). A reply naming
+   * another URL than the one a client asked about is for a replaced tunnel.
+   */
+  url?: string;
 }
 
 export interface PortTunnelsList {
@@ -77,4 +144,10 @@ export interface PortTunnelsList {
    * fall back to the *local* daemon's port and chip a link this route rejects.
    */
   daemonPort: number;
+  /**
+   * The daemon honours `scheme` on a start. An older daemon omits it and would
+   * forward an HTTPS dev server over plain HTTP, so the client refuses to
+   * start an HTTPS tunnel there.
+   */
+  httpsOrigins?: boolean;
 }

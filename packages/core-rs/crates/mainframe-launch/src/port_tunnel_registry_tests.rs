@@ -190,7 +190,7 @@ async fn entries_for_project_reports_only_that_project_with_its_owning_chats() {
 }
 
 #[tokio::test]
-async fn the_last_start_takes_ownership_of_the_tunnel() {
+async fn every_chat_holding_a_tunnel_is_reported() {
     let dir = tempfile::tempdir().unwrap();
     let (_manager, registry) = registry_with(write_counting_cloudflared(dir.path()));
 
@@ -199,7 +199,7 @@ async fn the_last_start_takes_ownership_of_the_tunnel() {
 
     assert_eq!(
         registry.entries_for_project("proj-1"),
-        vec![(5173, "chat-b".to_string())]
+        vec![(5173, "chat-a".to_string()), (5173, "chat-b".to_string())]
     );
     assert_eq!(spawn_count(dir.path()), 1);
 }

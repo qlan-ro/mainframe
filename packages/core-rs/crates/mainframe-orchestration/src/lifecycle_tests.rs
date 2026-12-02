@@ -261,6 +261,7 @@ async fn a_lagged_event_loop_still_ends_a_finished_stop() {
 #[tokio::test]
 async fn an_idle_parent_with_queued_prompts_receives_only_task_results() {
     let port = FakePort::new();
+    port.lock().steer_fails = true;
     let mut target = port.add_chat("target");
     target.working = true;
     port.put(target);

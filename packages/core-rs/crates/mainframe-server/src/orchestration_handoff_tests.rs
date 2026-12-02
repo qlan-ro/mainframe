@@ -1,0 +1,153 @@
+//! A delegated child's completion handed to its parent end to end: the MCP
+//! `delegate_task` call, the orchestration service, the daemon port
+//! (`DaemonOrchestrationPort`), the real `ChatManager` and its durable queue,
+//! over a live stub session (`orchestration_handoff_support.rs`).
+
+use std::sync::atomic::Ordering;
+
+use mainframe_orchestration::ports::TaskStore;
+use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
+
+use super::support::{Handoff, until};
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_after_it() {
+    let (h, task) = Handoff::start(false).await;
+    let hold = h.hold_maintenance().await;
+
+    h.end_turn(&task.child_chat_id);
+    h.task_until(&task.id, |t| t.status == TaskStatus::Completed)
+        .await;
+    let svc = h.ctx.chat.orchestration.clone();
+    // Back in the outbox once the steer was tried and refused.
+    until(|| svc.agent_outbox(&h.parent).len() == 1).await;
+    h.announce(&h.parent).await;
+    // The maintenance guard refused the steer: owed, kept, nothing written.
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+    assert!(h.result_steers().is_empty());
+    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+    assert_eq!(svc.agent_outbox(&h.parent).len(), 1);
+
+    drop(hold);
+    // A refused result waits for idle; it is not steered on a later event.
+    h.announce(&h.parent).await;
+    assert!(h.result_steers().is_empty());
+    h.end_turn(&h.parent);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    until(|| h.result_sends(&task.id) == 1).await;
+    h.announce(&h.parent).await;
+    assert_eq!(h.result_sends(&task.id), 1);
+    assert!(h.result_steers().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_for_a_compacting_idle_parent_waits_durably_and_is_sent_once_after() {
+    let (h, task) = Handoff::start(false).await;
+    let chats = h.ctx.chat.chat_manager.clone();
+    h.end_turn(&h.parent);
+    until(|| chats.get_chat(&h.parent).unwrap().is_running != Some(true)).await;
+    let hold = h.hold_maintenance().await;
+
+    h.end_turn(&task.child_chat_id);
+    // Handed to the chat's durable queue, which the compaction holds.
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    let held = chats
+        .get_chat(&h.parent)
+        .unwrap()
+        .orchestration
+        .agent_outbox
+        .unwrap();
+    assert_eq!(held.len(), 1);
+    assert!(held[0].system_originated);
+    assert_eq!(held[0].preview, "Task: Review the change");
+    h.announce(&h.parent).await;
+    assert_eq!(h.result_sends(&task.id), 0);
+
+    drop(hold);
+    until(|| h.result_sends(&task.id) == 1).await;
+    h.announce(&h.parent).await;
+    assert_eq!(h.result_sends(&task.id), 1);
+    assert!(h.result_steers().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steer_settles_on_claudes_replay_of_its_input() {
+    let (h, task) = Handoff::start(true).await;
+    h.end_turn(&task.child_chat_id);
+    until(|| !h.result_steers().is_empty()).await;
+    let (text, uuid) = h.result_steers().remove(0);
+    let uuid = uuid.expect("a steer names its input");
+    assert!(text.contains(&task.id));
+    // Written to stdin, not read: still owed, and the attempt is on disk.
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+    assert_eq!(
+        h.store.owed_steer_attempts().await.unwrap(),
+        [(task.id.clone(), uuid.clone())]
+    );
+
+    h.live().sink(&h.parent).on_queued_processed(&uuid);
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+    h.end_turn(&h.parent);
+    until(|| {
+        h.ctx
+            .chat
+            .chat_manager
+            .get_chat(&h.parent)
+            .unwrap()
+            .is_running
+            != Some(true)
+    })
+    .await;
+    h.announce(&h.parent).await;
+    assert_eq!(h.result_sends(&task.id), 0);
+    assert_eq!(h.result_steers().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_parent_exiting_before_its_receipt_gets_the_result_once_at_idle() {
+    let (h, task) = Handoff::start(true).await;
+    h.end_turn(&task.child_chat_id);
+    until(|| !h.result_steers().is_empty()).await;
+    assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
+
+    // The CLI dies with the line unread; its transcript never got it.
+    h.live().sink(&h.parent).on_exit(Some(1));
+    h.task_until(&task.id, |t| t.delivery == TaskDelivery::Delivered)
+        .await;
+    until(|| h.result_sends(&task.id) == 1).await;
+    assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
+    h.announce(&h.parent).await;
+    assert_eq!(h.result_sends(&task.id), 1);
+    assert_eq!(h.result_steers().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_child_with_provider_work_left_stays_running_until_it_ends() {
+    let (h, task) = Handoff::start(false).await;
+    h.live().work_busy.store(true, Ordering::SeqCst);
+    h.end_turn(&task.child_chat_id);
+    until(|| {
+        h.ctx
+            .chat
+            .chat_manager
+            .get_chat(&task.child_chat_id)
+            .unwrap()
+            .is_running
+            != Some(true)
+    })
+    .await;
+    h.announce(&task.child_chat_id).await;
+    assert_eq!(h.task(&task.id).await.status, TaskStatus::Running);
+    assert!(h.result_steers().is_empty());
+
+    // The background command ends, and its follow-up turn with it.
+    h.live().work_busy.store(false, Ordering::SeqCst);
+    h.announce(&task.child_chat_id).await;
+    h.task_until(&task.id, |t| t.status == TaskStatus::Completed)
+        .await;
+    until(|| h.result_steers().len() == 1).await;
+}

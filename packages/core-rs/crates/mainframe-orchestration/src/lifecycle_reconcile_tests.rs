@@ -1,6 +1,8 @@
 use mainframe_types::orchestration::{TaskDelivery, TaskStatus};
 
+use crate::outbox::OutboxKind;
 use crate::test_fixture::{delegate, fixture};
+use crate::test_support::{FakePort, service_with};
 
 #[tokio::test(start_paused = true)]
 async fn reconciles_completion_while_parent_runs_without_child_event() {
@@ -17,4 +19,53 @@ async fn reconciles_completion_while_parent_runs_without_child_event() {
     let task = &f.tasks.all()[0];
     assert_eq!(task.status, TaskStatus::Completed);
     assert_eq!(task.delivery, TaskDelivery::Owed);
+}
+
+#[tokio::test]
+async fn busy_parent_receives_task_result_once_as_a_steer() {
+    let port = FakePort::new();
+    let mut parent = port.add_chat("parent");
+    parent.working = true;
+    port.put(parent);
+    let (svc, _) = service_with(port.clone(), "parent");
+    svc.outbox.push(
+        "parent",
+        "child",
+        OutboxKind::TaskResult {
+            task_id: "task".into(),
+        },
+        "result".into(),
+        "Review",
+    );
+
+    svc.try_flush("parent").await;
+    assert_eq!(port.lock().steered, [("parent".into(), "result".into())]);
+    port.update("parent", |chat| chat.working = false);
+    svc.try_flush("parent").await;
+    assert!(port.lock().sent.is_empty());
+    assert!(svc.outbox.list_for("parent").is_empty());
+}
+
+#[tokio::test]
+async fn refused_steer_falls_back_to_one_idle_delivery() {
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    crate::test_fixture::finish(&f, &task.child_chat_id, "result").await;
+    assert_eq!(f.port.lock().steer_attempts, 1);
+    assert_eq!(f.tasks.find(&task.id).unwrap().delivery, TaskDelivery::Owed);
+
+    f.port.lock().steer_fails = false;
+    f.svc.try_flush("parent").await;
+    assert_eq!(f.port.lock().steer_attempts, 1);
+
+    f.port.update("parent", |chat| chat.working = false);
+    f.svc.try_flush("parent").await;
+    f.svc.try_flush("parent").await;
+    let port = f.port.lock();
+    assert_eq!(port.steer_attempts, 1);
+    assert_eq!(port.sent.iter().filter(|(id, _)| id == "parent").count(), 1);
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Delivered
+    );
 }

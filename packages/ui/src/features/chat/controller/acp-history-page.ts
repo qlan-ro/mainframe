@@ -1,5 +1,6 @@
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { noteScrollTrace } from '../thread/scroll-trace-events';
 import type { HistoryLoadState } from './acp-history';
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
 
@@ -26,6 +27,7 @@ export async function pageLiveHistory(host: PageHost, paging: Paging, untilItemI
   const connection = client.connectionGeneration;
   const current = () =>
     generation === paging.generation() && client === host.client() && connection === client.connectionGeneration;
+  noteScrollTrace(host.chatId(), 'history.request');
   paging.update({ ...paging.state(), loading: true, error: undefined });
   try {
     for (let attempt = 0; attempt < 2; attempt++) {

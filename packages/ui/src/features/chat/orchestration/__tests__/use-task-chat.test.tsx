@@ -13,6 +13,8 @@ class FakeController {
   readonly holdActive = vi.fn(() => this.release);
   readonly unsubscribe = vi.fn();
   readonly subscribeLive = vi.fn(() => this.unsubscribe);
+  readonly liveHistory = { hasMore: false };
+  readonly loadEarlierLive = vi.fn(async () => true);
   getState = () => this.state;
   subscribeState = (listener: () => void) => {
     this.listeners.add(listener);

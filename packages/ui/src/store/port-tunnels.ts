@@ -13,7 +13,7 @@
  */
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import type { DaemonEvent, PortTunnelInfo } from '@qlan-ro/mainframe-types';
+import type { DaemonEvent, OriginScheme, PortTunnelInfo } from '@qlan-ro/mainframe-types';
 import { parsePortTunnelLabel } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
@@ -24,6 +24,14 @@ export interface PortTunnelEntry {
   error?: string;
   /** True once cloudflared's edge DNS resolves the hostname — a `ready` tunnel can 404 until then. */
   dnsVerified?: boolean;
+  /**
+   * The daemon's DNS check ran out of time without resolving the hostname.
+   * The tunnel may still work, but the client offers a recheck, and only a
+   * check that resolves sets `dnsVerified` (#438).
+   */
+  dnsTimedOut?: boolean;
+  /** How the tunnel reaches its dev server, when the daemon said (#438). */
+  scheme?: OriginScheme;
   /**
    * Set only when a client `.catch` wrote this `error`; its absence means the
    * daemon did. Only a daemon-sourced error is evidence about what the daemon
@@ -41,6 +49,15 @@ interface PortTunnelsState {
   byPort: Record<number, PortTunnelEntry>;
   daemonPort: number | null;
   /**
+   * Why the last `GET /api/tunnel/ports` failed, or `null`. Until a seed lands,
+   * `daemonPort` stays `null` and a remote localhost tab cannot even decide
+   * whether its port may be tunnelled — this is what lets it say so and offer
+   * a Retry instead of waiting forever.
+   */
+  seedError: string | null;
+  /** The daemon honours an HTTPS origin (from the same snapshot as `daemonPort`). */
+  httpsOrigins: boolean;
+  /**
    * Bumped on every live transition. The seed captures it before its fetch and
    * discards a snapshot that a WS event has since overtaken.
    */
@@ -50,12 +67,28 @@ interface PortTunnelsState {
 export const usePortTunnelsStore = create<PortTunnelsState>(() => ({
   byPort: {},
   daemonPort: null,
+  seedError: null,
+  httpsOrigins: false,
   generation: 0,
 }));
+
+/**
+ * How a tunnel reaches its dev server. One that names no scheme came from a
+ * daemon that predates HTTPS origins, which only ever tunnels plain HTTP, so
+ * it is never reused for an HTTPS address (#438).
+ */
+export function tunnelScheme(entry: PortTunnelEntry): OriginScheme {
+  return entry.scheme ?? 'http';
+}
 
 /** The tunnel entry for a port, or `undefined` when there is none. */
 export function usePortTunnel(port: number): PortTunnelEntry | undefined {
   return usePortTunnelsStore((s) => s.byPort[port]);
+}
+
+/** Whether the daemon can tunnel an HTTPS dev server without downgrading it. */
+export function useTunnelHttpsOrigins(): boolean {
+  return usePortTunnelsStore((s) => s.httpsOrigins);
 }
 
 /** Every known tunnel, port-ascending. */
@@ -150,25 +183,30 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
   const port = parsePortTunnelLabel(event.label);
   if (port === null) return;
 
+  const prior = usePortTunnelsStore.getState().byPort[port];
+  const scheme = event.scheme ?? prior?.scheme;
+  const withScheme = (entry: PortTunnelEntry): PortTunnelEntry => (scheme !== undefined ? { ...entry, scheme } : entry);
   switch (event.state) {
     case 'starting':
-      setEntry(port, { state: 'starting' });
+      setEntry(port, withScheme({ state: 'starting' }));
       break;
     case 'ready': {
-      const prior = usePortTunnelsStore.getState().byPort[port];
       const url = event.url ?? prior?.url;
-      // Never downgrade: a late duplicate `ready` must not un-verify a tunnel
-      // a `dns_verified` event already confirmed.
+      // Never downgrade: a late duplicate `ready` must not un-verify a tunnel.
       const dnsVerified = prior?.dnsVerified ?? false;
-      setEntry(port, url !== undefined ? { state: 'ready', url, dnsVerified } : { state: 'ready', dnsVerified });
+      setEntry(
+        port,
+        withScheme(url !== undefined ? { state: 'ready', url, dnsVerified } : { state: 'ready', dnsVerified }),
+      );
       break;
     }
     case 'dns_verified': {
-      const url = event.url ?? usePortTunnelsStore.getState().byPort[port]?.url;
-      setEntry(
-        port,
-        url !== undefined ? { state: 'ready', url, dnsVerified: true } : { state: 'ready', dnsVerified: true },
-      );
+      // A check that outlived its tunnel must not overwrite the replacement (#438).
+      if (isAboutAnotherTunnel(prior, event.url)) return;
+      // A timed-out check says `false` and is never taken for verified; an
+      // event that lacks the field is read by its state's name.
+      const url = event.url ?? prior?.url;
+      setEntry(port, withScheme(dnsChecked(url, event.dnsVerified !== false)));
       break;
     }
     case 'error':
@@ -181,32 +219,79 @@ export function applyPortTunnelEvent(event: DaemonEvent): void {
 }
 
 /**
+ * A DNS outcome for `url` says nothing about an entry naming another tunnel. A
+ * URL-less entry takes it: the daemon lists a tunnel as `starting`, without a
+ * URL, until its check ends, so a seed can land after the tunnel's `ready`.
+ */
+function isAboutAnotherTunnel(prior: PortTunnelEntry | undefined, url: string | undefined): boolean {
+  return prior?.url !== undefined && url !== undefined && prior.url !== url;
+}
+
+/** A `ready` entry whose DNS check finished, resolved or not. */
+function dnsChecked(url: string | undefined, resolved: boolean): PortTunnelEntry {
+  const entry: PortTunnelEntry = resolved
+    ? { state: 'ready', dnsVerified: true }
+    : { state: 'ready', dnsVerified: false, dnsTimedOut: true };
+  return url !== undefined ? { ...entry, url } : entry;
+}
+
+/**
+ * Apply a DNS recheck's reply to a still-ready tunnel, in case the daemon's
+ * broadcast of it is missed. The reply is about the tunnel at `url`; a port
+ * whose tunnel has since been replaced keeps its own state (#438).
+ */
+export function applyPortTunnelDnsCheck(port: number, url: string, resolved: boolean): void {
+  const prior = usePortTunnelsStore.getState().byPort[port];
+  if (prior?.state !== 'ready' || prior.url !== url) return;
+  const entry = dnsChecked(prior.url, resolved);
+  setEntry(port, prior.scheme !== undefined ? { ...entry, scheme: prior.scheme } : entry);
+}
+
+/**
  * Replace the live entries with a REST snapshot. Does not touch `generation`.
- * A snapshot only ever reports a tunnel already `ready`, so it's already past
- * DNS verification — the seed can't observe the `starting`→`ready` transition
- * the WS stream does.
+ * A snapshot reports a `ready` tunnel only once its DNS check has finished, so
+ * its `dnsVerified` is that check's outcome — the seed can't observe the
+ * `starting`→`ready` transition the WS stream does.
  */
 export function applyPortTunnelSnapshot(tunnels: PortTunnelInfo[]): void {
   const byPort: Record<number, PortTunnelEntry> = {};
   for (const t of tunnels) {
+    let entry: PortTunnelEntry;
     if (t.state === 'ready') {
-      byPort[t.port] =
-        t.url !== undefined ? { state: 'ready', url: t.url, dnsVerified: true } : { state: 'ready', dnsVerified: true };
+      // A ready tunnel's DNS check has run. An older daemon does not report its
+      // outcome; it is assumed verified, as before.
+      entry = dnsChecked(t.url, t.dnsVerified ?? true);
     } else {
-      byPort[t.port] = t.url !== undefined ? { state: t.state, url: t.url } : { state: t.state };
+      entry = t.url !== undefined ? { state: t.state, url: t.url } : { state: t.state };
     }
+    byPort[t.port] = t.scheme !== undefined ? { ...entry, scheme: t.scheme } : entry;
   }
   usePortTunnelsStore.setState({ byPort });
 }
 
-export function setTunnelDaemonPort(daemonPort: number): void {
-  usePortTunnelsStore.setState({ daemonPort });
+export function setTunnelDaemonPort(daemonPort: number, httpsOrigins = false): void {
+  usePortTunnelsStore.setState({ daemonPort, httpsOrigins, seedError: null });
+}
+
+/** Record (or, with `null`, clear) why the tunnel-list seed failed. */
+export function setPortTunnelSeedError(seedError: string | null): void {
+  usePortTunnelsStore.setState({ seedError });
+}
+
+/** Why the tunnel-list seed failed, or `null` when it has not. */
+export function usePortTunnelSeedError(): string | null {
+  return usePortTunnelsStore((s) => s.seedError);
 }
 
 /** Hard clear — reserved for a genuine daemon SWITCH (disposeDaemonSession). */
 export function resetPortTunnels(): void {
   lastToastAt.clear();
-  usePortTunnelsStore.setState((s) => ({ byPort: {}, daemonPort: null, generation: s.generation + 1 }));
+  usePortTunnelsStore.setState((s) => ({
+    byPort: {},
+    daemonPort: null,
+    seedError: null,
+    generation: s.generation + 1,
+  }));
 }
 
 /** Register the single always-on `tunnel:status` subscriber. Mount once at the app root. */

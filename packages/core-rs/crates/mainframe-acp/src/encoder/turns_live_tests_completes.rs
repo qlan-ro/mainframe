@@ -104,3 +104,28 @@ fn a_cards_own_completion_lands_on_the_card() {
     );
     assert_eq!(stamps[1][1].completes, None);
 }
+
+#[test]
+fn a_steered_result_keeps_the_current_turn_and_names_the_launching_call() {
+    let mut result = delivered("T1", "completed");
+    result.metadata = Some(serde_json::from_value(json!({"steered": true})).unwrap());
+    let messages = vec![
+        user("u1"),
+        reply("a1", json!([delegate("d1", "T1"), text("Started.")])),
+        user("u2"),
+        reply("a2", json!([text("Working.")])),
+        result,
+        reply("a3", json!([text("It finished.")])),
+    ];
+    let steps: Vec<_> = (1..=messages.len())
+        .map(|end| messages[..end].to_vec())
+        .collect();
+    replay(&steps);
+    let stamps = stamps_of(&messages);
+    assert_eq!(stamps[4][0].id, "turn:u2");
+    assert_eq!(stamps[5][0].id, "turn:u2");
+    assert_eq!(
+        stamps[4][0].completes,
+        ended("d1", CompletionStatus::Completed)
+    );
+}

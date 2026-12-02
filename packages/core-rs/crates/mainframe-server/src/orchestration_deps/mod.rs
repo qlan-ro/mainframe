@@ -25,6 +25,14 @@ mod workspace;
 #[path = "../orchestration_deps_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "../orchestration_handoff_support.rs"]
+mod support;
+
+#[cfg(test)]
+#[path = "../orchestration_handoff_tests.rs"]
+mod handoff_tests;
+
 pub use chat_port::DaemonOrchestrationPort;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;

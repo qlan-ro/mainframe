@@ -50,10 +50,9 @@ pub enum DaemonEvent {
     },
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
-    /// Idle whole-chat offload: the daemon released the chat's CLI
-    /// process, cached history, and registry cell as one unit. Connection-global
-    /// (see `DaemonEvent::is_connection_global`) so a
-    /// client reaches every subscriber, not only one subscribed to this chat.
+    /// Idle whole-chat offload: the daemon released the chat's CLI process, cached history,
+    /// and registry cell as one unit. Connection-global (see `DaemonEvent::is_connection_global`)
+    /// so a client reaches every subscriber, not only one subscribed to this chat.
     #[serde(rename = "chat.offloaded")]
     ChatOffloaded { chat_id: String },
     /// A delegated task's status, work state, or delivery changed. Carries no
@@ -250,6 +249,9 @@ pub enum DaemonEvent {
         dns_verified: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+        /// A quick tunnel's origin scheme on its start events; absent otherwise and from old daemons.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scheme: Option<OriginScheme>,
     },
     #[serde(rename = "file:changed")]
     FileChanged { path: String },
@@ -282,8 +284,7 @@ pub enum DaemonEvent {
         run: ClaudeWorkflowRun,
     },
     // ── Automations v2 (contract §4 — all five are chatId-less) ─────────────
-    /// A6 — emitted on run start, EVERY leaf-step terminal transition, park,
-    /// and finalize.
+    /// A6 — emitted on run start, EVERY leaf-step terminal transition, park, and finalize.
     #[serde(rename = "automation.run.updated")]
     AutomationRunUpdated { run: AutomationRunSummary },
     #[serde(rename = "automation.interaction.created")]
@@ -295,9 +296,8 @@ pub enum DaemonEvent {
         interaction_id: String,
         run_id: String,
     },
-    /// One WS event serves both chaining selectors: the
-    /// `automation.finished`/`automation.failed` triggers filter this by
-    /// `status` — they are NOT separate events.
+    /// One WS event serves both chaining selectors: the `automation.finished`/`automation.failed`
+    /// triggers filter this by `status` — they are NOT separate events.
     #[serde(rename = "automation.completed")]
     AutomationCompleted {
         automation_id: String,

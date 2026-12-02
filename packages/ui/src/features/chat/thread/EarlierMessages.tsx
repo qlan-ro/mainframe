@@ -143,7 +143,8 @@ function useOlderPageGesture(
     if (!viewport || !hasMore || loading || !load) return;
     let armed = false;
     const check = () => {
-      if (!armed || viewport.scrollTop > viewport.clientHeight) return;
+      // A page that just landed leaves the old position until the owner corrects it: the reader is not at the top.
+      if (!armed || scroll?.landing?.() || viewport.scrollTop > viewport.clientHeight) return;
       armed = false;
       void load().catch(() => undefined);
     };

@@ -277,3 +277,19 @@ fn result_releases_turn_only_input_while_an_agent_is_active() {
     clock.feed(&[state("running")]);
     assert_eq!(clock.tracker.turn_quiescence(), InputQuiescence::Busy);
 }
+
+#[test]
+fn without_session_states_a_shell_end_settles_the_work_after_its_follow_up_turn() {
+    let mut cli = Clock::new();
+    let work = |cli: &Clock| cli.tracker.work_status(cli.now);
+    cli.feed(&[system("init"), shell("task_started", "b1"), result()]);
+    assert_eq!(cli.status(), InputQuiescence::Quiet);
+    assert_eq!(work(&cli), InputQuiescence::Busy);
+    cli.feed(&[shell("task_notification", "b1")]);
+    // The follow-up turn may still start.
+    assert!(settling(work(&cli)));
+    cli.feed(&[system("init")]);
+    assert_eq!(work(&cli), InputQuiescence::Busy);
+    cli.feed(&[result()]);
+    assert_eq!(work(&cli), InputQuiescence::Quiet);
+}
