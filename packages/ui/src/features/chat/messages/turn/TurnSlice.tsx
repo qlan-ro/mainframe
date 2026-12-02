@@ -8,6 +8,7 @@ import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '../../view-model/turn/tool-kind';
+import { GroupProgress } from './TurnProgress';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
@@ -56,8 +57,9 @@ function stepEntries(slice: MessageSlice, step: Step, open: boolean, ended: stri
       ...(open ? completedRows(step, ended, slice.turnKey) : []),
     ];
   if (!open) return [];
+  const row = part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />;
   return [
-    wrapWork(part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />),
+    wrapWork(step.type === 'group' ? <GroupProgress stepKey={step.key}>{row}</GroupProgress> : row),
     ...completedRows(step, ended, slice.turnKey),
   ];
 }

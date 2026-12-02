@@ -16,6 +16,8 @@ import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
 import { TaskResultOpener, isDeliveredResult } from './LateResults';
+import { TurnProgressProvider } from './TurnProgress';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TurnSlice } from './TurnSlice';
 import { useTranscriptScope } from './transcript-scope';
 import { TurnProvider, useTurnSelector, type TurnContextValue } from './turn-context';
@@ -108,6 +110,7 @@ function useTurnRunning(): boolean {
 }
 
 export function TurnTranscript() {
+  const owned = useTranscriptScroll()?.owned === true;
   const messages = useThreadMessages();
   const isRunning = useTurnRunning();
   const runAfter = useChatExtrasSelector((extras) => extras?.state.run?.after);
@@ -125,11 +128,12 @@ export function TurnTranscript() {
   useJumps(model, chatId);
   const state = useTurnState(model, children, root);
   const value: TurnContextValue = { model, children, ...state };
+  const list = <TranscriptList components={components} />;
   return (
     <TurnProvider value={value}>
       <AgentWorldProvider value={world}>
         <div ref={root} data-testid="chat-transcript">
-          <TranscriptList components={components} />
+          {owned ? <TurnProgressProvider>{list}</TurnProgressProvider> : list}
         </div>
       </AgentWorldProvider>
     </TurnProvider>

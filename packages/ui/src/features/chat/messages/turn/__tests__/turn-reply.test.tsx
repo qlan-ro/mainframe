@@ -2,7 +2,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, plainList, prompt, stamp, stamps, system, text, user } from './fixtures';
+import { assistant, bash, plainList, prompt, running, stamp, stamps, system, text, user } from './fixtures';
 import { show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -102,6 +102,27 @@ describe('footers and times', () => {
     view.update(messages(false), { isRunning: false });
     expect(screen.queryByTestId('chat-turn-progress')).toBeNull();
     expect(reply().getAllByTestId('chat-message-timestamp')).toHaveLength(1);
+  });
+
+  it('uses the last running command group’s row for Thinking after it settles', async () => {
+    const messages = (active: boolean) => [
+      prompt('Check the project'),
+      assistant([bash('a', 'ls'), bash('b', 'git status', active ? running : {})], 'a', {
+        running: true,
+        stamps: stamps('user', ['work', 'work']),
+      }),
+    ];
+    const view = show(messages(true), { isRunning: true, scroll: plainList() });
+    const row = screen.getByRole('button', { name: /Running git status/ }).closest('[data-work-turn]')!;
+    view.update(messages(false));
+    expect(within(row as HTMLElement).getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
+
+    const thinking = await screen.findByText('Thinking', {}, { timeout: 2500 });
+    expect(row).toContainElement(thinking);
+    expect(screen.queryByRole('button', { name: /Ran 2 commands/ })).toBeNull();
+
+    view.update([...messages(false), assistant([text('Done')], 'answer', { running: true })]);
+    expect(screen.getByRole('button', { name: /Ran 2 commands/ })).toBeVisible();
   });
 
   it('marks the time where the conversation starts', () => {
