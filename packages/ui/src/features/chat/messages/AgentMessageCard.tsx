@@ -1,38 +1,17 @@
-/**
- * AgentMessageCard — a user turn another agent wrote through the orchestration
- * MCP server (see `markers/agent-message.ts`). Rendered as a card, not the
- * user's own bubble, so the reader can tell who spoke: a `chat_send` /
- * `chat_launch` prompt, a delegated task prompt, or
- * (`kind: 'dropped'`) a delivery notice for a queued `chat_send` the daemon's
- * permission-ceiling re-check refused — rendered as a clear "not delivered"
- * notice rather than attributed to a sender, since its `fromChatId` carries
- * the TARGET chat the send was headed to, not a speaker.
- *
- * A bordered card with a muted header band naming the sender (or the notice),
- * then the markdown body. Left-aligned and full width like assistant content,
- * not end-aligned like the user's bubble: the user didn't write it. Headers
- * name a chat by its title, falling back to the raw id only while the chat
- * isn't loaded or has no title. Task results are drawn in their task's own row
- * (T1f); one whose row isn't loaded is a line here.
- */
 import { Bot, ListChecks, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useChatTitle } from '../orchestration/use-session-items';
 import { MarkerPill } from '../tools/markers/MarkerPill';
 import { Prose } from './turn/Prose';
-import type { AgentMessage, ParsedAgentText, TaskResultMarker } from '../markers/agent-message';
-
-const KIND_LABELS: Record<AgentMessage['kind'], string> = {
-  send: 'Message from',
-  launch: 'Started by',
-  task: 'Task from',
-  dropped: 'Message not delivered',
-};
+import { ReadMoreBubble } from './ReadMoreBubble';
+import { UserBubble } from './UserBubble';
+import type { ParsedAgentText, TaskResultMarker } from '../markers/agent-message';
 
 function CardShell({ testId, children }: { testId: string; children: ReactNode }) {
   return (
     <div
       data-testid={testId}
+      data-text-part
       // No data-slot, so the user turn's end alignment skips it and the
       // column's stretch makes it full width.
       className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm"
@@ -91,7 +70,7 @@ function TaskResultLine({ result }: { result: TaskResultMarker }) {
 export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentText; messageId: string }) {
   if (parsed.type === 'task-results') {
     return (
-      <div className="flex flex-col gap-1.5">
+      <div data-text-part className="flex flex-col gap-1.5">
         {parsed.results.map((result) => (
           <TaskResultLine key={result.taskId} result={result} />
         ))}
@@ -105,17 +84,30 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
   if (message.kind === 'dropped') {
     return (
       <CardShell testId={`chat-agent-message-card-${messageId}`}>
-        <Header icon={<TriangleAlert className="size-3.5 shrink-0 text-fail" />}>{KIND_LABELS.dropped}</Header>
+        <Header icon={<TriangleAlert className="size-3.5 shrink-0 text-fail" />}>Message not delivered</Header>
         <Body text={message.body} />
       </CardShell>
     );
   }
   return (
-    <CardShell testId={`chat-agent-message-card-${messageId}`}>
-      <Header icon={<Bot className="size-3.5 shrink-0 text-muted-foreground" />}>
-        {KIND_LABELS[message.kind]} <ChatName chatId={message.fromChatId} />
-      </Header>
-      <Body text={message.body} />
-    </CardShell>
+    <UserBubble
+      testId={`chat-agent-message-card-${messageId}`}
+      attribution={
+        <div
+          data-testid="chat-agent-message-attribution"
+          data-text-part
+          className="flex min-w-0 items-center gap-1.5 self-end px-3 text-xs font-medium text-muted-foreground"
+        >
+          <Bot aria-hidden className="size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">
+            {message.kind === 'launch' ? 'Started by' : 'From'} <ChatName chatId={message.fromChatId} />
+          </span>
+        </div>
+      }
+    >
+      <ReadMoreBubble measureText={message.body}>
+        <Prose text={message.body} />
+      </ReadMoreBubble>
+    </UserBubble>
   );
 }

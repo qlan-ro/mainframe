@@ -132,7 +132,7 @@ export const groups: CaptureArea['groups'] = [
     ],
   },
   {
-    board: 'Workspace-Agent',
+    board: 'Workspace-Chats',
     launch: { recordingKey: 'mcp-delegate-stop' },
     before: stubUsage,
     seed: async (ctx) => {
@@ -173,7 +173,7 @@ export const groups: CaptureArea['groups'] = [
     ],
   },
   {
-    board: 'Workspace-Agent',
+    board: 'Workspace-Chats',
     launch: { recordingKey: 'mcp-delegate' },
     before: stubUsage,
     seed: async (ctx) => {

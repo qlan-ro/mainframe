@@ -12,6 +12,8 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import type { TodoItem } from '@qlan-ro/mainframe-types';
 
 let mockTodos: TodoItem[] = [];
@@ -80,6 +82,44 @@ describe('PlanSection', () => {
     render(<PlanSection open onToggle={onToggle} />);
     expect(screen.getByTestId('session-panel-plan-step-1')).toHaveTextContent('Next: Two');
     expect(document.querySelector('.animate-spin')).toBeNull();
+  });
+
+  it('links the keyboard disclosure to the ordered steps and keeps focus out of the steps', async () => {
+    mockTodos = fivePart;
+    const user = userEvent.setup();
+    function Fixture() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button>Previous</button>
+          <PlanSection open={open} onToggle={() => setOpen(!open)} />
+          <button>Next control</button>
+        </>
+      );
+    }
+    render(<Fixture />);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Previous' })).toHaveFocus();
+    await user.tab();
+    const toggle = screen.getByRole('button', { name: /Plan.*2 of 5.*done/ });
+    expect(toggle).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('list');
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toContainElement(list);
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Done: Read the plan',
+      'Done: Write the tests',
+      'In progress: Building the section',
+      'To do: Run the suite',
+      'To do: Typecheck',
+    ]);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Next control' })).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 
   it('reports the toggle to its owner', () => {
