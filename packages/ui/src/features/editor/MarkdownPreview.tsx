@@ -4,23 +4,22 @@
  * MarkdownTextPrimitive is bound to assistant-ui message parts and can't render
  * an arbitrary buffer).
  *
- * Code blocks use the shared shiki engine via `ShikiCode` from `@/lib/shiki-tokens`.
- * They render plain until the async highlighter resolves, then swap in colored
- * token spans — no layout jank because the pre/code wrapper dimensions are stable.
+ * Code blocks are the transcript's standalone Code Block (`MarkdownCodeBlock`): the
+ * language as the title, wrap and Copy, highlighted through `useHighlightedCode`.
  *
  * The `notes` prop is optional: when a caller lifts a note set for this file
  * tab (see MarkdownEditorTab), each annotatable block (p, h1-h6, li, pre,
  * blockquote, table) gets the hover-revealed add-note affordance via
  * MarkdownAnnotatedBlock; absent, this renders exactly as before.
  */
-import { useMemo, type ComponentPropsWithoutRef, type JSX } from 'react';
+import { useMemo, type ComponentPropsWithoutRef, type JSX, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { useHost } from '@/lib/host';
 import { urlTransform } from '@/features/chat/parts/markdown-url-transform';
-import { ShikiCode } from '@/lib/shiki-tokens';
+import { MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
 import { MarkdownAnnotatedBlock } from './MarkdownAnnotatedBlock';
 import { MarkdownNotesProvider, type MarkdownNotesContextValue } from './markdown-notes-context';
 
@@ -48,23 +47,12 @@ function Anchor({ href, children, ...props }: ElProps<'a'>) {
   );
 }
 
-// ── Shiki code block ──────────────────────────────────────────────────────────
+// ── Code block ────────────────────────────────────────────────────────────────
 
-interface CodeBlockProps {
-  className?: string;
-  children?: React.ReactNode;
-}
-
-const CODE_PRE_CLASS =
-  'my-2 overflow-x-auto rounded-md border border-border bg-mf-code-bg p-3 font-mono text-xs text-mf-code-fg';
-
-/** Fenced code block with shiki highlighting. Renders plain until shiki resolves. */
-function CodeBlock({ className, children }: CodeBlockProps) {
+/** A fenced block, as the transcript draws one. */
+function CodeBlock({ className, children }: { className?: string; children?: ReactNode }) {
   const raw = String(children ?? '').replace(/\n$/, '');
-  const langMatch = /language-(\w+)/.exec(className ?? '');
-  const langHint = langMatch?.[1];
-
-  return <ShikiCode code={raw} lang={langHint} preClass={CODE_PRE_CLASS} />;
+  return <MarkdownCodeBlock code={raw} language={/language-(\w+)/.exec(className ?? '')?.[1]} />;
 }
 
 // ── Component map ─────────────────────────────────────────────────────────────

@@ -1,13 +1,24 @@
 /**
- * An edit's changed lines: ink on the tint, colour only in the +/− column
- * (T1b). One line number, the side the line belongs to.
+ * An edit's changed lines on Code Block's `added` and `removed` lines, highlighted by the
+ * file's language as the docs' streaming diff is: the markers come off, the code is
+ * highlighted as one, and each line takes its variant. One line number, the side the line
+ * belongs to; a break between hunks is an unnumbered `⋯`.
  */
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
+import { GitCompare } from 'lucide-react';
 import type { DiffHunk } from '@qlan-ro/mainframe-types';
-import { TokenLine, useShikiTokens } from '@/lib/shiki-tokens';
-import { cn } from '@/lib/utils';
-import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
-import { ShowMore, useClampedLines } from './Surface';
+import { isLargeCode, languageOfPath } from '@/lib/highlighter';
+import { useHighlightedCode } from '@/lib/use-highlighted-code';
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+} from '@/components/ui/code-block';
+import { CodeAction, FileTitle, ShowMoreFooter, useShowMore, useWrap, WrapToggle } from './code-frame';
+import { OpenInEditor } from './CodeBody';
 
 interface DiffLine {
   readonly kind: 'add' | 'del' | 'ctx';
@@ -17,7 +28,7 @@ interface DiffLine {
   readonly gap: boolean;
 }
 
-function diffLines(hunks: readonly DiffHunk[]): DiffLine[] {
+export function diffLines(hunks: readonly DiffHunk[]): DiffLine[] {
   return hunks.flatMap((hunk, hunkIndex) => {
     let before = hunk.oldStart;
     let after = hunk.newStart;
@@ -33,71 +44,68 @@ function diffLines(hunks: readonly DiffHunk[]): DiffLine[] {
   });
 }
 
-const DIFF_VARIANT = { add: 'added', del: 'removed', ctx: 'default' } as const;
+const VARIANT = { add: 'added', del: 'removed', ctx: 'default' } as const;
+const SPOKEN = { add: 'Added: ', del: 'Removed: ', ctx: '' } as const;
+const MARK = { add: '+', del: '-', ctx: ' ' } as const;
 
-function Row({ line, tokens }: { line: DiffLine; tokens?: NonNullable<ReturnType<typeof useShikiTokens>>[number] }) {
-  const spoken = line.kind === 'ctx' ? '' : line.kind === 'add' ? 'Added: ' : 'Removed: ';
-  return (
-    <CodeBlockLine
-      data-diff={line.kind}
-      variant={DIFF_VARIANT[line.kind]}
-      lineNumber={line.number}
-      className={cn('after:content-none', line.kind === 'add' && 'mf-tr-add', line.kind === 'del' && 'mf-tr-del')}
-    >
-      {spoken && <span className="sr-only">{spoken}</span>}
-      {spoken && (
-        <span
-          aria-hidden
-          className={cn('absolute start-1 top-0 select-none', line.kind === 'add' ? 'text-mf-tr-ok' : 'text-mf-tr-del')}
-        >
-          {line.kind === 'add' ? '+' : '−'}
-        </span>
-      )}
-      <span className="whitespace-pre">
-        {line.text ? (
-          line.kind === 'ctx' && tokens ? (
-            <TokenLine tokens={tokens} addNewline={false} />
-          ) : (
-            line.text
-          )
-        ) : (
-          '\n'
-        )}
-      </span>
-    </CodeBlockLine>
-  );
+/** A line with no code: it holds a newline, as Code Block's own empty lines do, so a copied selection keeps it. */
+function blank(node: ReactNode): boolean {
+  return node === '' || node == null || (Array.isArray(node) && node.length === 0);
 }
 
 export function DiffBody({
   id,
   hunks,
   path,
+  onOpenDiff,
   testId,
 }: {
   id: string;
   hunks: readonly DiffHunk[];
   path?: string;
+  /** Opens the change in the diff editor. */
+  onOpenDiff?: () => void;
   testId: string;
 }) {
   const lines = diffLines(hunks);
-  const { shown, hidden, showAll } = useClampedLines(id, lines, 16);
-  const tokens = useShikiTokens(shown.map((line) => line.text).join('\n'), path?.split('.').pop(), 'transcript');
+  const more = useShowMore(id, lines.length, 16);
+  const { wrap, toggle } = useWrap(id);
+  const shown = lines.slice(0, more.shown);
+  const source = shown.map((line) => line.text).join('\n');
+  const highlighted = useHighlightedCode(source, isLargeCode(source) ? '' : languageOfPath(path));
+  const patch = lines.map((line) => MARK[line.kind] + line.text).join('\n');
   return (
     <CodeBlock size="sm" data-testid={testId}>
-      {/* Tight top and bottom, so the coloured rows nearly meet the frame. */}
-      <CodeBlockContent className="group-data-[size=sm]/code-block:py-1">
+      <CodeBlockHeader>
+        {path && <FileTitle path={path} />}
+        {path && languageOfPath(path) && <span data-testid={`${testId}-language`}>{languageOfPath(path)}</span>}
+        <CodeBlockActions>
+          <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
+          {onOpenDiff && (
+            <CodeAction label="Open in the diff editor" testId={`${testId}-open-diff`} onClick={onOpenDiff}>
+              <GitCompare />
+            </CodeAction>
+          )}
+          {path && <OpenInEditor path={path} line={lines[0]?.number} testId={`${testId}-open`} />}
+          <CodeBlockCopyButton value={patch} data-testid={`${testId}-copy`} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent {...more.content} wrap={wrap} lineNumbers>
         {shown.map((line, index) => (
           <Fragment key={index}>
             {line.gap && (
-              <CodeBlockLine aria-hidden className="text-muted-foreground select-none">
+              <CodeBlockLine aria-hidden number={null} className="text-muted-foreground select-none">
                 ⋯
               </CodeBlockLine>
             )}
-            <Row line={line} tokens={tokens?.[index]} />
+            <CodeBlockLine data-diff={line.kind} variant={VARIANT[line.kind]} number={line.number}>
+              {SPOKEN[line.kind] && <span className="sr-only">{SPOKEN[line.kind]}</span>}
+              {blank(highlighted[index]) ? '\n' : highlighted[index]}
+            </CodeBlockLine>
           </Fragment>
         ))}
       </CodeBlockContent>
-      {hidden > 0 && <ShowMore testId={`${testId}-more`} label={`Show ${hidden} more lines`} onClick={showAll} />}
+      <ShowMoreFooter more={more} total={lines.length} testId={`${testId}-more`} />
     </CodeBlock>
   );
 }

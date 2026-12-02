@@ -22,21 +22,35 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     expect(screen.getByTestId('chat-user-snippet-expand-a')).toHaveTextContent('Show all 12 lines');
   });
 
-  it('clamps the scroll container to the seven-line preview before expanding', () => {
+  it('caps the content at the seven-line preview, with one more line for the fade', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(7);
-    expect(scrollArea).not.toHaveClass('max-h-[240px]');
+    expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.875rem)]', 'overflow-y-hidden', 'scroll-fade-y');
   });
 
-  it('expands to the 240px scroll cap and flips the toggle to "Collapse"', () => {
+  it('clamps an eight-line snippet too', () => {
+    render(<SnippetBlock id="a" lines={lines(8)} start={1} />);
+    expect(screen.getByTestId('chat-user-snippet-expand-a')).toHaveTextContent('Show all 8 lines');
+  });
+
+  it('raises the cap when expanded and flips the toggle to "Show less"', () => {
     render(<SnippetBlock id="a" lines={lines(12)} start={1} />);
     fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea).toHaveClass('max-h-[240px]');
+    expect(scrollArea).toHaveClass('max-h-96');
     expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(12);
     const toggle = screen.getByTestId('chat-user-snippet-expand-a');
-    expect(toggle).toHaveTextContent('Collapse');
+    expect(toggle).toHaveTextContent('Show less');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('numbers from the comment’s first line and titles the block with its range', () => {
+    render(<SnippetBlock id="a" lines={lines(3)} start={42} end={44} />);
+    expect(screen.getByTestId('chat-user-snippet-scroll-a').style.counterReset).toBe('line 41');
+    expect(screen.getByTestId('chat-user-snippet-a').querySelector('[data-slot=code-block-title]')).toHaveTextContent(
+      'L42–44',
+    );
   });
 
   it('still renders every line once expanded', () => {
@@ -50,15 +64,15 @@ describe('SnippetBlock — long snippet (> 7 lines): clamp + toggle', () => {
     const toggle = screen.getByTestId('chat-user-snippet-expand-a');
 
     fireEvent.click(toggle);
-    expect(screen.getByTestId('chat-user-snippet-expand-a')).toHaveTextContent('Collapse');
+    expect(screen.getByTestId('chat-user-snippet-expand-a')).toHaveTextContent('Show less');
 
     fireEvent.click(screen.getByTestId('chat-user-snippet-expand-a'));
     const toggleAfterCollapse = screen.getByTestId('chat-user-snippet-expand-a');
     expect(toggleAfterCollapse).toBe(toggle);
     expect(toggleAfterCollapse).toHaveTextContent('Show all 12 lines');
     const scrollArea = screen.getByTestId('chat-user-snippet-scroll-a');
-    expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(7);
-    expect(scrollArea).not.toHaveClass('max-h-[240px]');
+    expect(scrollArea.querySelectorAll('[data-slot=code-block-line]')).toHaveLength(8);
+    expect(scrollArea).toHaveClass('max-h-[calc(7lh+0.875rem)]');
   });
 });
 

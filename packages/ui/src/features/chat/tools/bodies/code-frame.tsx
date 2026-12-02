@@ -1,0 +1,140 @@
+/**
+ * The pieces every Code Block in the transcript shares, each as shadcn's Code Block
+ * docs compose it: a file's path as the title, the wrap toggle and the editor action
+ * in `CodeBlockActions`, and Show More in `CodeBlockFooter`.
+ */
+import { useId, type ReactNode } from 'react';
+import { ChevronDownIcon, FileCodeIcon, WrapTextIcon } from 'lucide-react';
+import { toFileRef } from '@/lib/files/file-ref';
+import { Button } from '@/components/ui/button';
+import { CodeBlockFooter, CodeBlockTitle } from '@/components/ui/code-block';
+import { useRetainedValue } from '@/components/ui/disclosure-state';
+import { useFileBases } from '../chat-file-bases';
+
+/**
+ * Show More's cap while collapsed: the preview's lines, plus the content's top and
+ * bottom padding beside a header and a footer (`pt-1.5`, `pb-2`), so exactly that many
+ * lines show and the last one fades. Expanded, the cap rises rather than going
+ * (Show More › Max Height). Static strings, so Tailwind sees each one.
+ */
+const COLLAPSED = {
+  7: 'max-h-[calc(7lh+0.875rem)] overflow-y-hidden scroll-fade-y',
+  12: 'max-h-[calc(12lh+0.875rem)] overflow-y-hidden scroll-fade-y',
+  16: 'max-h-[calc(16lh+0.875rem)] overflow-y-hidden scroll-fade-y',
+} as const;
+const EXPANDED = 'max-h-96 scroll-fade-y';
+
+export type PreviewLines = keyof typeof COLLAPSED;
+
+/**
+ * Show More for a body of `total` lines previewing `limit`. It is kept by `key`, so a
+ * row scrolled away and back stays as the reader left it. `shown` is how many lines
+ * to render: one past the preview while collapsed, for the fade to run into. `slack`
+ * is how many lines past the preview still show whole without the control.
+ */
+export function useShowMore(key: string, total: number, limit: PreviewLines, slack = 2) {
+  const [expanded, setExpanded] = useRetainedValue(`all-lines:${key}`, false);
+  const id = useId();
+  // A few more lines (two, by default) cost less than the control that would hide them.
+  const needed = total > limit + slack;
+  const collapsed = needed && !expanded;
+  return {
+    needed,
+    expanded,
+    shown: collapsed ? limit + 1 : total,
+    content: { id, className: needed ? (expanded ? EXPANDED : COLLAPSED[limit]) : undefined },
+    toggle: () => setExpanded(!expanded),
+  };
+}
+
+export function ShowMoreFooter({
+  more,
+  total,
+  testId,
+}: {
+  more: ReturnType<typeof useShowMore>;
+  total: number;
+  testId: string;
+}) {
+  if (!more.needed) return null;
+  return (
+    <CodeBlockFooter className="justify-center">
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        data-testid={testId}
+        aria-expanded={more.expanded}
+        aria-controls={more.content.id}
+        onClick={more.toggle}
+      >
+        <ChevronDownIcon className="transition-transform in-aria-expanded:rotate-180" />
+        {more.expanded ? 'Show less' : `Show all ${total} lines`}
+      </Button>
+    </CodeBlockFooter>
+  );
+}
+
+/** Whether a body wraps its lines, kept by `key` like Show More. */
+export function useWrap(key: string, initial = false) {
+  const [wrap, setWrap] = useRetainedValue(`wrap-lines:${key}`, initial);
+  return { wrap, toggle: () => setWrap(!wrap) };
+}
+
+export function WrapToggle({ wrap, onToggle, testId }: { wrap: boolean; onToggle: () => void; testId: string }) {
+  return (
+    <CodeAction
+      label="Wrap lines"
+      testId={testId}
+      aria-pressed={wrap}
+      className="aria-pressed:text-foreground"
+      onClick={onToggle}
+    >
+      <WrapTextIcon />
+    </CodeAction>
+  );
+}
+
+/** A ghost icon button in `CodeBlockActions`, named by its tooltip and its label. */
+export function CodeAction({
+  label,
+  testId,
+  onClick,
+  className,
+  children,
+  'aria-pressed': pressed,
+}: {
+  label: string;
+  testId: string;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+  'aria-pressed'?: boolean;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      aria-label={label}
+      aria-pressed={pressed}
+      title={label}
+      data-testid={testId}
+      className={className}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/** A file's path as the project knows it, as the block's title. */
+export function FileTitle({ path }: { path: string }) {
+  const relative = toFileRef(path, useFileBases()).relative;
+  return (
+    <CodeBlockTitle title={relative}>
+      <FileCodeIcon />
+      {relative}
+    </CodeBlockTitle>
+  );
+}

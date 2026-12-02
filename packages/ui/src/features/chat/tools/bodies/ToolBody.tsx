@@ -14,6 +14,7 @@ import { BodyNote, KeyValue, Surface } from './Surface';
 import { TerminalBody } from './TerminalBody';
 import { WebBody } from './WebBody';
 import { parseRead, plainLines } from './code-lines';
+import { useOpenEdit } from '../use-open-edit';
 
 export interface ToolBodyProps {
   part: ToolPart;
@@ -42,9 +43,18 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
 /** The change a call made, or tried to make. */
 function ChangeBody({ part }: { part: ToolPart }) {
   const kind = toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write';
+  const openEdit = useOpenEdit(part);
   const { hunks } = resolveToolDiff(kind, part.args, part.result);
   if (hunks?.length && !(kind === 'Write' && createsFile(part)))
-    return <DiffBody id={part.toolCallId} hunks={hunks} path={argText(part, 'file_path')} testId="chat-edit-diff" />;
+    return (
+      <DiffBody
+        id={part.toolCallId}
+        hunks={hunks}
+        path={argText(part, 'file_path')}
+        onOpenDiff={kind === 'Edit' ? openEdit : undefined}
+        testId="chat-edit-diff"
+      />
+    );
   const content = argText(part, 'content');
   if (!content) return null;
   return (
@@ -91,9 +101,13 @@ function ShellBody({ part, status }: ToolBodyProps) {
       {background ? (
         <BackgroundOutput toolCallId={part.toolCallId} command={command} launch={text} />
       ) : truncated ? (
-        <ResultText part={part} renderPreview={(output) => <TerminalBody output={output} />} />
+        <ResultText part={part} renderPreview={(output) => <TerminalBody id={part.toolCallId} output={output} />} />
       ) : (
-        <TerminalBody command={command} output={text || (status === 'running' ? '' : '(no output)')} />
+        <TerminalBody
+          id={part.toolCallId}
+          command={command}
+          output={text || (status === 'running' ? '' : '(no output)')}
+        />
       )}
     </>
   );

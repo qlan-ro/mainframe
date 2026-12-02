@@ -1,9 +1,36 @@
-import { TokenLine, useShikiTokens } from '@/lib/shiki-tokens';
-import { CodeBlock, CodeBlockContent, CodeBlockLine } from '@/components/ui/code-block';
-import { ShowMore, useClampedLines } from './Surface';
+/** A file's lines, numbered from where they start in the file and highlighted by its language. */
+import { FileInput } from 'lucide-react';
+import { isLargeCode, languageOfPath } from '@/lib/highlighter';
+import { useHighlightedCode } from '@/lib/use-highlighted-code';
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+} from '@/components/ui/code-block';
+import { useOpenFile } from '../chat-tool-context';
+import { CodeAction, FileTitle, ShowMoreFooter, useShowMore, useWrap, WrapToggle } from './code-frame';
 import type { CodeLine } from './code-lines';
 
-/** Numbered, highlighted lines of one file. */
+/** Opens the file in the editor at the block's first line. */
+export function OpenInEditor({ path, line, testId }: { path: string; line?: number; testId: string }) {
+  const { openFile, revealFile } = useOpenFile();
+  return (
+    <CodeAction
+      label="Open in editor"
+      testId={testId}
+      onClick={() => {
+        openFile(path, line && line > 1 ? { line: line - 1, character: 0 } : undefined);
+        revealFile(path);
+      }}
+    >
+      <FileInput />
+    </CodeAction>
+  );
+}
+
 export function CodeBody({
   id,
   path,
@@ -15,18 +42,33 @@ export function CodeBody({
   lines: readonly CodeLine[];
   testId: string;
 }) {
-  const { shown, hidden, showAll } = useClampedLines(id, lines);
-  const tokens = useShikiTokens(shown.map((line) => line.text).join('\n'), path.split('.').pop(), 'transcript');
+  const more = useShowMore(id, lines.length, 12);
+  const { wrap, toggle } = useWrap(id);
+  const shown = lines.slice(0, more.shown);
+  const text = shown.map((line) => line.text).join('\n');
+  const language = languageOfPath(path);
+  const highlighted = useHighlightedCode(text, isLargeCode(text) ? '' : language);
+  const start = lines[0]?.number ?? 1;
   return (
     <CodeBlock size="sm" data-testid={testId}>
-      <CodeBlockContent>
+      <CodeBlockHeader>
+        <FileTitle path={path} />
+        {language && <span data-testid={`${testId}-language`}>{language}</span>}
+        <CodeBlockActions>
+          <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
+          {path && <OpenInEditor path={path} line={start} testId={`${testId}-open`} />}
+          <CodeBlockCopyButton value={lines.map((line) => line.text).join('\n')} data-testid={`${testId}-copy`} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent {...more.content} wrap={wrap} lineNumbers startLine={start}>
         {shown.map((line, index) => (
-          <CodeBlockLine key={index} lineNumber={line.number ?? null}>
-            {line.text && (tokens?.[index] ? <TokenLine tokens={tokens[index]!} addNewline={false} /> : line.text)}
+          // What a read printed after the file has no number of its own.
+          <CodeBlockLine key={index} number={line.number === undefined ? null : undefined}>
+            {highlighted[index]}
           </CodeBlockLine>
         ))}
       </CodeBlockContent>
-      {hidden > 0 && <ShowMore testId={`${testId}-more`} label={`Show all ${lines.length} lines`} onClick={showAll} />}
+      <ShowMoreFooter more={more} total={lines.length} testId={`${testId}-more`} />
     </CodeBlock>
   );
 }
