@@ -74,3 +74,28 @@ fn unstamped_error_falls_back_to_the_refusal_wording() {
         "Permission to use the API is granted."
     ));
 }
+
+#[test]
+fn unstamped_failure_sharing_a_refusal_opening_stays_a_failure() {
+    let record = json!({});
+    for text in [
+        "Permission to use the keychain failed: the helper exited with code 2.",
+        "Permission for this repository is required: git push returned 403.",
+        "User denied permission to the keychain, so the build failed.",
+        "Claude requested permissions to use Edit, then the write failed: disk full.",
+    ] {
+        assert!(!is_denied(&record, "a", 1, true, text), "{text}");
+    }
+    // The CLI's own templates, with what each fills in.
+    for text in [
+        "Permission to use Bash with command rm -rf build has been denied.",
+        "Permission to use Edit has been denied by your rule Edit(src/**).",
+        "Permission to use WebFetch denied by hook: blocked domain",
+        "Permission for this action has been denied. Reason: outside the workspace",
+        "Permission for this action was denied by the Claude Code auto mode classifier. Reason: risky",
+        "Permission for this command was denied by a built-in Claude Code safety check",
+        "Permission for this tool use was denied. It requires approval, and this session has no approval surface",
+    ] {
+        assert!(is_denied(&record, "a", 1, true, text), "{text}");
+    }
+}

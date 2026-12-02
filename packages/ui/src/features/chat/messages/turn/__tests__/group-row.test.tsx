@@ -74,6 +74,28 @@ it('offers no diff for a denied edit: the change never happened', () => {
   expect(screen.queryByTestId('chat-row-open-diff-e2')).toBeNull();
 });
 
+it('opens a denied edit on why it never ran, never on the change it proposed', () => {
+  // A declined Codex patch still carries the proposed hunk, and its result once said "OK".
+  const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-a', '+b'] };
+  const refusal = 'The user declined this, so it never ran.';
+  show([
+    tool({
+      toolCallId: 'e1',
+      toolName: 'Edit',
+      args: { file_path: '/src/e1.ts', old_string: 'a', new_string: 'b' },
+      ...denied,
+      result: { content: refusal, structuredPatch: [hunk] },
+    }),
+  ]);
+  fireEvent.click(screen.getByTestId('chat-row-e1-toggle'));
+  const body = screen.getByTestId('chat-row-e1-body');
+  expect(within(body).queryByTestId('chat-edit-diff')).toBeNull();
+  expect(within(body).queryByTestId('chat-write-code')).toBeNull();
+  const reason = within(body).getByTestId('chat-tool-denied');
+  expect(reason).toHaveTextContent(refusal);
+  expect(within(body).queryByTestId('chat-tool-error')).toBeNull();
+});
+
 it('keeps a failure’s tone while a later call runs, sweeping and saying it runs, then settles as failed', () => {
   const turn = (calls: Parameters<typeof assistant>[0], live: boolean) => (
     <TurnFixture

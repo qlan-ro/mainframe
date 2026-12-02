@@ -261,12 +261,30 @@ function MainBody({ part, status }: ToolBodyProps) {
   );
 }
 
+/** A refused call never ran: it opens on why, never on the change or output it proposed (#563). */
+function DeniedBody({ part }: { part: ToolPart }) {
+  const { text } = resolveResultText(part.result);
+  if (!text) return <BodyNote testId="chat-tool-denied">Denied before it ran</BodyNote>;
+  return (
+    <Surface className="max-h-96 overflow-y-auto">
+      <KeyValue label="Denied" testId="chat-tool-denied">
+        <ResultText part={part} />
+      </KeyValue>
+    </Surface>
+  );
+}
+
 function imagePreview(part: ToolPart): 'file' | 'browser' | undefined {
   if (toolKind(part.toolName) === 'read') return 'file';
   return /(?:^|__)browser_take_screenshot$/.test(part.toolName) ? 'browser' : undefined;
 }
 
 export function ToolBody({ part, status }: ToolBodyProps) {
+  if (status === 'denied') return <DeniedBody part={part} />;
+  return <RanBody part={part} status={status} />;
+}
+
+function RanBody({ part, status }: ToolBodyProps) {
   const background = useBackgroundStart(part.toolCallId) !== undefined;
   const images = resultImages(part.result);
   return (
