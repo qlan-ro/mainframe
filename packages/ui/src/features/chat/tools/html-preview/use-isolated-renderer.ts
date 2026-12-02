@@ -3,10 +3,13 @@
  * native view composited above the app, so the row's slot is only a place
  * holder: the renderer opens at the slot's rect, follows it on scroll and
  * resize, is clipped to the part of the slot every scrolling ancestor shows,
- * hides while a menu or dialog overlaps it, and closes with the slot.
+ * hides while a menu or dialog overlaps it, and closes with the slot. It
+ * opens only once the slot is on screen (`visible`); the frame unmounts the
+ * slot when it leaves.
  *
  * Native calls are chained: a move can never reach the host before its open,
- * and a close always comes last.
+ * and a close always comes last. An open the host refuses goes to
+ * `onOpenFailed`, so the row can say so and offer a retry.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { getUiZoom } from '@/lib/tauri/bridge';
@@ -58,13 +61,30 @@ export function placementOf(slot: HTMLElement): Placement | null {
   };
 }
 
-export function useIsolatedRenderer(slotRef: RefObject<HTMLElement | null>, document: string): void {
+interface RendererOptions {
+  /** The slot is on screen. Nothing opens before it is. */
+  visible: boolean;
+  /** The host refused to open the page; the message says why. */
+  onOpenFailed: (message: string) => void;
+}
+
+export function useIsolatedRenderer(
+  slotRef: RefObject<HTMLElement | null>,
+  document: string,
+  { visible, onOpenFailed }: RendererOptions,
+): void {
   const [id] = useState(() => `preview-${++rendererSeq}`);
   const occluded = usePreviewOcclusion(slotRef, true);
   const occludedRef = useRef(occluded);
   const placeRef = useRef<() => void>(() => {});
+  const onOpenFailedRef = useRef(onOpenFailed);
+  useEffect(() => {
+    onOpenFailedRef.current = onOpenFailed;
+  }, [onOpenFailed]);
 
   useEffect(() => {
+    if (!visible) return;
+    let live = true;
     let chain: Promise<unknown> = Promise.resolve();
     const enqueue = (op: () => Promise<unknown>, what: string) => {
       chain = chain.then(op).catch((err: unknown) => console.warn(`[html-preview] ${what}`, err));
@@ -81,12 +101,16 @@ export function useIsolatedRenderer(slotRef: RefObject<HTMLElement | null>, docu
     };
     placeRef.current = place;
 
-    enqueue(() => htmlPreviewOpen(id, document, read()), 'open');
+    chain = htmlPreviewOpen(id, document, read()).catch((err: unknown) => {
+      console.warn('[html-preview] open', err);
+      if (live) onOpenFailedRef.current(err instanceof Error ? err.message : String(err));
+    });
     const resize = new ResizeObserver(place);
     if (slotRef.current) resize.observe(slotRef.current);
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     return () => {
+      live = false;
       placeRef.current = () => {};
       if (raf) cancelAnimationFrame(raf);
       resize.disconnect();
@@ -94,7 +118,7 @@ export function useIsolatedRenderer(slotRef: RefObject<HTMLElement | null>, docu
       window.removeEventListener('resize', place);
       enqueue(() => htmlPreviewClose(id), 'close');
     };
-  }, [id, document, slotRef]);
+  }, [id, document, slotRef, visible]);
 
   // A menu or dialog opened over the page: hide it so the overlay shows; put it back when it closes.
   useEffect(() => {

@@ -16,13 +16,15 @@ The isolated renderer (`packages/app-tauri/src-tauri/src/html_preview/`) is buil
 
 No capability names the renderer, because it is not a Tauri webview and has no IPC to grant. `policy_tests.rs` pins the configuration and checks the builder source for the calls that would add a way back into the app.
 
-The UI keeps the renderer over the transcript row (`use-isolated-renderer.ts`). It follows the row on scroll and resize, is clipped to the transcript, hides while a menu or dialog overlaps it, and closes when the row stops, scrolls fully out of view or unmounts.
+The UI keeps the renderer over the transcript row (`use-isolated-renderer.ts`). It opens only once the row's slot is on screen, follows the row on scroll and resize, is clipped to the transcript, hides while a menu or dialog overlaps it, and closes when the row stops, scrolls fully out of view or unmounts. A slot that is already off screen when the page arrives stops without opening. If the host refuses to open the page, the row says why and offers **Try again**.
 
 ## The probe
 
 Before the first page opens in a window, the app runs a probe document in the isolated renderer (`html_preview_probe`). The probe records whether a request, an image, a nested frame, storage, cookies, another window, a popup, the app's IPC or app globals were within reach. Then it tries to navigate itself. The host reads that record itself, because the page has no channel back, and adds what its own handlers saw: one load allowed, the probe's navigation refused, and no other request to the scheme. The probe only checks presence. It never sends a message to any handler.
 
-Any failing check, or no record within the time limit, keeps previews off. The row then names every failed check, for example "Failed: the app's IPC was reachable (webkit.messageHandlers.ipc)". A pass is kept for the window's life; a failure is tried again on the next **Try again**.
+The host judges the probe (`verdict.rs`). The record must be finished and complete, with every field present and of the right type; anything less fails. A pass opens the gate that `html_preview_open` checks, so the host refuses to open any page until a probe has passed, whoever asks. A later failing probe closes the gate again.
+
+Any failing check, an incomplete record, or no record within the time limit, keeps previews off. The row then names every failed check, for example "Failed: the app's IPC was reachable (webkit.messageHandlers.ipc)". A pass is kept for the window's life; a failure is tried again on the next **Try again**.
 
 ## Steps
 
@@ -43,6 +45,7 @@ Use a packaged build (`bash scripts/build-qa-tauri.sh`, see [packaged Tauri QA](
    - scrolling the transcript moves the page with its row and clips it at the transcript's edges;
    - opening a menu or dialog over it hides it until the overlay closes;
    - **Stop** closes it, and scrolling it fully out of view stops it and keeps its space;
+   - press **Show preview** and scroll the row out of view before the page appears: it reads "Stopped when it scrolled out of view" and no page shows anywhere;
    - switching chats, or reloading the window, leaves no page on screen.
 6. Quit and reopen the app, then open both chats again. Each row is back, not running, and **Show preview** works: the reference replays from history and resolves through the same tool call.
 7. Repeat steps 2 to 4 against a paired remote daemon, and once more after the pairing expires. The row then reads "The preview couldn't be loaded" until the daemon is paired again.

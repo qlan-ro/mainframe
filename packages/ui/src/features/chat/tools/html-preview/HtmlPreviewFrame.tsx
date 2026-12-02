@@ -2,29 +2,35 @@
  * The running preview (todo #437): a slot at a fixed height that the row, not
  * the page, controls. The page itself runs in the isolated renderer, a native
  * view kept over the slot (`use-isolated-renderer.ts`); it scrolls inside its
- * own view and is clipped to the transcript. Leaving the screen unmounts it.
+ * own view and is clipped to the transcript. It opens only once the slot is
+ * on screen, and the slot unmounts as soon as it is fully out of view or
+ * clipped away, including when it never came into view.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { previewDocument } from './preview-document';
 import { useIsolatedRenderer } from './use-isolated-renderer';
 
 export const PREVIEW_HEIGHT = { collapsed: 320, expanded: 640 } as const;
 
-/** Calls `onLeave` (keep it stable) once the slot has been seen and then scrolled fully out of view. */
-function useLeaveScreen(onLeave: () => void) {
+/**
+ * Whether the slot shows, and `onLeave` (keep it stable) whenever it doesn't.
+ * The observer clips to every scrolling ancestor, so a slot scrolled out of the
+ * transcript counts as gone. Without an observer the slot never counts as shown.
+ */
+function useOnScreen(onLeave: () => void) {
   const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
-    let seen = false;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) seen = true;
-      else if (seen) onLeave();
+      if (entry?.isIntersecting) setVisible(true);
+      else onLeave();
     });
     observer.observe(node);
     return () => observer.disconnect();
   }, [onLeave]);
-  return ref;
+  return { ref, visible };
 }
 
 export function HtmlPreviewFrame({
@@ -33,15 +39,17 @@ export function HtmlPreviewFrame({
   expanded,
   testId,
   onLeave,
+  onOpenFailed,
 }: {
   html: string;
   title: string;
   expanded: boolean;
   testId: string;
   onLeave: () => void;
+  onOpenFailed: (message: string) => void;
 }) {
-  const ref = useLeaveScreen(onLeave);
-  useIsolatedRenderer(ref, previewDocument(html));
+  const { ref, visible } = useOnScreen(onLeave);
+  useIsolatedRenderer(ref, previewDocument(html), { visible, onOpenFailed });
   return (
     <div
       ref={ref}

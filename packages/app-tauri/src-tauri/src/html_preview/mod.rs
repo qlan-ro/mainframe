@@ -8,13 +8,15 @@
 //!
 //! Before any page opens, the UI runs the isolation probe through
 //! `html_preview_probe`: a probe document in the same renderer records what
-//! the webview stopped, the host reads that record and adds what its own
-//! handlers saw, and the UI mounts pages only if every check passed.
+//! the webview stopped, and the host judges that record together with what its
+//! own handlers saw (`verdict.rs`). `html_preview_open` refuses every page
+//! until a probe has passed, whatever the caller.
 //!
 //! macOS only. Elsewhere `html_preview_supported` is false and the UI keeps
 //! previews off.
 
 pub mod policy;
+mod verdict;
 
 #[cfg(target_os = "macos")]
 mod native_macos;
@@ -31,7 +33,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Window};
 
-use policy::{valid_id, HostObservations, Observations, Placement};
+use policy::{valid_id, Observations, Placement};
+use verdict::{judge, Isolation, IsolationGate, GATE};
 
 /// The largest document the renderer accepts: a 256 KiB page plus the UI's head.
 const MAX_DOCUMENT_BYTES: usize = 512 * 1024;
@@ -49,17 +52,6 @@ const READ_PROBE_REPORT: &str =
 
 static PROBE_SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// What the probe saw, for the UI to judge (`isolation-probe.ts`).
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ProbeFacts {
-    /// The page's own record of its checks, or `None` if it never recorded one.
-    pub report: Option<serde_json::Value>,
-    /// The probe's document was still loaded after it tried to navigate away.
-    pub stayed: bool,
-    pub host: HostObservations,
-}
-
 async fn on_main<T: Send + 'static>(
     app: &AppHandle,
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
@@ -73,8 +65,8 @@ async fn on_main<T: Send + 'static>(
         .map_err(|_| "the main thread dropped the html preview call".to_string())?
 }
 
-fn check_host(window: &Window) -> Result<(), String> {
-    if window.label() == "main" {
+fn check_host(label: &str) -> Result<(), String> {
+    if label == "main" {
         Ok(())
     } else {
         Err("html previews open only in the main window".to_string())
@@ -106,6 +98,15 @@ pub fn html_preview_supported() -> bool {
     cfg!(target_os = "macos")
 }
 
+/// What an agent page must pass before it opens: the main window, a plain id,
+/// a document within the limit, and a probe that has passed.
+fn admit_page(gate: &IsolationGate, label: &str, id: &str, document: &str) -> Result<(), String> {
+    check_host(label)?;
+    check_id(id)?;
+    check_document(document)?;
+    gate.require()
+}
+
 /// Opens `document` in a new isolated renderer at `placement` (`None`: hidden).
 #[tauri::command]
 pub async fn html_preview_open(
@@ -115,9 +116,7 @@ pub async fn html_preview_open(
     document: String,
     placement: Option<Placement>,
 ) -> Result<(), String> {
-    check_host(&window)?;
-    check_id(&id)?;
-    check_document(&document)?;
+    admit_page(&GATE, window.label(), &id, &document)?;
     on_main(&app, move || {
         native::open(
             &window,
@@ -148,27 +147,33 @@ pub async fn html_preview_close(app: AppHandle, id: String) -> Result<(), String
     on_main(&app, move || native::close(&id)).await
 }
 
-/// Runs the isolation probe document in a hidden renderer and reports what it and the host saw.
+/// Runs the isolation probe document in a hidden renderer, judges what it and
+/// the host saw, and records the verdict in the gate `html_preview_open` checks.
 #[tauri::command]
 pub async fn html_preview_probe(
     app: AppHandle,
     window: Window,
     document: String,
-) -> Result<ProbeFacts, String> {
-    check_host(&window)?;
+) -> Result<Isolation, String> {
+    check_host(window.label())?;
     check_document(&document)?;
     let id = format!("probe-{}", PROBE_SEQ.fetch_add(1, Ordering::SeqCst));
     let observations = Arc::new(Observations::default());
     let result = probe(&app, window, &id, document, observations.clone()).await;
     let closing = id.clone();
     let closed = on_main(&app, move || native::close(&closing)).await;
-    let (report, stayed) = result?;
-    closed?;
-    Ok(ProbeFacts {
-        report,
-        stayed,
-        host: observations.snapshot(),
-    })
+    let verdict = match (result, closed) {
+        (Ok((report, stayed)), Ok(())) => judge(report.as_ref(), stayed, observations.snapshot()),
+        (Err(e), _) | (_, Err(e)) => {
+            GATE.record(&Isolation {
+                verified: false,
+                failures: vec![e.clone()],
+            });
+            return Err(e);
+        }
+    };
+    GATE.record(&verdict);
+    Ok(verdict)
 }
 
 async fn probe(
@@ -259,30 +264,5 @@ pub fn close_all(app: &AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_report_decodes_the_stringified_record() {
-        let raw = serde_json::to_string(r#"{"finished":true,"ipc":false}"#).unwrap();
-        let report = parse_report(&raw).expect("report");
-        assert_eq!(report["finished"], serde_json::Value::Bool(true));
-    }
-
-    #[test]
-    fn parse_report_treats_anything_but_an_object_as_no_report() {
-        assert!(parse_report("").is_none());
-        assert!(parse_report(&serde_json::to_string("null").unwrap()).is_none());
-        assert!(parse_report(&serde_json::to_string("[1]").unwrap()).is_none());
-        assert!(
-            parse_report("{\"finished\":true}").is_none(),
-            "an object that is not a string result"
-        );
-    }
-
-    #[test]
-    fn documents_over_the_limit_are_refused() {
-        assert!(check_document(&"a".repeat(MAX_DOCUMENT_BYTES)).is_ok());
-        assert!(check_document(&"a".repeat(MAX_DOCUMENT_BYTES + 1)).is_err());
-    }
-}
+#[path = "mod_tests.rs"]
+mod tests;

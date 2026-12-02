@@ -2,7 +2,8 @@
  * Typed wrappers over the isolated renderer for `html_render` previews
  * (`src-tauri/src/html_preview`, todo #437). The renderer is a native child
  * webview with no IPC, so these commands are the only way in or out: the app
- * opens, places and closes it, and reads the isolation probe's record.
+ * runs the isolation probe, then opens, places and closes renderers. The host
+ * judges the probe and refuses to open a page until one has passed.
  */
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '@/lib/host/detect';
@@ -19,22 +20,6 @@ export interface Rect {
 export interface Placement {
   frame: Rect;
   clip: Rect;
-}
-
-/** What the host's own handlers saw while the probe ran. */
-export interface HostObservations {
-  navigationsAllowed: number;
-  navigationsBlocked: number;
-  newWindowsBlocked: number;
-  extraRequests: number;
-}
-
-export interface ProbeFacts {
-  /** The probe page's record of its checks; `null` if it never wrote one. */
-  report: Record<string, unknown> | null;
-  /** The probe's document was still there after it tried to navigate away. */
-  stayed: boolean;
-  host: HostObservations;
 }
 
 let supported: Promise<boolean> | undefined;
@@ -59,6 +44,7 @@ export function htmlPreviewClose(id: string): Promise<void> {
   return invoke('html_preview_close', { id });
 }
 
-export function htmlPreviewProbe(document: string): Promise<ProbeFacts> {
-  return invoke<ProbeFacts>('html_preview_probe', { document });
+/** Runs the probe; resolves to the host's verdict, `{ verified, failures }`, unchecked (`isolation-probe.ts` checks it). */
+export function htmlPreviewProbe(document: string): Promise<unknown> {
+  return invoke<unknown>('html_preview_probe', { document });
 }

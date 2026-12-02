@@ -5,7 +5,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
 
 const api = vi.hoisted(() => ({ getHtmlPreview: vi.fn() }));
-const probe = vi.hoisted(() => ({ verifyIsolation: vi.fn() }));
+const probe = vi.hoisted(() => ({ verifyIsolation: vi.fn(), forgetIsolation: vi.fn() }));
 const native = vi.hoisted(() => ({
   htmlPreviewSupported: vi.fn(),
   htmlPreviewOpen: vi.fn(),
@@ -21,9 +21,21 @@ const PAGE = '<button onclick="this.textContent=1">0</button>';
 const REFERENCE = '{"previewId":"hp_0123","title":"Counter","bytes":4200}';
 const CODEX = `[{"text":${JSON.stringify(REFERENCE)},"type":"text"}]`;
 
+/** Whether a slot is on screen when the observer first reports it. */
+let onScreen = true;
+class OnScreenObserver {
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+  observe() {
+    this.callback([{ isIntersecting: onScreen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+  }
+  disconnect() {}
+}
+
 let roots = 0;
 beforeEach(() => {
   roots++;
+  onScreen = true;
+  vi.stubGlobal('IntersectionObserver', OnScreenObserver);
   // These tests run the page, so this client has the isolated renderer (the desktop app on macOS; see the last tests).
   native.htmlPreviewSupported.mockReset();
   native.htmlPreviewSupported.mockResolvedValue(true);
@@ -42,6 +54,7 @@ beforeEach(() => {
   });
   probe.verifyIsolation.mockReset();
   probe.verifyIsolation.mockResolvedValue({ verified: true });
+  probe.forgetIsolation.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -139,6 +152,35 @@ it('keeps the page off when the renderer cannot prove its isolation, naming the 
   expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
   await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
   await waitFor(() => expect(frame()).not.toBeNull());
+});
+
+it('never opens a page whose slot is off screen when it arrives, and stops it there', async () => {
+  // The user scrolled away while the document and the probe were pending.
+  onScreen = false;
+  show();
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
+  expect(await screen.findByText('Stopped when it scrolled out of view.')).toBeInTheDocument();
+  await act(async () => {});
+  expect(frame()).toBeNull();
+  expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+});
+
+it('says when the host refuses to open the page, and runs it again on retry', async () => {
+  native.htmlPreviewOpen.mockRejectedValueOnce('html previews open only after the isolation check passes');
+  show();
+  fireEvent.click(await screen.findByTestId('html-preview-hr-run'));
+  const note = await screen.findByTestId('html-preview-hr-unavailable');
+  expect(note).toHaveTextContent(
+    "The preview couldn't open: html previews open only after the isolation check passes.",
+  );
+  expect(frame()).toBeNull();
+  expect(screen.queryByTestId('html-preview-hr-stop')).toBeNull();
+  // The kept pass is dropped, so the retry probes again before opening.
+  expect(probe.forgetIsolation).toHaveBeenCalled();
+  await act(async () => fireEvent.click(screen.getByTestId('html-preview-hr-retry')));
+  await waitFor(() => expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(2));
+  expect(frame()).not.toBeNull();
+  expect(probe.verifyIsolation).toHaveBeenCalledTimes(2);
 });
 
 it.each([

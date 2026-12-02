@@ -8,13 +8,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HtmlPreviewRef } from '@qlan-ro/mainframe-types';
 import { getHtmlPreview } from '@/lib/api/html-previews';
 import { ApiRequestError, apiBase } from '@/lib/api/http';
-import { verifyIsolation } from './isolation-probe';
+import { forgetIsolation, verifyIsolation } from './isolation-probe';
 
 export type PreviewState =
   | { readonly status: 'idle'; readonly paused?: boolean }
   | { readonly status: 'loading' }
   | { readonly status: 'ready'; readonly html: string }
-  | { readonly status: 'unavailable'; readonly reason: 'gone' | 'isolation' | 'error'; readonly detail?: string };
+  | {
+      readonly status: 'unavailable';
+      readonly reason: 'gone' | 'isolation' | 'error' | 'open';
+      readonly detail?: string;
+    };
 
 async function load(
   chatId: string,
@@ -69,5 +73,15 @@ export function useHtmlPreview(chatId: string | undefined, toolCallId: string, r
     [cancel],
   );
 
-  return { state, run, stop };
+  /** The host refused to open the page. Running again probes afresh. */
+  const fail = useCallback(
+    (detail: string) => {
+      cancel();
+      forgetIsolation();
+      setState({ status: 'unavailable', reason: 'open', detail });
+    },
+    [cancel],
+  );
+
+  return { state, run, stop, fail };
 }

@@ -73,11 +73,33 @@ describe('useIsolatedRenderer', () => {
     }
   });
 
-  function Slot({ document }: { document: string }) {
+  const onOpenFailed = vi.fn();
+
+  function Slot({ document, visible = true }: { document: string; visible?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
-    useIsolatedRenderer(ref, document);
+    useIsolatedRenderer(ref, document, { visible, onOpenFailed });
     return <div ref={ref} />;
   }
+
+  it('opens nothing until the slot is on screen', async () => {
+    const view = render(<Slot document="<p>page</p>" visible={false} />);
+    await act(async () => {});
+    expect(native.htmlPreviewOpen).not.toHaveBeenCalled();
+    view.rerender(<Slot document="<p>page</p>" visible />);
+    await act(async () => {});
+    expect(native.htmlPreviewOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an open the host refused, and still closes last', async () => {
+    onOpenFailed.mockReset();
+    native.htmlPreviewOpen.mockRejectedValue('html previews open only after the isolation check passes');
+    const view = render(<Slot document="<p>page</p>" />);
+    await act(async () => {});
+    expect(onOpenFailed).toHaveBeenCalledWith('html previews open only after the isolation check passes');
+    view.unmount();
+    await act(async () => {});
+    expect(native.htmlPreviewClose).toHaveBeenCalledTimes(1);
+  });
 
   it('opens one renderer with the document, and closes the same one last', async () => {
     const view = render(<Slot document="<p>page</p>" />);

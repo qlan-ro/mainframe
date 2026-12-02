@@ -20,12 +20,14 @@ const UNAVAILABLE: Record<Unavailable['reason'], string> = {
   gone: 'This preview is no longer available. It was deleted with its chat, or another chat or call published it.',
   isolation: "This preview stays off: Mainframe couldn't confirm the page would be isolated.",
   error: "The preview couldn't be loaded.",
+  open: "The preview couldn't open.",
 };
 
-/** The note for a preview that can't show. An isolation refusal names the checks that failed. */
+/** The note for a preview that can't show. An isolation refusal names the checks that failed; a failed open says why. */
 function unavailableText(state: Unavailable): string {
   if (state.reason === 'isolation' && state.detail)
     return `This preview stays off: Mainframe couldn't confirm the page would be isolated. Failed: ${state.detail}.`;
+  if (state.reason === 'open' && state.detail) return `The preview couldn't open: ${state.detail}.`;
   return UNAVAILABLE[state.reason];
 }
 
@@ -80,7 +82,7 @@ export function HtmlPreviewBody(props: BodyProps) {
 }
 
 function RunnablePreview({ chatId, toolCallId, reference, testId }: BodyProps) {
-  const { state, run, stop } = useHtmlPreview(chatId, toolCallId, reference);
+  const { state, run, stop, fail } = useHtmlPreview(chatId, toolCallId, reference);
   const [expanded, setExpanded] = useState(false);
   const pause = useCallback(() => stop(true), [stop]);
   const height = expanded ? PREVIEW_HEIGHT.expanded : PREVIEW_HEIGHT.collapsed;
@@ -115,6 +117,7 @@ function RunnablePreview({ chatId, toolCallId, reference, testId }: BodyProps) {
         expanded={expanded}
         testId={`${testId}-frame`}
         onLeave={pause}
+        onOpenFailed={fail}
       />
       <div className="flex items-center gap-1">
         <Button
