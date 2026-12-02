@@ -34,14 +34,8 @@ const fixture = (rootId: string, messages: Messages, owned = true, extras?: unkn
 const show = (messages: Messages, owned = true, extras?: unknown) =>
   render(fixture(`pending-${++roots}`, messages, owned, extras));
 
-it('shows a shimmering Thinking line below the sent message after one second', () => {
+it('shows a shimmering Thinking line below the sent message immediately', () => {
   show([user('Go', 'u1')]);
-  const element = progress();
-  expect(element).toHaveAttribute('data-phase', 'hidden');
-  act(() => vi.advanceTimersByTime(999));
-  expect(element).toBeEmptyDOMElement();
-  act(() => vi.advanceTimersByTime(1));
-  expect(progress()).toBe(element);
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
   expect(progress()!.previousElementSibling).toHaveTextContent('Go');
   const line = progress()!.querySelector('[role="status"]')!;
@@ -66,7 +60,6 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
   const rootId = `pending-${++roots}`;
   const view = render(fixture(rootId, [user('Go', 'u1')]));
   const element = progress();
-  act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
   // A tool runs: its own row shows that, so the indicator hides at once and never repeats its words.
   view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls', running)], 'a1', { running: true })]));
@@ -117,7 +110,6 @@ it('says Waiting on you while a request waits on the viewer', () => {
 
 it('sits above a prompt queued behind the turn', () => {
   show([user('Go', 'u1'), user('And this', 'q1', { queued: true })]);
-  act(() => vi.advanceTimersByTime(1000));
   expect(progress()!.nextElementSibling).toHaveTextContent('And this');
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
 });

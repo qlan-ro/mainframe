@@ -153,10 +153,9 @@ describe('the retained command group', () => {
   });
 });
 
-it.each(['send', 'commentary'])('waits one second at the %s boundary', async (boundary) => {
+it('waits one second after commentary text', async () => {
   vi.useFakeTimers();
-  const messages = [prompt('Check the project')];
-  if (boundary === 'commentary') messages.push(assistant([text('Checking the project.')]));
+  const messages = [prompt('Check the project'), assistant([text('Checking the project.')])];
   show(messages, { isRunning: true, scroll: plainList() });
   await advance(999);
   expect(screen.queryByText('Thinking')).toBeNull();

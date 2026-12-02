@@ -61,7 +61,7 @@ export function useTurnProgress(live: boolean, boundary?: QuietBoundary): TurnPh
     const unseen = { agents: 0, commands: unseenCommands(children, since, messages) };
     const inputs = { stopping, compacting, awaitingInput, reconnecting, runningRows: runningRows(children), unseen };
     const phase = turnPhase(inputs, messages, pendingToolIds);
-    return encodePhase(boundary && phase === THINKING ? QUIET : phase);
+    return encodePhase(phase);
   });
   return useHeldPhase(phase, boundary);
 }
