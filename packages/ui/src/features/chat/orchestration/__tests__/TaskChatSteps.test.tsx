@@ -1,15 +1,22 @@
 import { TurnFixture } from '../../messages/turn/__tests__/fixtures';
 import { assistant, bash, failed, user } from '../../messages/turn/__tests__/fixtures';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
+import { Profiler, useSyncExternalStore, type ReactNode } from 'react';
 import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { TaskChatView } from '../use-task-chat';
 
 const view = vi.fn<() => TaskChatView>();
-vi.mock('../use-task-chat', () => ({ useTaskChat: () => view() }));
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+vi.mock('../use-task-chat', () => ({ useTaskChat: () => useSyncExternalStore(subscribe, view) }));
 vi.mock('../../messages/turn/AgentSteps', async (original) => {
   const { AgentSteps } = await original<typeof import('../../messages/turn/AgentSteps')>();
   return {
@@ -37,7 +44,12 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
 import { createChatThreadState } from '../../controller/chat-thread-state';
 import { TaskChatSteps } from '../TaskChatSteps';
 
-function show(overrides: Partial<TaskChatView>, onOpen?: () => void, prompt?: string) {
+function show(
+  overrides: Partial<TaskChatView>,
+  onOpen?: () => void,
+  outcome: 'done' | 'going' = 'done',
+  prompt?: string,
+) {
   view.mockReturnValue({
     messages: [],
     hiddenCount: 0,
@@ -54,7 +66,7 @@ function show(overrides: Partial<TaskChatView>, onOpen?: () => void, prompt?: st
         taskId="task_kid"
         messageId="m-parent"
         toolCallId="tu-1"
-        outcome="done"
+        outcome={outcome}
         prompt={prompt}
         promptFromChatId="parent"
         onOpen={onOpen}
@@ -100,7 +112,7 @@ describe('TaskChatSteps', () => {
 
   it('attributes and clamps the recorded brief when the initial prompt has left the window', async () => {
     const brief = 'Review the migration plan. '.repeat(30).trim();
-    show({ messages: [user(brief, 'follow-up')], hiddenCount: 24 }, undefined, brief);
+    show({ messages: [user(brief, 'follow-up')], hiddenCount: 24 }, undefined, 'done', brief);
     expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
     const prompt = within(screen.getByTestId('chat-agent-prompt'));
     const expand = prompt.getByRole('button', { name: 'Read more' });
@@ -116,7 +128,7 @@ describe('TaskChatSteps', () => {
       `<mainframe-agent-message from="peer" kind="send">${brief}</mainframe-agent-message>`,
       'follow-up',
     );
-    show({ messages: [followUp], hiddenCount: 24 }, undefined, brief);
+    show({ messages: [followUp], hiddenCount: 24 }, undefined, 'done', brief);
 
     const prompt = within(screen.getByTestId('chat-agent-prompt'));
     expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
@@ -147,4 +159,69 @@ it('opens the final failure in the delegated transcript', () => {
   show({ messages: [user('Run checks'), assistant([bash('first', 'ls', failed), bash('last', 'pwd', failed)])] });
   expect(screen.getByTestId('chat-row-first-toggle')).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByTestId('chat-row-last-toggle')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('shows only three live steps and reveals prior steps on request', async () => {
+  const page = vi.fn(async () => true);
+  show(
+    {
+      messages: [
+        user('Run checks'),
+        assistant([bash('one', 'ls')], 'a1'),
+        assistant([bash('two', 'pwd')], 'a2'),
+        assistant([bash('three', 'date')], 'a3'),
+        assistant([bash('four', 'whoami')], 'a4'),
+      ],
+      hasEarlier: true,
+      loadEarlier: page,
+    },
+    undefined,
+    'going',
+  );
+  expect(screen.queryByTestId('chat-row-one-toggle')).toBeNull();
+  for (const id of ['two', 'three', 'four']) expect(screen.getByTestId(`chat-row-${id}-toggle`)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Earlier steps' }));
+  expect(page).toHaveBeenCalledOnce();
+  expect(screen.getByTestId('chat-row-one-toggle')).toBeInTheDocument();
+});
+
+it('commits child stream updates without rendering the parent again', () => {
+  const parentRendered = vi.fn();
+  const childCommitted = vi.fn();
+  const initial: TaskChatView = {
+    messages: [assistant([bash('cmd', 'ls')], 'command')],
+    hiddenCount: 0,
+    loadState: { type: 'ready' },
+    pendingToolIds: new Set(),
+    state: createChatThreadState('kid'),
+    world: { runs: false, tasks: null, live: true },
+  };
+  view.mockReturnValue(initial);
+  function Parent() {
+    parentRendered();
+    return (
+      <TurnFixture rootId="delegated-stream" messages={[]}>
+        <TooltipProvider>
+          <Profiler id="child" onRender={childCommitted}>
+            <TaskChatSteps chatId="kid" taskId="task_kid" messageId="parent" toolCallId="tu-1" outcome="going" />
+          </Profiler>
+        </TooltipProvider>
+      </TurnFixture>
+    );
+  }
+  render(<Parent />);
+  const parentBefore = parentRendered.mock.calls.length;
+  const childBefore = childCommitted.mock.calls.length;
+  for (let frame = 1; frame <= 8; frame++) {
+    act(() => {
+      view.mockReturnValue({
+        ...initial,
+        messages: [...initial.messages, assistant([{ type: 'text', text: `stream frame ${frame}` }], 'stream')],
+      });
+      listeners.forEach((listen) => listen());
+    });
+  }
+  expect(screen.getByText('stream frame 8')).toBeInTheDocument();
+  expect(parentRendered).toHaveBeenCalledTimes(parentBefore);
+  expect(childCommitted.mock.calls.length - childBefore).toBeGreaterThanOrEqual(8);
 });

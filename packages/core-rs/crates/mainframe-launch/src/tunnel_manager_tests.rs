@@ -64,6 +64,7 @@ fn insert_ready(manager: &TunnelManager, label: &str, url: &str) {
             process: TunnelProcess::exited_for_test(),
             url: url.to_string(),
             ready: true,
+            dns_verified: Some(true),
         },
     );
 }
@@ -174,5 +175,7 @@ mod behavior;
 #[path = "tunnel_manager/shutdown_tests.rs"]
 mod shutdown;
 
+#[path = "tunnel_manager/dns_identity_tests.rs"]
+mod dns_identity_tests;
 #[path = "tunnel_manager/shutdown_gate_tests.rs"]
 mod shutdown_gate_tests;

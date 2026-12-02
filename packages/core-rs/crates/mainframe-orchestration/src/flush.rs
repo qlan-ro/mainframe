@@ -1,4 +1,4 @@
-//! Sending what the outbox holds for a chat, once that chat is idle.
+//! Delivering task results into a turn and flushing held messages at idle.
 
 use mainframe_types::orchestration::TaskDelivery;
 
@@ -64,12 +64,21 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        // A steer that settles here is not sent again below.
+        let idle = !chat.as_ref().is_some_and(|chat| chat.working);
+        self.settle_steers(chat_id, idle).await;
         // Its held messages do not make a chat busy, so the outbox is ignored.
         let state = chat.as_ref().map(|chat| derive_state(chat, false));
         match (chat, state) {
             (Some(chat), Some(ChatState::Idle)) => self.deliver(&chat, false).await,
             (Some(chat), Some(ChatState::Working)) if chat.queued_only => {
                 self.deliver(&chat, true).await
+            }
+            (Some(chat), Some(ChatState::Working))
+                if !self.is_stopping(chat_id) && !self.credentials().has_waiter(chat_id) =>
+            {
+                self.deliver_running_results(&chat).await;
+                Flush::default()
             }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) => {
                 self.drop_held_messages(chat_id).await;
@@ -169,7 +178,7 @@ impl OrchestrationService {
         let entries = if results_only {
             self.outbox.take_task_results_for(&target.id)
         } else {
-            self.outbox.take_for(&target.id)
+            self.outbox.take_ready_for(&target.id)
         };
         for entry in entries {
             let passes = match entry.kind {

@@ -2,6 +2,8 @@
 mod awaiting_seed_lifecycle_tests;
 #[path = "hub_tests_awaiting_seed_tests.rs"]
 mod awaiting_seed_tests;
+#[path = "hub_tests_delegated_stream_tests.rs"]
+mod delegated_stream_tests;
 #[path = "hub_tests_gate_tests.rs"]
 mod gate_tests;
 #[path = "hub_tests_notification_tests.rs"]

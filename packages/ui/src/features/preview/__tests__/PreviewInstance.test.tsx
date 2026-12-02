@@ -165,3 +165,43 @@ describe('PreviewInstance — remote tunnel resolution', () => {
     expect(screen.queryByTestId('preview-body-tunnel-failed')).toBeNull();
   });
 });
+
+describe('PreviewInstance — Open in browser (#438)', () => {
+  it('opens the tunnel URL on a remote daemon before the webview reports a navigation', async () => {
+    vi.mocked(useDaemonIsLocal).mockReturnValue(false);
+    const openExternal = vi.spyOn(fakeHost.shell, 'openExternal').mockResolvedValue(undefined);
+    useSandboxStore.getState().setProcessStatus(SCOPE, 'web', 'running');
+    useSandboxStore.getState().setTunnelUrl(SCOPE, 'web', 'https://web.trycloudflare.com');
+
+    renderInstance();
+    await waitFor(() => expect(fakeHost.preview.mount).toHaveBeenCalled());
+    screen.getByTestId('preview-url-open-browser').click();
+
+    expect(openExternal).toHaveBeenCalledWith('https://web.trycloudflare.com');
+  });
+
+  it('waits for the tunnel on a remote daemon: nothing to open while it is pending', async () => {
+    vi.mocked(useDaemonIsLocal).mockReturnValue(false);
+    const openExternal = vi.spyOn(fakeHost.shell, 'openExternal').mockResolvedValue(undefined);
+    useSandboxStore.getState().setProcessStatus(SCOPE, 'web', 'running');
+
+    renderInstance();
+    await screen.findByTestId('preview-tunnel-pending');
+
+    expect(screen.getByTestId('preview-url-open-browser')).toBeDisabled();
+    screen.getByTestId('preview-url-open-browser').click();
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it('still opens localhost for a local preview', async () => {
+    vi.mocked(useDaemonIsLocal).mockReturnValue(true);
+    const openExternal = vi.spyOn(fakeHost.shell, 'openExternal').mockResolvedValue(undefined);
+    useSandboxStore.getState().setProcessStatus(SCOPE, 'web', 'running');
+
+    renderInstance();
+    await waitFor(() => expect(fakeHost.preview.mount).toHaveBeenCalled());
+    screen.getByTestId('preview-url-open-browser').click();
+
+    expect(openExternal).toHaveBeenCalledWith('http://localhost:3000');
+  });
+});

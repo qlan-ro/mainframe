@@ -32,6 +32,9 @@ impl TunnelManager {
         label: &str,
         options: Option<TunnelStartOptions>,
     ) -> Result<String, TunnelStartError> {
+        let options = options.unwrap_or_default();
+        self.check_origin(port, label, &options).await?;
+
         // Stop any existing tunnel for this label to prevent leaks.
         self.stop(label).await;
 
@@ -40,8 +43,8 @@ impl TunnelManager {
             return Err(TunnelStartError::ShuttingDown);
         }
 
-        let options = options.unwrap_or_default();
         let is_named = options.token.is_some();
+        let scheme = (!is_named).then_some(options.origin);
 
         self.broadcast(DaemonEvent::TunnelStatus {
             state: TunnelState::Starting,
@@ -49,6 +52,7 @@ impl TunnelManager {
             url: None,
             dns_verified: None,
             error: None,
+            scheme,
         });
 
         let mut child = self.spawn_tunnel(port, label, &options)?;
@@ -71,9 +75,10 @@ impl TunnelManager {
         // The pumps keep draining the pipes; only the forwarding stops.
         drop(lines);
 
-        self.register_connected(label, port, &url, &process);
+        self.register_connected(label, port, &url, &process, scheme);
 
-        self.verify_started_tunnel(label, &url, &process).await?;
+        self.verify_started_tunnel(label, &url, &process, scheme)
+            .await?;
         guard.armed = false;
         self.spawn_exit_watcher(label.to_string(), process.clone(), pumps);
         Ok(url)
@@ -91,11 +96,7 @@ impl TunnelManager {
                 "--token".to_string(),
                 token.clone(),
             ],
-            None => vec![
-                "tunnel".to_string(),
-                "--url".to_string(),
-                format!("http://localhost:{port}"),
-            ],
+            None => quick_tunnel_args(port, options.origin),
         };
 
         build_cloudflared_command(
@@ -112,6 +113,7 @@ impl TunnelManager {
                 url: None,
                 dns_verified: None,
                 error: Some(error.to_string()),
+                scheme: None,
             });
             error
         })
@@ -153,6 +155,7 @@ impl TunnelManager {
                         url: None,
                         dns_verified: None,
                         error: Some(error.to_string()),
+                        scheme: None,
                     });
                     return Err(error);
                 }
@@ -169,6 +172,7 @@ impl TunnelManager {
         port: u16,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) {
         // Step 2: connected. Register the tunnel, then wait for DNS while still
         // watching for an early exit (which fails the start).
@@ -178,6 +182,7 @@ impl TunnelManager {
                 process: process.clone(),
                 url: url.to_string(),
                 ready: false,
+                dns_verified: None,
             },
         );
         tracing::info!(
@@ -192,6 +197,7 @@ impl TunnelManager {
             url: Some(url.to_string()),
             dns_verified: Some(false),
             error: None,
+            scheme,
         });
     }
     async fn verify_started_tunnel(
@@ -199,25 +205,19 @@ impl TunnelManager {
         label: &str,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) -> Result<(), TunnelStartError> {
         tokio::select! {
             dns_ok = self.wait_for_dns(url) => {
-                if let Some(mut tunnel) = self.tunnels.get_mut(label) {
-                    tunnel.ready = true;
-                }
-                if dns_ok {
+                // A check that outlived its tunnel says nothing about the
+                // replacement, which runs its own.
+                if !self.record_dns_outcome(label, url, dns_ok, scheme) {
+                    tracing::info!(label, url, "tunnel replaced during its DNS check; outcome dropped");
+                } else if dns_ok {
                     tracing::info!(label, url, "tunnel ready (DNS verified)");
                 } else {
                     tracing::warn!(label, url, "tunnel DNS verification timed out, emitting anyway");
                 }
-                self.broadcast(DaemonEvent::TunnelStatus {
-                    state: TunnelState::DnsVerified,
-                    label: label.to_string(),
-                    url: Some(url.to_string()),
-                    dns_verified: Some(dns_ok),
-                    error: None,
-                });
-
                 Ok(())
             }
             exit = process.exited() => Err(self.on_exit_before_ready(label, exit)),

@@ -4,27 +4,24 @@
  * Local daemon: always `http://localhost:${port}` (or null with no port) —
  * byte-for-byte unchanged from pre-tunnel behavior.
  *
- * Remote daemon: reads the tunnel URL/error keyed by `(scopeKey, config)`,
- * scanning all scopes for the config name when `scopeKey` is absent — the
- * same fallback PreviewInstance already uses for `status`.
+ * Remote daemon: reads the tunnel URL/error keyed by `(scopeKey, config)`.
+ * A config name is only unique within its scope — two projects or worktrees
+ * can each run a `web` — so a tab with no scope reads nothing rather than the
+ * first same-named config it finds in another scope.
  */
 export interface ResolvedPreviewUrl {
   resolvedUrl: string | null;
   tunnelError: string | null;
 }
 
-function readScoped(
-  table: Record<string, Record<string, string>>,
+/** The value for `config` in `scopeKey`'s table; `null` without a scope. */
+export function readScoped<T>(
+  table: Record<string, Record<string, T>>,
   scopeKey: string | undefined,
   config: string,
-): string | null {
-  if (scopeKey) {
-    return table[scopeKey]?.[config] ?? null;
-  }
-  for (const scoped of Object.values(table)) {
-    if (config in scoped) return scoped[config] ?? null;
-  }
-  return null;
+): T | null {
+  if (!scopeKey) return null;
+  return table[scopeKey]?.[config] ?? null;
 }
 
 export function resolvePreviewUrl(

@@ -1,9 +1,5 @@
-//! Messages Mainframe holds for a busy chat and sends, batched into one user
-//! message, once that chat is idle. Unlike the CLI's own queue this never
-//! folds into a running turn, works the same on every adapter, and can drop
-//! entries when a chat is stopped. In memory only: a `queue` send's caller
-//! turn dies with the daemon too. Every change is reported per target, so the
-//! target's `Chat.agent_outbox` stays current.
+//! Held agent messages, batched at idle or steered into a running turn for
+//! task results. Every change updates the target's agent outbox.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,6 +31,20 @@ pub struct OutboxEntry {
     /// The full message text, marker included.
     pub body: String,
     pub preview: String,
+    /// A task result the running turn could not take: it waits for idle.
+    pub deferred: bool,
+    /// A steer of this entry went out as this provider input and has not
+    /// settled. Such an entry is neither steered nor sent again until it does.
+    pub steer: Option<SteerAttempt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SteerAttempt {
+    pub input_id: String,
+    /// The provider's receipt is still to come. Otherwise the attempt's fate
+    /// is unknown, and the provider's transcript settles it once the target
+    /// is idle.
+    pub awaiting: bool,
 }
 
 type Listener = Box<dyn Fn(&str) + Send + Sync>;
@@ -80,6 +90,19 @@ impl Outbox {
         body: String,
         preview: &str,
     ) -> String {
+        self.push_as(target, from, kind, body, preview, None)
+    }
+
+    /// [`Self::push`] for an entry whose steer has not settled yet.
+    pub(crate) fn push_as(
+        &self,
+        target: &str,
+        from: &str,
+        kind: OutboxKind,
+        body: String,
+        preview: &str,
+        steer: Option<SteerAttempt>,
+    ) -> String {
         let entry_id = format!("ob{}", self.next_id.fetch_add(1, Ordering::SeqCst) + 1);
         self.lock().push(OutboxEntry {
             entry_id: entry_id.clone(),
@@ -88,6 +111,8 @@ impl Outbox {
             kind,
             body,
             preview: cap_chars(preview, PREVIEW_CHARS),
+            deferred: false,
+            steer,
         });
         self.changed([target]);
         entry_id
@@ -124,10 +149,71 @@ impl Outbox {
         self.take_matching(target, |_| true)
     }
 
+    /// Every entry for `target` but the steers still unsettled.
+    pub(crate) fn take_ready_for(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| entry.steer.is_none())
+    }
+
     pub(crate) fn take_task_results_for(&self, target: &str) -> Vec<OutboxEntry> {
         self.take_matching(target, |entry| {
-            matches!(entry.kind, OutboxKind::TaskResult { .. })
+            entry.steer.is_none() && matches!(entry.kind, OutboxKind::TaskResult { .. })
         })
+    }
+
+    /// The task results a running turn may still take as a steer.
+    pub(crate) fn take_steerable_results(&self, target: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| {
+            !entry.deferred
+                && entry.steer.is_none()
+                && matches!(entry.kind, OutboxKind::TaskResult { .. })
+        })
+    }
+
+    /// The unsettled steers for `target`, one per provider input.
+    pub(crate) fn steer_attempts(&self, target: &str) -> Vec<SteerAttempt> {
+        let mut attempts: Vec<SteerAttempt> = Vec::new();
+        for entry in self.lock().iter().filter(|e| e.target_chat_id == target) {
+            if let Some(attempt) = &entry.steer
+                && !attempts.iter().any(|a| a.input_id == attempt.input_id)
+            {
+                attempts.push(attempt.clone());
+            }
+        }
+        attempts
+    }
+
+    /// The tasks one steer carried, left in place.
+    pub(crate) fn attempt_tasks(&self, target: &str, input_id: &str) -> Vec<String> {
+        let entries: Vec<OutboxEntry> = self
+            .lock()
+            .iter()
+            .filter(|e| e.target_chat_id == target && carries(e, input_id))
+            .cloned()
+            .collect();
+        crate::steer_delivery::task_ids(&entries)
+    }
+
+    /// One steer's receipt is gone: its fate waits for the provider's
+    /// transcript. Tells the listener only when that changes anything.
+    pub(crate) fn mark_unconfirmed(&self, target: &str, input_id: &str) {
+        let mut changed = false;
+        for entry in self.lock().iter_mut() {
+            if entry.target_chat_id == target
+                && let Some(steer) = entry.steer.as_mut().filter(|s| s.input_id == input_id)
+                && steer.awaiting
+            {
+                steer.awaiting = false;
+                changed = true;
+            }
+        }
+        if changed {
+            self.changed([target]);
+        }
+    }
+
+    /// Takes the entries one steer carried.
+    pub(crate) fn take_attempt(&self, target: &str, input_id: &str) -> Vec<OutboxEntry> {
+        self.take_matching(target, |entry| carries(entry, input_id))
     }
 
     fn take_matching(
@@ -166,13 +252,14 @@ impl Outbox {
         self.changed(dropped.iter().map(|e| e.target_chat_id.as_str()));
     }
 
-    /// The user's cancel on a pending agent message. `None` when it is gone.
+    /// The user's cancel on a pending agent message. `None` when it is gone,
+    /// or already went out as a steer the provider may hold.
     pub(crate) fn cancel(&self, target: &str, entry_id: &str) -> Option<OutboxEntry> {
         let removed = {
             let mut entries = self.lock();
-            let index = entries
-                .iter()
-                .position(|e| e.target_chat_id == target && e.entry_id == entry_id)?;
+            let index = entries.iter().position(|e| {
+                e.target_chat_id == target && e.entry_id == entry_id && e.steer.is_none()
+            })?;
             entries.remove(index)
         };
         self.changed([target]);
@@ -182,6 +269,13 @@ impl Outbox {
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<OutboxEntry>> {
         self.entries.lock_recover()
     }
+}
+
+fn carries(entry: &OutboxEntry, input_id: &str) -> bool {
+    entry
+        .steer
+        .as_ref()
+        .is_some_and(|attempt| attempt.input_id == input_id)
 }
 
 /// One user message carrying every held entry, oldest first.

@@ -3,6 +3,7 @@
   "proposalsPage": "proposals",
   "proposalBoardPrefix": "Proposal-",
   "visual": [".tsx", ".css"],
+  "visualDependencies": ["packages/ui/src/features/sessions/sidebar/project-color.ts"],
   "ignore": ["/__tests__/", ".test.ts", ".test.tsx", ".stories.tsx", "/test-utils/", ".d.ts"],
   "areas": [
     {
