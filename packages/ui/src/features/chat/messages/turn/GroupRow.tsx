@@ -6,9 +6,8 @@ import { resolveToolStatus } from '../../view-model/turn/tool-status';
 import { toolTarget } from '../../view-model/turn/tool-values';
 import type { GroupStep } from '../../view-model/turn/group-steps';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
-import { THINKING } from '../../thread/turn-phase';
 import { RowDisclosure } from './RowDisclosure';
-import { ProgressLine, useGroupThinking } from './TurnProgress';
+import { useStepThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowIcon } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
@@ -70,7 +69,8 @@ function liveCounts(failed: number, denied: number): string | undefined {
 }
 
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
-  const thinking = useGroupThinking(step.key);
+  const rowKey = `group:${step.key}`;
+  const { thinking, ...thinkingProps } = useStepThinking(rowKey);
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
@@ -86,7 +86,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const label = going ? live.verb : summary.label;
   return (
     <RowDisclosure
-      rowKey={`group:${step.key}`}
+      rowKey={rowKey}
       // A page of older messages can put an earlier call in front of the run: it was keyed by a later one then.
       earlierKeys={step.units.slice(1).map((unit) => `group:${unit.key}`)}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
@@ -100,8 +100,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       // The settled label counts its failures and denials; the live one keeps them beside it.
       receipt={going ? liveCounts(failed, denied) : undefined}
       defaultOpen={failedOpen}
-      announcement={thinking ? 'Thinking' : ''}
-      statusLine={thinking ? <ProgressLine phase={THINKING} inline /> : undefined}
+      {...thinkingProps}
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
     >
       <Steps units={step.units} turnKey={turnKey} />

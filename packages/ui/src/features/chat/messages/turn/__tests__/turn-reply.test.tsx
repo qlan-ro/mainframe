@@ -114,6 +114,37 @@ describe('footers and times', () => {
   });
 });
 
+it('lets Thinking take over a settled single command until commentary arrives', async () => {
+  vi.useFakeTimers();
+  const messages = [
+    prompt('Check the project'),
+    assistant([bash('a', 'ls')], 'a', { running: true, stamps: stamps('user', ['work']) }),
+  ];
+  const view = show(messages, { isRunning: true, scroll: plainList() });
+  const row = screen.getByTestId('chat-row-a');
+  const toggle = () => within(row).getByTestId('chat-row-a-toggle');
+  const title = toggle().getAttribute('title');
+  await advance(1000);
+  expect(screen.queryByText('Thinking')).toBeNull();
+  await advance(3999);
+  expect(screen.queryByText('Thinking')).toBeNull();
+  await advance(1);
+  const trigger = within(row).getByRole('button', { name: 'Thinking' });
+  expect(trigger).toContainElement(screen.getByTestId('chat-turn-progress'));
+  fireEvent.click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTestId('chat-row-a-body')).toBeVisible();
+
+  view.update([
+    ...messages,
+    assistant([text('Checking the result.')], 'commentary', { stamps: stamps('user', ['work']) }),
+  ]);
+  expect(toggle()).toHaveAttribute('title', title);
+  expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+  await advance(1000);
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Thinking');
+});
+
 describe('the retained command group', () => {
   it.each(['later text', 'turn settlement'])('restores the retained command summary on %s', async (exit) => {
     vi.useFakeTimers();

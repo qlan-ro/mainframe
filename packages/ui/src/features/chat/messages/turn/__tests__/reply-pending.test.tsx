@@ -76,7 +76,7 @@ it('stays one element, hidden while a row runs or text streams, and says Thinkin
   expect(element).toBeEmptyDOMElement();
   expect(element).toHaveClass('h-0');
   // A quiet gap (the step is over, nothing streams): hidden for its first second, then Thinking.
-  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls')], 'a1', { running: true })]));
+  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Checked')], 'a1')]));
   expect(element).toHaveAttribute('data-phase', 'hidden');
   act(() => vi.advanceTimersByTime(900));
   expect(element).toHaveAttribute('data-phase', 'hidden');

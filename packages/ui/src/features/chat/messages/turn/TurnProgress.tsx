@@ -6,9 +6,9 @@ import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
-import { QUIET_MS, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
+import { QUIET_MS, THINKING, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
-import { useTailGroup } from './use-slice-steps';
+import { useTailStep } from './use-slice-steps';
 
 /** A turn runs: the agent works, stops, or waits on the viewer inside its turn. */
 function useTurnLive(): boolean {
@@ -23,16 +23,18 @@ const ThinkingOwner = createContext<string | undefined>(undefined);
 
 export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const live = useTurnLive();
-  const group = useTailGroup();
+  const step = useTailStep();
   const turn = useTurnSelector(({ model }) => model.runningKey, undefined);
   const anchor = useThreadMessagesSelector(statusAnchorId);
-  const candidate = group && group.units[group.units.length - 1]?.messageId === anchor ? group : undefined;
-  const source = candidate && live ? JSON.stringify([turn, candidate.key]) : undefined;
+  const last = step?.type === 'group' ? step.units[step.units.length - 1] : step?.unit;
+  const candidate = last?.messageId === anchor ? step : undefined;
+  const row = candidate && (candidate.type === 'group' ? `group:${candidate.key}` : candidate.key);
+  const source = row && live ? JSON.stringify([turn, row]) : undefined;
   const phase = useTurnProgress(live, {
     delay: source ? 5000 : QUIET_MS,
     key: source ?? anchor,
   });
-  const owner = source && phase.kind === 'label' && phase.identity === 'Thinking' ? candidate?.key : undefined;
+  const owner = source && phase.kind === 'label' && phase.identity === 'Thinking' ? row : undefined;
   return (
     <TailPhase.Provider value={live && !owner ? phase : null}>
       <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
@@ -40,8 +42,13 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useGroupThinking(stepKey: string): boolean {
-  return useContext(ThinkingOwner) === stepKey;
+export function useStepThinking(stepKey: string) {
+  const thinking = useContext(ThinkingOwner) === stepKey;
+  return {
+    thinking,
+    announcement: thinking ? 'Thinking' : '',
+    statusLine: thinking ? <ProgressLine phase={THINKING} inline /> : undefined,
+  };
 }
 
 export function TurnProgress() {

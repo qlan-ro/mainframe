@@ -48,9 +48,19 @@ const NONE: ReadonlySet<string> = new Set();
  */
 const OWN_ROWS: ReadonlySet<ToolKind> = new Set(['artifact', 'html-preview']);
 
-function joins({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
+export function canGroupTool({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
+  return (
+    part.type === 'tool-call' &&
+    !OWN_ROWS.has(toolKind(part.toolName)) &&
+    canShowToolProgress({ part }, { pending, background, open })
+  );
+}
+
+export function canShowToolProgress(
+  { part }: Pick<TurnUnit, 'part'>,
+  { pending, background = NONE, open = false }: Grouping,
+): boolean {
   if (part.type !== 'tool-call' || isMarkerTool(part.toolName) || isChildWork(part.toolName)) return false;
-  if (OWN_ROWS.has(toolKind(part.toolName))) return false;
   if (background.has(part.toolCallId) && runsInBackground(part)) return false;
   const status = resolveToolStatus(part, pending);
   return status === 'success' || status === 'failed' || status === 'denied' || (open && status === 'running');
@@ -67,7 +77,7 @@ export function groupSteps(units: readonly TurnUnit[], grouping: Grouping): Step
     run = [];
   };
   for (const unit of units) {
-    if (joins(unit, grouping)) {
+    if (canGroupTool(unit, grouping)) {
       run.push(unit);
       continue;
     }
