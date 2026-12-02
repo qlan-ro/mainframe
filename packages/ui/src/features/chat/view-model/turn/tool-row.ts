@@ -34,32 +34,33 @@ export interface ToolRowFacts extends ToolTarget {
   readonly reportedDurationMs?: number;
 }
 
-type Verb = readonly [running: string, past: string];
+type Verb = readonly [running: string, past: string, infinitive: string];
 const verbs: Record<ToolKind, Verb> = {
-  read: ['Reading', 'Read'],
-  edit: ['Editing', 'Edited'],
-  write: ['Writing', 'Wrote'],
-  grep: ['Searching', 'Searched'],
-  glob: ['Finding', 'Found'],
-  list: ['Listing', 'Listed'],
-  'web-search': ['Searching the web', 'Searched the web'],
-  fetch: ['Fetching', 'Fetched'],
-  shell: ['Running', 'Ran'],
-  subagent: ['Running', 'Ran'],
-  delegate: ['Delegating', 'Delegated'],
-  workflow: ['Starting workflow', 'Started workflow'],
-  artifact: ['Publishing', 'Published'],
-  'html-preview': ['Publishing', 'Published'],
-  mcp: ['Calling', 'Called'],
-  unknown: ['Calling', 'Called'],
+  read: ['Reading', 'Read', 'read'],
+  edit: ['Editing', 'Edited', 'edit'],
+  write: ['Writing', 'Wrote', 'write'],
+  grep: ['Searching', 'Searched', 'search'],
+  glob: ['Finding', 'Found', 'find'],
+  list: ['Listing', 'Listed', 'list'],
+  'web-search': ['Searching the web', 'Searched the web', 'search'],
+  fetch: ['Fetching', 'Fetched', 'fetch'],
+  shell: ['Running', 'Ran', 'run'],
+  subagent: ['Running', 'Ran', 'run'],
+  delegate: ['Delegating', 'Delegated', 'delegate'],
+  workflow: ['Starting workflow', 'Started workflow', 'start'],
+  artifact: ['Publishing', 'Published', 'publish'],
+  'html-preview': ['Publishing', 'Published', 'publish'],
+  mcp: ['Calling', 'Called', 'call'],
+  unknown: ['Calling', 'Called', 'call'],
 };
 
 function verbFor(kind: ToolKind, status: ToolStatus): string {
-  const [running, past] = verbs[kind];
+  const [running, past, infinitive] = verbs[kind];
   // Waiting on the viewer, a call is a plain running line: the question is the gate's card, not the row (T1k).
   if (status === 'running' || status === 'awaiting-approval') return running;
   // shadcn's Tool recipe: "Denied …", as plain as a call that ran.
   if (status === 'denied') return `Denied ${running.charAt(0).toLowerCase()}${running.slice(1)}`;
+  if (status === 'failed') return `Failed to ${infinitive}${kind === 'web-search' ? ' the web' : ''}`;
   return past;
 }
 

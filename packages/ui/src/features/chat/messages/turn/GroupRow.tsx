@@ -1,10 +1,3 @@
-/**
- * A folded run of calls (`group-steps.ts`): Trace's summary level in the Whole Turn. Settled, it counts what the calls
- * did by kind, then its failures ("Ran 2 commands, 1 failed"; `group-summary.ts`), with the first kind's icon, in the
- * fail tone when one failed. While one of its calls runs it is live: that call's icon and its present-tense words with
- * its target ("Running pnpm test"), sweeping, still in the fail tone once one failed; it settles back once the call
- * ends, and a new call joining it makes it live again. Its rows sit under Trace's guide line.
- */
 import type { ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
 import { groupSummary, RUNNING_VERBS } from '../../view-model/turn/group-summary';
@@ -96,10 +89,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
       name={going ? `${label} ${live.target}`.trim() : label}
       // Spoken once where the live verb says it already ("Running pnpm test").
-      statusWord={STATUS_WORDS[going ? 'running' : failed ? 'failed' : 'success']}
-      // A failure keeps its tone while a later call runs; the sweep says it runs.
-      status={failed ? 'error' : going ? 'running' : undefined}
-      sweep={going && failed > 0}
+      statusWord={STATUS_WORDS[going ? 'running' : 'success']}
+      status={going ? 'running' : undefined}
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={label}
       target={going ? live.target : undefined}

@@ -230,7 +230,7 @@ describe('a manual choice', () => {
     ]);
     await act(async () => {});
     expect(isOpen()).toBe(false);
-    expect(header()).toHaveAccessibleName('Worked, 1 command failed');
+    expect(header()).toHaveAccessibleName('Worked');
     expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
   });
 });

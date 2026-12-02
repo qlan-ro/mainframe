@@ -317,7 +317,11 @@ it('reads a step with no outcome as stopped once the agent is, and as running wh
   expect(screen.getByTestId('agent').querySelector('.animate-spin')).toBeNull();
   view.unmount();
   show(messages, { prompt: PROMPT, outcome: 'going' });
-  expect(screen.getByTestId('agent').querySelector('.animate-spin')).not.toBeNull();
+  const row = agent().getByTestId('chat-row-b');
+  const line = row.querySelector('[data-slot=trace-line]');
+  expect(line).toHaveAttribute('data-status', 'running');
+  expect(line?.className).toContain('data-[status=running]:*:data-[slot=trace-title]:shimmer');
+  expect(row.querySelector('.animate-spin, [data-slot=spinner]')).toBeNull();
 });
 
 it('opens a failed step of its own on its error', () => {

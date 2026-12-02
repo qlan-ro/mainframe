@@ -11,12 +11,7 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-/**
- * A finished or denied step shows what it was; any other state shows itself, in its line's tone (`TraceLine`'s
- * status). One waiting on an approval runs.
- */
 export function RowGlyph({ icon: Icon, status }: { icon: RowIcon; status: RowStatus }) {
-  if (status === 'running' || status === 'awaiting-approval') return <Spinner className="size-4" />;
-  const Shown = status === 'success' || status === 'denied' ? Icon : STATUS_ICONS[status];
+  const Shown = status === 'running' || status === 'success' || status === 'denied' ? Icon : STATUS_ICONS[status];
   return <Shown aria-hidden className="shrink-0" />;
 }

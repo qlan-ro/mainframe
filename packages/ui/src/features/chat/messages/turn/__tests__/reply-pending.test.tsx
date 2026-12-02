@@ -1,10 +1,6 @@
 // @vitest-environment jsdom
-/**
- * The running turn's progress indicator on the plain list (`TurnProgress`): it shows from the send, below the message
- * sent, before anything comes back, and stays one element at the bottom of the running turn as its rows arrive.
- */
 import { act, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildChatExtras } from '../../../runtime/chat-extras';
 import { createChatThreadState } from '../../../controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
@@ -15,6 +11,13 @@ vi.mock('@/lib/api/background-tasks', () => ({
   listBackgroundTasks: vi.fn().mockResolvedValue([]),
   readBackgroundTaskOutput: vi.fn().mockResolvedValue(''),
 }));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const progress = () => screen.queryByTestId('chat-turn-progress');
 let roots = 0;
@@ -31,14 +34,16 @@ const fixture = (rootId: string, messages: Messages, owned = true, extras?: unkn
 const show = (messages: Messages, owned = true, extras?: unknown) =>
   render(fixture(`pending-${++roots}`, messages, owned, extras));
 
-it('says Thinking as soon as a message is sent, below it, before anything comes back', () => {
+it('shows a shimmering Thinking line below the sent message immediately', () => {
   show([user('Go', 'u1')]);
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
   expect(progress()!.previousElementSibling).toHaveTextContent('Go');
-  // On the column's edge, as the turn's text and rows are, with a row glyph's spinner and no clock.
   const line = progress()!.querySelector('[role="status"]')!;
   expect(line).not.toHaveClass('px-1');
-  expect(line.querySelector('.animate-spin')).toHaveClass('size-3.5');
+  expect(line).toHaveAttribute('data-status', 'running');
+  expect(line.className).toContain('data-[status=running]:*:data-[slot=trace-title]:shimmer');
+  expect(line.querySelector('[data-slot=trace-title]')).toHaveClass('motion-reduce:shimmer-none');
+  expect(line.querySelector('.animate-spin, [data-slot=spinner], [data-slot=trace-icon]')).toBeNull();
   expect(progress()).not.toHaveTextContent(/\d/);
   expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
   // The stand-in for the reply draws nothing of its own.
@@ -52,50 +57,45 @@ it('says what else the turn waits on', () => {
 });
 
 it('stays one element, hidden while a row runs or text streams, and says Thinking after a quiet second', () => {
-  vi.useFakeTimers();
-  try {
-    const rootId = `pending-${++roots}`;
-    const view = render(fixture(rootId, [user('Go', 'u1')]));
-    const element = progress();
-    expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
-    // A tool runs: its own row shows that, so the indicator hides at once and never repeats its words.
-    view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls', running)], 'a1', { running: true })]));
-    expect(progress()).toBe(element);
-    expect(element).toHaveAttribute('data-phase', 'hidden');
-    expect(screen.queryByText('Running ls', { selector: '[data-testid="chat-turn-progress-text"]' })).toBeNull();
-    expect(screen.getByTestId('chat-message-list').lastElementChild).toBe(element);
-    // Text streams: hidden, and it takes no space (no blank band under the text).
-    view.rerender(
-      fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('So far')], 'a1', { running: true })]),
-    );
-    expect(element).toHaveAttribute('data-phase', 'hidden');
-    expect(element).toHaveAttribute('aria-hidden', 'true');
-    expect(element).toBeEmptyDOMElement();
-    expect(element).toHaveClass('h-0');
-    // A quiet gap (the step is over, nothing streams): hidden for its first second, then Thinking.
-    view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls')], 'a1', { running: true })]));
-    expect(element).toHaveAttribute('data-phase', 'hidden');
-    act(() => vi.advanceTimersByTime(900));
-    expect(element).toHaveAttribute('data-phase', 'hidden');
-    act(() => vi.advanceTimersByTime(200));
-    expect(element).toHaveAttribute('data-phase', 'label');
-    expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
-    // The next step hides it again at once.
-    view.rerender(
-      fixture(rootId, [
-        user('Go', 'u1'),
-        assistant([bash('b', 'ls'), bash('c', 'pwd', running)], 'a1', { running: true }),
-      ]),
-    );
-    expect(element).toHaveAttribute('data-phase', 'hidden');
-    // Once the turn is over it is gone.
-    view.rerender(
-      fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Done')], 'a1')], true, undefined, false),
-    );
-    expect(progress()).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
+  const rootId = `pending-${++roots}`;
+  const view = render(fixture(rootId, [user('Go', 'u1')]));
+  const element = progress();
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+  // A tool runs: its own row shows that, so the indicator hides at once and never repeats its words.
+  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls', running)], 'a1', { running: true })]));
+  expect(progress()).toBe(element);
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  expect(screen.queryByText('Running ls', { selector: '[data-testid="chat-turn-progress-text"]' })).toBeNull();
+  expect(screen.getByTestId('chat-message-list').lastElementChild).toBe(element);
+  // Text streams: hidden, and it takes no space (no blank band under the text).
+  view.rerender(
+    fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('So far')], 'a1', { running: true })]),
+  );
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  expect(element).toHaveAttribute('aria-hidden', 'true');
+  expect(element).toBeEmptyDOMElement();
+  expect(element).toHaveClass('h-0');
+  // A quiet gap (the step is over, nothing streams): hidden for its first second, then Thinking.
+  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls')], 'a1', { running: true })]));
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  act(() => vi.advanceTimersByTime(900));
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  act(() => vi.advanceTimersByTime(200));
+  expect(element).toHaveAttribute('data-phase', 'label');
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+  // The next step hides it again at once.
+  view.rerender(
+    fixture(rootId, [
+      user('Go', 'u1'),
+      assistant([bash('b', 'ls'), bash('c', 'pwd', running)], 'a1', { running: true }),
+    ]),
+  );
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  // Once the turn is over it is gone.
+  view.rerender(
+    fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Done')], 'a1')], true, undefined, false),
+  );
+  expect(progress()).toBeNull();
 });
 
 it('says Waiting on you while a request waits on the viewer', () => {

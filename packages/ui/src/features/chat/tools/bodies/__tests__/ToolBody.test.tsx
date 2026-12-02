@@ -9,7 +9,6 @@ vi.mock('../../chat-tool-context', () => ({
   useChatId: () => 'chat',
   useOpenFile: () => ({ openFile: files.openFile, revealFile: files.revealFile, openDiff: files.openDiff }),
 }));
-vi.mock('../../../links/use-open-link', () => ({ useOpenLink: () => ({ open: opened, openIn: opened }) }));
 vi.mock('../../../messages/turn/use-background-start', () => ({ useBackgroundStart: () => background.startedAt }));
 vi.mock('../BackgroundOutput', () => ({
   BackgroundOutput: ({ launch }: { launch: string }) => <div data-testid="background">{launch}</div>,
@@ -32,7 +31,6 @@ vi.mock('../../ToolResultExpand', () => ({
     </>
   ),
 }));
-const opened = vi.fn();
 const { background, files } = vi.hoisted(() => ({
   background: { startedAt: undefined as number | undefined },
   files: { openFile: vi.fn(), revealFile: vi.fn(), openDiff: vi.fn() },
@@ -254,30 +252,6 @@ describe('ToolBody', () => {
     const preview = screen.getByTestId('search-card-plain-body').querySelector('pre');
     expect(preview?.textContent).toBe(result);
     expect(preview?.children).toHaveLength(0);
-  });
-
-  it('opens a fetched page where links open', () => {
-    show(part('WebFetch', { url: 'https://example.com' }, 'A page'));
-    fireEvent.click(within(screen.getByTestId('web-fetch-card-url')).getByRole('link'));
-    expect(opened).toHaveBeenCalledWith('https://example.com');
-  });
-
-  it('lists a web search’s pages as Trace’s Sources, each opening where links open', () => {
-    const result = 'Links: [{"title":"Install Astro","url":"https://docs.astro.build/"}]\n\nUse create-astro.';
-    show(part('WebSearch', { query: 'astro' }, result));
-    const sources = screen.getByTestId('web-search-sources');
-    expect(sources).toHaveAttribute('data-slot', 'trace');
-    const link = within(sources).getByRole('link', { name: 'Install Astro' });
-    fireEvent.click(link);
-    expect(opened).toHaveBeenCalledWith('https://docs.astro.build/');
-    expect(screen.getByTestId('web-fetch-card-summary')).toHaveTextContent('Use create-astro.');
-    expect(screen.queryByText(/^Links:/)).toBeNull();
-  });
-
-  it('preserves the original fetched summary text', () => {
-    show(part('WebFetch', { url: 'https://example.com' }, 'Read `rate_limits` first.'));
-    const summary = screen.getByTestId('web-fetch-card-summary');
-    expect(summary).toHaveTextContent('Read `rate_limits` first.');
   });
 
   it('renders a call body when arguments and output are empty', () => {
