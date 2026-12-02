@@ -52,8 +52,7 @@ export function resolveToolDiff(
   stats: { added: number; removed: number } | null;
 } {
   const parsed = StructuredDiffSchema.safeParse(result);
-  const structured =
-    parsed.success && parsed.data.structuredPatch.every(validHunk) ? parsed.data.structuredPatch : null;
+  const structured = parsed.success ? normalizePatch(parsed.data.structuredPatch) : null;
   const hunks = structured ?? (kind === 'Edit' ? editFallback(args) : null);
   return { hunks, stats: hunks ? countDiffStats(hunks) : null };
 }
@@ -63,6 +62,16 @@ function editFallback(args: unknown): DiffHunk[] | null {
   const { old_string: oldString, new_string: newString } = args as Record<string, unknown>;
   if (typeof oldString !== 'string' || typeof newString !== 'string' || (!oldString && !newString)) return null;
   return computeFallbackHunks(oldString, newString);
+}
+
+function normalizePatch(hunks: DiffHunk[]): DiffHunk[] | null {
+  const last = hunks[hunks.length - 1];
+  // Codex's unified-diff parser can emit a terminal newline as an empty line.
+  const patch =
+    last && last.lines[last.lines.length - 1] === ''
+      ? [...hunks.slice(0, -1), { ...last, lines: last.lines.slice(0, -1) }]
+      : hunks;
+  return patch.every(validHunk) ? patch : null;
 }
 
 function validHunk(hunk: DiffHunk): boolean {
