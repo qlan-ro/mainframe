@@ -252,6 +252,7 @@ async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one()
     let fake = write_fake_app_server(dir.path(), &capture, PAGED_SERVER);
     let session = session(Some("thread-1"), None, &fake);
     session.set_scan_deps(CodexScanDeps {
+        question_records: None,
         registry,
         rollout: RolloutReaderDeps {
             sessions_root: Some(root),

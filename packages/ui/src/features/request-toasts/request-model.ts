@@ -19,6 +19,7 @@ export function gateKind(entry: ChatPermissionEntry): GateKind {
 
 const simpleQuestionSchema = z.tuple([
   z.object({
+    id: z.string().optional(),
     question: z.string().min(1),
     multiSelect: z.literal(false).optional(),
     options: z.array(z.object({ label: z.string().min(1) })).min(1),

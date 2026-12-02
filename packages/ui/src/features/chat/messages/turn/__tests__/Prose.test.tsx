@@ -5,7 +5,6 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Prose } from '../Prose';
 
 // Unhighlighted lines: the highlighter is not what these tests are about.
-vi.mock('@/lib/shiki-tokens', () => ({ useShikiTokens: () => null, TokenSpans: () => null }));
 
 const codeLines = () =>
   [...screen.getByTestId('chat-code-block').querySelectorAll('[data-slot="code-block-line"]')].map(

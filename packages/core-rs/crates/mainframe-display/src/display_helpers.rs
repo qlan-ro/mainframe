@@ -90,6 +90,11 @@ pub(crate) fn extract_known_questions(
                         .collect()
                 });
                 Some(KnownQuestion {
+                    id: item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned),
                     question,
                     multi_select,
                     options,

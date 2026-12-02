@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { MarkdownCodeBlock, PLAIN_CODE_MAX_CHARS, PLAIN_CODE_MAX_LINES } from '../markdown-code';
+import { PLAIN_CODE_MAX_CHARS, PLAIN_CODE_MAX_LINES } from '@/lib/highlighter';
+import { MarkdownCodeBlock } from '../markdown-code';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -51,24 +52,34 @@ describe('MarkdownCodeBlock (shadcn Code Block)', () => {
   });
 
   it('does not tokenize a large block', async () => {
-    const shiki = await import('@/lib/shiki-highlighter');
-    const spy = vi.spyOn(shiki, 'getShikiHighlighter');
+    const highlighter = await import('@/lib/highlighter');
+    const spy = vi.spyOn(highlighter, 'loadHighlighter');
     const code = Array.from({ length: PLAIN_CODE_MAX_LINES + 1 }, () => 'const a = 1;').join('\n');
     render(<MarkdownCodeBlock code={code} language="ts" />);
     await act(async () => {});
-    expect(spy).not.toHaveBeenCalled();
+    // Called only with no language, which loads nothing.
+    expect(spy.mock.calls.every(([language]) => language === '')).toBe(true);
   });
 
-  it('shows a visible "Copy" label and copies the code', async () => {
+  it('copies the code from Code Block’s icon button', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     render(<MarkdownCodeBlock code="echo hi" language="bash" />);
     const button = screen.getByTestId('chat-code-copy');
-    expect(button).toHaveTextContent('Copy');
+    expect(button).toHaveAccessibleName('Copy');
     await act(async () => {
       fireEvent.click(button);
     });
     expect(writeText).toHaveBeenCalledWith('echo hi');
-    expect(button).toHaveTextContent('Copied');
+    expect(button).toHaveAccessibleName('Copied');
+  });
+
+  it('has the same compact frame, spacing and actions as tool output', () => {
+    render(<MarkdownCodeBlock code="a" language="ts" />);
+    const frame = screen.getByTestId('chat-code-block');
+    expect(frame).toHaveAttribute('data-size', 'sm');
+    expect(frame.querySelector('[data-slot=code-block-header]')!.className).not.toMatch(/(^|\s)(h-|pt-0|pl-|pr-)/);
+    expect(frame.querySelector('pre')!.className).not.toMatch(/(^|\s)(px-3|py-2\.5|pl-13\.5|bg-)/);
+    expect(screen.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'false');
   });
 });

@@ -166,7 +166,8 @@ impl Adapter for CodexAdapter {
         Some(ToolCategories {
             explore: HashSet::new(),
             // Codex todoList items — hidden from chat; Context tab TasksSection handles them.
-            hidden: HashSet::from(["todo_list".to_string()]),
+            // A question shows once answered, as Claude's does: the gate asks it.
+            hidden: HashSet::from(["todo_list".to_string(), "AskUserQuestion".to_string()]),
             // declared for parity; redundant once hidden filter fires.
             progress: HashSet::from(["todo_list".to_string()]),
             subagent: HashSet::from(["CollabAgent".to_string()]),

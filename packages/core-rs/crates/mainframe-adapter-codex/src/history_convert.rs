@@ -187,7 +187,7 @@ pub fn convert_thread_items<'a>(
                     vec![tool_use_block(&d.id, &name, input)],
                 ));
             }
-            // todoList — skip for now
+            ThreadItem::MainframeQuestion(q) => messages.extend(q.messages(chat_id)),
             _ => {}
         }
     }

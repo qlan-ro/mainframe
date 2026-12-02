@@ -160,15 +160,16 @@ it.each([
 });
 
 it.each([
-  ['cancelled', codex('cancelled'), 'stopped', 'stopped, not answered'],
-  ['cut without a word', claude('invalid'), 'no result', 'not answered'],
+  ['cancelled', codex('cancelled'), 'stopped', 'Stopped, not answered'],
+  ['cut without a word', claude('invalid'), 'no result', 'Not answered'],
 ] as const)('reads an open pill and question as its turn says: %s', (_what, said, pill, question) => {
   const worktree = tool({ ...running, toolCallId: 'wt', toolName: 'EnterWorktree', args: { name: 'x' } });
   const ask = { question: 'Which?', header: 'Order', options: [] };
   const asked = tool({ ...running, toolCallId: 'q', toolName: 'AskUserQuestion', args: { questions: [ask] } });
   Session.open(turn(said, settled, worktree, asked));
   expect(screen.getByTestId('chat-marker-enterworktree')).toHaveTextContent(pill);
-  expect(screen.getByTestId('chat-ask-header').textContent).toBe(`Order · ${question}`);
+  expect(screen.getByTestId('chat-ask-header').textContent).toBe('Order');
+  expect(screen.getByTestId('chat-ask-status').textContent).toBe(question);
 });
 
 describe('an error', () => {

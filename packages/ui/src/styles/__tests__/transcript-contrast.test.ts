@@ -34,7 +34,7 @@ function palette(theme: Theme) {
 
 /** The share of ink in a changed line's background, as the sheet states it. */
 function tintShare(selector: string): number {
-  const share = new RegExp(`div\\.${selector} \\{[^}]*?(\\d+)%, transparent`).exec(CSS)?.[1];
+  const share = new RegExp(`(?:^|\\s)\\.${selector} \\{[^}]*?(\\d+)%, transparent`).exec(CSS)?.[1];
   if (!share) throw new Error(`no tint on ${selector}`);
   return Number(share) / 100;
 }
@@ -48,6 +48,13 @@ function hoverFills(component: string): number {
 const TRACE = readFileSync(new URL('../../components/ui/trace.tsx', import.meta.url), 'utf8');
 
 const CSS = readFileSync(new URL('../../features/chat/transcript.css', import.meta.url), 'utf8');
+
+/** What a changed line re-points the code inks to. */
+const TINT_INKS: Record<string, string> = Object.fromEntries(
+  [
+    ...(/\.mf-tr-add,\s*\.mf-tr-del \{([^}]*)\}/.exec(CSS)?.[1] ?? '').matchAll(/(--mf-code-\w+): var\((--[\w-]+)\)/g),
+  ].map((found) => [found[1]!, found[2]!]),
+);
 
 /** What the bubble re-points one of the app's tokens to: its fill (`bg-muted`) and its inks. */
 function bubbleToken(token: string): string {
@@ -109,6 +116,15 @@ describe.each(['light', 'dark'] as const)('the transcript’s text in %s', (them
   const BUBBLE_INKS = ['--foreground', '--muted-foreground', '--primary'].map(bubbleToken);
   it('reads in the user’s bubble', () => all(BUBBLE_INKS, 'the bubble', bubble));
 
+  const CODE_INKS = [
+    '--mf-code-kw',
+    '--mf-code-str',
+    '--mf-code-fn',
+    '--mf-code-type',
+    '--mf-code-num',
+    '--mf-code-cmt',
+  ];
+
   it('reads on a code surface', () => {
     for (const [name, ground] of Object.entries(grounds))
       all(
@@ -125,7 +141,10 @@ describe.each(['light', 'dark'] as const)('the transcript’s text in %s', (them
       ['mf-tr-del', '--mf-tr-del', '--mf-tr-del-ink'],
     ] as const) {
       const ground = over(tint(tintInk, tintShare(line)), codeOn(background));
-      all([ink, '--foreground', '--mf-tr-muted'], line, ground);
+      // A changed line is highlighted like any other (#474), so the code inks read on its tint too: the ones
+      // the tint re-points, as re-pointed, and the rest as they are.
+      const inks = CODE_INKS.map((code) => TINT_INKS[code] ?? code);
+      all([ink, '--foreground', '--mf-tr-muted', ...inks], line, ground);
     }
   });
 
