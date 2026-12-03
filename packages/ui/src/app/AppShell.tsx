@@ -1,3 +1,5 @@
+import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
+import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
 import { RequestToasts } from '@/features/request-toasts/RequestToasts';
 import { useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
@@ -67,6 +69,12 @@ function AuxiliaryHeader() {
   );
 }
 
+function ChatsSurface() {
+  useSessionTabsSync();
+  useSessionTabShortcuts();
+  return <SurfaceHost />;
+}
+
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
   switch (view) {
@@ -79,7 +87,7 @@ function MainSurface({ port }: { port: number }) {
     case 'settings':
       return <SettingsSurface port={port} />;
     case 'chats':
-      return <SurfaceHost />;
+      return <ChatsSurface />;
   }
 }
 

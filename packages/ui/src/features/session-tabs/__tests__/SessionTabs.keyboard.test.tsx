@@ -53,16 +53,18 @@ vi.mock('@/features/side-chat/use-open-side-chat', () => ({ useOpenSideChat: () 
 
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
 import { useConversationShortcuts } from '@/features/workspace-chat/use-conversation-shortcuts';
+import { useSessionTabShortcuts } from '../use-session-tab-shortcuts';
 import { SessionTabs } from '../SessionTabs';
 
 /** Mirrors ChatSurface: the dispatcher, the shortcut actions, and the strip. */
-function Harness() {
+function Harness({ chatVisible = true }: { chatVisible?: boolean }) {
   const aui = {
     threads: { switchToThread, getState: () => ({ mainThreadId: mainThreadIdValue, threadItems: itemsValue }) },
   } as unknown as AssistantClient;
   useShortcutDispatcher();
   useConversationShortcuts(aui);
-  return <SessionTabs />;
+  useSessionTabShortcuts();
+  return chatVisible ? <SessionTabs /> : null;
 }
 
 const render = () => rtlRender(<Harness />, { wrapper: TooltipProvider });
@@ -106,6 +108,19 @@ beforeEach(() => {
   useSessionTabsStore.setState({ tabIds: [], previewId: null, draftId: null, hydrated: false });
   emptyWorkspace('chat-a');
   useIndexHintsStore.setState({ revealed: false });
+});
+
+it('switches sessions with the chat header unmounted in Workspace-only mode', () => {
+  seedThreeTabs('chat-b');
+  const view = render();
+  view.rerender(<Harness chatVisible={false} />);
+  expect(screen.queryByRole('tablist', { name: 'Open sessions' })).toBeNull();
+
+  pressTabIndex(1);
+  pressTabNext();
+  pressTabPrev();
+
+  expect(switchToThread.mock.calls).toEqual([['chat-a'], ['chat-c'], ['chat-a']]);
 });
 
 describe('⌘1…⌘9 — activate the Nth displayed tab (AC 10)', () => {

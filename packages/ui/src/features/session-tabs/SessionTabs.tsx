@@ -1,22 +1,6 @@
-/**
- * SessionTabs — chrome-style session tabs in the title bar's chat column. The
- * active session is whichever tab is focused; there is ONE chat surface and
- * tabs switch its content (docs/plans/2026-08-08-session-tabs-and-workspace-files.md).
- *
- * The open set lives in `store.ts` — pinned tabs, one peek, one unsent draft,
- * rendered in that order; membership + persistence in `useSessionTabsSync`
- * (mounted here — the strip is the feature's one always-rendered component).
- * Closing removes from the set only — it never archives. Closing the last tab falls back to the new-session flow.
- *
- * Keyboard: the strip is a tablist with one tab stop (`onTabListKeyDown`).
- *
- * Overflow: pills shrink to min-w-24, then the row scrolls horizontally (no
- * scrollbar thumb: `data-scrollbar="none"`). The trailing spacer stays outside
- * `data-no-drag`, so the empty middle remains a window-drag area.
- */
 import { useMemo } from 'react';
 import { Plus } from 'lucide-react';
-import { useAui, useAuiState } from '@assistant-ui/react';
+import { useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
@@ -24,19 +8,15 @@ import { useAdaptersStore } from '@/store/adapters';
 import { useStartNewSession } from '@/features/sessions/new-thread/use-start-new-session';
 import { useProjects } from '@/features/sessions/use-projects';
 import { canOpenBeside } from '@/features/workspace-chat/open-session';
-import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
 import { SessionTabPill, type SessionTabEntry } from './SessionTabPill';
 import { toTabEntry } from './tab-entry';
 import { useSessionTabsStore } from './store';
 import { onTabListKeyDown } from './tab-shape';
-import { canonicalTabId, displayedTabIds, nextTabId, tabAtIndex, tabHintIndex } from './tabs-model';
+import { canonicalTabId, displayedTabIds, tabHintIndex } from './tabs-model';
 import { useSessionTabHandlers } from './use-session-tab-handlers';
-import { useSessionTabsSync } from './use-session-tabs-sync';
 
 export function SessionTabs() {
-  useSessionTabsSync();
-  const aui = useAui();
   const items = useThreadItems();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
   const tabIds = useSessionTabsStore((s) => s.tabIds);
@@ -58,14 +38,6 @@ export function SessionTabs() {
     toTabEntry(id, items, projectNames, activeTabId, id === previewId, adaptersById);
 
   const actions = useSessionTabHandlers(activeTabId, ordered);
-
-  // ⌘1…⌘9 and ⌃Tab / ⌃⇧Tab walk the displayed order: what the user sees.
-  const switchTo = (id: string | null) => {
-    if (id != null && id !== activeTabId) aui.threads.switchToThread(id);
-  };
-  useShortcutAction('sessions.tab-by-index', (chordIndex) => switchTo(tabAtIndex(ordered, chordIndex)));
-  useShortcutAction('sessions.tab-next', () => switchTo(nextTabId(ordered, activeTabId, 1)));
-  useShortcutAction('sessions.tab-prev', () => switchTo(nextTabId(ordered, activeTabId, -1)));
 
   // Holding the chord's modifier paints each pill with the number that reaches
   // it — read off the same `ordered` the chord resolves against.

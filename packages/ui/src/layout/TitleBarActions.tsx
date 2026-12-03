@@ -1,8 +1,3 @@
-/**
- * TitleBarActions — the app-level controls at the title bar's far right: Search,
- * then the Chat and Workspace toggles. Per-chat controls live in each chat
- * column's header.
- */
 import { Search } from 'lucide-react';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
