@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ThreadMessageLike } from '@assistant-ui/react';
 import { MessageScroller } from '@shadcn/react/message-scroller';
 import { components, controller, Harness, make } from './plain-messages-fixture';
+import { RecordingResizeObserver } from './pin-viewport-fixture';
 import { PlainMessages } from '../PlainMessages';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
@@ -34,6 +35,38 @@ describe('shadcn transcript items', () => {
     expect(list.firstElementChild).toHaveAttribute('data-message-id', 'm0');
     expect(list.querySelector(':scope > [data-message-id="m4"]')).toBe(original);
     expect(list.querySelector(':scope > [data-message-id="m5"]')).toHaveAttribute('data-scroll-anchor', 'false');
+  });
+
+  it('holds the previous list height through a row swap and releases it after a real shrink', () => {
+    RecordingResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', RecordingResizeObserver);
+    try {
+      const view = render(shadcnTree(make(4), true));
+      const list = screen.getByTestId('chat-message-list');
+      const wrapper = list.parentElement!;
+      const resize = (blockSize: number) => {
+        for (const observer of RecordingResizeObserver.instances) {
+          if (observer.observe.mock.calls.some(([target]) => target === list)) {
+            const size = [{ blockSize, inlineSize: 800 }];
+            const entry = {
+              target: list,
+              borderBoxSize: size,
+              contentBoxSize: size,
+              devicePixelContentBoxSize: size,
+              contentRect: new DOMRect(0, 0, 800, blockSize),
+            };
+            observer.callback([entry], observer);
+          }
+        }
+      };
+      resize(3981);
+      expect(wrapper.style.minHeight).toBe('3981px');
+      resize(3955);
+      expect(wrapper.style.minHeight).toBe('3955px');
+      view.unmount();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('keeps the shadcn viewport at the tail when the stand-in becomes a live reply', async () => {

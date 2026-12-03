@@ -7,6 +7,7 @@ import type { TranscriptMessage } from '../view-model/transcript-message';
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { ShadcnTranscriptContent } from './ShadcnTranscriptContent';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
@@ -121,7 +122,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
   }, [loaded]);
   const rows = useTailFirstRows(all, scroll, orderOf);
   const userCount = loaded.filter((row) => row.user).length;
-  const Content = shadcn ? MessageScroller.Content : 'div';
+  const Content = shadcn ? ShadcnTranscriptContent : 'div';
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
