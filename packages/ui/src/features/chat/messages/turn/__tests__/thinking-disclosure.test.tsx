@@ -42,6 +42,7 @@ describe('the retained command group', () => {
     const view = show(messages, { isRunning: true, scroll: plainList() });
     const row = screen.getByRole('button', { name: /^Done: Read the project guide/ });
     const work = row.closest('[data-work-turn]');
+    const commandHeight = [...row.parentElement!.classList].find((name) => name.startsWith('min-h-'));
     const status = within(row.parentElement!).getByRole('status');
     expect(status).toBeEmptyDOMElement();
     await advance(4999);
@@ -50,6 +51,8 @@ describe('the retained command group', () => {
     await advance(1);
     expect(screen.getAllByTestId('chat-turn-progress-text')).toHaveLength(1);
     expect(row).toHaveAccessibleName('Thinking');
+    const thinkingLine = screen.getByTestId('chat-turn-progress-text').closest('[data-slot=trace-line]');
+    expect(thinkingLine).toHaveClass(commandHeight!);
     expect(screen.getByTestId('chat-turn-progress-text').closest('[data-work-turn]')).toBe(work);
     const trigger = screen.getByRole('button', { name: 'Thinking' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');

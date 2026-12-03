@@ -45,14 +45,12 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useTakeoverCandidate(stepKey: string): boolean {
-  return useContext(TakeoverCandidate) === stepKey;
-}
-
 export function useStepThinking(stepKey: string) {
+  const thinkingCandidate = useContext(TakeoverCandidate) === stepKey;
   const thinking = useContext(ThinkingOwner) === stepKey;
   return {
     thinking,
+    thinkingCandidate,
     announcement: thinking ? 'Thinking' : '',
     statusLine: thinking ? <ProgressLine phase={THINKING} inline /> : undefined,
   };
