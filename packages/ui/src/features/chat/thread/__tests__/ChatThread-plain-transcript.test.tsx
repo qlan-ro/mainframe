@@ -139,6 +139,35 @@ describe('ChatThread — plain transcript list', () => {
     expect(viewport.scrollTop).toBe(BOTTOM);
   });
 
+  it('re-pins shadcn after this thread sends while a downward wheel is parked at the bottom', async () => {
+    useUiPrefs.setState({ transcriptScroller: 'shadcn' });
+    const viewport = renderViewport();
+    Object.defineProperties(viewport, {
+      scrollTop: { writable: true, value: BOTTOM },
+      scrollTo: {
+        value: ({ top }: ScrollToOptions) => {
+          viewport.scrollTop = top ?? 0;
+        },
+      },
+    });
+    fireEvent.wheel(viewport, { deltaY: 105 });
+    const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+    emitUserSent(['other-thread']);
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(BOTTOM);
+
+    emitUserSent(['thread-1']);
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: SCROLL_HEIGHT + 104 });
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(BOTTOM + 104);
+
+    readerScrollsTo(viewport, 300);
+    emitUserSent(['other-thread']);
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(300);
+  });
+
   it('draws the edge fades as strips, not a mask on the scroller', () => {
     const viewport = renderViewport();
     expect(viewport.className).not.toContain('scroll-fade');

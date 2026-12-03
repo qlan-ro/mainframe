@@ -4,6 +4,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
+import { ShadcnScrollOnSend } from './ShadcnScrollOnSend';
 import { TranscriptFrame, type TranscriptFrameProps } from './OwnedChatThreadViewport';
 import { createFlag, createOwnerState } from './scroll-owner-state';
 import { registerTraceOwner } from './scroll-owner-trace';
@@ -13,6 +14,7 @@ export function ShadcnChatThreadViewport(props: TranscriptFrameProps) {
   const away = useAwayFromTail();
   return (
     <MessageScroller.Provider key={threadId} autoScroll={!away} defaultScrollPosition={away ? 'start' : 'end'}>
+      <ShadcnScrollOnSend threadId={away ? null : threadId} />
       <ShadcnTranscript {...props} away={away} />
     </MessageScroller.Provider>
   );
