@@ -80,7 +80,7 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
       type="button"
       data-testid={`chat-work-agents-${encodeURIComponent(turn.key)}`}
       aria-label={`${[counts.who, needs].filter(Boolean).join(' · ')}: show ${target}`}
-      onClick={() => reveal(first.toolCallId, { open: false })}
+      onClick={() => reveal(first.toolCallId)}
       className={COUNT_CLASS}
     >
       {counts.who}
@@ -110,7 +110,6 @@ export function WorkHeader({ turn }: { turn: Turn }) {
       open={open}
       onOpenChange={() => toggle(turn.key)}
       retain={false}
-      className="group/row"
     >
       <div className="flex min-h-7 w-full min-w-0 items-center gap-1">
         <TraceCollapsibleTrigger

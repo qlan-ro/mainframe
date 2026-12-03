@@ -16,11 +16,11 @@ export function useRevealStep(turnKey: string) {
   const { reveal, model } = useTurnActions();
   const { chatId } = useTranscriptScope();
   return useCallback(
-    async (toolCallId: string, { open }: { open: boolean }) => {
+    async (toolCallId: string) => {
       reveal(turnKey);
       const slice = sliceOfCall(model(), toolCallId);
       if (chatId && slice)
-        await showActivityRow(chatId, { messageId: slice.messageId, toolCallId }, { open, focus: true });
+        await showActivityRow(chatId, { messageId: slice.messageId, toolCallId }, { open: false, focus: true });
     },
     [reveal, turnKey, chatId, model],
   );
