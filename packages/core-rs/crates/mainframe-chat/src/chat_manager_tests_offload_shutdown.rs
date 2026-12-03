@@ -127,6 +127,84 @@ mod codex_resume {
         replacement.kill().await.unwrap();
     }
 
+    #[test]
+    fn concurrent_opens_of_an_offloaded_codex_chat_keep_the_runtime_responsive() {
+        let (done, result) = std::sync::mpsc::channel::<()>();
+        let worker = std::thread::Builder::new()
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    tokio::time::timeout(Duration::from_secs(8), double_open())
+                        .await
+                        .expect("both reattaches must finish");
+                });
+                drop(runtime);
+                done.send(()).unwrap();
+            })
+            .unwrap();
+        assert_ne!(
+            result.recv_timeout(Duration::from_secs(12)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout),
+            "runtime stopped making progress or could not shut down"
+        );
+        worker.join().unwrap();
+    }
+
+    async fn double_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let capture = write_app_server(dir.path());
+        let gate = dir.path().join("hold-resume");
+        std::fs::write(&gate, "").unwrap();
+        let old = FakeSession::with_activity(true, Some(long_idle()));
+        let (_, manager, replacement) = seed_manager(dir.path(), old.clone());
+        let manager = Arc::new(manager);
+        manager.scan_idle_sessions().await;
+        assert_eq!(old.kills(), 1);
+        assert!(!manager.shared.active_chats.contains_key("c1"));
+
+        let first = tokio::spawn({
+            let manager = manager.clone();
+            async move { manager.resume_chat("c1").await }
+        });
+        mainframe_runtime::test_support::poll_until(
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            async || {
+                std::fs::read_to_string(&capture)
+                    .is_ok_and(|requests| requests.contains(r#""method":"thread/resume""#))
+            },
+        )
+        .await
+        .expect("the first open must reach thread/resume");
+        let second = manager.resume_chat("c1");
+        tokio::pin!(second);
+        assert!(
+            std::future::poll_fn(|cx| std::task::Poll::Ready(
+                second.as_mut().poll(cx).is_pending()
+            ))
+            .await,
+            "the second open waits while the first starts"
+        );
+        let probe = tokio::spawn(tokio::task::yield_now());
+        tokio::time::timeout(Duration::from_secs(1), probe)
+            .await
+            .expect("an unrelated task must run during the overlapping opens")
+            .unwrap();
+
+        std::fs::remove_file(gate).unwrap();
+        first.await.unwrap();
+        second.await;
+        assert!(replacement.is_spawned());
+        replacement.kill().await.unwrap();
+        let requests = std::fs::read_to_string(capture).unwrap();
+        assert_eq!(requests.matches(r#""method":"thread/resume""#).count(), 1);
+        assert!(!requests.contains(r#""method":"turn/start""#));
+    }
+
     async fn time_out_close(old: &CodexSession) -> std::sync::mpsc::Sender<()> {
         let (finish_exit, exit_blocked) = std::sync::mpsc::channel();
         let reaped = Arc::new(tokio::sync::Notify::new());
@@ -166,7 +244,7 @@ mod codex_resume {
 
     fn seed_manager(
         dir: &Path,
-        old: Arc<CodexSession>,
+        old: Arc<dyn AdapterSession>,
     ) -> (Arc<FakeDeps>, ChatManager, Arc<CodexSession>) {
         let mut chat = test_chat("c1");
         chat.adapter_id = "codex".into();
@@ -206,7 +284,12 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*) printf '{"id":%s,"result":{"userAgent":"codex/0.155.1"}}\n' "$id" ;;
-    *'"method":"thread/resume"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1"},"model":"gpt-5.5"}}\n' "$id" ;;
+    *'"method":"thread/resume"'*)
+      for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        [ -f hold-resume ] || break
+        sleep 0.1
+      done
+      printf '{"id":%s,"result":{"thread":{"id":"thread-1"},"model":"gpt-5.5"}}\n' "$id" ;;
     *'"method":"thread/read"'*) printf '{"id":%s,"result":{"thread":{"id":"thread-1","turns":[]}}}\n' "$id" ;;
     *'"method":"turn/start"'*) printf '{"id":%s,"result":{"turn":{"id":"turn-1","status":"in_progress"}}}\n' "$id" ;;
   esac
