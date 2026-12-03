@@ -65,6 +65,7 @@ export const groups: CaptureGroup[] = [
         setup: async ({ page, vars }) => {
           await page.getByTestId('composer-unattended-confirm-cancel').click();
           await page.locator(`[data-testid="sessions-row"][data-chat-id="${vars['chat']}"]`).click();
+          await page.locator(`[data-chat-column][data-conversation="${vars['chat']}"]`).waitFor();
           await turn(page, 'Where does the quota reset?');
           await page.getByTestId('composer-model-select').click();
         },

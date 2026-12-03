@@ -151,6 +151,7 @@ export const groups: CaptureArea['groups'] = [
         caption:
           '**A delegated task, running.** Its robot is filled, its kind line names the provider (T1c), and Stop is immediate (K4).',
         setup: async ({ page }) => {
+          await openWork(page, 0);
           await page.locator('[data-testid^="chat-tool-delegate-task-open-"]').click();
           await page.locator('[data-testid^="workspace-chat-stop-"]').waitFor({ timeout: 15_000 });
           await parkPointer(page);

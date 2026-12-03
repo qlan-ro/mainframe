@@ -1,3 +1,4 @@
+import { supportsGraphite } from '@/layout/GraphiteEffect';
 import { useTheme, type ThemeMode, type UiScale } from '../../../../store/theme';
 import { useUiPrefs, type FinishedWork } from '@/store/ui-prefs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -56,6 +57,24 @@ export function PickerRow<T extends string>({
   );
 }
 
+function GraphiteSetting() {
+  const graphite = useTheme((s) => s.graphite);
+  const setGraphite = useTheme((s) => s.setGraphite);
+  if (!supportsGraphite()) return null;
+  return (
+    <PickerRow
+      label="Sidebar material"
+      options={[
+        { id: 'solid', label: 'Solid' },
+        { id: 'graphite', label: 'Graphite' },
+      ]}
+      current={graphite ? 'graphite' : 'solid'}
+      prefix="sidebar-material"
+      onSelect={(v) => setGraphite(v === 'graphite')}
+    />
+  );
+}
+
 export function AppearanceControls() {
   const mode = useTheme((s) => s.mode);
   const uiScale = useTheme((s) => s.uiScale);
@@ -74,6 +93,7 @@ export function AppearanceControls() {
         onSelect={setUiScale}
       />
       <PickerRow label="Mode" options={MODES} current={mode} prefix="settings-appearance-mode" onSelect={setMode} />
+      <GraphiteSetting />
       <PickerRow
         label="Finished work"
         options={FINISHED_WORK}

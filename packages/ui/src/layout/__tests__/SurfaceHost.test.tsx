@@ -10,6 +10,35 @@ import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useLayoutStore } from '@/store/layout';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
 
+vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
+vi.mock('@/layout/TitleBarActions', async () => {
+  const { SurfaceRail } = await import('../SurfaceRail');
+  return {
+    TitleBarActions: () => (
+      <div data-testid="workspace-actions">
+        <SurfaceRail />
+      </div>
+    ),
+  };
+});
+vi.mock('../TitleBarButton', () => ({
+  TitleBarButton: ({ testId, onClick }: { testId: string; onClick: () => void }) => (
+    <button data-testid={testId} onClick={onClick} />
+  ),
+}));
+vi.mock('@/features/chat/thread/ChatColumnHeader', async () => {
+  const { SurfaceRail } = await import('../SurfaceRail');
+  return {
+    ChatColumnHeader: ({ actions }: { actions: boolean }) =>
+      actions ? (
+        <div data-testid="chat-actions">
+          <SurfaceRail />
+        </div>
+      ) : null,
+  };
+});
+
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({
   ChatSurface: () => (
     <div data-testid="chat-surface-stub">
@@ -29,7 +58,6 @@ vi.mock('@/store/url-tab-intent-subscriber', () => ({
   subscribeToUrlTabIntents: () => () => {},
 }));
 
-import { useColumnEdges } from '../column-edges';
 import { SurfaceHost } from '../SurfaceHost';
 
 const place = (top: ('chat' | 'workspace')[], topFlex: Partial<Record<'chat' | 'workspace', number>> = {}) =>
@@ -46,25 +74,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('SurfaceHost — workspace edge', () => {
-  it('reports the edge while the workspace sits beside the chat', () => {
-    place(['chat', 'workspace']);
-    render(<SurfaceHost />);
-    expect(useColumnEdges.getState().workspace).toBe(0);
-  });
-
-  it('reports none while it is alone', () => {
-    place(['workspace']);
-    render(<SurfaceHost />);
-    expect(useColumnEdges.getState().workspace).toBeNull();
-  });
-
-  it('drops the edge when the workspace closes', () => {
-    place(['chat', 'workspace']);
-    render(<SurfaceHost />);
-    act(() => place(['chat']));
-    expect(useColumnEdges.getState().workspace).toBeNull();
-  });
+it('moves the actions from chat to workspace when the second pane opens', () => {
+  render(<SurfaceHost />);
+  expect(screen.getByTestId('chat-actions')).toBeInTheDocument();
+  act(() => place(['chat', 'workspace']));
+  expect(screen.queryByTestId('chat-actions')).toBeNull();
+  expect(workspace()).toContainElement(screen.getByTestId('workspace-actions'));
 });
 
 describe('SurfaceHost — share of the row', () => {
@@ -230,7 +245,7 @@ it('switches between mounted panes below their combined minimum width', () => {
   fireEvent.change(draft, { target: { value: 'half a draft' } });
   width(640);
   expect(work.closest('[inert]')).not.toBeNull();
-  fireEvent.click(screen.getByTestId('chat-show-workspace'));
+  fireEvent.click(screen.getByTestId('surface-rail-workspace'));
   expect(chat.closest('[inert]')).not.toBeNull();
   expect(work.closest('[inert]')).toBeNull();
   act(() => shortcutAction('workspace.toggle-chat')?.(0));
@@ -258,7 +273,7 @@ it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reop
   width(640);
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();
-  fireEvent.click(screen.getByTestId('workspace-show-chat'));
+  fireEvent.click(screen.getByTestId('surface-rail-chat'));
   expect(workspace()?.closest('[inert]')).not.toBeNull();
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();

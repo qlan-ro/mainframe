@@ -31,15 +31,7 @@ function SidebarViewBody({ view }: { view: SidebarView }) {
 export function AppSidebar() {
   const view = useUiPrefs((s) => s.sidebarView);
   return (
-    // The panel sits on the content card's ground, not the chrome's: only the
-    // rail and the title bar keep `sidebar`. Re-pointing the variable here (not
-    // swapping classes) carries every `bg-sidebar` / `var(--sidebar)` inside
-    // with it — sticky group headers, the scope avatars' cut-out borders.
-    <Sidebar
-      collapsible="offcanvas"
-      data-view={view}
-      style={{ '--sidebar': 'var(--background)' } as React.CSSProperties}
-    >
+    <Sidebar collapsible="offcanvas" data-view={view}>
       <SidebarViewBody view={view} />
       <SidebarRail />
     </Sidebar>

@@ -1,3 +1,6 @@
+import { useContext } from 'react';
+import { flushSync } from 'react-dom';
+import { SurfaceHeaderContext } from './surface-header-context';
 import { Code } from 'lucide-react';
 import { ChatIcon } from '@/components/ui/glyphs';
 import { chordHint } from '@/features/shortcuts/chord-hint';
@@ -27,6 +30,14 @@ export function SurfaceRail() {
   const layout = useLayoutStore((s) => s.layout);
   const toggleSurface = useLayoutStore((s) => s.toggleSurface);
 
+  const narrow = useContext(SurfaceHeaderContext);
+  function activate(id: SurfaceId) {
+    flushSync(() => {
+      if (!narrow || narrow.visible === id || !isSurfaceLit(layout, id)) toggleSurface(id);
+      if (narrow && narrow.visible !== id) narrow.select(id);
+    });
+    document.querySelector<HTMLElement>(`[data-testid="surface-rail-${id}"]:not([inert] *)`)?.focus();
+  }
   return (
     <div role="group" aria-label="View" data-testid="surface-rail" className="flex shrink-0 gap-0.5">
       {SURFACES.map(({ id, label, shortcut, Icon }) => {
@@ -42,9 +53,9 @@ export function SurfaceRail() {
             data-tut={id === 'workspace' ? 'workspace' : undefined}
             label={label}
             hint={floor ? `${label} is the only surface left` : hint}
-            on={isSurfaceLit(layout, id)}
+            on={narrow ? narrow.visible === id : isSurfaceLit(layout, id)}
             aria-disabled={floor || undefined}
-            onClick={() => !floor && toggleSurface(id)}
+            onClick={() => !floor && activate(id)}
           >
             <Icon size={16} />
           </TitleBarButton>

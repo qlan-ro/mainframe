@@ -1,17 +1,4 @@
 import { RequestToasts } from '@/features/request-toasts/RequestToasts';
-/**
- * AppShell — the runnable application under a live daemon connection.
- *
- * DaemonPortProvider → AssistantRuntimeProvider feed the sidebar + surface host.
- * useSessionListRouter() runs INSIDE the provider (needs the live thread list).
- *
- * The chrome is a COLUMN over a ROW: the title bar spans the window; under it
- * the nav rail and the one content card (sidebar + chat). The app root is the
- * `sidebar` ground; the card is the only `background` surface. The content pane
- * reports its left edge, which the title bar's first separator stands on. The
- * SidebarProvider wraps the whole column so the title bar reads
- * `--sidebar-width` live during a resize.
- */
 import { useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -42,11 +29,11 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '../lib/launch-scope';
 import { useUiPrefs } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
-import { useColumnEdge } from '../layout/column-edges';
 import { ContentCard } from '../layout/ContentCard';
 import { NavRail } from '../layout/NavRail';
 import { SurfaceHost } from '../layout/SurfaceHost';
-import { TitleBar } from '../layout/TitleBar';
+import { GraphiteEffect } from '../layout/GraphiteEffect';
+import { ShowSidebar, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
@@ -71,6 +58,15 @@ import { useSandboxWsRouter } from '../features/run/use-sandbox-ws-router';
  * Chats remounts `SurfaceHost`, which re-reads the same stores and re-mounts
  * the webview fresh.
  */
+function AuxiliaryHeader() {
+  const view = useUiPrefs((s) => s.sidebarView);
+  return view === 'chats' ? null : (
+    <header data-drag-region className="flex h-12 shrink-0 items-center border-b border-(--pane-line)">
+      <ShowSidebar />
+    </header>
+  );
+}
+
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
   switch (view) {
@@ -111,10 +107,6 @@ function ShellRuntime({ port }: { port: number }) {
   // was on.
   useReturnToChatsOnActivate();
 
-  // Register the session navigator so global toasts (mfToast) can deep-link to a
-  // session via their "Open session →" CTA without reaching through to the runtime.
-  // navigateToSession resolves a side-chat id to its parent + expands the panel
-  // (todo #344, UI rule 2) instead of switching straight to an id aui never lists.
   const aui = useAui();
   useEffect(() => {
     setSessionNavigator((chatId) => {
@@ -153,12 +145,23 @@ function FirstRunTour() {
   return useFirstRunTour() ? <TutorialOverlay /> : null;
 }
 
+function WindowSidebar() {
+  return (
+    <div data-window-sidebar className="flex shrink-0 flex-col bg-sidebar">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1">
+        <NavRail />
+        <AppSidebar />
+      </div>
+    </div>
+  );
+}
+
 function RuntimeBody({ port }: { port: number }) {
   const sidebarVisible = useUiPrefs((s) => s.sidebarVisible);
   const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
   const sidebarWidth = useUiPrefs((s) => s.sidebarWidth);
   const setSidebarWidth = useUiPrefs((s) => s.setSidebarWidth);
-  const contentEdge = useColumnEdge('content');
 
   return (
     <SidebarProvider
@@ -169,13 +172,13 @@ function RuntimeBody({ port }: { port: number }) {
       onWidthChange={setSidebarWidth}
       className="min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"
     >
-      <TitleBar />
+      <GraphiteEffect />
       <RequestToasts key={port} port={port} />
       <div className="flex min-h-0 flex-1">
-        <NavRail />
+        <WindowSidebar />
         <ContentCard>
-          <AppSidebar />
-          <SidebarInset ref={contentEdge} data-testid="main-surface-shell" className="overflow-hidden">
+          <SidebarInset data-testid="main-surface-shell" className="overflow-hidden">
+            <AuxiliaryHeader />
             <MainSurface port={port} />
           </SidebarInset>
         </ContentCard>

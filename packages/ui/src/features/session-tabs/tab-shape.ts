@@ -1,20 +1,10 @@
-/**
- * The title-bar tab shape: one 32px pill shared by the session tabs and the
- * workspace tabs (W2). Only the look and the keyboard model live here; what a
- * tab means stays with its strip.
- *
- * The selected pill is the content colour with a hairline and a soft shadow;
- * the others are quiet ink that tints on hover.
- */
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 
 export function tabShape(selected: boolean, className?: string): string {
   return cn(
     'group/tab relative flex h-8 cursor-pointer items-center rounded-[9px] text-small select-none focus-visible:focus-line-inset',
-    selected
-      ? 'bg-background text-foreground shadow-xs inset-ring inset-ring-border'
-      : 'text-ink-secondary hover:bg-(--tab-hover)',
+    selected ? 'bg-(--tab-hover) text-foreground' : 'text-ink-secondary hover:bg-(--tab-hover)',
     className,
   );
 }
@@ -24,7 +14,7 @@ export function tabShape(selected: boolean, className?: string): string {
  * control overlaying the title's tail can paint exactly the pill's own ground.
  */
 export const TAB_HOVER_STYLE = {
-  '--tab-hover': 'var(--sidebar-accent)',
+  '--tab-hover': 'var(--tab-fill, var(--chrome-chip))',
 } as CSSProperties;
 
 /** A close control overlaying the end of the title: out of flow, so a hidden ✕ takes no room. */

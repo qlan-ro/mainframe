@@ -107,6 +107,7 @@ export async function createCaptureChat(
   permissionMode?: Parameters<typeof createTauriChat>[2],
 ): Promise<string> {
   const id = await createTauriChat(page, projectId, permissionMode);
+  await page.locator(`[data-chat-column][data-conversation="${id}"]`).getByTestId('chat-composer-input').waitFor();
   const stableId = createHash('sha256')
     .update(JSON.stringify([projectId, key, fixture().aliases.size]))
     .digest('hex');

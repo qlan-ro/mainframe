@@ -20,6 +20,7 @@ export function ChatHeaderParentLink() {
         'inline-flex min-w-0 shrink items-center gap-1 text-xs text-muted-foreground',
         link.onActivate != null && 'cursor-pointer hover:text-foreground',
       )}
+      data-no-drag
       onClick={link.onActivate}
     >
       <Glyph aria-hidden className={cn('size-3 shrink-0', link.relation === 'fork' && 'rotate-90')} />

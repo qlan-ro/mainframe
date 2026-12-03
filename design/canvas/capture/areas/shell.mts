@@ -1,3 +1,4 @@
+import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
 // Shell & title bar: Shell-Window, Shell-States, Shell-TitleBar. Shell-Flow is interactive (README, Known limits).
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
@@ -62,6 +63,7 @@ function hover(id: string, caption: string, testId: string, crop: CaptureState['
 
 const area: CaptureArea = {
   boards: [
+    graphiteBoard,
     { file: 'Shell-Window', title: 'Shell — populated window', width: 1440, bare: true },
     {
       file: 'Shell-States',
@@ -72,11 +74,12 @@ const area: CaptureArea = {
     {
       file: 'Shell-TitleBar',
       title: 'Shell — title bar and navigation',
-      subtitle: 'Segments over the columns below, session and workspace tabs, the nav rail and what opens from them.',
+      subtitle: 'Headers above each column, session and workspace tabs, the nav rail and what opens from them.',
       width: 3100,
     },
   ],
   groups: [
+    graphiteGroup(workbench),
     {
       board: 'Shell-Window',
       launch: { recordingKey: 'tool-group' },
@@ -128,7 +131,7 @@ const area: CaptureArea = {
         },
         {
           id: 'workspace-open',
-          caption: '**Workspace open (W1–W3).** Three title-bar segments, each separator on the column edge below it.',
+          caption: '**Workspace open (W1–W3).** Each pane has its own header. Search and the view switch follow Files.',
           setup: async ({ page }) => {
             await escape(page);
             await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
@@ -147,7 +150,7 @@ const area: CaptureArea = {
         },
         {
           id: 'sidebar-collapsed',
-          caption: '**Sidebar collapsed** to the rail (⌘B). The first separator follows the usage capsule.',
+          caption: '**Sidebar collapsed** to the rail (⌘B). Usage is hidden. Show sidebar leads the first pane.',
           setup: async ({ page }) => {
             await page.getByTestId('surface-rail-chat').click();
             await page.getByTestId('surface-rail-workspace').click();
@@ -169,6 +172,17 @@ const area: CaptureArea = {
       ],
     },
     {
+      board: 'Shell-States',
+      launch: { recordingKey: 'tool-group' },
+      before: stubUsage,
+      seed: workbench,
+      viewport: { width: 800, height: 660 },
+      states: [
+        { id: 'narrow-chat', caption: '**Narrow chat.** Search and the view switch follow Session details.' },
+        { id: 'narrow-dark', theme: 'dark', caption: '**Narrow chat in dark mode.** The active session and view controls share one header.' },
+      ],
+    },
+    {
       board: 'Shell-TitleBar',
       launch: { recordingKey: 'tool-group' },
       before: stubUsage,
@@ -177,13 +191,13 @@ const area: CaptureArea = {
         {
           id: 'title-bar',
           caption:
-            '**Workspace closed (W1).** Usage capsule, session tabs, Search and the Chat / Workspace toggles. The separator is on the sidebar’s edge.',
+            '**Workspace closed (W1).** Usage capsule, session tabs, Search and the Chat / Workspace toggles. The chat header holds the view switch.',
           crop: [0, 0, 1440, 96],
         },
         {
           id: 'title-bar-workspace',
           caption:
-            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel; a third separator closes the segment. Both toggles are lit.',
+            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel; Search and the view switch follow Files. Both toggles are lit.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
             await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
@@ -193,7 +207,7 @@ const area: CaptureArea = {
         },
         {
           id: 'title-bar-collapsed',
-          caption: '**Sidebar collapsed.** The first separator follows the usage capsule.',
+          caption: '**Sidebar collapsed.** Usage is hidden. Show sidebar leads the first pane.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
             await page.getByTestId('workspace-files-open').click();

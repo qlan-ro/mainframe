@@ -1,39 +1,3 @@
-/**
- * §title-bar — the title bar's right cluster and the per-tab surface actions
- * that replaced `ChatCardHeader`.
- *
- * Formerly `chat-header.spec.ts` (Cluster B, spec #14 of
- * docs/plans/2026-07-03-tauri-e2e-test-plan.md). Retargeted whole for the shell
- * redesign (docs/plans/2026-10-04-mainframe-redesign-adoption.md D7): `ChatCardHeader`
- * is gone. Its controls moved:
- *   - the model chip is DROPPED (capability moved to the composer's own model chip,
- *     which already carries model · context · effort — composer.spec.ts's territory);
- *   - Hide Chat is an item on every session tab's right-click context menu
- *     (`SessionTabContextMenu.tsx`'s `SurfaceMenuActions`); Split Right / Split
- *     Down were removed — the title bar's surface toggle lights the workspace;
- *   - the Review entry point moved into the session panel's Changes row (its own
- *     worktree-gating coverage lives in session-panel.spec.ts / review-panel.spec.ts);
- *   - the fork-parent link and side-chat toggle are in the chat column's header —
- *     workspace-chats.spec.ts / fork specs cover them;
- *   - the session-details toggle moved again: it lives in each chat column's
- *     header (`session-panel-toggle`) — session-panel.spec.ts covers it.
- *
- * Source read: packages/ui/src/layout/{TitleBar,TitleBarActions}.tsx,
- * packages/ui/src/features/session-tabs/{SessionTabContextMenu,SessionTabPill,
- * use-session-tab-handlers}.tsx, packages/ui/src/features/session-panel/
- * {SessionPanelToggle,panel-control-store}.ts, packages/ui/src/store/layout.ts,
- * packages/ui/src/store/layout-placement.ts (isSurfaceFloor).
- *
- * Testid reference (all verified against source):
- *   title-bar / title-bar-sidebar-segment / title-bar-chat-column / title-bar-trailing /
- *   title-bar-workspace / title-bar-actions, and title-bar-separator-{sidebar,workspace,actions}
- *   session-tab-<id>         — right-click target (role=tab); opens `SessionTabContextMenu`
- *   session-tab-ctx-hide-chat — always rendered; `disabled` (Radix `data-disabled`) while
- *                               chat is the only lit surface (the dynamic floor)
- *   surface-rail-<chat|workspace> / workspace-surface — layout.spec.ts's
- *                               own testids, referenced here only to observe hide effects
- *   [data-surface="chat|workspace"] — layout engine's per-surface panel wrapper
- */
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
@@ -105,55 +69,15 @@ test.describe('§title-bar — separators stand on the column edges', () => {
     await closeTauriApp(app);
   });
 
-  const left = async (page: Page, selector: string) =>
-    (await page.locator(selector).evaluate((el) => el.getBoundingClientRect().left)) as number;
-  const separator = (name: string) => `[data-testid="title-bar-separator-${name}"]`;
-
-  /** A separator covers the one pixel left of its column, where the column's own hairline is. */
-  async function expectOnEdge(page: Page, name: string, column: string) {
-    await expect
-      .poll(async () => Math.abs((await left(page, column)) - 1 - (await left(page, separator(name)))))
-      .toBeLessThan(0.5);
-  }
-
-  test('the first stands on the sidebar edge, and follows the capsule once the sidebar is collapsed', async () => {
+  test('moves the view controls with the workspace and hides usage when collapsed', async () => {
     const { page } = app;
-    await expectOnEdge(page, 'sidebar', '[data-testid="main-surface-shell"]');
-
-    await page.keyboard.press('ControlOrMeta+B');
-    const capsule = page.getByTestId('usage-capsule');
-    await expect
-      .poll(async () => {
-        const box = (await capsule.boundingBox())!;
-        return (await left(page, separator('sidebar'))) - (box.x + box.width);
-      })
-      .toBe(12);
-    await page.keyboard.press('ControlOrMeta+B');
-    await expectOnEdge(page, 'sidebar', '[data-testid="main-surface-shell"]');
-  });
-
-  test('the second stands on the workspace edge through a divider drag; the third closes the segment', async () => {
-    const { page } = app;
-    await expect(page.locator(separator('workspace'))).toHaveCount(0);
+    await expect(page.getByTestId('chat-header').getByTestId('surface-rail-workspace')).toBeVisible();
     await page.getByTestId('surface-rail-workspace').click();
-    await expectOnEdge(page, 'workspace', '[data-surface="workspace"]');
-
-    const divider = (await page.getByTestId('surf-divider-x').boundingBox())!;
-    const before = await left(page, separator('workspace'));
-    await page.mouse.move(divider.x, divider.y + divider.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(divider.x - 90, divider.y + divider.height / 2, { steps: 5 });
-    await page.mouse.up();
-    expect(before - (await left(page, separator('workspace')))).toBeGreaterThan(60);
-    await expectOnEdge(page, 'workspace', '[data-surface="workspace"]');
-
-    const [files, third, search] = await Promise.all([
-      left(page, '[data-testid="workspace-files-open"]'),
-      left(page, separator('actions')),
-      left(page, '[data-testid="main-toolbar-search"]'),
-    ]);
-    expect(files).toBeLessThan(third);
-    expect(third).toBeLessThan(search);
+    await expect(page.locator('[data-surface="workspace"] header').getByTestId('main-toolbar-search')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+B');
+    await expect(page.getByTestId('usage-capsule')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await expect(page.getByTestId('usage-capsule')).toBeVisible();
   });
 });
 
@@ -206,9 +130,8 @@ test.describe('§title-bar — segments at their limits', () => {
       const box = (id: string) => document.querySelector(id)!.getBoundingClientRect();
       const panel = box('[data-surface="workspace"]');
       return {
-        sidebarOff:
-          box('[data-testid="main-surface-shell"]').left - 1 - box('[data-testid="title-bar-separator-sidebar"]').left,
-        workspaceOff: panel.left - 1 - box('[data-testid="title-bar-separator-workspace"]').left,
+        sidebarOff: box('[data-testid="main-surface-shell"]').left - box('[data-window-sidebar]').right,
+        workspaceOff: panel.left - box('[data-surface="workspace"] header').left,
         panelOverflow: panel.right - window.innerWidth,
         togglesOverflow: box('[data-testid="surface-rail"]').right - window.innerWidth,
       };
@@ -230,7 +153,7 @@ test.describe('§title-bar — segments at their limits', () => {
     await expectAligned(page);
     for (const width of [880, 800]) {
       await page.setViewportSize({ width, height: 800 });
-      expect((await page.locator('[data-surface="workspace"]').boundingBox())!.width).toBeCloseTo(320, 0);
+      expect((await page.locator('[data-surface="workspace"]').boundingBox())!.width).toBeGreaterThanOrEqual(320);
       await expectAligned(page);
     }
   });

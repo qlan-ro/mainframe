@@ -27,6 +27,7 @@
       "page": "shell",
       "boards": [
         "Shell-TitleBar",
+        "Shell-Graphite",
         "Shell-Window",
         "Shell-States",
         "Shell-Flow",
