@@ -122,87 +122,85 @@ fn clean_prompt(text: &str) -> String {
 /// `/<[^>]+>[^<]*<\/[^>]+>/g` — an open tag `<…>` (≥1 non-`>`), then `[^<]*`, then a
 /// close tag `</…>` (≥1 non-`>`). Leftmost, non-overlapping, global.
 fn strip_tag_pairs(s: &str) -> String {
-    let b: Vec<char> = s.chars().collect();
-    let n = b.len();
+    strip_matches(s, match_tag_pair)
+}
+
+/// `/<[^>]+>/g` — a `<` then one+ non-`>` then `>`.
+fn strip_tags(s: &str) -> String {
+    strip_matches(s, |text, i| text.tag_end(i))
+}
+
+/// A prompt's chars with, for every index, where the next `<` and the next
+/// `>` are, so each match attempt is constant time and a prompt full of
+/// unmatched `<` stays linear instead of rescanning its tail at every one.
+struct Indexed {
+    chars: Vec<char>,
+    next_lt: Vec<usize>,
+    next_gt: Vec<usize>,
+}
+
+impl Indexed {
+    fn new(s: &str) -> Self {
+        let chars: Vec<char> = s.chars().collect();
+        let next = |target: char| {
+            let mut next = vec![chars.len(); chars.len() + 1];
+            for i in (0..chars.len()).rev() {
+                next[i] = if chars[i] == target { i } else { next[i + 1] };
+            }
+            next
+        };
+        let (next_lt, next_gt) = (next('<'), next('>'));
+        Self {
+            chars,
+            next_lt,
+            next_gt,
+        }
+    }
+
+    /// From a `<` at `i`, match `<` `[^>]+` `>` and return the index just past `>`.
+    fn tag_end(&self, i: usize) -> Option<usize> {
+        if self.chars.get(i) != Some(&'<') {
+            return None;
+        }
+        self.close_after(i + 1)
+    }
+
+    /// `[^>]+>` from `j`: at least one non-`>`, then the next `>`; the index
+    /// just past it.
+    fn close_after(&self, j: usize) -> Option<usize> {
+        if self.chars.get(j).is_none_or(|&c| c == '>') {
+            return None;
+        }
+        let gt = self.next_gt[j];
+        (gt < self.chars.len()).then_some(gt + 1)
+    }
+}
+
+fn strip_matches(s: &str, matched: impl Fn(&Indexed, usize) -> Option<usize>) -> String {
+    let text = Indexed::new(s);
     let mut out = String::new();
     let mut i = 0;
-    while i < n {
-        if b[i] == '<'
-            && let Some(end) = match_tag_pair(&b, i)
+    while let Some(&c) = text.chars.get(i) {
+        if c == '<'
+            && let Some(end) = matched(&text, i)
         {
             i = end;
             continue;
         }
-        out.push(b[i]);
+        out.push(c);
         i += 1;
     }
     out
 }
 
 /// Returns the index just past a `<…>[^<]*</…>` match starting at `i`, else `None`.
-fn match_tag_pair(b: &[char], i: usize) -> Option<usize> {
-    let n = b.len();
-    // open tag: '<' then one+ non-'>' then '>'
-    let open_end = scan_tag(b, i)?; // index just past '>'
-    // [^<]*
-    let mut k = open_end;
-    while k < n && b[k] != '<' {
-        k += 1;
-    }
-    // close tag: '<' '/' one+ non-'>' '>'
-    if k + 1 >= n || b[k] != '<' || b[k + 1] != '/' {
+fn match_tag_pair(text: &Indexed, i: usize) -> Option<usize> {
+    let open_end = text.tag_end(i)?;
+    let lt = text.next_lt[open_end];
+    if text.chars.get(lt + 1) != Some(&'/') {
         return None;
     }
-    // content between '/' and '>' must be one+ non-'>'
-    let mut m = k + 2;
-    if m >= n || b[m] == '>' {
-        return None;
-    }
-    while m < n && b[m] != '>' {
-        m += 1;
-    }
-    if m >= n {
-        return None;
-    }
-    Some(m + 1)
-}
-
-/// `/<[^>]+>/g` — a `<` then one+ non-`>` then `>`.
-fn strip_tags(s: &str) -> String {
-    let b: Vec<char> = s.chars().collect();
-    let n = b.len();
-    let mut out = String::new();
-    let mut i = 0;
-    while i < n {
-        if b[i] == '<'
-            && let Some(end) = scan_tag(&b, i)
-        {
-            i = end;
-            continue;
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    out
-}
-
-/// From a `<` at `i`, match `<` `[^>]+` `>` and return the index just past `>`.
-fn scan_tag(b: &[char], i: usize) -> Option<usize> {
-    let n = b.len();
-    if i >= n || b[i] != '<' {
-        return None;
-    }
-    let mut j = i + 1;
-    if j >= n || b[j] == '>' {
-        return None; // `[^>]+` requires at least one char
-    }
-    while j < n && b[j] != '>' {
-        j += 1;
-    }
-    if j >= n {
-        return None;
-    }
-    Some(j + 1)
+    text.close_after(lt + 2)
 }
 
 /// `/\s+/g` → ' '.

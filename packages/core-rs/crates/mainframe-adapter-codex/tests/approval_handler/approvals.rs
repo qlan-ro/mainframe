@@ -64,6 +64,41 @@ fn an_unwritten_approval_reply_is_an_error_for_the_caller() {
 }
 
 #[test]
+fn a_retry_after_an_unwritten_reply_answers_codex() {
+    let rec = Recorder::new();
+    let handler = ApprovalHandler::new(rec.sink());
+    let attempts: Calls = Arc::new(Mutex::new(Vec::new()));
+    let seen = attempts.clone();
+    let respond: RespondFn = Box::new(move |id, value| {
+        let mut seen = seen.lock().unwrap();
+        seen.push((id, value));
+        if seen.len() == 1 {
+            return Err(JsonRpcError("child stdin queue full".to_string()));
+        }
+        Ok(())
+    });
+    handler.handle_request(
+        "item/commandExecution/requestApproval",
+        &json!({ "itemId": "tc9", "command": "cargo test" }),
+        RequestId::Number(22),
+        respond,
+    );
+    let request = rec.permissions()[0].clone();
+    let response: ControlResponse =
+        serde_json::from_value(decision_for(&request, json!({ "behavior": "allow" }))).unwrap();
+
+    assert!(handler.resolve(&response).is_err());
+    handler.resolve(&response).unwrap();
+
+    let attempts = attempts.lock().unwrap();
+    assert_eq!(attempts.len(), 2);
+    assert_eq!(
+        attempts[1],
+        (RequestId::Number(22), json!({ "decision": "accept" }))
+    );
+}
+
+#[test]
 fn an_unwritten_automatic_reply_is_reported_on_the_session() {
     let rec = Recorder::new();
     let handler = ApprovalHandler::new(rec.sink());

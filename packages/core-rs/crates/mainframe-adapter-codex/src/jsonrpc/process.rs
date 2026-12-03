@@ -71,17 +71,21 @@ impl ProcessWatch {
         if line.trim().is_empty() {
             return;
         }
-        tracing::trace!(line, "jsonrpc recv");
+        // Frames carry tool output and transcript text, so the logs name a
+        // frame by its size, method and id, never its contents.
         match parse_jsonrpc_messages(&line) {
             Ok(messages) => {
                 for message in messages {
+                    tracing::trace!(
+                        bytes = line.len(),
+                        method = message.get("method").and_then(serde_json::Value::as_str),
+                        id = ?message.get("id"),
+                        "jsonrpc recv"
+                    );
                     dispatch(&message, &self.pending, &self.handlers);
                 }
             }
-            Err(_) => {
-                let head: String = line.chars().take(200).collect();
-                tracing::warn!(line = head, "malformed JSON line");
-            }
+            Err(_) => tracing::warn!(bytes = line.len(), "malformed JSON line"),
         }
     }
 

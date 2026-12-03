@@ -8,9 +8,12 @@
 //! (5h + weekly, or weekly alone), so a recognized one replaces the stored
 //! windows: a window Codex stops reporting disappears instead of lingering.
 
+use std::sync::Arc;
+
+use mainframe_adapter_api::SessionSink;
 use mainframe_types::adapter::{ProviderQuota, ProviderQuotaStatus, QuotaWindow, QuotaWindowKind};
 
-use crate::types::{RateLimitSnapshot, RateLimitWindow};
+use crate::types::{AccountRateLimitsUpdatedParams, RateLimitSnapshot, RateLimitWindow};
 
 /// The metered bucket that carries the plan quota.
 pub(crate) const PLAN_LIMIT_ID: &str = "codex";
@@ -107,3 +110,26 @@ pub(crate) fn snapshot_has_window(snapshot: &RateLimitSnapshot) -> bool {
 #[cfg(test)]
 #[path = "quota_rate_limit_tests.rs"]
 mod tests;
+
+/// `account/rateLimits/updated` → the plan's quota windows.
+pub(crate) fn handle_account_rate_limits_updated(
+    params: AccountRateLimitsUpdatedParams,
+    sink: &Arc<dyn SessionSink>,
+) {
+    // Another metered bucket's windows would overwrite the plan's, then linger
+    // once that bucket stops reporting.
+    if !is_plan_bucket(&params.rate_limits) {
+        return;
+    }
+    let quota = normalize_rate_limit_snapshot(&params.rate_limits, mainframe_types::time::now_ms());
+    // C2 (#268): a snapshot that recognizes zero windows must not ingest — it would
+    // bump freshness with no data behind it. Warn only when slots were present but
+    // unrecognized (a genuine format drift), staying quiet on a benign empty snapshot.
+    if !has_recognized_window(&quota) {
+        if snapshot_has_window(&params.rate_limits) {
+            tracing::warn!("snapshot had windows but none were recognized; skipping ingest");
+        }
+        return;
+    }
+    sink.on_provider_quota("codex", quota);
+}

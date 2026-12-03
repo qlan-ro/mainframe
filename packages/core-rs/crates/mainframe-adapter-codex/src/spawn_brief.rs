@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use async_compression::tokio::bufread::ZstdDecoder;
 use serde_json::Value;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, BufReader};
 
 use crate::rollout_reader::{RolloutReaderDeps, resolve_rollout_path};
 
@@ -40,14 +38,9 @@ pub(crate) async fn rollout_spawn_briefs(
     deps: Option<&RolloutReaderDeps>,
 ) -> Option<HashMap<String, String>> {
     let path = resolve_rollout_path(path, Some(thread_id), deps).await?;
-    let file = BufReader::new(tokio::fs::File::open(&path).await.ok()?);
-    let reader: Box<dyn AsyncBufRead + Unpin + Send> =
-        if path.extension().is_some_and(|ext| ext == "zst") {
-            Box::new(BufReader::new(ZstdDecoder::new(file)))
-        } else {
-            Box::new(file)
-        };
-    let mut lines = reader.lines();
+    let mut lines = crate::rollout_stream::open_rollout_lines(&path)
+        .await
+        .ok()?;
     let mut briefs = HashMap::new();
     while let Some(line) = lines.next_line().await.ok()? {
         if !line.contains("\"spawn_agent\"") {
