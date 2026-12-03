@@ -41,9 +41,9 @@ async function openAppearance(page: Page) {
 async function usePlainList(page: Page) {
   await openAppearance(page);
   await page.getByTestId('settings-nav-chat').click();
-  const toggle = page.getByTestId('settings-chat-plain-transcript');
-  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  const plain = page.getByTestId('settings-chat-scroller-plain');
+  await plain.click();
+  await expect(plain).toHaveAttribute('data-state', 'on');
   await page.getByTestId('shell-rail-chats').click();
   await waitForDialogScrimsGone(page);
 }
