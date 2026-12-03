@@ -23,6 +23,9 @@ import {
   world,
 } from './subagent-tab-body-fixture';
 
+// The plain scroller hit-tests the reader anchor when older rows load in jsdom.
+document.elementFromPoint ??= () => null;
+
 describe('what it shows', () => {
   it('names the agent, its kind and model, and draws its brief, steps and result', async () => {
     await show({ args: ARGS, result: 'No races found.', messages: [step('s-1', 't-1'), step('s-2', 't-2')] });
