@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposal — changes to apply</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#0063cc}a:hover{color:#004a99}
+.pc{box-sizing:border-box;width:1040px;min-height:2154px;padding:56px 64px 64px;background:#ffffff;color:#1f1f1f;font:14px/21px -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.pc[data-mode=dark]{background:#171717;color:#ececec}
+.pc h1{margin:0 0 8px;font:600 28px/34px -apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif;letter-spacing:-.01em}
+.pc h2{margin:36px 0 4px;font:600 18px/24px -apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif}
+.pc .lead{margin:0;color:#5c5c61}
+.pc .sec{margin:0 0 10px;color:#5c5c61}
+.pc[data-mode=dark] .lead,.pc[data-mode=dark] .sec{color:#aeaeb4}
+.pc ol{margin:0;padding-left:24px;display:flex;flex-direction:column;gap:8px}
+.pc li b{font-weight:600}
+.pc code{font:12.5px/18px ui-monospace,"SF Mono",Menlo,monospace;background:rgba(0,0,0,.06);border-radius:4px;padding:1px 5px}
+.pc[data-mode=dark] code{background:rgba(255,255,255,.1)}
+.pc table{border-collapse:collapse;width:100%;margin-top:4px}
+.pc th,.pc td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid #e5e5e5}
+.pc[data-mode=dark] th,.pc[data-mode=dark] td{border-color:#333}
+.pc th{font-weight:600;color:#5c5c61;font-size:12.5px}
+.pc[data-mode=dark] th{color:#aeaeb4}
+.pc .note{margin-top:12px;padding:12px 16px;border-radius:10px;background:rgba(0,99,204,.07)}
+.pc[data-mode=dark] .note{background:rgba(90,160,255,.12)}
+</style>
+</helmet>
+<div class="pc" data-mode="{{mode}}">
+<h1>Changes to apply</h1>
+<p class="lead">Everything the Proposed frame and the translucent sidebar change, compared with Today. Sections 1 and 2 are the proposal; section 3 is the optional Graphite translucent sidebar. Class names and tokens are the app's own.</p>
+
+<h2>1. Shell layout</h2>
+<p class="sec">Window structure, in the order of the DOM.</p>
+<ol>
+<li><b>Remove the full-width title bar.</b> The <code>h-12</code> drag-region row across the top of the window goes. Its parts move into the left column and into each pane, below.</li>
+<li><b>Left column, full height on the ground.</b> One 316 px column with <code>bg-sidebar</code>: an <code>h-12</code> drag-region header (80 px traffic-light space, then the usage capsule), and under it the rail (55 px) and the session list side by side. Drop the hairline that followed the usage capsule.</li>
+<li><b>Session list leaves the content card.</b> On <code>[data-slot=sidebar]</code>, remove the <code>--sidebar: var(--background)</code> override and the <code>data-[side=left]:border-r</code> class.</li>
+<li><b>Hairline between rail and session list.</b> Add <code>border-r</code> (colour <code>--border</code>) to the rail <code>nav</code>. It starts under the header row, not at the top of the window.</li>
+<li><b>Content surface reaches the top edge.</b> The content wrapper loses <code>rounded-tl-[10px] border-t border-l</code> and keeps <code>bg-background</code>. No line between sidebar and chat: the colour change is the edge.</li>
+<li><b>Chat pane header holds the session tabs.</b> Replace the <code>h-11</code> title row (session title + side chat + session details) with an <code>h-12</code> drag-region row: the session tablist and New session button on the left, side chat and session details on the right. The selected tab names the session, so the separate title goes.</li>
+<li><b>Workspace pane gets its own header row.</b> At the top of the workspace pane, add an <code>h-12</code> drag-region row with <code>@container/trailing</code>: file tabs, Open in workspace (+), Files, a hairline, Search, and the Chat/Workspace switch. The file breadcrumb row stays under it.</li>
+<li><b>Hairline under the pane tab bars.</b> Both the chat and workspace header rows get <code>border-bottom: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent)</code>, a very subtle line between tabs and content. Same in the translucent sidebar version.</li>
+<li><b>Chat/workspace divider</b> now runs the full height, up to the top edge, in the same subtle colour as the tab-bar line: <code>color-mix(in srgb, var(--foreground) 6%, transparent)</code> instead of <code>bg-border</code>. Same in the translucent sidebar version.</li>
+<li><b>Traffic lights</b> are drawn in the mockup only (12 px, 8 px gap, 16 px inset). In the app the OS draws them in the 80 px space.</li>
+</ol>
+
+<h2>2. Colours</h2>
+<p class="sec">Token values. Dark mode follows from the same formulas, except where a dark value is given.</p>
+<table>
+<thead><tr><th style="width:190px">Token / element</th><th style="width:200px">Today</th><th>Proposed</th></tr></thead>
+<tbody>
+<tr><td><code>--sidebar</code></td><td><code>#f5f5f8</code> · dark <code>#262626</code></td><td><code>#fafafa</code> · dark <code>#1d1d1d</code> (whiter, neutral)</td></tr>
+<tr><td><code>--chrome-selected</code><br>selected session row, active rail icon</td><td><code>#ececef</code></td><td><code>color-mix(in srgb, var(--foreground) 5%, var(--sidebar))</code></td></tr>
+<tr><td><code>--sidebar-accent</code><br>hover</td><td><code>#ededf0</code></td><td><code>color-mix(in srgb, var(--foreground) 3.5%, var(--sidebar))</code></td></tr>
+<tr><td><code>--chrome-chip</code><br>usage capsule, view switch</td><td><code>#ececef</code></td><td><code>color-mix(in srgb, var(--foreground) 5%, var(--background))</code></td></tr>
+<tr><td>Selected tab (session and file tabs)</td><td><code>bg-background shadow-xs inset-ring inset-ring-border</code></td><td>Drop those classes; fill <code>color-mix(in srgb, var(--foreground) 5%, var(--background))</code>. Tab hover (<code>--tab-hover</code>) uses the same fill.</td></tr>
+<tr><td>Left column header row</td><td><code>bg-sidebar</code></td><td><code>linear-gradient(to bottom, color-mix(in srgb, var(--background) 70%, var(--sidebar)), var(--sidebar))</code>: whiter at the top, fading into the sidebar</td></tr>
+<tr><td>User message bubble</td><td><code>--muted</code> <code>#f5f5f5</code></td><td>No change: already matches the 5% fill</td></tr>
+</tbody>
+</table>
+<p class="note">The rule behind the table: every selected or chip fill is 5% of the text colour over the surface it sits on, and hover is 3.5%. All neutral, no blue tint. Changing these tokens once updates every page that uses them.</p>
+
+<h2>3. Optional: translucent sidebar, Graphite</h2>
+<p class="sec">From the translucent board. Apply on top of sections 1 and 2. Values are light · dark. Chat and workspace stay solid.</p>
+<table>
+<thead><tr><th style="width:190px">Token / element</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td>Window and frame</td><td>Transparent window; the app root loses <code>bg-background</code>; <code>--sidebar</code> becomes <code>transparent</code>. Chat and workspace keep their solid <code>bg-background</code>.</td></tr>
+<tr><td>Left column tint</td><td><code>rgba(226,228,233,.82)</code> · <code>rgba(40,42,46,.82)</code>, over the sidebar material (mockup: <code>blur(60px) saturate(105%)</code>: low saturation, so wallpaper colour barely leaks in)</td></tr>
+<tr><td><code>--chrome-selected</code><br>selected row, active rail icon</td><td><code>color-mix(in srgb, var(--foreground) 10%, transparent)</code> · 12%</td></tr>
+<tr><td><code>--sidebar-accent</code><br>hover</td><td>foreground 6% over transparent · 7%</td></tr>
+<tr><td><code>--chrome-chip</code><br>usage capsule, view switch</td><td>foreground 9% over transparent · 11%</td></tr>
+<tr><td>Selected tab</td><td>foreground 9% over transparent · 12% (replaces the 5% fill from section 2)</td></tr>
+<tr><td>Rail / session list hairline</td><td><code>color-mix(in srgb, var(--foreground) 8%, transparent)</code>: a see-through dark line instead of the opaque <code>--border</code>, which reads as a bright scratch on the glass</td></tr>
+<tr><td>Left column header fade</td><td><code>color-mix(in srgb, var(--background) 45%, transparent)</code> to <code>transparent</code></td></tr>
+</tbody>
+</table>
+<p class="note">In the app, CSS <code>backdrop-filter</code> cannot see the desktop behind the window. Use native macOS vibrancy (the sidebar material: <code>vibrancy: 'sidebar'</code> in Electron, or the <code>window-vibrancy</code> crate in Tauri) behind the left column only, keep the panes opaque on top, and keep only the tint and fills in CSS.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":1040,"height":2154}}'>
+class Component extends DCLogic {
+  renderVals() { return { mode: this.props.mode ?? 'light' }; }
+}
+</script>
+</body>
+</html>
