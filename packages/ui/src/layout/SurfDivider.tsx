@@ -88,7 +88,7 @@ export function SurfDivider(props: Props) {
       onPointerDown={onDown}
       onMouseEnter={() => setHot(true)}
       onMouseLeave={() => setHot(false)}
-      className="relative z-[6] flex w-px shrink-0 cursor-col-resize items-center justify-center self-stretch"
+      className="pointer-events-none relative z-[6] flex w-px shrink-0 cursor-col-resize items-center justify-center self-stretch"
     >
       <div className="h-full w-px bg-(--pane-line)" />
       <div
@@ -99,8 +99,8 @@ export function SurfDivider(props: Props) {
         tabIndex={0}
         data-edge-handle=""
         onKeyDown={onKeyDown}
-        style={{ top: 0, bottom: 0, right: 0, width: HIT_SIZE }}
-        className="absolute focus-visible:focus-line-inset"
+        style={{ bottom: 0, right: 0, width: HIT_SIZE }}
+        className="pointer-events-auto absolute top-12 focus-visible:focus-line-inset"
       />
       <div
         aria-hidden

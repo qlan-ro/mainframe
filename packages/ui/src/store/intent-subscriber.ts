@@ -40,11 +40,11 @@ import { useOverlaysStore } from './overlays';
 import { useActiveBasesStore } from './active-bases-store';
 import type { FileTabKind } from './run-pane-file-tabs';
 
-/** Ensure the workspace surface is visible in the layout. Pure store call. */
 function ensureWorkspaceActive(): void {
   const state = useLayoutStore.getState();
   const { layout } = state;
   if (!layout.top.includes('workspace')) state.toggleSurface('workspace');
+  emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
 }
 
 function showInFileTree(path: string): void {

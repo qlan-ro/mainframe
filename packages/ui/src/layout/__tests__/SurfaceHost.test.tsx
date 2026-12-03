@@ -278,3 +278,17 @@ it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reop
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();
 });
+
+it.each(['switch', 'shortcut', 'reveal-file'] as const)('shows Workspace on the first narrow %s action', (action) => {
+  const width = observeWidth();
+  render(<SurfaceHost />);
+  width(640);
+
+  if (action === 'switch') fireEvent.click(screen.getByTestId('surface-rail-workspace'));
+  if (action === 'shortcut') act(() => shortcutAction('workspace.toggle-workspace')?.(0));
+  if (action === 'reveal-file') act(() => emitSurfaceIntent({ type: 'reveal-file', path: 'README.md' }));
+
+  expect(workspace()).toBeInTheDocument();
+  expect(workspace()).not.toHaveAttribute('inert');
+  expect(screen.getByTestId('chat-surface-stub').closest('[inert]')).not.toBeNull();
+});

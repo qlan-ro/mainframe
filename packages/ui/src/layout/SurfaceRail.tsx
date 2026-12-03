@@ -7,6 +7,7 @@ import { chordHint } from '@/features/shortcuts/chord-hint';
 import type { ShortcutId } from '@/features/shortcuts/registry';
 import type { SurfaceId } from '@/store/layout';
 import { isSurfaceFloor, isSurfaceLit, useLayoutStore } from '@/store/layout';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { TitleBarButton } from './TitleBarButton';
 
 interface SurfaceDef {
@@ -33,8 +34,8 @@ export function SurfaceRail() {
   const narrow = useContext(SurfaceHeaderContext);
   function activate(id: SurfaceId) {
     flushSync(() => {
-      if (!narrow || narrow.visible === id || !isSurfaceLit(layout, id)) toggleSurface(id);
-      if (narrow && narrow.visible !== id) narrow.select(id);
+      if (narrow && narrow.visible !== id) emitSurfaceIntent({ type: 'activate-surface', surface: id });
+      else toggleSurface(id);
     });
     document.querySelector<HTMLElement>(`[data-testid="surface-rail-${id}"]:not([inert] *)`)?.focus();
   }
