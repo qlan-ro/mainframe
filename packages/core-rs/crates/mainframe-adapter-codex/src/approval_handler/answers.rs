@@ -14,15 +14,15 @@ use crate::jsonrpc::JsonRpcError;
 /// carries the answer given to that question, and a question left
 /// unanswered is left out.
 pub(super) fn answer_user_input(
-    entry: PendingApproval,
+    entry: &PendingApproval,
     response: &ControlResponse,
 ) -> Result<(), JsonRpcError> {
     let answers = if entry.tool_name == "ExitPlanMode" {
-        plan_exit_answers(&entry, response)
+        plan_exit_answers(entry, response)
     } else if response.behavior == ControlBehavior::Deny {
         serde_json::Map::new()
     } else {
-        per_question_answers(&question_ids(&entry, response), response)
+        per_question_answers(&question_ids(entry, response), response)
     };
     tracing::info!(
         request_id = %response.request_id,
@@ -32,7 +32,7 @@ pub(super) fn answer_user_input(
         "codex user input resolved"
     );
     (entry.respond)(
-        entry.json_rpc_id,
+        entry.json_rpc_id.clone(),
         json!({ "answers": Value::Object(answers) }),
     )
 }
@@ -53,7 +53,7 @@ fn plan_exit_answers(
 
 /// Answer an approval with the decision string Codex names.
 pub(super) fn answer_approval(
-    entry: PendingApproval,
+    entry: &PendingApproval,
     response: &ControlResponse,
 ) -> Result<(), JsonRpcError> {
     // Session-scoped allow reaches Codex's own "stop asking
@@ -64,7 +64,7 @@ pub(super) fn answer_approval(
         (ControlBehavior::Deny, _) => "decline",
     };
     tracing::info!(request_id = %response.request_id, decision, "codex approval resolved");
-    (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
+    (entry.respond)(entry.json_rpc_id.clone(), json!({ "decision": decision }))
 }
 
 /// Each question's id and text. Prefer the questions captured when the

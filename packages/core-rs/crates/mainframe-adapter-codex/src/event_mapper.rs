@@ -8,9 +8,7 @@ use serde_json::Value;
 use crate::collab_card;
 use crate::item_types::ThreadItem;
 pub(crate) use crate::parent_id_sink::ParentIdSink;
-use crate::quota_rate_limit::{
-    has_recognized_window, is_plan_bucket, normalize_rate_limit_snapshot, snapshot_has_window,
-};
+use crate::quota_rate_limit::handle_account_rate_limits_updated;
 pub use crate::session_state::{CodexSessionState, CurrentTurnPlan, LastUsage};
 use crate::thread_item_render::render_completed_item;
 use crate::turn_lifecycle::{
@@ -41,27 +39,33 @@ pub fn handle_notification(
                 state.raw_spawn_briefs.insert(id.to_owned(), brief);
             }
         }
-        "thread/started" => decode(params, |p: ThreadStartedParams| {
+        "thread/started" => decode(method, params, |p: ThreadStartedParams| {
             handle_thread_started(p, sink, state)
         }),
-        "turn/started" => decode(params, |p: TurnStartedParams| handle_turn_started(p, state)),
-        "item/completed" => decode(params, |p: ItemCompletedParams| {
+        "turn/started" => decode(method, params, |p: TurnStartedParams| {
+            handle_turn_started(p, state)
+        }),
+        "item/completed" => decode(method, params, |p: ItemCompletedParams| {
             handle_item_completed(p, sink, state)
         }),
-        "item/started" => decode(params, |p: ItemStartedParams| {
+        "item/started" => decode(method, params, |p: ItemStartedParams| {
             handle_item_started(p, sink, state)
         }),
-        "item/plan/delta" => decode(params, |p: PlanDeltaParams| handle_plan_delta(p, state)),
-        "turn/completed" => decode(params, |p: TurnCompletedParams| {
+        "item/plan/delta" => decode(method, params, |p: PlanDeltaParams| {
+            handle_plan_delta(p, state)
+        }),
+        "turn/completed" => decode(method, params, |p: TurnCompletedParams| {
             handle_turn_completed(p, sink, state)
         }),
-        "thread/tokenUsage/updated" => decode(params, |p: TokenUsageUpdatedParams| {
+        "thread/tokenUsage/updated" => decode(method, params, |p: TokenUsageUpdatedParams| {
             handle_token_usage(p, sink, state)
         }),
         "thread/compacted" => crate::compaction::handle_legacy_compacted(params, sink, state),
-        "account/rateLimits/updated" => decode(params, |p: AccountRateLimitsUpdatedParams| {
-            handle_account_rate_limits_updated(p, sink)
-        }),
+        "account/rateLimits/updated" => {
+            decode(method, params, |p: AccountRateLimitsUpdatedParams| {
+                handle_account_rate_limits_updated(p, sink)
+            })
+        }
         "item/agentMessage/delta" => {
             crate::agent_message_partial::handle_agent_message_delta(params, sink, state)
         }
@@ -69,9 +73,17 @@ pub fn handle_notification(
         _ => crate::notification_types::handle_unmapped(method),
     }
 }
-fn decode<T: serde::de::DeserializeOwned>(params: &Value, handle: impl FnOnce(T)) {
-    if let Ok(p) = serde_json::from_value(params.clone()) {
-        handle(p);
+/// A known notification whose params no longer decode is protocol drift: the
+/// turn or item it carried never reaches the transcript. The log names the
+/// method and the expected shape, not serde's message, which quotes values.
+fn decode<'a, T: serde::Deserialize<'a>>(method: &str, params: &'a Value, handle: impl FnOnce(T)) {
+    match T::deserialize(params) {
+        Ok(p) => handle(p),
+        Err(_) => tracing::warn!(
+            method,
+            expected = std::any::type_name::<T>(),
+            "codex notification params did not decode"
+        ),
     }
 }
 fn handle_thread_started(
@@ -81,28 +93,6 @@ fn handle_thread_started(
 ) {
     state.thread_id = Some(params.thread.id.clone());
     sink.on_init(&params.thread.id);
-}
-
-fn handle_account_rate_limits_updated(
-    params: AccountRateLimitsUpdatedParams,
-    sink: &Arc<dyn SessionSink>,
-) {
-    // Another metered bucket's windows would overwrite the plan's, then linger
-    // once that bucket stops reporting.
-    if !is_plan_bucket(&params.rate_limits) {
-        return;
-    }
-    let quota = normalize_rate_limit_snapshot(&params.rate_limits, mainframe_types::time::now_ms());
-    // C2 (#268): a snapshot that recognizes zero windows must not ingest — it would
-    // bump freshness with no data behind it. Warn only when slots were present but
-    // unrecognized (a genuine format drift), staying quiet on a benign empty snapshot.
-    if !has_recognized_window(&quota) {
-        if snapshot_has_window(&params.rate_limits) {
-            tracing::warn!("snapshot had windows but none were recognized; skipping ingest");
-        }
-        return;
-    }
-    sink.on_provider_quota("codex", quota);
 }
 
 /// Which session a notification's `threadId` belongs to:
@@ -158,7 +148,7 @@ fn handle_item_started(
                 .started(thread, params.turn_id.as_deref(), &item);
         }
         Ok(ThreadItem::ContextCompaction(_)) => {
-            if !state.maintenance.suppressing() {
+            if matches!(owner, Owner::Parent) && !state.maintenance.suppressing() {
                 crate::compaction::handle_compaction_started(sink, state);
             }
         }

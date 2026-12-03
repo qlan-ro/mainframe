@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    file_change_input, is_exec_error, make_message, mcp_result_content, reasoning_text, text_block,
-    thinking_block, tool_result_block, tool_use_block,
+    command_failed, file_change_input, make_message, mcp_result_content, reasoning_text,
+    text_block, thinking_block, tool_result_block, tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
@@ -77,7 +77,7 @@ pub fn convert_thread_items<'a>(
                         &c.id,
                         &c.aggregated_output,
                         &c.status,
-                        is_exec_error(c.exit_code),
+                        command_failed(c),
                         None,
                     )],
                 ));

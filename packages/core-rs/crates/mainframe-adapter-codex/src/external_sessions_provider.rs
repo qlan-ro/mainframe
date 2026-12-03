@@ -12,7 +12,7 @@ impl mainframe_adapter_api::ExternalSessions for Provider {
         limit: i64,
     ) -> BoxFuture<'_, ExternalSessionPage> {
         Box::pin(async move {
-            crate::list_external_sessions(
+            crate::external_sessions::list_external_sessions(
                 &project,
                 &exclude,
                 Some(offset.max(0) as usize),

@@ -9,9 +9,9 @@ use mainframe_adapter_api::SessionSink;
 use mainframe_types::chat::{TodoItem, TodoStatus};
 
 use crate::collab_card;
-use crate::event_mapper::CodexSessionState;
+use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    file_change_input, is_exec_error, mcp_result_content, parse_unified_diff, reasoning_text,
+    command_failed, file_change_input, mcp_result_content, parse_unified_diff, reasoning_text,
     text_block, thinking_block, tool_result_block, tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
@@ -43,8 +43,12 @@ pub(crate) fn render_completed_item(
         }
         ThreadItem::McpToolCall(m) => render_mcp_tool_call(&m, sink),
         ThreadItem::TodoList(item) => render_todo_list(&item, sink),
+        // The compaction pill and its gates describe the parent's context; a
+        // child's own compaction would read as the parent's.
         ThreadItem::ContextCompaction(item) => {
-            crate::compaction::handle_compaction_completed(sink, state, Some(&item.id));
+            if matches!(resolve_owner(thread_id, state), Owner::Parent) {
+                crate::compaction::handle_compaction_completed(sink, state, Some(&item.id));
+            }
         }
         ThreadItem::DynamicToolCall(d) => render_dynamic_tool_call(&d, sink),
         ThreadItem::EnteredReviewMode(_) => skip_item("enteredReviewMode"),
@@ -133,7 +137,7 @@ fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink
             &c.id,
             &c.aggregated_output,
             &c.status,
-            is_exec_error(c.exit_code),
+            command_failed(c),
             None,
         )],
         Some(format!("{}:result", c.id)),

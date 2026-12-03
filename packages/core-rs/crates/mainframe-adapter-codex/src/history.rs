@@ -53,8 +53,11 @@ pub(crate) fn reasoning_text(summary: &[String], content: &[String]) -> String {
     if s.is_empty() { content.join("\n") } else { s }
 }
 
-pub(crate) fn is_exec_error(exit_code: Option<i64>) -> bool {
-    exit_code.map(|c| c != 0).unwrap_or(false)
+/// A command failed when Codex says so or when it exited non-zero: one that
+/// fails before it runs (a spawn error, a sandbox denial) reports `failed`
+/// with no exit code.
+pub(crate) fn command_failed(command: &crate::item_types::CommandExecutionItem) -> bool {
+    command.status == "failed" || command.exit_code.is_some_and(|code| code != 0)
 }
 
 pub(crate) fn bash_input(command: &str) -> HashMap<String, Value> {

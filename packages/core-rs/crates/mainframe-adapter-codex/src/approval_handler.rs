@@ -93,9 +93,11 @@ impl ApprovalHandler {
 
     /// Answer the pending request `response` resolves. `Err` when the answer
     /// could not be written, so the turn would otherwise wait on it silently.
+    /// The request stays pending until its answer is queued, so a retry after
+    /// a full stdin queue still finds it.
     pub fn resolve(&self, response: &ControlResponse) -> Result<(), JsonRpcError> {
-        let entry = self.pending.lock_recover().remove(&response.request_id);
-        let Some(entry) = entry else {
+        let mut pending = self.pending.lock_recover();
+        let Some(entry) = pending.get(&response.request_id) else {
             tracing::warn!(
                 request_id = %response.request_id,
                 "no pending approval for requestId"
@@ -103,14 +105,18 @@ impl ApprovalHandler {
             return Ok(());
         };
         if entry.method != "item/tool/requestUserInput" {
-            return answer_approval(entry, response);
+            answer_approval(entry, response)?;
+            pending.remove(&response.request_id);
+            return Ok(());
         }
         let record = (entry.tool_name == "AskUserQuestion").then(|| {
-            let questions = question_ids(&entry, response);
+            let questions = question_ids(entry, response);
             let answers = question_answers::recorded_answers(&questions, response);
             (entry.tool_use_id.clone(), answers)
         });
         answer_user_input(entry, response)?;
+        pending.remove(&response.request_id);
+        drop(pending);
         if let (Some((id, answers)), Some(log)) = (record, self.question_log()) {
             log.answered(&id, answers);
         }

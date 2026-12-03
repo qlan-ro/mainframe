@@ -9,10 +9,13 @@
 //! output is returned with Codex's `Process exited with code N … Output:`
 //! header stripped, the same text the transcript card previews.
 
+use std::io::ErrorKind;
+use std::path::Path;
+
 use serde::Deserialize;
-use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::rollout_reconstruct::parse_rollout_output;
+use crate::rollout_stream::open_rollout_lines;
 
 #[derive(Deserialize)]
 struct Record {
@@ -55,16 +58,24 @@ impl Output {
 }
 
 /// The output text of the rollout record whose `call_id` is `call_id`, or
-/// `None` when the file cannot be read or holds no such output.
+/// `None` when the file cannot be read or holds no such output. A plain path
+/// whose file is gone is retried as `<path>.zst`: Codex compresses a finished
+/// thread's rollout after the path was handed out.
 pub async fn read_tool_result_from_rollout(file_path: &str, call_id: &str) -> Option<String> {
-    let file = match tokio::fs::File::open(file_path).await {
-        Ok(file) => file,
+    let path = Path::new(file_path);
+    let opened = match open_rollout_lines(path).await {
+        Err(err) if err.kind() == ErrorKind::NotFound && !file_path.ends_with(".zst") => {
+            open_rollout_lines(Path::new(&format!("{file_path}.zst"))).await
+        }
+        opened => opened,
+    };
+    let mut lines = match opened {
+        Ok(lines) => lines,
         Err(err) => {
             tracing::warn!(error = %err, file_path = %file_path, "error opening rollout");
             return None;
         }
     };
-    let mut lines = BufReader::new(file).lines();
     loop {
         let line = match lines.next_line().await {
             Ok(Some(line)) => line,

@@ -98,7 +98,10 @@ impl CodexSession {
         client: &JsonRpcClient,
         sink: &dyn SessionSink,
     ) -> Result<(), AdapterError> {
-        match tokio::time::timeout(
+        // A failed handshake closes the client either way: a server that
+        // rejected `initialize` may still be alive reading stdin, and leaving
+        // it installed would report the session as spawned.
+        let error = match tokio::time::timeout(
             Duration::from_millis(HANDSHAKE_TIMEOUT_MS),
             client.request("initialize", Some(initialize_params(true))),
         )
@@ -107,16 +110,21 @@ impl CodexSession {
             Ok(Ok(_)) => {
                 client.notify("initialized", None);
                 *self.status.lock_recover() = AdapterProcessStatus::Ready;
+                return Ok(());
             }
-            Ok(Err(e)) => return Err(e.into()),
+            Ok(Err(error)) => {
+                // The server's message is free text; the caller gets it, the log does not.
+                tracing::error!(session_id = %self.id, "codex handshake rejected");
+                error.into()
+            }
             Err(_) => {
                 tracing::error!(session_id = %self.id, "codex handshake timeout");
                 sink.on_error(AdapterError::Timeout("handshake timeout"));
-                client.close();
-                return Err(AdapterError::Timeout("handshake timeout"));
+                AdapterError::Timeout("handshake timeout")
             }
-        }
-        Ok(())
+        };
+        client.close();
+        Err(error)
     }
     fn spawn_process(
         &self,
