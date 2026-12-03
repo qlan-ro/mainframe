@@ -9,6 +9,7 @@
 import { groupTurnSteps, canShowToolProgress, type Step } from '../../view-model/turn/group-steps';
 import { toolKind } from '../../view-model/turn/tool-kind';
 import { resolveToolStatus } from '../../view-model/turn/tool-status';
+import { endedIn } from './slice-late-results';
 import { inlinePreviewReference } from './inline-preview-reference';
 import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
@@ -98,8 +99,12 @@ export function useTailStep(): Step | undefined {
     const key = value.model.runningKey;
     if (key === undefined) return undefined;
     let tail: Step | undefined;
-    for (const steps of turnSteps(value, key, pendingToolIds, true).values()) {
-      tail = steps[steps.length - 1] ?? tail;
+    const grouped = turnSteps(value, key, pendingToolIds, true);
+    for (const slice of slicesOf(value.model, key)) {
+      if (slice.opens || slice.hiddenPromptEvent) tail = undefined;
+      const steps = grouped.get(slice.messageId);
+      const last = steps?.[steps.length - 1];
+      if (last) tail = endedIn(value.model, key, [last]) ? undefined : last;
     }
     if (tail?.type === 'group') return tail.live ? tail : undefined;
     const part = tail?.unit.part;

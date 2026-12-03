@@ -8,7 +8,7 @@
  * Compacting and a reconnect outrank those; "Waiting on 2 agents, 1 command" shows only for waited-on work no loaded
  * row shows running.
  */
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import { messageMeta, type TranscriptMessage } from '@/features/chat/view-model/transcript-message';
 import { partStatusOf } from '../view-model/aui-bridge';
 import { isPlaceholder } from '../view-model/placeholder';
 import { resolveToolStatus } from '../view-model/turn/tool-status';
@@ -60,6 +60,21 @@ const isQueued = (message: TranscriptMessage) =>
 export function statusAnchorId(messages: readonly TranscriptMessage[]): string | null {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (!isQueued(messages[index]!) && !isPlaceholder(messages[index])) return messages[index]!.id;
+  }
+  return null;
+}
+
+function hasVisibleContent(message: TranscriptMessage): boolean {
+  if (message.role !== 'assistant' || messageMeta(message)?.errorText) return true;
+  return message.content.some((part) =>
+    part.type === 'text' || part.type === 'reasoning' ? Boolean(part.text.trim()) : true,
+  );
+}
+
+export function visibleTailId(messages: readonly TranscriptMessage[]): string | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (!isPlaceholder(message) && hasVisibleContent(message)) return message.id;
   }
   return null;
 }

@@ -108,9 +108,9 @@ it('says Waiting on you while a request waits on the viewer', () => {
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Waiting on you$/);
 });
 
-it('sits above a prompt queued behind the turn', () => {
+it('sits below a prompt queued behind the turn', () => {
   show([user('Go', 'u1'), user('And this', 'q1', { queued: true })]);
-  expect(progress()!.nextElementSibling).toHaveTextContent('And this');
+  expect(progress()!.previousElementSibling).toHaveTextContent('And this');
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
 });
 

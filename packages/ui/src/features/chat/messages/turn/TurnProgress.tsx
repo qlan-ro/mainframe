@@ -6,7 +6,7 @@ import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
-import { QUIET_MS, THINKING, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
+import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { useTailStep } from './use-slice-steps';
 
@@ -25,7 +25,7 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const live = useTurnLive();
   const step = useTailStep();
   const turn = useTurnSelector(({ model }) => model.runningKey, undefined);
-  const anchor = useThreadMessagesSelector(statusAnchorId);
+  const anchor = useThreadMessagesSelector(visibleTailId);
   const last = step?.type === 'group' ? step.units[step.units.length - 1] : step?.unit;
   const candidate = last?.messageId === anchor ? step : undefined;
   const row = candidate && (candidate.type === 'group' ? `group:${candidate.key}` : candidate.key);
@@ -74,7 +74,7 @@ export function ProgressLine({
     return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
   const needsYou = phase.kind === 'needs-you';
   return (
-    <Container data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
+    <Container data-testid={testId} data-phase={phase.kind}>
       <TraceLine
         role={inline ? undefined : 'status'}
         status={needsYou ? 'warn' : 'running'}

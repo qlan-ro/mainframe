@@ -69,7 +69,7 @@ export function MessageFooter({ user = false, hideTime = false }: { user?: boole
   return (
     <div
       data-testid="chat-message-footer"
-      className={cn('mf-tr-footer mt-1 flex h-6 items-center gap-0.5', user && 'justify-end')}
+      className={cn('mf-tr-footer mt-1 flex h-6 items-center gap-0.5 empty:hidden', user && 'justify-end')}
     >
       {!user && !hideTime && <MessageTime />}
       <MessageActionBar user={user} />
