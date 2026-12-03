@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, plainList, prompt, stamps, text } from './fixtures';
+import { assistant, bash, denied, failed, plainList, prompt, stamps, text, tool } from './fixtures';
 import { show } from './transcript-harness';
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
@@ -125,4 +125,27 @@ it('summarizes earlier groups and restores the summary when the turn ends', () =
   view.update(messages, { isRunning: false });
   fireEvent.click(screen.getByRole('button', { name: /Worked/ }));
   expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName('Done: Ran 2 commands, 1 failed');
+});
+
+it('shows the denied final call in a folded MCP repeat at the tail', () => {
+  const toolName = 'mcp__linear__get_issue';
+  const calls = [
+    tool({ toolCallId: 'm1', toolName, args: { id: 'TEST-1' } }),
+    tool({ toolCallId: 'm2', toolName, args: { id: 'TEST-2' }, ...denied }),
+  ];
+  show([prompt('Check both issues'), assistant(calls, 'tail', { stamps: stamps('user', ['work', 'work']) })], {
+    isRunning: true,
+    scroll: plainList(),
+  });
+
+  const row = screen.getByTestId('chat-step-group-m1-toggle');
+  expect(row).toHaveAccessibleName(/^Denied calling get_issue\s*on Linear/);
+  expect(row).toHaveTextContent(/^Denied calling get_issue\s*on Linear/);
+  expect(screen.getByTestId('chat-step-group-m1-receipt')).toHaveTextContent(/^1 denied$/);
+
+  fireEvent.click(row);
+  const repeat = screen.getByTestId('chat-step-repeat-m1-toggle');
+  expect(repeat).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(repeat);
+  expect(screen.getByTestId('chat-row-m2-toggle')).toHaveAccessibleName(/^Denied calling get_issue\s*on Linear/);
 });
