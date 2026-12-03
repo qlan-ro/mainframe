@@ -648,15 +648,14 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
     await closeTauriApp(app);
   });
 
-  test('a failed command is counted in the work row, which opens on its output', async () => {
+  test('opening the work row shows the unresolved failed command output', async () => {
     const { page } = app;
     await sendMessage(page, 'Run the test suite, then run a bad command');
     await waitForIdle(page, 60_000);
 
-    // The record names the failure (Trace's Whole Turn); its reveal shows on hover beside it.
-    await expect(page.locator('[data-testid^="chat-work-toggle-"]')).toHaveAccessibleName(/, 1 command failed/);
-    await page.locator('[data-testid^="chat-work-header-"]').hover();
-    await page.locator('[data-testid^="chat-work-failed-"]').click();
+    const record = page.locator('[data-testid^="chat-work-toggle-"]');
+    await expect(record).toHaveAccessibleName(/Worked/);
+    if ((await record.getAttribute('aria-expanded')) !== 'true') await record.click();
 
     const bad = toolRow(page, 'Bash').nth(1);
     await expect(bad).toContainText('exit 127');

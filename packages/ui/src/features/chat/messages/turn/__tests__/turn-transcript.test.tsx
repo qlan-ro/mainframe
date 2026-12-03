@@ -231,6 +231,6 @@ describe('a manual choice', () => {
     await act(async () => {});
     expect(isOpen()).toBe(false);
     expect(header()).toHaveAccessibleName('Worked');
-    expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show the failed step', hidden: true })).not.toBeInTheDocument();
   });
 });

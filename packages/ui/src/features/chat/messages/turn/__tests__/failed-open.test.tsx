@@ -45,7 +45,7 @@ it('keeps six different failures closed after later successes and still counts a
     />,
   );
   expect(header()).toHaveAccessibleName('Worked');
-  expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show the failed step', hidden: true })).not.toBeInTheDocument();
   // They are steps of one run with the calls that came after: its row counts them and stays closed.
   const run = screen.getByTestId('chat-step-group-bad-0');
   expect(run).toHaveAttribute('data-state', 'closed');
