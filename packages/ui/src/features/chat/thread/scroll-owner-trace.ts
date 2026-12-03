@@ -138,6 +138,7 @@ function traceBuffer(viewport: HTMLElement, current: OwnerState) {
   const flush = (reason: string) => {
     getHost().log('info', 'scroll-owner', 'scroll trace', {
       reason,
+      scroller: viewport.dataset.transcriptScroller ?? 'plain',
       fields: [
         'ms',
         'kind',

@@ -57,7 +57,7 @@ function Harness({ children, messages }: { children: ReactNode; messages: Thread
 }
 
 beforeEach(() => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -67,7 +67,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   vi.unstubAllGlobals();
 });
 
@@ -110,6 +110,18 @@ describe('ChatThread — plain transcript list', () => {
     expect(viewport).toHaveAttribute('data-scrollbar', 'none');
     expect(viewport.className).not.toContain('overflow-anchor');
     expect(viewport.className).toContain('overflow-y-auto');
+  });
+
+  it('switches the live viewport between the plain owner and shadcn', () => {
+    const plain = renderViewport();
+    act(() => useUiPrefs.getState().setTranscriptScroller('shadcn'));
+    const scroller = screen.getByRole('region', { name: 'Messages' });
+    expect(scroller).toHaveAttribute('data-transcript-scroller', 'shadcn');
+    expect(plain).not.toBeInTheDocument();
+    expect(scroller).not.toContainElement(screen.getByTestId('chat-thread-footer'));
+    act(() => useUiPrefs.getState().setTranscriptScroller('plain'));
+    expect(scroller).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-thread-viewport')).toHaveAttribute('data-transcript-scroller', 'plain');
   });
 
   it('puts the composer below the scroller, not inside it', () => {

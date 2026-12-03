@@ -78,7 +78,7 @@ const PREVIEW = [message('agent:prompt', 1, 'user'), message('s3'), message('s4'
 beforeEach(() => {
   releaseSubagentHistory('chat');
   request.mockReset();
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
 });
 
 it('keeps the last steps on screen while the earlier ones load, and after the load fails', async () => {

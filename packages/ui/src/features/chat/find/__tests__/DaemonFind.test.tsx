@@ -48,7 +48,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   f.canSearch = true;
   document.querySelector('[data-chat-column]')?.remove();
 });
@@ -135,7 +135,7 @@ it('loads a missing item even when its partial container is already visible', as
 
 describe('on the plain list', () => {
   it('loads a window around an unloaded match and asks for the jump once', async () => {
-    useUiPrefs.setState({ plainTranscript: true });
+    useUiPrefs.setState({ transcriptScroller: 'plain' });
     const jumps = vi.fn();
     window.addEventListener('jump', jumps);
     const view = render(
@@ -162,7 +162,7 @@ describe('on the plain list', () => {
   });
 
   it('has no in-page find to fall back on: a daemon without search says so', async () => {
-    useUiPrefs.setState({ plainTranscript: true });
+    useUiPrefs.setState({ transcriptScroller: 'plain' });
     f.canSearch = false;
     const view = render(
       <>

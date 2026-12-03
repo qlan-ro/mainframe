@@ -32,6 +32,7 @@ vi.mock('../../orchestration/AgentOutboxChip', () => ({ AgentOutboxChip: () => n
 vi.mock('../../gates/ChatGateMount', () => ({ ChatGateMount: () => null }));
 vi.mock('../../runtime/chat-extras', () => ({ useChatExtras: () => ({ state: { chatId: 'chat-1' } }) }));
 
+import { useUiPrefs } from '@/store/ui-prefs';
 import { ChatThreadViewport } from '../ChatThreadViewport';
 
 const FOOTER_HEIGHT = 200;
@@ -68,6 +69,7 @@ function Harness({
 const isFooterBand = (el: HTMLElement) => el.firstElementChild?.getAttribute('data-testid') === 'chat-thread-footer';
 
 beforeEach(() => {
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   frames = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('cancelAnimationFrame', () => {});

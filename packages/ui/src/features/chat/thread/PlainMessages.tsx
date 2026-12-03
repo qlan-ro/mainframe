@@ -1,3 +1,4 @@
+import { MessageScroller } from '@shadcn/react/message-scroller';
 import { memo, useEffect, useMemo, type ComponentProps } from 'react';
 import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
@@ -91,20 +92,42 @@ export function PlainMessages({ components }: { components: MessageComponents })
   const rows = useTailFirstRows(all, scroll, orderOf);
   const userCount = loaded.filter((row) => row.user).length;
   // One flat list of keyed siblings, so the indicator keeps its element while rows are added around it.
-  const children = rows.map(({ id, index, standIn }) => (
-    <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
-  ));
+  const shadcn = scroll?.shadcn === true;
+  const Content = shadcn ? MessageScroller.Content : 'div';
+  const children = rows.map(({ id, index, standIn, user }) => {
+    const key = standIn ? STAND_IN_KEY : (keys.get(id) ?? id);
+    const message = <MessageRow key={key} index={index} components={components} />;
+    return shadcn ? (
+      <MessageScroller.Item key={key} messageId={id} scrollAnchor={user}>
+        {message}
+      </MessageScroller.Item>
+    ) : (
+      message
+    );
+  });
   let tail = rows.length - 1;
   while (tail >= 0 && rows[tail]!.standIn) tail--;
-  children.splice(tail + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
+  if (!shadcn || rows.length > 0)
+    children.splice(
+      tail + 1,
+      0,
+      shadcn ? (
+        <MessageScroller.Item key={PROGRESS_KEY}>
+          <TurnProgress />
+        </MessageScroller.Item>
+      ) : (
+        <TurnProgress key={PROGRESS_KEY} />
+      ),
+    );
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
   }, [shown]);
   return (
     <DisclosureStateProvider>
-      <div
+      <Content
         data-testid="chat-message-list"
+        className={shadcn ? 'pb-4' : undefined}
         data-loaded-count={loaded.length}
         data-loaded-user-count={userCount}
         data-virtualized={false}
@@ -115,7 +138,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
         {children}
-      </div>
+      </Content>
     </DisclosureStateProvider>
   );
 }

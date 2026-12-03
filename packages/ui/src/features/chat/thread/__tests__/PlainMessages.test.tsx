@@ -9,6 +9,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
+import { MessageScroller } from '@shadcn/react/message-scroller';
 import { FIRST_ROWS } from '../use-tail-first-rows';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
@@ -93,6 +94,31 @@ describe('PlainMessages', () => {
     expect(list).toHaveAttribute('data-loaded-user-count', '2');
     expect(list).toHaveAttribute('data-virtualized', 'false');
     expect(markFirstTranscriptShown).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the existing shadcn item elements and their turn anchors when history lands above them', () => {
+    const messages = make(12);
+    const tree = (shown: ThreadMessageLike[]) => (
+      <Harness messages={shown}>
+        <MessageScroller.Provider autoScroll>
+          <MessageScroller.Root>
+            <MessageScroller.Viewport>
+              <TranscriptScrollProvider value={{ ...controller, shadcn: true }}>
+                <PlainMessages components={components} />
+              </TranscriptScrollProvider>
+            </MessageScroller.Viewport>
+          </MessageScroller.Root>
+        </MessageScroller.Provider>
+      </Harness>
+    );
+    const view = render(tree(messages.slice(4)));
+    const list = screen.getByTestId('chat-message-list');
+    const original = list.querySelector(':scope > [data-message-id="m4"]');
+    expect(original).toHaveAttribute('data-scroll-anchor', 'true');
+    view.rerender(tree(messages));
+    expect(list.firstElementChild).toHaveAttribute('data-message-id', 'm0');
+    expect(list.querySelector(':scope > [data-message-id="m4"]')).toBe(original);
+    expect(list.querySelector(':scope > [data-message-id="m5"]')).toHaveAttribute('data-scroll-anchor', 'false');
   });
 
   it('mounts only the newest rows of a long window at the first commit', () => {

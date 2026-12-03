@@ -65,12 +65,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
-  useUiPrefs.setState({ plainTranscript: true, historyTurns: 2 });
+  useUiPrefs.setState({ transcriptScroller: 'plain', historyTurns: 2 });
 });
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
 });
 
 describe('a window around a jump target, in the controller', () => {
