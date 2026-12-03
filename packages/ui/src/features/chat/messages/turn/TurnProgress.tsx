@@ -19,6 +19,7 @@ function useTurnLive(): boolean {
 }
 
 const TailPhase = createContext<TurnPhase | null>(null);
+const TakeoverCandidate = createContext<string | undefined>(undefined);
 const ThinkingOwner = createContext<string | undefined>(undefined);
 
 export function TurnProgressProvider({ children }: { children: ReactNode }) {
@@ -37,9 +38,15 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const owner = source && phase.kind === 'label' && phase.identity === 'Thinking' ? row : undefined;
   return (
     <TailPhase.Provider value={live && !owner ? phase : null}>
-      <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
+      <TakeoverCandidate.Provider value={source ? row : undefined}>
+        <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
+      </TakeoverCandidate.Provider>
     </TailPhase.Provider>
   );
+}
+
+export function useTakeoverCandidate(stepKey: string): boolean {
+  return useContext(TakeoverCandidate) === stepKey;
 }
 
 export function useStepThinking(stepKey: string) {

@@ -99,7 +99,7 @@ describe('footers and times', () => {
     ];
     const view = show(messages(true), { isRunning: true, scroll: list === 'plain' ? plainList() : undefined });
     const reply = () => within(screen.getByTestId('chat-assistant-message'));
-    const group = reply().getByRole('button', { name: /Ran 2 commands/ });
+    const group = reply().getByRole('button', { name: list === 'plain' ? /^Done: Ran git status/ : /Ran 2 commands/ });
     await advance(list === 'plain' ? 5000 : 1000);
     const thinking = screen.getByText('Thinking', { selector: ':not(.sr-only)' });
     if (list === 'virtual') {
@@ -159,7 +159,7 @@ describe('the retained command group', () => {
     const view = show(messages(true), { isRunning: true, scroll: plainList() });
     const row = screen.getByRole('button', { name: /Running git status/ }).closest('[data-work-turn]')!;
     view.update(messages(false));
-    const trigger = within(row as HTMLElement).getByRole('button', { name: /Ran 2 commands/ });
+    const trigger = within(row as HTMLElement).getByRole('button', { name: /^Done: Ran git status/ });
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chat-step-group-a-body')).toBeVisible();
