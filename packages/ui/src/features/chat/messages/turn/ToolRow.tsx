@@ -114,8 +114,7 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
   return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
 }
 
-function StandardRow({ unit, part, turnKey }: ToolRowProps) {
-  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
+export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
   const call = useToolFacts({ unit, part });
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
@@ -127,26 +126,40 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
         : call;
   const { status, kind } = facts;
   const duration = useStepDuration({ ...facts, running: status === 'running' });
-  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { target, filePath } = useRowTarget(part, facts);
   const hasReceipt = Boolean(facts.diff || facts.receipt || duration);
+  return {
+    facts,
+    filePath,
+    presentation: {
+      name: rowName({ ...facts, target }),
+      statusWord: STATUS_WORDS[status],
+      status: traceStatus(status),
+      icon: <RowGlyph icon={KIND_ICONS[kind]} status={status} />,
+      verb: facts.verb,
+      target,
+      mono: facts.mono,
+      where: facts.where,
+      receipt: hasReceipt && <Receipt facts={facts} duration={duration} />,
+    },
+  };
+}
+
+function StandardRow({ unit, part, turnKey }: ToolRowProps) {
+  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
+  const { facts, filePath, presentation } = useToolRowPresentation({ unit, part });
+  const { kind, status } = facts;
+  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   return (
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-row-${part.toolCallId}`}
-      name={thinking ? 'Thinking' : rowName({ ...facts, target })}
+      {...presentation}
+      name={thinking ? 'Thinking' : presentation.name}
       {...thinkingProps}
-      statusWord={STATUS_WORDS[status]}
-      icon={<RowGlyph icon={KIND_ICONS[kind]} status={status} />}
-      verb={facts.verb}
-      target={target}
-      mono={facts.mono}
-      where={facts.where}
-      receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
-      status={traceStatus(status)}
       actions={
         !thinking && FILE_KINDS.has(kind) ? (
-          <FileActions part={part} kind={kind} target={target} diff={status !== 'denied'} />
+          <FileActions part={part} kind={kind} target={presentation.target} diff={status !== 'denied'} />
         ) : undefined
       }
       defaultOpen={failedOpen}
