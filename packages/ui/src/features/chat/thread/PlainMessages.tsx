@@ -19,6 +19,7 @@ interface Row {
   id: string;
   index: number;
   user: boolean;
+  assistant: boolean;
   /** assistant-ui's stand-in for a reply that has not begun: its id changes whenever the message before it does. */
   standIn: boolean;
 }
@@ -31,8 +32,8 @@ const STAND_IN_KEY = 'reply-stand-in';
 const PROGRESS_KEY = 'turn-progress';
 function rowMark(message: TranscriptMessage): string {
   if (isPlaceholder(message)) return 'p';
-  if (message.role !== 'user') return 'x';
-  return 'u';
+  if (message.role === 'assistant') return 'a';
+  return message.role === 'user' ? 'u' : 'x';
 }
 
 /** One message. Its index comes from the list, once, not from a search per row. */
@@ -58,10 +59,39 @@ function useRows(): Row[] {
             index,
             user: row[0] === 'u',
             standIn: row[0] === 'p',
+            assistant: row[0] === 'p' || row[0] === 'a',
           }))
         : [],
     [serialized],
   );
+}
+
+function messageItems(rows: Row[], keys: ReadonlyMap<string, string>, shadcn: boolean, components: MessageComponents) {
+  const children = rows.map(({ id, index, standIn, user }) => {
+    const key = keys.get(id) ?? id;
+    const messageKey = user ? key : id;
+    const message = <MessageRow key={standIn ? STAND_IN_KEY : messageKey} index={index} components={components} />;
+    return shadcn ? (
+      <MessageScroller.Item key={key} messageId={id} scrollAnchor={user}>
+        {message}
+      </MessageScroller.Item>
+    ) : (
+      message
+    );
+  });
+  if (shadcn) {
+    if (rows.length)
+      children.push(
+        <MessageScroller.Item key={PROGRESS_KEY}>
+          <TurnProgress />
+        </MessageScroller.Item>,
+      );
+  } else {
+    let tail = rows.length;
+    while (tail > 0 && rows[tail - 1]!.standIn) tail--;
+    children.splice(tail, 0, <TurnProgress key={PROGRESS_KEY} />);
+  }
+  return children;
 }
 
 /**
@@ -77,8 +107,9 @@ function useRows(): Row[] {
  */
 export function PlainMessages({ components }: { components: MessageComponents }) {
   const loaded = useRows();
-  // A sent message keeps the row of the pending bubble it replaces.
-  const keys = useRowKeys(loaded);
+  const scroll = useTranscriptScroll();
+  const shadcn = scroll?.shadcn === true;
+  const keys = useRowKeys(loaded, shadcn);
   const foldedAway = useFoldedAwayRows();
   const all = useMemo(
     () => (foldedAway.size ? loaded.filter((row) => !foldedAway.has(row.id)) : loaded),
@@ -88,37 +119,9 @@ export function PlainMessages({ components }: { components: MessageComponents })
     const order = new Map(loaded.map((row) => [row.id, row.index]));
     return (id: string) => order.get(id);
   }, [loaded]);
-  const scroll = useTranscriptScroll();
   const rows = useTailFirstRows(all, scroll, orderOf);
   const userCount = loaded.filter((row) => row.user).length;
-  // One flat list of keyed siblings, so the indicator keeps its element while rows are added around it.
-  const shadcn = scroll?.shadcn === true;
   const Content = shadcn ? MessageScroller.Content : 'div';
-  const children = rows.map(({ id, index, standIn, user }) => {
-    const key = standIn ? STAND_IN_KEY : (keys.get(id) ?? id);
-    const message = <MessageRow key={key} index={index} components={components} />;
-    return shadcn ? (
-      <MessageScroller.Item key={key} messageId={id} scrollAnchor={user}>
-        {message}
-      </MessageScroller.Item>
-    ) : (
-      message
-    );
-  });
-  let tail = rows.length - 1;
-  while (tail >= 0 && rows[tail]!.standIn) tail--;
-  if (!shadcn || rows.length > 0)
-    children.splice(
-      tail + 1,
-      0,
-      shadcn ? (
-        <MessageScroller.Item key={PROGRESS_KEY}>
-          <TurnProgress />
-        </MessageScroller.Item>
-      ) : (
-        <TurnProgress key={PROGRESS_KEY} />
-      ),
-    );
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
@@ -137,7 +140,7 @@ export function PlainMessages({ components }: { components: MessageComponents })
         // to come.
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
-        {children}
+        {messageItems(rows, keys, shadcn, components)}
       </Content>
     </DisclosureStateProvider>
   );

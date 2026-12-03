@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
-import {
-  AssistantRuntimeProvider,
-  MessagePrimitive,
-  ThreadPrimitive,
-  useExternalStoreRuntime,
-  type ThreadMessageLike,
-} from '@assistant-ui/react';
-import { MessageScroller } from '@shadcn/react/message-scroller';
+import type { ThreadMessageLike } from '@assistant-ui/react';
+import { components, controller, Harness, make } from './plain-messages-fixture';
 import { FIRST_ROWS } from '../use-tail-first-rows';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
@@ -24,49 +17,6 @@ vi.mock('../use-folded-away-rows', () => ({ useFoldedAwayRows: () => foldedAway.
 import { PlainMessages } from '../PlainMessages';
 import { TranscriptList } from '../TranscriptList';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
-
-const Row = () => (
-  <MessagePrimitive.Root data-testid="row">
-    <MessagePrimitive.Parts />
-  </MessagePrimitive.Root>
-);
-const components = { UserMessage: Row, AssistantMessage: Row, SystemMessage: Row };
-
-const make = (count: number): ThreadMessageLike[] =>
-  Array.from({ length: count }, (_, i) => ({
-    id: `m${i}`,
-    role: i % 2 === 0 ? 'user' : 'assistant',
-    content: `text ${i}`,
-  }));
-
-function Harness({
-  messages,
-  children,
-  isRunning = false,
-}: {
-  messages: ThreadMessageLike[];
-  children: ReactNode;
-  isRunning?: boolean;
-}) {
-  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages,
-    convertMessage: (message) => message,
-    isRunning,
-    onNew: async () => {},
-  });
-  return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <ThreadPrimitive.Root>{children}</ThreadPrimitive.Root>
-    </AssistantRuntimeProvider>
-  );
-}
-
-const controller = {
-  owned: true,
-  viewportElement: { current: null },
-  isFollowing: () => true,
-  beginInteraction: () => () => undefined,
-};
 
 beforeEach(() => {
   vi.mocked(markFirstTranscriptShown).mockClear();
@@ -94,31 +44,6 @@ describe('PlainMessages', () => {
     expect(list).toHaveAttribute('data-loaded-user-count', '2');
     expect(list).toHaveAttribute('data-virtualized', 'false');
     expect(markFirstTranscriptShown).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the existing shadcn item elements and their turn anchors when history lands above them', () => {
-    const messages = make(12);
-    const tree = (shown: ThreadMessageLike[]) => (
-      <Harness messages={shown}>
-        <MessageScroller.Provider autoScroll>
-          <MessageScroller.Root>
-            <MessageScroller.Viewport>
-              <TranscriptScrollProvider value={{ ...controller, shadcn: true }}>
-                <PlainMessages components={components} />
-              </TranscriptScrollProvider>
-            </MessageScroller.Viewport>
-          </MessageScroller.Root>
-        </MessageScroller.Provider>
-      </Harness>
-    );
-    const view = render(tree(messages.slice(4)));
-    const list = screen.getByTestId('chat-message-list');
-    const original = list.querySelector(':scope > [data-message-id="m4"]');
-    expect(original).toHaveAttribute('data-scroll-anchor', 'true');
-    view.rerender(tree(messages));
-    expect(list.firstElementChild).toHaveAttribute('data-message-id', 'm0');
-    expect(list.querySelector(':scope > [data-message-id="m4"]')).toBe(original);
-    expect(list.querySelector(':scope > [data-message-id="m5"]')).toHaveAttribute('data-scroll-anchor', 'false');
   });
 
   it('mounts only the newest rows of a long window at the first commit', () => {
