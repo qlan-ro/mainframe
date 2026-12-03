@@ -64,7 +64,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 "1 failed, retried" in grey, so a recovered failure doesn't shout.
 
-Both transcript scrollers use the same message rows. Sending a message returns the chat to the latest output. Scrolling up during a reply leaves the reader in place. A command title that can switch to Thinking reserves 26 px in both states.
+Both transcript scrollers use the same message rows. Sending a message returns the chat to the latest output. Scrolling up during a reply leaves the reader in place. Standalone Thinking and the first tool title each occupy a 30 px row. The prose above them keeps its position when it becomes the first work step.
 
 ## Unresolved
 

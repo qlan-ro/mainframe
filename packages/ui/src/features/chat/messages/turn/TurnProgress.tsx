@@ -58,7 +58,7 @@ export function useStepThinking(stepKey: string) {
 
 export function TurnProgress() {
   const phase = useContext(TailPhase);
-  return phase ? <ProgressLine phase={phase} /> : null;
+  return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 
 /**
@@ -69,17 +69,19 @@ export function ProgressLine({
   phase,
   testId = 'chat-turn-progress',
   inline = false,
+  className,
 }: {
   phase: TurnPhase;
   testId?: string;
   inline?: boolean;
+  className?: string;
 }) {
   const Container = inline ? 'span' : 'div';
   if (phase.kind !== 'label' && phase.kind !== 'needs-you')
     return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
   const needsYou = phase.kind === 'needs-you';
   return (
-    <Container data-testid={testId} data-phase={phase.kind}>
+    <Container data-testid={testId} data-phase={phase.kind} className={className}>
       <TraceLine
         role={inline ? undefined : 'status'}
         status={needsYou ? 'warn' : 'running'}
