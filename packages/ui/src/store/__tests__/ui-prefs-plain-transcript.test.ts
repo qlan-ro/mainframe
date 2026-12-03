@@ -12,18 +12,17 @@ async function reloadStore() {
 
 beforeEach(() => localStorage.clear());
 
-it('starts with today’s transcript list on a clean install', async () => {
-  expect((await reloadStore()).getState().plainTranscript).toBe(false);
-});
-
-it('keeps the plain list once turned on', async () => {
-  const store = await reloadStore();
-  store.getState().setPlainTranscript(true);
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state.plainTranscript).toBe(true);
-  expect((await reloadStore()).getState().plainTranscript).toBe(true);
-});
-
-it.each([['yes'], [1], [null]])('reads a stored %j as off', async (stored) => {
+it.each([
+  [true, 'plain'],
+  [false, 'plain'],
+  [null, 'plain'],
+])('migrates the old switch %s', async (stored, expected) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({ state: { plainTranscript: stored }, version: 9 }));
-  expect((await reloadStore()).getState().plainTranscript).toBe(false);
+  expect((await reloadStore()).getState().transcriptScroller).toBe(expected);
+});
+
+it('keeps the shadcn scroller across restarts', async () => {
+  const store = await reloadStore();
+  store.getState().setTranscriptScroller('shadcn');
+  expect((await reloadStore()).getState().transcriptScroller).toBe('shadcn');
 });

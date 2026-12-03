@@ -6,7 +6,7 @@ import type {
   HistoryWindow,
   ReplayCursor,
 } from '@qlan-ro/mainframe-types';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
 import { pageLiveHistory } from './acp-history-page';
 import { AroundWindow, type AroundResult, type AroundStep, type DetachedHistory } from './acp-history-around';
@@ -180,7 +180,7 @@ export class AcpHistory {
   }
 
   private canAround(): boolean {
-    if (!useUiPrefs.getState().plainTranscript) return false;
+    if (!usesMountedTranscript(useUiPrefs.getState())) return false;
     const client = this.host.client();
     return client.mainframeCapabilities?.historyAround === true && typeof client.historyAround === 'function';
   }

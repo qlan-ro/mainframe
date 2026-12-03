@@ -17,7 +17,7 @@ import type { TurnModel, TurnScope } from '../../view-model/turn/types';
 type Prefs = ReturnType<typeof useUiPrefs.getState>;
 
 /** The display settings a cached transcript was drawn with. */
-const presentationOf = (prefs: Prefs) => `${prefs.finishedWork}|${prefs.plainTranscript}|${prefs.historyTurns}`;
+const presentationOf = (prefs: Prefs) => `${prefs.finishedWork}|${prefs.transcriptScroller}|${prefs.historyTurns}`;
 
 /** What the window is: an older page lowers its floor, a trim raises it, a jump window replaces it. */
 function windowOf(state: ChatThreadState): readonly unknown[] {

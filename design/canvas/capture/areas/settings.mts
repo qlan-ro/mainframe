@@ -7,7 +7,7 @@ const area: CaptureArea = {
     {
       file: 'Settings-Chat',
       title: 'Settings — Chat',
-      subtitle: 'What Enter does while a turn runs, and the chip composer preview.',
+      subtitle: 'Composer and transcript preferences.',
       width: 2400,
     },
     {
@@ -38,14 +38,15 @@ const area: CaptureArea = {
         {
           id: 'queue',
           caption: '**Queue** (the default): Enter sends when the agent finishes; ⌥↵ steers (C9).',
-          crop: [0, 48, 1440, 420],
+          crop: [0, 48, 1440, 484],
         },
         {
           id: 'steer',
-          caption: '**Steer**: Enter adds the message to the running turn; ⌥↵ queues.',
-          crop: [0, 48, 1440, 420],
+          caption: 'Steer sends input to the running turn. The transcript uses shadcn Message Scroller.',
+          crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-enter-running-steer').click();
+            await page.getByTestId('settings-chat-scroller-shadcn').click();
             await parkPointer(page);
           },
         },
@@ -53,7 +54,7 @@ const area: CaptureArea = {
           id: 'chips',
           caption:
             '**Mentions and commands as chips** (preview, off by default): the composer shows `@` and `/` tokens as atomic chips; the sent text is unchanged.',
-          crop: [0, 48, 1440, 420],
+          crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-chip-composer').click();
             await parkPointer(page);

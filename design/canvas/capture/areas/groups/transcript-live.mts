@@ -9,7 +9,7 @@ async function plainList(page: Page, showRunningSteps = true): Promise<void> {
     (steps) =>
       localStorage.setItem(
         'mf:ui-prefs',
-        JSON.stringify({ state: { plainTranscript: true, showRunningSteps: steps }, version: 10 }),
+        JSON.stringify({ state: { transcriptScroller: 'plain', showRunningSteps: steps }, version: 10 }),
       ),
     showRunningSteps,
   );

@@ -114,7 +114,10 @@ export function useTailStep(): Step | undefined {
       inlinePreviewReference(part, resolveToolStatus(part, pendingToolIds))
     )
       return undefined;
-    if (tail && canShowToolProgress(tail.unit, { pending: pendingToolIds, background: value.children.background }))
+    if (
+      tail &&
+      canShowToolProgress(tail.unit, { pending: pendingToolIds, background: value.children.background, open: true })
+    )
       return tail;
     return undefined;
   }, undefined);

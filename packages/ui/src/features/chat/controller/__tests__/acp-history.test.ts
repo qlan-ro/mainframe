@@ -39,7 +39,7 @@ function fixture() {
   };
 }
 
-beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT, plainTranscript: true }));
+beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT, transcriptScroller: 'plain' }));
 
 describe('windowed history loading', () => {
   it('applies the whole load-through synchronously and retains the lowered floor', async () => {
