@@ -1,3 +1,4 @@
+import { useUiPrefs } from '@/store/ui-prefs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -19,10 +20,12 @@ let thread: HTMLElement | null = null;
 
 beforeEach(() => {
   vi.useRealTimers();
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   useFindInChatStore.setState({ isOpen: false, query: '', matches: [], activeIndex: 0 });
 });
 
 afterEach(() => {
+  useUiPrefs.setState({ transcriptScroller: useUiPrefs.getInitialState().transcriptScroller });
   thread?.parentElement?.remove();
   thread = null;
   document.querySelectorAll('[data-mf-chat-thread]').forEach((el) => el.remove());
