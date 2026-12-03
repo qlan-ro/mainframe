@@ -607,6 +607,14 @@
       "x": 10900,
       "y": 0
     },
+    "Proposal-WindowTitlebar.dc.html": {
+      "h": 1040,
+      "page": "proposals",
+      "title": "Proposal · Window title bar",
+      "w": 916,
+      "x": 3784,
+      "y": 0
+    },
     "Proposal-Window.dc.html": {
       "h": 1088,
       "page": "proposals",
@@ -756,6 +764,7 @@
     "Chat-RequestToastsGrouped.dc.html",
     "Settings-RequestToasts.dc.html",
     "Proposal-Window.dc.html",
+    "Proposal-WindowTitlebar.dc.html",
     "Proposal-Translucent.dc.html",
     "Proposal-Changes.dc.html"
   ],
