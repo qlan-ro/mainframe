@@ -227,14 +227,18 @@ const area: CaptureArea = {
         await parkPointer(page);
       },
       states: [
-        { id: 'failed-tool', caption: '**A failed step.** The header counts it in rose.', crop: [317, 48, 824, 852] },
+        {
+          id: 'failed-tool',
+          caption: '**A failed step.** The record can be opened to inspect its steps.',
+          crop: [317, 48, 824, 852],
+        },
         {
           id: 'failed-tool-open',
           caption:
             '**Opened on it.** The last failure opens when the turn ends with no later success. The terminal keeps its own red.',
           crop: [317, 48, 824, 852],
           setup: async ({ page }) => {
-            await page.locator('[data-testid^="chat-work-failed-"]').first().click();
+            await openTurn(page, header(page, 0));
             await page.waitForTimeout(2400);
             await parkPointer(page);
           },

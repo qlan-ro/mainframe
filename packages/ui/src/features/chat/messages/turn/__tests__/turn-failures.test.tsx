@@ -1,8 +1,7 @@
-/** Failures in a turn: what opens by itself, the record's count and tone, and the press that opens the failed step. */
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, denied, failed, prompt, running, stamp, stamps, text, tool, user } from './fixtures';
+import { assistant, bash, denied, failed, prompt, running, stamp, text, tool, user } from './fixtures';
 import { header, isOpen, show } from './transcript-harness';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -28,7 +27,7 @@ describe('failures', () => {
     expect(screen.getByTestId('artifact-card-result')).toHaveTextContent('Denied');
   });
 
-  it('counts an unresolved failure in the header and opens the turn on it', async () => {
+  it('keeps the record neutral for an unresolved failure', async () => {
     show([
       prompt('Hi'),
       assistant([bash('bad', 'vitest', failed), text('Hm')], 'message', {
@@ -37,13 +36,10 @@ describe('failures', () => {
     ]);
     expect(header()).toHaveAccessibleName('Worked');
     expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status', 'error');
-    const count = screen.getByRole('button', { name: 'Show the failed step' });
-    expect(count.parentElement).toHaveAttribute('data-retried', 'false');
-    fireEvent.click(count);
-    await waitFor(() => expect(isOpen()).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Show the failed step', hidden: true })).not.toBeInTheDocument();
+    fireEvent.click(header());
     // The last step failed, so its output is already visible.
     expect(await screen.findByTestId('chat-bash-output')).toHaveTextContent('boom');
-    await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
   });
 
   it('never counts a denied step: the record and its tone stay neutral, and the row stays closed (#563)', () => {
@@ -62,7 +58,7 @@ describe('failures', () => {
     expect(isOpen()).toBe(true);
   });
 
-  it('reads a retried failure in grey and leaves its row closed', async () => {
+  it('leaves a retried failure closed', () => {
     show([
       prompt('Hi'),
       assistant([bash('bad', 'vitest', failed), bash('good', 'vitest'), text('ok')], 'message', {
@@ -71,26 +67,13 @@ describe('failures', () => {
     ]);
     expect(header()).toHaveAccessibleName('Worked');
     expect(header().querySelector('[data-slot="trace-line"]')).not.toHaveAttribute('data-status');
-    expect(screen.getByRole('button', { name: 'Show the step' }).parentElement).toHaveAttribute('data-retried', 'true');
+    expect(screen.queryByRole('button', { name: 'Show the step', hidden: true })).not.toBeInTheDocument();
     fireEvent.click(header());
     // The failed call is a step of its run: the run's row counts it and stays closed.
     expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'closed');
     expect(screen.getByTestId('chat-step-group-bad-toggle')).toHaveAccessibleName(/, 1 failed$/);
     fireEvent.click(screen.getByTestId('chat-step-group-bad-toggle'));
     expect(screen.getByTestId('chat-row-bad-toggle')).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('opens the run a failed step is in when its count is clicked', async () => {
-    show([
-      prompt('Hi'),
-      assistant([bash('bad', 'vitest', failed), bash('good', 'ls'), bash('more', 'pwd'), text('Hm')], 'message', {
-        stamps: [stamp('user', 'work', { outcome: 'failed' }), ...stamps('user', ['work', 'work', 'answer'])],
-      }),
-    ]);
-    expect(screen.queryByTestId('chat-row-bad-toggle')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show the failed step' }));
-    await waitFor(() => expect(screen.getByTestId('chat-row-bad-toggle')).toHaveFocus());
-    expect(screen.getByTestId('chat-step-group-bad')).toHaveAttribute('data-state', 'open');
   });
 });
 

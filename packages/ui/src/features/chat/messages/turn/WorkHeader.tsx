@@ -1,5 +1,4 @@
 import { useLayoutEffect } from 'react';
-import { LocateFixed } from 'lucide-react';
 import {
   TraceCollapsible,
   TraceCollapsibleTrigger,
@@ -12,7 +11,6 @@ import { failureText } from '../../view-model/turn/failure-text';
 import type { ToolKind } from '../../view-model/turn/tool-kind';
 import type { PartState, Turn } from '../../view-model/turn/types';
 import { NO_CHILDREN, childCounts, turnState, type LiveChildren } from './live-children';
-import { RowAction } from './RowDisclosure';
 import { useRevealStep } from './reveal-step';
 import { useTurnActions, useTurnSelector } from './turn-context';
 import { useRowAnchor } from './use-row-anchor';
@@ -52,15 +50,12 @@ function recordName(state: PartState, shown: string, turn: Turn, live: LiveChild
 }
 
 /** Failed steps and delegated tasks whose work failed, with what each was. */
-function failures(turn: Turn, live: LiveChildren) {
+function failureSummary(turn: Turn, live: LiveChildren): string {
   const tasks = turn.children.filter((child) => live.failed.has(child.toolCallId));
   const kinds = tasks.map((child): ToolKind =>
     child.kind === 'workflow' ? 'workflow' : child.taskId || child.taskChatId ? 'delegate' : 'subagent',
   );
-  return {
-    ids: [...turn.failed, ...tasks.map((child) => child.toolCallId)],
-    text: failureText([...turn.failedKinds, ...kinds], turn.retried.length),
-  };
+  return failureText([...turn.failedKinds, ...kinds], turn.retried.length);
 }
 
 const COUNT_CLASS =
@@ -99,25 +94,6 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
   );
 }
 
-/** Opens the turn on a failed or retried step (T1b). */
-function FailedReveal({ turn, ids, text }: { turn: Turn; ids: readonly string[]; text: string }) {
-  const reveal = useRevealStep(turn.key);
-  if (!text) return null;
-  const first = ids[0] ?? turn.retried[0]!;
-  return (
-    <span data-retried={ids.length === 0} className="contents">
-      <RowAction
-        hoverOnly
-        label={`Show ${ids.length ? 'the failed step' : 'the step'}`}
-        testId={`chat-work-failed-${encodeURIComponent(turn.key)}`}
-        onClick={() => reveal(first, { open: true })}
-      >
-        <LocateFixed />
-      </RowAction>
-    </span>
-  );
-}
-
 export function WorkHeader({ turn }: { turn: Turn }) {
   const { toggle, register } = useTurnActions();
   const open = useTurnSelector((state) => state.open(turn.key), true);
@@ -125,8 +101,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const { rowRef, beforeToggle } = useRowAnchor(open);
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn);
-  const failed = failures(turn, live);
-  const shown = title(turn, turn.needsYou || state === 'stopped' ? failed.text : '');
+  const shown = title(turn, turn.needsYou || state === 'stopped' ? failureSummary(turn, live) : '');
   return (
     <TraceCollapsible
       ref={rowRef}
@@ -149,7 +124,6 @@ export function WorkHeader({ turn }: { turn: Turn }) {
           </TraceLine>
         </TraceCollapsibleTrigger>
         <AgentsCount turn={turn} live={live} />
-        <FailedReveal turn={turn} ids={failed.ids} text={failed.text} />
       </div>
     </TraceCollapsible>
   );
