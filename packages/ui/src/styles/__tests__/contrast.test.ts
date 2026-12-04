@@ -1,44 +1,21 @@
 // @vitest-environment node
-/**
- * Contrast guardrail — the CI encoding of the typography/legibility audit
- * (docs/research/2026-07-11-typography-legibility-audit.md §7), repointed at
- * the v2 token layer on 2026-08-06.
- *
- * It read `src/styles/globals.css` until then. That sheet was deleted with the v1
- * shell, so the suite had been failing to even load — no colour token added since
- * has been checked. Hence the source-integrity test below: an ENOENT is loud but
- * a sheet that still exists while the tokens move elsewhere is not, and that is
- * the failure mode that actually bit.
- *
- * Two themes now, not six: the ocean/velvet schemes and the window styles retired
- * with the v2 merge. The sheets layer per theme exactly as the app loads them: the
- * two that `app.css` imports, in its order, then `app.css`'s own rules — it
- * re-points light tokens of its own (`:root:not(.dark)`), which the app paints and
- * this suite missed until 2026-11-24. `.dark` lands on the same element as `:root`
- * in the real app, so a `var()` alias resolves to the DARK value there — which is
- * why the resolver keeps var() lazy.
- *
- * Measured floors at the time of writing (contrast ratios, light / dark):
- *   foreground on background 12.63 / 15.57 · on card 12.63 / 14.10
- *   muted-foreground on background 4.95 / 7.66 · on card 4.95 / 6.94 · on sidebar 4.54 / 5.56
- *   warning as text on background 5.37 / 10.11
- *   foreground on bubble-tinted 11.17 / 9.93   (paled 2026-08-15, still clears by a wide margin)
- *   primary-foreground on primary 3.65 / 3.65  (system blue cannot reach AA)
- *   success on background 3.39 / 9.50          (a glyph/dot hue, never body text)
- *   fail as text on background 5.43 / 6.72 · on its 6% tint, worst surface 4.60 / 4.96
- *   focus on background 4.86 / 5.82
- *
- * `--mf-glass` is gone (2026-08-07): its one consumer, the deleted `layout/SurfaceDragLayer`,
- * is on `bg-background/85` now, so the chip's worst case is `foreground` over
- * `background` — already covered by the first guardrail below.
- *
- * The colour resolver in `./css-color` is verified against Chromium's own
- * `getComputedStyle` + canvas readback for every token here (33/34 exact, the
- * remainder premultiplied-alpha readback noise at α=0.1).
- */
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { composite, contrast, parseRules, resolveOklch, toRgba, type Decls, type RGBA } from './css-color';
+import {
+  ENTRY_SHEET,
+  V2_SHEET,
+  BRIDGE_SHEET,
+  SHEETS,
+  sheets,
+  uiSources,
+  THEME_LAYERS,
+  resolve,
+  color,
+  THEMES,
+  backdrops,
+  inkOn,
+  readSheet,
+} from './contrast-sources';
+import { composite, contrast, type RGBA } from './css-color';
 
 // These walk the whole source tree; a loaded machine needs more than the 5s default.
 vi.setConfig({ testTimeout: 30_000 });
@@ -53,96 +30,15 @@ const UI_COMPONENT_MIN = 3.0;
 /** The strongest `bg-fail` tint, in percent, that may sit under `text-fail`. */
 const FAIL_TEXT_TINT = 6;
 
-/** The app's entry sheet: what it imports, in order, is the token cascade. */
-const ENTRY_SHEET = 'styles/app.css';
-const V2_SHEET = 'styles/globals.css';
-const BRIDGE_SHEET = 'styles/domain-tokens.css';
-
-function readSheet(relative: string): string {
-  const url = new URL(`../../${relative}`, import.meta.url);
-  try {
-    return readFileSync(url, 'utf8');
-  } catch {
-    throw new Error(
-      `contrast guardrail cannot read its token source "${relative}". ` +
-        `If the sheet moved, repoint this test — do not delete it; it went inert ` +
-        `once already when src/styles/globals.css was removed.`,
-    );
-  }
-}
-
-/** The entry sheet's own imports, then the entry sheet. */
-function cascade(): { name: string; rules: Map<string, Decls> }[] {
-  const entry = readSheet(ENTRY_SHEET);
-  const imported = [...entry.matchAll(/^@import '\.\/([\w-]+\.css)';/gm)].map(([, file]) => `styles/${file}`);
-  return [...imported, ENTRY_SHEET].map((name) => ({ name, rules: parseRules(readSheet(name)) }));
-}
-
-const SHEETS = cascade();
-const sheets = {
-  v2: SHEETS.find((sheet) => sheet.name === V2_SHEET)!.rules,
-  bridge: SHEETS.find((sheet) => sheet.name === BRIDGE_SHEET)!.rules,
-  entry: SHEETS[SHEETS.length - 1]!.rules,
-};
-
-function uiSources(): { rel: string; text: string }[] {
-  const root = new URL('../../', import.meta.url);
-  return readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((rel) => /\.tsx?$/.test(rel) && !rel.includes('__tests__'))
-    .map((rel) => ({ rel, text: readFileSync(new URL(rel, root), 'utf8') }));
-}
-
-/**
- * The selectors that match `<html>` per theme, by rising specificity:
- * `:root:not(.dark)` beats `:root` whatever the order of the sheets.
- */
-const THEME_LAYERS: Record<string, string[]> = {
-  light: [':root', ':root:not(.dark)'],
-  dark: [':root', '.dark'],
-};
-
-function resolve(theme: string): Decls {
-  const layers = THEME_LAYERS[theme];
-  if (!layers) throw new Error(`unknown theme "${theme}"`);
-  const out: Decls = {};
-  for (const sel of layers) {
-    // A selector absent from one sheet is normal — the bridge has no @theme block.
-    for (const { rules } of SHEETS) Object.assign(out, rules.get(sel) ?? {});
-  }
-  return out;
-}
-
-/** Read a required token, failing loudly if a re-tint dropped it. */
-function req(t: Decls, token: string): string {
-  const v = t[token];
-  if (v === undefined) throw new Error(`missing token ${token}`);
-  return v;
-}
-
-function color(t: Decls, token: string): RGBA {
-  return toRgba(resolveOklch(req(t, token), (k) => req(t, k)));
-}
-
-const THEMES = Object.keys(THEME_LAYERS);
-
-/** The opaque surfaces readable ink actually lands on. */
-function backdrops(t: Decls): Record<string, RGBA> {
-  return {
-    background: color(t, '--background'),
-    card: color(t, '--card'),
-    popover: color(t, '--popover'),
-    sidebar: color(t, '--sidebar'),
-  };
-}
-
-/** An ink's ratio against a backdrop, compositing it first if it is translucent. */
-function inkOn(ink: RGBA, bg: RGBA): number {
-  return contrast(composite(ink, bg), bg);
-}
-
 describe('token sources', () => {
   it('follows the app’s entry sheet, overrides included', () => {
-    expect(SHEETS.map((sheet) => sheet.name)).toEqual([V2_SHEET, BRIDGE_SHEET, 'styles/toasts.css', ENTRY_SHEET]);
+    expect(SHEETS.map((sheet) => sheet.name)).toEqual([
+      V2_SHEET,
+      BRIDGE_SHEET,
+      'styles/toasts.css',
+      'styles/graphite.css',
+      ENTRY_SHEET,
+    ]);
     // Every token the entry sheet sets on the root must reach the cascade; a new
     // selector there would be skipped in silence.
     const known = new Set(Object.values(THEME_LAYERS).flat());
@@ -150,8 +46,8 @@ describe('token sources', () => {
       ([selector, decls]) => selector.startsWith(':root') && Object.keys(decls).length > 0 && !known.has(selector),
     );
     expect(unread.map(([selector]) => selector)).toEqual([]);
-    expect(resolve('light')['--sidebar-accent']).toBe('#ededf0');
-    expect(resolve('dark')['--sidebar-accent']).toBe('#262628');
+    expect(resolve('light')['--sidebar-accent']).toBe('color-mix(in srgb, var(--foreground) 3.5%, var(--sidebar))');
+    expect(resolve('dark')['--sidebar-accent']).toBe('color-mix(in srgb, var(--foreground) 3.5%, var(--sidebar))');
   });
 
   it('both sheets parse, and each contributes the tokens this guardrail reads', () => {
@@ -209,7 +105,7 @@ describe('v2 contrast guardrail', () => {
     // The session list sits on `background` (AppSidebar re-points `--sidebar`);
     // hover and selection are `sidebar-accent`, at 60% and full strength.
     const t = resolve(theme);
-    const ground = color(t, '--background');
+    const ground = color(t, '--sidebar');
     const accent = color(t, '--sidebar-accent');
     const ink = color(t, '--sidebar-foreground');
     const at = (c: RGBA, a: number): RGBA => ({ ...c, a: c.a * a });

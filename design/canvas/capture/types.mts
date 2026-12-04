@@ -16,6 +16,8 @@ export interface CaptureState {
   pad?: number;
   /** Default: the frame follows the board's Theme tweak. Pin one to draw it always light or dark. */
   theme?: 'light' | 'dark';
+  /** Solid backing for a browser capture of the Graphite CSS; native material is unavailable. */
+  graphiteBacking?: string;
   /** Settle time before the DOM is read, in ms. */
   wait?: number;
 }

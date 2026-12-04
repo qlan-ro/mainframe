@@ -19,6 +19,7 @@ interface Frame {
   board: string;
   id: string;
   caption: string;
+  graphiteBacking?: string;
   theme: 'light' | 'dark' | null;
   viewport: { width: number; height: number };
   crop: Crop;
@@ -40,6 +41,37 @@ async function cropOf(page: Page, state: CaptureState, viewport: Frame['viewport
     Math.min(viewport.width, Math.ceil(box.x + box.width + pad)) - x,
     Math.min(viewport.height, Math.ceil(box.y + box.height + pad)) - y,
   ];
+}
+
+async function captureFrame(
+  page: Page,
+  board: string,
+  state: CaptureState,
+  viewport: Frame['viewport'],
+  css: Set<string>,
+): Promise<Frame> {
+  await page.evaluate((backing) => {
+    document.documentElement.toggleAttribute('data-graphite', Boolean(backing));
+    document.documentElement.style.backgroundColor = backing ?? '';
+  }, state.graphiteBacking);
+
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
+  await page.waitForTimeout(state.wait ?? 400);
+  // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
+  await page.screenshot({ path: path.join(WORK_DIR, `${board}.${state.id}.png`) });
+  const crop = await cropOf(page, state, viewport);
+  const { html, runtimeCss } = await page.evaluate(serialise, [...PATH_ALIASES, ...captureAliases()]);
+  for (const sheet of runtimeCss) css.add(sheet);
+  return {
+    board,
+    id: state.id,
+    caption: state.caption ?? '',
+    graphiteBacking: state.graphiteBacking,
+    theme: state.theme ?? null,
+    viewport,
+    crop,
+    html,
+  };
 }
 
 async function runGroup(
@@ -66,22 +98,7 @@ async function runGroup(
     await group.seed?.(ctx);
     for (const state of group.states) {
       await state.setup?.(ctx);
-      await app.page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
-      await app.page.waitForTimeout(state.wait ?? 400);
-      // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
-      await app.page.screenshot({ path: path.join(WORK_DIR, `${group.board}.${state.id}.png`) });
-      const crop = await cropOf(app.page, state, viewport);
-      const { html, runtimeCss } = await app.page.evaluate(serialise, [...PATH_ALIASES, ...captureAliases()]);
-      for (const sheet of runtimeCss) css.add(sheet);
-      frames.push({
-        board: group.board,
-        id: state.id,
-        caption: state.caption ?? '',
-        theme: state.theme ?? null,
-        viewport,
-        crop,
-        html,
-      });
+      frames.push(await captureFrame(app.page, group.board, state, viewport, css));
       process.stdout.write(`captured ${group.board} / ${state.id}\n`);
     }
   } catch (error) {

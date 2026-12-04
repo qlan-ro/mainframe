@@ -11,4 +11,6 @@ export const getQuota = (id: string, port?: number): Promise<ProviderQuota | nul
 
 /** Force a fresh pull; `null` when the provider still has nothing to report. */
 export const refreshQuota = (id: string, port?: number): Promise<ProviderQuota | null> =>
-  request<ProviderQuota | undefined>('POST', `${apiBase(port)}/api/providers/${id}/quota/refresh`).then((q) => q ?? null);
+  request<ProviderQuota | undefined>('POST', `${apiBase(port)}/api/providers/${id}/quota/refresh`).then(
+    (q) => q ?? null,
+  );
