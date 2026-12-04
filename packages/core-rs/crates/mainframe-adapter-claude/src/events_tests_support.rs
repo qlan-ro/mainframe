@@ -1,5 +1,6 @@
 use super::*;
 use crate::session::ClaudeSession;
+use mainframe_adapter_api::AdapterSession as _;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_claude_workflows::store::ClaudeWorkflowStore;
 use mainframe_types::adapter::SessionOptions;
@@ -19,6 +20,7 @@ pub(super) struct Rec {
     pub(super) last_tool_result_vendor_id: Option<String>,
     pub(super) skill_files: Vec<SkillFileEntry>,
     pub(super) skill_loaded: Vec<mainframe_adapter_api::LoadedSkill>,
+    pub(super) stop_hook_status: Vec<Option<String>>,
     pub(super) cli_messages: Vec<String>,
     pub(super) subagent_records: Vec<(String, String)>,
     pub(super) subagent: Vec<(String, Vec<MessageContent>)>,
@@ -108,6 +110,9 @@ impl SessionSink for RecordingSink {
     }
     fn on_pr_detected(&self, pr: DetectedPr) {
         self.r().prs.push(pr);
+    }
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.r().stop_hook_status.push(status.map(str::to_owned));
     }
     fn on_cli_message(&self, text: &str) {
         self.r().cli_messages.push(text.to_string());
@@ -208,3 +213,38 @@ mod stdout;
 
 #[path = "events_tests_quota.rs"]
 mod quota;
+
+#[test]
+fn stop_hook_status_waits_for_response_without_releasing_input() {
+    use mainframe_adapter_api::adapter::InputQuiescence;
+    use serde_json::json;
+
+    let session = session();
+    let sink = RecordingSink::default();
+    let event = |subtype, outcome| {
+        json!({"type": "system", "subtype": subtype, "hook_event": "Stop",
+            "hook_id": "hook-1", "hook_name": "Stop", "outcome": outcome,
+            "stderr": "private hook output"})
+    };
+    feed(
+        &session,
+        &sink,
+        json!({"type":"system","subtype":"session_state_changed","state":"running"}),
+    );
+    feed(&session, &sink, event("hook_started", ""));
+    assert_eq!(
+        sink.r().stop_hook_status,
+        [Some("Running Stop hook Stop…".into())]
+    );
+    assert_eq!(session.input_quiescence(), InputQuiescence::Busy);
+    feed(&session, &sink, event("hook_response", "error"));
+    assert_eq!(sink.r().stop_hook_status.last(), Some(&None));
+    assert_eq!(sink.r().cli_messages, ["Stop hook Stop failed."]);
+    assert_eq!(session.input_quiescence(), InputQuiescence::Busy);
+    feed(
+        &session,
+        &sink,
+        json!({"type":"system","subtype":"session_state_changed","state":"idle"}),
+    );
+    assert_eq!(session.input_quiescence(), InputQuiescence::Quiet);
+}

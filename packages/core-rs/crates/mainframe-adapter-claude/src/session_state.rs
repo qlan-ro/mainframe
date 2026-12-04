@@ -74,6 +74,7 @@ pub struct ClaudeSessionState {
     pub buffer: Vec<u8>,
     pub last_assistant_usage: Option<MessageUsage>,
     pub child: Option<ChildHandle>,
+    pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,
     pub skill_path_cache: HashMap<String, String>,

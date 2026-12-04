@@ -13,6 +13,17 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
         Some("compact_boundary") => {
             sink.on_compact(event.get("uuid").and_then(Value::as_str));
         }
+        Some("hook_started" | "hook_response") if event["hook_event"] == "Stop" => {
+            handle_stop_hook(session, event, sink);
+        }
+        Some("session_state_changed") if event["state"] == "idle" => {
+            let mut state = session.state.lock_recover();
+            if !state.active_stop_hooks.is_empty() {
+                state.active_stop_hooks.clear();
+                drop(state);
+                sink.on_stop_hook_status(None);
+            }
+        }
         Some("api_error") => handle_retry(session, event, sink),
         Some("task_started") => handle_task_started(session, event, sink),
         Some("task_updated") => handle_task_updated(session, event, sink),
@@ -25,6 +36,34 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
             crate::workflow_events::handle_task_progress(&st, event);
         }
         _ => {}
+    }
+}
+
+fn handle_stop_hook(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    let Some(id) = event["hook_id"].as_str().filter(|id| !id.is_empty()) else {
+        return;
+    };
+    let name = event["hook_name"].as_str().filter(|name| !name.is_empty());
+    let started = event["subtype"] == "hook_started";
+    let (active, finished) = {
+        let mut state = session.state.lock_recover();
+        let hooks = &mut state.active_stop_hooks;
+        let finished = if started {
+            hooks.insert(id.to_owned(), name.unwrap_or("Stop").to_owned());
+            None
+        } else {
+            hooks.remove(id)
+        };
+        (hooks.values().next().cloned(), finished)
+    };
+    let status = active.map(|name| format!("Running Stop hook {name}…"));
+    sink.on_stop_hook_status(status.as_deref());
+    if !started
+        && (event["outcome"] == "error"
+            || event["exit_code"].as_i64().is_some_and(|code| code != 0))
+    {
+        let name = finished.as_deref().or(name).unwrap_or("Stop");
+        sink.on_cli_message(&format!("Stop hook {name} failed."));
     }
 }
 

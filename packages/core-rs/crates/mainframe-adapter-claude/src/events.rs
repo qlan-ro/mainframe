@@ -32,8 +32,13 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
         if line.trim().is_empty() {
             continue;
         }
-        tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
         if let Ok(event) = serde_json::from_str::<Value>(line.trim()) {
+            if !matches!(
+                event["subtype"].as_str(),
+                Some("hook_started" | "hook_progress" | "hook_response")
+            ) {
+                tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
+            }
             if !session.maintenance.suppressing() && !session.is_retired_maintenance_event(&event) {
                 session.bump_last_activity();
             }

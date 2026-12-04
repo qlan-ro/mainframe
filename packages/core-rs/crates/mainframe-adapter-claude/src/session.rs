@@ -108,6 +108,7 @@ impl ClaudeSession {
                 buffer: Vec::new(),
                 last_assistant_usage: None,
                 child: None,
+                active_stop_hooks: Default::default(),
                 active_tasks: HashMap::new(),
                 interrupt_timer: None,
                 skill_path_cache: HashMap::new(),
