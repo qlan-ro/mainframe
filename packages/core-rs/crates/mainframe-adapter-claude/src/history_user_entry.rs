@@ -12,7 +12,9 @@ pub(super) fn convert_user_entry(
     let tool_use_result = entry.get("toolUseResult");
     match raw_content {
         Some(Value::String(s)) => {
-            if s.starts_with("<task-notification>") {
+            if s.starts_with("<task-notification>")
+                || crate::user_event::is_local_command_wrapper(s)
+            {
                 return None;
             }
             content_blocks.push(text_block(s.clone()));

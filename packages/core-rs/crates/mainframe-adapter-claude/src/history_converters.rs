@@ -171,7 +171,9 @@ pub(crate) fn extract_user_content_blocks(
             let text = block.get("text").and_then(Value::as_str);
             if opts.skip_interrupted {
                 let t = text.unwrap_or("");
-                if !t.starts_with("[Request interrupted") {
+                if !t.starts_with("[Request interrupted")
+                    && !crate::user_event::is_local_command_wrapper(t)
+                {
                     result.push(text_block(t.to_string()));
                 }
             } else if let Some(t) = text
