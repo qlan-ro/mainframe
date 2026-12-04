@@ -202,15 +202,19 @@ describe('createAttachmentAdapter().add', () => {
     expect(mfToast.error).toHaveBeenCalledOnce();
   });
 
-  it('publishes a running tile before reporting an unreadable file', async () => {
+  it.each([
+    [new DOMException('The file is no longer available', 'NotReadableError'), 'The file is no longer available'],
+    [null, 'Could not read the file'],
+  ])('publishes a running tile before reporting a read error (%s)', async (error, message) => {
     const reader = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      Object.defineProperty(this, 'error', { value: error });
       this.dispatchEvent(new ProgressEvent('error'));
     });
     try {
       const file = new File(['x'], 'unreadable.txt', { type: 'text/plain' });
       const read = createAttachmentAdapter().add({ file });
       expect((await read.next()).value).toMatchObject({ status: { type: 'running' } });
-      await expect(read.next()).rejects.toThrow('Could not read the file');
+      await expect(read.next()).rejects.toThrow(message);
     } finally {
       reader.mockRestore();
     }
