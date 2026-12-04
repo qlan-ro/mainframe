@@ -1,9 +1,7 @@
 /**
  * AppSidebar — the sidebar as a VIEW HOST. The nav rail chooses which list it
  * shows (`sidebarView` in ui-prefs); this renders that view's header + body
- * inside the one `Sidebar` shell. Plan usage lives in the title bar's usage
- * capsule, so the panel has no footer. Only composition lives here; each view
- * owns its own data.
+ * inside the one `Sidebar` shell. Each view owns its own data.
  */
 import { Sidebar, SidebarRail } from '@/components/ui/sidebar';
 import { AutomationsSidebarList } from '@/features/automations/sidebar-list/AutomationsSidebarList';

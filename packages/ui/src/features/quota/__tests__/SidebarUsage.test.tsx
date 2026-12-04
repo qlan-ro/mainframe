@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ProviderQuota } from '@qlan-ro/mainframe-types';
 import { resetQuota, useQuotaStore } from '@/store/quota';
 import { SidebarUsage } from '../SidebarUsage';
@@ -17,7 +17,13 @@ function quota(short: number, weekly: number): ProviderQuota {
   };
 }
 
-afterEach(resetQuota);
+const { refreshQuota } = vi.hoisted(() => ({ refreshQuota: vi.fn() }));
+vi.mock('@/lib/api/quota', () => ({ refreshQuota }));
+
+afterEach(() => {
+  refreshQuota.mockReset();
+  resetQuota();
+});
 
 it.each([
   [32, 79, '5h', '32%'],
@@ -62,4 +68,19 @@ it('uses the fullest weekly model limit in the collapsed provider row', () => {
   expect(row).toHaveTextContent('Weekly95%');
   expect(row?.parentElement).not.toHaveAttribute('open');
   expect(screen.getByText('Weekly · Fable')).toBeInTheDocument();
+});
+
+it('recovers unknown Codex usage through a manual refresh', async () => {
+  useQuotaStore.setState({ seeded: true });
+  refreshQuota.mockImplementation(async (id: string) => (id === 'codex' ? quota(42, 60) : null));
+  render(<SidebarUsage />);
+  expect(screen.getByText('Codex').parentElement).toHaveTextContent('Quota unknown');
+
+  const refresh = screen.getByRole('button', { name: 'Refresh usage' });
+  fireEvent.click(refresh);
+  expect(refresh).toBeDisabled();
+
+  await waitFor(() => expect(refresh).toBeEnabled());
+  expect(refreshQuota).toHaveBeenCalledWith('codex');
+  expect(screen.getByText('Codex').closest('summary')).toHaveTextContent('42%');
 });

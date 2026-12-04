@@ -28,7 +28,9 @@ vi.mock('@/store/url-tab-intent-subscriber', () => ({
   subscribeToUrlTabIntents: () => () => {},
 }));
 import { SurfaceRail } from '../SurfaceRail';
+import { useSurfaceShortcuts } from '../surface-navigation';
 import { SurfaceHost } from '../SurfaceHost';
+import { observeSurfaceWidth } from './observe-surface-width';
 const place = (top: ('chat' | 'workspace')[], topFlex: Partial<Record<'chat' | 'workspace', number>> = {}) =>
   useLayoutStore.setState({ layout: { top, topFlex } });
 const workspace = () => document.querySelector<HTMLElement>('[data-surface="workspace"]');
@@ -37,7 +39,7 @@ beforeEach(() => {
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, activeSessionId: 'chat-1' });
 });
 afterEach(() => {
-  useUiPrefs.getState().setSidebarView('chats');
+  act(() => useUiPrefs.getState().setSidebarView('chats'));
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -182,38 +184,10 @@ describe('SurfaceHost — slide (W4)', () => {
   });
 });
 
-function observeWidth() {
-  const observers: ResizeObserverCallback[] = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: ResizeObserverCallback) {
-        observers.push(callback);
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  return (value: number) =>
-    act(() =>
-      observers.forEach((resize) =>
-        resize(
-          [
-            {
-              target: screen.getByTestId('chat-surface-stub').parentElement?.parentElement,
-              contentRect: { width: value },
-            } as unknown as ResizeObserverEntry,
-          ],
-          {} as ResizeObserver,
-        ),
-      ),
-    );
-}
-
 it('switches between mounted panes below their combined minimum width', () => {
-  const width = observeWidth();
+  const width = observeSurfaceWidth();
   place(['chat', 'workspace']);
-  render(<SurfaceHost />);
+  render(<SurfaceView collapsed />);
   const chat = screen.getByTestId('chat-surface-stub');
   const work = screen.getByTestId('workspace-surface-stub');
   const draft = screen.getByRole('textbox', { name: 'Draft' });
@@ -243,8 +217,8 @@ it('switches between mounted panes below their combined minimum width', () => {
 });
 
 it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reopens the selected tab', (type) => {
-  const width = observeWidth();
-  render(<SurfaceHost />);
+  const width = observeSurfaceWidth();
+  render(<SurfaceView collapsed />);
   width(640);
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();
@@ -255,8 +229,8 @@ it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reop
 });
 
 it.each(['switch', 'shortcut', 'reveal-file'] as const)('shows Workspace on the first narrow %s action', (action) => {
-  const width = observeWidth();
-  render(<SurfaceHost />);
+  const width = observeSurfaceWidth();
+  render(<SurfaceView collapsed />);
   width(640);
   render(<SurfaceRail />);
 
@@ -269,18 +243,19 @@ it.each(['switch', 'shortcut', 'reveal-file'] as const)('shows Workspace on the 
   expect(screen.getByTestId('chat-surface-stub').closest('[inert]')).not.toBeNull();
 });
 
-function SurfaceView() {
+function SurfaceView({ collapsed = false }: { collapsed?: boolean }) {
+  useSurfaceShortcuts();
   const view = useUiPrefs((state) => state.sidebarView);
   return (
     <>
-      <SurfaceRail />
+      {!collapsed && <SurfaceRail />}
       {view === 'chats' && <SurfaceHost />}
     </>
   );
 }
 
 it.each([false, true])('returns from Settings to Workspace on one click (already open: %s)', (open) => {
-  const width = observeWidth();
+  const width = observeSurfaceWidth();
   if (open) place(['chat', 'workspace']);
   useUiPrefs.getState().setSidebarView('settings');
   render(<SurfaceView />);
@@ -294,7 +269,7 @@ it.each([false, true])('returns from Settings to Workspace on one click (already
 });
 
 it('brings the hidden open pane forward without closing it', () => {
-  const width = observeWidth();
+  const width = observeSurfaceWidth();
   place(['chat', 'workspace']);
   render(<SurfaceView />);
   width(640);
@@ -302,4 +277,19 @@ it('brings the hidden open pane forward without closing it', () => {
   fireEvent.click(button);
   expect(button).toHaveAttribute('aria-pressed', 'true');
   expect(workspace()).not.toHaveAttribute('inert');
+});
+
+it.each(['chat', 'workspace'] as const)('opens %s from collapsed Settings via its shortcut', (surface) => {
+  const width = observeSurfaceWidth();
+  place(['chat', 'workspace']);
+  render(<SurfaceView collapsed />);
+  act(() => useUiPrefs.getState().setSidebarView('settings'));
+  expect(screen.queryByTestId('chat-thread-area')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Workspace' })).not.toBeInTheDocument();
+
+  act(() => shortcutAction(`workspace.toggle-${surface}`)?.(0));
+
+  expect(useUiPrefs.getState().sidebarView).toBe('chats');
+  width(640);
+  expect(screen.getByTestId(`${surface}-surface-stub`).closest('[inert]')).toBeNull();
 });

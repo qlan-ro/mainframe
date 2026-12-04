@@ -1,7 +1,10 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { refreshQuota } from '@/lib/api/quota';
 import { ChevronRight } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { useNow } from '@/lib/use-now';
-import { useQuotaStore } from '@/store/quota';
+import { applyProviderQuota, useQuotaStore } from '@/store/quota';
 import {
   deriveUsageWindows,
   formatRelativeReset,
@@ -87,6 +90,34 @@ function ProviderUsage({ label, items, now }: { label: string; items: UsageWindo
   );
 }
 
+function RefreshUsageButton() {
+  const [pending, setPending] = useState(false);
+
+  async function refresh() {
+    setPending(true);
+    await Promise.allSettled(
+      QUOTA_PROVIDERS.map(async ({ id }) => {
+        const quota = await refreshQuota(id);
+        if (quota) applyProviderQuota(id, quota);
+      }),
+    );
+    setPending(false);
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground"
+      disabled={pending}
+      onClick={refresh}
+    >
+      Refresh usage
+    </Button>
+  );
+}
+
 export function SidebarUsage() {
   const now = useNow();
   const byId = useQuotaStore((state) => state.byId);
@@ -106,6 +137,7 @@ export function SidebarUsage() {
         QUOTA_PROVIDERS.map(({ id, label }) => (
           <ProviderUsage key={id} label={label} items={items.filter((item) => item.providerId === id)} now={now} />
         ))}
+      <RefreshUsageButton />
     </details>
   );
 }

@@ -41,9 +41,7 @@ function useNarrowRow(ref: RefObject<HTMLDivElement | null>) {
 }
 
 /** Opens and toggles surfaces on the app's intents and shortcuts. One stable subscription each. */
-function useSurfaceIntents(select: (surface: SurfaceId) => void, narrow: boolean) {
-  const toggleSurface = useLayoutStore((s) => s.toggleSurface);
-
+function useSurfaceIntents(select: (surface: SurfaceId) => void) {
   useEffect(() => {
     const unsubscribe = onSurfaceIntent((intent) => {
       if (intent.type !== 'activate-surface') return;
@@ -63,12 +61,6 @@ function useSurfaceIntents(select: (surface: SurfaceId) => void, narrow: boolean
   // open-url-tab: normalizes the URL and adds the tab.
   useEffect(() => subscribeToUrlTabIntents(), []);
 
-  const toggle = (surface: SurfaceId) => {
-    if (narrow) emitSurfaceIntent({ type: 'activate-surface', surface });
-    else toggleSurface(surface);
-  };
-  useShortcutAction('workspace.toggle-chat', () => toggle('chat'));
-  useShortcutAction('workspace.toggle-workspace', () => toggle('workspace'));
   // Goes through the intent rather than calling the terminal store: the
   // subscriber resolves the cwd, spawns the PTY and lights the surface, so the
   // chord and the picker row can never diverge.
@@ -174,7 +166,7 @@ function useSurfacePanes() {
   const narrow = useNarrowRow(rowRef);
   const single = narrow && chatLit && workspaceLit;
   const { selected, select } = useSurfaceSelection();
-  useSurfaceIntents(select, narrow);
+  useSurfaceIntents(select);
   const { phase, settle } = useWorkspaceSlide({ lit: workspaceLit, beside: chatLit && !narrow, sessionId });
   const beside = chatLit && !narrow && phase !== 'closed';
   const hideChat = single && selected === 'workspace';

@@ -34,6 +34,7 @@ import { useUiPrefs } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
 import { NavRail } from '../layout/NavRail';
+import { useSurfaceShortcuts } from '../layout/surface-navigation';
 import { SurfaceHost } from '../layout/SurfaceHost';
 import { GraphiteEffect } from '../layout/GraphiteEffect';
 import { ShowSidebar, TitleBar } from '../layout/TitleBar';
@@ -108,6 +109,7 @@ function ShellRuntime({ port }: { port: number }) {
   useSandboxWsRouter();
   // The app's ONE keydown listener — every app chord dispatches through it.
   useShortcutDispatcher();
+  useSurfaceShortcuts();
   useTrackConversationFocus();
   // Hold ⌘ (Ctrl off-mac) to reveal which number each session tab answers to.
   useIndexHintReveal();
