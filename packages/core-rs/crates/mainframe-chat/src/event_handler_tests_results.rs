@@ -196,3 +196,64 @@ fn plan_restart_exit_keeps_the_child_turn_open() {
             .any(|event| matches!(event, DaemonEvent::ChatUpdated { .. }))
     );
 }
+
+#[test]
+fn killed_provider_clears_the_permission_before_the_chat_goes_idle() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    sink.on_permission(mainframe_types::adapter::ControlRequest {
+        request_id: "approval".into(),
+        tool_name: "Bash".into(),
+        tool_use_id: "tool".into(),
+        input: Default::default(),
+        suggestions: Vec::new(),
+        decision_reason: None,
+        options: None,
+    });
+    assert!(h.permissions().lock_recover().has_pending("c1"));
+
+    sink.on_exit(Some(137));
+
+    assert!(!h.permissions().lock_recover().has_pending("c1"));
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated { chat, reason: Some(ChatUpdatedReason::Error) }
+            if chat.display_status == Some(mainframe_types::chat::DisplayStatus::Idle)
+    )));
+}
+
+#[test]
+fn matching_assistant_text_retains_failure_evidence_for_an_idle_waiter() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    sink.on_message(
+        vec![MessageContent::Leaf(LeafContent::Text {
+            text: "Usage limit reached".into(),
+            parent_tool_use_id: None,
+        })],
+        None,
+    );
+    let mut limit = result("error_during_execution", Some(true));
+    limit.result = Some("Usage limit reached".into());
+    sink.on_result(limit);
+
+    let cache = h.messages();
+    let cache = cache.lock_recover();
+    let last = cache
+        .get("c1")
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|message| message.r#type != ChatMessageType::System)
+        .unwrap();
+    assert_eq!(last.r#type, ChatMessageType::Error);
+    let display = mainframe_display::display_pipeline::prepare_messages_for_client(
+        cache.get("c1").unwrap(),
+        None,
+    );
+    assert_eq!(display.len(), 1);
+    assert_eq!(
+        display[0].r#type,
+        mainframe_types::display::DisplayMessageType::Assistant
+    );
+}

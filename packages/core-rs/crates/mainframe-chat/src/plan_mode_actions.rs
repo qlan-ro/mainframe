@@ -229,7 +229,9 @@ impl PlanActionContext for ChatPlanActionCtx {
 
     fn start_chat(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async move {
-            self.host.start_chat(&self.chat_id).await;
+            if !self.continues_turn {
+                self.host.start_chat(&self.chat_id).await;
+            }
             Ok(())
         })
     }

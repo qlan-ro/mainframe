@@ -54,6 +54,9 @@ impl ChatManager {
             .prepare_send(chat_id, content, attachment_ids, command.as_ref())
             .await?
         else {
+            if plan_restart {
+                return Err(SendError::NotRunning(chat_id.to_string()));
+            }
             return Ok(None);
         };
         info!(chat_id, "user message sent");

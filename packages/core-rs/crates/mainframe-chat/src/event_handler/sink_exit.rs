@@ -1,5 +1,17 @@
 use super::*;
 
+impl EventHandler {
+    pub(crate) fn fail_plan_restart(&self, chat_id: &str) {
+        let sink = self.session_sink(chat_id, None);
+        sink.clear_exit_state(
+            self.shared.active(chat_id),
+            false,
+            false,
+            "The provider could not restart the approved plan.",
+        );
+    }
+}
+
 impl SessionSinkImpl {
     pub(super) fn handle_exit(&self, _code: Option<i32>) {
         self.finish_tool_timing();
@@ -8,12 +20,7 @@ impl SessionSinkImpl {
         }
 
         let cell = self.shared.active(&self.chat_id);
-        let session_id = cell.as_ref().and_then(|c| {
-            c.lock_recover()
-                .session
-                .as_ref()
-                .map(|s| s.id().to_string())
-        });
+        let session_id = cell.as_deref().and_then(Self::active_session_id);
         if let Some(built) = &self.built_for_session_id
             && let Some(sid) = &session_id
             && sid != built
@@ -43,13 +50,28 @@ impl SessionSinkImpl {
         self.shared.deps.tracker_end_all_running(&self.chat_id);
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
+        if !detached || expected.is_some() {
+            self.resolve_exit_gates();
+        }
         let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
         if expected != Some(true) {
-            self.clear_exit_state(cell, interrupted, expected.is_some() || detached);
+            self.clear_exit_state(
+                cell,
+                interrupted,
+                expected.is_some() || detached,
+                "The provider process exited before the turn finished.",
+            );
         }
         self.shared.emit(DaemonEvent::ProcessStopped {
             process_id: session_id,
         });
+    }
+
+    fn active_session_id(cell: &Mutex<ActiveChat>) -> Option<String> {
+        cell.lock_recover()
+            .session
+            .as_ref()
+            .map(|session| session.id().to_owned())
     }
 
     fn take_expected_exit(&self, cell: &Mutex<ActiveChat>) -> Option<bool> {
@@ -101,11 +123,22 @@ impl SessionSinkImpl {
             });
         }
     }
+    fn resolve_exit_gates(&self) {
+        let requests = self.permissions.lock_recover().end_session(&self.chat_id);
+        for request_id in requests {
+            self.notify_surface(ChatSurfaceEvent::GateResolved {
+                chat_id: self.chat_id.clone(),
+                request_id,
+            });
+        }
+    }
+
     fn clear_exit_state(
         &self,
         cell: Option<Arc<Mutex<ActiveChat>>>,
         interrupted: bool,
         expected: bool,
+        failure: &str,
     ) {
         if let Some(cell) = &cell {
             let was_working =
@@ -116,7 +149,7 @@ impl SessionSinkImpl {
                 ChatUpdatedReason::Error
             });
             if reason == Some(ChatUpdatedReason::Error) {
-                self.record_turn_error("The provider process exited before the turn finished.");
+                self.record_turn_error(failure, false);
             }
             let chat = {
                 let mut guard = cell.lock_recover();

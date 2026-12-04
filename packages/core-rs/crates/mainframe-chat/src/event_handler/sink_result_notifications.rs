@@ -12,15 +12,13 @@ impl SessionSinkImpl {
             subtype = ?data.subtype,
             "session ended unexpectedly"
         );
-        if let Some(detail) = detail {
+        let duplicate = detail.is_some_and(|detail| {
             let messages = self.messages.lock_recover();
-            if messages.get(&self.chat_id).is_some_and(|messages| {
+            messages.get(&self.chat_id).is_some_and(|messages| {
                 mainframe_types::chat_text::last_assistant_text(messages).trim() == detail
-            }) {
-                return;
-            }
-        }
-        self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"));
+            })
+        });
+        self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"), duplicate);
     }
 
     pub(super) fn notify_result_error(&self) {
@@ -47,14 +45,14 @@ impl SessionSinkImpl {
             },
         );
     }
-    pub(super) fn record_turn_error(&self, detail: impl Into<String>) {
+    pub(super) fn record_turn_error(&self, detail: &str, duplicate: bool) {
         let message = self.transient(
             ChatMessageType::Error,
             vec![MessageContent::Node(MessageContentNode::Error {
-                message: detail.into(),
+                message: detail.to_owned(),
                 parent_tool_use_id: None,
             })],
-            None,
+            duplicate.then(|| [("duplicateProviderError".to_owned(), true.into())].into()),
         );
         self.messages.lock_recover().append(&self.chat_id, message);
     }

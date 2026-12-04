@@ -64,10 +64,24 @@ impl ChatPermissionHandler {
         active: Arc<Mutex<ActiveChat>>,
         response: ControlResponse,
     ) -> Result<(), PermissionError> {
-        self.plan_mode
+        let previous_session = active.lock_recover().session.clone();
+        let result = self
+            .plan_mode
             .handle_clear_context(chat_id, &active, response)
-            .await?;
-        Ok(())
+            .await;
+        if result.is_err() {
+            let replaced = previous_session.is_some_and(|previous| {
+                active
+                    .lock_recover()
+                    .session
+                    .as_ref()
+                    .is_none_or(|session| !Arc::ptr_eq(session, &previous))
+            });
+            if replaced {
+                self.event_handler.fail_plan_restart(chat_id);
+            }
+        }
+        result.map_err(Into::into)
     }
 
     pub(super) async fn handle_normal_permission(
