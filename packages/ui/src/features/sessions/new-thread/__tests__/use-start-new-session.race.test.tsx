@@ -84,7 +84,7 @@ const clearProjectFilter = vi.fn();
 // but skipping the daemon-port/settings/adapters store plumbing the real hook
 // pulls in.
 vi.mock('../use-open-new-thread-draft', () => ({
-  useOpenNewThreadDraft: () => (args: { projectId: string; adapterId?: string }) =>
+  useOpenNewThreadDraft: () => (args: { projectId: string | null; adapterId?: string }) =>
     realOpenNewThreadDraft(args, {
       filterProjectIds,
       clearProjectFilter,
@@ -97,7 +97,7 @@ vi.mock('../use-open-new-thread-draft', () => ({
         adapterId,
       }: {
         localId: string;
-        projectId: string;
+        projectId: string | null;
         adapterId?: string;
       }) =>
         realInitializeDraft({
@@ -115,7 +115,6 @@ vi.mock('../use-open-new-thread-draft', () => ({
 
 import { getDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
-import { usePendingDraftProject } from '../pending-draft-project';
 import { useDraftReturnTarget as realUseDraftReturnTarget } from '../use-draft-return-target';
 import { resetNewThreadDraft as realResetNewThreadDraft } from '../reset-new-thread-draft';
 import { initializeDraft as realInitializeDraft } from '../initialize-draft';
@@ -151,21 +150,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Mirrors ChatSurface's isInitializing gate for the active draft. */
-function isInitializingLikeChatSurface(): boolean {
-  const { mainThreadId, newThreadId } = currentDouble.getState();
-  const activeId = mainThreadId ?? newThreadId;
-  if (activeId == null) return false;
-  const initialization = useNewThreadReady.getState().getInitialization(activeId);
-  const draftCfg = getDraftConfig(activeId);
-  const pendingProjectId = usePendingDraftProject.getState().projectId;
-  const isReady = useNewThreadReady.getState().readyIds.has(activeId);
-  return (
-    initialization.status === 'initializing' ||
-    (initialization.status === 'idle' && pendingProjectId != null && draftCfg == null && !isReady)
-  );
-}
-
 beforeEach(() => {
   filterProjectIds = new Set();
   sourceProjectId = SOURCE_PROJECT_ID;
@@ -178,7 +162,6 @@ beforeEach(() => {
   clearProjectFilter.mockReset();
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });
-  usePendingDraftProject.setState({ projectId: null, token: 0 });
   realUseDraftReturnTarget.setState({ returnThreadId: null });
 });
 
@@ -190,7 +173,7 @@ describe.each([
     currentDouble = createThreadsDouble(kind);
   });
 
-  it('ends scoped to the originating project (active session, no pill) and never shows the choose-a-project welcome in between', async () => {
+  it('starts with No project when the active session belongs to a project', async () => {
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
 
@@ -199,21 +182,25 @@ describe.each([
     act(() => result.current());
     if (kind === 'empty') await act(async () => waitForSlotSettled());
     rerender();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
 
     // Second trigger, still before the fetch resolves.
     act(() => result.current());
     rerender();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
 
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
-    expect(getDraftConfig(DRAFT_ID)?.projectId).toBe(SOURCE_PROJECT_ID);
+    expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
     expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
-  it('with a sole pill, ends scoped to the pill project', async () => {
+  it('starts with No project even with a sole pill', async () => {
     filterProjectIds = new Set(['proj-pill']);
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
@@ -229,11 +216,12 @@ describe.each([
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
 
-    expect(getDraftConfig(DRAFT_ID)?.projectId).toBe('proj-pill');
+    expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
+    expect(clearProjectFilter).toHaveBeenCalled();
     expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
   });
 
-  it('preserves the originating project through a second trigger while model resolution is pending', async () => {
+  it('keeps No project through a second trigger while model resolution is pending', async () => {
     const model = deferred<string>();
     getProviderSettings.mockResolvedValue({ claude: { defaultMode: 'acceptEdits' } });
     getEffectiveModel.mockReturnValue(model.promise);
@@ -241,43 +229,38 @@ describe.each([
 
     act(() => result.current());
     await act(async () => vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce()));
-    expect(getEffectiveModel).toHaveBeenCalledWith(31415, 'claude', SOURCE_PROJECT_ID);
+    expect(getEffectiveModel).toHaveBeenCalledWith(31415, 'claude', undefined);
     expect(getDraftConfig(DRAFT_ID)).toBeUndefined();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
     rerender();
     act(() => result.current());
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
     expect(getProviderSettings).toHaveBeenCalledOnce();
     expect(getEffectiveModel).toHaveBeenCalledOnce();
 
     model.resolve('claude-fable-5-1');
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
     expect(getDraftConfig(DRAFT_ID)).toMatchObject({
-      projectId: SOURCE_PROJECT_ID,
+      projectId: null,
       model: 'default',
       cliModel: 'claude-fable-5-1',
     });
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
-  it('with no pill and no active project, ends unscoped with no initialization (unchanged)', async () => {
-    filterProjectIds = new Set();
+  it('initializes No project when the active session is also projectless', async () => {
     sourceProjectId = null;
-
+    getProviderSettings.mockResolvedValue({});
     const { result } = renderHook(() => useStartNewSession());
 
     act(() => result.current());
-    if (kind === 'empty') await act(async () => waitForSlotSettled());
-    act(() => result.current());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
 
-    expect(getProviderSettings).not.toHaveBeenCalled();
-    expect(getEffectiveModel).not.toHaveBeenCalled();
-    expect(getDraftConfig(DRAFT_ID)).toBeUndefined();
-    expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('idle');
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+    expect(clearProjectFilter).not.toHaveBeenCalled();
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 });

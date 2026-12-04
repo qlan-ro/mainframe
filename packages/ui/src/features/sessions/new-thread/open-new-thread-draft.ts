@@ -1,8 +1,7 @@
 /**
  * openNewThreadDraft — the order-sensitive new-thread sequence (spec §2.4).
  *
- * Pure and dependency-injected so both call sites (the sidebar "New" button
- * and the selection toolbar's "New session" action) share one implementation.
+ * Shared by generic New Session controls and actions that explicitly pass a project.
  * Every dependency is read fresh via `runtimeThreads.getState()` rather than
  * captured once, because a call site can unmount mid-await.
  *
@@ -27,13 +26,13 @@ export interface OpenNewThreadDraftDeps {
   };
   setReturnTarget: (id: string | null) => void;
   resetNewThreadDraft: (id: string | null | undefined) => void;
-  initializeDraft: (args: { localId: string; projectId: string; adapterId?: string }) => Promise<unknown>;
+  initializeDraft: (args: { localId: string; projectId: string | null; adapterId?: string }) => Promise<unknown>;
   setText: (text: string) => void;
   mfToastError: (title: string, options: { description: string }) => void;
 }
 
 export interface OpenNewThreadDraftArgs {
-  projectId: string;
+  projectId: string | null;
   adapterId?: string;
   prefill?: string;
 }
@@ -75,7 +74,7 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     mfToastError,
   } = deps;
 
-  if (filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
+  if (filterProjectIds.size > 0 && (projectId == null || !filterProjectIds.has(projectId))) {
     clearProjectFilter();
   }
 
