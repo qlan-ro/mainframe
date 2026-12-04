@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposal · Window title bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0 }
+.dcb-board {
+  --background: #fff;
+  --foreground: #1f1f1f;
+  --muted-foreground: #5c5c61;
+  --sidebar: #f5f5f8;
+  --border: #e5e5e5;
+  --chrome-chip: #ececef;
+  --popover: #fff;
+  --radius: .625rem;
+  box-sizing: border-box;
+  width: 916px;
+  height: 1120px;
+  padding: 36px 48px;
+  background: #f3f3f5;
+  color: var(--foreground);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+.dcb-board[data-mode=dark] {
+  --background: #171717;
+  --foreground: #ececec;
+  --muted-foreground: #aeaeb4;
+  --sidebar: #262626;
+  --border: #333336;
+  --chrome-chip: #363636;
+  --popover: #262626;
+  background: #101011;
+}
+.dcb-board * { box-sizing: border-box }
+.dcb-board h1 { margin: 0; font-size: 22px; font-weight: 600 }
+.dcb-board h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600 }
+.dcb-board p { margin: 4px 0 16px; color: var(--muted-foreground) }
+.sample {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+.titlebar, .controls, .tabs, .tab, .lights, .context, .usage summary, .reset {
+  display: flex;
+  align-items: center;
+}
+.titlebar { height: 42px; border-bottom: 1px solid var(--border) }
+.controls { height: 100%; gap: 3px; padding: 0 10px; white-space: nowrap }
+.titlebar .controls { width: 270px; border-right: 1px solid var(--border) }
+.lights { gap: 6px; margin-right: 6px }
+.lights span { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57 }
+.lights span:nth-child(2) { background: #febc2e }
+.lights span:nth-child(3) { background: #28c840 }
+.toggle, .icon, .tab { height: 26px; border-radius: 6px }
+.toggle, .icon {
+  display: inline-grid;
+  place-items: center;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+}
+.toggle { width: 44px }
+.toggle + .toggle { width: 84px }
+.toggle[aria-pressed=true], .tab { background: var(--chrome-chip); font-weight: 600 }
+.icon { width: 26px; padding: 0; flex: none; color: var(--muted-foreground) }
+.controls .search { margin-left: auto }
+.icon svg, .chevron { width: 15px; height: 15px }
+.tabs { flex: 1; padding: 0 8px; gap: 6px }
+.tab { gap: 12px; padding: 0 5px 0 10px }
+.info { margin-left: auto }
+.window-body { display: flex; height: 106px }
+.sidebar { background: var(--sidebar) }
+.window-body .sidebar { width: 270px; border-right: 1px solid var(--border); padding: 12px }
+.context { justify-content: space-between; gap: 8px; padding: 6px 8px }
+.context time, .window-label, .reset { color: var(--muted-foreground) }
+.variants, .usage-grid { display: grid; gap: 16px }
+.variants { grid-template-columns: repeat(3, 1fr); margin: 20px 0 26px }
+.variants .sample { display: flex; height: 42px }
+.variants .controls { flex: 1 }
+.usage-grid { grid-template-columns: 1fr 1fr; row-gap: 18px }
+.footer { padding: 12px }
+.footer > .context { margin-bottom: 14px }
+.usage { border-top: 1px solid var(--border); padding-top: 5px }
+.usage summary { list-style: none; cursor: pointer; gap: 6px; padding: 5px 8px }
+.usage summary::-webkit-details-marker { display: none }
+.usage > summary { font-weight: 600 }
+.usage > summary .chevron { transform: rotate(-90deg) }
+.usage[open] > summary .chevron { transform: none }
+.provider > summary { display: block }
+.provider > summary:hover, .provider[open] > summary { background: var(--chrome-chip); border-radius: 6px }
+.limit { display: grid; grid-template-columns: 1fr 72px 36px; align-items: baseline; gap: 4px 8px }
+.limit > strong:last-of-type { text-align: right }
+.reset { grid-column: 1 / -1; gap: 10px; font-size: 12px; white-space: nowrap }
+.track { flex: 1; height: 5px; background: var(--border); border-radius: 5px }
+.track span { display: block; width: var(--used); height: 100%; background: var(--muted-foreground); border-radius: inherit }
+.limits { margin: 4px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--popover) }
+.limits .limit + .limit { margin-top: 8px }
+</style>
+</helmet>
+<div class="dcb-board" data-mode="{{mode}}">
+<h1>Window title bar</h1>
+<p>Chat and Workspace each show or hide their own surface.</p>
+<div class="sample">
+  <div class="titlebar">
+    <div class="controls">
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button type="button" class="toggle" aria-pressed="true">Chat</button>
+  <button type="button" class="toggle" aria-pressed="true">Workspace</button>
+  <button type="button" class="icon search" aria-label="Search"><svg class="lucide lucide-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></button>
+</div>
+    <div class="tabs">
+      <div class="tab">1&nbsp; Atlas <button type="button" class="icon x" aria-label="Close tab"><svg class="lucide lucide-x" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div>
+      <button type="button" class="icon plus" aria-label="New tab"><svg class="lucide lucide-plus" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button type="button" class="icon info" aria-label="Session info"><svg class="lucide lucide-info" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg></button>
+    </div>
+  </div>
+  <div class="window-body">
+    <div class="sidebar"><div class="context"><span>Preview build</span><time>1w</time></div><div class="context"><span>Refresh fixtures</span><time>2w</time></div></div>
+  </div>
+</div>
+<div class="variants">
+<section><h2>Chat only</h2><div class="sample"><div class="controls">
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button type="button" class="toggle" aria-pressed="true">Chat</button>
+  <button type="button" class="toggle" aria-pressed="false">Workspace</button>
+  <button type="button" class="icon search" aria-label="Search"><svg class="lucide lucide-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></button>
+</div></div></section>
+<section><h2>Workspace only</h2><div class="sample"><div class="controls">
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button type="button" class="toggle" aria-pressed="false">Chat</button>
+  <button type="button" class="toggle" aria-pressed="true">Workspace</button>
+  <button type="button" class="icon search" aria-label="Search"><svg class="lucide lucide-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></button>
+</div></div></section>
+<section><h2>Both open</h2><div class="sample"><div class="controls">
+  <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
+  <button type="button" class="toggle" aria-pressed="true">Chat</button>
+  <button type="button" class="toggle" aria-pressed="true">Workspace</button>
+  <button type="button" class="icon search" aria-label="Search"><svg class="lucide lucide-search" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg></button>
+</div></div></section>
+</div>
+<h2>Usage in the sidebar footer</h2>
+<p>Each provider starts on 5h and switches to Weekly at 80% weekly usage.<br>
+When both windows reach 80%, show the higher percentage. Select a provider to see all its limits.</p>
+<div class="usage-grid">
+<section>
+<h2>Short window</h2>
+<div class="sample sidebar footer">
+<div class="context"><span>Preview build</span><time>1w</time></div>
+<details class="usage" open>
+<summary>Usage <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+<details class="provider"><summary><span class="limit">
+  <strong>Claude</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span></summary>
+<div class="limits" aria-label="Claude limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>61%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:61%"></span></span>4d 6h</span>
+</span></div></details>
+<details class="provider"><summary><span class="limit">
+  <strong>Codex</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span></summary>
+<div class="limits" aria-label="Codex limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>26%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:26%"></span></span>5d 3h</span>
+</span></div></details>
+</details>
+</div>
+</section>
+<section>
+<h2>Weekly window</h2>
+<div class="sample sidebar footer">
+<div class="context"><span>Preview build</span><time>1w</time></div>
+<details class="usage" open>
+<summary>Usage <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+<details class="provider"><summary><span class="limit">
+  <strong>Claude</strong><span class="window-label">Weekly</span><strong>84%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:84%"></span></span>4d 6h</span>
+</span></summary>
+<div class="limits" aria-label="Claude limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>84%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:84%"></span></span>4d 6h</span>
+</span></div></details>
+<details class="provider"><summary><span class="limit">
+  <strong>Codex</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span></summary>
+<div class="limits" aria-label="Codex limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>26%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:26%"></span></span>5d 3h</span>
+</span></div></details>
+</details>
+</div>
+</section>
+<section>
+<h2>Claude limits open</h2>
+<div class="sample sidebar footer">
+<div class="context"><span>Preview build</span><time>1w</time></div>
+<details class="usage" open>
+<summary>Usage <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+<details class="provider" open><summary><span class="limit">
+  <strong>Claude</strong><span class="window-label">Weekly</span><strong>84%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:84%"></span></span>4d 6h</span>
+</span></summary>
+<div class="limits" aria-label="Claude limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>84%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:84%"></span></span>4d 6h</span>
+</span></div></details>
+<details class="provider"><summary><span class="limit">
+  <strong>Codex</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span></summary>
+<div class="limits" aria-label="Codex limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>26%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:26%"></span></span>5d 3h</span>
+</span></div></details>
+</details>
+</div>
+</section>
+<section>
+<h2>Usage collapsed</h2>
+<div class="sample sidebar footer">
+<div class="context"><span>Preview build</span><time>1w</time></div>
+<details class="usage">
+<summary>Usage <svg class="chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></summary>
+<details class="provider"><summary><span class="limit">
+  <strong>Claude</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span></summary>
+<div class="limits" aria-label="Claude limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>32%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:32%"></span></span>2h 18m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>84%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:84%"></span></span>4d 6h</span>
+</span></div></details>
+<details class="provider"><summary><span class="limit">
+  <strong>Codex</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span></summary>
+<div class="limits" aria-label="Codex limits"><span class="limit">
+  <strong>Short</strong><span class="window-label">5h</span><strong>12%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:12%"></span></span>3h 42m</span>
+</span><span class="limit">
+  <strong>Weekly total</strong><span class="window-label">Weekly</span><strong>26%</strong>
+  <span class="reset"><span class="track" aria-hidden="true"><span style="--used:26%"></span></span>5d 3h</span>
+</span></div></details>
+</details>
+</div>
+</section>
+</div>
+<p style="margin-top:12px">Illustrative usage and reset times.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"$preview":{"width":916,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return { mode: this.props.mode ?? 'light' }; }
+}
+</script>
+</body>
+</html>
