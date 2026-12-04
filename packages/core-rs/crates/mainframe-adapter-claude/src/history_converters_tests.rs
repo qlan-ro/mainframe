@@ -220,3 +220,31 @@ fn compact_stdout_echo_is_hidden_in_history() {
     let message = convert_history_entry(&entry, "test-chat", &mut seen).unwrap();
     assert_eq!(message.content, vec![text_block(prompt)]);
 }
+
+#[test]
+fn keeps_wrapper_only_string_prompt_in_history() {
+    assert_wrapper_only_prompt_survives_history(false);
+}
+
+#[test]
+fn keeps_wrapper_only_text_block_prompt_in_history() {
+    assert_wrapper_only_prompt_survives_history(true);
+}
+
+fn assert_wrapper_only_prompt_survives_history(text_block_content: bool) {
+    let stdout = "<local-command-stdout>Example</local-command-stdout>";
+    let content = if text_block_content {
+        json!([{"type": "text", "text": stdout}])
+    } else {
+        json!(stdout)
+    };
+    for (field, value) in [
+        ("promptSource", json!("sdk")),
+        ("origin", json!({"kind": "human"})),
+    ] {
+        let mut entry = json!({"type": "user", "message": {"role": "user", "content": content}});
+        entry[field] = value;
+        let message = convert_history_entry(&entry, "test-chat", &mut Default::default()).unwrap();
+        assert_eq!(message.content, vec![text_block(stdout.to_string())]);
+    }
+}
