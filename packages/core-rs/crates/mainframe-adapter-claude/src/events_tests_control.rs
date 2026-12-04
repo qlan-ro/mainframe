@@ -168,3 +168,25 @@ fn a_context_usage_response_carries_its_breakdown_to_the_sink() {
         ]
     );
 }
+
+#[test]
+fn a_context_usage_response_reports_380000_of_400000_as_95_percent() {
+    let sink = RecordingSink::default();
+    let event = serde_json::json!({
+        "response": {
+            "subtype": "success",
+            "response": {
+                "totalTokens": 380000,
+                "maxTokens": 400000,
+                "rawMaxTokens": 400000,
+                "autocompactSource": "auto",
+                "autoWindow": 400000,
+                "percentage": 95
+            }
+        }
+    });
+    handle_control_response_event(&session(), &event, &sink);
+    let usage = &sink.r().context_usage[0];
+    assert_eq!((usage.total_tokens, usage.max_tokens), (380_000, 400_000));
+    assert_eq!(usage.percentage, 95.0);
+}
