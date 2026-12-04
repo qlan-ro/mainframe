@@ -7,6 +7,7 @@ export interface TranscriptScrollController {
   beginInteraction: () => () => void;
   /** The plain list's owner (no virtualizer, no row or prepend anchors of Mainframe's own). */
   owned?: boolean;
+  shadcn?: boolean;
   /** Called before rows land above the reader, so the owner can record what they read. */
   beforePrepend?: () => void;
   /**

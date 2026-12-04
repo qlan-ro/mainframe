@@ -417,7 +417,7 @@ A cool, near-neutral grey scale carries almost everything; a single system blue 
 - The full-height sidebar uses neutral ground (#fafafa light, #1d1d1d dark). On macOS, Graphite blends an 82% tint over the native sidebar material.
 - The opaque chat and workspace sheets meet the sidebar at a square edge.
 - **Card** (`card`): the composer card, gate cards, menus, dialogs and the shortcuts sheet.
-- **Chip** (`chip`): search fields, the URL bar, the usage capsule and segmented-control wells.
+- **Chip** (`chip`): search fields, the URL bar, title bar toggles and segmented-control wells.
 - **Well** (`q`) and **Bubble** (`bubble`): queued-message rows, attachment chips, panel tiles, selected gate options and keycaps (`q`), and the user's message bubble (`bubble`).
 - **Hairlines** (`hair`, `hair2`): `hair` for every divider and resting outline, and `hair2` for stronger outlines (outline buttons, the idle Send ring, title bar separators, radio rings).
 - **Selection and interaction fills** (`sel`, `hover`, `press`): the selected sidebar row and current menu item (`sel`), hover (`hover`), and open or pressed states (`press`).
@@ -486,9 +486,9 @@ The shell uses the palette above for ground, sheet, card, chip, hairlines, hover
 
 The window is a set of fixed columns that line up from the title bar to the composer.
 
-- Each pane has a 48 px drag header. Session tabs lead the chat header. Search and the view switch follow Session details until the workspace opens, then follow Files in its header. A 6% foreground hairline divides each header from its pane and separates the two panes.
-- The full-height left column contains a 48 px header above the 55 px rail and resizable session list. Its header reserves 80 px for native traffic lights before usage. Collapsing the list hides usage. Show sidebar leads the first pane after the lights.
-- **Main pane**: a 48 px header with session tabs, Side chat and Session details. The transcript scrolls across the whole pane, so its scrollbar sits at the pane edge. The reading column and the composer share one centred width (`--cw`, default 740 px) with at least 24 px gutters. The composer sits 16 px above the window bottom.
+- Each pane has a 48 px drag header. Session tabs lead the chat header. The Info button ends the session tab row. A 6% foreground hairline divides each header from its pane and separates the two panes.
+- The full-height left column contains a 48 px header above the 55 px rail and resizable session list. Its header reserves 80 px for native traffic lights, followed by Chat, Workspace and right-aligned Search. Provider usage lives in a disclosure at the bottom. Collapsing the list hides the title controls and Usage. Show sidebar leads the first pane after the lights.
+- **Main pane**: a 48 px header with session tabs, New session and Session details. Side chat and the parent-session link sit below it. The transcript scrolls across the whole pane, so its scrollbar sits at the pane edge. The reading column and the composer share one centred width (`--cw`, default 740 px) with at least 24 px gutters. The composer sits 16 px above the window bottom.
 - **Session panel**: 300 px, inset 8 px from the sheet edges, as tall as its content up to the window height. It docks only when the chat column is at least 1044 px wide (720 transcript + 24 gap + 300 panel). Otherwise its toggle floats it over the chat, starting under the header and ending 8 px above the composer.
 - **Workspace panel**: slides in from the right and pushes the chat narrower. Its default width is 50 % of the area right of the sidebar, never under 320 px, and the chat column keeps at least 320 px. Below 641 px of available pane width, one pane is visible at a time and the view switch changes the visible pane. The resize grip starts below the headers, and the docked file tree is 224 px.
 - **Composer width behaviour** (container queries on the composer's own width): below 560 px the model label caps at 150 px. Below 400 px model and permissions merge into one chip, labels shorten and the card padding tightens to 8 px. Below 320 px the merged chip shows only the permission status, and the ring, Stop and split wrap onto a second toolbar row.

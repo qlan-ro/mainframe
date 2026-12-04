@@ -1,3 +1,4 @@
+import { SidebarUsage } from '@/features/quota/SidebarUsage';
 import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
 import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
 import { RequestToasts } from '@/features/request-toasts/RequestToasts';
@@ -154,6 +155,7 @@ function FirstRunTour() {
 }
 
 function WindowSidebar() {
+  const open = useUiPrefs((s) => s.sidebarVisible);
   return (
     <div data-window-sidebar className="flex shrink-0 flex-col bg-sidebar">
       <TitleBar />
@@ -161,6 +163,7 @@ function WindowSidebar() {
         <NavRail />
         <AppSidebar />
       </div>
+      {open && <SidebarUsage />}
     </div>
   );
 }

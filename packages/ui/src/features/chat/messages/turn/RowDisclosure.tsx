@@ -33,6 +33,7 @@ export interface RowDisclosureProps {
   /** Trace's status: the line's tone, and the sweep while it runs. */
   status?: TraceStatus;
   statusLine?: ReactNode;
+  thinkingCandidate?: boolean;
   announcement?: string;
   icon: ReactNode;
   verb: ReactNode;
@@ -109,12 +110,16 @@ function RowLine(props: RowDisclosureProps) {
 /** Trace's nested list (`TraceCollapsibleContent`): its guide line and indent, for steps drawn per entry across messages. */
 export const TRACE_GUIDE = 'ml-[calc(--spacing(2)-1px)] border-l pl-4';
 
-const LINE = 'relative flex min-h-6 w-full min-w-0 items-center gap-1';
-
 function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNode }) {
   return (
     // A right-click on the row, not on its body, offers the file's paths.
-    <div data-file-path={props.filePath} className={LINE}>
+    <div
+      data-file-path={props.filePath}
+      className={cn(
+        'relative flex w-full min-w-0 items-center gap-1',
+        props.thinkingCandidate ? 'min-h-6.5' : 'min-h-6',
+      )}
+    >
       {trigger ?? <RowLine {...props} />}
       {props.announcement !== undefined && (
         <span role="status" className="sr-only">

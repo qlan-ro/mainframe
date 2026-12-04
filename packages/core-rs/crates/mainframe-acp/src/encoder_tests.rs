@@ -4,7 +4,6 @@
 //! `meta_tests.rs`, text/thought segmentation cases to `segment_tests.rs`, and
 //! no-split marker cases (compaction, skill-loaded, error) to `marker_tests.rs`
 //! — all five share this file's fixture builders via `use super::*`.
-
 #[path = "encoder_tests_command_metadata_tests.rs"]
 mod command_metadata_tests;
 #[path = "encoder_tests_container_tests.rs"]
@@ -101,6 +100,7 @@ fn tool_call(id: &str, name: &str, category: ToolCategory, result: Option<&str>)
         category,
         result: result.map(|content| ToolCallResult {
             denied: false,
+            interrupted: false,
             content: content.to_string(),
             is_error: false,
             structured_patch: None,

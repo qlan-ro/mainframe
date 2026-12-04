@@ -16,7 +16,15 @@ import { RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useReasoningDuration } from './use-reasoning-duration';
 
-export const TextUnit = memo(function TextUnit({ unit, step = false }: { unit: TurnUnit; step?: boolean }) {
+export const TextUnit = memo(function TextUnit({
+  unit,
+  step = false,
+  compact = step,
+}: {
+  unit: TurnUnit;
+  step?: boolean;
+  compact?: boolean;
+}) {
   const { part } = unit;
   if (part.type === 'image') return <Picture src={part.image} />;
   if (part.type !== 'text') return null;
@@ -25,7 +33,7 @@ export const TextUnit = memo(function TextUnit({ unit, step = false }: { unit: T
       <div
         data-search-item-id={unit.itemId}
         data-testid={step ? 'chat-step-text' : 'chat-answer'}
-        className={cn('min-w-0 wrap-break-word mf-prose mf-tr-answer', step ? 'mf-tr-step' : 'mt-1.5')}
+        className={cn('min-w-0 wrap-break-word mf-prose mf-tr-answer', compact ? 'mf-tr-step' : 'mt-1.5')}
       >
         <MarkdownText {...part} />
       </div>

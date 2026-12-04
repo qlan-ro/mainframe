@@ -66,7 +66,7 @@ beforeEach(() => {
   releaseSubagentHistory('chat');
   request.mockReset();
 });
-afterEach(() => useUiPrefs.setState({ plainTranscript: false }));
+afterEach(() => useUiPrefs.setState({ transcriptScroller: 'virtualized' }));
 
 const rows = () => screen.queryAllByRole('listitem').map((item) => item.textContent);
 
@@ -106,7 +106,7 @@ it('loads a page on the reader own input only, never on a scroll a landing page 
 });
 
 it('tells the plain list scroll owner before the rows of a page commit', async () => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   await pagedPastTheCap(fakeSubagentPager(200));
   const seen: Array<Array<string | null>> = [];
   const beforePrepend = vi.fn(() => seen.push(rows()));
@@ -197,7 +197,7 @@ it('shows a retry after an error and loads content when retried', async () => {
 });
 
 it('appends resumed records and merges the settled snapshot with the loaded pages', async () => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   request
     .mockResolvedValueOnce(page('last-saved', true))
     .mockResolvedValueOnce(page('older'))
@@ -272,7 +272,7 @@ it('fills a stale settle gap after the sidechain grows', async () => {
 });
 
 it('defers settle refresh until the conversation is visible', async () => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   request.mockResolvedValueOnce(page('running')).mockResolvedValueOnce(page('saved'));
   const card = (visible: boolean, outcome: 'going' | 'done') => (
     <ConversationVisibility.Provider value={visible}>

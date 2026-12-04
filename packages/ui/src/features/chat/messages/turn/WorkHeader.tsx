@@ -22,7 +22,7 @@ const STATE_WORDS: Record<PartState, string> = {
   'needs-you': '',
   going: '',
   error: 'Ended on an error',
-  stopped: 'Stopped',
+  stopped: '',
   finished: 'Finished',
   neutral: '',
 };
@@ -101,7 +101,8 @@ export function WorkHeader({ turn }: { turn: Turn }) {
   const { rowRef, beforeToggle } = useRowAnchor(open);
   useLayoutEffect(() => register(turn.key, beforeToggle), [register, turn.key, beforeToggle]);
   const state = turnState(turn);
-  const shown = title(turn, turn.needsYou || state === 'stopped' ? failureSummary(turn, live) : '');
+  const worked = title(turn, turn.needsYou || state === 'stopped' ? failureSummary(turn, live) : '');
+  const shown = state === 'stopped' ? `Stopped: ${worked}` : worked;
   return (
     <TraceCollapsible
       ref={rowRef}

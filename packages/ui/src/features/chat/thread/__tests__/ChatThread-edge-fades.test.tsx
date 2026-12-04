@@ -1,13 +1,6 @@
-/**
- * ChatThread — transcript edge fades (#409).
- *
- * The viewport fades at its top and bottom edges (scroll-driven, so jsdom can
- * only assert the wiring): the mask classes, the bottom inset tracking the
- * measured footer, and the scroll-to-bottom button living outside the masked
- * viewport yet still driven by the bottom pin.
- */
+import { useUiPrefs } from '@/store/ui-prefs';
 import { act, render, screen } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ReactNode, HTMLAttributes } from 'react';
 
 type LoadState = { type: 'idle' | 'loading' | 'ready' } | { type: 'error'; error: string };
@@ -92,14 +85,20 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  useUiPrefs.setState({ transcriptScroller: useUiPrefs.getInitialState().transcriptScroller });
+});
+
 describe('ChatThread — transcript edge fades', () => {
   it('masks the viewport with the sticky scroll-fade classes', () => {
+    useUiPrefs.setState({ transcriptScroller: 'virtualized' });
     render(<ChatThread />);
     const viewport = screen.getByTestId('chat-thread-viewport');
     expect(viewport).toHaveClass('scroll-fade-y', 'scroll-fade-sticky');
   });
 
   it('keeps the bottom inset equal to the footer height as the composer grows', () => {
+    useUiPrefs.setState({ transcriptScroller: 'virtualized' });
     render(<ChatThread />);
     const viewport = screen.getByTestId('chat-thread-viewport');
     expect(viewport.style.getPropertyValue('--scroll-fade-inset-b')).toBe('120px');
@@ -108,11 +107,21 @@ describe('ChatThread — transcript edge fades', () => {
     expect(viewport.style.getPropertyValue('--scroll-fade-inset-b')).toBe('200px');
   });
 
-  it('renders the scroll-to-bottom button outside the masked viewport, hidden while following', () => {
+  it('keeps the default viewport fades above a separate footer and offsets the jump button', () => {
     render(<ChatThread />);
+    const viewport = screen.getByTestId('chat-thread-viewport');
+    expect(viewport).toHaveAttribute('data-transcript-scroller', 'plain');
+    expect(viewport.style.getPropertyValue('--scroll-fade-inset-b')).toBe('');
+    expect(viewport).not.toContainElement(screen.getByTestId('chat-thread-footer'));
+    expect(viewport.parentElement).toContainElement(screen.getByTestId('chat-thread-fade-top'));
+    expect(viewport.parentElement).toContainElement(screen.getByTestId('chat-thread-fade-bottom'));
+
     const button = screen.getByTestId('chat-scroll-to-bottom');
-    expect(screen.getByTestId('chat-thread-viewport').contains(button)).toBe(false);
+    expect(viewport).not.toContainElement(button);
     expect(button.style.bottom).toBe('calc(120px + 0.5rem)');
     expect(button).toBeDisabled();
+    footerHeight = 200;
+    act(() => observers.forEach((notify) => notify()));
+    expect(button.style.bottom).toBe('calc(200px + 0.5rem)');
   });
 });

@@ -162,6 +162,7 @@ fn an_ask_user_question_result_carries_its_answers_in_the_text_block_meta() {
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
                 denied: false,
+                interrupted: false,
                 content: "Which db?: sqlite".to_string(),
                 is_error: false,
                 structured_patch: None,

@@ -1,5 +1,5 @@
 import { useSidebar } from '@/components/ui/sidebar';
-import { UsageCapsule } from '@/features/quota/UsageCapsule';
+import { TitleBarActions } from './TitleBarActions';
 import { UI_SCALE_FACTORS, useTheme } from '@/store/theme';
 import { isTauriRuntime } from '@/lib/host/detect';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ export function TitleBar() {
     >
       {open && (
         <div className="min-w-0 flex-1 pr-1" style={{ paddingLeft: 80 / zoom }}>
-          <UsageCapsule width="100%" />
+          <TitleBarActions />
         </div>
       )}
     </header>

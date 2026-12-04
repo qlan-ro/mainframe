@@ -64,6 +64,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 "1 failed, retried" in grey, so a recovered failure doesn't shout.
 
+Both transcript scrollers use the same message rows. Sending a message returns the chat to the latest output. Scrolling up during a reply leaves the reader in place. Standalone Thinking and the first tool title each occupy a 30 px row. The prose above them keeps its position when it becomes the first work step.
+
 ## Unresolved
 
 Agents and delegated tasks open in the workspace's Agent tab (W8), and their rows say what the tab says (T1c) and have its Stop while the work is live. A delegated task's request shows above the composer (G5).

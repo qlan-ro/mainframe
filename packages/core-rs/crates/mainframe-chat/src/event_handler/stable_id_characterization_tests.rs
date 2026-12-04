@@ -51,6 +51,7 @@ fn completed_bash_tool_use() -> MessageContent {
 fn bash_tool_result() -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: "tu-1".to_string(),
         content: "done".to_string(),
         is_error: false,

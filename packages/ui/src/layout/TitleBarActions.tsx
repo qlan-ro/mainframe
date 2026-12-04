@@ -8,7 +8,8 @@ export function TitleBarActions() {
   const searchChord = chordHint('app.search-palette');
 
   return (
-    <div data-testid="title-bar-actions" className="flex shrink-0 items-center gap-3 @max-[23rem]/trailing:gap-1">
+    <div data-testid="title-bar-actions" className="flex items-center justify-between gap-1">
+      <SurfaceRail />
       <TitleBarButton
         testId="main-toolbar-search"
         data-tut="search"
@@ -18,7 +19,6 @@ export function TitleBarActions() {
       >
         <Search className="size-4" />
       </TitleBarButton>
-      <SurfaceRail />
     </div>
   );
 }

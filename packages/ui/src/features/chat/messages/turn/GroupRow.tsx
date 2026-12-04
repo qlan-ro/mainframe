@@ -7,7 +7,7 @@ import { toolTarget } from '../../view-model/turn/tool-values';
 import type { GroupStep } from '../../view-model/turn/group-steps';
 import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
-import { useStepThinking, useTakeoverCandidate } from './TurnProgress';
+import { useStepThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts, useToolRowPresentation } from './ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowIcon } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
@@ -71,7 +71,6 @@ function liveCounts(failed: number, denied: number): string | undefined {
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
   const { thinking, ...thinkingProps } = useStepThinking(rowKey);
-  const candidate = useTakeoverCandidate(rowKey);
   const last = step.units[step.units.length - 1]!;
   const { facts, presentation: settled } = useToolRowPresentation({ unit: last, part: last.part as ToolPart });
   const { pendingToolIds } = useTranscriptScope();
@@ -86,7 +85,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   const going = running >= 0;
   const leadKind = going ? toolKind(parts[running]!.toolName) : summary.kind;
-  const showSettled = candidate && !going && facts.status !== 'running';
+  const showSettled = thinkingProps.thinkingCandidate && !going && facts.status !== 'running';
   const counts = liveCounts(failed, denied);
   const label = going ? live.verb : summary.label;
   return (

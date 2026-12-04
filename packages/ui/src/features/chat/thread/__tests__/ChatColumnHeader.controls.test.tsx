@@ -17,10 +17,13 @@ vi.mock('../ChatHeaderParentLink', () => ({ ChatHeaderParentLink: () => null }))
 
 import { ChatColumnHeader } from '../ChatColumnHeader';
 
-it('places the side chat button immediately before the session panel button', () => {
+it('keeps Session details as the only trailing tab bar action', () => {
   render(<ChatColumnHeader />);
 
   const sideChat = screen.getByTestId('side-chat-toggle');
   const panel = screen.getByTestId('session-panel-toggle');
-  expect(sideChat.nextElementSibling).toBe(panel);
+  const header = screen.getByTestId('chat-header');
+  expect(header).toContainElement(panel);
+  expect(header).not.toContainElement(sideChat);
+  expect(panel).toBe(header.lastElementChild);
 });

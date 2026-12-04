@@ -1,6 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChatSurface } from '@/features/sessions/new-thread/ChatSurface';
-import { SurfaceHeaderContext } from './surface-header-context';
 import { useLayoutStore, type SurfaceId } from '@/store/layout';
 import { emitSurfaceIntent, onSurfaceIntent } from '@/store/surface-intents';
 import { subscribeToFileIntents } from '@/store/intent-subscriber';
@@ -14,7 +13,6 @@ import { WorkspaceSurface } from './surfaces/WorkspaceSurface';
 
 import { ChatColumnHeader } from '@/features/chat/thread/ChatColumnHeader';
 import { ShowSidebar } from './TitleBar';
-import { TitleBarActions } from './TitleBarActions';
 import { TitleBarWorkspace } from './TitleBarWorkspace';
 
 const PANEL_LAYOUT = 'flex flex-col overflow-hidden bg-background';
@@ -112,8 +110,6 @@ function WorkspacePanel({ phase, beside, single, hidden, select }: WorkspacePane
         >
           {!beside && <ShowSidebar />}
           <TitleBarWorkspace />
-          <span className="mx-1 h-4 border-l" />
-          {!hidden && !leaving && <TitleBarActions />}
         </header>
         <WorkspaceSurface leaving={leaving} visible={!hidden} />
       </div>
@@ -141,12 +137,10 @@ function useSurfaceSelection() {
 }
 
 function ChatPanel({
-  actions,
   single,
   hidden,
   select,
 }: {
-  actions: boolean;
   single: boolean;
   hidden: boolean;
   select: (surface: SurfaceId) => void;
@@ -159,7 +153,7 @@ function ChatPanel({
       onPointerDownCapture={() => select('chat')}
       className={cn('min-w-0 flex-1', PANEL_LAYOUT, single && SINGLE_PANE, hidden && 'invisible opacity-0')}
     >
-      <ChatColumnHeader actions={actions} />
+      <ChatColumnHeader />
       <ChatSurface />
     </div>
   );
@@ -181,9 +175,7 @@ function useSurfacePanes() {
   const hideChat = single && selected === 'workspace';
   const workspaceFrac = layout.topFlex.workspace ?? 0.5;
 
-  const visible = single ? selected : chatLit ? 'chat' : 'workspace';
   const hideWorkspace = single && selected === 'chat';
-  const chatActions = !hideChat && (!workspaceLit || hideWorkspace);
   return {
     rowRef,
     chatLit,
@@ -195,50 +187,34 @@ function useSurfacePanes() {
     hideChat,
     hideWorkspace,
     workspaceFrac,
-    chatActions,
-    header: narrow ? { visible } : null,
   };
 }
 
 function SurfaceHostImpl() {
-  const {
-    rowRef,
-    chatLit,
-    single,
-    select,
-    phase,
-    settle,
-    beside,
-    hideChat,
-    hideWorkspace,
-    workspaceFrac,
-    chatActions,
-    header,
-  } = useSurfacePanes();
+  const { rowRef, chatLit, single, select, phase, settle, beside, hideChat, hideWorkspace, workspaceFrac } =
+    useSurfacePanes();
   const setTopFrac = useLayoutStore((s) => s.setTopFrac);
   return (
-    <SurfaceHeaderContext.Provider value={header}>
-      <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
-        <div
-          ref={rowRef}
-          style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
-          className="@container relative flex min-h-0 flex-1 overflow-hidden"
-        >
-          {chatLit && <ChatPanel actions={chatActions} single={single} hidden={hideChat} select={select} />}
-          {beside && (
-            <SurfDivider
-              containerRef={rowRef}
-              frac={1 - workspaceFrac}
-              minLeft={MIN_CHAT}
-              minRight={MIN_WORKSPACE}
-              onGrab={settle}
-              onFrac={setTopFrac}
-            />
-          )}
-          <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
-        </div>
+    <div data-testid="chat-thread-area" className="flex flex-1 flex-col overflow-hidden">
+      <div
+        ref={rowRef}
+        style={{ '--mf-workspace-frac': workspaceFrac } as React.CSSProperties}
+        className="@container relative flex min-h-0 flex-1 overflow-hidden"
+      >
+        {chatLit && <ChatPanel single={single} hidden={hideChat} select={select} />}
+        {beside && (
+          <SurfDivider
+            containerRef={rowRef}
+            frac={1 - workspaceFrac}
+            minLeft={MIN_CHAT}
+            minRight={MIN_WORKSPACE}
+            onGrab={settle}
+            onFrac={setTopFrac}
+          />
+        )}
+        <WorkspacePanel phase={phase} beside={beside} single={single} hidden={hideWorkspace} select={select} />
       </div>
-    </SurfaceHeaderContext.Provider>
+    </div>
   );
 }
 

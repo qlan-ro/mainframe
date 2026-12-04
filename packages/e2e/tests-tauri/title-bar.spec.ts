@@ -69,15 +69,15 @@ test.describe('§title-bar — separators stand on the column edges', () => {
     await closeTauriApp(app);
   });
 
-  test('moves the view controls with the workspace and hides usage when collapsed', async () => {
+  test('keeps view controls in the title row and hides usage when collapsed', async () => {
     const { page } = app;
-    await expect(page.getByTestId('chat-header').getByTestId('surface-rail-workspace')).toBeVisible();
+    await expect(page.getByTestId('title-bar').getByTestId('surface-rail-workspace')).toBeVisible();
     await page.getByTestId('surface-rail-workspace').click();
-    await expect(page.locator('[data-surface="workspace"] header').getByTestId('main-toolbar-search')).toBeVisible();
+    await expect(page.getByTestId('title-bar').getByTestId('main-toolbar-search')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+B');
-    await expect(page.getByTestId('usage-capsule')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-usage')).toHaveCount(0);
     await page.getByRole('button', { name: 'Show sidebar' }).click();
-    await expect(page.getByTestId('usage-capsule')).toBeVisible();
+    await expect(page.getByTestId('sidebar-usage')).toBeVisible();
   });
 });
 
@@ -90,13 +90,13 @@ test.describe('§title-bar — segments at their limits', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    for (const file of ['UsageCapsule.tsx', 'quota.rs', 'use-quota.ts']) {
+    for (const file of ['SidebarUsage.tsx', 'quota.rs', 'use-quota.ts']) {
       writeFileSync(path.join(project.projectPath, file), '// seeded\n');
     }
     await createTauriChat(app.page, project.projectId, 'default');
     await app.page.setViewportSize({ width: 1200, height: 800 });
     await app.page.getByTestId('surface-rail-workspace').click();
-    for (const file of ['UsageCapsule.tsx', 'quota.rs', 'use-quota.ts']) {
+    for (const file of ['SidebarUsage.tsx', 'quota.rs', 'use-quota.ts']) {
       await workspace(app.page).openFilePicker();
       await app.page.getByTestId('file-picker-input').fill(file);
       await app.page.locator('[data-testid^="file-picker-row-"]').filter({ hasText: file }).first().click();
@@ -202,10 +202,7 @@ test.describe('§title-bar — segments at their limits', () => {
     const { page } = app;
     const tabs = workspace(page).tabs();
     await workspace(page).tab('quota.rs').click();
-    await page.getByTestId('main-toolbar-search').focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Shift+Tab');
+    await workspace(page).tab('quota.rs').focus();
     await expect(workspace(page).tab('quota.rs')).toBeFocused();
 
     await page.keyboard.down('Delete');
@@ -236,9 +233,9 @@ test.describe('§title-bar — segments at their limits', () => {
     const { page } = app;
     await page.setViewportSize({ width: 1200, height: 800 });
     await dragDivider(page, 760);
-    await workspace(page).tab('UsageCapsule.tsx').click();
+    await workspace(page).tab('SidebarUsage.tsx').click();
     const title = workspace(page)
-      .tab('UsageCapsule.tsx')
+      .tab('SidebarUsage.tsx')
       .getByTestId(/^workspace-tab-title-/);
     await expect.poll(() => title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     for (const file of ['quota.rs', 'use-quota.ts']) {
@@ -265,7 +262,7 @@ test.describe('§title-bar — segments at their limits', () => {
         const close = tab.querySelector('[data-tab-close]')!.getBoundingClientRect();
         return { close: close.right - row.right, start: row.left - tab.getBoundingClientRect().left };
       }, file);
-    for (const file of ['use-quota.ts', 'UsageCapsule.tsx']) {
+    for (const file of ['use-quota.ts', 'SidebarUsage.tsx']) {
       await workspace(page).tab(file).click();
       await expect.poll(async () => Math.max(...Object.values(await overhang(file)))).toBeLessThan(0.5);
     }

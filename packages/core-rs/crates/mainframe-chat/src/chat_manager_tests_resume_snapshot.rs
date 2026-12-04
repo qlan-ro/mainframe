@@ -7,7 +7,6 @@
 //! invariant: with no per-chat message cap, a chat's cache never silently
 //! drops history and never forces a resync just because it grew past the old
 //! 2,000-message mark.
-
 use super::*;
 use crate::chat_surface::{ChatSurface, ChatSurfaceEvent};
 use mainframe_types::chat::MessageContentNode;
@@ -78,6 +77,7 @@ fn numbered_message(n: usize) -> ChatMessage {
 fn tool_result_content(tool_use_id: &str) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: "done".to_string(),
         is_error: false,

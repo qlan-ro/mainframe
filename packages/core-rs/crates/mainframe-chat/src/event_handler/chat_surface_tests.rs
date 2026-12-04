@@ -281,3 +281,6 @@ fn a_context_breakdown_is_kept_on_the_cell_and_off_the_usage_frame() {
     });
     assert_eq!(kept(), None);
 }
+
+#[path = "chat_surface_stop_hook_tests.rs"]
+mod stop_hook;

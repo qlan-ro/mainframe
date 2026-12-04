@@ -23,30 +23,21 @@ export function severityOf(usedPercent: number): QuotaSeverity {
   return 'normal';
 }
 
-/** Provider display metadata keyed by adapter id. Both always get a section in the usage popover. */
+/** Provider display metadata keyed by adapter id. Both always get a section in the Usage footer. */
 export const QUOTA_PROVIDERS: readonly { id: string; label: string }[] = [
   { id: 'claude', label: 'Claude' },
   { id: 'codex', label: 'Codex' },
 ];
 
-/** The window name the capsule shows after the provider name: the popover label without its `·`, since the capsule's own dot already sits before it. */
-export function capsuleWindowName(window: QuotaWindow): string {
-  return window.kind === 'weekly-model' ? `Weekly ${window.label ?? 'model'}` : windowLabel(window);
-}
-
 /**
- * One step of the title-bar capsule's cycle: a single trusted window of one
- * provider. The cycle runs provider by provider, each provider's windows
- * smallest first (session, weekly, then the per-model weeklies).
+ * One trusted quota window for a provider.
  */
-export interface CapsuleItemVm {
-  /** Stable across re-derivations, so the cycle can stay on the same window when data updates. */
+export interface UsageWindow {
+  /** Stable across re-derivations, for rendering the same window across quota updates. */
   key: string;
   providerId: string;
   providerLabel: string;
   kind: QuotaWindow['kind'];
-  /** "Weekly Fable" — the label the capsule row shows. */
-  name: string;
   label: string;
   usedPercent: number;
   severity: QuotaSeverity;
@@ -54,7 +45,7 @@ export interface CapsuleItemVm {
   stale: boolean;
 }
 
-export function deriveCapsuleItems(byId: Record<string, ProviderQuota | undefined>, now: number): CapsuleItemVm[] {
+export function deriveUsageWindows(byId: Record<string, ProviderQuota | undefined>, now: number): UsageWindow[] {
   return QUOTA_PROVIDERS.flatMap((provider) => {
     const quota = byId[provider.id];
     if (!quota || deriveProviderStatus(quota, now) === 'unknown') return [];
@@ -68,7 +59,6 @@ export function deriveCapsuleItems(byId: Record<string, ProviderQuota | undefine
           providerId: provider.id,
           providerLabel: provider.label,
           kind: window.kind,
-          name: capsuleWindowName(window),
           label,
           usedPercent: window.usedPercent,
           severity: severityOf(window.usedPercent),
@@ -77,30 +67,6 @@ export function deriveCapsuleItems(byId: Record<string, ProviderQuota | undefine
         };
       });
   });
-}
-
-/**
- * The window the capsule pins instead of cycling: the fullest one at or above
- * the amber threshold. `null` while every window is below it.
- */
-export function pinnedCapsuleIndex(items: readonly CapsuleItemVm[]): number | null {
-  let pinned: number | null = null;
-  let pinnedPercent = -Infinity;
-  items.forEach((item, i) => {
-    if (item.severity === 'normal' || item.usedPercent <= pinnedPercent) return;
-    pinned = i;
-    pinnedPercent = item.usedPercent;
-  });
-  return pinned;
-}
-
-/** One row per window for the expanded popover. */
-export interface QuotaWindowVm {
-  kind: QuotaWindow['kind'];
-  label: string;
-  usedPercent: number;
-  severity: QuotaSeverity;
-  resetsAt: number | null;
 }
 
 export function windowLabel(window: QuotaWindow): string {
@@ -114,21 +80,11 @@ export function windowLabel(window: QuotaWindow): string {
   }
 }
 
-export function deriveWindowList(quota: ProviderQuota): QuotaWindowVm[] {
-  return collectQuotaWindows(quota).map((window) => ({
-    kind: window.kind,
-    label: windowLabel(window),
-    usedPercent: window.usedPercent,
-    severity: severityOf(window.usedPercent),
-    resetsAt: window.resetsAt,
-  }));
-}
-
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-/** Friendly relative reset for the capsule and popover ("2h 10m"); null when unknown. */
+/** Friendly relative reset for the Usage footer ("2h 10m"); null when unknown. */
 export function formatRelativeReset(resetsAt: number | null, now: number): string | null {
   if (resetsAt == null) return null;
   const delta = resetsAt - now;
@@ -139,20 +95,4 @@ export function formatRelativeReset(resetsAt: number | null, now: number): strin
   if (days >= 1) return `${days}d ${hours}h`;
   if (hours >= 1) return `${hours}h ${mins}m`;
   return `${mins}m`;
-}
-
-/** Absolute reset timestamp for the popover ("Jul 17, 4:20 PM"). */
-export function formatAbsoluteReset(resetsAt: number): string {
-  return new Date(resetsAt).toLocaleString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-/** Minutes since a blob was observed, for the "N min ago" popover freshness note. */
-export function minutesAgo(observedAt: number, now: number): number {
-  return Math.max(0, Math.round((now - observedAt) / MIN_MS));
 }

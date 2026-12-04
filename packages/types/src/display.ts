@@ -21,6 +21,7 @@ export interface AskUserQuestionAnswer {
 export interface ToolCallResult {
   content: string;
   isError: boolean;
+  interrupted?: boolean;
   structuredPatch?: DiffHunk[];
   originalFile?: string;
   modifiedFile?: string;

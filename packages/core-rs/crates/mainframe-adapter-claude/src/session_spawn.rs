@@ -142,6 +142,7 @@ pub(super) fn build_spawn_command(
         .env("CLAUDE_CODE_ARTIFACT", "1")
         // `session_state_changed` is the turn-over signal queued prompts wait for.
         .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
+        .env("CLAUDE_CODE_EMIT_STOP_HOOK_EVENTS", "1")
         .env_remove("CLAUDECODE");
     if proxy.is_none() {
         cmd.env(

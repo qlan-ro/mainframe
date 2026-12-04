@@ -8,7 +8,7 @@
       "title": "Chat — agent prompts",
       "w": 1328,
       "x": 0,
-      "y": 16005
+      "y": 16187
     },
     "Proposal-CheckpointFork.dc.html": {
       "h": 160,
@@ -100,10 +100,10 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 2969,
+      "h": 3380,
       "page": "composer",
       "title": "Chat — composer",
-      "w": 2772,
+      "w": 3680,
       "x": 0,
       "y": 0
     },
@@ -456,7 +456,7 @@
       "y": 7631
     },
     "Chat-States-Failures.dc.html": {
-      "h": 1040,
+      "h": 2150,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -520,7 +520,7 @@
       "y": 10751
     },
     "Settings-Chat.dc.html": {
-      "h": 1592,
+      "h": 1784,
       "page": "settings",
       "title": "Settings — Chat",
       "w": 1536,
@@ -560,12 +560,12 @@
       "y": 10211
     },
     "Chat-States-Live.dc.html": {
-      "h": 2942,
+      "h": 3812,
       "page": "transcript",
       "title": "Chat — a turn at work",
       "w": 1792,
       "x": 0,
-      "y": 12033
+      "y": 12215
     },
     "Chat-RequestToasts.dc.html": {
       "h": 760,
