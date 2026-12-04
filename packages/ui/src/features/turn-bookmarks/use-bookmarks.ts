@@ -59,7 +59,7 @@ class BookmarkSession {
       const rows = await request<TurnBookmark[]>('GET', this.url);
       if (revision === this.revision) this.update({ rows, ready: true });
     } catch {
-      if (revision === this.revision) this.update({ ready: false });
+      // Keep the last successful snapshot available until a refresh succeeds.
     }
   }
 

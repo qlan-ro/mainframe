@@ -12,7 +12,7 @@
  * changes. Return primitives or objects the store already holds: a fresh array or object per call
  * loops the store's `getSnapshot`.
  */
-import { useAuiState } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
 import { fromAuiMessage, fromAuiMessages } from './aui-bridge';
 import type { MainframeMessageMeta } from './message-meta';
 import { messageMeta, type TranscriptMessage } from './transcript-message';
@@ -53,4 +53,9 @@ export function useThreadMessagesSelector<T>(select: (messages: readonly Transcr
 /** The thread's messages: a stable array, replaced when the list changes. */
 export function useThreadMessages(): readonly TranscriptMessage[] {
   return useAuiState((s) => fromAuiMessages(s.thread.messages));
+}
+
+export function useThreadMessagesReader(): () => readonly TranscriptMessage[] {
+  const { thread } = useAui();
+  return () => fromAuiMessages(thread.getState().messages);
 }

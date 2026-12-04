@@ -1,7 +1,7 @@
 import { BookmarkIcon } from 'lucide-react';
 import { ActionBarMorePrimitive } from '@assistant-ui/react';
 import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
-import { useMessageSelector, useThreadMessagesSelector } from '../view-model/message-data';
+import { useMessageSelector, useThreadMessagesReader } from '../view-model/message-data';
 import { messageMeta } from '../view-model/transcript-message';
 import { ActionIconButton } from './action-icon-button';
 import { useTranscriptScope } from './turn/transcript-scope';
@@ -10,26 +10,36 @@ export function useTurnBookmarkAction() {
   const scope = useTranscriptScope();
   const turnId = useMessageSelector((message) => messageMeta(message)?.turn?.id);
   const messageId = turnId?.startsWith('turn:') ? turnId.slice(5) : undefined;
-  const first = useThreadMessagesSelector((messages) =>
-    messageId ? messages.find((message) => message.id === messageId) : undefined,
-  );
-  const text = first?.content
-    .find((part) => part.type === 'text')
-    ?.text.trim()
-    .replace(/\s+/g, ' ');
-  const bookmark = messageId && {
-    messageId,
-    excerpt: text ? Array.from(text).slice(0, 180).join('') : 'Bookmarked turn',
-    turnTime: first?.createdAt?.getTime() ?? 0,
-  };
-  const bookmarks = useBookmarks(bookmark && !scope.ancestors.length && !scope.subagentId ? scope.chatId : undefined);
-  if (!bookmark || !bookmarks.ready) return undefined;
-  const pressed = bookmarks.rows.some((row) => row.messageId === bookmark.messageId);
+  const readMessages = useThreadMessagesReader();
+  const bookmarks = useBookmarks(messageId && !scope.ancestors.length && !scope.subagentId ? scope.chatId : undefined);
+  if (!messageId || !bookmarks.ready) return undefined;
+  const saved = bookmarks.rows.find((row) => row.messageId === messageId);
   return {
-    pressed,
-    label: pressed ? 'Remove turn bookmark' : 'Bookmark turn',
-    disabled: bookmarks.pending.has(bookmark.messageId) || (!pressed && !first),
-    toggle: () => void bookmarks.change(bookmark, !pressed),
+    pressed: Boolean(saved),
+    label: saved ? 'Remove turn bookmark' : 'Bookmark turn',
+    disabled: bookmarks.pending.has(messageId),
+    toggle: () => {
+      if (saved) {
+        void bookmarks.change(saved, false);
+        return;
+      }
+
+      const messages = readMessages();
+      if (!messages.some((message) => message.id === messageId)) return;
+      const prompt = messages.find((message) => message.role === 'user' && messageMeta(message)?.turn?.id === turnId);
+      const text = prompt?.content
+        .find((part) => part.type === 'text')
+        ?.text.trim()
+        .replace(/\s+/g, ' ');
+      void bookmarks.change(
+        {
+          messageId,
+          excerpt: text ? Array.from(text).slice(0, 180).join('') : 'Bookmarked turn',
+          turnTime: prompt?.createdAt?.getTime() ?? 0,
+        },
+        true,
+      );
+    },
   };
 }
 
