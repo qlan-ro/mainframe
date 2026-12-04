@@ -214,37 +214,5 @@ mod stdout;
 #[path = "events_tests_quota.rs"]
 mod quota;
 
-#[test]
-fn stop_hook_status_waits_for_response_without_releasing_input() {
-    use mainframe_adapter_api::adapter::InputQuiescence;
-    use serde_json::json;
-
-    let session = session();
-    let sink = RecordingSink::default();
-    let event = |subtype, outcome| {
-        json!({"type": "system", "subtype": subtype, "hook_event": "Stop",
-            "hook_id": "hook-1", "hook_name": "Stop", "outcome": outcome,
-            "stderr": "private hook output"})
-    };
-    feed(
-        &session,
-        &sink,
-        json!({"type":"system","subtype":"session_state_changed","state":"running"}),
-    );
-    feed(&session, &sink, event("hook_started", ""));
-    assert_eq!(
-        sink.r().stop_hook_status,
-        [Some("Running Stop hook Stop…".into())]
-    );
-    assert_eq!(session.input_quiescence(), InputQuiescence::Busy);
-    feed(&session, &sink, event("hook_response", "error"));
-    assert_eq!(sink.r().stop_hook_status.last(), Some(&None));
-    assert_eq!(sink.r().cli_messages, ["Stop hook Stop failed."]);
-    assert_eq!(session.input_quiescence(), InputQuiescence::Busy);
-    feed(
-        &session,
-        &sink,
-        json!({"type":"system","subtype":"session_state_changed","state":"idle"}),
-    );
-    assert_eq!(session.input_quiescence(), InputQuiescence::Quiet);
-}
+#[path = "events_tests_stop_hooks.rs"]
+mod stop_hooks;

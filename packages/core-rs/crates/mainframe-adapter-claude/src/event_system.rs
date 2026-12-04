@@ -58,9 +58,10 @@ fn handle_stop_hook(session: &ClaudeSession, event: &Value, sink: &dyn SessionSi
     };
     let status = active.map(|name| format!("Running Stop hook {name}…"));
     sink.on_stop_hook_status(status.as_deref());
+    let exit_code = event["exit_code"].as_i64();
     if !started
-        && (event["outcome"] == "error"
-            || event["exit_code"].as_i64().is_some_and(|code| code != 0))
+        && exit_code != Some(2)
+        && (event["outcome"] == "error" || exit_code.is_some_and(|code| code != 0))
     {
         let name = finished.as_deref().or(name).unwrap_or("Stop");
         sink.on_cli_message(&format!("Stop hook {name} failed."));
