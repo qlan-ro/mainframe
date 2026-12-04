@@ -95,6 +95,32 @@ fn retains_structured_question_answers_from_claude_sidecar() {
     ));
 }
 
+#[test]
+fn live_interruption_metadata_applies_only_to_the_named_result() {
+    let event = json!({
+        "message": { "content": [
+            {"type": "tool_result", "tool_use_id": "stopped", "is_error": true, "content": "Aborted"},
+            {"type": "tool_result", "tool_use_id": "failed", "is_error": true, "content": "Exit code 1"}
+        ]},
+        "tool_result_meta": [{"id": "stopped", "non_execution_kind": "interrupted"}]
+    });
+    let results = build_tool_result_blocks(&event, &event["message"], None);
+    assert!(matches!(
+        results.as_slice(),
+        [
+            MessageContent::Node(MessageContentNode::ToolResult {
+                interrupted: true,
+                denied: false,
+                ..
+            }),
+            MessageContent::Node(MessageContentNode::ToolResult {
+                interrupted: false,
+                ..
+            }),
+        ]
+    ));
+}
+
 fn denied_flags(record: &Value) -> Vec<(String, bool, bool)> {
     let message = &record["message"];
     build_tool_result_blocks(record, message, None)

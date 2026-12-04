@@ -3,6 +3,8 @@
 //! groups, sub-agent tools and results, duplicate ids).
 
 use super::*;
+use crate::history_tool_result::js_truthy;
+use crate::tool_denial::{is_interrupted, is_interruption_marker};
 use mainframe_types::transcript_presentation::{
     PRESENTATION_CONTEXT_KEY, PresentationPhase, PresentationState, TranscriptPresentation,
 };
@@ -91,16 +93,18 @@ impl HistoryLoad {
     fn classify_turn_entry(&mut self, entry: &Value, message: &mut ChatMessage) {
         match entry.get("type").and_then(Value::as_str) {
             Some("attachment") if message.r#type == ChatMessageType::User => {
-                if !self.turn_running
-                    && let Some(meta) = &mut message.metadata
-                {
-                    meta.remove("steered");
+                if !self.turn_running {
+                    if let Some(meta) = &mut message.metadata {
+                        meta.remove("steered");
+                    }
+                    self.turn_start = self.messages.len();
                 }
-                self.turn_start = self.messages.len();
                 self.turn_running = true;
             }
             Some("user") if message.r#type == ChatMessageType::User => {
-                self.turn_start = self.messages.len();
+                if !self.turn_running {
+                    self.turn_start = self.messages.len();
+                }
                 self.turn_running = true;
             }
             Some("assistant") => {
@@ -170,22 +174,24 @@ fn interruption_marker(entry: &Value) -> Option<&str> {
         return None;
     }
     let marker = |text: Option<&str>| {
-        matches!(
-            text,
-            Some("[Request interrupted by user]" | "[Request interrupted by user for tool use]")
-        )
+        text.is_some_and(|text| text.trim_start().starts_with('[') && is_interruption_marker(text))
     };
     let content = entry.pointer("/message/content")?;
     let interrupted = marker(content.as_str())
         || content.as_array().is_some_and(|blocks| {
+            let results = blocks
+                .iter()
+                .filter(|block| block["type"] == "tool_result")
+                .count();
             blocks.iter().any(|block| match block["type"].as_str() {
                 Some("text") => marker(block["text"].as_str()),
-                Some("tool_result") if block["is_error"] == true => {
-                    let result = &block["content"];
-                    marker(result.as_str()) || result.as_array().is_some_and(|parts| {
-                        matches!(parts.as_slice(), [part] if part["type"] == "text" && marker(part["text"].as_str()))
-                    })
-                }
+                Some("tool_result") => is_interrupted(
+                    entry,
+                    block["tool_use_id"].as_str().unwrap_or_default(),
+                    results,
+                    js_truthy(block.get("is_error")),
+                    &block["content"],
+                ),
                 _ => false,
             })
         });
@@ -220,24 +226,37 @@ impl HistoryLoad {
 mod tests {
     use super::*;
     #[test]
-    fn history_restores_both_claude_interruption_markers() {
-        for (block, marker) in [
+    fn history_restores_cancellation_across_steering() {
+        for (block, marker, kind) in [
             (
                 serde_json::json!({"type":"text","text":"partial"}),
                 serde_json::json!({"type":"text","text":"[Request interrupted by user]"}),
+                None,
             ),
             (
                 serde_json::json!({"type":"tool_use","id":"call","name":"Bash","input":{"command":"sleep 60"}}),
-                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"[Request interrupted by user for tool use]"}),
+                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Interrupted by user"}),
+                None,
+            ),
+            (
+                serde_json::json!({"type":"tool_use","id":"call","name":"Bash","input":{}}),
+                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Aborted"}),
+                Some("interrupted"),
             ),
         ] {
             use serde_json::json;
             let mut history = HistoryLoad::default();
+            let mut interruption =
+                json!({"type":"user","uuid":"interruption","message":{"content":[marker]}});
+            if let Some(kind) = kind {
+                interruption["toolDenialKind"] = json!(kind);
+            }
             for entry in [
                 json!({"type":"assistant","uuid":"earlier","message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}),
                 json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
                 json!({"type":"assistant","uuid":"work","message":{"id":"m2","content":[block]}}),
-                json!({"type":"user","uuid":"interruption","message":{"content":[marker]}}),
+                json!({"type":"user","uuid":"steer","message":{"content":"Focus here"}}),
+                interruption,
                 json!({"type":"assistant","uuid":"later","message":{"id":"m3","content":[{"type":"text","text":"Next"}]}}),
             ] {
                 history.entry(&entry, "chat", false);

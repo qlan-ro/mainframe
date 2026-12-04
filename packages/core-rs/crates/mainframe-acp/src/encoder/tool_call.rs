@@ -65,22 +65,11 @@ fn denied(result: &Option<ToolCallResult>) -> Option<bool> {
 
 fn status_for(result: &Option<ToolCallResult>, container: &Container<'_>) -> ToolCallStatus {
     let cancelled = presentation::source(container).is_some_and(|source| {
-        source.presentation.provider == "claude"
-            && source.presentation.state
-                == mainframe_types::transcript_presentation::PresentationState::Cancelled
+        source.presentation.state
+            == mainframe_types::transcript_presentation::PresentationState::Cancelled
     });
     match result {
-        Some(r)
-            if cancelled
-                && r.is_error
-                && !r.denied
-                && matches!(
-                    r.content.trim(),
-                    "[Request interrupted by user for tool use]" | "Interrupted by user"
-                ) =>
-        {
-            ToolCallStatus::Cancelled
-        }
+        Some(r) if cancelled && r.interrupted => ToolCallStatus::Cancelled,
         None => ToolCallStatus::InProgress,
         Some(r) if r.is_error => ToolCallStatus::Failed,
         Some(_) => ToolCallStatus::Completed,

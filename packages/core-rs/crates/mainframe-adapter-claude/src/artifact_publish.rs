@@ -86,6 +86,7 @@ mod tests {
         let result = |content: &str, is_error: bool| {
             MessageContent::Node(MessageContentNode::ToolResult {
                 denied: false,
+                interrupted: false,
                 tool_use_id: "t".to_string(),
                 content: content.to_string(),
                 is_error,

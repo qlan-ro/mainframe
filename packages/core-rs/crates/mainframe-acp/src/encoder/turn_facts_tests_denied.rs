@@ -58,21 +58,14 @@ fn a_refused_step_is_failed_to_acp_but_never_a_failure_of_the_turn() {
 }
 
 #[test]
-fn an_interrupted_claude_command_stamps_stopped_without_a_failed_step() {
-    let mut command = message(
-        "a1",
-        "assistant",
-        json!([bash(
-            "t1",
-            "sleep 60",
-            "[Request interrupted by user for tool use]",
-            false
-        )]),
-    );
+fn an_interrupted_command_stamps_stopped_without_a_failed_step() {
+    let mut block = bash("t1", "sleep 60", "Provider stopped the command", false);
+    block["result"]["interrupted"] = json!(true);
+    let mut command = message("a1", "assistant", json!([block]));
     command.metadata = serde_json::from_value(json!({"presentationSources": {
         "version": 1, "sources": [{
             "path": [0], "sourceMessageId": "s", "sourceBlockIndex": 0,
-            "presentation": {"version": 1, "provider": "claude", "turnId": "p1",
+            "presentation": {"version": 1, "provider": "example", "turnId": "p1",
                 "state": "cancelled", "finalEligible": false},
         }],
     }}))

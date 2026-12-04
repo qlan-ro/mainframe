@@ -133,7 +133,9 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn cancel(&mut self, sink: &dyn SessionSink) {
-        self.close(PresentationState::Cancelled, sink);
+        if self.in_turn() {
+            self.close(PresentationState::Cancelled, sink);
+        }
     }
 
     fn close(&mut self, state: PresentationState, sink: &dyn SessionSink) {

@@ -3,6 +3,23 @@ use mainframe_types::transcript_presentation::PresentationState;
 use serde_json::{Value, json};
 
 #[tokio::test]
+async fn idle_stop_does_not_cancel_next_turn() {
+    let session = session();
+    let sink = RecordingSink::default();
+    session.interrupt().await.unwrap();
+    feed(
+        &session,
+        &sink,
+        assistant("final", "final-entry", json!("end_turn")),
+    );
+    feed(&session, &sink, result());
+    let updates = sink.updates.lock().unwrap();
+    let presentation = &updates.last().unwrap().presentation;
+    assert_eq!(presentation.state, PresentationState::Completed);
+    assert!(presentation.final_eligible);
+}
+
+#[tokio::test]
 async fn interrupt_and_kill_prevent_late_success_from_closing_work() {
     for content in [
         json!({"type":"text","text":"partial"}),
