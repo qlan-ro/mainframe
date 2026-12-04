@@ -133,7 +133,11 @@ function ComposerCard({
           e.preventDefault();
           submit();
         }}
-        className="relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset"
+        className={cn(
+          'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors',
+          'has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset has-[textarea:focus-visible]:focus-line-inset',
+          chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
+        )}
       >
         <ComposerPrimitive.AttachmentDropzone asChild>
           <InputGroup
@@ -145,7 +149,11 @@ function ComposerCard({
               'has-[[data-slot=input-group-control]:focus-visible]:outline-none!',
             )}
           >
-            <InputGroupAddon align="block-start" className="block p-0 text-inherit font-normal">
+            <InputGroupAddon
+              align="block-start"
+              focusControl={chipField?.focus}
+              className="block p-0 text-[length:inherit] text-inherit leading-[inherit] font-normal [&_button]:cursor-default"
+            >
               <QueuedRows />
               <UnsentNotices />
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
@@ -167,7 +175,8 @@ function ComposerCard({
             <InputGroupAddon
               align="block-end"
               data-testid="chat-composer-toolbar"
-              className="min-w-0 gap-0.5 p-0 @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
+              focusControl={chipField?.focus}
+              className="min-w-0 gap-0.5 p-0 text-[length:inherit] text-inherit leading-[inherit] font-normal [&_button]:cursor-default @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
             >
               <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
               <ComposerToolbar ref={toolbarRef} variant={variant} />

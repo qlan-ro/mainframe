@@ -63,7 +63,10 @@ export function ComposerAddMenu({
               size="sm"
               data-testid="composer-add-menu"
               aria-label="Attach or mention"
-              className={toolbarButton(open, 'w-7 shrink-0 justify-center rounded-full p-0')}
+              className={toolbarButton(
+                open,
+                'w-7 shrink-0 justify-center rounded-full p-0 hover:text-ink-secondary aria-expanded:bg-chrome-press',
+              )}
             >
               <PlusIcon className="size-4" />
             </InputGroupButton>

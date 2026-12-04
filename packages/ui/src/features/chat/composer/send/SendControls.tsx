@@ -30,7 +30,8 @@ import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
-const ROUND = 'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-colors disabled:opacity-100';
+const ROUND =
+  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-colors active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
 
 function StopButton({ stop }: { stop: ComposerStop }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
@@ -101,7 +102,7 @@ function QueueSplit({ submit }: { submit: SubmitComposition }) {
   const [open, setOpen] = useState(false);
   // White, not the focus blue: the line sits on a blue fill.
   const half =
-    'inline-flex h-7 items-center border-0 text-body font-semibold hover:bg-white/14 hover:text-white aria-expanded:bg-white/14 aria-expanded:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
+    'inline-flex h-7 items-center border-0 text-body font-semibold active:not-aria-[haspopup]:translate-y-0 hover:bg-white/14 hover:text-white aria-expanded:bg-white/14 aria-expanded:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
 
   return (
     <div className="inline-flex h-7 shrink-0 overflow-hidden rounded-[14px] bg-accent-fill text-white">

@@ -41,8 +41,9 @@ const inputGroupAddonVariants = cva(
 function InputGroupAddon({
   className,
   align = 'inline-start',
+  focusControl,
   ...props
-}: React.ComponentProps<'div'> & VariantProps<typeof inputGroupAddonVariants>) {
+}: React.ComponentProps<'div'> & VariantProps<typeof inputGroupAddonVariants> & { focusControl?: () => void }) {
   return (
     <div
       role="group"
@@ -53,6 +54,7 @@ function InputGroupAddon({
         if ((e.target as HTMLElement).closest('button, a, input, textarea, [role=button], [contenteditable=true]')) {
           return;
         }
+        if (focusControl) return focusControl();
         const group = e.currentTarget.parentElement;
         (
           group?.querySelector<HTMLElement>('[data-slot=input-group-control]') ??
