@@ -10,6 +10,8 @@ export interface TurnBookmark {
   turnTime: number;
 }
 
+const INITIAL_RETRY_DELAY_MS = 500;
+
 const entries = new Map<string, BookmarkSession>();
 const empty = { rows: [] as TurnBookmark[], ready: false, pending: new Set<string>() };
 type Snapshot = typeof empty;
@@ -17,6 +19,7 @@ type Snapshot = typeof empty;
 class BookmarkSession {
   snapshot: Snapshot = empty;
   listeners = new Set<() => void>();
+  private retryTimer?: ReturnType<typeof setTimeout>;
   private revision = 0;
   private unsubscribe?: () => void;
 
@@ -42,6 +45,7 @@ class BookmarkSession {
       this.listeners.delete(listener);
       if (this.listeners.size === 0) {
         this.unsubscribe?.();
+        clearTimeout(this.retryTimer);
         this.revision++;
         if (entries.get(this.url) === this) entries.delete(this.url);
       }
@@ -53,13 +57,16 @@ class BookmarkSession {
     this.listeners.forEach((listener) => listener());
   }
 
-  private async refresh() {
+  private async refresh(canRetry = true) {
+    clearTimeout(this.retryTimer);
     const revision = ++this.revision;
     try {
       const rows = await request<TurnBookmark[]>('GET', this.url);
       if (revision === this.revision) this.update({ rows, ready: true });
     } catch {
-      // Keep the last successful snapshot available until a refresh succeeds.
+      if (canRetry && revision === this.revision && !this.snapshot.ready) {
+        this.retryTimer = setTimeout(() => void this.refresh(false), INITIAL_RETRY_DELAY_MS);
+      }
     }
   }
 

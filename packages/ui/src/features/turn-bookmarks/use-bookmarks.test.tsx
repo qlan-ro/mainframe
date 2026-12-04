@@ -44,3 +44,21 @@ it('keeps the newest successful snapshot across delayed and failed refreshes', a
   expect(result.current.pending.size).toBe(0);
   unmount();
 });
+
+it('retries a failed initial load without a WebSocket event', async () => {
+  vi.useFakeTimers();
+  mocks.request.mockReset();
+  const bookmark = { messageId: 'prompt', excerpt: 'A prompt', turnTime: 123 };
+  mocks.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([bookmark]);
+  const { result, unmount } = renderHook(() => useBookmarks('retry-chat'));
+  try {
+    await act(async () => {});
+    expect(result.current.ready).toBe(false);
+    await act(async () => vi.runAllTimersAsync());
+    expect(result.current).toMatchObject({ rows: [bookmark], ready: true });
+    expect(mocks.request).toHaveBeenCalledTimes(2);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
