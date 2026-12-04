@@ -12,6 +12,7 @@ fn insert(reg: &Registry, id: &str, session: Arc<FakeSession>, last_used_at: i64
         Arc::new(Mutex::new(ActiveChat {
             chat: test_chat(id),
             session: Some(session),
+            expected_exit: None,
             turn_started_at: None,
             real_run_generation: None,
             running_since_ms: None,
@@ -28,6 +29,7 @@ fn insert_sessionless(reg: &Registry, id: &str, last_used_at: i64) {
         Arc::new(Mutex::new(ActiveChat {
             chat: test_chat(id),
             session: None,
+            expected_exit: None,
             turn_started_at: None,
             real_run_generation: None,
             running_since_ms: None,

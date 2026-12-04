@@ -20,7 +20,13 @@ impl SessionSinkImpl {
         {
             return;
         }
-        let session_id = session_id.unwrap_or_default();
+        let expected = cell
+            .as_deref()
+            .and_then(|cell| self.take_expected_exit(cell));
+        let detached = session_id.is_none() && self.built_for_session_id.is_some();
+        let session_id = session_id
+            .or_else(|| self.built_for_session_id.clone())
+            .unwrap_or_default();
         debug!(session_id, chat_id = self.chat_id, "session exited");
 
         self.shared.active_queue_echoes.remove(&self.chat_id);
@@ -38,10 +44,25 @@ impl SessionSinkImpl {
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
         let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
-        self.clear_exit_state(cell, interrupted);
+        if expected != Some(true) {
+            self.clear_exit_state(cell, interrupted, expected.is_some() || detached);
+        }
         self.shared.emit(DaemonEvent::ProcessStopped {
             process_id: session_id,
         });
+    }
+
+    fn take_expected_exit(&self, cell: &Mutex<ActiveChat>) -> Option<bool> {
+        let session_id = self.built_for_session_id.as_ref()?;
+        let mut active = cell.lock_recover();
+        let (expected_id, _) = active.expected_exit.as_ref()?;
+        if expected_id != session_id {
+            return None;
+        }
+        active
+            .expected_exit
+            .take()
+            .map(|(_, continues_turn)| continues_turn)
     }
 
     pub(super) fn handle_error(&self, error: mainframe_adapter_api::AdapterError) {
@@ -80,11 +101,16 @@ impl SessionSinkImpl {
             });
         }
     }
-    fn clear_exit_state(&self, cell: Option<Arc<Mutex<ActiveChat>>>, interrupted: bool) {
+    fn clear_exit_state(
+        &self,
+        cell: Option<Arc<Mutex<ActiveChat>>>,
+        interrupted: bool,
+        expected: bool,
+    ) {
         if let Some(cell) = &cell {
             let was_working =
                 cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
-            let reason = was_working.then_some(if interrupted {
+            let reason = (was_working && (!expected || interrupted)).then_some(if interrupted {
                 ChatUpdatedReason::Interrupted
             } else {
                 ChatUpdatedReason::Error
@@ -110,7 +136,7 @@ impl SessionSinkImpl {
             if reason == Some(ChatUpdatedReason::Error) {
                 self.emit_display();
             }
-            if was_working {
+            if reason.is_some() {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {
                     chat_id: self.chat_id.clone(),
                     stop_reason: if interrupted {

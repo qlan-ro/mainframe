@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ActivityEntry } from '@/features/session-panel/activity-model';
+import { delegatedEntries, type ActivityEntry } from '@/features/session-panel/activity-model';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { stripItems, stripSummary } from '../activity-strip-model';
 
@@ -139,9 +139,12 @@ it('counts only running rows and puts the newest running row first', () => {
 });
 
 it.each(['completed', 'failed', 'interrupted', 'cancelled'] as const)(
-  'hides a %s delegated task even when its child looks active',
+  'shows the row for a %s task only when its child chat resumes',
   (status) => {
-    const row = delegated({ status, resumedState: 'running' });
-    expect(stripItems([entry('stale', { kind: 'delegated', delegated: row })], NONE)).toEqual([]);
+    const rows = [
+      delegated({ taskId: 'settled', status }),
+      delegated({ taskId: 'resumed', status, resumedState: 'running' }),
+    ];
+    expect(stripItems(delegatedEntries(rows, []), NONE).map(({ entry }) => entry.id)).toEqual(['delegated:resumed']);
   },
 );

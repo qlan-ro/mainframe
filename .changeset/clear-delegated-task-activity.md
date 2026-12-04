@@ -1,5 +1,5 @@
 ---
-"@qlan-ro/mainframe-ui": patch
+"@qlan-ro/mainframe-app-tauri": patch
 ---
 
-Clear finished delegated tasks from the composer activity strip and report failed child turns to the parent chat.
+Report failed delegated child turns to the parent chat.

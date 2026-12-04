@@ -15,8 +15,7 @@ export interface StripItem {
 /** `waitingCalls`: the sub-agents (by their Agent tool call) with a pending request in this chat. */
 export function stripItems(entries: readonly ActivityEntry[], waitingCalls: ReadonlySet<string>): StripItem[] {
   const items = entries.flatMap((entry): StripItem[] => {
-    const { delegated, state } = entry;
-    if (delegated && delegated.status !== 'running' && delegated.status !== 'waiting') return [];
+    const { state } = entry;
     if (state !== 'needs-you' && state !== 'running' && state !== 'queued') return [];
     const call = entry.source?.toolCallId;
     const asking = state === 'running' && call != null && waitingCalls.has(call);

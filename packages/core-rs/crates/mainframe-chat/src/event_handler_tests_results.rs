@@ -135,9 +135,15 @@ fn does_not_emit_turn_timing_when_turn_started_at_was_never_stamped() {
 
 #[test]
 fn usage_limit_result_emits_error_and_leaves_chat_idle() {
+    for subtype in ["success", "error_during_execution"] {
+        assert_usage_limit_result(subtype);
+    }
+}
+
+fn assert_usage_limit_result(subtype: &str) {
     let active = cell(ProcessState::Working, None);
     let h = Harness::new(active.clone());
-    let mut limit = result("error", Some(true));
+    let mut limit = result(subtype, Some(true));
     limit.result = Some("Usage limit reached".into());
     h.sink("c1").on_result(limit);
 
@@ -152,4 +158,41 @@ fn usage_limit_result_emits_error_and_leaves_chat_idle() {
             ..
         }
     )));
+}
+
+#[test]
+fn detached_provider_exit_does_not_report_a_turn_failure() {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active);
+    h.handler
+        .build_sink("c1", Some("detached".into()))
+        .on_exit(Some(1));
+    assert!(!h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
+}
+
+#[test]
+fn plan_restart_exit_keeps_the_child_turn_open() {
+    let active = cell(ProcessState::Working, None);
+    active.lock_recover().expected_exit = Some(("plan-session".into(), true));
+    let h = Harness::new(active.clone());
+    h.handler
+        .build_sink("c1", Some("plan-session".into()))
+        .on_exit(Some(1));
+
+    assert_eq!(
+        active.lock_recover().chat.process_state,
+        Some(Some(ProcessState::Working))
+    );
+    assert!(
+        !h.deps
+            .events()
+            .iter()
+            .any(|event| matches!(event, DaemonEvent::ChatUpdated { .. }))
+    );
 }

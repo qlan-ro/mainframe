@@ -9,7 +9,7 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus, Ta
 use mainframe_types::sync::LockExt as _;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
-use crate::outcome::{Outcome, failed_outcome, idle_outcome};
+use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome};
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
@@ -185,7 +185,7 @@ impl OrchestrationService {
         task_id: &str,
         reason: Option<ChatUpdatedReason>,
     ) -> Result<DelegatedTask, ToolError> {
-        let mut task = self.find_task(task_id).await?;
+        let task = self.find_task(task_id).await?;
         if task.status.is_terminal() || self.tracked_task(&task.child_chat_id).is_none() {
             return Ok(task);
         }
@@ -205,9 +205,10 @@ impl OrchestrationService {
             _ if reason == Some(ChatUpdatedReason::Interrupted)
                 || (state == ChatState::Idle && self.is_stopping(&child.id)) =>
             {
-                let stopped =
-                    Outcome::without_summary(TaskStatus::Interrupted, "The task was interrupted.");
-                return self.finalize(guard, task, stopped).await;
+                let messages = self.port.messages(&child.id).await;
+                return self
+                    .finalize(guard, task, interrupted_outcome(&messages))
+                    .await;
             }
             _ if reason == Some(ChatUpdatedReason::Error) => {
                 let messages = self.port.messages(&child.id).await;
@@ -226,6 +227,14 @@ impl OrchestrationService {
                 TaskStatus::Running
             }
         };
+        self.update_status(task, next).await
+    }
+
+    async fn update_status(
+        &self,
+        mut task: DelegatedTask,
+        next: TaskStatus,
+    ) -> Result<DelegatedTask, ToolError> {
         if next != task.status {
             task.status = next;
             task.updated_at = now();

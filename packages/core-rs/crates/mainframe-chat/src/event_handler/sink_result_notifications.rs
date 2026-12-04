@@ -12,6 +12,14 @@ impl SessionSinkImpl {
             subtype = ?data.subtype,
             "session ended unexpectedly"
         );
+        if let Some(detail) = detail {
+            let messages = self.messages.lock_recover();
+            if messages.get(&self.chat_id).is_some_and(|messages| {
+                mainframe_types::chat_text::last_assistant_text(messages).trim() == detail
+            }) {
+                return;
+            }
+        }
         self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"));
     }
 

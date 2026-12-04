@@ -67,3 +67,12 @@ pub(crate) fn failed_outcome(messages: &[ChatMessage]) -> Outcome {
         .or_else(|| Some("The task's turn failed.".into()));
     outcome
 }
+
+pub(crate) fn interrupted_outcome(messages: &[ChatMessage]) -> Outcome {
+    let mut outcome = idle_outcome(messages);
+    outcome.status = TaskStatus::Interrupted;
+    outcome.error = outcome
+        .error
+        .or_else(|| Some("The task was interrupted.".into()));
+    outcome
+}

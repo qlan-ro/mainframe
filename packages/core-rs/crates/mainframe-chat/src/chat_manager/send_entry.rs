@@ -24,6 +24,18 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<Option<String>, SendError> {
+        self.send_turn(chat_id, content, attachment_ids, command, false)
+            .await
+    }
+
+    pub(super) async fn send_turn(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        command: Option<CommandMeta>,
+        plan_restart: bool,
+    ) -> Result<Option<String>, SendError> {
         // Register before reading any registry/cache state; the guard drops on
         // every return path below, `?` included.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
@@ -31,9 +43,10 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        if let Some(message_id) = self
-            .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
-            .await?
+        if !plan_restart
+            && let Some(message_id) = self
+                .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
+                .await?
         {
             return Ok(Some(message_id));
         }

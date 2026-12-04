@@ -77,7 +77,7 @@ describe('ActivityStrip — rows', () => {
     expect(within(asking).getAllByRole('button', { name: 'Open Title asking' })).toHaveLength(1);
   });
 
-  it('hides a queued delegated task until it starts', () => {
+  it('shows a queued delegated task as "queued", with no timer', () => {
     mockActivity.entries = [
       entry('line', {
         state: 'queued',
@@ -87,7 +87,7 @@ describe('ActivityStrip — rows', () => {
 
     renderStrip();
 
-    expect(screen.queryByTestId('composer-activity-line')).toBeNull();
+    expect(screen.getByTestId('composer-activity-line')).toHaveTextContent('queued');
   });
 
   it.each(['click', '{Enter}', ' '])('opens a collapsed running sub-agent with %s', async (input) => {
