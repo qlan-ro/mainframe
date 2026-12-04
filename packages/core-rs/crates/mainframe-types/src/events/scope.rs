@@ -3,8 +3,8 @@ use super::DaemonEvent;
 impl DaemonEvent {
     pub fn chat_id(&self) -> Option<&str> {
         match self {
-            Self::ChatEnded { chat_id, .. }
-            | Self::ChatOffloaded { chat_id, .. }
+            Self::ChatEnded { chat_id } | Self::ChatOffloaded { chat_id } => Some(chat_id),
+            Self::ChatBookmarksChanged { chat_id }
             | Self::ProcessStarted { chat_id, .. }
             | Self::ContextUpdated { chat_id, .. }
             | Self::ChatNotification { chat_id, .. }
@@ -59,6 +59,7 @@ impl DaemonEvent {
             Self::ChatNotification { .. }
                 | Self::AutomationNotification { .. }
                 | Self::ChatOffloaded { .. }
+                | Self::ChatBookmarksChanged { .. }
                 | Self::WorktreeOfferRaised { .. }
                 | Self::WorktreeOfferResolved { .. }
         )

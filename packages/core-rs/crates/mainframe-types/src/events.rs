@@ -29,8 +29,6 @@ mod payload;
 pub use client::ClientEvent;
 pub use payload::*;
 
-// ─── DaemonEvent (server→client) ─────────────────────────────────────────────
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum DaemonEvent {
@@ -48,6 +46,8 @@ pub enum DaemonEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<ChatUpdatedReason>,
     },
+    #[serde(rename = "chat.bookmarks_changed")]
+    ChatBookmarksChanged { chat_id: String },
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
     /// Idle whole-chat offload: the daemon released the chat's CLI process, cached history,
