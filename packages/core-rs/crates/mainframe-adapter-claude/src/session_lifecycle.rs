@@ -6,6 +6,7 @@ impl ClaudeSession {
         *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
+        state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
         state.child = None;
         drop(state);

@@ -186,6 +186,9 @@ impl SessionSink for SessionSinkImpl {
     fn on_pr_detected(&self, pr: DetectedPr) {
         self.handle_pr_detected(pr);
     }
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.handle_stop_hook_status(status);
+    }
     fn on_cli_message(&self, text: &str) {
         self.handle_cli_message(text);
     }

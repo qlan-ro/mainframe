@@ -78,6 +78,7 @@ pub trait SessionSink: Send + Sync {
     fn on_pr_detected(&self, pr: DetectedPr);
     /// CLI-synthesized feedback text (e.g. unknown-command errors).
     fn on_cli_message(&self, text: &str);
+    fn on_stop_hook_status(&self, _status: Option<&str>) {}
     /// A skill was loaded via slash-command; render a collapsible card.
     fn on_skill_loaded(&self, entry: LoadedSkill);
     /// Inline content blocks from a subagent stream event; each block's
