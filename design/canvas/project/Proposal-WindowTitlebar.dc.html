@@ -71,6 +71,7 @@ body { margin: 0 }
 .toggle + .toggle { width: 84px }
 .toggle[aria-pressed=true], .tab { background: var(--chrome-chip); font-weight: 600 }
 .icon { width: 26px; padding: 0; flex: none; color: var(--muted-foreground) }
+.controls .search { margin-left: auto }
 .icon svg, .chevron { width: 15px; height: 15px }
 .tabs { flex: 1; padding: 0 8px; gap: 6px }
 .tab { gap: 12px; padding: 0 5px 0 10px }
@@ -83,6 +84,7 @@ body { margin: 0 }
 .variants, .usage-grid { display: grid; gap: 16px }
 .variants { grid-template-columns: repeat(3, 1fr); margin: 20px 0 26px }
 .variants .sample { display: flex; height: 42px }
+.variants .controls { flex: 1 }
 .usage-grid { grid-template-columns: 1fr 1fr; row-gap: 18px }
 .footer { padding: 12px }
 .footer > .context { margin-bottom: 14px }
