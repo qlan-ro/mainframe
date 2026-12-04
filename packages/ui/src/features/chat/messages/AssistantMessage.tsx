@@ -8,7 +8,7 @@ export function AssistantMessage() {
   const messageId = useMessageId();
   if (!errorText) return null;
   return (
-    <MessagePrimitive.Root data-testid="chat-assistant-message" data-message-id={messageId} className="py-2">
+    <MessagePrimitive.Root data-testid="chat-assistant-message" data-message-id={messageId} className="pt-2 pb-4">
       <AssistantErrorBlock text={errorText} />
     </MessagePrimitive.Root>
   );

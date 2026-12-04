@@ -231,7 +231,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         "toolUseID": response.tool_use_id,
     });
 
-    let tool_name = response.tool_name.as_deref();
     if response.behavior == ControlBehavior::Allow {
         if let Some(ui) = &response.updated_input {
             inner["updatedInput"] = serde_json::to_value(ui).unwrap_or(Value::Null);
@@ -243,9 +242,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         }
     } else {
         inner["message"] = Value::String(denial_message(response));
-        if tool_name != Some("AskUserQuestion") && tool_name != Some("ExitPlanMode") {
-            inner["interrupt"] = Value::Bool(true);
-        }
     }
 
     inner
