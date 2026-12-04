@@ -63,8 +63,24 @@ fn denied(result: &Option<ToolCallResult>) -> Option<bool> {
     result.as_ref().is_some_and(|r| r.denied).then_some(true)
 }
 
-fn status_for(result: &Option<ToolCallResult>) -> ToolCallStatus {
+fn status_for(result: &Option<ToolCallResult>, container: &Container<'_>) -> ToolCallStatus {
+    let cancelled = presentation::source(container).is_some_and(|source| {
+        source.presentation.provider == "claude"
+            && source.presentation.state
+                == mainframe_types::transcript_presentation::PresentationState::Cancelled
+    });
     match result {
+        Some(r)
+            if cancelled
+                && r.is_error
+                && !r.denied
+                && matches!(
+                    r.content.trim(),
+                    "[Request interrupted by user for tool use]" | "Interrupted by user"
+                ) =>
+        {
+            ToolCallStatus::Cancelled
+        }
         None => ToolCallStatus::InProgress,
         Some(r) if r.is_error => ToolCallStatus::Failed,
         Some(_) => ToolCallStatus::Completed,
@@ -100,7 +116,7 @@ pub(super) fn tool_call_item(
         id: format!("tool:{id}"),
         title: name.to_string(),
         kind: category_to_kind(category),
-        status: status_for(result),
+        status: status_for(result, container),
         raw_input: json!(input),
         content: result_content(name, input, result),
         meta: wrap_meta(ItemMeta {
@@ -135,7 +151,7 @@ pub(super) fn task_group_item(
         id: format!("tool:{agent_id}"),
         title,
         kind: ToolKind::Think,
-        status: status_for(result),
+        status: status_for(result, container),
         raw_input: json!(task_args),
         content: result_content("Task", task_args, result),
         meta: wrap_meta(ItemMeta {

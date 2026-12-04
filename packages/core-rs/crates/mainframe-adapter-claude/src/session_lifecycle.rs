@@ -36,7 +36,11 @@ impl ClaudeSession {
         if self.maintenance.suppressing() {
             self.maintenance.timeout();
         }
-        self.state().presentation.invalidate(&NullSink);
+        let sink = self.permission_report.lock_recover().sink.clone();
+        let sink = sink.and_then(|sink| sink.upgrade());
+        self.state()
+            .presentation
+            .cancel(sink.as_deref().unwrap_or(&NullSink));
         let child = self.state().child.clone();
         let Some(child) = child else { return Ok(()) };
 

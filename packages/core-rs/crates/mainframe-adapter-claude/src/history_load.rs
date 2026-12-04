@@ -3,6 +3,9 @@
 //! groups, sub-agent tools and results, duplicate ids).
 
 use super::*;
+use mainframe_types::transcript_presentation::{
+    PRESENTATION_CONTEXT_KEY, PresentationPhase, PresentationState, TranscriptPresentation,
+};
 
 #[derive(Default)]
 pub(super) struct HistoryLoad {
@@ -14,6 +17,7 @@ pub(super) struct HistoryLoad {
     pub(super) agent_id_to_parent_tool_use_id: HashMap<String, String>,
     pub(super) prompt_groups: PromptGroups,
     pub(super) turn_running: bool,
+    turn_start: usize,
 }
 impl HistoryLoad {
     pub(super) fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
@@ -71,10 +75,17 @@ impl HistoryLoad {
         self.messages.push(msg);
     }
     fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {
+        if let Some(marker) = interruption_marker(entry) {
+            self.stamp_cancelled(session_id, marker);
+            self.turn_running = false;
+            self.turn_start = self.messages.len();
+        }
         self.prompt_groups
             .observe(entry, session_id, self.turn_running);
-        // A `result` ends the turn.
-        self.turn_running &= entry.get("type").and_then(Value::as_str) != Some("result");
+        if entry["type"] == "result" {
+            self.turn_running = false;
+            self.turn_start = self.messages.len();
+        }
     }
 
     fn classify_turn_entry(&mut self, entry: &Value, message: &mut ChatMessage) {
@@ -85,9 +96,11 @@ impl HistoryLoad {
                 {
                     meta.remove("steered");
                 }
+                self.turn_start = self.messages.len();
                 self.turn_running = true;
             }
             Some("user") if message.r#type == ChatMessageType::User => {
+                self.turn_start = self.messages.len();
                 self.turn_running = true;
             }
             Some("assistant") => {
@@ -149,5 +162,100 @@ impl HistoryLoad {
         }
 
         false
+    }
+}
+
+fn interruption_marker(entry: &Value) -> Option<&str> {
+    if entry["type"] != "user" || entry["isSidechain"] == true {
+        return None;
+    }
+    let marker = |text: Option<&str>| {
+        matches!(
+            text,
+            Some("[Request interrupted by user]" | "[Request interrupted by user for tool use]")
+        )
+    };
+    let content = entry.pointer("/message/content")?;
+    let interrupted = marker(content.as_str())
+        || content.as_array().is_some_and(|blocks| {
+            blocks.iter().any(|block| match block["type"].as_str() {
+                Some("text") => marker(block["text"].as_str()),
+                Some("tool_result") if block["is_error"] == true => {
+                    let result = &block["content"];
+                    marker(result.as_str()) || result.as_array().is_some_and(|parts| {
+                        matches!(parts.as_slice(), [part] if part["type"] == "text" && marker(part["text"].as_str()))
+                    })
+                }
+                _ => false,
+            })
+        });
+    interrupted.then(|| entry["uuid"].as_str()).flatten()
+}
+
+impl HistoryLoad {
+    fn stamp_cancelled(&mut self, session_id: &str, marker: &str) {
+        let context = TranscriptPresentation {
+            version: 1,
+            provider: "claude".into(),
+            turn_id: serde_json::json!([session_id, marker]).to_string(),
+            parent_tool_use_id: None,
+            phase: Some(PresentationPhase::Work),
+            state: PresentationState::Cancelled,
+            final_eligible: false,
+            timing: None,
+        };
+        let value = serde_json::json!(context);
+        for message in &mut self.messages[self.turn_start..] {
+            if message.r#type == ChatMessageType::Assistant {
+                message
+                    .metadata
+                    .get_or_insert_default()
+                    .insert(PRESENTATION_CONTEXT_KEY.into(), value.clone());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn history_restores_both_claude_interruption_markers() {
+        for (block, marker) in [
+            (
+                serde_json::json!({"type":"text","text":"partial"}),
+                serde_json::json!({"type":"text","text":"[Request interrupted by user]"}),
+            ),
+            (
+                serde_json::json!({"type":"tool_use","id":"call","name":"Bash","input":{"command":"sleep 60"}}),
+                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"[Request interrupted by user for tool use]"}),
+            ),
+        ] {
+            use serde_json::json;
+            let mut history = HistoryLoad::default();
+            for entry in [
+                json!({"type":"assistant","uuid":"earlier","message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}),
+                json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
+                json!({"type":"assistant","uuid":"work","message":{"id":"m2","content":[block]}}),
+                json!({"type":"user","uuid":"interruption","message":{"content":[marker]}}),
+                json!({"type":"assistant","uuid":"later","message":{"id":"m3","content":[{"type":"text","text":"Next"}]}}),
+            ] {
+                history.entry(&entry, "chat", false);
+            }
+            let messages = history.finish();
+            let state = |id| {
+                messages
+                    .iter()
+                    .find(|m| m.id == id)
+                    .unwrap()
+                    .metadata
+                    .as_ref()
+                    .and_then(|meta| meta.get(PRESENTATION_CONTEXT_KEY))
+                    .map(|context| context["state"].clone())
+            };
+            assert_eq!(state("m1"), None);
+            assert_eq!(state("m2"), Some(json!("cancelled")));
+            assert_eq!(state("m3"), None);
+        }
     }
 }
