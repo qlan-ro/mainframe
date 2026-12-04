@@ -28,6 +28,7 @@ pub(super) struct Rec {
     pub(super) errors: usize,
     pub(super) trust: Vec<String>,
     pub(super) results: usize,
+    pub(super) result_subtype: Option<String>,
     pub(super) compact: usize,
     pub(super) compact_start: usize,
     pub(super) context_usage: Vec<ContextUsage>,
@@ -81,8 +82,10 @@ impl SessionSink for RecordingSink {
     fn on_permission_cancelled(&self, request_id: &str) {
         self.r().cancelled.push(request_id.to_string());
     }
-    fn on_result(&self, _data: SessionResult) {
-        self.r().results += 1;
+    fn on_result(&self, data: SessionResult) {
+        let mut rec = self.r();
+        rec.results += 1;
+        rec.result_subtype = data.subtype;
     }
     fn on_error(&self, _error: AdapterError) {
         self.r().errors += 1;

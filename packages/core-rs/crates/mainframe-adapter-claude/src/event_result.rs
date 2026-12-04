@@ -1,5 +1,10 @@
 use super::*;
-pub(super) fn handle_result_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+pub(super) fn handle_result_event(
+    session: &ClaudeSession,
+    event: &Value,
+    sink: &dyn SessionSink,
+    rejected_stop: bool,
+) {
     session
         .state
         .lock_recover()
@@ -34,10 +39,14 @@ pub(super) fn handle_result_event(session: &ClaudeSession, event: &Value, sink: 
             cache_read_input_tokens: u.cache_read_input_tokens,
         }),
         context_tokens,
-        subtype: event
-            .get("subtype")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        subtype: if rejected_stop {
+            Some("interrupted".to_owned())
+        } else {
+            event
+                .get("subtype")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        },
         result: None,
         is_error: event.get("is_error").and_then(Value::as_bool),
     });

@@ -151,3 +151,55 @@ fn surfaces_cli_text_when_not_replay_not_meta() {
         vec!["Unknown command: /inisights. Did you mean /insights?".to_string()]
     );
 }
+
+#[test]
+fn rejection_abort_is_reported_as_interrupted() {
+    let s = session();
+    let sink = RecordingSink::default();
+    let denial = serde_json::json!({
+        "type": "user", "message": {"content": [{
+            "type": "tool_result", "tool_use_id": "edit", "is_error": true,
+            "content": "Please leave story.txt unchanged."
+        }]}, "tool_result_meta": [{"id": "edit", "non_execution_kind": "user-rejected"}]
+    });
+    let interruption = serde_json::json!({
+        "type": "user", "uuid": "stop",
+        "message": {"content": "[Request interrupted by user for tool use]  " }
+    });
+    let mut result = serde_json::json!({
+        "type": "result", "subtype": "error_during_execution", "is_error": true,
+        "terminal_reason": "aborted_tools"
+    });
+    feed(&s, &sink, denial.clone());
+    feed(&s, &sink, interruption);
+    feed(&s, &sink, result.clone());
+    assert_eq!(sink.r().result_subtype.as_deref(), Some("interrupted"));
+
+    feed(&s, &sink, result.clone());
+    assert_eq!(
+        sink.r().result_subtype.as_deref(),
+        Some("error_during_execution")
+    );
+
+    feed(&s, &sink, denial.clone());
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({
+            "type": "assistant", "message": {"content": [{"type": "text", "text": "Understood."}]}
+        }),
+    );
+    feed(&s, &sink, result.clone());
+    assert_eq!(
+        sink.r().result_subtype.as_deref(),
+        Some("error_during_execution")
+    );
+
+    feed(&s, &sink, denial);
+    result["terminal_reason"] = serde_json::json!("api_error");
+    feed(&s, &sink, result);
+    assert_eq!(
+        sink.r().result_subtype.as_deref(),
+        Some("error_during_execution")
+    );
+}

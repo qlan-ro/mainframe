@@ -131,6 +131,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
         subtype = ?event.get("subtype"),
         "claude event"
     );
+    let rejected_stop = session.state.lock_recover().rejection_stop.observe(event);
     match ty {
         Some("system") => handle_system_event(session, event, sink),
         Some("assistant") => handle_assistant_event(session, event, sink),
@@ -155,7 +156,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
                 );
                 return;
             }
-            handle_result_event(session, event, sink);
+            handle_result_event(session, event, sink, rejected_stop);
         }
         _ => {
             tracing::debug!(

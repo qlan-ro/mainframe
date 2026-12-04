@@ -20,13 +20,16 @@ pub(super) struct HistoryLoad {
     pub(super) prompt_groups: PromptGroups,
     pub(super) turn_running: bool,
     turn_start: usize,
+    rejection_stop: crate::tool_denial::RejectionStop,
 }
 impl HistoryLoad {
     pub(super) fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
         if !is_subagent_file {
             self.observe_turn_boundary(entry, session_id);
         }
-        if self.filtered(entry, session_id, is_subagent_file) {
+        if (!is_subagent_file && self.rejection_stop.observe(entry))
+            || self.filtered(entry, session_id, is_subagent_file)
+        {
             return;
         }
         if entry.get("type").and_then(Value::as_str) == Some("user")
@@ -290,5 +293,36 @@ mod tests {
             assert_eq!(state("m2"), Some(json!("cancelled")));
             assert_eq!(state("m3"), None);
         }
+    }
+
+    #[test]
+    fn rejection_abort_is_omitted_from_history() {
+        use serde_json::json;
+        let mut history = HistoryLoad::default();
+        history.entry(
+            &json!({
+                "type": "user", "uuid": "denial", "message": {"content": [{
+                    "type": "tool_result", "tool_use_id": "edit", "is_error": true,
+                    "content": "User denied permission"
+                }]}
+            }),
+            "chat",
+            false,
+        );
+        let result = |id| {
+            json!({
+                "type": "result", "uuid": id, "subtype": "error_during_execution", "is_error": true
+            })
+        };
+        let interruption = json!({
+            "type": "user", "uuid": "stop", "message": {"content": [{
+                "type": "text", "text": "[Request interrupted by user for tool use]"
+            }]}
+        });
+        history.entry(&interruption, "chat", false);
+        history.entry(&result("abort"), "chat", false);
+        assert!(history.messages.iter().all(|message| message.id != "abort"));
+        history.entry(&result("crash"), "chat", false);
+        assert!(history.messages.iter().any(|message| message.id == "crash"));
     }
 }
