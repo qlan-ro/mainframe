@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-let attachment: { name: string; type: string; file?: { size: number } };
+let attachment: { name: string; type: string; file?: { size: number }; status?: { type: string } };
 let src: string | undefined;
 const remove = vi.fn();
 
@@ -119,4 +119,14 @@ it('does not preview a manual upload with a generated-looking name', () => {
     file: new File(['text'], 'pasted-text-1.txt', { type: 'text/plain' }),
   });
   expect(screen.queryByRole('button', { name: 'Preview pasted-text-1.txt' })).toBeNull();
+});
+
+it.each([
+  ['running', 'processing', 'Reading file…'],
+  ['incomplete', 'error', 'Read failed'],
+])('shows %s as a shared attachment state', (type, state, detail) => {
+  const el = tile({ name: 'sample.txt', type: 'document', status: { type } });
+  expect(el).toHaveAttribute('data-slot', 'attachment');
+  expect(el).toHaveAttribute('data-state', state);
+  expect(el).toHaveTextContent(detail);
 });

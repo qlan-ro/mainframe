@@ -177,77 +177,39 @@ describe('toUploadItems — malformed data-URL skipping', () => {
 // createAttachmentAdapter().add — oversized and under-limit file handling
 // ---------------------------------------------------------------------------
 
-describe('createAttachmentAdapter().add — oversized file', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe('createAttachmentAdapter().add', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('publishes the same tile before and after the read', async () => {
+    const file = new File(['%PDF-1.4'], 'report.pdf', { type: 'application/pdf' });
+    const read = createAttachmentAdapter().add({ file });
+    const pending = await read.next();
+    expect(pending.value).toMatchObject({ name: file.name, type: 'document', status: { type: 'running' } });
+    expect(pending.value).not.toHaveProperty('content');
+    expect((await read.next()).value).toMatchObject({
+      id: pending.value?.id,
+      status: { type: 'requires-action' },
+      content: [{ type: 'text', text: expect.stringMatching(/^data:application\/pdf;base64,/) }],
+    });
+    expect((await read.next()).done).toBe(true);
   });
 
-  it('calls mfToast.error exactly once with the exact message for a file > 5 MB', async () => {
-    const adapter = createAttachmentAdapter();
+  it('leaves a tile for the runtime to mark failed on an oversized restore', async () => {
     const file = new File(['x'], 'huge.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 6 * 1024 * 1024 });
-
-    await expect(adapter.add({ file })).rejects.toThrow('"huge.png" is too large. Max file size is 5MB.');
-
-    expect(vi.mocked(mfToast.error)).toHaveBeenCalledOnce();
-    expect(vi.mocked(mfToast.error).mock.calls[0]![0]).toBe('"huge.png" is too large. Max file size is 5MB.');
+    const read = createAttachmentAdapter().add({ file });
+    expect((await read.next()).value).toMatchObject({ name: file.name, type: 'image' });
+    await expect(read.next()).rejects.toThrow('"huge.png" is too large. Max file size is 5MB.');
+    expect(mfToast.error).toHaveBeenCalledOnce();
   });
 
-  it('the thrown Error message exactly matches the toast message', async () => {
-    const adapter = createAttachmentAdapter();
-    const file = new File(['y'], 'video.mp4', { type: 'video/mp4' });
-    Object.defineProperty(file, 'size', { value: 10 * 1024 * 1024 });
-
-    let caughtMessage: string | undefined;
-    try {
-      await adapter.add({ file });
-    } catch (err) {
-      caughtMessage = err instanceof Error ? err.message : String(err);
-    }
-
-    expect(caughtMessage).toBe('"video.mp4" is too large. Max file size is 5MB.');
-    expect(vi.mocked(mfToast.error).mock.calls[0]![0]).toBe(caughtMessage);
-  });
-});
-
-describe('createAttachmentAdapter().add — under-limit file', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it('resolves to a PendingAttachment with type:"image" for an image/* file', async () => {
-    const adapter = createAttachmentAdapter();
-    const file = new File(['fake-png-bytes'], 'avatar.png', { type: 'image/png' });
-    // size defaults to the byte length of 'fake-png-bytes' (~14 bytes) — well under 5 MB
-
-    const result = await adapter.add({ file });
-
-    expect(vi.mocked(mfToast.error)).not.toHaveBeenCalled();
-    // add() may return a PendingAttachment or an AsyncGenerator; ours is the former.
-    if (!('type' in result)) throw new Error('expected a PendingAttachment, got an AsyncGenerator');
-    expect(result.type).toBe('image');
-    expect(result.name).toBe('avatar.png');
-  });
-
-  it('resolves to a PendingAttachment with type:"document" for a non-image file', async () => {
-    const adapter = createAttachmentAdapter();
-    const file = new File(['%PDF-1.4'], 'report.pdf', { type: 'application/pdf' });
-
-    const result = await adapter.add({ file });
-
-    expect(vi.mocked(mfToast.error)).not.toHaveBeenCalled();
-    if (!('type' in result)) throw new Error('expected a PendingAttachment, got an AsyncGenerator');
-    expect(result.type).toBe('document');
-    expect(result.name).toBe('report.pdf');
-  });
-
-  it('does NOT call toast.error for a file at exactly the 5 MB limit boundary', async () => {
-    const adapter = createAttachmentAdapter();
+  it('accepts a file at the 5 MB limit', async () => {
     const file = new File(['x'], 'boundary.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 5 * 1024 * 1024 });
-
-    await expect(adapter.add({ file })).resolves.toBeDefined();
-    expect(vi.mocked(mfToast.error)).not.toHaveBeenCalled();
+    const read = createAttachmentAdapter().add({ file });
+    await read.next();
+    expect((await read.next()).value).toMatchObject({ type: 'image', status: { type: 'requires-action' } });
+    expect(mfToast.error).not.toHaveBeenCalled();
   });
 });
 
