@@ -143,6 +143,69 @@ pub(crate) fn is_interrupted(
     )
 }
 
+#[derive(Default)]
+pub(crate) struct RejectionStop {
+    after_rejection: bool,
+}
+
+impl RejectionStop {
+    pub(crate) fn observe(&mut self, entry: &Value) -> bool {
+        if entry
+            .get("parent_tool_use_id")
+            .is_some_and(|id| !id.is_null())
+            || entry.get("isSidechain").and_then(Value::as_bool) == Some(true)
+        {
+            return false;
+        }
+        match entry.get("type").and_then(Value::as_str) {
+            Some("user") if entry.get("isReplay").and_then(Value::as_bool) != Some(true) => {
+                if !interruption_text(&entry["message"]["content"])
+                    .is_some_and(is_interruption_marker)
+                {
+                    self.after_rejection = user_rejected(entry);
+                }
+            }
+            Some("assistant" | "attachment") => self.after_rejection = false,
+            Some("result") => {
+                return std::mem::take(&mut self.after_rejection)
+                    && entry.get("subtype").and_then(Value::as_str)
+                        == Some("error_during_execution")
+                    && entry.get("is_error").and_then(Value::as_bool) != Some(false)
+                    && entry.get("runner_exit").is_none()
+                    && matches!(
+                        entry.get("terminal_reason").and_then(Value::as_str),
+                        None | Some("aborted_tools" | "aborted_streaming")
+                    );
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
+fn user_rejected(entry: &Value) -> bool {
+    let Some([block]) = entry["message"]["content"].as_array().map(Vec::as_slice) else {
+        return false;
+    };
+    let Some(tool_id) = block["tool_use_id"].as_str() else {
+        return false;
+    };
+    if block["type"] != "tool_result" || block["is_error"] != true {
+        return false;
+    }
+    match non_execution_kind(entry, tool_id, 1) {
+        Some("user-rejected") => true,
+        None | Some("permission-rule") => {
+            interruption_text(&block["content"]).is_some_and(|text| {
+                text == "User denied permission"
+                    || text.starts_with(REFUSAL_OPENINGS[0])
+                    || text.starts_with(REFUSAL_OPENINGS[1])
+            })
+        }
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 #[path = "tool_denial_tests.rs"]
 mod tests;

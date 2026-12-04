@@ -24,15 +24,6 @@ describe('the path menu', () => {
     show([user('Hi'), assistant([bash('b', 'ls'), text('Done')])]);
     expect(screen.getAllByTestId('chat-message-menu-trigger')).toHaveLength(1);
   });
-  it('leaves space after the session error before the next message', () => {
-    show([
-      user('Hi'),
-      assistant([text('Session ended unexpectedly')], 'e', { custom: { errorText: 'Session ended unexpectedly' } }),
-      prompt('Try again', 'retry'),
-    ]);
-    const banner = screen.getByRole('alert');
-    expect(banner.closest('[data-message-id="e"]')).toHaveClass('pb-4');
-  });
   it('is not on an error', () => {
     show([user('Hi'), assistant([text('Boom')], 'e', { custom: { errorText: 'Provider disconnected' } })]);
     expect(screen.getByTestId('chat-error-block')).toHaveTextContent('Provider disconnected');

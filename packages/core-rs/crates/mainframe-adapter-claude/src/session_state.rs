@@ -45,6 +45,17 @@ pub(super) struct SharedSurface {
     pub(super) endpoint: AtomicBool,
 }
 
+impl SharedSurface {
+    pub(super) fn starting() -> Self {
+        Self {
+            pid: AtomicU32::new(0),
+            status: AtomicU8::new(status_to_u8(AdapterProcessStatus::Starting)),
+            last_activity_ms: AtomicI64::new(now_ms()),
+            endpoint: AtomicBool::new(false),
+        }
+    }
+}
+
 pub(super) fn status_to_u8(s: AdapterProcessStatus) -> u8 {
     match s {
         AdapterProcessStatus::Starting => 0,
@@ -73,6 +84,7 @@ pub struct ClaudeSessionState {
     pub real_project_path: String,
     pub buffer: Vec<u8>,
     pub last_assistant_usage: Option<MessageUsage>,
+    pub(crate) rejection_stop: crate::tool_denial::RejectionStop,
     pub child: Option<ChildHandle>,
     pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
