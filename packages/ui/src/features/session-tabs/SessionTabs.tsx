@@ -40,6 +40,7 @@ export function SessionTabs() {
 
   const actions = useSessionTabHandlers(activeTabId, ordered);
   const closeActive = useEffectEvent(() => {
+    if (document.querySelector('[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]')) return;
     if (activeTabId != null && ordered.includes(activeTabId)) actions.onClose(activeTabId);
   });
   useEffect(() => {

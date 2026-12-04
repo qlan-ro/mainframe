@@ -75,13 +75,33 @@ describe('native Close Tab menu', () => {
     else expect(newSession).toHaveBeenCalledOnce();
   });
 
-  it('does nothing when there is no active tab', () => {
-    seed(null);
-    useSessionTabsStore.setState({ tabIds: [], previewId: null });
-    render();
+  it.each(['dialog', 'alertdialog'])('leaves the active tab open while the %s is open', (role) => {
+    seed('chat-a');
+    rtlRender(
+      <>
+        <SessionTabs />
+        <div role={role} data-state="open" />
+      </>,
+      { wrapper: TooltipProvider },
+    );
 
     act(() => closeTabMenu.handler?.());
 
+    expect(useSessionTabsStore.getState().tabIds).toEqual(['chat-a', 'chat-b']);
+    expect(switchToThread).not.toHaveBeenCalled();
+    expect(newSession).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'chat-p'])('does nothing when the active thread is absent from the strip: %s', (active) => {
+    seed(active);
+    const tabIds = active === null ? [] : ['chat-a', 'chat-b'];
+    useSessionTabsStore.setState({ tabIds, previewId: null });
+    render();
+
+    expect(closeTabMenu.handler).toBeTypeOf('function');
+    act(() => closeTabMenu.handler?.());
+
+    expect(useSessionTabsStore.getState().tabIds).toEqual(tabIds);
     expect(switchToThread).not.toHaveBeenCalled();
     expect(newSession).not.toHaveBeenCalled();
   });
