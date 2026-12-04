@@ -130,6 +130,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
       editor.registerRootListener((root) => {
         if (!root) return;
         root.dataset.testid = 'chat-composer-input';
+        root.dataset.slot = 'input-group-control';
         root.dataset.mfComposerInput = '';
         root.dataset.noring = '';
       }),

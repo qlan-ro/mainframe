@@ -15,6 +15,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { ComposerPrimitive, useAuiState } from '@assistant-ui/react';
+import { InputGroup, InputGroupAddon } from '@/components/ui/input-group';
 import { cn } from '@/lib/utils';
 import { ComposerToolbar, type ComposerToolbarHandle } from './config-toolbar/ComposerToolbar';
 import { ComposerContext } from './config-toolbar/ComposerContext';
@@ -132,62 +133,52 @@ function ComposerCard({
           e.preventDefault();
           submit();
         }}
-        // `min-h-0 overflow-y-auto`: the thread footer shrinks this element,
-        // not just its wrapper, when an expanded gate and a tall draft
-        // compete for the same pane (#336) — without `min-h-0` a flex item's
-        // automatic minimum is its content size, so it would overflow the
-        // footer's cap instead of shrinking to fit; `overflow-y-auto` clips
-        // that content rather than letting it paint past the card's border.
-        // `z-1` keeps it over the strip tucked behind its top edge. The focus
-        // line is the FIELD's: a focused toolbar control draws its own.
-        className={cn(
-          'relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card transition-colors has-[textarea:focus-visible]:focus-line-inset',
-          chipField && 'has-[[contenteditable=true]:focus-visible]:focus-line-inset',
-        )}
+        className="relative z-1 min-h-0 min-w-0 overflow-y-auto rounded-[16px] bg-card shadow-card has-[[data-slot=input-group-control]:focus-visible]:focus-line-inset"
       >
-        <ComposerPrimitive.AttachmentDropzone
-          data-testid="composer-dropzone"
-          className={cn(
-            'rounded-[16px] px-2.5 pt-2.5 pb-2 transition-colors @max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
-            '[&[data-dragging]]:ring-2 [&[data-dragging]]:ring-primary [&[data-dragging]]:ring-offset-1',
-            '[&[data-dragging]]:bg-sidebar-selection',
-          )}
-        >
-          <QueuedRows />
-          <UnsentNotices />
-          {/* Pending attachment tiles — the strip owns its own empty:hidden. */}
-          <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
-
-          {/* Committed quote+prose segments + the pending live-quote pill (multi-quote composer, #280).
-              Mounted above the scroll-wrapper, never inside it — that wrapper is ComposerHighlight's
-              absolute-positioning parent. */}
-          {threadId && <ComposerSegments threadId={threadId} />}
-
-          {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
-          <div className="relative max-h-48 overflow-y-auto">
-            <ComposerField
-              bridge={chipField}
-              textareaRef={textareaRef}
-              placeholder={placeholder}
-              onKeyDown={handleInputKeyDown}
-              onEnter={sendFromKeyboard}
-              onShiftTab={cyclePermission}
-            />
-          </div>
-
-          <div
-            data-testid="chat-composer-toolbar"
-            className="flex min-w-0 items-center gap-0.5 @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
+        <ComposerPrimitive.AttachmentDropzone asChild>
+          <InputGroup
+            data-testid="composer-dropzone"
+            className={cn(
+              'items-stretch rounded-[16px] border-0 px-2.5 pt-2.5 pb-2 text-foreground shadow-none dark:bg-transparent',
+              '@max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
+              'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
+              'has-[[data-slot=input-group-control]:focus-visible]:outline-none!',
+            )}
           >
-            <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
-            <ComposerToolbar ref={toolbarRef} variant={variant} />
-            <span className="min-w-0 flex-1" aria-hidden />
-            {/* In narrow composers this group wraps onto its own row, so nothing truncates. */}
-            <div className="flex shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
-              <ComposerContext />
-              <SendControls submit={submit} />
+            <InputGroupAddon align="block-start" className="block p-0 text-inherit font-normal">
+              <QueuedRows />
+              <UnsentNotices />
+              <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
+              {threadId && <ComposerSegments threadId={threadId} />}
+            </InputGroupAddon>
+
+            {/* Scroll-wrapper owns max-h + overflow so overlay and textarea wrap/scroll together. */}
+            <div className="relative max-h-48 overflow-y-auto">
+              <ComposerField
+                bridge={chipField}
+                textareaRef={textareaRef}
+                placeholder={placeholder}
+                onKeyDown={handleInputKeyDown}
+                onEnter={sendFromKeyboard}
+                onShiftTab={cyclePermission}
+              />
             </div>
-          </div>
+
+            <InputGroupAddon
+              align="block-end"
+              data-testid="chat-composer-toolbar"
+              className="min-w-0 gap-0.5 p-0 @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
+            >
+              <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
+              <ComposerToolbar ref={toolbarRef} variant={variant} />
+              <span className="min-w-0 flex-1" aria-hidden />
+              {/* In narrow composers this group wraps onto its own row, so nothing truncates. */}
+              <div className="flex shrink-0 items-center gap-0.5 @max-[360px]/composer:ml-auto @max-[360px]/composer:gap-0">
+                <ComposerContext />
+                <SendControls submit={submit} />
+              </div>
+            </InputGroupAddon>
+          </InputGroup>
         </ComposerPrimitive.AttachmentDropzone>
       </ComposerPrimitive.Root>
     </ComposerTriggers>

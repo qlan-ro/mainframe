@@ -197,6 +197,15 @@ describe('Composer — structure', () => {
     __messages = [];
   });
 
+  it('focuses the message field when clicking toolbar padding', () => {
+    renderComposer();
+
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    expect(toolbar).toHaveAttribute('data-align', 'block-end');
+    toolbar.click();
+    expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
+  });
+
   it('lets the card shrink and the send controls wrap together in a narrow pane', () => {
     renderComposer();
 
