@@ -7,6 +7,7 @@ import { subscribeToTerminalIntents } from '@/store/terminal-intent-subscriber';
 import { subscribeToUrlTabIntents } from '@/store/url-tab-intent-subscriber';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { cn } from '@/lib/utils';
+import { surfaceNavigation } from './surface-navigation';
 import { SurfDivider } from './SurfDivider';
 import { useWorkspaceSlide, type SlidePhase } from './use-workspace-slide';
 import { WorkspaceSurface } from './surfaces/WorkspaceSurface';
@@ -44,12 +45,16 @@ function useSurfaceIntents(select: (surface: SurfaceId) => void, narrow: boolean
   const toggleSurface = useLayoutStore((s) => s.toggleSurface);
 
   useEffect(() => {
-    return onSurfaceIntent((intent) => {
+    const unsubscribe = onSurfaceIntent((intent) => {
       if (intent.type !== 'activate-surface') return;
       select(intent.surface);
       const state = useLayoutStore.getState();
       if (!state.layout.top.includes(intent.surface)) state.toggleSurface(intent.surface);
     });
+    const pending = surfaceNavigation.pending;
+    surfaceNavigation.pending = null;
+    if (pending) emitSurfaceIntent({ type: 'activate-surface', surface: pending });
+    return unsubscribe;
   }, [select]);
   // open-file / reveal-file: opens tabs + lights the workspace.
   useEffect(() => subscribeToFileIntents(), []);
@@ -176,6 +181,12 @@ function useSurfacePanes() {
   const workspaceFrac = layout.topFlex.workspace ?? 0.5;
 
   const hideWorkspace = single && selected === 'chat';
+  useLayoutEffect(() => {
+    surfaceNavigation.hidden = hideWorkspace ? 'workspace' : hideChat ? 'chat' : null;
+    return () => {
+      surfaceNavigation.hidden = null;
+    };
+  }, [hideChat, hideWorkspace]);
   return {
     rowRef,
     chatLit,

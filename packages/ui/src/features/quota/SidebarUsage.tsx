@@ -12,13 +12,25 @@ import {
 
 export function selectUsageWindow(items: readonly UsageWindow[]) {
   const short = items.find((item) => item.kind === 'session');
-  const weekly = items.find((item) => item.kind === 'weekly');
+  const weekly = items.reduce<UsageWindow | undefined>((fullest, item) => {
+    if (item.kind === 'session') return fullest;
+    return !fullest || item.usedPercent > fullest.usedPercent ? item : fullest;
+  }, undefined);
   if (weekly && weekly.usedPercent >= 80 && (short?.usedPercent ?? 0) <= weekly.usedPercent) return weekly;
   return short ?? weekly ?? items[0];
 }
 
-function Limit({ item, label, now }: { item: UsageWindow; label: string; now: number }) {
-  const window = item.kind === 'session' ? '5h' : item.label;
+function Limit({
+  item,
+  label,
+  now,
+  window = item.kind === 'session' ? '5h' : item.label,
+}: {
+  item: UsageWindow;
+  label: string;
+  now: number;
+  window?: string;
+}) {
   return (
     <span className="grid grid-cols-[1fr_auto_auto] items-center gap-x-2 gap-y-1 text-xs tabular-nums">
       <span>{label}</span>
@@ -50,7 +62,12 @@ function ProviderUsage({ label, items, now }: { label: string; items: UsageWindo
   return (
     <details data-testid={`usage-provider-${selected.providerId}`}>
       <summary className="cursor-pointer list-none rounded-md px-2 py-1 hover:bg-sidebar-accent [&::-webkit-details-marker]:hidden">
-        <Limit item={selected} label={label} now={now} />
+        <Limit
+          item={selected}
+          label={label}
+          now={now}
+          window={selected.kind === 'weekly-model' ? 'Weekly' : undefined}
+        />
       </summary>
       <div
         aria-label={`${label} limits`}

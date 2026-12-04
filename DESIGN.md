@@ -244,13 +244,10 @@ components:
   session-tab-selected:
     backgroundColor: "{colors.sheet}"
     textColor: "{colors.ink}"
-  usage-capsule:
-    backgroundColor: "{colors.chip}"
+  usage-provider-row:
     textColor: "{colors.ink2}"
-    rounded: "{rounded.menu}"
-    height: "28px"
-    width: "224px"
-    padding: "0 12px"
+    typography: "{typography.small}"
+    rounded: "{rounded.md}"
   sidebar-row:
     textColor: "{colors.ink2}"
     typography: "{typography.body}"
@@ -522,7 +519,7 @@ Depth is tonal first. The ground is grey, sheets are white, and cards sit on she
 
 ## Shapes
 
-Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus, the usage capsule and segmented wells are 10 px. Tabs and attachment chips are 9 px; toasts take `--radius` (10 px). Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
+Radii are soft but not round, and they nest: the outer container is always rounder than what it holds. The composer card is 16 px. The session panel and user bubbles are 14 px. Gate cards, dialogs, the top strip's upper corners, panel tiles and the framed window are 12 px. Menus and segmented wells are 10 px. Tabs and attachment chips are 9 px; toasts take `--radius` (10 px). Controls, rows, fields and code blocks are 8 px. Panel and work rows are 7 px. Icon buttons and menu items are 6 px. Inline code is 5 px and keycaps are 4 px. Send, Stop and the attach `+` are full circles, and the Queue split is a 28 px pill.
 
 The composer's top strip is the one silhouette worth naming. It is a drawer with the card's surface and outline, inset 12 px each side, rounded on top only, with its bottom tucked 17 px under the card so the seam disappears. Strips are never a frame around the composer.
 
@@ -562,7 +559,7 @@ An outlined “N% context” button beside Send uses tabular figures. An unsent 
 
 ### Chips
 - **Permissions chip:** neutral text at Interactive and Auto-Edits; at Auto and Unattended, `warn` text on `warn-bg` with a `warn-bd` outline. Plan status uses Blue Ink ("Planning · then Auto-Edits").
-- **Usage capsule:** a `chip` fill, 10 px radius, 12 px text with a 32 × 4 px meter and tabular figures.
+- **Sidebar Usage:** a footer disclosure with one row per provider, 12 px tabular figures, a progress track and a reset countdown. Selecting a provider reveals its individual limits.
 - **Badges:** gate counters ("1 of 3") are 11.5 px mono in a 6 px outlined box.
 
 ### Cards / Containers

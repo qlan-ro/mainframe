@@ -50,3 +50,16 @@ it('gives each provider and Usage an independent disclosure', () => {
   usage.click();
   expect(usage.parentElement).not.toHaveAttribute('open');
 });
+
+it('uses the fullest weekly model limit in the collapsed provider row', () => {
+  const claude = quota(30, 82);
+  claude.modelWindows = [
+    { kind: 'weekly-model', label: 'Fable', usedPercent: 95, resetsAt: claude.observedAt + 72 * HOUR },
+  ];
+  useQuotaStore.setState({ seeded: true, byId: { claude } });
+  render(<SidebarUsage />);
+  const row = screen.getByText('Claude').closest('summary');
+  expect(row).toHaveTextContent('Weekly95%');
+  expect(row?.parentElement).not.toHaveAttribute('open');
+  expect(screen.getByText('Weekly · Fable')).toBeInTheDocument();
+});

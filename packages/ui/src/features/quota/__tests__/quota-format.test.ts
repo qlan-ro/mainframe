@@ -1,29 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { ProviderQuota } from '@qlan-ro/mainframe-types';
-import {
-  QUOTA_AMBER_THRESHOLD,
-  QUOTA_RED_THRESHOLD,
-  deriveUsageWindows,
-  formatRelativeReset,
-  formatUsedPercent,
-  severityOf,
-  windowLabel,
-} from '../quota-format';
+import { deriveUsageWindows, formatRelativeReset, formatUsedPercent, windowLabel } from '../quota-format';
 
 const NOW = 1_752_750_000_000; // fixed injected clock
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-describe('severityOf', () => {
-  it('maps percentages to the three tunable severities', () => {
-    expect(severityOf(0)).toBe('normal');
-    expect(severityOf(74)).toBe('normal');
-    expect(severityOf(QUOTA_AMBER_THRESHOLD)).toBe('amber'); // 75
-    expect(severityOf(89)).toBe('amber');
-    expect(severityOf(QUOTA_RED_THRESHOLD)).toBe('red'); // 90
-    expect(severityOf(100)).toBe('red');
-  });
-});
 
 describe('deriveUsageWindows', () => {
   it('runs provider by provider, each provider smallest window first', () => {
@@ -48,7 +29,6 @@ describe('deriveUsageWindows', () => {
         kind: 'session',
         label: '5-hour',
         usedPercent: 3,
-        severity: 'normal',
         resetsAt: NOW + 2 * HOUR,
         stale: false,
       },
@@ -59,7 +39,6 @@ describe('deriveUsageWindows', () => {
         kind: 'weekly',
         label: 'Weekly',
         usedPercent: 41,
-        severity: 'normal',
         resetsAt: NOW + 4 * DAY,
         stale: false,
       },
@@ -70,7 +49,6 @@ describe('deriveUsageWindows', () => {
         kind: 'weekly-model',
         label: 'Weekly · Fable',
         usedPercent: 59,
-        severity: 'normal',
         resetsAt: NOW + 6 * DAY,
         stale: false,
       },
@@ -81,7 +59,6 @@ describe('deriveUsageWindows', () => {
         kind: 'weekly',
         label: 'Weekly',
         usedPercent: 17,
-        severity: 'normal',
         resetsAt: NOW + 6 * DAY,
         stale: false,
       },

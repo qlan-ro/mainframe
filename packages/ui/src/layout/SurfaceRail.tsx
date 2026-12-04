@@ -4,6 +4,7 @@ import type { SurfaceId } from '@/store/layout';
 import { isSurfaceFloor, isSurfaceLit, useLayoutStore } from '@/store/layout';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
+import { surfaceNavigation } from './surface-navigation';
 import { TitleBarButton } from './TitleBarButton';
 
 interface SurfaceDef {
@@ -21,12 +22,18 @@ export function SurfaceRail() {
   const layout = useLayoutStore((s) => s.layout);
   const toggleSurface = useLayoutStore((s) => s.toggleSurface);
 
+  const view = useUiPrefs((s) => s.sidebarView);
+
   function activate(id: SurfaceId) {
-    if (isSurfaceLit(layout, id)) toggleSurface(id);
-    else {
+    const open = isSurfaceLit(layout, id);
+    if (!open) toggleSurface(id);
+    if (view !== 'chats') {
+      surfaceNavigation.pending = id;
+      useUiPrefs.getState().setSidebarView('chats');
+    } else if (!open || surfaceNavigation.hidden === id) {
+      emitSurfaceIntent({ type: 'activate-surface', surface: id });
+    } else {
       toggleSurface(id);
-      if (useUiPrefs.getState().sidebarView === 'chats') emitSurfaceIntent({ type: 'activate-surface', surface: id });
-      else useUiPrefs.getState().setSidebarView('chats');
     }
   }
   return (
@@ -35,7 +42,7 @@ export function SurfaceRail() {
         const chord = chordHint(shortcut);
         // Dynamic floor: the single lit surface (whichever it is) can't be toggled
         // off. `aria-disabled`, not `disabled`, so the tooltip can say why.
-        const floor = isSurfaceFloor(layout, id);
+        const floor = view === 'chats' && isSurfaceFloor(layout, id);
         const hint = chord == null ? label : `${label}\u00a0\u00a0${chord}`;
         return (
           <TitleBarButton
