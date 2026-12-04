@@ -78,6 +78,8 @@ pub struct ClaudeSessionState {
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,
     pub skill_path_cache: HashMap<String, String>,
     pub task_v2_events: Vec<Value>,
+    /// The last todo list published from `task_v2_events` had items.
+    pub task_v2_list_shown: bool,
     pub task_events: ClaudeTaskEvents,
     pub partial: crate::partial_stream::PartialMessageState,
     pub seen_api_message_ids: std::collections::HashSet<String>,

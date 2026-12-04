@@ -18,13 +18,19 @@ export const HTML_RENDER_TOOL = 'mcp__mainframe__html_render';
 export const MAX_HTML_PREVIEW_BYTES = 256 * 1024;
 /** Most HTML bytes one chat may hold across its previews. */
 export const MAX_HTML_PREVIEW_BYTES_PER_CHAT = 4 * 1024 * 1024;
-/** Longest preview title, in characters. */
+/**
+ * Longest preview title, in characters (Unicode code points, as the daemon
+ * counts them, not UTF-16 units: an emoji is one).
+ */
 export const MAX_HTML_PREVIEW_TITLE_CHARS = 120;
 
 /** What `html_render` returns, and all a transcript keeps of the preview. */
 export const HtmlPreviewRefSchema = z.object({
   previewId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-  title: z.string().max(MAX_HTML_PREVIEW_TITLE_CHARS).nullish(),
+  title: z
+    .string()
+    .refine((title) => [...title].length <= MAX_HTML_PREVIEW_TITLE_CHARS)
+    .nullish(),
   bytes: z.number().int().nonnegative(),
 });
 export type HtmlPreviewRef = z.infer<typeof HtmlPreviewRefSchema>;
