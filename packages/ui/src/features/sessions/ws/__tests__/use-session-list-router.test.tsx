@@ -61,7 +61,7 @@ let fakeThreadItems: Array<{
   id: string;
   remoteId?: string;
   status?: string;
-  custom?: { projectId?: string; updatedAt?: number };
+  custom?: { projectId?: string; noProject?: boolean; updatedAt?: number };
 }>;
 
 let notifySpy: ReturnType<typeof vi.fn<(title: string, body?: string) => Promise<void>>>;
@@ -405,6 +405,22 @@ it('does NOT call clearProjectFilterSpy when the scope contains the active proje
   filterProjectIdsValue = new Set(['p-OTHER', 'p-NEW']);
   mainThreadIdValue = 'chat-A';
   fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p-NEW' } }];
+
+  renderHook(() => useSessionListRouter());
+
+  expect(clearProjectFilterSpy).not.toHaveBeenCalled();
+});
+
+it('preserves the project selection when a persisted No project chat is activated', () => {
+  filterProjectIdsValue = new Set(['orchard']);
+  mainThreadIdValue = 'chat-A';
+  fakeThreadItems = [
+    {
+      id: 'chat-A',
+      remoteId: 'chat-A',
+      custom: { projectId: 'mainframe-no-project', noProject: true },
+    },
+  ];
 
   renderHook(() => useSessionListRouter());
 
