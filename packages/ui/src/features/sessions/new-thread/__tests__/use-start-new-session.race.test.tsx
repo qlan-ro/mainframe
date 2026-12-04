@@ -10,11 +10,6 @@ const DRAFT_ID = '__LOCALID_1';
 const SOURCE_THREAD_ID = 'chat-7';
 const SOURCE_PROJECT_ID = 'proj-source';
 
-// ---------------------------------------------------------------------------
-// A stateful aui `threads` double supporting both starting states the brief
-// requires: a boot draft already occupying the slot, and an empty slot whose
-// newThreadId lags switchToNewThread by one macrotask (#359's model).
-// ---------------------------------------------------------------------------
 interface ThreadsDouble {
   selectExistingThread: () => void;
   getState: () => { mainThreadId: string | null; newThreadId: string | null };
@@ -49,23 +44,14 @@ function createThreadsDouble(kind: 'boot' | 'empty'): ThreadsDouble {
 
 let currentDouble: ThreadsDouble = createThreadsDouble('boot');
 let filterProjectIds: Set<string> = new Set();
-let sourceProjectId: string | null = SOURCE_PROJECT_ID;
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads: currentDouble }),
 }));
 
 vi.mock('@/store/session-filters', () => ({
-  useSessionFilters: (sel: (s: { filterProjectIds: Set<string> }) => unknown) => sel({ filterProjectIds }),
+  useSessionFilters: { getState: () => ({ filterProjectIds }) },
   soleProjectId: (ids: ReadonlySet<string>) => (ids.size === 1 ? [...ids][0]! : null),
-}));
-
-vi.mock('../../use-active-identity', () => ({
-  useActiveIdentity: () => {
-    const { mainThreadId } = currentDouble.getState();
-    if (mainThreadId === SOURCE_THREAD_ID) return { projectId: sourceProjectId ?? undefined };
-    return { projectId: getDraftConfig(mainThreadId ?? '')?.projectId };
-  },
 }));
 
 const abandonCreateForLocal = vi.fn();
@@ -83,10 +69,6 @@ const setText = vi.fn();
 const mfToastError = vi.fn();
 const clearProjectFilter = vi.fn();
 
-// A hand-wired stand-in for useOpenNewThreadDraft: same real openNewThreadDraft
-// + real resetNewThreadDraft/initializeDraft, deps read fresh like production,
-// but skipping the daemon-port/settings/adapters store plumbing the real hook
-// pulls in.
 vi.mock('../use-open-new-thread-draft', () => ({
   useOpenNewThreadDraft: () => (args: { projectId: string | null; adapterId?: string }) =>
     realOpenNewThreadDraft(args, {
@@ -156,17 +138,44 @@ function deferred<T>() {
 
 beforeEach(() => {
   filterProjectIds = new Set();
-  sourceProjectId = SOURCE_PROJECT_ID;
   currentDouble = createThreadsDouble('boot');
   getProviderSettings.mockReset();
   getEffectiveModel.mockReset().mockResolvedValue(null);
   abandonCreateForLocal.mockReset();
   setText.mockReset();
   mfToastError.mockReset();
-  clearProjectFilter.mockReset();
+  clearProjectFilter.mockReset().mockImplementation(() => {
+    filterProjectIds = new Set();
+  });
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });
   realUseDraftReturnTarget.setState({ returnThreadId: null });
+});
+
+it('replaces a pending filtered boot draft with No project', async () => {
+  filterProjectIds = new Set([SOURCE_PROJECT_ID]);
+  currentDouble.switchToNewThread();
+  const projectSettings = deferred<Record<string, unknown>>();
+  getProviderSettings.mockResolvedValue({}).mockReturnValueOnce(projectSettings.promise);
+  const oldDraft = realInitializeDraft({
+    localId: DRAFT_ID,
+    projectId: SOURCE_PROJECT_ID,
+    port: 31415,
+    defaultAdapterId: null,
+    adapters: TEST_ADAPTERS,
+  });
+  const { result } = renderHook(() => useStartNewSession());
+
+  act(() => result.current());
+  try {
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+  } finally {
+    projectSettings.resolve({});
+    await oldDraft;
+  }
+
+  expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
+  expect(clearProjectFilter).toHaveBeenCalledOnce();
 });
 
 describe.each([
@@ -177,7 +186,7 @@ describe.each([
     currentDouble = createThreadsDouble(kind);
   });
 
-  it('starts with No project when the active session belongs to a project', async () => {
+  it('coalesces repeated New Session triggers', async () => {
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
 
@@ -275,8 +284,7 @@ describe.each([
     }
   });
 
-  it('initializes No project when the active session is also projectless', async () => {
-    sourceProjectId = null;
+  it('opens No project when no project filter is selected', async () => {
     getProviderSettings.mockResolvedValue({});
     const { result } = renderHook(() => useStartNewSession());
 
