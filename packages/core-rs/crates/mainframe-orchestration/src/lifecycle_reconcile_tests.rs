@@ -69,3 +69,32 @@ async fn refused_steer_falls_back_to_one_idle_delivery() {
         TaskDelivery::Delivered
     );
 }
+
+#[tokio::test]
+async fn failed_turn_ends_task_even_when_child_has_work_left() {
+    use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
+
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    f.port.update("parent", |parent| parent.working = false);
+    f.port.update(&task.child_chat_id, |child| {
+        child.working = false;
+        child.background_work = true;
+    });
+    f.svc
+        .on_event(&DaemonEvent::ChatUpdated {
+            chat: crate::test_support::wire_chat(&task.child_chat_id),
+            reason: Some(ChatUpdatedReason::Error),
+        })
+        .await;
+
+    let task = f.tasks.find(&task.id).unwrap();
+    assert_eq!(task.status, TaskStatus::Failed);
+    assert!(task.error.is_some());
+    assert_eq!(task.delivery, TaskDelivery::Delivered);
+    assert!(
+        f.port.lock().sent.iter().any(|(chat, result)| {
+            chat == "parent" && result.contains("The task's turn failed.")
+        })
+    );
+}

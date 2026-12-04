@@ -132,3 +132,24 @@ fn does_not_emit_turn_timing_when_turn_started_at_was_never_stamped() {
         });
     assert!(!has_timing);
 }
+
+#[test]
+fn usage_limit_result_emits_error_and_leaves_chat_idle() {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active.clone());
+    let mut limit = result("error", Some(true));
+    limit.result = Some("Usage limit reached".into());
+    h.sink("c1").on_result(limit);
+
+    assert_eq!(
+        active.lock().unwrap().chat.process_state,
+        Some(Some(ProcessState::Idle))
+    );
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
+}

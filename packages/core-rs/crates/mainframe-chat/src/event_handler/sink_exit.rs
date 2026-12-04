@@ -82,12 +82,21 @@ impl SessionSinkImpl {
     }
     fn clear_exit_state(&self, cell: Option<Arc<Mutex<ActiveChat>>>, interrupted: bool) {
         if let Some(cell) = &cell {
-            let (chat, was_working) = {
+            let was_working =
+                cell.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
+            let reason = was_working.then_some(if interrupted {
+                ChatUpdatedReason::Interrupted
+            } else {
+                ChatUpdatedReason::Error
+            });
+            if reason == Some(ChatUpdatedReason::Error) {
+                self.record_turn_error("The provider process exited before the turn finished.");
+            }
+            let chat = {
                 let mut guard = cell.lock_recover();
-                let was_working = guard.chat.process_state == Some(Some(ProcessState::Working));
                 guard.chat.process_state = Some(None);
                 guard.running_since_ms = None;
-                (guard.chat.clone(), was_working)
+                guard.chat.clone()
             };
             self.shared
                 .prepare_live_update(
@@ -97,7 +106,10 @@ impl SessionSinkImpl {
                         ..Default::default()
                     },
                 )
-                .emit(chat, None);
+                .emit(chat, reason);
+            if reason == Some(ChatUpdatedReason::Error) {
+                self.emit_display();
+            }
             if was_working {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {
                     chat_id: self.chat_id.clone(),

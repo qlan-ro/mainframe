@@ -1,47 +1,22 @@
 use super::*;
 
 impl SessionSinkImpl {
-    pub(super) fn result_notifications(
-        &self,
-        data: &SessionResult,
-        cost: f64,
-        was_interrupted: bool,
-        is_error: bool,
-    ) {
-        if is_error {
-            if !was_interrupted {
-                self.notify_result_error(data);
-            }
-        } else {
-            self.notify_result_complete(cost);
-        }
-    }
-    fn notify_result_error(&self, data: &SessionResult) {
+    pub(super) fn record_result_error(&self, data: &SessionResult) {
         let detail = data
             .result
             .as_deref()
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default();
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         warn!(
             chat_id = self.chat_id,
             subtype = ?data.subtype,
-            "session ended unexpectedly — emitting error message"
+            "session ended unexpectedly"
         );
-        let msg_text = if detail.is_empty() {
-            "Session ended unexpectedly".to_string()
-        } else {
-            detail
-        };
-        let message = self.transient(
-            ChatMessageType::Error,
-            vec![MessageContent::Node(MessageContentNode::Error {
-                message: msg_text,
-                parent_tool_use_id: None,
-            })],
-            None,
-        );
-        self.append_and_display(message);
+        self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"));
+    }
 
+    pub(super) fn notify_result_error(&self) {
+        self.emit_display();
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();
         self.shared.when_notification_enabled(
@@ -64,7 +39,19 @@ impl SessionSinkImpl {
             },
         );
     }
-    fn notify_result_complete(&self, cost: f64) {
+    pub(super) fn record_turn_error(&self, detail: impl Into<String>) {
+        let message = self.transient(
+            ChatMessageType::Error,
+            vec![MessageContent::Node(MessageContentNode::Error {
+                message: detail.into(),
+                parent_tool_use_id: None,
+            })],
+            None,
+        );
+        self.messages.lock_recover().append(&self.chat_id, message);
+    }
+
+    pub(super) fn notify_result_complete(&self, cost: f64) {
         let last_text = {
             let msgs = self.messages.lock_recover();
             mainframe_types::chat_text::truncate_with_ellipsis(

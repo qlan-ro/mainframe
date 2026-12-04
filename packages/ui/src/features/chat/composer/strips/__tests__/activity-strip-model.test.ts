@@ -137,3 +137,11 @@ it('counts only running rows and puts the newest running row first', () => {
   expect(items.map(({ entry }) => entry.id)).toEqual(['new', 'old', 'queued']);
   expect(stripSummary(items).running).toBe('2 running');
 });
+
+it.each(['completed', 'failed', 'interrupted', 'cancelled'] as const)(
+  'hides a %s delegated task even when its child looks active',
+  (status) => {
+    const row = delegated({ status, resumedState: 'running' });
+    expect(stripItems([entry('stale', { kind: 'delegated', delegated: row })], NONE)).toEqual([]);
+  },
+);

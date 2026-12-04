@@ -233,7 +233,7 @@ async fn a_task_is_not_finished_while_its_subtasks_result_is_being_delivered() {
         let (svc, lead_id) = (Arc::clone(&svc), lead_id.clone());
         Box::pin(async move {
             // Not awaited: ending the task flushes, which waits for this send.
-            tokio::spawn(async move { svc.advance(&lead_id, false).await });
+            tokio::spawn(async move { svc.advance(&lead_id, None).await });
             for _ in 0..10 {
                 tokio::task::yield_now().await;
             }
