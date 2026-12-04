@@ -35,6 +35,7 @@ function Attachment({
   }) {
   return (
     <div
+      // TooltipTrigger asChild passes its own data-state.
       {...props}
       data-slot="attachment"
       data-state={state}

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-let attachment: { name: string; type: string; file?: { size: number }; status?: { type: string } };
+let attachment: { name: string; type: string; file?: { size: number }; status?: { type: string; message?: string } };
 let src: string | undefined;
 const remove = vi.fn();
 
@@ -124,8 +124,9 @@ it('does not preview a manual upload with a generated-looking name', () => {
 it.each([
   ['running', 'processing', 'Reading file…'],
   ['incomplete', 'error', 'Read failed'],
-])('shows %s as a shared attachment state', (type, state, detail) => {
-  const el = tile({ name: 'sample.txt', type: 'document', status: { type } });
+  ['incomplete', 'error', 'Could not read the file', 'Could not read the file'],
+])('shows %s as a shared attachment state', (type, state, detail, message?: string) => {
+  const el = tile({ name: 'sample.txt', type: 'document', status: { type, message } });
   expect(el).toHaveAttribute('data-slot', 'attachment');
   expect(el).toHaveAttribute('data-state', state);
   expect(el).toHaveTextContent(detail);

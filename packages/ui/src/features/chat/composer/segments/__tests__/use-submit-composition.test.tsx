@@ -275,6 +275,26 @@ describe('useCanSubmit — the send button gate, split out of useSubmitCompositi
     expect(result.current).toBe(true);
   });
 
+  it.each(['running', 'incomplete'])('blocks both submit paths while a file is %s', (type) => {
+    liveText = 'Draft';
+    liveAttachments = [{ id: 'att-1', status: { type } }];
+    const { result, rerender } = renderHook(() => ({
+      canSubmit: useCanSubmit(),
+      submit: useSubmitComposition(),
+    }));
+
+    expect(result.current.canSubmit).toBe(false);
+    act(() => result.current.submit());
+    expect(appendSpy).not.toHaveBeenCalled();
+    expect(resetSpy).not.toHaveBeenCalled();
+
+    liveAttachments = [];
+    rerender();
+    expect(result.current.canSubmit).toBe(true);
+    act(() => result.current.submit());
+    expect(appendSpy).toHaveBeenCalledOnce();
+  });
+
   it('ignores canSend', () => {
     liveCanSend = true;
     const { result } = renderHook(() => useCanSubmit());

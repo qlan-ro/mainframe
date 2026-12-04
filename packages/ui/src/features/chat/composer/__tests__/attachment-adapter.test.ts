@@ -194,13 +194,26 @@ describe('createAttachmentAdapter().add', () => {
     expect((await read.next()).done).toBe(true);
   });
 
-  it('leaves a tile for the runtime to mark failed on an oversized restore', async () => {
+  it('rejects an oversized file before publishing a tile', async () => {
     const file = new File(['x'], 'huge.png', { type: 'image/png' });
     Object.defineProperty(file, 'size', { value: 6 * 1024 * 1024 });
     const read = createAttachmentAdapter().add({ file });
-    expect((await read.next()).value).toMatchObject({ name: file.name, type: 'image' });
     await expect(read.next()).rejects.toThrow('"huge.png" is too large. Max file size is 5MB.');
     expect(mfToast.error).toHaveBeenCalledOnce();
+  });
+
+  it('publishes a running tile before reporting an unreadable file', async () => {
+    const reader = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      this.dispatchEvent(new ProgressEvent('error'));
+    });
+    try {
+      const file = new File(['x'], 'unreadable.txt', { type: 'text/plain' });
+      const read = createAttachmentAdapter().add({ file });
+      expect((await read.next()).value).toMatchObject({ status: { type: 'running' } });
+      await expect(read.next()).rejects.toThrow('Could not read the file');
+    } finally {
+      reader.mockRestore();
+    }
   });
 
   it('accepts a file at the 5 MB limit', async () => {

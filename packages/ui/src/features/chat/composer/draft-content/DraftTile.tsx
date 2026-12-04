@@ -58,7 +58,7 @@ export function DraftTile({
         size="sm"
         state={state}
         data-testid={testId}
-        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well pr-px pl-[7px] has-data-[slot=attachment-content]:p-0"
+        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
       >
         {children}
         {lead}

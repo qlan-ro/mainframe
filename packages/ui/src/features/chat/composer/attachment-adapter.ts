@@ -57,6 +57,11 @@ export function createAttachmentAdapter() {
   return {
     accept: ACCEPT_ALL,
     async *add({ file }) {
+      if (file.size > MAX_ATTACHMENT_SIZE) {
+        const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
+        mfToast.error(message);
+        throw new Error(message);
+      }
       const isImage = file.type.startsWith('image/');
       const pending = {
         id: crypto.randomUUID(),
@@ -66,11 +71,6 @@ export function createAttachmentAdapter() {
         file,
       };
       yield { ...pending, status: { type: 'running', reason: 'uploading', progress: 0 } } satisfies PendingAttachment;
-      if (file.size > MAX_ATTACHMENT_SIZE) {
-        const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
-        mfToast.error(message);
-        throw new Error(message);
-      }
       const dataUrl = await readFileAsDataUrl(file);
       yield {
         ...pending,

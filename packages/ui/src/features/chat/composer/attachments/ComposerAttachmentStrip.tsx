@@ -60,8 +60,8 @@ function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAs
   const type = useAuiState((s) => s.attachment.type);
   const name = useAuiState((s) => s.attachment.name);
   const file = useAuiState((s) => s.attachment.file);
-  const status = useAuiState((s) => s.attachment.status?.type);
-  const state = status === 'running' ? 'processing' : status === 'incomplete' ? 'error' : 'done';
+  const status = useAuiState((s) => s.attachment.status);
+  const state = status?.type === 'running' ? 'processing' : status?.type === 'incomplete' ? 'error' : 'done';
   const bytes = file?.size;
   const src = useAttachmentSrc();
   const isImage = type === 'image';
@@ -69,7 +69,12 @@ function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAs
   const size = bytes == null ? undefined : formatBytes(bytes);
   const kind = isImage ? dimensions : undefined;
   const metadata = [kind, size].filter(Boolean).join(' · ') || (isImage ? 'Image' : fileExtMeta(name).label);
-  const detail = state === 'processing' ? 'Reading file…' : state === 'error' ? 'Read failed' : metadata;
+  const detail =
+    state === 'processing'
+      ? 'Reading file…'
+      : status?.type === 'incomplete'
+        ? status.message || 'Read failed'
+        : metadata;
 
   return (
     <DraftTile
