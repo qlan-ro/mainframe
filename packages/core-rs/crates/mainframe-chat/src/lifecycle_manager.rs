@@ -337,7 +337,7 @@ impl ChatLifecycleManager {
             return;
         };
         if session.is_spawned()
-            && let Err(err) = session.kill().await
+            && let Err(err) = crate::types::kill_expected(&cell, session.as_ref(), false).await
         {
             warn!(error = ?err, chat_id, "session.kill failed on stopChat");
         }

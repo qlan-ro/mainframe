@@ -24,13 +24,29 @@ impl SessionSinkImpl {
         } else {
             self.reconcile_result_queue().len()
         };
+        let reason = self.result_reason(&data);
+        if reason == ChatUpdatedReason::Error {
+            self.record_result_error(&data);
+        }
         let update = self.persist_result(&cell, &data, totals, remaining, now);
         self.record_segment_result(&data);
-        let (reason, was_interrupted, is_error) = self.result_reason(&data);
-        let completed = !was_interrupted
-            && !is_error
-            && data.is_error != Some(true)
-            && data.subtype.as_deref() == Some("success");
+        let completed =
+            reason == ChatUpdatedReason::Completed && data.subtype.as_deref() == Some("success");
+        self.complete_run(&cell, completed);
+        self.emit_result_state(update, &cell, reason);
+        self.emit_turn_duration(&cell);
+        match reason {
+            ChatUpdatedReason::Error => self.notify_result_error(),
+            ChatUpdatedReason::Completed => self.notify_result_complete(cost),
+            ChatUpdatedReason::Interrupted => {}
+        }
+        if held_queue {
+            self.release_held_queue_after_result(completed);
+        }
+        self.shared.schedule_idle_evaluation(&self.chat_id);
+    }
+
+    fn complete_run(&self, cell: &Arc<Mutex<ActiveChat>>, completed: bool) {
         let generation = cell.lock_recover().real_run_generation.take();
         if let Some(generation) = generation
             && self
@@ -44,13 +60,6 @@ impl SessionSinkImpl {
                 "idle run completion persistence failed"
             );
         }
-        self.emit_result_state(update, &cell, reason, was_interrupted, is_error);
-        self.emit_turn_duration(&cell);
-        self.result_notifications(&data, cost, was_interrupted, is_error);
-        if held_queue {
-            self.release_held_queue_after_result(completed);
-        }
-        self.shared.schedule_idle_evaluation(&self.chat_id);
     }
 
     fn release_held_queue_after_result(&self, completed: bool) {
@@ -158,7 +167,7 @@ impl SessionSinkImpl {
         }
         update
     }
-    fn result_reason(&self, data: &SessionResult) -> (ChatUpdatedReason, bool, bool) {
+    fn result_reason(&self, data: &SessionResult) -> ChatUpdatedReason {
         let force_stopping = self.force_stopping.swap(false, Ordering::Relaxed);
         let was_interrupted = self
             .permissions
@@ -168,41 +177,37 @@ impl SessionSinkImpl {
             || data.subtype.as_deref() == Some("interrupted");
         self.permissions.lock_recover().clear(&self.chat_id);
 
-        let is_error = data.subtype.as_deref() == Some("error_during_execution")
-            && data.is_error != Some(false);
+        let is_error = data.is_error == Some(true)
+            || (data.subtype.as_deref() == Some("error_during_execution")
+                && data.is_error != Some(false));
         if was_interrupted || is_error {
             self.finish_tool_timing();
         }
-        if was_interrupted || is_error || data.is_error == Some(true) {
+        if was_interrupted || is_error {
             self.pause_held_queue(if was_interrupted {
                 "Interrupted"
             } else {
                 "Error: Turn failed"
             });
         }
-        let reason = if was_interrupted {
+        if was_interrupted {
             ChatUpdatedReason::Interrupted
         } else if is_error {
             ChatUpdatedReason::Error
         } else {
             ChatUpdatedReason::Completed
-        };
-        (reason, was_interrupted, is_error)
+        }
     }
     fn emit_result_state(
         &self,
         update: crate::chat_manager::PendingChatUpdate<'_>,
         cell: &Arc<Mutex<ActiveChat>>,
         reason: ChatUpdatedReason,
-        was_interrupted: bool,
-        is_error: bool,
     ) {
         let chat = cell.lock_recover().chat.clone();
         debug!(
             chat_id = self.chat_id,
             ?reason,
-            was_interrupted,
-            is_error,
             "emitting chat.updated with processState=idle"
         );
         update.emit(chat, Some(reason));

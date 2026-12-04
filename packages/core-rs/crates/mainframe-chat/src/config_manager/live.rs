@@ -40,7 +40,7 @@ impl ChatConfigManager {
         if let Some(session) = session
             && session.is_spawned()
         {
-            session.kill().await?;
+            crate::types::kill_expected(cell, session.as_ref(), false).await?;
             cell.lock_recover().session = None;
         }
         Ok(())
@@ -116,7 +116,7 @@ impl ChatConfigManager {
         let was_spawned = session.as_ref().is_some_and(|s| s.is_spawned());
         if was_spawned {
             if let Some(session) = &session {
-                session.kill().await?;
+                crate::types::kill_expected(cell, session.as_ref(), false).await?;
             }
             cell.lock_recover().session = None;
         }
