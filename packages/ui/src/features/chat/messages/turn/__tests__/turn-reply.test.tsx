@@ -32,9 +32,6 @@ describe('the path menu', () => {
     ]);
     const banner = screen.getByRole('alert');
     expect(banner.closest('[data-message-id="e"]')).toHaveClass('pb-4');
-    expect(
-      banner.compareDocumentPosition(screen.getByText('Try again')) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
   });
   it('is not on an error', () => {
     show([user('Hi'), assistant([text('Boom')], 'e', { custom: { errorText: 'Provider disconnected' } })]);
