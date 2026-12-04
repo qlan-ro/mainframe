@@ -52,6 +52,11 @@ describe('deriveContextPct — CLI-reported contextUsage wins', () => {
     expect(deriveContextPct(state)).toBe(38);
   });
 
+  it('uses the live percentage when the response omits the window', () => {
+    const state = withContextUsage(idleState(), 38, 380_000, 0);
+    expect(deriveContextPct(state)).toBe(38);
+  });
+
   it('rounds a fractional CLI percentage to the nearest integer', () => {
     const state = withContextUsage(idleState(), 37.6);
     expect(deriveContextPct(state)).toBe(38);
@@ -74,49 +79,6 @@ describe('deriveContextPct — CLI-reported contextUsage wins', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// deriveContextPct — token-based fallback
-// ---------------------------------------------------------------------------
-
-describe('deriveContextPct — token-based fallback', () => {
-  it('returns 25 for 50_000 tokens in a 200_000-token window', () => {
-    const state = reduceChatThreadState(createChatThreadState('c1'), {
-      type: 'chat.config.updated',
-      chat: makeChat({ lastContextTokensInput: 50_000, lastContextMaxTokens: 200_000 }),
-    });
-    expect(deriveContextPct(state)).toBe(25);
-  });
-
-  it('returns 50 for 100_000 tokens in a 200_000-token window', () => {
-    const state = reduceChatThreadState(createChatThreadState('c1'), {
-      type: 'chat.config.updated',
-      chat: makeChat({ lastContextTokensInput: 100_000, lastContextMaxTokens: 200_000 }),
-    });
-    expect(deriveContextPct(state)).toBe(50);
-  });
-
-  it('caps the fallback at 100 when tokens exceed the window', () => {
-    const state = reduceChatThreadState(createChatThreadState('c1'), {
-      type: 'chat.config.updated',
-      chat: makeChat({ lastContextTokensInput: 250_000, lastContextMaxTokens: 200_000 }),
-    });
-    expect(deriveContextPct(state)).toBe(100);
-  });
-
-  it('rounds the fallback percentage', () => {
-    // 1 / 3 * 100 = 33.33… → rounds to 33
-    const state = reduceChatThreadState(createChatThreadState('c1'), {
-      type: 'chat.config.updated',
-      chat: makeChat({ lastContextTokensInput: 1, lastContextMaxTokens: 3 }),
-    });
-    expect(deriveContextPct(state)).toBe(33);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// deriveContextPct — persisted CLI truth beats the catalog guess (#197)
-// ---------------------------------------------------------------------------
-
 describe('deriveContextPct — persisted CLI totals (via chat.config.updated)', () => {
   it('uses the reported token total and window saved together', () => {
     const state = reduceChatThreadState(createChatThreadState('c1'), {
@@ -138,12 +100,15 @@ describe('deriveContextPct — persisted CLI totals (via chat.config.updated)', 
     expect(deriveContextPct(state)).toBeNull();
   });
 
-  it('estimates 95% for 380000 / 400000 using the last reported window', () => {
+  it.each([
+    [400_000, 95],
+    [1_000_000, 38],
+  ])('restores saved usage for a %s-token window', (lastContextMaxTokens, percent) => {
     const state = reduceChatThreadState(createChatThreadState('c1'), {
       type: 'chat.config.updated',
-      chat: makeChat({ lastContextTokensInput: 380_000, lastContextMaxTokens: 400_000 }),
+      chat: makeChat({ lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens }),
     });
-    expect(deriveContextPct(state)).toBe(95);
+    expect(deriveContextPct(state)).toBe(percent);
   });
 });
 

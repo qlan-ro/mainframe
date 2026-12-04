@@ -1,3 +1,5 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { createChatThreadState, reduceChatThreadState } from '../../../controller/chat-thread-state';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { publishCommands } from '../../../commands/command-registry';
@@ -13,16 +15,27 @@ vi.mock('@assistant-ui/react', () => ({
 
 let mockPercent: number | null = null;
 let mockUsage: { totalTokens: number; maxTokens: number } | undefined;
-let savedTokens: { lastContextTokensInput: number; lastContextMaxTokens?: number } | undefined;
+let savedTokens: Partial<Chat> | undefined;
 vi.mock('../../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({
-    state: {
-      contextUsage:
-        mockPercent == null ? null : { totalTokens: 0, maxTokens: 200_000, ...mockUsage, percentage: mockPercent },
-      chatId,
-      chatConfig: hasChat ? { id: chatId, ...savedTokens } : null,
-    },
-  }),
+  useChatExtras: () => {
+    let state = createChatThreadState(chatId);
+    if (hasChat) {
+      state = reduceChatThreadState(state, {
+        type: 'chat.config.updated',
+        chat: { id: chatId, ...savedTokens } as Chat,
+      });
+    }
+    if (mockPercent != null) {
+      state = reduceChatThreadState(state, {
+        type: 'context.usage',
+        totalTokens: 0,
+        maxTokens: 200_000,
+        ...mockUsage,
+        percentage: mockPercent,
+      });
+    }
+    return { state };
+  },
 }));
 
 import { ComposerContext } from '../ComposerContext';
@@ -73,7 +86,7 @@ describe('ComposerContext (C2)', () => {
 
   it('renders 95% for a reopened chat with 380000 / 400000 saved tokens', () => {
     mockPercent = null;
-    savedTokens = { lastContextTokensInput: 380_000, lastContextMaxTokens: 400_000 };
+    savedTokens = { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 };
     renderContext();
     expect(button()).toHaveAccessibleName('95% context');
     act(() => button().focus());
