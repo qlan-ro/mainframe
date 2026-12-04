@@ -1,17 +1,8 @@
 /**
  * §sessions-draft — the new-session Welcome flow (app-tauri browser mode).
  *
- * THE WELCOME SCREEN OWNS THE PROJECT CHOICE, but "+" / ⌘N resolve a target
- * project silently before it ever renders (`resolveNewSessionProject`): an
- * active filter pill wins, else the project of the session that was active at
- * click time, else the draft opens projectless. Only the last case shows the
- * welcome screen's choose-project state — a `welcome-project` trigger over a
- * dropdown of `welcome-project-<id>` rows — with no draft row, no sessions or tasks
- * and no composer until one is picked (the first send needs a project to
- * create the chat in). Whenever a project resolves up front (pill OR active
- * session), the welcome screen opens with `welcome-project` already showing
- * that project's chip and the dropdown step is skipped — the chip stays a
- * picker, so a different project is still one click away.
+ * New Session and ⌘N open a sendable No project draft and reset the sidebar scope.
+ * The welcome project picker can assign a project before the first send.
  *
  * The rest of the surface is unchanged: DraftSessionRow (sidebar synthetic row)
  * → the empty state (NewSessionState) / FirstRunState (zero projects), the chat
@@ -100,31 +91,10 @@ async function pickProjectFromWelcome(page: Page, projectId: string): Promise<vo
   await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0, { timeout: 10_000 });
 }
 
-/**
- * The one-click "+" when NEITHER signal exists: no project filter pill, and
- * the session active at click time is itself a projectless draft (or there is
- * none). Only then does the welcome screen fall back to its choose-project
- * state. Callers seeded through `createTauriChat` leave a project-backed
- * session active — use `openDraftInheritingProject` there instead.
- */
 async function openProjectlessDraft(page: Page): Promise<void> {
   await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
   await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-}
-
-/**
- * The one-click "+" with a project-backed session already active and no
- * filter pill: `resolveNewSessionProject` inherits that session's project, so
- * the welcome screen opens with it already picked — draft row and composer
- * live immediately, no dropdown step.
- */
-async function openDraftInheritingProject(page: Page, project: TauriProject): Promise<void> {
-  await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-  await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-    timeout: 10_000,
-  });
+  await expect(page.getByTestId('welcome-project')).toContainText('No project', { timeout: 10_000 });
 }
 
 /**
@@ -153,12 +123,10 @@ async function closeConfigMenu(page: Page, options: Locator): Promise<void> {
  * that opened the draft never runs — turning any first failure in this describe
  * into two.
  */
-async function ensureDraftRow(page: Page, project: TauriProject): Promise<void> {
+async function ensureDraftRow(page: Page): Promise<void> {
   const draftRow = page.getByTestId('sessions-draft-row');
   if ((await draftRow.count()) === 0) {
-    // The describe's seeded chat is the active session at this point, so "+"
-    // inherits its project directly — no dropdown step to redo.
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
   }
   await expect(draftRow).toBeVisible({ timeout: 10_000 });
 }
@@ -252,10 +220,6 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await closeTauriApp(app);
   });
 
-  // With no filter pill, the seeded chat is the active session at click time,
-  // so `resolveNewSessionProject` inherits its project (acceptance criterion
-  // 6) — the draft row and composer are live immediately, no dropdown step.
-  //
   // Previously: `sessions-draft-row` never rendered after picking a project
   // in "All" view — `use-draft-row.ts`'s discard-on-navigate-away
   // effect fired on the render where the draft config had just been armed but
@@ -264,26 +228,18 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // product-bug-fix campaign: a `wasSelectedRef` gate now requires the draft
   // to have genuinely been selected (`mainThreadId === newThreadId` on some
   // earlier render) before treating a mismatch as a real navigate-away.
-  test("New (All view) inherits the active session's project without creating a chat", async () => {
+  test('New (All view) opens No project without creating a chat', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
 
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
     await expect(draftRow).toHaveAttribute('data-active', 'true');
     // The draft is a distinct synthetic row — no new sessions-row was created.
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
-    // The row marks its project with its letter, not the name; the name is on
-    // the welcome screen's project chip.
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText(
-      baseName(project.projectPath).charAt(0).toUpperCase(),
-    );
-    // The welcome screen names the inherited project up front, and the
-    // composer — which only the choose-project state would withhold — is
-    // live for the first send.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath));
+    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
   });
 
@@ -291,7 +247,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // the test above; `ensureDraftRow` re-opens one when this runs as a lone retry.
   test('composer config selectors are usable on the unsent draft', async () => {
     const { page } = app;
-    await ensureDraftRow(page, project);
+    await ensureDraftRow(page);
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
 
     const modelOptions = page.locator('[data-testid^="composer-model-select-option-"]');
@@ -315,7 +271,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // in this describe block.
   test('discarding the draft (✕) clears the row and returns to the previously active session', async () => {
     const { page } = app;
-    await ensureDraftRow(page, project);
+    await ensureDraftRow(page);
     const draftRow = page.getByTestId('sessions-draft-row');
 
     await draftRow.hover();
@@ -328,16 +284,13 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await expect(previousRow).toHaveAttribute('data-active', 'true', { timeout: 10_000 });
   });
 
-  // This test independently re-triggers "+" — the discard above left the
-  // seeded `existingChatId` active, still project-backed, so it inherits
-  // directly — see the fix note documented on the first test in this describe
-  // block.
   test('first send creates exactly one chat in the picked project (no chat exists before send)', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBefore = await fetchProjectChatIds(project.projectId);
 
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
     // Still no new sessions-row while the draft is unsent.
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
@@ -387,20 +340,8 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     // step actually hung. This is the last test in the describe and `afterAll`
     // closes the app, so the route cannot leak into anything.
     //
-    // A project filter pill resolves the target deterministically (it wins
-    // over any active-session signal), sidestepping the previous test's
-    // freshly-handed-off chat — whether ITS custom.projectId has propagated to
-    // `useActiveIdentity()` yet is exactly the kind of client-side timing this
-    // test isn't about.
-    await scopeAvatar(page, project.projectId).click();
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
-    await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-      timeout: 10_000,
-    });
+    await openProjectlessDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
 
     // A failed agent run earlier in this describe parks a persistent error toast
@@ -450,7 +391,7 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
   // project filter was active. `use-draft-row.ts`'s `onDiscard` now marks
   // the draft in a discarded-drafts suppression set before resetting, so the
   // row clears reliably under an active project filter.
-  test('with a project selected, New skips the project pick and the draft inherits that project', async () => {
+  test('New resets a selected project scope and opens No project', async () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
@@ -463,22 +404,15 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    // No dropdown step: the draft seeded the selected project, so the welcome
-    // screen opens with it already picked and the composer live.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(projectA.projectPath));
-    await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
+    await expect(sidebar.scopeLabel()).toHaveText('All projects');
+    await expect(page.getByTestId('welcome-project')).toContainText('No project');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
-    // A single-project scope keeps the letter: every row always leads with it (L3).
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText(
-      baseName(projectA.projectPath).charAt(0).toUpperCase(),
-    );
+    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
 
-    // Clean up: discard, then clear the scope for the next test — toggling A's
-    // own avatar off clears it, since scope is multi-select and empty = "All".
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await scopeAvatar(page, projectA.projectId).click();
+    await expect(sidebar.scopeLabel()).toHaveText('All projects');
   });
 
   test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
@@ -501,16 +435,8 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
     await expect(headerProject).toContainText(baseName(projectA.projectPath));
 
-    // WITHOUT sending, click New again — the reused draft slot must not stack.
-    // Re-opening resets the slot's config, but the active thread at click time
-    // is now the CONFIGURED draft A itself, and `useActiveIdentity().projectId`
-    // is draft-aware — that inherited signal re-seeds the slot with A again
-    // rather than resetting to the choose-project state (acceptance criterion
-    // 6 applies here too: a resolved target is a resolved target, whatever
-    // resolved it).
-    await openDraftInheritingProject(page, projectA);
+    await openProjectlessDraft(page);
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(headerProject).toContainText(baseName(projectA.projectPath));
 
     // Retarget through the welcome chip's own picker — the stale A config
     // must be fully replaced, not merged.
@@ -530,15 +456,6 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
 
 // ─── §sessions-draft — ⌘N takes the same one-click path as the "+" ─────────
 //
-// ⌘N and the "+" share `useStartNewSession`: resolve the target project (an
-// active filter pill wins, else the project of the session active at keypress
-// time, else none), reset the stale draft, and switch — the welcome screen's
-// own picker only takes over when neither signal resolves a project. The
-// historical dead-end this block guards (a projectless draft whose first send
-// failed and rolled back via the coordinator's "no draft config" guard) is
-// now unreachable because the composer itself is withheld until a project
-// resolves.
-
 test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
@@ -556,7 +473,7 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     await closeTauriApp(app);
   });
 
-  test("⌘N inherits the active session's project — no choose-project state, no new session yet", async () => {
+  test('⌘N opens No project without creating a chat', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
     // Guarantee "All" view (no project selected) — the scope strip's own
@@ -566,12 +483,7 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     await page.keyboard.press('ControlOrMeta+n');
 
     await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    // The seeded chat is the active session at keypress time, so the resolver
-    // inherits its project directly (acceptance criterion 6) — no
-    // choose-project state to gate the draft or the composer behind.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId('welcome-project')).toContainText('No project', { timeout: 10_000 });
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
     // Still no new chat created — the draft is unsent.
@@ -585,6 +497,7 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
 
     // Continues from the previous test's ⌘N-picked draft.
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
+    await pickProjectFromWelcome(page, project.projectId);
     await composer(page).submit('e2e cmd-n picker test');
 
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
@@ -595,7 +508,7 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     await waitForCreatedChat(project.projectId, chatsBefore);
   });
 
-  test('with a project selected, ⌘N skips the project pick and seeds that project directly', async () => {
+  test('⌘N resets a selected project scope and opens No project', async () => {
     const { page } = app;
 
     await scopeAvatar(page, project.projectId).click();
@@ -607,15 +520,13 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    // No dropdown step — the draft resolves straight from the selected project.
-    await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath));
+    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
+    await expect(page.getByTestId('welcome-project')).toContainText('No project');
 
-    // Clean up: discard, then clear the scope by toggling the avatar back off.
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await scopeAvatar(page, project.projectId).click();
+    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
   });
 });
 
@@ -647,10 +558,8 @@ test.describe('§sessions-draft — empty state', () => {
 
   test('asks for a project when there is none, and is about the one that is picked', async () => {
     const { page } = app;
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
     const welcome = page.getByTestId('sessions-welcome');
-    await page.getByTestId('welcome-project').click();
-    await page.getByTestId('welcome-project-picker-no-project').click();
     await expect(welcome).toContainText('Pick a project below', { timeout: 10_000 });
     await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
 

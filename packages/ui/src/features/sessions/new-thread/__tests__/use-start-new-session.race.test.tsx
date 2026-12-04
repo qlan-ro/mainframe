@@ -16,6 +16,7 @@ const SOURCE_PROJECT_ID = 'proj-source';
 // newThreadId lags switchToNewThread by one macrotask (#359's model).
 // ---------------------------------------------------------------------------
 interface ThreadsDouble {
+  selectExistingThread: () => void;
   getState: () => { mainThreadId: string | null; newThreadId: string | null };
   switchToNewThread: () => void | Promise<void>;
 }
@@ -25,6 +26,9 @@ function createThreadsDouble(kind: 'boot' | 'empty'): ThreadsDouble {
   let settled = kind === 'boot';
 
   return {
+    selectExistingThread: () => {
+      mainThreadId = SOURCE_THREAD_ID;
+    },
     getState: () => ({ mainThreadId, newThreadId: settled ? DRAFT_ID : kind === 'boot' ? DRAFT_ID : null }),
     switchToNewThread: () => {
       mainThreadId = DRAFT_ID;
@@ -250,6 +254,25 @@ describe.each([
       cliModel: 'claude-fable-5-1',
     });
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
+  });
+
+  it('opens a draft again after leaving it during model resolution', async () => {
+    const model = deferred<string>();
+    getProviderSettings.mockResolvedValue({});
+    getEffectiveModel.mockReturnValueOnce(model.promise);
+    const { result } = renderHook(() => useStartNewSession());
+
+    try {
+      act(() => result.current());
+      await vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce());
+      currentDouble.selectExistingThread();
+
+      act(() => result.current());
+      expect(currentDouble.getState().mainThreadId).toBe(DRAFT_ID);
+      await vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true));
+    } finally {
+      model.resolve('sonnet');
+    }
   });
 
   it('initializes No project when the active session is also projectless', async () => {
