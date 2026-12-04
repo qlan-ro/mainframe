@@ -119,6 +119,7 @@ function FloatingPanel({ state }: { state: SessionPanelState }) {
         ref={rootRef}
         data-testid="session-panel-overlay"
         role="dialog"
+        data-state="open"
         aria-label="Session panel"
         tabIndex={-1}
         className={cn(

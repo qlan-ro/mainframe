@@ -1,5 +1,9 @@
-import { act, render as rtlRender } from '@testing-library/react';
+import { createRef, type ReactNode } from 'react';
+import { act, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SessionPanel } from '@/features/session-panel/SessionPanel';
+import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useSessionTabsStore } from '../store';
 
@@ -27,6 +31,20 @@ vi.mock('@/features/side-chat/use-open-side-chat', () => ({ useOpenSideChat: () 
 
 vi.mock('@/features/sessions/new-thread/use-start-new-session', () => ({
   useStartNewSession: () => newSession,
+}));
+
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ chatId: 'chat-a' }) }));
+vi.mock('@/features/session-panel/ContextSections', () => ({
+  SessionContextProvider: ({ children }: { children: ReactNode }) => children,
+  AttachmentsSection: () => null,
+  MemorySection: () => null,
+  MentionsSection: () => null,
+  SkillsSection: () => null,
+}));
+
+vi.mock('@/features/session-panel/panel-sections', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/session-panel/panel-sections')>()),
+  visibleSections: () => [],
 }));
 
 const closeTabMenu = vi.hoisted(() => ({ handler: undefined as (() => void) | undefined }));
@@ -105,4 +123,35 @@ describe('native Close Tab menu', () => {
     expect(switchToThread).not.toHaveBeenCalled();
     expect(newSession).not.toHaveBeenCalled();
   });
+});
+
+it('keeps the active tab open while the Session panel floats over the conversation', () => {
+  seed('chat-a');
+  const state: SessionPanelState = {
+    columnId: 'main',
+    hostRef: vi.fn(),
+    rootRef: createRef<HTMLDivElement>(),
+    surfaceWidth: 1000,
+    mode: 'overlay',
+    isPanelOpen: () => true,
+    isPanelVisible: () => true,
+    togglePanel: vi.fn(),
+    isSectionOpen: () => false,
+    toggleSection: vi.fn(),
+  };
+  rtlRender(
+    <>
+      <SessionTabs />
+      <DaemonPortProvider port={1}>
+        <SessionPanel state={state} />
+      </DaemonPortProvider>
+    </>,
+    { wrapper: TooltipProvider },
+  );
+  expect(screen.getByRole('dialog', { name: 'Session panel' })).toBeVisible();
+  expect(closeTabMenu.handler).toBeTypeOf('function');
+
+  act(() => closeTabMenu.handler?.());
+
+  expect(useSessionTabsStore.getState().tabIds).toEqual(['chat-a', 'chat-b']);
 });
