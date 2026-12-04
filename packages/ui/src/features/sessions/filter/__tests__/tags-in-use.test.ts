@@ -47,6 +47,12 @@ const s4 = item('s4', 'proj-c', ['ops']);
 // ---------------------------------------------------------------------------
 
 describe('tagsInUse', () => {
+  it('offers tags from No project alongside selected projects', () => {
+    const scratch = item('scratch', 'mainframe-no-project', ['notes']);
+    scratch.custom.noProject = true;
+    expect(tagsInUse([s1, s2, scratch], new Set(['proj-a']))).toEqual(['bug', 'notes', 'urgent']);
+  });
+
   it.each<[name: string, items: SessionItem[], projectIds: string[], expected: string[]]>([
     [
       'returns sorted deduped tags for items in the given project only',
