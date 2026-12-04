@@ -26,6 +26,14 @@
       "x": 10100,
       "y": 0
     },
+    "Proposal-ProjectOverview.dc.html": {
+      "h": 1940,
+      "page": "proposals",
+      "title": "New session project overview",
+      "w": 1560,
+      "x": 5560,
+      "y": 0
+    },
     "Proposal-TurnNavigator.dc.html": {
       "h": 1450,
       "page": "proposals",
@@ -664,6 +672,7 @@
     }
   },
   "order": [
+    "Proposal-ProjectOverview.dc.html",
     "Proposal-TurnNavigator.dc.html",
     "Proposal-CheckpointFork.dc.html",
     "Chat-Thread-Checkpoints.dc.html",
