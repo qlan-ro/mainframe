@@ -31,7 +31,7 @@ struct UserPrompt {
 pub(crate) struct ClaudePresentation {
     epoch: Option<Epoch>,
     closed: HashSet<String>,
-    blocked: bool,
+    blocked: Option<PresentationState>,
     prompt: Option<UserPrompt>,
     /// A notification that came while a turn ran: the wake of the turn after.
     queued: Option<UserPrompt>,
@@ -127,12 +127,24 @@ impl ClaudePresentation {
     }
 
     pub(crate) fn invalidate(&mut self, sink: &dyn SessionSink) {
-        self.blocked = true;
+        if self.blocked != Some(PresentationState::Cancelled) {
+            self.close(PresentationState::Invalid, sink);
+        }
+    }
+
+    pub(crate) fn cancel(&mut self, sink: &dyn SessionSink) {
+        if self.in_turn() {
+            self.close(PresentationState::Cancelled, sink);
+        }
+    }
+
+    fn close(&mut self, state: PresentationState, sink: &dyn SessionSink) {
+        self.blocked = Some(state);
         if self.epoch.is_none() {
             self.prompt = None;
         }
         if let Some(epoch) = &mut self.epoch {
-            epoch.context.state = PresentationState::Invalid;
+            epoch.context.state = state;
             sink.on_presentation_update(PresentationUpdate {
                 presentation: epoch.context.clone(),
                 source_message_ids: None,
@@ -146,16 +158,18 @@ impl ClaudePresentation {
         self.ended.clear();
         self.awaiting = false;
         let Some(mut epoch) = self.epoch.take() else {
-            self.blocked = false;
+            self.blocked = None;
             return;
         };
         self.closed.extend(epoch.sources.keys().cloned());
         let success = text(event, "session_id") == Some(epoch.session.as_str())
             && text(event, "subtype") == Some("success")
             && event.get("is_error").and_then(Value::as_bool) == Some(false)
-            && epoch.context.state != PresentationState::Invalid;
+            && epoch.context.state == PresentationState::Running;
         let final_sources = epoch.terminal.as_ref().and_then(|id| epoch.sources.get(id));
-        epoch.context.state = if success && final_sources.is_some_and(|s| !s.is_empty()) {
+        epoch.context.state = if epoch.context.state == PresentationState::Cancelled {
+            PresentationState::Cancelled
+        } else if success && final_sources.is_some_and(|s| !s.is_empty()) {
             PresentationState::Completed
         } else {
             PresentationState::Invalid
@@ -183,12 +197,12 @@ impl ClaudePresentation {
                 source_message_ids: final_sources.cloned(),
             });
         }
-        self.blocked = false;
+        self.blocked = None;
     }
 }
 
 impl Epoch {
-    fn new(session: &str, id: &str, invalid: bool) -> Self {
+    fn new(session: &str, id: &str, blocked: Option<PresentationState>) -> Self {
         Self {
             session: session.to_string(),
             sources: HashMap::new(),
@@ -199,11 +213,7 @@ impl Epoch {
                 turn_id: serde_json::json!([session, id]).to_string(),
                 parent_tool_use_id: None,
                 phase: Some(PresentationPhase::Work),
-                state: if invalid {
-                    PresentationState::Invalid
-                } else {
-                    PresentationState::Running
-                },
+                state: blocked.unwrap_or(PresentationState::Running),
                 final_eligible: false,
                 timing: None,
             },

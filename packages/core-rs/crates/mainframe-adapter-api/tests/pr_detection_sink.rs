@@ -5,7 +5,6 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -39,6 +38,7 @@ fn bash_tool_use(id: &str, command: &str) -> MessageContent {
 fn tool_result(tool_use_id: &str, content: &str, is_error: bool) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,

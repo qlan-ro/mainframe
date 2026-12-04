@@ -85,9 +85,18 @@ fn is_denial_kind(kind: Option<&str>) -> bool {
     kind.is_some_and(|kind| DENIAL_KINDS.contains(&kind))
 }
 
-/// Whether the result `tool_use_id` of `record` was refused. `results` is how
-/// many tool results the record carries: the transcript's stamp is the
-/// record's, so it names a call only when there is one.
+fn non_execution_kind<'a>(record: &'a Value, tool_use_id: &str, results: usize) -> Option<&'a str> {
+    if let Some(entry) = record["tool_result_meta"].as_array().and_then(|meta| {
+        meta.iter()
+            .find(|entry| entry["id"].as_str() == Some(tool_use_id))
+    }) {
+        return Some(entry["non_execution_kind"].as_str().unwrap_or_default());
+    }
+    record["toolDenialKind"]
+        .as_str()
+        .map(|kind| if results == 1 { kind } else { "" })
+}
+
 pub(crate) fn is_denied(
     record: &Value,
     tool_use_id: &str,
@@ -95,18 +104,43 @@ pub(crate) fn is_denied(
     is_error: bool,
     content: &str,
 ) -> bool {
-    if let Some(meta) = record.get("tool_result_meta").and_then(Value::as_array) {
-        let entry = meta
-            .iter()
-            .find(|entry| entry.get("id").and_then(Value::as_str) == Some(tool_use_id));
-        if let Some(entry) = entry {
-            return is_denial_kind(entry.get("non_execution_kind").and_then(Value::as_str));
-        }
-    }
-    if let Some(kind) = record.get("toolDenialKind").and_then(Value::as_str) {
-        return results == 1 && is_denial_kind(Some(kind));
-    }
-    is_error && reads_as_refusal(content)
+    non_execution_kind(record, tool_use_id, results).map_or_else(
+        || is_error && reads_as_refusal(content),
+        |kind| is_denial_kind(Some(kind)),
+    )
+}
+
+pub(crate) fn is_interruption_marker(content: &str) -> bool {
+    matches!(
+        content.trim(),
+        "[Request interrupted by user]"
+            | "[Request interrupted by user for tool use]"
+            | "Interrupted by user"
+    )
+}
+
+pub(crate) fn interruption_text(content: &Value) -> Option<&str> {
+    content.as_str().or_else(|| {
+        let [part] = content.as_array()?.as_slice() else {
+            return None;
+        };
+        (part["type"] == "text")
+            .then(|| part["text"].as_str())
+            .flatten()
+    })
+}
+
+pub(crate) fn is_interrupted(
+    record: &Value,
+    tool_use_id: &str,
+    results: usize,
+    is_error: bool,
+    content: &Value,
+) -> bool {
+    non_execution_kind(record, tool_use_id, results).map_or_else(
+        || is_error && interruption_text(content).is_some_and(is_interruption_marker),
+        |kind| matches!(kind, "interrupted" | "cancelled"),
+    )
 }
 
 #[cfg(test)]

@@ -221,6 +221,7 @@ export type MessageContent =
       toolUseId: string;
       content: string;
       isError: boolean;
+      interrupted?: boolean;
       structuredPatch?: DiffHunk[];
       originalFile?: string;
       modifiedFile?: string;
