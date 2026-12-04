@@ -89,7 +89,7 @@ describe('the record’s tone', () => {
     ]);
     const toggle = screen.getByTestId(/^chat-work-toggle-/);
     expect(toggle).toHaveAccessibleName('Stopped: Worked, 1 command failed');
-    expect(toggle).toHaveTextContent(/^Worked, 1 command failed$/);
+    expect(toggle).toHaveTextContent(/^Stopped: Worked, 1 command failed$/);
     expect(line(toggle)).toHaveAttribute('data-status', 'stopped');
   });
 
