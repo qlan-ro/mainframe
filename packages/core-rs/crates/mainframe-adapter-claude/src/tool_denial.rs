@@ -119,7 +119,7 @@ pub(crate) fn is_interruption_marker(content: &str) -> bool {
     )
 }
 
-fn interruption_text(content: &Value) -> Option<&str> {
+pub(crate) fn interruption_text(content: &Value) -> Option<&str> {
     content.as_str().or_else(|| {
         let [part] = content.as_array()?.as_slice() else {
             return None;

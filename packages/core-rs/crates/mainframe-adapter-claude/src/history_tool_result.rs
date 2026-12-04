@@ -198,6 +198,8 @@ pub(crate) fn build_tool_result_blocks(
         .iter()
         .filter(|block| block["type"] == "tool_result");
     let results = tool_results.clone().count();
+    let interrupted_result =
+        results == 1 && tur.is_some_and(|result| result["interrupted"].as_bool() == Some(true));
     let synthetic = ["isSynthetic", "is_synthetic", "isMeta", "is_meta"]
         .iter()
         .any(|key| record.get(key).and_then(Value::as_bool) == Some(true));
@@ -210,7 +212,8 @@ pub(crate) fn build_tool_result_blocks(
         let text = extract_tool_result_content(block.get("content"));
         let is_error = js_truthy(block.get("is_error"));
         let denied = is_denied(record, tool_use_id, results, is_error, &text);
-        let interrupted = is_interrupted(record, tool_use_id, results, is_error, &block["content"]);
+        let interrupted = interrupted_result
+            || is_interrupted(record, tool_use_id, results, is_error, &block["content"]);
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
             tool_use_id: tool_use_id.to_string(),
             content: question_result(text, tur, synthetic, || {

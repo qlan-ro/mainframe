@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::history_tool_result::js_truthy;
-use crate::tool_denial::{is_interrupted, is_interruption_marker};
+use crate::tool_denial::{interruption_text, is_interruption_marker};
 use mainframe_types::transcript_presentation::{
     PRESENTATION_CONTEXT_KEY, PresentationPhase, PresentationState, TranscriptPresentation,
 };
@@ -179,19 +179,12 @@ fn interruption_marker(entry: &Value) -> Option<&str> {
     let content = entry.pointer("/message/content")?;
     let interrupted = marker(content.as_str())
         || content.as_array().is_some_and(|blocks| {
-            let results = blocks
-                .iter()
-                .filter(|block| block["type"] == "tool_result")
-                .count();
             blocks.iter().any(|block| match block["type"].as_str() {
                 Some("text") => marker(block["text"].as_str()),
-                Some("tool_result") => is_interrupted(
-                    entry,
-                    block["tool_use_id"].as_str().unwrap_or_default(),
-                    results,
-                    js_truthy(block.get("is_error")),
-                    &block["content"],
-                ),
+                Some("tool_result") => {
+                    js_truthy(block.get("is_error"))
+                        && interruption_text(&block["content"]).is_some_and(is_interruption_marker)
+                }
                 _ => false,
             })
         });
@@ -226,31 +219,52 @@ impl HistoryLoad {
 mod tests {
     use super::*;
     #[test]
+    fn deferred_tool_timeout_keeps_turn_completed() {
+        use serde_json::json;
+        let mut history = HistoryLoad::default();
+        for entry in [
+            json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
+            json!({"type":"assistant","uuid":"work","message":{"id":"m1","content":[
+                {"type":"tool_use","id":"call","name":"Deferred","input":{}}
+            ]}}),
+            json!({"type":"user","uuid":"timeout","toolDenialKind":"cancelled","message":{"content":[
+                {"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Timed out"}
+            ]}}),
+            json!({"type":"assistant","uuid":"answer","message":{"id":"m2","stop_reason":"end_turn","content":[
+                {"type":"text","text":"Here is the answer."}
+            ]}}),
+        ] {
+            history.entry(&entry, "chat", false);
+        }
+        let messages = history.finish();
+        for id in ["m1", "m2"] {
+            let message = messages.iter().find(|message| message.id == id).unwrap();
+            assert!(
+                message
+                    .metadata
+                    .as_ref()
+                    .and_then(|meta| { meta.get(PRESENTATION_CONTEXT_KEY) })
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
     fn history_restores_cancellation_across_steering() {
-        for (block, marker, kind) in [
+        use serde_json::json;
+        for (block, marker) in [
             (
-                serde_json::json!({"type":"text","text":"partial"}),
-                serde_json::json!({"type":"text","text":"[Request interrupted by user]"}),
-                None,
+                json!({"type":"text","text":"partial"}),
+                json!({"type":"text","text":"[Request interrupted by user]"}),
             ),
             (
-                serde_json::json!({"type":"tool_use","id":"call","name":"Bash","input":{"command":"sleep 60"}}),
-                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Interrupted by user"}),
-                None,
-            ),
-            (
-                serde_json::json!({"type":"tool_use","id":"call","name":"Bash","input":{}}),
-                serde_json::json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Aborted"}),
-                Some("interrupted"),
+                json!({"type":"tool_use","id":"call","name":"Bash","input":{"command":"sleep 60"}}),
+                json!({"type":"tool_result","tool_use_id":"call","is_error":true,"content":"Interrupted by user"}),
             ),
         ] {
-            use serde_json::json;
             let mut history = HistoryLoad::default();
-            let mut interruption =
+            let interruption =
                 json!({"type":"user","uuid":"interruption","message":{"content":[marker]}});
-            if let Some(kind) = kind {
-                interruption["toolDenialKind"] = json!(kind);
-            }
             for entry in [
                 json!({"type":"assistant","uuid":"earlier","message":{"id":"m1","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}),
                 json!({"type":"user","uuid":"prompt","message":{"content":"Go"}}),
