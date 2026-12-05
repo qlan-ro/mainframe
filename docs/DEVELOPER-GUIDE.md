@@ -338,7 +338,7 @@ The daemon (`@qlan-ro/mainframe-core`) is bundled into a single `daemon.cjs` via
 
 1. **esbuild externals** — `packages/desktop/scripts/bundle-daemon.mjs` marks the package as external so `require('<pkg>')` is emitted as-is in the bundle.
 2. **electron-builder extraResources** — the `build.extraResources` array in `packages/desktop/package.json` copies the package from `node_modules` into `Contents/Resources/node_modules/<pkg>/` (outside the `.asar` archive).
-3. **pnpm build allowlist** — if the package has a postinstall/install script (native compilation or binary download), add it to `pnpm.onlyBuiltDependencies` in the root `package.json`.
+3. **pnpm build allowlist** — if the package has a postinstall/install script (native compilation or binary download), approve it under `allowBuilds` in `pnpm-workspace.yaml`.
 
 ### Adding a New Native/Binary Dependency
 
@@ -350,9 +350,9 @@ pnpm --filter @qlan-ro/mainframe-core add <package-name>
 ```
 
 **Step 2 — Allow its build script** (if it has a postinstall/install hook):
-```jsonc
-// root package.json → pnpm.onlyBuiltDependencies
-["better-sqlite3", "electron", "esbuild", "<package-name>"]
+```yaml
+allowBuilds:
+  "<package-name>": true
 ```
 
 **Step 3 — Mark it external in esbuild:**

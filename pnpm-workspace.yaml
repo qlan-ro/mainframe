@@ -5,8 +5,7 @@ packages:
   # install anywhere else (CI, fresh worktrees) stripped it again.
   - '!packages/mobile'
 
-autoInstallPeers: true
-strictPeerDependencies: false
+# pnpm 11+ reads these workspace settings here instead of package.json or .npmrc.
 shamefullyHoist: true
 
 allowBuilds:

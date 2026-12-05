@@ -5,6 +5,8 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
+    cooldown:
+      default-days: 1
     # PRs are handled manually; don't auto-rebase them every time main moves
     # (comment `@dependabot rebase` on a PR when needed).
     rebase-strategy: 'disabled'
