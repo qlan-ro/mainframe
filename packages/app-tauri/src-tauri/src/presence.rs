@@ -63,14 +63,17 @@ pub fn system_idle_seconds() -> f64 {
 pub fn post_state_sync(daemon_port: u16, state: Presence) -> Result<(), String> {
     let url = format!("http://127.0.0.1:{daemon_port}/api/device/activity");
     let body = serde_json::json!({ "state": state.as_str() }).to_string();
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_millis(500))
-        .timeout_read(std::time::Duration::from_millis(500))
-        .build();
+    let agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_connect(Some(std::time::Duration::from_millis(500)))
+        .timeout_recv_response(Some(std::time::Duration::from_millis(500)))
+        .timeout_recv_body(Some(std::time::Duration::from_millis(500)))
+        .build()
+        .new_agent();
     agent
         .post(&url)
-        .set("Content-Type", "application/json")
-        .send_string(&body)
+        .header("Content-Type", "application/json")
+        .send(body.as_str())
         .map(|_| ())
         .map_err(|e| e.to_string())
 }

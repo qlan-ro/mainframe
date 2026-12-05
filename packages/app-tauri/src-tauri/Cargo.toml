@@ -4,7 +4,7 @@ version = "2.0.0"
 description = "Mainframe Tauri shell — window lifecycle, sidecar supervision, and IPC bridge"
 authors = ["Mainframe Contributors"]
 edition = "2021"
-rust-version = "1.94"
+rust-version = "1.95"
 
 [lib]
 name = "app_tauri_lib"
@@ -30,10 +30,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "chrono"] }
 tracing-appender = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-dirs = "5"
-which = "6"
+dirs = "7"
+which = "8"
 portable-pty = "0.9"
-ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Matches the `url::Url` type tauri-plugin-updater's `endpoints()` builder expects.
 url = "2"
 # The platform credential-store backends are opt-in in keyring 3.x. Without an
@@ -46,8 +46,8 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 # screenshots, DOM inspection, IPC). Optional + behind the non-default
 # `mcp-bridge` feature (enabled by `tauri:dev`), so it is excluded from the
 # release binary entirely.
-tauri-plugin-mcp-bridge = { version = "0.12", optional = true }
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+tauri-plugin-mcp-bridge = { version = "0.13", optional = true }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [features]
 # Dev-only webview automation (Tauri MCP server). NOT a default feature — enabled
@@ -75,7 +75,7 @@ objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotCo
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", features = ["block2"] }
 objc2-core-graphics = { version = "0.3", features = ["std", "CGGeometry", "CGEventTypes"] }
-png = "0.17"
+png = "0.18"
 
 [dev-dependencies]
 filetime = "0.2"

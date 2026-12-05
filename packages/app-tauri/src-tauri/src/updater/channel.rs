@@ -27,15 +27,19 @@ pub fn resolve_channel(daemon_port: u16) -> UpdateChannel {
 
 fn fetch_channel(daemon_port: u16) -> Result<UpdateChannel, String> {
     let url = format!("http://127.0.0.1:{daemon_port}/api/settings/general");
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_millis(500))
-        .timeout_read(Duration::from_millis(500))
-        .build();
+    let agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_connect(Some(Duration::from_millis(500)))
+        .timeout_recv_response(Some(Duration::from_millis(500)))
+        .timeout_recv_body(Some(Duration::from_millis(500)))
+        .build()
+        .new_agent();
     let body = agent
         .get(&url)
         .call()
         .map_err(|e| e.to_string())?
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .map_err(|e| e.to_string())?;
     Ok(parse_channel_response(&body))
 }
@@ -56,16 +60,20 @@ fn parse_channel_response(body: &str) -> UpdateChannel {
 /// (offline, rate-limited, no matching release/asset, parse error) — callers
 /// must fall back to the static stable endpoint rather than hard-failing.
 pub fn resolve_prerelease_endpoint() -> Option<Url> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(3))
-        .timeout_read(Duration::from_secs(3))
-        .build();
+    let agent = ureq::Agent::config_builder()
+        .proxy(None)
+        .timeout_connect(Some(Duration::from_secs(3)))
+        .timeout_recv_response(Some(Duration::from_secs(3)))
+        .timeout_recv_body(Some(Duration::from_secs(3)))
+        .build()
+        .new_agent();
     let body = agent
         .get(GITHUB_RELEASES_URL)
-        .set("User-Agent", "mainframe-updater")
+        .header("User-Agent", "mainframe-updater")
         .call()
         .ok()?
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .ok()?;
     let url_str = select_latest_json_url(&body)?;
     Url::parse(&url_str).ok()
@@ -113,17 +121,22 @@ mod tests {
             let _ = stream.write_all(b"not a tls handshake");
         });
 
-        let error = ureq::AgentBuilder::new()
-            .timeout_connect(Duration::from_millis(500))
-            .timeout_read(Duration::from_millis(500))
+        let error = ureq::Agent::config_builder()
+            .proxy(None)
+            .timeout_connect(Some(Duration::from_millis(500)))
+            .timeout_recv_response(Some(Duration::from_millis(500)))
+            .timeout_recv_body(Some(Duration::from_millis(500)))
             .build()
+            .new_agent()
             .get(&format!("https://{address}"))
             .call()
-            .unwrap_err()
-            .to_string();
+            .unwrap_err();
         server.join().unwrap();
 
-        assert!(!error.contains("no TLS backend"), "{error}");
+        assert!(
+            matches!(&error, ureq::Error::Io(err) if err.kind() == std::io::ErrorKind::InvalidData),
+            "{error}"
+        );
     }
 
     #[test]
