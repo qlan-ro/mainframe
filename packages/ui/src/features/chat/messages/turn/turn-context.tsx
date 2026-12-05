@@ -17,13 +17,14 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { LoadedSkill, TurnModel } from '../../view-model/turn/types';
+import type { LoadedSkill, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import type { LiveChildren } from './live-children';
 
 export interface TurnContextValue {
   model: TurnModel;
   children: LiveChildren;
   open(key: string): boolean;
+  expandSteps(key: string): boolean;
   toggle(key: string): void;
   /** Opens a turn that is folded; leaves an open one alone. */
   reveal(key: string): void;
@@ -100,3 +101,12 @@ export function useAnswerText(): (messageId: string) => string {
     [store],
   );
 }
+
+export function useTurnModelReader() {
+  return useContext(Context)?.model;
+}
+
+export const NestedPreviewTurnModel = createContext<{
+  model: TurnModel;
+  ancestors: readonly string[];
+} | null>(null);

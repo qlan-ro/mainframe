@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, running, text, tool, user } from './fixtures';
+import { assistant, bash, failed, prompt, running, text, tool, user } from './fixtures';
 import {
   PROVIDERS,
   IDLE,
@@ -27,9 +27,13 @@ vi.mock('@/lib/api/background-tasks', () => ({
 
 beforeEach(() => useUiPrefs.setState({ finishedWork: 'fold' }));
 
+/**
+ * The run's last part is the running turn: no record, its steps open. A part before it (with no daemon stamps
+ * a steer opens a turn of its own here) is over, so it has its record, folded: nothing on it says it still runs.
+ */
 const going = (count: number) => {
-  expect(states()).toEqual(Array(count).fill('going'));
-  expect(opened()).toEqual(Array(count).fill(true));
+  expect(states()).toEqual([...Array(count - 1).fill('neutral'), 'running']);
+  expect(opened()).toEqual([...Array(count - 1).fill(false), true]);
 };
 
 describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation) => {
@@ -57,7 +61,7 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
     }
     await session.says(...started, user('x', 'u2'), reply('a2', [bash('c', 'ls')]));
     going(2);
-    expect(names()).toEqual(['Still going', 'Running']);
+    expect(names()).toEqual(['Worked', 'Running']);
   });
 
   it.each([
@@ -90,11 +94,13 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
     ['only blank text', assistant([text(' ')], 'a2', { running: true, presentation })],
     ['a thought that has no words yet', assistant([{ type: 'reasoning', text: '' }], 'a2', { presentation })],
     ['words the provider has not placed', assistant([text('Su')], 'a2', { running: true })],
-  ])('goes on under a reply with %s', async (_what, blank) => {
+  ])('runs on in a reply with %s', async (_what, blank) => {
     const session = await begin(between);
     await session.says(...between, user('x', 'u2'), blank);
-    expect(states()[0]).toBe('going');
-    expect(opened()[0]).toBe(true);
+    // With no stamps the steer opens a turn of its own: the part before it is over, the reply's runs on.
+    expect([states()[0], opened()[0]]).toEqual(['neutral', false]);
+    expect(states().slice(1)).toEqual(states().length > 1 ? ['running'] : []);
+    expect(screen.getByTestId('chat-thread-running')).toBeInTheDocument();
   });
 
   it('keeps its state when the transcript is drawn again between a steer and its reply', async () => {
@@ -122,14 +128,15 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
     await session.apply(...send(), sendFailed());
     going(1);
     await session.says(...busy, reply('a2', [bash('c', 'ls')]));
-    expect(states()).toEqual(['going']);
+    expect(states()).toEqual(['running']);
   });
 
   it('does not open a failed step by itself before the run has ended', async () => {
     const wrong = [asked, assistant([bash('b', 'ls', failed)], 'a1', { presentation })];
     const session = await begin(wrong);
     await session.says(...wrong, user('x', 'u2'), reply('a2', [bash('c', 'ls')]));
-    expect(screen.getByTestId('chat-row-b-toggle')).toHaveAttribute('aria-expanded', 'false');
+    // Its part is over and folded; nothing opened it on the failure.
+    expect(screen.queryByTestId('chat-row-b-toggle')).toBeNull();
     useUiPrefs.setState({ finishedWork: 'open' });
     await session.apply(IDLE);
     expect(screen.getByTestId('chat-row-b-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -138,14 +145,15 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
   it('never wakes a turn that had ended', async () => {
     const ended = { ...presentation, state: 'completed' as const };
     const cut = bash('cut', 'sleep 60', running);
-    const done = [asked, assistant([bash('b', 'ls'), cut, text('Done')], 'a1', { presentation: ended })];
+    const finished = prompt('Go', 'u1', { facts: { end: 'finished' } });
+    const done = [finished, assistant([bash('b', 'ls'), cut, text('Done')], 'a1', { presentation: ended })];
     const session = Session.open(done);
     const steps = [send(), [transcript([...done, user('x', 'u2')]), echoed()], [START]];
     for (const step of [...steps, [transcript([...done, user('x', 'u2'), assistant([bash('n', 'ls')], 'a2')])]]) {
       await session.apply(...step);
       expect([states()[0], opened()[0]]).toEqual(['finished', false]);
     }
-    expect(states()).toEqual(['finished', 'going']);
+    expect(states()).toEqual(['finished', 'running']);
   });
 
   it('does not wake a turn that had ended when a send into it fails, or is sent again', async () => {
@@ -159,7 +167,7 @@ describe.each(PROVIDERS)('a message sent into a run of %s', (_name, presentation
 
 it('tells a queued prompt’s run from the one before, though the thread never showed idle', async () => {
   const at = (state: 'running' | 'completed') => [
-    user('Go', 'u1'),
+    prompt('Go', 'u1', state === 'completed' ? { facts: { end: 'finished' } } : {}),
     assistant([bash('b', 'ls')], 'a1', { presentation: { provider: 'codex', turnId: 't1', state } }),
   ];
   const session = Session.open([]);
@@ -168,7 +176,7 @@ it('tells a queued prompt’s run from the one before, though the thread never s
   await session.says(...at('completed'), user('Then', 'u2'));
   expect([states(), opened()]).toEqual([['finished'], [false]]);
   await session.says(...at('completed'), user('Then', 'u2'), assistant([bash('c', 'ls')], 'a2'));
-  expect(states()).toEqual(['finished', 'going']);
+  expect(states()).toEqual(['finished', 'running']);
 });
 
 it('keeps a turn running under a second message sent before its first words', async () => {

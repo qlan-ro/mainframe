@@ -10,7 +10,8 @@
  */
 
 import { useEffect, useRef, useState, type FC } from 'react';
-import { ActionBarPrimitive, ActionBarMorePrimitive, useAuiState } from '@assistant-ui/react';
+import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react';
+import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ import { useTurnSelector } from './turn/turn-context';
 import { useReplyText } from './use-reply-text';
 import { ActionIconButton } from './action-icon-button';
 import { AssistantForkAction } from './AssistantForkAction';
+import { TurnBookmarkButton, TurnBookmarkMenuItem, useTurnBookmarkAction } from './TurnBookmarkAction';
 
 // ── Copy button — shows check icon while in copied state ─────────────────────
 
@@ -42,7 +44,9 @@ const CopyButton: FC = () => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
   };
-  const hasText = useAuiState((s) => s.message.content.some((part) => part.type === 'text' && part.text.length > 0));
+  const hasText = useMessageSelector((message) =>
+    message.content.some((part) => part.type === 'text' && part.text.length > 0),
+  );
   return (
     <ActionIconButton
       tooltip="Copy"
@@ -68,9 +72,9 @@ const ITEM_CLASS = cn(
 
 function QuoteItem() {
   const quote = useQuoteMessage();
-  const content = useAuiState((s) => s.message.content);
-  const role = useAuiState((s) => s.message.role);
-  const createdAt = useAuiState((s) => s.message.createdAt as Date | undefined);
+  const content = useMessageSelector((message) => message.content);
+  const role = useMessageSelector((message) => message.role);
+  const createdAt = useMessageSelector((message) => message.createdAt as Date | undefined);
   const replyText = useReplyText();
   const hasText = content.some((part) => part.type === 'text' && part.text.trim());
   return (
@@ -86,7 +90,7 @@ function QuoteItem() {
   );
 }
 
-const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
+const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {
   const replyText = useReplyText();
   return (
     <ActionBarMorePrimitive.Root>
@@ -113,6 +117,7 @@ const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
         )}
       >
         <QuoteItem />
+        {bookmark && <TurnBookmarkMenuItem action={bookmark} className={ITEM_CLASS} />}
         {!user && (
           <ActionBarPrimitive.ExportMarkdown asChild onExport={() => downloadMarkdown(replyText(), 'message')}>
             <ActionBarMorePrimitive.Item data-testid="chat-message-export" className={ITEM_CLASS}>
@@ -129,21 +134,21 @@ const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
 // ── Root export ──────────────────────────────────────────────────────────────
 
 export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
-  const running = useAuiState(
-    (s) => !user && (s.message.status?.type === 'running' || (s.thread.isRunning && s.message.isLast)),
-  );
-  const id = useAuiState((s) => s.message.id);
+  const running = useIsMessageRunning(!user);
+  const id = useMessageId();
   // A turn that waits on a request has not ended, though the thread reports itself idle.
   const going = useTurnSelector(({ model }) => {
     const key = model.slices.get(id)?.turnKey;
     return key !== undefined && model.turns.get(key)?.running === true;
   }, false);
+  const bookmark = useTurnBookmarkAction();
   if (running || (!user && going)) return null;
   return (
     <ActionBarPrimitive.Root autohide="never" className="flex items-center gap-0.5 text-muted-foreground">
       <CopyButton />
       {!user && <AssistantForkAction />}
-      <MoreMenu user={user} />
+      {bookmark && <TurnBookmarkButton action={bookmark} />}
+      <MoreMenu user={user} bookmark={bookmark} />
     </ActionBarPrimitive.Root>
   );
 };

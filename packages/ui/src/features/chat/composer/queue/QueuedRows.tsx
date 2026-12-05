@@ -11,7 +11,7 @@ import { mfToast } from '@/lib/toast';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { sendErrorMessage, sendRefusal } from '../../controller/describe-send-error';
-import { visibleMessageText } from '../../markers/message-markers';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
 import { useComposerEdit } from '../edit/composer-edit-context';
 import { appendQueuedDraft, copyQueuedToComposer } from './copy-queued-to-composer';
@@ -25,6 +25,8 @@ interface QueueRow {
   content: string;
   attachments: number;
   failure?: string;
+  /** A neutral second line that explains the row's action. */
+  detail?: string;
   action?: { label: string; testId: string; onClick: () => void; icon?: ReactNode };
   onMarkSent?: () => void;
   note?: string;
@@ -42,6 +44,9 @@ const DELIVERY_FAILURE: Record<string, string> = {
 const DELIVERY_NOTE: Partial<Record<string, string>> = {
   unconfirmed: 'Uncertain',
 };
+
+/** Why Send now on a row held by background work is not an ordinary send. */
+const SEND_NOW_DETAIL = 'Send now may add it to the work still running.';
 
 const report = (what: string) => (error: unknown) => {
   console.warn(`[queue] ${what} failed`, { error });
@@ -112,6 +117,7 @@ function Row({ row }: { row: QueueRow }) {
           </span>
         </span>
         {row.failure && <span className="text-meta/[1.3] text-fail">{row.failure}</span>}
+        {row.detail && <span className="text-meta/[1.3] text-muted-foreground">{row.detail}</span>}
       </span>
       {row.onMarkSent && (
         <Button type="button" variant="ghost" size="xs" onClick={row.onMarkSent} className="shrink-0">
@@ -154,60 +160,71 @@ function useQueuedRows(): QueueRow[] {
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const blockedHead = queued[0]?.delivery === 'unconfirmed';
   const resumeIndex = queued.findIndex((row) => row.pauseReason != null);
-  return queued.map(({ messageId, content, attachmentIds, delivery, pauseReason, chatId }, index) => ({
-    messageId,
-    content,
-    attachments: attachmentIds?.length ?? 0,
-    note:
-      DELIVERY_NOTE[delivery ?? ''] ??
-      (blockedHead ? 'Waiting on the message above' : pauseReason && `Paused · ${pauseReason}`),
-    failure: delivery ? DELIVERY_FAILURE[delivery] : undefined,
-    onMarkSent:
-      delivery === 'unconfirmed' && extras
-        ? () => void confirmQueuedMessage(extras.port, chatId, messageId).catch(report('mark as sent'))
-        : undefined,
-    action:
-      delivery === 'unconfirmed' && extras
-        ? {
-            label: 'Copy to composer',
-            testId: 'chat-queued-copy',
-            onClick: () => {
-              void copyQueuedToComposer(composer, extras.port, chatId, content, attachmentIds).catch(
-                report('copy to composer'),
-              );
-            },
-          }
-        : !blockedHead && delivery !== 'rejected' && pauseReason && extras && index === resumeIndex
+  return queued.map(({ messageId, content, attachmentIds, delivery, pauseReason, heldByWork, chatId }, index) => {
+    const actionable = !blockedHead && delivery !== 'rejected' && pauseReason && extras && index === resumeIndex;
+    const sendNow = actionable && heldByWork === true;
+    return {
+      messageId,
+      content,
+      attachments: attachmentIds?.length ?? 0,
+      detail: sendNow ? SEND_NOW_DETAIL : undefined,
+      note:
+        DELIVERY_NOTE[delivery ?? ''] ??
+        (blockedHead ? 'Waiting on the message above' : pauseReason && `Paused · ${pauseReason}`),
+      failure: delivery ? DELIVERY_FAILURE[delivery] : undefined,
+      onMarkSent:
+        delivery === 'unconfirmed' && extras
+          ? () => void confirmQueuedMessage(extras.port, chatId, messageId).catch(report('mark as sent'))
+          : undefined,
+      action:
+        delivery === 'unconfirmed' && extras
           ? {
-              label: 'Resume',
-              testId: 'chat-queue-resume',
-              onClick: () => void extras.resumeQueue().catch(report('resume')),
+              label: 'Copy to composer',
+              testId: 'chat-queued-copy',
+              onClick: () => {
+                void copyQueuedToComposer(composer, extras.port, chatId, content, attachmentIds).catch(
+                  report('copy to composer'),
+                );
+              },
             }
-          : delivery === 'rejected'
+          : sendNow
             ? {
-                label: 'Retry',
-                testId: 'chat-queued-retry',
-                icon: <RotateCcwIcon data-icon="inline-start" />,
-                onClick: () => void extras?.editQueued(messageId, content).catch(report('retry')),
+                label: 'Send now',
+                testId: 'chat-queue-send-now',
+                onClick: () => void extras.sendQueueNow(messageId).catch(report('send')),
               }
-            : undefined,
-    onEdit: delivery
-      ? undefined
-      : () =>
-          startEdit({
-            messageId,
-            content,
-            recover: extras
-              ? async (replacement) => {
-                  const failed = await appendQueuedDraft(composer, extras.port, chatId, replacement, attachmentIds);
-                  mfToast.info('This message was already sent. Your edit is still in the composer.', {
-                    description: failed.length ? `Could not copy: ${failed.join(', ')}` : undefined,
-                  });
+            : actionable
+              ? {
+                  label: 'Resume',
+                  testId: 'chat-queue-resume',
+                  onClick: () => void extras.resumeQueue().catch(report('resume')),
                 }
-              : undefined,
-          }),
-    onRemove: () => void extras?.cancelQueued(messageId).catch(report('remove')),
-  }));
+              : delivery === 'rejected'
+                ? {
+                    label: 'Retry',
+                    testId: 'chat-queued-retry',
+                    icon: <RotateCcwIcon data-icon="inline-start" />,
+                    onClick: () => void extras?.editQueued(messageId, content).catch(report('retry')),
+                  }
+                : undefined,
+      onEdit: delivery
+        ? undefined
+        : () =>
+            startEdit({
+              messageId,
+              content,
+              recover: extras
+                ? async (replacement) => {
+                    const failed = await appendQueuedDraft(composer, extras.port, chatId, replacement, attachmentIds);
+                    mfToast.info('This message was already sent. Your edit is still in the composer.', {
+                      description: failed.length ? `Could not copy: ${failed.join(', ')}` : undefined,
+                    });
+                  }
+                : undefined,
+            }),
+      onRemove: () => void extras?.cancelQueued(messageId).catch(report('remove')),
+    };
+  });
 }
 
 function useHeldRows(): QueueRow[] {

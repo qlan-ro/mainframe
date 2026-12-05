@@ -4,7 +4,6 @@
 #![allow(dead_code, reason = "Shared test helpers")] // each test binary uses a subset of these helpers
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use mainframe_types::adapter::{ForkSource, SessionOptions, SessionSpawnOptions};
@@ -72,10 +71,7 @@ done
         cases = method_cases,
     );
     let fake = dir.join("codex");
-    fs::write(&fake, script).unwrap();
-    let mut perms = fs::metadata(&fake).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&fake, perms).unwrap();
+    mainframe_runtime::test_support::write_shell_script(&fake, &script).unwrap();
     fake
 }
 

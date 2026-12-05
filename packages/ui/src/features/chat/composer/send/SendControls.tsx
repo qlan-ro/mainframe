@@ -23,21 +23,22 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
-import { useActiveThreadId } from '../../runtime/use-active-thread-id';
+import { InputGroupButton } from '@/components/ui/input-group';
 import { ComposerHint } from '../composer-card-context';
-import { useDraftItems } from '../draft-content/draft-content-store';
 import { useCanSubmit, type SubmitComposition } from '../segments/use-submit-composition';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
 
-const ROUND = 'grid size-7 shrink-0 place-items-center rounded-full border transition-colors focus-visible:focus-line';
+const ROUND =
+  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-colors active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
 
 function StopButton({ stop }: { stop: ComposerStop }) {
   const label = stop.stopping ? 'Stopping' : `Stop ${stop.target}`;
   return (
     <ComposerHint label={stop.stopping ? 'Stopping…' : `${label} ⌘.`}>
-      <button
+      <InputGroupButton
+        size="sm"
         type="button"
         data-testid="chat-composer-cancel"
         data-stopping={stop.stopping || undefined}
@@ -48,7 +49,7 @@ function StopButton({ stop }: { stop: ComposerStop }) {
           ROUND,
           stop.stopping
             ? 'border-input text-muted-foreground'
-            : 'border-foreground bg-foreground text-card hover:opacity-86',
+            : 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-86',
         )}
       >
         {stop.stopping ? (
@@ -58,7 +59,7 @@ function StopButton({ stop }: { stop: ComposerStop }) {
             <rect x="3.5" y="3.5" width="9" height="9" rx="2" />
           </svg>
         )}
-      </button>
+      </InputGroupButton>
     </ComposerHint>
   );
 }
@@ -66,7 +67,8 @@ function StopButton({ stop }: { stop: ComposerStop }) {
 function SendButton({ ready }: { ready: boolean }) {
   return (
     <ComposerHint label="Send ↵">
-      <button
+      <InputGroupButton
+        size="sm"
         type="submit"
         data-testid="chat-composer-send"
         aria-label="Send"
@@ -74,12 +76,12 @@ function SendButton({ ready }: { ready: boolean }) {
         className={cn(
           ROUND,
           ready
-            ? 'border-primary bg-accent-fill text-primary-foreground hover:brightness-95'
+            ? 'border-primary bg-accent-fill text-primary-foreground hover:bg-accent-fill hover:text-primary-foreground hover:brightness-95'
             : 'border-input text-faint',
         )}
       >
         <ArrowUpIcon className="size-4" />
-      </button>
+      </InputGroupButton>
     </ComposerHint>
   );
 }
@@ -89,30 +91,26 @@ const MODES: readonly { id: EnterWhileRunning; label: string; description?: stri
   { id: 'steer', label: 'Steer', Icon: CornerDownLeft },
 ];
 
-function steerNote(canSteer: boolean, hasFiles: boolean): string {
+function steerNote(canSteer: boolean): string {
   if (!canSteer) return 'This agent can’t take messages mid-turn, so it will queue';
-  if (hasFiles) return 'A message with files queues';
   return 'Add to the running turn without stopping it';
 }
 
 function QueueSplit({ submit }: { submit: SubmitComposition }) {
   const preferred = useEnterMode();
   const canSteer = useCanSteer();
-  const hasAttachments = useAuiState((s) => (s.composer?.attachments?.length ?? 0) > 0);
-  // A capture is sent as a file; a code annotation is text.
-  const hasCaptures = useDraftItems(useActiveThreadId()).some((item) => item.kind === 'capture');
-  const hasFiles = hasAttachments || hasCaptures;
   const [open, setOpen] = useState(false);
   // White, not the focus blue: the line sits on a blue fill.
   const half =
-    'inline-flex h-7 items-center text-body font-semibold hover:bg-white/14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
+    'inline-flex h-7 items-center border-0 text-body font-semibold active:not-aria-[haspopup]:translate-y-0 hover:bg-white/14 hover:text-white aria-expanded:bg-white/14 aria-expanded:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white';
 
   return (
     <div className="inline-flex h-7 shrink-0 overflow-hidden rounded-[14px] bg-accent-fill text-white">
       <ComposerHint
         label={preferred === 'steer' ? 'Steer: add to the running turn ↵' : 'Queue for when the agent finishes ↵'}
       >
-        <button
+        <InputGroupButton
+          size="sm"
           type="button"
           data-testid="chat-composer-send-running"
           data-mode={preferred}
@@ -120,24 +118,25 @@ function QueueSplit({ submit }: { submit: SubmitComposition }) {
           onClick={() => submit(preferred)}
           className={cn(
             half,
-            'gap-1.5 rounded-l-[14px] pr-2 pl-3 @max-[400px]/composer:pr-1.5 @max-[400px]/composer:pl-2.5',
+            'gap-1.5 rounded-none rounded-l-[14px] pr-2 pl-3 @max-[480px]/composer:pr-1.5 @max-[480px]/composer:pl-2.5',
           )}
         >
-          <span className="@max-[400px]/composer:hidden">{preferred === 'steer' ? 'Steer' : 'Queue'}</span>
+          <span className="@max-[480px]/composer:hidden">{preferred === 'steer' ? 'Steer' : 'Queue'}</span>
           <CornerDownLeft className="size-4" aria-hidden />
-        </button>
+        </InputGroupButton>
       </ComposerHint>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <ComposerHint label="Queue or steer">
           <DropdownMenuTrigger asChild>
-            <button
+            <InputGroupButton
+              size="sm"
               type="button"
               data-testid="chat-composer-send-options"
               aria-label="Queue or steer"
-              className={cn(half, 'w-[26px] justify-center rounded-r-[14px] shadow-split')}
+              className={cn(half, 'w-[26px] justify-center rounded-none rounded-r-[14px] p-0 shadow-split')}
             >
               <ChevronDown className="size-3" aria-hidden />
-            </button>
+            </InputGroupButton>
           </DropdownMenuTrigger>
         </ComposerHint>
         <DropdownMenuContent align="end" side="top" sideOffset={6} className="w-auto min-w-72.5">
@@ -154,7 +153,7 @@ function QueueSplit({ submit }: { submit: SubmitComposition }) {
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-medium">{mode.label}</span>
                 <span className="text-meta/[1.35] font-normal text-muted-foreground">
-                  {mode.id === 'steer' ? steerNote(canSteer, hasFiles) : mode.description}
+                  {mode.id === 'steer' ? steerNote(canSteer) : mode.description}
                 </span>
               </span>
               <span className="flex h-5 shrink-0 items-center">

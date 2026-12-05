@@ -1,64 +1,63 @@
-/** A run of steps as rows, text between them as plain lines, long explorations folded. */
+/** A run of steps as rows, text between them as plain lines, consecutive calls folded into one row. */
 import { memo, useMemo } from 'react';
-import { FolderSearch } from 'lucide-react';
-import { exploreSummary } from '../../view-model/turn/turn-summary';
-import { isMarkerTool } from '../../view-model/turn/tool-kind';
-import { groupSteps, type ExploreStep, type Step } from '../../view-model/turn/group-steps';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { isMarkerTool } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { groupSteps, type Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { EventMarker } from '../../tools/markers/EventMarker';
-import { RowDisclosure } from './RowDisclosure';
 import { ImageRow, TextUnit, ThoughtRow } from './TextUnit';
-import { ToolRow } from './ToolRow';
+import { ToolRow, type ToolRowProps } from './ToolRow';
+import { GroupRow } from './GroupRow';
 import { useTranscriptScope } from './transcript-scope';
+import { useTurnSelector } from './turn-context';
 
-function ExploreRow({ step, turnKey }: { step: ExploreStep; turnKey?: string }) {
-  const parts = step.units.map((unit) => unit.part as ToolPart);
-  const summary = exploreSummary(parts);
-  return (
-    <RowDisclosure
-      rowKey={`explore:${step.key}`}
-      testId={`chat-explore-${parts[0]!.toolCallId}`}
-      name={`Explored ${summary}`}
-      statusWord="Done"
-      icon={<FolderSearch aria-hidden className="text-muted-foreground" />}
-      verb="Explored"
-      target={summary}
-      receipt={`${parts.length} steps`}
-      steps
-      anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
-    >
-      {step.units.map((unit) => (
-        <ToolRow key={unit.key} unit={unit} part={unit.part as ToolPart} turnKey={turnKey} />
-      ))}
-    </RowDisclosure>
-  );
-}
+type StepOptions = Pick<ToolRowProps, 'turnKey' | 'wrapFallback'>;
 
-export const StepUnit = memo(function StepUnit({ unit, turnKey }: { unit: TurnUnit; turnKey?: string }) {
+export const StepUnit = memo(function StepUnit({ unit, ...options }: StepOptions & { unit: TurnUnit }) {
   const { part } = unit;
   if (part.type === 'reasoning') return <ThoughtRow unit={unit} />;
   if (part.type === 'image') return <ImageRow unit={unit} />;
   if (part.type !== 'tool-call') return <TextUnit unit={unit} step />;
   if (isMarkerTool(part.toolName)) return <EventMarker unit={unit} part={part} />;
-  return <ToolRow unit={unit} part={part} turnKey={turnKey} />;
+  return <ToolRow unit={unit} part={part} {...options} />;
 });
 
-/** The entries a list of steps draws, each keyed by its first unit so a row keeps its place as others join. */
-export function useSteps(units: readonly TurnUnit[], open = false) {
-  const { pendingToolIds } = useTranscriptScope();
-  return useMemo(() => groupSteps(units, pendingToolIds, open), [units, pendingToolIds, open]);
+/** The calls among `units` whose background command still runs. */
+function useBackground(units: readonly TurnUnit[]): ReadonlySet<string> {
+  const ids = useTurnSelector(
+    ({ children }) =>
+      children.background.size === 0
+        ? ''
+        : units
+            .flatMap(({ part }) =>
+              part.type === 'tool-call' && children.background.has(part.toolCallId) ? [part.toolCallId] : [],
+            )
+            .join(' '),
+    '',
+  );
+  return useMemo(() => new Set(ids ? ids.split(' ') : []), [ids]);
 }
 
-export function StepEntry({ step, turnKey }: { step: Step; turnKey?: string }) {
-  return step.type === 'explore' ? (
-    <ExploreRow step={step} turnKey={turnKey} />
-  ) : (
-    <StepUnit unit={step.unit} turnKey={turnKey} />
+/** The entries a list of steps draws, each keyed by its first unit so a row keeps its place as others join. */
+export function useSteps(units: readonly TurnUnit[], open = false, keepExpanded = false) {
+  const { pendingToolIds: pending } = useTranscriptScope();
+  const background = useBackground(units);
+  return useMemo(
+    () => groupSteps(units, { pending, background, open, keepExpanded }),
+    [units, pending, background, open, keepExpanded],
   );
 }
 
+export function StepEntry({ step, ...options }: StepOptions & { step: Step }) {
+  return step.type === 'group' ? (
+    <GroupRow step={step} turnKey={options.turnKey} />
+  ) : (
+    <StepUnit unit={step.unit} {...options} />
+  );
+}
+
+/** A sub-agent's steps. While it works, a call in progress is part of its run. */
 export function StepList({ units }: { units: readonly TurnUnit[] }) {
-  const steps = useSteps(units);
+  const steps = useSteps(units, useTranscriptScope().live === true);
   return (
     <>
       {steps.map((step) => (

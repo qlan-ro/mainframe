@@ -19,7 +19,11 @@
       "authoritativeItemStreaming": true,
       "windowedHistory": true,
       "historySearch": true,
-      "lazyToolImages": true
+      "historyAround": true,
+      "historyAroundDescendants": true,
+      "historyTrim": true,
+      "lazyToolImages": true,
+      "binaryHistoryFrames": true
     }
   }
 }

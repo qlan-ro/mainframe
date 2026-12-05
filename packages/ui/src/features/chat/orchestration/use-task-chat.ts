@@ -12,22 +12,24 @@
  * read its background tasks.
  */
 import { useEffect, useMemo } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
-import type { ChatThreadState, LoadState } from '../controller/chat-thread-state';
+import type { ChatThreadState, LoadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AgentWorld } from '../messages/turn/agent-world';
 import { chatTurns, overCalls } from '../messages/turn/chat-turns';
 import { useAgentWorld } from '../messages/turn/use-live-children';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '../runtime/use-native-thread-messages';
-import { TurnCache } from '../view-model/turn/turn-cache';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { latestMessages } from './task-chat-window';
 
 export interface TaskChatView {
-  messages: readonly ThreadMessage[];
+  messages: readonly TranscriptMessage[];
   hiddenCount: number;
+  hasEarlier?: boolean;
+  loadEarlier?: () => Promise<boolean>;
   loadState: LoadState;
   /** The calls of the child's that wait on a request. */
   pendingToolIds: ReadonlySet<string>;
@@ -36,7 +38,7 @@ export interface TaskChatView {
   world: AgentWorld;
 }
 
-export function useTaskChat(chatId: string): TaskChatView {
+export function useTaskChat(chatId: string, expanded = false): TaskChatView {
   const port = useDaemonPort();
   const controller = useChatController(chatId, port);
   // The hold also loads a cold controller (ChatActivation.ensureFacadeActive).
@@ -51,7 +53,7 @@ export function useTaskChat(chatId: string): TaskChatView {
 
   const state = useControllerState(controller);
   const all = useNativeThreadMessages(state);
-  const bounded = useMemo(() => latestMessages(all), [all]);
+  const bounded = useMemo(() => latestMessages(all, expanded ? all.length : undefined), [all, expanded]);
   const pendingToolIds = useMemo(() => pendingCalls(state), [state]);
   const cache = useMemo(() => new TurnCache(), []);
   const turns = useMemo(() => chatTurns(all, state, cache), [all, state, cache]);
@@ -66,6 +68,8 @@ export function useTaskChat(chatId: string): TaskChatView {
   return {
     messages: bounded.shown,
     hiddenCount: bounded.hiddenCount,
+    hasEarlier: controller.liveHistory.hasMore,
+    loadEarlier: () => controller.loadEarlierLive(),
     loadState: state.loadState,
     pendingToolIds,
     state,

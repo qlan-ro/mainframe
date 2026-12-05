@@ -1,18 +1,7 @@
-/**
- * Context-usage derivation for the session panel's Summary row and the
- * composer's context percent — one number, derived once.
- */
-import type { ChatThreadState } from '../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
-/**
- * Context-usage percentage. Prefers the CLI-reported usage
- * (facade `usage_update`); falls back to a token estimate only when the
- * model's context window is known — otherwise the bar would be a guess
- * against a default that may not match the real model (desktop rule).
- */
-export function deriveContextPct(state: ChatThreadState, contextWindow: number | undefined): number | null {
-  if (state.contextUsage != null) return Math.min(100, Math.round(state.contextUsage.percentage));
-  const tokens = state.chatConfig?.lastContextTokensInput ?? 0;
-  if (contextWindow == null || contextWindow <= 0) return null;
-  return Math.min(100, Math.round((tokens / contextWindow) * 100));
+export function deriveContextPct(state: ChatThreadState, precision?: 'raw'): number | null {
+  const percent = state.contextUsage?.percentage;
+  if (percent == null) return null;
+  return Math.min(100, precision === 'raw' ? percent : Math.round(percent));
 }

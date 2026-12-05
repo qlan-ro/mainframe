@@ -94,6 +94,7 @@ fn options() -> ResumeOptions {
     ResumeOptions {
         result_previews: true,
         windowed_history: true,
+        ..Default::default()
     }
 }
 
@@ -162,6 +163,8 @@ async fn restart_replays_the_tail_without_canonical_restoration_then_pages_full_
         completed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         redelivered_gate: None,
         preview_ids: &cached.preview_ids,
+        subagent_preview: false,
+        partial_list: false,
     };
     hub.reset_session(&conn, &fixture.chat_id, seed, |_| {});
     let snapshot = ManagerPorts::new(Some(manager.clone()))
@@ -176,6 +179,7 @@ async fn restart_replays_the_tail_without_canonical_restoration_then_pages_full_
             before: "message:0:top:m60".into(),
             containers: Some(40),
             items: None,
+            turns: None,
             until_item_id: None,
         },
         Default::default(),
@@ -280,3 +284,12 @@ async fn a_cold_tail_miss_without_rest_delivers_one_replay_without_a_resync() {
 
 #[path = "upgrade_tests.rs"]
 mod upgrade;
+
+#[path = "refresh_tests.rs"]
+mod refresh;
+
+#[path = "turn_window_tests.rs"]
+mod turn_window;
+
+#[path = "loaded_tail_tests.rs"]
+mod loaded_tail;

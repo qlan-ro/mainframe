@@ -1,6 +1,7 @@
 use mainframe_types::sync::LockExt as _;
-use std::sync::Mutex;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use crate::{
     AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
@@ -11,13 +12,8 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
-
-use std::path::PathBuf;
-use std::sync::Arc;
-
-/// A configurable `AdapterSession` double that records the calls the chat leaf
-/// managers make (`kill`, `setModel`, `setPermissionMode`, `setPlanMode`).
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
+/// A configurable adapter session that records calls from chat managers.
 #[derive(Default)]
 pub struct FakeSession {
     pub session_id: Option<String>,
@@ -27,9 +23,8 @@ pub struct FakeSession {
     pub scan_records: Option<Vec<ChatMessage>>,
     pub spawned: bool,
     pub activity: Option<i64>,
-    /// Overrides `activity` once set — lets a test bump "last activity" after
-    /// construction (AC4's activity-injected-after-selection race), which a
-    /// plain `Option<i64>` field can't do without interior mutability.
+    /// Overrides `activity` once set, so a test can bump "last activity" after
+    /// construction (AC4's activity-injected-after-selection race).
     pub activity_override: Mutex<Option<i64>>,
     pub kill_count: AtomicUsize,
     pub fail_kill: AtomicBool,
@@ -46,56 +41,32 @@ pub struct FakeSession {
     /// Configurable history returned by `load_history` (empty by default).
     pub history: Vec<ChatMessage>,
     pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
+    /// What `load_history_page` serves; empty pages mean "cannot page".
+    pub pager: super::fake_pages::FakePages,
+    pub history_fails: Option<Arc<AtomicBool>>,
     /// When set, every `load_history` call bumps it — how a test proves a
     /// path loads the transcript once rather than twice.
     pub history_loads: Option<Arc<AtomicUsize>>,
-    /// `AdapterSession::history_sources` — empty by default (matching the
-    /// trait's "do not cache" default), so only a test that opts in by
-    /// setting real, stat-able paths here ever exercises the history
-    /// snapshot cache.
+    /// When set, every `load_history_background` call bumps it (and also
+    /// counts in `history_loads`).
+    pub background_loads: Option<Arc<AtomicUsize>>,
+    /// `AdapterSession::history_sources`: empty by default (the trait's "do not
+    /// cache"), so only a test that sets real, stat-able paths hits the cache.
     pub history_sources: Vec<PathBuf>,
+    /// Collected files reported by `peek_history_files`.
+    pub history_files: Mutex<Option<crate::CollectedHistoryFiles>>,
+    /// What `load_history` collects into `history_files`, as a real read does.
+    pub collects_files: Option<crate::CollectedHistoryFiles>,
     /// Fires synchronously inside `respond_to_permission`, before it resolves —
     /// lets a test land a concurrent mutation (e.g. a cancel) "during" the CLI
     /// round-trip an `.await` on this call represents.
     pub on_respond_to_permission: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// When `true`, `spawn` succeeds (and `is_spawned` flips true after it) —
-    /// otherwise `spawn` errors with `"unused"`, today's default for every
-    /// caller that never actually spawns. Lets a resume test observe a real
-    /// post-spawn `send_message` instead of failing at `require_live_session`.
     pub spawn_ok: bool,
+    pub spawn_errno: Option<i32>,
+    pub spawn_failure_gate: Option<Arc<tokio::sync::Semaphore>>,
     pub spawned_after_spawn: AtomicBool,
-    /// The options of the last `spawn` call, recorded before `spawn_ok` is
-    /// consulted so a test can inspect what a spawn would have carried.
+    pub effective_permission_mode: Mutex<Option<PermissionMode>>,
     pub spawn_options: Mutex<Option<SessionSpawnOptions>>,
-}
-
-impl FakeSession {
-    pub fn spawned() -> Self {
-        Self {
-            spawned: true,
-            set_model_ok: true,
-            set_permission_mode_ok: true,
-            set_plan_mode_ok: true,
-            ..Self::default()
-        }
-    }
-
-    pub fn with_activity(spawned: bool, activity: Option<i64>) -> Arc<Self> {
-        Arc::new(Self {
-            spawned,
-            activity,
-            ..Self::default()
-        })
-    }
-
-    pub fn kills(&self) -> usize {
-        self.kill_count.load(Ordering::SeqCst)
-    }
-
-    /// Bump "last activity" to `ts` — see `activity_override`.
-    pub fn bump_activity(&self, ts: i64) {
-        *self.activity_override.lock_recover() = Some(ts);
-    }
 }
 
 fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
@@ -127,6 +98,9 @@ impl AdapterSession for FakeSession {
     fn is_spawned(&self) -> bool {
         self.spawned || self.spawned_after_spawn.load(Ordering::SeqCst)
     }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        *self.effective_permission_mode.lock_recover()
+    }
     fn model_requires_restart(&self, _model: &str) -> bool {
         self.model_requires_restart
     }
@@ -140,6 +114,9 @@ impl AdapterSession for FakeSession {
         _sink: Option<Arc<dyn SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
         *self.spawn_options.lock_recover() = options;
+        if let Some(errno) = self.spawn_errno {
+            return Box::pin(async move { Err(self.spawn_failure(errno).await) });
+        }
         if !self.spawn_ok {
             return err("unused");
         }
@@ -243,19 +220,51 @@ impl AdapterSession for FakeSession {
         if let Some(loads) = &self.history_loads {
             loads.fetch_add(1, Ordering::SeqCst);
         }
+        if let Some(files) = &self.collects_files {
+            *self.history_files.lock_recover() = Some(files.clone());
+        }
         let history = self.history.clone();
         let gate = self.history_gate.clone();
+        let fails = self.history_fails.clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 gate.0.notify_one();
                 gate.1.notified().await;
             }
+            if fails.is_some_and(|fails| fails.load(Ordering::SeqCst)) {
+                return Err(AdapterError::Message("fixture history failure".into()));
+            }
             Ok(history)
         })
+    }
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+        if let Some(loads) = &self.background_loads {
+            loads.fetch_add(1, Ordering::SeqCst);
+        }
+        self.load_history()
+    }
+    fn load_history_window<'a>(
+        &'a self,
+        req: crate::WindowRequest<'a>,
+    ) -> crate::HistoryPageFuture<'a> {
+        self.pager.window(req)
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        let pages = !self.pager.pages.is_empty();
+        Box::pin(async move { pages })
     }
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         let sources = self.history_sources.clone();
         Box::pin(async move { sources })
+    }
+    fn peek_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        self.history_files.lock_recover().clone()
+    }
+    fn take_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        self.history_files.lock_recover().take()
+    }
+    fn restore_history_files(&self, files: crate::CollectedHistoryFiles) {
+        *self.history_files.lock_recover() = Some(files);
     }
     fn load_scan_records<'a>(
         &'a self,

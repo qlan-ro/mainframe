@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useAdaptersStore } from '@/store/adapters';
-import { TurnFixture, assistant, bash, system, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, prompt, stamp, stamps, system, text, user } from './fixtures';
 
 const { fork, session, item } = vi.hoisted(() => ({
   fork: vi.fn(),
@@ -50,10 +50,10 @@ const footerOf = (id: string) =>
   within(document.querySelector<HTMLElement>(`[data-testid="chat-assistant-message"][data-message-id="${id}"]`)!);
 /** The agent answered, then still ran something. */
 const ended = [
-  user('Go', 'u1'),
-  assistant([bash('a', 'ls'), text('All done')], 'a1'),
-  system('compacted', { isCompacted: true }),
-  assistant([bash('b', 'git status')], 'a2', { timing: 134_000, custom: { cost: 0.25 } }),
+  prompt('Go', 'u1', { facts: { durationMs: 134_000, costUsd: 0.25 } }),
+  assistant([bash('a', 'ls'), text('All done')], 'a1', { stamps: stamps('u1', ['work', 'answer']) }),
+  system('compacted', { isCompacted: true, turn: stamp('u1', 'marker') }),
+  assistant([bash('b', 'git status')], 'a2', { stamps: stamps('u1', ['work']) }),
 ];
 
 it('offers Fork on a turn that ends with a tool message', () => {

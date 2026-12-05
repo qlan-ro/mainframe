@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 /** The slice of `AcpChatController` the hook drives. */
@@ -13,6 +17,8 @@ class FakeController {
   readonly holdActive = vi.fn(() => this.release);
   readonly unsubscribe = vi.fn();
   readonly subscribeLive = vi.fn(() => this.unsubscribe);
+  readonly liveHistory = { hasMore: false };
+  readonly loadEarlierLive = vi.fn(async () => true);
   getState = () => this.state;
   subscribeState = (listener: () => void) => {
     this.listeners.add(listener);
@@ -47,7 +53,7 @@ function wrapper({ children }: { children: ReactNode }) {
   return <DaemonPortProvider port={31415}>{children}</DaemonPortProvider>;
 }
 
-function message(i: number): ThreadMessageLike {
+function message(i: number): TranscriptMessageLike {
   return { id: `m${i}`, role: 'assistant', createdAt: new Date(i), content: [{ type: 'text', text: `m${i}` }] };
 }
 
@@ -72,14 +78,14 @@ describe('useTaskChat', () => {
     const { result } = renderHook(() => useTaskChat('kid'), { wrapper });
     expect(result.current.world).toMatchObject({ runs: false, tasks: null });
     expect(list).not.toHaveBeenCalled();
-    const agent = (id: string): ThreadMessageLike => ({
+    const agent = (id: string): TranscriptMessageLike => ({
       id: `a-${id}`,
       role: 'assistant',
       createdAt: new Date(1),
       content: [{ type: 'tool-call', toolCallId: id, toolName: 'Task', args: {} }],
       status: { type: 'complete', reason: 'stop' },
     });
-    const prompt: ThreadMessageLike = { id: 'u', role: 'user', content: [{ type: 'text', text: 'Go on' }] };
+    const prompt: TranscriptMessageLike = { id: 'u', role: 'user', content: [{ type: 'text', text: 'Go on' }] };
     const controller = controllers.get('kid')!;
     await act(async () =>
       controller.set({

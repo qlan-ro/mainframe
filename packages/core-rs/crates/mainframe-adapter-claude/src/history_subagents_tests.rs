@@ -62,6 +62,8 @@ fn attach_subagent_tool_results_appends_after_tool_use_with_parent() {
     results.insert(
         "child".to_string(),
         MessageContent::Node(MessageContentNode::ToolResult {
+            denied: false,
+            interrupted: false,
             tool_use_id: "child".to_string(),
             content: "R".to_string(),
             is_error: false,
@@ -71,7 +73,7 @@ fn attach_subagent_tool_results_appends_after_tool_use_with_parent() {
             images: vec![mainframe_types::content::ToolResultImage {
                 uri: None,
                 media_type: "image/png".to_string(),
-                data: "AAAA".to_string(),
+                data: "AAAA".into(),
             }],
             parent_tool_use_id: None,
         }),
@@ -107,4 +109,19 @@ fn capture_agent_id_mapping_links_agent_to_tool_use() {
     });
     capture_agent_id_mapping(&entry, &mut map);
     assert_eq!(map.get("agent-9").map(String::as_str), Some("tu_parent"));
+}
+
+/// A sub-agent's `html_render` call (todo #437) replays without its document.
+#[test]
+fn append_assistant_blocks_drops_an_html_render_document() {
+    let mut tools: HashMap<String, Vec<MessageContent>> = HashMap::new();
+    let content = vec![json!({
+        "type": "tool_use", "id": "tu_1", "name": "mcp__mainframe__html_render",
+        "input": { "html": "<p>x</p>" }
+    })];
+    append_assistant_blocks("parent-1", &content, &mut tools);
+    assert_eq!(
+        serde_json::to_value(&tools["parent-1"][0]).unwrap()["input"],
+        json!({ "htmlBytes": 8 })
+    );
 }

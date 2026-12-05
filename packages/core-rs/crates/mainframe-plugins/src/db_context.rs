@@ -99,11 +99,8 @@ pub(crate) mod test_sql {
             self.db()?
                 .call(move |db| {
                     let mut statement = db.prepare(&sql)?;
-                    let columns: Vec<String> = statement
-                        .column_names()
-                        .iter()
-                        .map(|name| name.to_string())
-                        .collect();
+                    let columns: Vec<String> =
+                        statement.column_names().map(str::to_owned).collect();
                     let mut rows = statement.query(rusqlite::params_from_iter(params))?;
                     let mut out = Vec::new();
                     while let Some(row) = rows.next()? {

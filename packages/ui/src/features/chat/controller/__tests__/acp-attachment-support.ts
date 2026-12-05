@@ -7,13 +7,13 @@
 import { vi } from 'vitest';
 import type { MainframeCapabilities, RevisionCursor } from '@qlan-ro/mainframe-types';
 import type { ReplayCursor } from '../../../../lib/daemon/acp-client';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   AcpSessionAttachment,
   type AcpSessionAttachmentHost,
   type AcpSessionClientPort,
 } from '../acp-session-attachment';
-import { ReplayStage } from '../acp-replay-stage';
+import { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
 import { CHAT_ID, makeFakeAcpClient } from './acp-test-kit';
 
 export type ResumeResult = Awaited<ReturnType<AcpSessionClientPort['resume']>>;
@@ -67,6 +67,7 @@ export function makeHost(overrides: { hasAccumulatedItems?: () => boolean } = {}
     resetAccumulator,
     hasAccumulatedItems: overrides.hasAccumulatedItems ?? (() => state.hasItems),
     onSessionUpdate: vi.fn(),
+    onTurnRow: vi.fn(),
     onPermissionRequest: vi.fn(),
     onGateResolvedForSession: vi.fn(),
     beginReplay,

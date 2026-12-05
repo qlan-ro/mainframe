@@ -15,10 +15,26 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { clampSidebarWidth } from '@/components/ui/sidebar';
 
-/** Matches the sidebar primitive's `SIDEBAR_WIDTH` (260px) — the un-dragged default. */
-export const SIDEBAR_DEFAULT_WIDTH = 260;
-/** The default before v8; a persisted copy of it migrates to the new default. */
-const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
+import {
+  clampHistoryTurns,
+  clampTranscriptWidth,
+  HISTORY_TURNS_DEFAULT,
+  migrateUiPrefs,
+  sanitizeShowRunningSteps,
+  SIDEBAR_DEFAULT_WIDTH,
+  TRANSCRIPT_DEFAULT_WIDTH,
+  UI_PREFS_VERSION,
+} from './ui-prefs-migrations';
+
+export {
+  clampHistoryTurns,
+  clampTranscriptWidth,
+  HISTORY_TURNS_DEFAULT,
+  HISTORY_TURNS_MAX,
+  HISTORY_TURNS_MIN,
+  SIDEBAR_DEFAULT_WIDTH,
+  TRANSCRIPT_DEFAULT_WIDTH,
+} from './ui-prefs-migrations';
 
 /**
  * Which list the sidebar hosts; the nav rail selects, the sidebar renders.
@@ -27,9 +43,6 @@ const SIDEBAR_LEGACY_DEFAULT_WIDTH = 256;
  * `sanitizeBootSidebarView`.
  */
 export type SidebarView = 'chats' | 'tasks' | 'automations' | 'advisor' | 'settings';
-
-/** The pre-v8 stacked panels — kept only so the v8 migration can name them. */
-type LegacySessionPanelId = 'session' | 'activity' | 'launch' | 'tasks';
 
 /** The session card's collapsible sections (Summary is never collapsible). */
 export type SessionPanelSectionId = 'summary' | 'plan' | 'context';
@@ -47,6 +60,7 @@ export const SESSION_PANEL_SECTION_KEYS = [
   'prs',
   'plan',
   'activity',
+  'bookmarks',
   'launch',
   'memory',
   'mentions',
@@ -86,25 +100,28 @@ export type LinkTarget = 'workspace' | 'browser';
 /** What Enter does while a turn runs; ⌥↵ does the other (C9). */
 export type EnterWhileRunning = 'queue' | 'steer';
 
-/** The un-dragged cap of the transcript column and the composer: 740px of content plus 2 × 20px padding. */
-export const TRANSCRIPT_DEFAULT_WIDTH = 780;
-/** The default before v9; a persisted copy of it migrates to the new default. */
-const TRANSCRIPT_LEGACY_DEFAULT_WIDTH = 680;
-const TRANSCRIPT_MIN_WIDTH = 480;
-const TRANSCRIPT_MAX_WIDTH = 1600;
-
-export function clampTranscriptWidth(width: number): number {
-  if (!Number.isFinite(width)) return TRANSCRIPT_DEFAULT_WIDTH;
-  return Math.round(Math.min(TRANSCRIPT_MAX_WIDTH, Math.max(TRANSCRIPT_MIN_WIDTH, width)));
-}
+export type TranscriptScroller = 'virtualized' | 'plain' | 'shadcn';
+export const usesMountedTranscript = (prefs: { transcriptScroller: TranscriptScroller }) =>
+  prefs.transcriptScroller !== 'virtualized';
 
 interface UiPrefsState {
+  showRunningSteps: boolean;
+  setShowRunningSteps: (showRunningSteps: boolean) => void;
   finishedWork: FinishedWork;
   setFinishedWork: (finishedWork: FinishedWork) => void;
   openLinksIn: LinkTarget;
   setOpenLinksIn: (openLinksIn: LinkTarget) => void;
   enterWhileRunning: EnterWhileRunning;
   setEnterWhileRunning: (mode: EnterWhileRunning) => void;
+  /** The composer shows `@` and `/` tokens as atomic chips (a Lexical field). Off by default while it is tested. */
+  chipComposer: boolean;
+  setChipComposer: (on: boolean) => void;
+  /** Turns the transcript loads at a time: the first window and every older page.
+   *  It only changes what is requested, so the next open or page picks it up. */
+  historyTurns: number;
+  setHistoryTurns: (turns: number) => void;
+  transcriptScroller: TranscriptScroller;
+  setTranscriptScroller: (scroller: TranscriptScroller) => void;
   /** The composer's activity strip shows only its first row (K5). */
   activityStripCollapsed: boolean;
   setActivityStripCollapsed: (collapsed: boolean) => void;
@@ -146,9 +163,13 @@ interface UiPrefsState {
 /** The persisted subset. */
 function partializeUiPrefs(s: UiPrefsState) {
   return {
+    showRunningSteps: s.showRunningSteps,
     finishedWork: s.finishedWork,
     openLinksIn: s.openLinksIn,
     enterWhileRunning: s.enterWhileRunning,
+    chipComposer: s.chipComposer,
+    historyTurns: s.historyTurns,
+    transcriptScroller: s.transcriptScroller,
     activityStripCollapsed: s.activityStripCollapsed,
     transcriptWidth: s.transcriptWidth,
     sidebarVisible: s.sidebarVisible,
@@ -196,12 +217,16 @@ function sanitizeFinishedWork({ finishedWork, transcriptMode }: Record<string, u
 
 function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPrefs> {
   const stored = persisted !== null && typeof persisted === 'object' ? (persisted as Record<string, unknown>) : {};
-  const { transcriptMode: _retired, ...state } = stored;
+  const { transcriptMode: _retired, plainTranscript: _oldSwitch, ...state } = stored;
   return {
     ...state,
+    showRunningSteps: sanitizeShowRunningSteps(state.showRunningSteps),
     finishedWork: sanitizeFinishedWork(stored),
     openLinksIn: state.openLinksIn === 'browser' ? 'browser' : 'workspace',
     enterWhileRunning: state.enterWhileRunning === 'steer' ? 'steer' : 'queue',
+    chipComposer: state.chipComposer === true,
+    historyTurns: clampHistoryTurns(state.historyTurns),
+    transcriptScroller: state.transcriptScroller === 'shadcn' ? 'shadcn' : 'plain',
     activityStripCollapsed: state.activityStripCollapsed === true,
     transcriptWidth:
       typeof state.transcriptWidth === 'number'
@@ -212,50 +237,23 @@ function sanitizeTranscriptPreference(persisted: unknown): Partial<PersistedUiPr
   };
 }
 
-/** The pre-v8 per-card defaults — the session card alone opened by default. */
-const LEGACY_PANEL_DEFAULTS: Record<LegacySessionPanelId, boolean> = {
-  session: true,
-  activity: false,
-  launch: false,
-  tasks: false,
-};
-
-/**
- * v8: the four stacked cards became one docked panel, so their four open bits
- * collapse to one — open if ANY card was open (an absent key reads as that
- * card's old default). The legacy 256px default width maps to the new 260;
- * a width the user dragged to is left alone.
- */
-function migrateToV8(next: Record<string, unknown>): void {
-  const raw = next.sessionPanelOpen;
-  if (typeof raw !== 'boolean') {
-    const legacy = (raw ?? {}) as Partial<Record<LegacySessionPanelId, boolean>>;
-    next.sessionPanelOpen = (Object.keys(LEGACY_PANEL_DEFAULTS) as LegacySessionPanelId[]).some(
-      (id) => legacy[id] ?? LEGACY_PANEL_DEFAULTS[id],
-    );
-  }
-  if (next.sidebarWidth === SIDEBAR_LEGACY_DEFAULT_WIDTH) next.sidebarWidth = SIDEBAR_DEFAULT_WIDTH;
-  next.sidebarView = sanitizeSidebarView(next.sidebarView);
-}
-
-/**
- * v9: the column default grew to the composer's 740px of content, and the
- * provider-switch confirmation (with its "Don't ask again") is gone.
- */
-function migrateToV9(next: Record<string, unknown>): void {
-  if (next.transcriptWidth === TRANSCRIPT_LEGACY_DEFAULT_WIDTH) next.transcriptWidth = TRANSCRIPT_DEFAULT_WIDTH;
-  delete next.dontConfirmProviderSwitch;
-}
-
 export const useUiPrefs = create<UiPrefsState>()(
   persist(
     (set) => ({
+      showRunningSteps: true,
+      setShowRunningSteps: (showRunningSteps) => set({ showRunningSteps }),
       finishedWork: 'fold',
       setFinishedWork: (finishedWork) => set({ finishedWork }),
       openLinksIn: 'workspace',
       setOpenLinksIn: (openLinksIn) => set({ openLinksIn }),
       enterWhileRunning: 'queue',
       setEnterWhileRunning: (enterWhileRunning) => set({ enterWhileRunning }),
+      chipComposer: false,
+      setChipComposer: (chipComposer) => set({ chipComposer }),
+      historyTurns: HISTORY_TURNS_DEFAULT,
+      setHistoryTurns: (turns) => set({ historyTurns: clampHistoryTurns(turns) }),
+      transcriptScroller: 'plain',
+      setTranscriptScroller: (transcriptScroller) => set({ transcriptScroller }),
       activityStripCollapsed: false,
       setActivityStripCollapsed: (activityStripCollapsed) => set({ activityStripCollapsed }),
       transcriptWidth: TRANSCRIPT_DEFAULT_WIDTH,
@@ -291,57 +289,11 @@ export const useUiPrefs = create<UiPrefsState>()(
     }),
     {
       name: 'mf:ui-prefs',
-      version: 9,
+      version: UI_PREFS_VERSION,
       partialize: partializeUiPrefs,
       merge: (persisted, current) => ({ ...current, ...sanitizeTranscriptPreference(persisted) }),
-      migrate: (persisted, version): PersistedUiPrefs => {
-        if (version >= 9 || persisted === null || typeof persisted !== 'object') {
-          return sanitizeTranscriptPreference(persisted) as PersistedUiPrefs;
-        }
-        const next = { ...(persisted as Record<string, unknown>) };
-        migrateToV9(next);
-        if (version === 8) return sanitizeTranscriptPreference(next) as PersistedUiPrefs;
-        if (version >= 6) {
-          migrateToV8(next);
-          return sanitizeTranscriptPreference(next) as PersistedUiPrefs;
-        }
-        if (version < 2) {
-          // v2 retired the bottom Context/Skills/Agents panel; its two keys are
-          // dropped so a stale tab/height can never rehydrate into the new panel.
-          delete next.bottomPanelTab;
-          delete next.bottomPanelHeight;
-        }
-        if (version < 4) {
-          // v3 retired the right InspectorPane; v4 retired its short-lived docked
-          // successor — the Files tree became a transient floating panel, so
-          // neither flag persisted at the time. (2026-08-15: it's a docked
-          // sidebar again, but its open state lives in its own scoped store —
-          // store/workspace-files-panel, keyed per project/worktree — not here.)
-          delete next.inspectorVisible;
-          delete next.workspaceFilesCollapsed;
-        }
-        if (version < 5) {
-          // v5 split Activity/Launch out of the session card into stacked panels:
-          // their old section bits become panel bits, and the whole-card collapse
-          // becomes the session panel's own open bit.
-          const sections = { ...(next.sessionPanelSections as Record<string, unknown> | undefined) };
-          next.sessionPanelOpen = {
-            ...(typeof sections.activity === 'boolean' ? { activity: sections.activity } : {}),
-            ...(typeof sections.launch === 'boolean' ? { launch: sections.launch } : {}),
-            ...(next.sessionPanelCollapsed === true ? { session: false } : {}),
-          };
-          delete sections.activity;
-          delete sections.launch;
-          next.sessionPanelSections = sections;
-          delete next.sessionPanelCollapsed;
-        }
-        // v6 replaced the Projects section with the scope-selector dropdown: no
-        // collapsible sidebar sections and no right-click affordance remain.
-        delete next.collapsedSidebarSections;
-        delete next.rightClickHintDismissed;
-        migrateToV8(next);
-        return sanitizeTranscriptPreference(next) as PersistedUiPrefs;
-      },
+      migrate: (persisted, version) =>
+        sanitizeTranscriptPreference(migrateUiPrefs(persisted, version)) as PersistedUiPrefs,
     },
   ),
 );

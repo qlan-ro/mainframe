@@ -46,6 +46,7 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `delegate_task` | mutate | Create a child chat with lineage that runs one task prompt |
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
+| `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat. Packaged Tauri shows a fallback because its host CSP blocks inline scripts in locally sourced frames (todo #437) |
 
 ### Delegated tasks
 
@@ -402,6 +403,7 @@ Shared definitions (JSON Schema draft 2020-12; every object has `additionalPrope
 | `delegate_task` | **`task: Text100k`**, `title: string ≤200`, `role: "implementation"\|"research"\|"review"\|"design"\|"test"\|"general"` (default general), `adapterId: Id`, `model: string ≤200`, `permissionMode`, `planMode: bool`, `workspace: Workspace` (`inherit` (default) or `new_worktree` only), `mode: "async"\|"wait"` (default async), `timeoutMs: TimeoutMs`, `clientRequestId: Id` | `TaskResult` |
 | `task_status` | `taskId: Id` (omitted: list the caller's newest tasks, at most 50 and within the result budget, with `summary` and `error` cut to 200 characters; a list acknowledges nothing), `waitMs: 0–3600000` (default 0; only with `taskId`) | `TaskResult`, or `{tasks:[TaskResult]}` |
 | `task_cancel` | **`taskId: Id`**, `reason: string ≤500` | `TaskResult` plus `cancelledDescendantTaskIds:[Id]` |
+| `html_render` | **`html: string`** (non-empty, ≤262144 UTF-8 bytes), `title: string ≤120` | `{previewId, title\|null, bytes}`. The preview is stored once in `html_previews`, bound to the caller's chat and to the provider's id for the publishing tool call, read from the request's `_meta` (Claude Code: `claudecode/toolUseId`; Codex: `callId`). A call without one is refused (`invalid_request`), and each call publishes at most one preview. The id is a digest of chat, call, title and document, so a retry of the same call returns the same reference. A chat holds at most 4 MiB of previews (`preview_limit_exceeded`). Clients resolve the reference through authenticated `POST /api/chats/{chatId}/html-previews/{previewId}?toolCallId=…`, which issues a single-use, 60-second ticket only for the publishing chat and call. On supported clients an inline sandboxed iframe loads `GET /api/html-preview-document/{previewId}?ticket=…`, which serves the HTML with its own CSP. The iframe has an empty `allow` attribute, so it requests no feature delegation. Browser defaults and inherited Permissions Policy still apply. Deleting the chat deletes its previews. |
 
 **`chat_read` paging.** `position` is the item's 0-based index in the chat's cached `ChatMessage` list.
 The cursor is opaque base64url of `<position>:<messageId>`. On read, the id at `position` must match.
@@ -442,6 +444,7 @@ as in t3code. The description tells agents to `chat_list` before retrying a lost
 | `invalid_cursor` | Unrecoverable `chat_read` cursor |
 | `workspace_invalid` | Bad branch name, missing base branch, or a path that is not a worktree of the project |
 | `depth_limit_exceeded` / `task_limit_exceeded` / `rate_limited` | Limits in Security |
+| `preview_limit_exceeded` | `html_render` would take the chat past its preview byte budget |
 | `orchestration_error` | Internal failure (generic public message) |
 
 ## Data model

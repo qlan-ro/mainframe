@@ -87,18 +87,10 @@ impl ClaudeSession {
     }
     pub(super) fn start_stdin(&self, stdin: Option<tokio::process::ChildStdin>) {
         let guards = Arc::clone(&self.queued_write_guards);
-        let stdin_tx =
-            mainframe_runtime::process::spawn_filtered_stdin_writer(stdin, move |line| {
-                let mut guards = guards.lock_recover();
-                if guards.is_empty() {
-                    return true;
-                }
-                let guard = serde_json::from_slice::<serde_json::Value>(line)
-                    .ok()
-                    .and_then(|payload| guards.remove(payload.get("uuid")?.as_str()?));
-                drop(guards);
-                guard.is_none_or(|check| check())
-            });
+        let quiescence = Arc::clone(&self.quiescence);
+        let stdin_tx = mainframe_runtime::process::spawn_gated_writer(stdin, move |line| {
+            crate::quiescence::admit_line(&guards, &quiescence, line)
+        });
         *self.stdin_tx.lock_recover() = Some(stdin_tx);
     }
     pub(super) fn start_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(

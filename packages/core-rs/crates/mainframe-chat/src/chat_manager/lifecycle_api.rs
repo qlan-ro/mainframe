@@ -31,6 +31,10 @@ impl ChatManager {
         self.lifecycle.finish_resume_in_background(chat_id);
     }
 
+    pub async fn resume_idle_codex_on_open(&self, chat_id: &str) {
+        self.lifecycle.resume_idle_codex_on_open(chat_id).await;
+    }
+
     /// Trust the chat's workspace in `~/.claude.json` (path derived server-side
     /// from the chat). Backs `POST /api/chats/:id/trust-workspace`.
     pub async fn trust_workspace(&self, chat_id: &str) -> Result<(), TrustWorkspaceError> {
@@ -69,6 +73,31 @@ impl ChatManager {
 
     /// The user's Stop: delegated work is cancelled before the turn stops.
     pub async fn interrupt_chat(&self, chat_id: &str) {
+        if let Err(error) = self.stop_chat(chat_id).await {
+            self.emit(DaemonEvent::Error {
+                chat_id: Some(chat_id.to_owned()),
+                error: error.to_string(),
+            });
+        }
+    }
+
+    pub fn turn_is_stalled(&self, chat_id: &str) -> bool {
+        if self.shared.permissions.lock_recover().has_pending(chat_id) {
+            return false;
+        }
+        let session = self.shared.active(chat_id).and_then(|cell| {
+            let guard = cell.lock_recover();
+            (guard.chat.process_state == Some(Some(ProcessState::Working)))
+                .then(|| guard.session.clone())
+                .flatten()
+        });
+        session.is_some_and(|session| session.turn_is_stalled(mainframe_types::time::now_ms()))
+    }
+
+    pub async fn stop_chat(
+        &self,
+        chat_id: &str,
+    ) -> Result<mainframe_types::adapter::InterruptOutcome, SendError> {
         let _queue_control = self
             .handoff_locks
             .acquire(&format!("queue-control:{chat_id}"))
@@ -77,13 +106,16 @@ impl ChatManager {
             .get_chat(chat_id)
             .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
         {
-            self.shared.pause_maintenance_queue(chat_id, "Stopped");
-            self.notify_queue_changed(chat_id);
+            let outcome = self.shared.persist_queue_pause(chat_id, "Stopped");
+            if outcome.changed {
+                self.notify_queue_changed(chat_id);
+            }
+            outcome.save_result?;
         } else {
-            storage_event!(self.shared, Some(chat_id); self.cancel_maintenance_queue(chat_id));
+            self.cancel_maintenance_queue(chat_id)?;
         }
         self.lifecycle.orchestration().stopping(chat_id).await;
-        self.lifecycle.interrupt_chat(chat_id).await;
+        Ok(self.lifecycle.interrupt_chat(chat_id).await?)
     }
 
     /// Attaches the orchestration MCP hooks (daemon boot, once). Until then
@@ -203,7 +235,15 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<(), mainframe_types::seam_error::SeamError> {
-        for input in self.shared.deps.idle_queue_list(chat_id)? {
+        let inputs = self.shared.deps.idle_queue_list(chat_id)?;
+        // Disarmed under the write gate first, so no final check admits a
+        // row meanwhile; the store is updated after the gate is released.
+        self.shared.with_queue_write_gate(chat_id, |gate| {
+            for input in &inputs {
+                gate.disarm(&input.uuid);
+            }
+        });
+        for input in inputs {
             self.shared.deps.idle_queue_remove(chat_id, &input.uuid)?;
             self.remove_queued_ref(chat_id, &input.uuid);
             self.shared

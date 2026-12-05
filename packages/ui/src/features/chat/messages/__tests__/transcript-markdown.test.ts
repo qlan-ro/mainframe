@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { normalizeNativeMessage } from '../../view-model/normalize-native-messages';
+import { normalizeMessage } from '../../view-model/aui-bridge';
 import { transcriptMarkdown } from '../transcript-markdown';
 
 it('includes full saved child Markdown in transcript order', async () => {
   const messages = [
-    normalizeNativeMessage({ role: 'user', content: 'Parent prompt' }),
-    normalizeNativeMessage({
+    normalizeMessage({ role: 'user', content: 'Parent prompt' }),
+    normalizeMessage({
       role: 'assistant',
       content: [
         { type: 'text', text: 'Before' },
@@ -13,8 +13,9 @@ it('includes full saved child Markdown in transcript order', async () => {
           type: 'tool-call',
           toolCallId: 'saved-child',
           toolName: 'Task',
+          args: {},
           providerMetadata: { mainframe: { subagentFact: { status: 'completed' } } },
-          messages: [normalizeNativeMessage({ role: 'assistant', content: 'Partial child copy' })],
+          messages: [normalizeMessage({ role: 'assistant', content: 'Partial child copy' })],
         },
         { type: 'text', text: 'After' },
       ],

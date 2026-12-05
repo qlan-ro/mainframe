@@ -2,33 +2,24 @@ use super::*;
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::SystemTime;
 
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::sync::LockExt as _;
 
-type Messages = Arc<Vec<ChatMessage>>;
+#[path = "history_child_cache.rs"]
+mod cache;
+use cache::{ChildEntry, Messages, Stamp};
+
 static PARSE_LOCKS: [Mutex<()>; 16] = [const { Mutex::new(()) }; 16];
-static CACHE: LazyLock<Mutex<VecDeque<Arc<ChildEntry>>>> = LazyLock::new(Default::default);
+static CALLS: LazyLock<Mutex<VecDeque<Arc<CallMemo>>>> = LazyLock::new(Default::default);
+const CALL_MEMOS: usize = 8;
 
-#[derive(PartialEq, Eq)]
-struct Stamp(u64, SystemTime);
-
-impl Stamp {
-    fn read(path: &Path) -> std::io::Result<Self> {
-        let metadata = std::fs::symlink_metadata(path)?;
-        if !metadata.is_file() {
-            return Err(std::io::ErrorKind::NotFound.into());
-        }
-        Ok(Self(metadata.len(), metadata.modified()?))
-    }
-}
-
-struct ChildEntry {
-    path: String,
-    stamp: Stamp,
-    messages: Messages,
-    facts: history_agent_facts::AgentFacts,
+/// Which agent each Agent call of a parent transcript started, keyed by the
+/// parent files' stamps, so a tool-call id resolves with one scan of the parent
+/// instead of one per page, lazy image and expand.
+struct CallMemo {
+    stamps: Vec<(String, Option<Stamp>)>,
+    /// Native agent id to the tool call that started it.
     agents: HashMap<String, String>,
 }
 
@@ -37,6 +28,10 @@ pub(crate) fn load(discovered: DiscoveredFiles, id: &str) -> Result<Messages, Ad
     read(path)
 }
 
+/// `id` is the native agent id the parent's facts carry, which names the file
+/// directly. A tool-call id (from a history cached before the facts carried the
+/// agent id) still resolves through the parent's agent mapping, scanned once per
+/// version of the parent files.
 fn resolve(discovered: &DiscoveredFiles, id: &str) -> Result<String, AdapterError> {
     let children = &discovered.subagent_files;
     if id.is_empty() {
@@ -45,28 +40,58 @@ fn resolve(discovered: &DiscoveredFiles, id: &str) -> Result<String, AdapterErro
     if let Some(path) = children.iter().find(|file| agent_id(file) == Some(id)) {
         return Ok(path.clone());
     }
+    let memo = parent_agents(discovered);
+    // An agent the parent names whose file is gone: no call id can match it.
+    if memo.agents.contains_key(id) {
+        return Err(unavailable());
+    }
+    memo.agents
+        .iter()
+        .filter(|(_, call)| call.as_str() == id)
+        .find_map(|(agent, _)| children.iter().find(|file| agent_id(file) == Some(agent)))
+        .cloned()
+        .ok_or_else(unavailable)
+}
+
+fn parent_agents(discovered: &DiscoveredFiles) -> Arc<CallMemo> {
+    let stamps: Vec<_> = discovered
+        .parent_files()
+        .map(|path| (path.clone(), Stamp::read(Path::new(path)).ok()))
+        .collect();
+    let mut memos = CALLS.lock_recover();
+    if let Some(index) = memos.iter().position(|memo| memo.stamps == stamps)
+        && let Some(memo) = memos.remove(index)
+    {
+        memos.push_front(Arc::clone(&memo));
+        return memo;
+    }
+    drop(memos);
     let mut agents = HashMap::new();
-    for source in discovered.parent_files() {
-        if visit_lines(source, |line| {
+    for (source, _) in &stamps {
+        // An unreadable parent file names no agents; the others still resolve.
+        /* expected */
+        let _ = visit_lines(source, |line| {
             if line.contains("\"agentId\"")
                 && let Ok(entry) = serde_json::from_str(line)
             {
                 capture_agent_id_mapping(&entry, &mut agents);
             }
-        })
-        .is_err()
-        {
-            continue;
-        }
-        if let Some(path) = children.iter().find(|file| {
-            agent_id(file)
-                .and_then(|agent| agents.get(agent))
-                .is_some_and(|tool| tool == id)
-        }) {
-            return Ok(path.clone());
-        }
+        });
     }
-    Err(unavailable())
+    let memo = Arc::new(CallMemo { stamps, agents });
+    let mut memos = CALLS.lock_recover();
+    // One memo per parent: a newer version of the same parent replaces the old one.
+    let parent = memo.stamps.first().map(|(path, _)| path);
+    memos.retain(|other| other.stamps.first().map(|(path, _)| path) != parent);
+    memos.push_front(Arc::clone(&memo));
+    memos.truncate(CALL_MEMOS);
+    memo
+}
+
+/// A workflow agent's own transcript, named by its run and agent ids rather than
+/// found among the parent's sub-agent files; read and cached the same way.
+pub(crate) fn load_file(path: String) -> Result<Messages, AdapterError> {
+    read(path)
 }
 
 fn unavailable() -> AdapterError {
@@ -81,149 +106,112 @@ fn agent_id(file: &str) -> Option<&str> {
 }
 
 fn read(path: String) -> Result<Messages, AdapterError> {
-    let parsed = read_cached(path)?;
-    if parsed.agents.is_empty() && !parsed.messages.iter().any(|row| row.content.iter().any(|block| {
-        matches!(block, mainframe_types::chat::MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolUse { name, .. }) if matches!(name.as_str(), "Agent" | "Task"))
-    })) {
-        return Ok(Arc::clone(&parsed.messages));
-    }
-    let mut rows = parsed.messages.as_ref().clone();
-    parsed.facts.apply_child(&mut rows, &parsed.agents);
-    Ok(Arc::new(rows))
-}
-
-fn read_cached(path: String) -> Result<Arc<ChildEntry>, AdapterError> {
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
     let _parse = PARSE_LOCKS[hash.finish() as usize % PARSE_LOCKS.len()].lock_recover();
     let stamp = Stamp::read(Path::new(&path))?;
-    if let Some(entry) = cached(&path, &stamp) {
-        return Ok(entry);
+    let base = match cache::lookup(&path, &stamp) {
+        Ok(messages) => return Ok(messages),
+        Err(stale) => stale,
+    };
+    let entry = Arc::new(parse(path, stamp, base)?);
+    let messages = Arc::clone(&entry.messages);
+    if Stamp::read(Path::new(&entry.path)).is_ok_and(|after| after == entry.stamp) {
+        cache::keep(entry);
     }
-    let entry = Arc::new(parse(path, stamp)?);
-    if entry.stamp.0 <= 8 * 1024 * 1024
-        && Stamp::read(Path::new(&entry.path)).is_ok_and(|after| after == entry.stamp)
-    {
-        let mut cache = CACHE.lock_recover();
-        cache.push_front(Arc::clone(&entry));
-        cache.truncate(8);
-    }
-    Ok(entry)
+    Ok(messages)
 }
 
-fn cached(path: &str, stamp: &Stamp) -> Option<Arc<ChildEntry>> {
-    let mut cache = CACHE.lock_recover();
-    if let Some(index) = cache.iter().position(|entry| entry.path == path)
-        && let Some(entry) = cache.remove(index)
-        && &entry.stamp == stamp
+/// Reads the child and attaches its own nested calls' facts, so a cached
+/// entry is served as-is on every later page. A live agent's transcript is
+/// read once, then only what each append adds: a cached parse is carried on
+/// only when the same file grew and still holds the last 64 KiB it consumed.
+/// The CLI appends, and otherwise only drops a record it just wrote (a
+/// truncate within its last 64 KiB, or the file written anew without it);
+/// either changes those bytes, so the file is read again from the start.
+fn parse(
+    path: String,
+    stamp: Stamp,
+    base: Option<Arc<ChildEntry>>,
+) -> Result<ChildEntry, AdapterError> {
+    let base = base.filter(|base| {
+        base.stamp.grew_into(&stamp)
+            && base.parse.end <= stamp.0
+            && reader::continues(&path, base.parse.end, &base.parse.last)
+    });
+    let (mut state, mut rows) = match base.map(Arc::try_unwrap) {
+        Some(Ok(base)) => (base.parse, Arc::unwrap_or_clone(base.messages)),
+        Some(Err(shared)) => (shared.parse.clone(), shared.messages.as_ref().clone()),
+        None => (ParseState::default(), Vec::new()),
+    };
+    let lines = reader::visit_lines_from(&path, state.end, |line| state.observe(line, &mut rows))?;
+    state.end = lines.end;
+    reader::carry_fingerprint(&mut state.last, lines.last);
+    // A last record with no newline yet counts once it is a whole record.
+    if let Ok(tail) = std::str::from_utf8(&lines.tail)
+        && serde_json::from_str::<Value>(tail).is_ok_and(|value| value.is_object())
     {
-        cache.push_front(Arc::clone(&entry));
-        return Some(entry);
+        state.observe(tail, &mut rows);
+        state.end += lines.tail.len() as u64;
+        reader::keep_fingerprint(&mut state.last, &lines.tail);
     }
-    None
-}
-
-fn parse(path: String, stamp: Stamp) -> Result<ChildEntry, AdapterError> {
-    let mut rows = Vec::new();
-    let mut seen = HashSet::new();
-    let mut seen_api = HashSet::new();
-    let mut facts = history_agent_facts::AgentFacts::default();
-    let mut agents = HashMap::new();
-    visit_lines(&path, |line| {
-        let Ok(entry) = serde_json::from_str::<Value>(line) else {
-            return;
-        };
-        facts.observe(&entry);
-        capture_agent_id_mapping(&entry, &mut agents);
-        if !is_strict_true(entry.get("isMeta"))
-            && !is_strict_true(entry.get("isCompactSummary"))
-            && matches!(entry["type"].as_str(), Some("assistant" | "user"))
-            && let Some(message) = convert_history_entry(&entry, "", &mut seen_api)
-            && seen.insert(message.id.clone())
-        {
-            rows.push(message);
-        }
-    })?;
+    // Facts only grow, and applying them sets each row's whole map: applying
+    // again after an append updates rows an earlier read already applied to.
+    state.facts.apply_child(&mut rows, &state.agents);
     Ok(ChildEntry {
         path,
         stamp,
         messages: Arc::new(rows),
-        facts,
-        agents,
+        parse: state,
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Write;
+/// Where a parse of a child stopped and what it had seen, so the next read of
+/// the same file continues from there.
+#[derive(Clone, Default)]
+pub(super) struct ParseState {
+    /// Just past the last record consumed.
+    end: u64,
+    /// At least the last 64 KiB before `end` (or all of it), to tell an append
+    /// from a rewrite.
+    last: Vec<u8>,
+    seen: HashSet<String>,
+    seen_api: HashSet<String>,
+    facts: history_agent_facts::AgentFacts,
+    agents: HashMap<String, String>,
+}
 
-    #[tokio::test]
-    async fn saved_child_exposes_nested_call_facts_and_resolves_its_tool_id() {
-        let root = tempfile::tempdir().unwrap();
-        let children = root.path().join("session/subagents");
-        std::fs::create_dir_all(&children).unwrap();
-        std::fs::write(root.path().join("session.jsonl"), "{}").unwrap();
-        std::fs::write(children.join("agent-outer.jsonl"), concat!(
-            r#"{"type":"assistant","uuid":"outer-step","message":{"content":[{"type":"tool_use","id":"nested-call","name":"Agent","input":{}}]}}"#,
-            "\n",
-            r#"{"type":"user","uuid":"receipt","toolUseResult":{"agentId":"inner","status":"completed"},"message":{"content":[{"type":"tool_result","tool_use_id":"nested-call","content":"done"}]}}"#,
-        )).unwrap();
-        std::fs::write(children.join("agent-inner.jsonl"),
-            r#"{"type":"assistant","uuid":"inner-step","message":{"content":[{"type":"text","text":"Nested answer"}]}}"#,
-        ).unwrap();
-        let discover =
-            || discover_session_jsonl_files_in_dir("session", root.path().to_str().unwrap());
-        std::fs::write(children.join("agent-unrelated.jsonl"), "{}").unwrap();
-        reader::take_opened_paths();
-        let outer = load(discover().await, "outer").unwrap();
-        assert_eq!(
-            outer[0].metadata.as_ref().unwrap()["subagentFacts"]["nested-call"]["status"],
-            "completed"
-        );
-        let discovered = discover().await;
-        let facts = &outer[0].metadata.as_ref().unwrap()["subagentFacts"]["nested-call"];
-        let nested = load(discovered, facts["nativeAgentId"].as_str().unwrap()).unwrap();
-        let opened = reader::take_opened_paths();
-        assert_eq!(
-            opened,
-            ["agent-outer.jsonl", "agent-inner.jsonl"].map(|name| children
-                .join(name)
-                .to_str()
-                .unwrap()
-                .to_owned())
-        );
-        assert!(matches!(
-            load(discover().await, ""),
-            Err(AdapterError::Unavailable(_))
-        ));
-        assert!(matches!(
-            load(discover().await, "nested-call"),
-            Err(AdapterError::Unavailable(_))
-        ));
-        assert_eq!(
-            reader::take_opened_paths(),
-            [root.path().join("session.jsonl").to_str().unwrap()]
-        );
-        assert_eq!(nested[0].id, "inner-step");
-    }
-
-    #[test]
-    fn child_cache_reuses_parsed_messages_and_invalidates_on_append() {
-        fn line(id: &str) -> String {
-            serde_json::json!({"type":"assistant","uuid":id,"message":
-                {"id":id,"content":[{"type":"text","text":"Synthetic child message"}]}})
-            .to_string()
+impl ParseState {
+    fn observe(&mut self, line: &str, rows: &mut Vec<ChatMessage>) {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            return;
+        };
+        self.facts.observe(&entry);
+        capture_agent_id_mapping(&entry, &mut self.agents);
+        if !is_strict_true(entry.get("isMeta"))
+            && !is_strict_true(entry.get("isCompactSummary"))
+            && matches!(entry["type"].as_str(), Some("assistant" | "user"))
+            && let Some(mut message) = convert_history_entry(&entry, "", &mut self.seen_api)
+        {
+            if let Some(uuid) = entry["uuid"].as_str().filter(|id| !id.is_empty()) {
+                message.id = uuid.into();
+                if message.r#type == ChatMessageType::Assistant {
+                    message.metadata.get_or_insert_default().insert(
+                        mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                        Value::String(uuid.into()),
+                    );
+                }
+            }
+            if self.seen.insert(message.id.clone()) {
+                rows.push(message);
+            }
         }
-        let mut file = tempfile::NamedTempFile::new().unwrap();
-        writeln!(file, "{}", line("one")).unwrap();
-        let path = file.path().to_str().unwrap().to_owned();
-        let first = read(path.clone()).unwrap();
-        assert_eq!(first.len(), 1);
-        assert!(Arc::ptr_eq(&first, &read(path.clone()).unwrap()));
-        writeln!(file, "{}", line("two")).unwrap();
-        let second = read(path).unwrap();
-        assert_eq!(second.len(), 2);
-        assert!(!Arc::ptr_eq(&first, &second));
     }
 }
+
+#[cfg(test)]
+#[path = "history_child_reread_tests.rs"]
+mod reread_tests;
+#[cfg(test)]
+#[path = "history_child_tests.rs"]
+mod tests;

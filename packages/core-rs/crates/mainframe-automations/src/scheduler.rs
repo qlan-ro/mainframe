@@ -114,7 +114,7 @@ pub(crate) fn next_occurrence<Tz: TimeZone>(
 /// The latest occurrence at or before `now` — the sweep's derived-state
 /// primitive (locked decision: no trigger_state table; each sweep recomputes
 /// the current slot and lets the dedup index reject re-fires). `None` when
-/// no occurrence exists within croner's backward search horizon (~1 year).
+/// no occurrence exists within croner's backward search limits.
 pub(crate) fn latest_occurrence_at_or_before<Tz: TimeZone>(
     pattern: &SchedulePattern,
     now: &DateTime<Tz>,

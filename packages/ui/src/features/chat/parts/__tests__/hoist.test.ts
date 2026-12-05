@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
 
 const NS = '_mainframe.dev';

@@ -76,7 +76,7 @@ The daemon joins the text blocks with newlines. Image blocks in `prompt` are not
 
 `command` records a slash-command invocation. `name` must match `^[a-zA-Z0-9_-]+$` and `source` must be non-empty; `GET /api/commands` lists the built-ins.
 
-`"steer": true` asks the daemon to fold the prompt into the running turn instead of queueing it. Only plain text can be steered: a prompt with `attachmentIds` or `command` ignores it. When the turn certainly cannot take the prompt (no turn is running, the adapter has no steer, the provider refused it, or maintenance owns the chat's input), the daemon sends it the ordinary way, so it queues or starts a turn. When the daemon cannot tell whether the agent received it, the request fails instead, so the prompt is never delivered twice; tell the user to check before sending again. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
+`"steer": true` asks the daemon to fold the prompt into the running turn instead of queueing it. Steering supports `attachmentIds` when the adapter can deliver those attachments. A prompt with `command` ignores `steer`. When the turn certainly cannot take the prompt (no turn is running, the adapter has no steer, the provider refused it, or maintenance owns the chat's input), the daemon sends it the ordinary way, so it queues or starts a turn with its attachments. When the daemon cannot tell whether the agent received it, the request fails instead, so the prompt is never delivered twice; tell the user to check before sending again. `AdapterInfo.capabilities.steer` (REST) says whether an adapter can be steered.
 
 The reply means the prompt was accepted, not that the turn finished. If a turn is already running, the prompt is queued and the reply says where:
 

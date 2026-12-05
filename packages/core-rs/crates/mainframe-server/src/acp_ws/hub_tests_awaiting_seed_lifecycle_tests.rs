@@ -79,6 +79,7 @@ async fn usage_raised_during_the_await_reaches_the_client_after_the_replay() {
             percentage: 2.5,
             total_tokens: 5_000,
             max_tokens: 200_000,
+            breakdown: None,
         },
     });
 

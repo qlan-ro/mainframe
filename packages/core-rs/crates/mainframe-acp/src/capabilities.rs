@@ -5,10 +5,11 @@
 //! `heartbeat.notification.json` — this module only assembles them.
 
 use mainframe_types::acp::extensions::{
-    COMPRESSED_REPLAY_OPT_IN_KEY, CompactionParams, CompactionWirePhase, CursorParams,
-    GateResolvedParams, HeartbeatParams, MAINFRAME_META_NAMESPACE, MainframeCapabilities,
-    QueueStateParams, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
-    ReplayCompleteParams, ResyncParams, RetryStatusParams, RevisionCursor, TranscriptClearedParams,
+    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CompactionParams,
+    CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
+    MAINFRAME_META_NAMESPACE, MainframeCapabilities, QueueStateParams,
+    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, ReplayCompleteParams,
+    ResyncParams, RetryStatusParams, RevisionCursor, TURN_ROWS_OPT_IN_KEY, TranscriptClearedParams,
     attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
@@ -48,7 +49,17 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         compressed_replay: Some(true),
         windowed_history: Some(true),
         history_search: Some(true),
+        history_around: Some(true),
+        history_around_descendants: Some(true),
+        history_trim: Some(true),
         lazy_tool_images: Some(true),
+        // A connection that opts in via `BINARY_HISTORY_FRAMES_OPT_IN_KEY` gets
+        // history responses with their batches as binary frames.
+        binary_history_frames: Some(true),
+        // Advertised only in the reply to an `initialize` that opted in
+        // (`TURN_ROWS_OPT_IN_KEY`, `handle_initialize`), so a client that did
+        // not ask gets the reply byte for byte as before.
+        turn_rows: None,
     }
 }
 
@@ -73,6 +84,18 @@ pub fn client_opts_into_replay_result_previews(params: Option<&Value>) -> bool {
 /// `params._meta["_mainframe.dev"].compressedReplay == true`.
 pub fn client_opts_into_compressed_replay(params: Option<&Value>) -> bool {
     client_opt_in(params, COMPRESSED_REPLAY_OPT_IN_KEY)
+}
+
+/// Whether an `initialize` request opted into binary history frames:
+/// `params._meta["_mainframe.dev"].binaryHistoryFrames == true`.
+pub fn client_opts_into_binary_history_frames(params: Option<&Value>) -> bool {
+    client_opt_in(params, BINARY_HISTORY_FRAMES_OPT_IN_KEY)
+}
+
+/// Whether an `initialize` request opted into turn-grouped rows:
+/// `params._meta["_mainframe.dev"].turnRows == true`.
+pub fn client_opts_into_turn_rows(params: Option<&Value>) -> bool {
+    client_opt_in(params, TURN_ROWS_OPT_IN_KEY)
 }
 
 /// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —

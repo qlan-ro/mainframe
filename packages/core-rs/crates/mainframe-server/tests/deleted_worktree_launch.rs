@@ -4,11 +4,11 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-use mainframe_launch::{TunnelConfig, TunnelManager};
+use mainframe_launch::{TunnelConfig, TunnelManager, preview_tunnel_label};
 use mainframe_server::{ctx::AppCtx, db::Db};
 use mainframe_types::{chat::NewChat, chat_patch::ChatPatch, launch::LaunchConfiguration};
 use serde_json::Value;
-use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 struct Fixture {
     tunnel_pid: u32,
@@ -107,7 +107,12 @@ async fn start(ctx: &AppCtx, project: &str, path: &str, port: u16) {
     mainframe_runtime::test_support::poll_until(
         Duration::from_secs(5),
         Duration::from_millis(10),
-        async || !(ctx.infra.tunnel_manager.get_url("preview:web").is_none()),
+        async || {
+            ctx.infra
+                .tunnel_manager
+                .get_url(&preview_tunnel_label(project, path, "web"))
+                .is_some()
+        },
     )
     .await
     .unwrap();
@@ -132,7 +137,13 @@ async fn deleted_worktree_status_and_stop_reach_the_existing_launch_and_preview(
         .await
         .unwrap();
     assert_eq!(response.status(), 200);
-    assert_eq!(f.ctx.infra.tunnel_manager.get_url("preview:web"), None);
+    assert_eq!(
+        f.ctx
+            .infra
+            .tunnel_manager
+            .get_url(&preview_tunnel_label(&f.project, &f.path, "web")),
+        None
+    );
     assert!(!mainframe_runtime::process::is_alive(f.tunnel_pid));
 }
 
@@ -147,7 +158,13 @@ async fn deletion_notification_stops_scope_launches_and_preview_tunnels() {
         .await
         .unwrap();
     assert!(!mainframe_runtime::process::is_alive(f.tunnel_pid));
-    assert_eq!(f.ctx.infra.tunnel_manager.get_url("preview:web"), None);
+    assert_eq!(
+        f.ctx
+            .infra
+            .tunnel_manager
+            .get_url(&preview_tunnel_label(&f.project, &f.path, "web")),
+        None
+    );
     let statuses = f
         .ctx
         .infra
@@ -186,12 +203,12 @@ async fn deleted_worktree_start_and_configs_use_the_file_route_error_text() {
 
 fn tunnels(data: &tempfile::TempDir) -> Arc<TunnelManager> {
     let script = data.path().join("cloudflared");
-    std::fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &script,
-        format!("#!/bin/sh\necho $$ > '{}'\necho 'https://deleted-worktree.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n", data.path().join("tunnel.pid").display()),
+        &format!("#!/bin/sh\necho $$ > '{}'\necho 'https://deleted-worktree.trycloudflare.com'\necho 'Registered tunnel connection'\nexec sleep 100\n", data.path().join("tunnel.pid").display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
     Arc::new(TunnelManager::with_config(
         None,
         TunnelConfig {

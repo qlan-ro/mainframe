@@ -1,43 +1,16 @@
-//! Data types only. The `Adapter` / `AdapterSession` / `SessionSink` *trait*
-//! interfaces live in `mainframe-adapter-api`; this module holds the serde DTOs
-//! they exchange plus the pure effort-clamp logic.
-
+//! Adapter data types. Trait interfaces live in `mainframe-adapter-api`.
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ResolvedTuning;
 use crate::settings::ExecutionMode;
-
+mod context_usage;
 mod control_update;
-
+mod interrupt_outcome;
+mod message_metadata;
+pub use context_usage::{ContextBreakdown, ContextCategory, ContextCategoryKind, ContextUsage};
 pub use control_update::{ControlDestination, ControlRule, ControlUpdate, RuleBehavior};
-
-/// Token usage sub-object. Fields are snake_case on the wire (they mirror the
-/// CLI's own usage payload) — no camelCase rename.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MessageUsage {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_creation_input_tokens: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_read_input_tokens: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MessageMetadata {
-    #[serde(skip)]
-    pub hidden_prompt_event: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub usage: Option<MessageUsage>,
-    /// The adapter's stable message ID, used internally as the chat message ID.
-    /// When absent, the sink mints an ID.
-    #[serde(skip)]
-    pub vendor_id: Option<String>,
-}
+pub use interrupt_outcome::InterruptOutcome;
+pub use message_metadata::{MessageMetadata, MessageUsage};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionResult {
@@ -46,9 +19,9 @@ pub struct SessionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<MessageUsage>,
     /// Tokens occupying the context window at the turn's last model call
-    /// (input + cache of the final parent assistant message). `null`/absent both
-    /// deserialize to `None`; the producing side (event-handler) distinguishes
-    /// absent (fall back to `usage`) from explicit null (keep stored size).
+    /// (input + cache of the final parent assistant message). `null` and absent
+    /// both deserialize to `None`, which the chat layer reads as "keep the
+    /// stored size".
     ///
     /// `contextTokens` is camelCase on the wire even though this struct's other
     /// keys are snake_case (they mirror the CLI usage payload) — hence the rename.
@@ -209,6 +182,8 @@ pub struct ControlResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_input: Option<std::collections::HashMap<String, serde_json::Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub question_answers: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub updated_permissions: Option<Vec<ControlUpdate>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -218,14 +193,6 @@ pub struct ControlResponse {
     pub clear_context: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<PermissionScope>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ContextUsage {
-    pub percentage: f64,
-    pub total_tokens: i64,
-    pub max_tokens: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -341,8 +308,9 @@ pub struct AdapterInfo {
 
 /// Full union across both CLIs. Codex ReasoningEffort = none..xhigh, plus
 /// `ultra` on some models; Claude adds `max`. The per-model `supportedEfforts`
-/// array is the runtime gate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// array is the runtime gate. Variants are declared lowest to highest, which
+/// is the order `Ord` compares them in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EffortLevel {
     None,
@@ -433,19 +401,6 @@ pub const TUNABLE_FEATURES: [TunableFeature; 3] = [
     },
 ];
 
-fn effort_rank(effort: EffortLevel) -> u8 {
-    match effort {
-        EffortLevel::None => 0,
-        EffortLevel::Minimal => 1,
-        EffortLevel::Low => 2,
-        EffortLevel::Medium => 3,
-        EffortLevel::High => 4,
-        EffortLevel::Xhigh => 5,
-        EffortLevel::Max => 6,
-        EffortLevel::Ultra => 7,
-    }
-}
-
 /// Clamp a requested effort to what a model supports — the single source of
 /// truth used by both the core resolver and the renderer.
 ///
@@ -458,9 +413,6 @@ pub fn clamp_effort_to_supported(
     supported: &[EffortLevel],
     default_effort: Option<EffortLevel>,
 ) -> Option<EffortLevel> {
-    if supported.is_empty() {
-        return None;
-    }
     if supported.contains(&requested) {
         return Some(requested);
     }
@@ -469,18 +421,12 @@ pub fn clamp_effort_to_supported(
     {
         return Some(def);
     }
-    let mut below: Vec<EffortLevel> = supported
+    supported
         .iter()
         .copied()
-        .filter(|e| effort_rank(*e) <= effort_rank(requested))
-        .collect();
-    below.sort_by_key(|e| std::cmp::Reverse(effort_rank(*e)));
-    if let Some(first) = below.first() {
-        return Some(*first);
-    }
-    let mut ascending: Vec<EffortLevel> = supported.to_vec();
-    ascending.sort_by_key(|e| effort_rank(*e));
-    ascending.first().copied()
+        .filter(|&effort| effort <= requested)
+        .max()
+        .or_else(|| supported.iter().copied().min())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

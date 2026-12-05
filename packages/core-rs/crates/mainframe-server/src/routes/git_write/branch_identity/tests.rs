@@ -3,14 +3,9 @@ use crate::worktree_base_tests::{project, stored_chat};
 use mainframe_types::chat::NewChat;
 use mainframe_types::chat_patch::ChatPatch;
 
-fn git(repo: &std::path::Path, args: &[&str]) {
-    let result = std::process::Command::new("git")
-        .args(args)
-        .current_dir(repo)
-        .output()
-        .unwrap();
-    assert!(result.status.success(), "{result:?}");
-}
+#[path = "test_fixtures.rs"]
+mod test_fixtures;
+use test_fixtures::{git, register_project};
 
 async fn chat_on(ctx: &AppCtx, project_id: &str, name: &str) -> String {
     let chat = ctx
@@ -65,6 +60,12 @@ async fn delete(ctx: &Arc<AppCtx>, project: &str, name: &str) -> Response {
 
 #[tokio::test]
 async fn rename_invalidates_both_names_and_keeps_stale_base_gone_on_reuse() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "rename_invalidates_both_names_and_keeps_stale_base_gone_on_reuse",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     let first = ctx
         .chat
@@ -122,6 +123,12 @@ async fn rename_invalidates_both_names_and_keeps_stale_base_gone_on_reuse() {
 
 #[tokio::test]
 async fn delete_clears_matching_bases_and_preserves_checked_out_branch_base() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "delete_clears_matching_bases_and_preserves_checked_out_branch_base",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     git(repo.path(), &["branch", "topic"]);
     let chat = chat_on(&ctx, &project, "topic").await;
@@ -161,6 +168,12 @@ async fn install_trigger(ctx: &AppCtx, sql: &'static str) {
 
 #[tokio::test]
 async fn failed_rename_leaves_persisted_and_active_bases_unset() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "failed_rename_leaves_persisted_and_active_bases_unset",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     let chat = ctx
         .chat
@@ -196,6 +209,12 @@ async fn failed_rename_leaves_persisted_and_active_bases_unset() {
 
 #[tokio::test]
 async fn failed_clear_leaves_git_and_the_base_untouched() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "failed_clear_leaves_git_and_the_base_untouched",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     git(repo.path(), &["branch", "topic"]);
     let chat = chat_on(&ctx, &project, "topic").await;
@@ -221,18 +240,14 @@ async fn failed_clear_leaves_git_and_the_base_untouched() {
     );
 }
 
-async fn register_project(ctx: &AppCtx, path: &std::path::Path) -> String {
-    let path = path.to_str().unwrap().to_owned();
-    ctx.core
-        .db
-        .call(move |db| db.projects.create(&path, None))
-        .await
-        .unwrap()
-        .id
-}
-
 #[tokio::test]
 async fn unresolved_candidate_is_cleared_but_a_different_repository_is_excluded() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "unresolved_candidate_is_cleared_but_a_different_repository_is_excluded",
+    ) {
+        return;
+    }
     let (ctx, project, repo) = project().await;
     git(repo.path(), &["branch", "topic"]);
     let unknown = tempfile::tempdir().unwrap();
@@ -256,6 +271,12 @@ async fn unresolved_candidate_is_cleared_but_a_different_repository_is_excluded(
 
 #[tokio::test]
 async fn unresolved_caller_clears_matching_names_in_all_projects() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "unresolved_caller_clears_matching_names_in_all_projects",
+    ) {
+        return;
+    }
     let (ctx, project, _repo) = project().await;
     let unknown = tempfile::tempdir().unwrap();
     let unknown_id = register_project(&ctx, unknown.path()).await;

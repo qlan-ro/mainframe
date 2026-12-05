@@ -47,7 +47,7 @@ pub(super) fn base_dir_line_start(text: &str) -> Option<usize> {
     }
     None
 }
-pub(super) fn match_base_dir(text: &str) -> Option<String> {
+pub(crate) fn match_base_dir(text: &str) -> Option<String> {
     const LIT: &str = "Base directory for this skill:";
     let start = base_dir_line_start(text)?;
     let after = &text[start + LIT.len()..];

@@ -3,15 +3,15 @@
  * reducer, its projector and a `messageRepository`. assistant-ui adds its
  * stand-in for the coming reply there, which a list of messages never shows.
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { useMemo, type ReactNode } from 'react';
 import {
   AssistantRuntimeProvider,
   ThreadPrimitive,
   useExternalStoreRuntime,
   type ThreadMessage,
-  type ThreadMessageLike,
 } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
@@ -20,7 +20,7 @@ import {
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { buildChatExtras, isRunningFromState } from '../../../runtime/chat-extras';
 import { TranscriptScrollProvider } from '../../../thread/transcript-scroll-context';
@@ -74,7 +74,7 @@ export function RunThread({
 
 export const transcript = (messages: readonly ThreadMessage[]): ChatStateEvent => ({
   type: 'transcript.updated',
-  messages: messages as unknown as ThreadMessageLike[],
+  messages: messages as unknown as TranscriptMessageLike[],
 });
 export const START = { type: 'run.started' } as const;
 /** The session went idle; how the run ended never reaches the state. */
@@ -144,10 +144,18 @@ export class Session {
   }
 }
 
-const headers = () => screen.queryAllByTestId(/^chat-work-toggle-/);
-export const names = () => headers().map((header) => header.getAttribute('aria-label')!.split(/[:,]/)[0]);
-export const opened = () => headers().map((header) => header.getAttribute('aria-expanded') === 'true');
-export const states = () => headers().map((header) => header.parentElement!.dataset.workState);
+/** Each turn with work, in order: a finished turn's record, or the place of the running turn's (it has none). */
+const headers = () =>
+  Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="chat-work-toggle-"], [data-running-turn]'));
+const isRunning = (header: HTMLElement) => header.dataset.runningTurn !== undefined;
+export const names = () =>
+  headers().map((header) => (isRunning(header) ? 'Running' : header.getAttribute('aria-label')!.split(/[:,]/)[0]));
+export const opened = () =>
+  headers().map((header) => isRunning(header) || header.getAttribute('aria-expanded') === 'true');
+export const states = () =>
+  headers().map((header) =>
+    isRunning(header) ? 'running' : header.closest<HTMLElement>('[data-work-state]')!.dataset.workState,
+  );
 
 /** What each provider says about a part of a turn that goes on. */
 export const PROVIDERS: [string, Partial<TranscriptPresentation> | undefined][] = [

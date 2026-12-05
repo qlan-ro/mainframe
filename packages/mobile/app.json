@@ -1,0 +1,84 @@
+{
+  "expo": {
+    "name": "Mainframe",
+    "slug": "mainframe-mobile",
+    "scheme": "mainframe",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["ios", "android"],
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#25272a"
+    },
+    "ios": {
+      "bundleIdentifier": "ro.qlan.mainframe.app",
+      "buildNumber": "9",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Mainframe connects to your local development daemon",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "entitlements": {
+        "aps-environment": "production"
+      }
+    },
+    "android": {
+      "package": "ro.qlan.mainframe.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#25272a",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Mainframe attaches photos from your library to agent chats.",
+          "cameraPermission": "Mainframe attaches photos you take to agent chats.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#25272a"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "16.0"
+          }
+        }
+      ],
+      "./plugins/with-scene-lifecycle",
+      [
+        "./plugins/with-pod-min-ios",
+        {
+          "minimum": "16.0"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5b49d963-840e-495e-a967-591681220817"
+      }
+    },
+    "owner": "qlan-ro"
+  }
+}

@@ -78,6 +78,7 @@ async fn broadcasts_stopped_when_stop_called_for_a_running_tunnel() {
             process: TunnelProcess::exited_for_test(),
             url: "https://test.trycloudflare.com".to_string(),
             ready: true,
+            dns_verified: Some(true),
         },
     );
     events.lock().unwrap().clear();
@@ -116,6 +117,7 @@ async fn verify_false_when_not_ready_without_fetching() {
             process: TunnelProcess::exited_for_test(),
             url: base,
             ready: false,
+            dns_verified: Some(true),
         },
     );
     assert!(!manager.verify("daemon").await);

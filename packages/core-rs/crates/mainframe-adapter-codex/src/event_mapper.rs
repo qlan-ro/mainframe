@@ -27,11 +27,20 @@ pub fn handle_notification(
     sink: &Arc<dyn SessionSink>,
     state: &mut CodexSessionState,
 ) {
+    crate::child_work::observe(method, params, sink, state);
     if crate::compaction::handle_idle_notification(method, params, sink, state) {
         return;
     }
     tracing::debug!(method, "codex notification");
     match method {
+        "rawResponseItem/completed" => {
+            if let Some((id, brief)) = crate::spawn_brief::spawn_brief(&params["item"])
+                && let Some(thread) = params["threadId"].as_str()
+                && !matches!(resolve_owner(Some(thread), state), Owner::Unknown)
+            {
+                state.raw_spawn_briefs.insert(id.to_owned(), brief);
+            }
+        }
         "thread/started" => decode(params, |p: ThreadStartedParams| {
             handle_thread_started(p, sink, state)
         }),
@@ -57,7 +66,7 @@ pub fn handle_notification(
             crate::agent_message_partial::handle_agent_message_delta(params, sink, state)
         }
         "error" => crate::error_notification::handle_error_notification(params, sink, state),
-        _ => handle_unmapped(method),
+        _ => crate::notification_types::handle_unmapped(method),
     }
 }
 fn decode<T: serde::de::DeserializeOwned>(params: &Value, handle: impl FnOnce(T)) {
@@ -65,22 +74,6 @@ fn decode<T: serde::de::DeserializeOwned>(params: &Value, handle: impl FnOnce(T)
         handle(p);
     }
 }
-fn handle_unmapped(method: &str) {
-    match method {
-        "turn/diff/updated"
-        | "turn/plan/updated"
-        | "thread/closed"
-        | "thread/status/changed"
-        | "item/commandExecution/outputDelta"
-        | "item/fileChange/outputDelta"
-        | "item/reasoning/summaryTextDelta"
-        | "item/reasoning/textDelta"
-        | "thread/name/updated" => {}
-        _ if method.starts_with("codex/event/") => {}
-        _ => tracing::debug!(method, "unhandled notification"),
-    }
-}
-
 fn handle_thread_started(
     params: ThreadStartedParams,
     sink: &Arc<dyn SessionSink>,
@@ -278,7 +271,7 @@ fn plan_item_fields(item: &Value) -> Option<(String, String)> {
     Some((id, text))
 }
 
-fn presentation_for_item(
+pub(crate) fn presentation_for_item(
     thread: Option<&str>,
     turn: Option<&str>,
     item: &Value,

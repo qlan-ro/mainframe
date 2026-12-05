@@ -10,7 +10,10 @@
  * so inserting a wrapper between the segments block and the input can't break
  * it, and never a second composer (edit mode renders its own input testid).
  */
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
+import TextareaAutosize from 'react-textarea-autosize';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { LazyChipTextEditor } from '../lexical/lazy-fields';
 import { useComposerSegments } from './segment-store';
 import { SegmentQuotePill } from './SegmentQuotePill';
 
@@ -20,7 +23,9 @@ const EMPTY_COMPOSITION = { committed: [], liveQuote: null } as const;
  * A committed segment's prose box. Plain textarea semantics on purpose (spec
  * §2.2 Decision 9): no `ComposerHighlight` overlay and no `@`/`/` triggers —
  * those are wired to the single native `ComposerPrimitive.Input` — and Enter
- * inserts a newline here where the identical-looking box below sends.
+ * inserts a newline here where the identical-looking box below sends. With the
+ * chip setting on it is a chip editor instead, so a chip that moved up with
+ * the quote stays a chip; still no menu, and Enter is still a new line.
  */
 function ComposerSegmentTextarea({
   segmentId,
@@ -33,25 +38,33 @@ function ComposerSegmentTextarea({
   placeholder: string;
   onChange: (text: string) => void;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const chips = useUiPrefs((s) => s.chipComposer);
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.max(el.scrollHeight, 21)}px`;
-  }, [value]);
+  if (chips) {
+    return (
+      <Suspense fallback={<div className="min-h-[21px]" />}>
+        <LazyChipTextEditor
+          testId="composer-segment-input"
+          dataAttributes={{ 'data-segment-id': segmentId }}
+          value={value}
+          placeholder={placeholder}
+          onChange={onChange}
+        />
+      </Suspense>
+    );
+  }
 
+  // Sized from a hidden copy, as the composer's own field is: shrinking this one to measure it (height `auto`,
+  // read, set) shortens the footer for a forced layout, which clamps the transcript under a reader it follows (#519).
   return (
-    <textarea
-      ref={ref}
+    <TextareaAutosize
       data-testid="composer-segment-input"
       data-segment-id={segmentId}
       value={value}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
-      rows={1}
-      className="w-full resize-none overflow-hidden bg-transparent font-sans text-composer-input text-foreground outline-none placeholder:text-muted-foreground"
+      minRows={1}
+      className="min-h-[21px] w-full resize-none overflow-hidden bg-transparent font-sans text-composer-input text-foreground outline-none placeholder:text-muted-foreground"
     />
   );
 }
@@ -67,7 +80,7 @@ export function ComposerSegments({ threadId }: { threadId: string }) {
     if (!liveQuoteId) return;
     containerRef.current
       ?.closest('[data-testid="chat-composer"]')
-      ?.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      ?.querySelector<HTMLElement>('[data-testid="chat-composer-input"]')
       ?.focus();
   }, [liveQuoteId]);
 

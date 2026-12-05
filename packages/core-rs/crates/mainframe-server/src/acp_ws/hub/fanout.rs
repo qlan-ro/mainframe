@@ -1,14 +1,12 @@
 //! Keep diff computation and enqueue under one lock so concurrent revisions cannot reorder.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
+use mainframe_acp::ThrottledFrame;
 use mainframe_acp::encoder::delta::EncodedDelta;
 use mainframe_acp::stream::SessionStream;
-use mainframe_acp::{EncodedItem, ThrottledFrame};
 use mainframe_types::acp::extensions::RevisionCursor;
-use mainframe_types::acp::jsonrpc::JsonRpcResponse;
 use mainframe_types::adapter::ControlRequest;
 use serde::Serialize;
 use tracing::warn;
@@ -17,33 +15,11 @@ use super::super::facade_conn::{FacadeConnection, LazyFullEncoding, SessionSlot,
 use super::raw_frame_kind::RawFrameKind;
 use super::{FacadeHub, now_ms};
 
-/// What a completing `session/resume` hands [`FacadeHub::reset_session`].
-pub struct ResumeSeed<'a> {
-    /// The snapshot the connection's stream is re-seeded to, per container —
-    /// the same shape `ResumeReplay.containers` and
-    /// `encoder::encode_containers` produce, so the freshly seeded stream's
-    /// container index lines up with the next live delta's ordinals with no
-    /// re-flattening.
-    pub containers: &'a [Vec<EncodedItem>],
-    /// The `session/resume` reply, sent ahead of the replay — and sent even
-    /// when the session is gone, so the client's promise always settles.
-    pub reply: &'a JsonRpcResponse,
-    /// Set as `reply` goes out, in whichever arm sends it. The replay and the
-    /// catch-up run behind that send, so a delivery that dies in there has
-    /// already settled the client's promise and owes it no second answer.
-    pub replied: Arc<AtomicBool>,
-    /// Set as the `replay_complete` marker goes out, in whichever arm sends
-    /// it. `fail_resume` reads this alongside `replied`: a delivery that
-    /// replied but died before this was set owes the client its own
-    /// `replay_complete { aborted: true }`.
-    pub completed: Arc<AtomicBool>,
-    /// The rpc id of the gate the replay redelivers on its own, if any.
-    pub redelivered_gate: Option<&'a str>,
-    /// The tool-call ids the replay sent as result previews
-    /// (`ResumeReplay.preview_ids`) — the seeded stream trims the same ids on
-    /// every later revision. Empty for a connection that did not opt in.
-    pub preview_ids: &'a HashSet<String>,
-}
+#[path = "fanout_buffer.rs"]
+mod buffer;
+#[path = "fanout_seed.rs"]
+mod seed;
+pub use seed::ResumeSeed;
 
 /// Replay everything buffered while the snapshot was in flight through the
 /// freshly seeded `stream`, in arrival order, so each op emits the frames it
@@ -212,13 +188,16 @@ pub(super) fn deliver_op(
     now: i64,
     opted_in: bool,
 ) {
+    if matches!(op, StreamOp::TurnRow(_)) && !connection.is_turn_rows_opted_in() {
+        return;
+    }
     match sessions.get_mut(chat_id) {
         Some(SessionSlot::Live(stream)) => {
             for frame in run_op(stream, op, now, opted_in) {
                 connection.send_throttled(chat_id, frame);
             }
         }
-        Some(SessionSlot::AwaitingSeed { pending }) => buffer_op(pending, op),
+        Some(SessionSlot::AwaitingSeed { pending }) => buffer::buffer_op(pending, op),
         // The connection dropped this chat between the snapshot
         // `attached_connections` took and this lock; the op has nowhere to
         // go. /* expected */
@@ -226,53 +205,11 @@ pub(super) fn deliver_op(
     }
 }
 
-/// Buffer `op` in arrival order — except a revision, which MERGES into any
-/// revision already waiting (`EncodedDelta::merge`) rather than
-/// replacing or queueing behind it, so a container an earlier buffered delta
-/// touched but a later one did not stays in the merged result. The later
-/// op's `full` fallback and cursor win outright: `full` is never
-/// forced from a buffered op regardless (the drain always hits an already-
-/// seeded stream), and the cursor is the later, higher one —
-/// `RevisionLog`'s monotonic revision counter guarantees that ordering.
-fn buffer_op(pending: &mut Vec<StreamOp>, op: StreamOp) {
-    let StreamOp::Revision {
-        delta,
-        full,
-        cursor,
-    } = op
-    else {
-        pending.push(op);
-        return;
-    };
-    let Some(index) = pending
-        .iter()
-        .position(|held| matches!(held, StreamOp::Revision { .. }))
-    else {
-        pending.push(StreamOp::Revision {
-            delta,
-            full,
-            cursor,
-        });
-        return;
-    };
-    let StreamOp::Revision { delta: base, .. } = &pending[index] else {
-        unreachable!("just matched above")
-    };
-    let merged = Arc::new((**base).clone().merge((*delta).clone()));
-    pending[index] = StreamOp::Revision {
-        delta: merged,
-        full,
-        cursor,
-    };
-}
-
 /// The one interpreter for a [`StreamOp`], used live and on the resume drain. A
 /// retry marker emits nothing of its own — it rides the next upsert the stream
 /// produces. `opted_in` gates whether a revision's cursor is threaded into the
-/// stream at all — a non-opted connection's `Throttle` FIFO never even enqueues
-/// a `Cursor` frame, not just drops it at send time
-/// (`facade_conn.rs::send_throttled`'s own check is the second, defensive
-/// gate). `full` is forced at most once per `StreamOp::Revision`, shared across
+/// stream at all — a non-opted connection's `Throttle` FIFO never enqueues a
+/// `Cursor` frame (`facade_conn.rs::send_throttled` checks again). `full` is forced at most once per `StreamOp::Revision`, shared across
 /// however many attached streams call it, by the `Arc`-backed closure
 /// `handle_display_revision` built.
 pub(super) fn run_op(
@@ -287,7 +224,7 @@ pub(super) fn run_op(
             full,
             cursor,
         } => stream.on_revision_delta(&delta, || full(), now, cursor.filter(|_| opted_in)),
-        StreamOp::Raw { payload, .. } => stream.push_raw(payload, now),
+        StreamOp::Raw { payload, .. } | StreamOp::TurnRow(payload) => stream.push_raw(payload, now),
         StreamOp::TurnStarted { started_at_ms } => stream.on_turn_started(now, started_at_ms),
         StreamOp::TurnFinished(reason) => stream.on_turn_finished(reason, now),
         StreamOp::Usage(usage) => stream.on_usage(usage, now),
@@ -295,5 +232,6 @@ pub(super) fn run_op(
             stream.on_retry(marker);
             Vec::new()
         }
+        StreamOp::Restamp(containers) => stream.restamp_held(&containers, now),
     }
 }

@@ -15,10 +15,15 @@ import {
 } from '@assistant-ui/react';
 import { MarkdownText } from '../markdown-text';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadRepository } from '../../controller/project-messages';
 import { useNativeThreadMessages } from '../../runtime/use-native-thread-messages';
+import { toAuiMessages } from '../../view-model/aui-bridge';
 import { isRunningFromState } from '../../runtime/chat-extras';
 
 const Remount = createContext(0);
@@ -67,7 +72,7 @@ function SplitThread({ state, epoch = 0 }: HarnessProps) {
     () =>
       AuiConfig({
         thread: ExternalThread({
-          messages,
+          messages: toAuiMessages(messages),
           isRunning: isRunningFromState(state),
           onNew: async () => {},
         }),
@@ -131,7 +136,7 @@ export function withAcknowledgment(state: ChatThreadState) {
     messages: [...state.messages, { id: 'ack', role: 'user', content: [{ type: 'text', text: 'next prompt' }] }],
   });
 }
-export const textNode = (id: string) => document.querySelector(`[data-testid="message-${id}"] [data-status]`)!;
+export const textNode = (id: string) => document.querySelector(`[data-testid="message-${id}"] [data-text-part]`)!;
 export const shown = (id: string) => textNode(id).textContent ?? '';
 export const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 export const flush = () => act(async () => void (await new Promise((resolve) => setImmediate(resolve))));

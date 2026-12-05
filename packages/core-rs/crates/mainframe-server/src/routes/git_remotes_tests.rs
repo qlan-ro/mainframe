@@ -25,6 +25,12 @@ async fn init_repo(dir: &std::path::Path) {
 
 #[tokio::test]
 async fn returns_only_valid_github_remotes() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "returns_only_valid_github_remotes",
+    ) {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     init_repo(dir).await;
@@ -86,6 +92,12 @@ async fn unknown_project_404s() {
 
 #[tokio::test]
 async fn repo_with_no_github_remote_returns_empty() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "repo_with_no_github_remote_returns_empty",
+    ) {
+        return;
+    }
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     init_repo(dir).await;

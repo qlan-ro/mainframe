@@ -75,10 +75,12 @@ vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar') }));
 vi.mock('../../layout/NavRail', () => ({ NavRail: counted('NavRail') }));
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
+vi.mock('@/features/session-tabs/use-session-tabs-sync', () => ({ useSessionTabsSync: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
 vi.mock('@/features/palette/SpotlightPalette', () => ({ SpotlightPalette: counted('SpotlightPalette') }));
+vi.mock('@/features/request-toasts/RequestToasts', () => ({ RequestToasts: () => null }));
 vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
   ArchiveWorktreeDialog: counted('ArchiveWorktreeDialog'),
 }));
@@ -92,7 +94,7 @@ vi.mock('../../features/automations/AutomationsSurface', () => ({ AutomationsSur
 vi.mock('../../features/setup-advisor/AdvisorSurface', () => ({ AdvisorSurface: counted('AdvisorSurface') }));
 vi.mock('../../features/settings/SettingsSurface', () => ({ SettingsSurface: counted('SettingsSurface') }));
 vi.mock('../../components/overlays/ConfirmDialogHost', () => ({ ConfirmDialogHost: counted('ConfirmDialogHost') }));
-vi.mock('../../features/review/ReviewPanel', () => ({ ReviewPanel: counted('ReviewPanel') }));
+vi.mock('../../features/review/LazyReviewPanel', () => ({ LazyReviewPanel: counted('ReviewPanel') }));
 vi.mock('../../features/tour/TutorialOverlay', () => ({ TutorialOverlay: counted('TutorialOverlay') }));
 vi.mock('../../features/shortcuts/ShortcutsCheatSheet', () => ({
   ShortcutsCheatSheet: counted('ShortcutsCheatSheet'),

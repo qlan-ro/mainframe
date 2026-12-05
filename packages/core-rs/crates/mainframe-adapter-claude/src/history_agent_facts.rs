@@ -5,9 +5,17 @@ use std::path::Path;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use serde_json::{Value, json};
 
-#[derive(Default)]
-pub(super) struct AgentFacts {
+#[path = "history_agent_preview.rs"]
+pub(super) mod preview;
+
+#[derive(Clone, Default)]
+pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
+    /// Each resuming `SendMessage` call's agent and round (from 1, in the
+    /// order the agent's resumes came).
+    resumes: HashMap<String, (String, usize)>,
+    /// When each `SendMessage` call was made, by call id.
+    sent_at: HashMap<String, String>,
     notifications: HashMap<String, Value>,
 }
 
@@ -21,11 +29,25 @@ fn terminal(status: &str) -> Option<&'static str> {
 }
 
 impl AgentFacts {
-    pub(super) fn observe(&mut self, entry: &Value) {
+    pub(crate) fn observe(&mut self, entry: &Value) {
         if let Some((id, fact)) = notification(entry) {
             self.notifications.insert(id.to_owned(), fact);
         }
-        let Some(result) = entry.get("toolUseResult") else {
+        if entry["type"] == "assistant"
+            && let Some(at) = entry["timestamp"].as_str()
+            && let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array)
+        {
+            for block in blocks.iter().filter(|b| b["name"] == "SendMessage") {
+                if let Some(id) = block["id"].as_str() {
+                    self.sent_at.insert(id.to_owned(), at.to_owned());
+                }
+            }
+        }
+        // The live stream spells it `tool_use_result`; transcripts, `toolUseResult`.
+        let Some(result) = entry
+            .get("toolUseResult")
+            .or_else(|| entry.get("tool_use_result"))
+        else {
             return;
         };
         let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {
@@ -35,6 +57,13 @@ impl AgentFacts {
             if block["type"] == "tool_result"
                 && let Some(id) = block["tool_use_id"].as_str()
             {
+                if result["success"] == true
+                    && let Some(agent) = result["resumedAgentId"]
+                        .as_str()
+                        .filter(|id| !id.is_empty())
+                {
+                    self.resume(id, agent);
+                }
                 let status = result["status"].as_str().and_then(terminal);
                 if status.is_some() || result["totalDurationMs"].is_u64() {
                     self.results.insert(
@@ -53,6 +82,35 @@ impl AgentFacts {
         }
     }
 
+    /// A `SendMessage` call that resumed an agent: that agent, what a
+    /// notification said of the round, else an unknown status, and the
+    /// round's number in the agent's transcript (`round`, from 1; #467).
+    pub(crate) fn send_fact(&self, call: &str) -> Option<Value> {
+        let (agent, round) = self.resumes.get(call)?;
+        let mut fact = self
+            .notifications
+            .get(call)
+            .cloned()
+            .unwrap_or_else(|| json!({"status":"unknown"}));
+        fact["nativeAgentId"] = json!(agent);
+        fact["round"] = json!(round);
+        Some(fact)
+    }
+
+    /// Whether a `SendMessage` call resumed `agent`.
+    pub(crate) fn resumed(&self, agent: &str) -> bool {
+        self.resumes.values().any(|(resumed, _)| resumed == agent)
+    }
+
+    /// What a result or notification said of `call`, the result first: the
+    /// precedence `apply` uses, for the live stream (`live_agent_facts.rs`).
+    pub(crate) fn fact(&self, call: &str) -> Option<Value> {
+        self.results
+            .get(call)
+            .or_else(|| self.notifications.get(call))
+            .cloned()
+    }
+
     pub(super) fn apply(
         &self,
         messages: &mut [ChatMessage],
@@ -68,6 +126,36 @@ impl AgentFacts {
         agents: &HashMap<String, String>,
     ) {
         self.apply_with(messages, agents, None);
+    }
+
+    fn fact_for_call(
+        &self,
+        id: &str,
+        name: &str,
+        native_id: Option<&str>,
+        path: Option<&str>,
+        nested: bool,
+    ) -> Option<Value> {
+        if name == "SendMessage" {
+            return self.send_fact(id);
+        }
+        if !matches!(name, "Agent" | "Task") {
+            return None;
+        }
+        let mut fact = self
+            .results
+            .get(id)
+            .or_else(|| self.notifications.get(id))
+            .cloned()
+            .or_else(|| tail(path?))
+            .unwrap_or_else(|| json!({"status":"unknown"}));
+        if native_id.is_some() || nested {
+            fact["nativeAgentId"] = json!(native_id);
+        }
+        if native_id.is_some_and(|agent| self.resumed(agent)) {
+            fact["hasResume"] = json!(true);
+        }
+        Some(fact)
     }
 
     fn apply_with(
@@ -102,20 +190,14 @@ impl AgentFacts {
                     else {
                         return None;
                     };
-                    if !matches!(name.as_str(), "Agent" | "Task") {
-                        return None;
-                    }
-                    let mut fact = self
-                        .results
-                        .get(id)
-                        .or_else(|| self.notifications.get(id))
-                        .cloned()
-                        .or_else(|| tail(paths.get(id.as_str())?))
-                        .unwrap_or_else(|| json!({"status":"unknown"}));
-                    if files.is_none() {
-                        fact["nativeAgentId"] = json!(native_ids.get(id));
-                    }
-                    Some((id, fact))
+                    self.fact_for_call(
+                        id,
+                        name,
+                        native_ids.get(id).map(|agent| agent.as_str()),
+                        paths.get(id.as_str()).map(|file| file.as_str()),
+                        files.is_none(),
+                    )
+                    .map(|fact| (id, fact))
                 })
                 .collect();
             if !facts.is_empty() {
@@ -277,7 +359,70 @@ mod tests {
         assert_eq!(rows["notified"]["source"], "notification");
         assert_eq!(rows["tail"]["durationMs"], 42);
         assert_eq!(rows["tail"]["source"], "tail");
+        assert_eq!(rows["tail"]["nativeAgentId"], "child");
+        assert!(rows["final"].get("nativeAgentId").is_none());
         assert_eq!(rows["unknown"]["status"], "unknown");
+    }
+
+    /// #467: each resume's card names its round in the agent's transcript.
+    #[test]
+    fn each_resume_names_its_round_of_the_agent() {
+        let mut facts = AgentFacts::default();
+        let resumed = |agent: &str| json!({"success": true, "resumedAgentId": agent});
+        for (call, agent) in [("s1", "a"), ("s2", "b"), ("s3", "a"), ("s1", "a")] {
+            facts.observe(&result(call, resumed(agent)));
+        }
+        let round = |call: &str| facts.send_fact(call).unwrap()["round"].clone();
+        assert_eq!(
+            [round("s1"), round("s2"), round("s3")],
+            [json!(1), json!(1), json!(2)]
+        );
+    }
+
+    #[test]
+    fn resume_facts_point_to_the_original_sidechain() {
+        let mut facts = AgentFacts::default();
+        facts.observe(&result(
+            "resume",
+            json!({"success":true,"resumedAgentId":"child"}),
+        ));
+        let mut resume = call("resume");
+        if let MessageContent::Node(MessageContentNode::ToolUse { name, .. }) = &mut resume {
+            *name = "SendMessage".into();
+        }
+        let mut message = ChatMessage {
+            id: "message".into(),
+            chat_id: "session".into(),
+            r#type: mainframe_types::chat::ChatMessageType::Assistant,
+            content: vec![call("original"), resume],
+            timestamp: String::new(),
+            metadata: None,
+        };
+        facts.apply_child(
+            std::slice::from_mut(&mut message),
+            &HashMap::from([("child".into(), "original".into())]),
+        );
+        let rows = &message.metadata.unwrap()["subagentFacts"];
+        assert_eq!(
+            rows["resume"]["nativeAgentId"],
+            rows["original"]["nativeAgentId"]
+        );
+        assert_eq!(rows["resume"]["status"], "unknown");
+        assert_eq!(rows["original"]["hasResume"], true);
+    }
+
+    #[test]
+    fn reads_a_result_under_either_spelling() {
+        let mut facts = AgentFacts::default();
+        for (id, key) in [("camel", "toolUseResult"), ("snake", "tool_use_result")] {
+            facts.observe(&json!({"type":"user",
+                "message":{"content":[{"type":"tool_result","tool_use_id":id}]},
+                key: {"status":"completed","totalDurationMs":7}}));
+        }
+        for id in ["camel", "snake"] {
+            let fact = facts.fact(id).expect("a fact under either spelling");
+            assert_eq!(fact["durationMs"], 7);
+        }
     }
 
     #[test]

@@ -12,10 +12,14 @@ import {
 } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ReasoningText } from '../ReasoningText';
+import { toAuiLikes } from '../../view-model/aui-bridge';
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
-import { createChatThreadState, reduceChatThreadState } from '../../controller/chat-thread-state';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';
 
 const PartIndexContext = createContext<number | undefined>(undefined);
@@ -44,9 +48,9 @@ export function messages(items: AccumulatedItem[], running: boolean) {
   state = reduceChatThreadState(state, { type: running ? 'run.started' : 'run.stopped' });
   return projectChatThreadMessages(state);
 }
-const ReasoningLeaf: ReasoningMessagePartComponent = (part) => (
+const ReasoningLeaf: ReasoningMessagePartComponent = () => (
   <span data-testid="reasoning-leaf">
-    <ReasoningText {...part} />
+    <ReasoningText />
   </span>
 );
 const leafComponents = { Reasoning: ReasoningLeaf };
@@ -77,7 +81,10 @@ export function Harness({
   rootId?: string;
   index?: number;
 }) {
-  const repository = useMemo(() => ExportedMessageRepository.fromArray(messages(items, running)), [items, running]);
+  const repository = useMemo(
+    () => ExportedMessageRepository.fromArray(toAuiLikes(messages(items, running))),
+    [items, running],
+  );
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     messageRepository: repository,
     isRunning: running,

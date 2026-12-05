@@ -1,7 +1,7 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import { subagentFact } from '../view-model/subagent-facts';
-import { normalizeNativeMessage } from '../view-model/normalize-native-messages';
+import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { normalizeMessage } from '../view-model/aui-bridge';
 
 export function downloadMarkdown(content: string, name: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
@@ -13,7 +13,7 @@ export function downloadMarkdown(content: string, name: string): void {
 }
 
 export async function transcriptMarkdown(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   exportChild: (id: string) => Promise<string>,
 ): Promise<string> {
   const sections: string[] = [];
@@ -36,14 +36,15 @@ export async function transcriptMarkdown(
 export async function exportConversation(controller: AcpChatController): Promise<string> {
   await controller.load();
   if (controller.getState().loadState.type !== 'ready') throw new Error('Chat history is unavailable');
-  let history = controller.getState().historyWindow;
-  while (history?.hasMore) {
-    if (!(await controller.loadEarlier())) throw new Error('Could not load earlier messages');
-    const next = controller.getState().historyWindow;
-    if (next?.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
+  // The live window, even while the reader is in a window around a jump target.
+  let history = controller.liveHistory;
+  while (history.hasMore) {
+    if (!(await controller.loadEarlierLive())) throw new Error('Could not load earlier messages');
+    const next = controller.liveHistory;
+    if (next.hasMore && next.floorItemId === history.floorItemId) throw new Error('History did not advance');
     history = next;
   }
-  return transcriptMarkdown(controller.getState().messages.map(normalizeNativeMessage), (id) =>
+  return transcriptMarkdown(controller.getState().messages.map(normalizeMessage), (id) =>
     controller.subagentHistory.export(id),
   );
 }

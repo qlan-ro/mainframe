@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat transcript dividers</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.checkpoint{display:flex;align-items:center;gap:8px;font-size:13px;line-height:22px;margin:10px 0}
+.checkpoint::before,.checkpoint::after{content:"";flex:1;height:1px;background:var(--border);margin-inline:4px}
+.checkpoint svg{width:16px;height:16px;flex:none}
+.checkpoint svg.size-3{width:12px;height:12px}
+.checkpoint button{border:1px solid var(--border);border-radius:min(var(--radius-md,6px),10px);box-sizing:border-box;height:32px;padding:0 10px;color:var(--foreground);background:var(--background);font:inherit;font-size:14px;font-weight:500;line-height:20px;white-space:nowrap}
+</style>
+</helmet>
+<main class="bg-background text-foreground" style="padding:24px;width:720px;box-sizing:border-box;font:13px system-ui">
+<div class="checkpoint" style="color:var(--muted-foreground)"><span>Today, 10:44 AM</span></div>
+<div class="checkpoint" style="color:var(--muted-foreground)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minimize-2 size-3" aria-hidden="true"><path d="m14 10 7-7"></path><path d="M20 10h-6V4"></path><path d="m3 21 7-7"></path><path d="M4 14h6v6"></path></svg><span>Context compacted</span></div>
+<div style="display:flex;justify-content:flex-end;padding-block:4px">
+  <div style="max-width:85%;border-radius:14px;padding:8px 14px;background:var(--muted);font-size:14px;line-height:1.625">Summarize the sample project.</div>
+</div>
+<div class="checkpoint" style="color:var(--muted-foreground)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-layers lucide-layers-3" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"></path><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"></path><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"></path></svg><span>Compacted while idle <span style="opacity:.6">· 197k → 19k tokens</span></span></div>
+<div class="checkpoint" style="color:var(--muted-foreground)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-repeat size-3" aria-hidden="true"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg><span>Switched to Codex · context hands off with your next message</span></div>
+<div class="checkpoint" style="color:var(--muted-foreground)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap" aria-hidden="true"><path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z"></path></svg><span>Project instructions loaded</span></div>
+<div class="checkpoint" style="color:var(--fail)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg><span>Unknown command: /example</span></div>
+<div class="checkpoint" style="color:var(--fail)"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg><span>Couldn’t load segment history. Request timed out.</span><button type="button">Retry</button></div>
+</main>
+</x-dc>
+</body>
+</html>

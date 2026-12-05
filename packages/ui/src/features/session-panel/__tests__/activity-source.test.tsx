@@ -4,6 +4,7 @@ const controller = vi.hoisted(() => ({
   current: undefined as
     | {
         getState: () => { messages: unknown[] };
+        shownMessages: unknown[];
         historyGeneration: number;
         loadEarlier: (id: string) => Promise<boolean>;
       }
@@ -27,9 +28,10 @@ afterEach(() => {
 });
 
 function transcript(html: string) {
-  document.body.innerHTML = `
+  // Jumps land in the chat column's transcript (#439); another chat sits beside it.
+  document.body.innerHTML = `<div data-chat-column>
     <div data-mf-chat-thread data-mf-chat-id="other"><div data-message-id="m-1"><div data-activity-id="call-1"></div></div></div>
-    <div data-mf-chat-thread data-mf-chat-id="chat-1"><div data-message-id="m-1" tabindex="-1">${html}</div></div>`;
+    <div data-mf-chat-thread data-mf-chat-id="chat-1"><div data-message-id="m-1" tabindex="-1">${html}</div></div></div>`;
   return document.querySelector<HTMLElement>('[data-mf-chat-id="chat-1"]')!;
 }
 const jump = (toolCallId?: string) => jumpToActivitySource('chat-1', { messageId: 'm-1', toolCallId });
@@ -161,7 +163,7 @@ describe('jumpToActivitySource — a call that is not loaded', () => {
   function windowed(loadEarlier: (id: string) => Promise<boolean>) {
     messages.length = 0;
     messages.push({ id: 'm-9', content: [] });
-    controller.current = { getState: () => ({ messages }), historyGeneration: 0, loadEarlier };
+    controller.current = { getState: () => ({ messages }), shownMessages: messages, historyGeneration: 0, loadEarlier };
   }
 
   it('loads the history up to the call and goes to its own row', async () => {
@@ -209,6 +211,7 @@ describe('jumpToActivitySource — superseded', () => {
     const held = [...messages] as unknown[];
     controller.current = {
       getState: () => ({ messages: held }),
+      shownMessages: held,
       historyGeneration: 0,
       loadEarlier: () =>
         new Promise((resolve, reject) => {

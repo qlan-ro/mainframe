@@ -22,14 +22,28 @@ impl IdleCompactor {
         Arc<dyn AdapterSession>,
         mainframe_db::idle_compaction::RealRun,
     )> {
-        let run = self.shared.deps.idle_run_get(chat_id).ok()??;
+        let run = self
+            .shared
+            .deps
+            .idle_run_get(chat_id)
+            .inspect_err(
+                |error| tracing::warn!(chat_id, %error, "failed to read idle compaction run"),
+            )
+            .ok()??;
         if run.claim.as_deref() != expected_claim {
             return None;
         }
         let cell = self.shared.active(chat_id)?;
         let active = cell.lock_recover().clone();
         let session = active.session?;
-        let stored = self.shared.deps.chats_get(chat_id).ok()??;
+        let stored = self
+            .shared
+            .deps
+            .chats_get(chat_id)
+            .inspect_err(
+                |error| tracing::warn!(chat_id, %error, "failed to read chat for idle compaction"),
+            )
+            .ok()??;
         if !chat_allowed(&active.chat)
             || !chat_allowed(&stored)
             || active.running_since_ms.is_some()
@@ -53,7 +67,14 @@ impl IdleCompactor {
 
     fn no_pending_work(&self, chat_id: &str) -> Option<bool> {
         Some(
-            self.shared.deps.idle_queue_list(chat_id).ok()?.is_empty()
+            self.shared
+                .deps
+                .idle_queue_list(chat_id)
+                .inspect_err(
+                    |error| tracing::warn!(chat_id, %error, "failed to read idle compaction queue"),
+                )
+                .ok()?
+                .is_empty()
                 && !self.shared.permissions.lock_recover().has_pending(chat_id)
                 && self.shared.queued_for_chat(chat_id).is_empty()
                 && self.shared.deps.tracker_list_live(chat_id).is_empty(),

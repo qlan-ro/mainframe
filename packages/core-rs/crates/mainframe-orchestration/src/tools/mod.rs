@@ -18,6 +18,7 @@ pub mod chat_read_items;
 mod chat_send;
 mod chat_wait;
 mod delegate_task;
+mod html_render;
 mod launch_common;
 mod task_status;
 
@@ -62,10 +63,11 @@ pub(crate) enum Tool {
     DelegateTask,
     TaskStatus,
     TaskCancel,
+    HtmlRender,
 }
 
 impl Tool {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -76,6 +78,7 @@ impl Tool {
         Self::DelegateTask,
         Self::TaskStatus,
         Self::TaskCancel,
+        Self::HtmlRender,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -90,6 +93,7 @@ impl Tool {
             Self::DelegateTask => "delegate_task",
             Self::TaskStatus => "task_status",
             Self::TaskCancel => "task_cancel",
+            Self::HtmlRender => "html_render",
         }
     }
 
@@ -109,6 +113,7 @@ impl Tool {
             Self::DelegateTask => delegate_task::definition(),
             Self::TaskStatus => task_status::status_definition(),
             Self::TaskCancel => task_status::cancel_definition(),
+            Self::HtmlRender => html_render::definition(),
         }
     }
 
@@ -129,6 +134,7 @@ impl Tool {
             Self::DelegateTask => delegate_task::run(svc, ctx, args).await,
             Self::TaskStatus => task_status::run_status(svc, ctx, args).await,
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
+            Self::HtmlRender => html_render::run(svc, ctx, args).await,
         }
     }
 }

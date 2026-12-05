@@ -30,7 +30,9 @@ pub(crate) fn idle_outcome(messages: &[ChatMessage]) -> Outcome {
     let summary =
         Some(cap_chars(&last_assistant_text(messages), SUMMARY_CAP)).filter(|s| !s.is_empty());
     let error = messages
-        .last()
+        .iter()
+        .rev()
+        .find(|m| m.r#type != ChatMessageType::System)
         .filter(|m| m.r#type == ChatMessageType::Error)
         .map(error_text);
     Outcome {
@@ -55,4 +57,22 @@ fn error_text(message: &ChatMessage) -> String {
         })
         .collect();
     cap_chars(&lines.join("\n"), ERROR_MESSAGE_CAP)
+}
+
+pub(crate) fn failed_outcome(messages: &[ChatMessage]) -> Outcome {
+    let mut outcome = idle_outcome(messages);
+    outcome.status = TaskStatus::Failed;
+    outcome.error = outcome
+        .error
+        .or_else(|| Some("The task's turn failed.".into()));
+    outcome
+}
+
+pub(crate) fn interrupted_outcome(messages: &[ChatMessage]) -> Outcome {
+    let mut outcome = idle_outcome(messages);
+    outcome.status = TaskStatus::Interrupted;
+    outcome.error = outcome
+        .error
+        .or_else(|| Some("The task was interrupted.".into()));
+    outcome
 }

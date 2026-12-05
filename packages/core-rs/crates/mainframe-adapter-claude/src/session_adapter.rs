@@ -10,6 +10,19 @@ impl AdapterSession for ClaudeSession {
     fn ready_for_input(&self) -> bool {
         self.maintenance.ready()
     }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        self.quiescence.lock_recover().turn_quiescence()
+    }
+
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().status(now)
+    }
+
+    fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().work_status(now)
+    }
     fn native_compact(
         &self,
         request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
@@ -28,6 +41,10 @@ impl AdapterSession for ClaudeSession {
     fn project_path(&self) -> &str {
         &self.project_path
     }
+    fn effective_permission_mode(&self) -> Option<PermissionMode> {
+        self.permission_report.lock_recover().effective
+    }
+
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }
@@ -79,9 +96,24 @@ impl AdapterSession for ClaudeSession {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((ClaudeSession::steer(self, message, uuid)).instrument(self.span.clone()))
+        Box::pin(
+            self.write_steer(message, images, uuid, false)
+                .instrument(self.span.clone()),
+        )
+    }
+    fn steer_task_result(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin(
+            self.write_steer(message, images, uuid, true)
+                .instrument(self.span.clone()),
+        )
     }
     fn respond_to_permission(
         &self,
@@ -99,24 +131,7 @@ impl AdapterSession for ClaudeSession {
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
-        Box::pin(
-            (async move {
-                if !self.is_spawned() {
-                    return None;
-                }
-                let response = self
-                    .await_terminal(json!({"subtype": "get_settings"}), "get_settings")
-                    .await?;
-                crate::effective_model::applied_model(&response).map(|model| {
-                    if self.is_endpoint_session() {
-                        format!("{}/{model}", cliproxy::ENDPOINT_ID)
-                    } else {
-                        model
-                    }
-                })
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin(self.read_effective_model().instrument(self.span.clone()))
     }
 
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
@@ -144,7 +159,7 @@ impl AdapterSession for ClaudeSession {
     fn guard_queued_write(
         &self,
         uuid: String,
-        should_write: Box<dyn FnOnce() -> bool + Send>,
+        should_write: mainframe_adapter_api::adapter::QueuedWriteCheck,
     ) -> bool {
         self.queued_write_guards
             .lock_recover()
@@ -173,6 +188,18 @@ impl AdapterSession for ClaudeSession {
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
         Box::pin((ClaudeSession::load_history(self)).instrument(self.span.clone()))
     }
+    fn load_history_window<'a>(
+        &'a self,
+        req: mainframe_adapter_api::WindowRequest<'a>,
+    ) -> mainframe_adapter_api::HistoryPageFuture<'a> {
+        Box::pin(ClaudeSession::load_history_window(self, req).instrument(self.span.clone()))
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        Box::pin(ClaudeSession::will_page_history(self).instrument(self.span.clone()))
+    }
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+        Box::pin((ClaudeSession::load_history_background(self)).instrument(self.span.clone()))
+    }
     fn load_subagent_history(
         &self,
         agent_id: String,
@@ -193,6 +220,12 @@ impl AdapterSession for ClaudeSession {
     }
     fn take_history_files(&self) -> Option<mainframe_adapter_api::CollectedHistoryFiles> {
         self.history_files.lock_recover().take()
+    }
+    fn peek_history_files(&self) -> Option<mainframe_adapter_api::CollectedHistoryFiles> {
+        self.history_files.lock_recover().clone()
+    }
+    fn restore_history_files(&self, files: mainframe_adapter_api::CollectedHistoryFiles) {
+        *self.history_files.lock_recover() = Some(files);
     }
     fn scan_history_files(
         &self,

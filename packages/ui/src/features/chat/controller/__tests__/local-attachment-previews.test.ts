@@ -23,8 +23,12 @@ vi.mock('@/lib/toast', () => ({
 }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
-import { buildPendingMessage } from '../chat-reconcile';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
+import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 import { makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 
@@ -71,7 +75,7 @@ describe('pending turn previews', () => {
         status: { type: 'complete' },
       },
     ]);
-    expect(message!.metadata.custom.mainframe).toMatchObject({
+    expect(message!.metadata!.custom!.mainframe).toMatchObject({
       pending: true,
       attachmentPreviews: [{ name: 'notes.md', kind: 'file', sizeBytes: 11, mediaType: 'text/markdown' }],
     });
@@ -106,10 +110,10 @@ describe('steered turn previews', () => {
       { type: 'text', text: 'queued text' },
       { type: 'image', image: 'data:image/png;base64,aGVsbG8=' },
     ]);
-    expect(message!.metadata.custom.mainframe).toMatchObject({ queued: true });
+    expect(message!.metadata!.custom!.mainframe).toMatchObject({ queued: true });
   });
 
-  it('a steered ref with unknown attachment ids renders text only', () => {
+  it('a steered ref shows a placeholder for an unknown attachment id', () => {
     const state = reduce(createChatThreadState('chat-1'), {
       type: 'queued.snapshot',
       refs: [queuedRef({ attachmentIds: ['att-unknown'], steered: true })],
@@ -118,6 +122,7 @@ describe('steered turn previews', () => {
     const [message] = projectChatThreadMessages(state);
 
     expect(message!.content).toEqual([{ type: 'text', text: 'queued text' }]);
+    expect(message!.attachments).toMatchObject([{ id: 'att-unknown', name: 'Attachment', type: 'file' }]);
   });
 
   it('drops a preview once its turn leaves the queue, keeping ones no snapshot has listed yet', () => {

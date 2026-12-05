@@ -1,7 +1,35 @@
+use mainframe_types::adapter::InterruptOutcome;
+
 use super::*;
 
 impl ChatLifecycleManager {
-    pub async fn interrupt_chat(&self, chat_id: &str) {
+    pub async fn interrupt_chat(&self, chat_id: &str) -> Result<InterruptOutcome, AdapterError> {
+        let Some(cell) = self.get_active(chat_id) else {
+            return Ok(InterruptOutcome::NothingToStop);
+        };
+        let Some(session) = cell.lock_recover().session.clone() else {
+            return Ok(InterruptOutcome::NothingToStop);
+        };
+        if session.adapter_id() == "codex" {
+            let Ok(_claim) = self.guards.lock_recover().interrupting.claim(chat_id) else {
+                return Err(AdapterError::Message("Stop is already in progress".into()));
+            };
+            if !session.is_spawned() {
+                return Ok(InterruptOutcome::NothingToStop);
+            }
+            self.pause_interrupted_queue(chat_id, Some(session.as_ref()));
+            let outcome = session.interrupt_with_outcome().await?;
+            if outcome == InterruptOutcome::ForceStopped {
+                let mut chat = cell.lock_recover().chat.clone();
+                self.mark_context_lost_if_needed(chat_id, &mut chat);
+            }
+            return Ok(outcome);
+        }
+        self.interrupt_legacy(chat_id).await;
+        Ok(InterruptOutcome::Stopped)
+    }
+
+    async fn interrupt_legacy(&self, chat_id: &str) {
         let Some(cell) = self.get_active(chat_id) else {
             return;
         };

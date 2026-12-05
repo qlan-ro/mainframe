@@ -23,17 +23,22 @@ fn edit_diff_content() -> mainframe_types::acp::tool_call::Diff {
             input,
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
+                denied: false,
+                interrupted: false,
                 content: "Applied 1 edit".to_string(),
                 is_error: false,
-                structured_patch: Some(vec![mainframe_types::chat::DiffHunk {
-                    old_start: 1,
-                    old_lines: 1,
-                    new_start: 1,
-                    new_lines: 1,
-                    lines: vec!["-false".to_string(), "+true".to_string()],
-                }]),
-                original_file: Some("false".to_string()),
-                modified_file: Some("true".to_string()),
+                structured_patch: Some(
+                    vec![mainframe_types::chat::DiffHunk {
+                        old_start: 1,
+                        old_lines: 1,
+                        new_start: 1,
+                        new_lines: 1,
+                        lines: vec!["-false".to_string(), "+true".to_string()],
+                    }]
+                    .into(),
+                ),
+                original_file: Some("false".into()),
+                modified_file: Some("true".into()),
                 truncated: None,
                 full_bytes: None,
                 ask_user_question: None,
@@ -82,7 +87,8 @@ fn an_edit_result_with_structured_hunks_encodes_a_unified_diff_patch_text() {
 #[test]
 fn an_edit_result_with_structured_hunks_carries_fidelity_meta() {
     let diff = edit_diff_content();
-    let fidelity = &diff.meta.as_ref().unwrap()["_mainframe.dev"];
+    let meta = diff.meta.as_ref().unwrap().to_value();
+    let fidelity = &meta["_mainframe.dev"];
     assert_eq!(
         fidelity["structuredPatch"][0]["lines"],
         json!(["-false", "+true"])
@@ -106,15 +112,20 @@ fn a_write_result_with_hunks_and_no_pre_image_encodes_an_add_diff() {
             input,
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
+                denied: false,
+                interrupted: false,
                 content: "OK".to_string(),
                 is_error: false,
-                structured_patch: Some(vec![mainframe_types::chat::DiffHunk {
-                    old_start: 0,
-                    old_lines: 0,
-                    new_start: 1,
-                    new_lines: 1,
-                    lines: vec!["+const a = 1".to_string()],
-                }]),
+                structured_patch: Some(
+                    vec![mainframe_types::chat::DiffHunk {
+                        old_start: 0,
+                        old_lines: 0,
+                        new_start: 1,
+                        new_lines: 1,
+                        lines: vec!["+const a = 1".to_string()],
+                    }]
+                    .into(),
+                ),
                 original_file: None,
                 modified_file: None,
                 truncated: None,
@@ -159,6 +170,8 @@ fn a_truncated_result_marks_its_text_block_with_the_namespaced_marker() {
             input: HashMap::new(),
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
+                denied: false,
+                interrupted: false,
                 content: "head\n…[truncated · 142 KB — expand]…\ntail".to_string(),
                 is_error: false,
                 structured_patch: None,

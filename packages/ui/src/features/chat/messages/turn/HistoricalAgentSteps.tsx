@@ -1,84 +1,81 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { Button } from '@/components/ui/button';
-import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
-import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { ConversationVisibility } from '../../runtime/conversation-visibility';
+import { useContext } from 'react';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { AgentSteps, type AgentStepsProps } from './AgentSteps';
-import { historyKey, loadSubagentPage, useSubagentHistoryStore } from './subagent-history-store';
+import { historyKey, useSubagentHistoryStore } from './subagent-history-store';
+import { BottomEdge, TopEdge } from './SubagentStepsEdges';
+import { SubagentTranscriptScope, useTranscriptScope } from './transcript-scope';
+import { useShownSteps, useStepsLoad, useStepsOpen, useStepsPaging } from './use-historical-steps';
+
+export type HistoricalAgentStepsProps = AgentStepsProps & {
+  chatId: string;
+  nativeAgentId?: string | null;
+  refreshOnOutcome?: boolean;
+  liveResume?: boolean;
+  /** The card's row draws its last steps live (todo #467): they stay through loading, failure and the settle refresh, on either list. */
+  livePreview?: boolean;
+  /** The Claude workflow run whose agent `nativeAgentId` is (R13): its transcript is in the run's directory. */
+  workflowRunId?: string;
+  /** Each new value reads the newest page again, keeping what is held: a live workflow agent's steps. */
+  liveKey?: string;
+};
 
 export function HistoricalAgentSteps({
   chatId,
   nativeAgentId,
+  refreshOnOutcome,
+  liveResume,
+  livePreview,
+  workflowRunId,
+  liveKey,
   ...props
-}: AgentStepsProps & { chatId: string; nativeAgentId?: string | null }) {
-  const port = useKnownDaemonPort();
+}: HistoricalAgentStepsProps) {
+  const plain = useUiPrefs(usesMountedTranscript);
+  const mergeLive = livePreview === true || (plain && liveResume === true);
   const { toolCallId } = props;
-  const key = historyKey(chatId, toolCallId);
+  // A workflow agent's attempts each have their own steps: a retry at the same index is another agent.
+  const key = historyKey(chatId, toolCallId, ...(workflowRunId ? [workflowRunId, nativeAgentId ?? ''] : []));
   const entry = useSubagentHistoryStore((state) => state.entries.get(key));
-  const boundary = useRef<HTMLDivElement>(null);
-
-  const load = useCallback(
-    (older = false) => {
-      if (port === null || nativeAgentId === null) return;
-      const controller = chatControllerRegistry.getOrCreate(chatId, port);
-      void loadSubagentPage(
-        key,
-        (before) => controller.subagentHistory.page(nativeAgentId ?? toolCallId, before),
-        older,
-      );
-    },
-    [chatId, key, nativeAgentId, port, toolCallId],
-  );
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    const node = boundary.current;
-    const viewport = node?.closest<HTMLElement>('[data-conversation-scroller], [data-mf-chat-thread]');
-    if (!viewport || !node || !entry?.before || entry.loading || entry.error) return;
-    const check = () => {
-      const distance = node.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-      if (Math.abs(distance) <= viewport.clientHeight) load(true);
-    };
-    let scrollTop = viewport.scrollTop;
-    const scroll = () => {
-      const up = viewport.scrollTop < scrollTop;
-      scrollTop = viewport.scrollTop;
-      if (up) check();
-    };
-    const wheel = (event: WheelEvent) => {
-      if (event.deltaY < 0) check();
-    };
-    viewport.addEventListener('wheel', wheel, { passive: true });
-    viewport.addEventListener('scroll', scroll, { passive: true });
-    return () => {
-      viewport.removeEventListener('wheel', wheel);
-      viewport.removeEventListener('scroll', scroll);
-    };
-  }, [entry, load]);
+  // Where this call itself lives: the chat, or the sub-agent whose page holds the row.
+  const { subagentId: callSource } = useTranscriptScope();
+  const load = useStepsLoad({ chatId, key, mergeLive, nativeAgentId, toolCallId, workflowRunId });
+  const outcome = refreshOnOutcome ? props.outcome : undefined;
+  const visible = useContext(ConversationVisibility);
+  useStepsOpen(load, { outcome, visible, mergeLive, liveKey });
+  const { top, bottom, loadOlder, loadNewer } = useStepsPaging(key, entry, visible, load);
+  const messages = useShownSteps(entry, props.messages, props.outcome, toolCallId, { livePreview, mergeLive });
 
   return (
     <>
-      <div ref={boundary} className="text-xs text-muted-foreground">
-        {entry?.loading && <span role="status">Loading sub-agent history…</span>}
-        {(!entry || entry.error) && (
-          <div role="alert">
-            Could not load sub-agent history.
-            {nativeAgentId !== null && (
-              <Button variant="ghost" size="sm" onClick={() => load(Boolean(entry?.before))}>
-                Retry
-              </Button>
-            )}
-          </div>
-        )}
-        {entry?.before && !entry.loading && !entry.error && (
-          <Button variant="ghost" size="sm" onClick={() => load(true)}>
-            Earlier messages
-          </Button>
-        )}
-      </div>
-      <AgentSteps {...props} messages={entry?.messages ?? props.messages} />
+      <TopEdge
+        edgeRef={top}
+        entry={entry}
+        toolCallId={toolCallId}
+        canRetry={nativeAgentId !== null}
+        onRetry={() => load(entry?.side ?? 'open')}
+        onOlder={loadOlder}
+      />
+      {/* Only rows read from the child's page live in its transcript. The steps an
+          older parent kept inline, and the call's own result, live where the call does. */}
+      <SubagentTranscriptScope subagentId={entry ? (nativeAgentId ?? toolCallId) : callSource}>
+        <AgentSteps
+          {...props}
+          messages={messages}
+          startsLate={Boolean(entry?.before)}
+          endsEarly={entry?.later === true}
+          after={
+            <>
+              <BottomEdge edgeRef={bottom} entry={entry} toolCallId={toolCallId} onNewer={loadNewer} />
+              {props.after}
+            </>
+          }
+          resultBody={
+            props.resultBody && (
+              <SubagentTranscriptScope subagentId={callSource}>{props.resultBody}</SubagentTranscriptScope>
+            )
+          }
+        />
+      </SubagentTranscriptScope>
     </>
   );
 }

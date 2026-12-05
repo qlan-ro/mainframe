@@ -51,6 +51,10 @@ fn key(prompt: &str) -> Option<String> {
     Some(format!("[\"{SESSION}\",\"{prompt}\"]"))
 }
 
+fn hidden_key(prompt: &str, uuid: &str) -> Option<String> {
+    Some(format!("[\"{SESSION}\",\"{prompt}\",\"{uuid}\"]"))
+}
+
 #[tokio::test]
 async fn each_hidden_task_notification_reply_gets_its_own_prompt_group() {
     let messages = load_fixture().await;
@@ -61,11 +65,17 @@ async fn each_hidden_task_notification_reply_gets_its_own_prompt_group() {
         .collect();
     assert_eq!(
         limits,
-        ["P2", "P3", "P4", "P5", "P6"]
-            .map(key)
-            .iter()
-            .map(Option::as_deref)
-            .collect::<Vec<_>>()
+        [
+            ("P2", "tn1"),
+            ("P3", "tn2"),
+            ("P4", "tn3"),
+            ("P5", "tn4"),
+            ("P6", "tn5")
+        ]
+        .map(|(prompt, uuid)| hidden_key(prompt, uuid))
+        .iter()
+        .map(Option::as_deref)
+        .collect::<Vec<_>>()
     );
 }
 
@@ -93,12 +103,21 @@ async fn hidden_companions_resumes_and_api_errors_follow_their_prompt() {
     assert_eq!(groups["Launching both checks."], key("P1"));
     assert_eq!(groups["Both checks finished."], key("P1"));
     // A resume continuation shares its prompt id with the next hidden prompt.
-    assert_eq!(groups["No response requested."], key("P7"));
-    assert_eq!(groups["Progress: the build passed."], key("P7"));
+    assert_eq!(groups["No response requested."], hidden_key("P7", "cont"));
+    assert_eq!(
+        groups["Progress: the build passed."],
+        hidden_key("P7", "tn6")
+    );
     // An isMeta turn companion carries its prompt's id: no new group.
-    assert_eq!(groups["Progress: the tests passed."], key("P8"));
-    assert_eq!(groups["Invalid API key · Please run /login"], key("P8"));
-    assert_eq!(groups["Updating the docs."], key("P8"));
+    assert_eq!(
+        groups["Progress: the tests passed."],
+        hidden_key("P8", "tn7")
+    );
+    assert_eq!(
+        groups["Invalid API key · Please run /login"],
+        hidden_key("P8", "tn7")
+    );
+    assert_eq!(groups["Updating the docs."], hidden_key("P8", "tn7"));
     assert_eq!(groups["Reply without an API id."], key("P9"));
 }
 
@@ -121,10 +140,10 @@ fn a_duplicate_uuid_keeps_its_first_record() {
     let mut groups = PromptGroups::default();
     let prompt =
         |id: &str| serde_json::json!({"type":"user","uuid":"u","promptId":id,"sessionId":"s"});
-    groups.observe(&prompt("first"), "fallback");
-    groups.observe(&prompt("second"), "fallback");
+    groups.observe(&prompt("first"), "fallback", false);
+    groups.observe(&prompt("second"), "fallback", false);
     let reply = serde_json::json!({"type":"assistant","uuid":"a","parentUuid":"u"});
-    groups.observe(&reply, "fallback");
+    groups.observe(&reply, "fallback", false);
     groups.track(0, &reply);
     let mut messages = vec![ChatMessage {
         id: "a".into(),
@@ -170,3 +189,6 @@ fn notification_uses_native_summary() {
         Some("Checks failed")
     );
 }
+
+#[path = "history_prompt_ends_tests.rs"]
+mod ends;

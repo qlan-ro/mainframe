@@ -32,6 +32,7 @@ interface FileTreeRowMenuProps {
   /** Absolute on-disk path for Reveal/Copy Path; falls back to the relative path when no base is known. */
   fullPath: string;
   children: ReactNode;
+  onCollapseAll?: () => void;
 }
 
 /**
@@ -56,7 +57,7 @@ function KeepOpenMenuItem({ entry }: { entry: FileTreeEntry }) {
   );
 }
 
-export function FileTreeRowMenu({ entry, fullPath, children }: FileTreeRowMenuProps) {
+export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll }: FileTreeRowMenuProps) {
   const host = useHost();
   const isLocalDaemon = useDaemonIsLocal();
   const isDir = entry.type === 'directory';
@@ -77,6 +78,11 @@ export function FileTreeRowMenu({ entry, fullPath, children }: FileTreeRowMenuPr
           {isDir ? 'Find in folder' : 'Find in file'}
         </ContextMenuItem>
         <ContextMenuSeparator />
+        {onCollapseAll && (
+          <ContextMenuItem data-testid="file-tree-collapse-all" onSelect={onCollapseAll}>
+            Collapse all
+          </ContextMenuItem>
+        )}
         <KeepOpenMenuItem entry={entry} />
         <ContextMenuItem
           data-testid="file-tree-reveal"

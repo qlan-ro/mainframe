@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useTheme, UI_SCALE_FACTORS } from '@/store/theme';
-import { invalidateShikiTheme } from '@/lib/shiki-highlighter';
 import { getHost } from '@/lib/host';
 
 /**
@@ -14,7 +13,6 @@ export function ThemeEffect() {
   const resolvedMode = useTheme((s) => s.resolvedMode);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', resolvedMode === 'dark');
-    invalidateShikiTheme();
     // Keep the native window appearance on the rendered theme. macOS draws the
     // INACTIVE traffic lights for the window's appearance over our overlay
     // title bar, so a mismatch (dark window, light content) leaves them

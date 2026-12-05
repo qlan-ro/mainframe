@@ -25,6 +25,7 @@ use crate::worktree_offer::WorktreeOfferRegistry;
 /// | message cache    | release | release | unpin  | release |
 /// | permission state | forget  | clear   | keep   | forget  |
 /// | worktree offers  | forget  | forget  | forget | keep    |
+/// | release tokens   | forget  | forget  | forget | forget  |
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TeardownMode {
     /// The chat row is deleted (temporary-chat discard, project removal), so
@@ -54,6 +55,8 @@ impl ChatTeardown {
         self.active_chats.remove(chat_id);
         {
             let mut messages = self.messages.lock_recover();
+            // A chat loaded again starts with no release bookkeeping.
+            messages.forget_release_state(chat_id);
             match mode {
                 TeardownMode::End => messages.unpin(chat_id),
                 TeardownMode::Discard | TeardownMode::Archive | TeardownMode::Offload => {

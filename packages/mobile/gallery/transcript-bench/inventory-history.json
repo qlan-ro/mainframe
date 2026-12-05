@@ -1,0 +1,5588 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "FKlSJUdheHBs4929zhes7",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.163Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:FKlSJUdheHBs4929zhes7", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:FKlSJUdheHBs4929zhes7",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "A-txaDWGEUCKuPhTgQCba",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:39.165Z",
+            "turn": { "id": "turn:FKlSJUdheHBs4929zhes7", "part": 0, "role": "work" }
+          }
+        },
+        "content": [{ "text": "Checking the sample inventory.", "type": "text" }],
+        "messageId": "message:0:top:A-txaDWGEUCKuPhTgQCba",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "A-txaDWGEUCKuPhTgQCba",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "sourceToolCallId": "sample-read",
+            "timestamp": "2026-12-05T09:28:39.165Z",
+            "toolCallTiming": { "completedAt": 1796462919165, "startedAt": 1796462919165 },
+            "turn": { "id": "turn:FKlSJUdheHBs4929zhes7", "part": 0, "role": "work" }
+          }
+        },
+        "content": [{ "content": { "text": "Three sample items.", "type": "text" }, "type": "content" }],
+        "kind": "search",
+        "rawInput": { "file_path": "inventory.txt" },
+        "sessionUpdate": "tool_call_update",
+        "status": "completed",
+        "title": "Read",
+        "toolCallId": "tool:sample-read"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "A-txaDWGEUCKuPhTgQCba",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:39.165Z",
+            "turn": { "id": "turn:FKlSJUdheHBs4929zhes7", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:1:top:A-txaDWGEUCKuPhTgQCba",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "tfFTqPugusakfcCPTIQFm",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.214Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:tfFTqPugusakfcCPTIQFm", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:tfFTqPugusakfcCPTIQFm",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "2rtbfO3JFy261U1joInnj",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:39.216Z",
+            "turn": { "id": "turn:tfFTqPugusakfcCPTIQFm", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:2rtbfO3JFy261U1joInnj",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "pRfbPmmovrNJvbm8L-ah8",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.315Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:pRfbPmmovrNJvbm8L-ah8", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:pRfbPmmovrNJvbm8L-ah8",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "A6HBt0ZrFHPve65j6mW2A",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:39.317Z",
+            "turn": { "id": "turn:pRfbPmmovrNJvbm8L-ah8", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:A6HBt0ZrFHPve65j6mW2A",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "FDQ8ymn8tmTS6LPE0b7iF",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.416Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:FDQ8ymn8tmTS6LPE0b7iF", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:FDQ8ymn8tmTS6LPE0b7iF",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "MDge0BAxO7gqULHKMKcZ4",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:39.417Z",
+            "turn": { "id": "turn:FDQ8ymn8tmTS6LPE0b7iF", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:MDge0BAxO7gqULHKMKcZ4",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "KzdVmidy4T-PSNGmx1_F6",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.515Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:KzdVmidy4T-PSNGmx1_F6", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:KzdVmidy4T-PSNGmx1_F6",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ySmu9sJufDb1Hh2-qdAnE",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:39.516Z",
+            "turn": { "id": "turn:KzdVmidy4T-PSNGmx1_F6", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:ySmu9sJufDb1Hh2-qdAnE",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "n3C3ehzfxo-MrLbIHE2XE",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.615Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:n3C3ehzfxo-MrLbIHE2XE", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:n3C3ehzfxo-MrLbIHE2XE",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "YxAGLl40kRffgiImiEG9_",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:39.616Z",
+            "turn": { "id": "turn:n3C3ehzfxo-MrLbIHE2XE", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:YxAGLl40kRffgiImiEG9_",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gaA7_xK942Z8psiTJSti_",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.714Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:gaA7_xK942Z8psiTJSti_", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:gaA7_xK942Z8psiTJSti_",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Lr-gq92V2sNefvYgUNbvt",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:39.717Z",
+            "turn": { "id": "turn:gaA7_xK942Z8psiTJSti_", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Lr-gq92V2sNefvYgUNbvt",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "RdKas3dktx0pc3rcbzCD6",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.816Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:RdKas3dktx0pc3rcbzCD6", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:RdKas3dktx0pc3rcbzCD6",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "df9Fc-PRejz7NahrY6SvJ",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:39.818Z",
+            "turn": { "id": "turn:RdKas3dktx0pc3rcbzCD6", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:df9Fc-PRejz7NahrY6SvJ",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "FzYHd-YtBYldV4rT7paLg",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:39.914Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:FzYHd-YtBYldV4rT7paLg", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:FzYHd-YtBYldV4rT7paLg",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "M3dxxVL0pg9DAdd4am3hh",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:39.915Z",
+            "turn": { "id": "turn:FzYHd-YtBYldV4rT7paLg", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:M3dxxVL0pg9DAdd4am3hh",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "bHoInE6o-UWsf-16uhGrZ",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.015Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:bHoInE6o-UWsf-16uhGrZ", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:bHoInE6o-UWsf-16uhGrZ",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "wyYI9GKw93fXlqEix0Lci",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:40.016Z",
+            "turn": { "id": "turn:bHoInE6o-UWsf-16uhGrZ", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:wyYI9GKw93fXlqEix0Lci",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ar6J9PZsIVe0S5y_sGQ18",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.115Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:ar6J9PZsIVe0S5y_sGQ18", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:ar6J9PZsIVe0S5y_sGQ18",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "6JxqgtbOZMUDMtzQ_i807",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:40.116Z",
+            "turn": { "id": "turn:ar6J9PZsIVe0S5y_sGQ18", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:6JxqgtbOZMUDMtzQ_i807",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "seTsHUQAnOd4ID2nN9SWS",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.215Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:seTsHUQAnOd4ID2nN9SWS", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:seTsHUQAnOd4ID2nN9SWS",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ZyL79bd94wzYougO9n6qe",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:40.216Z",
+            "turn": { "id": "turn:seTsHUQAnOd4ID2nN9SWS", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:ZyL79bd94wzYougO9n6qe",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "VCwg55GS-vyUsoTD6vcDT",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.314Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:VCwg55GS-vyUsoTD6vcDT", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:VCwg55GS-vyUsoTD6vcDT",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "5iHz_oginnc7V9tMFhJbk",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:40.317Z",
+            "turn": { "id": "turn:VCwg55GS-vyUsoTD6vcDT", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:5iHz_oginnc7V9tMFhJbk",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "QaawW1wsm99T4O6bofDDC",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.414Z",
+            "turn": { "facts": { "durationMs": 5 }, "id": "turn:QaawW1wsm99T4O6bofDDC", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:QaawW1wsm99T4O6bofDDC",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Tnf9ilW2-ENCOr09n9Sx5",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 5 },
+            "timestamp": "2026-12-05T09:28:40.416Z",
+            "turn": { "id": "turn:QaawW1wsm99T4O6bofDDC", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Tnf9ilW2-ENCOr09n9Sx5",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gc-0NaJQQU8PUbgxfob6o",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.513Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:gc-0NaJQQU8PUbgxfob6o", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:gc-0NaJQQU8PUbgxfob6o",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gpGvGna61gDubLzXKgbFN",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:40.514Z",
+            "turn": { "id": "turn:gc-0NaJQQU8PUbgxfob6o", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:gpGvGna61gDubLzXKgbFN",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "K4bYuUjO5czS4BaeeGUJa",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.615Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:K4bYuUjO5czS4BaeeGUJa", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:K4bYuUjO5czS4BaeeGUJa",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "aLLcPRZRx-D1-D_pmcviF",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:40.616Z",
+            "turn": { "id": "turn:K4bYuUjO5czS4BaeeGUJa", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:aLLcPRZRx-D1-D_pmcviF",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "IARmiznEL0Xy8rLkMIIC0",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.715Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:IARmiznEL0Xy8rLkMIIC0", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:IARmiznEL0Xy8rLkMIIC0",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "kHSZa0NGKDjPm1-LgrRPV",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:40.717Z",
+            "turn": { "id": "turn:IARmiznEL0Xy8rLkMIIC0", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:kHSZa0NGKDjPm1-LgrRPV",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ijJgq7g0JzjWQVyP8ptsG",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.815Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:ijJgq7g0JzjWQVyP8ptsG", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:ijJgq7g0JzjWQVyP8ptsG",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "QBp-7t3VY23kqwnbOdUp1",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:40.816Z",
+            "turn": { "id": "turn:ijJgq7g0JzjWQVyP8ptsG", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:QBp-7t3VY23kqwnbOdUp1",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "AJ7QrJZFmSy-Bro5Z_bwd",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:40.915Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:AJ7QrJZFmSy-Bro5Z_bwd", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:AJ7QrJZFmSy-Bro5Z_bwd",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Ko5yiiR4ro7B3Pzt3PpxQ",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:40.915Z",
+            "turn": { "id": "turn:AJ7QrJZFmSy-Bro5Z_bwd", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Ko5yiiR4ro7B3Pzt3PpxQ",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "X7ghS3gJYGHDGaprrhapb",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.015Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:X7ghS3gJYGHDGaprrhapb", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:X7ghS3gJYGHDGaprrhapb",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "YDagzY3BB4ypnCPPrYIk_",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:41.016Z",
+            "turn": { "id": "turn:X7ghS3gJYGHDGaprrhapb", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:YDagzY3BB4ypnCPPrYIk_",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "rFxxj21OaAxvV5I1kP5Zs",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.113Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:rFxxj21OaAxvV5I1kP5Zs", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:rFxxj21OaAxvV5I1kP5Zs",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "6KVzv9fyE3mERF3BSA2ZB",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:41.114Z",
+            "turn": { "id": "turn:rFxxj21OaAxvV5I1kP5Zs", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:6KVzv9fyE3mERF3BSA2ZB",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Vcf-6lp6oVHAegfMwSTgu",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.215Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:Vcf-6lp6oVHAegfMwSTgu", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Vcf-6lp6oVHAegfMwSTgu",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "a7ZyZx0lTYX0Ykc2kIuEw",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:41.217Z",
+            "turn": { "id": "turn:Vcf-6lp6oVHAegfMwSTgu", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:a7ZyZx0lTYX0Ykc2kIuEw",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "6eOcFN4NJ0miQPkBm7Z5P",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.314Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:6eOcFN4NJ0miQPkBm7Z5P", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:6eOcFN4NJ0miQPkBm7Z5P",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Nt8LnoFnNNNkjKL__MH4S",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:41.315Z",
+            "turn": { "id": "turn:6eOcFN4NJ0miQPkBm7Z5P", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Nt8LnoFnNNNkjKL__MH4S",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "nJAH_1WiU30RNeHiqqzn-",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.414Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:nJAH_1WiU30RNeHiqqzn-", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:nJAH_1WiU30RNeHiqqzn-",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "hql7_-utDvdZI2dy-uXCt",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:41.415Z",
+            "turn": { "id": "turn:nJAH_1WiU30RNeHiqqzn-", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:hql7_-utDvdZI2dy-uXCt",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "2ZvdXFNfdQ-uJS91GpYi5",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.514Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:2ZvdXFNfdQ-uJS91GpYi5", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:2ZvdXFNfdQ-uJS91GpYi5",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "FvU-8ZRgKq_8uGdWTYSGS",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:41.517Z",
+            "turn": { "id": "turn:2ZvdXFNfdQ-uJS91GpYi5", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:FvU-8ZRgKq_8uGdWTYSGS",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "s1rEPNY4hmxcGV0CuMyZG",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.616Z",
+            "turn": { "facts": { "durationMs": 5 }, "id": "turn:s1rEPNY4hmxcGV0CuMyZG", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:s1rEPNY4hmxcGV0CuMyZG",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "b7xOOv7YpE9YRC2XKbZX9",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 5 },
+            "timestamp": "2026-12-05T09:28:41.619Z",
+            "turn": { "id": "turn:s1rEPNY4hmxcGV0CuMyZG", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:b7xOOv7YpE9YRC2XKbZX9",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "sz0Shhz7yTeYxUjhd4nwG",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.715Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:sz0Shhz7yTeYxUjhd4nwG", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:sz0Shhz7yTeYxUjhd4nwG",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "DFbwKFOGF3hdyI9jZh3c-",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:41.717Z",
+            "turn": { "id": "turn:sz0Shhz7yTeYxUjhd4nwG", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:DFbwKFOGF3hdyI9jZh3c-",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "KE59A3S7IzJIoLB1sKAX5",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.814Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:KE59A3S7IzJIoLB1sKAX5", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:KE59A3S7IzJIoLB1sKAX5",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "3Jj57uspawapBBwL-DhHI",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:41.815Z",
+            "turn": { "id": "turn:KE59A3S7IzJIoLB1sKAX5", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:3Jj57uspawapBBwL-DhHI",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "H7JBaA0TuH-EQel1FP5Wl",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:41.915Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:H7JBaA0TuH-EQel1FP5Wl", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:H7JBaA0TuH-EQel1FP5Wl",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "WDBPkLBvrPJlp6RTszlBD",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:41.916Z",
+            "turn": { "id": "turn:H7JBaA0TuH-EQel1FP5Wl", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:WDBPkLBvrPJlp6RTszlBD",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "4-Zi5smEml6gHwv2sAQoC",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.013Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:4-Zi5smEml6gHwv2sAQoC", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:4-Zi5smEml6gHwv2sAQoC",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "YFFPmxSbGzxsjnEme05Fq",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:42.014Z",
+            "turn": { "id": "turn:4-Zi5smEml6gHwv2sAQoC", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:YFFPmxSbGzxsjnEme05Fq",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "t_8FojHHSOARXceAIUVRI",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.115Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:t_8FojHHSOARXceAIUVRI", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:t_8FojHHSOARXceAIUVRI",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "xpDGbA_TbbnFTxyrGxcDB",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.116Z",
+            "turn": { "id": "turn:t_8FojHHSOARXceAIUVRI", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:xpDGbA_TbbnFTxyrGxcDB",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ar7Pa_2LLZSOrggAUBGRq",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.215Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:ar7Pa_2LLZSOrggAUBGRq", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:ar7Pa_2LLZSOrggAUBGRq",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "83KuzwFAjy-C2l2s80J0T",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.216Z",
+            "turn": { "id": "turn:ar7Pa_2LLZSOrggAUBGRq", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:83KuzwFAjy-C2l2s80J0T",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "4Lf_4LUGjcEeFjEutnzEB",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.317Z",
+            "turn": { "facts": { "durationMs": 6 }, "id": "turn:4Lf_4LUGjcEeFjEutnzEB", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:4Lf_4LUGjcEeFjEutnzEB",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "hFF1rUslga64eSisSnSwE",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 6 },
+            "timestamp": "2026-12-05T09:28:42.320Z",
+            "turn": { "id": "turn:4Lf_4LUGjcEeFjEutnzEB", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:hFF1rUslga64eSisSnSwE",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "K52KBILBZsG1-UdDhayiS",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.414Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:K52KBILBZsG1-UdDhayiS", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:K52KBILBZsG1-UdDhayiS",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "kvekQ6tosD71DgBN0kZVF",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:42.416Z",
+            "turn": { "id": "turn:K52KBILBZsG1-UdDhayiS", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:kvekQ6tosD71DgBN0kZVF",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Qsx0dCuUr1ZgLEGSnP6t-",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.515Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:Qsx0dCuUr1ZgLEGSnP6t-", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Qsx0dCuUr1ZgLEGSnP6t-",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "BlfacXdHp6Yrs0SOuCjIP",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.516Z",
+            "turn": { "id": "turn:Qsx0dCuUr1ZgLEGSnP6t-", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:BlfacXdHp6Yrs0SOuCjIP",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "t8ZNBBxZgW7zs5FCWm1aY",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.614Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:t8ZNBBxZgW7zs5FCWm1aY", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:t8ZNBBxZgW7zs5FCWm1aY",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "_gSMdRf_EQTCVG0xvrqJl",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.615Z",
+            "turn": { "id": "turn:t8ZNBBxZgW7zs5FCWm1aY", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:_gSMdRf_EQTCVG0xvrqJl",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "PtONf6FH4VZhegMlu5Ryb",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.714Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:PtONf6FH4VZhegMlu5Ryb", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:PtONf6FH4VZhegMlu5Ryb",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Q3kQG2KkPZBw1XyQws_h4",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.715Z",
+            "turn": { "id": "turn:PtONf6FH4VZhegMlu5Ryb", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Q3kQG2KkPZBw1XyQws_h4",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "88kpXFSm9mfEgiiO4oTmS",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.814Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:88kpXFSm9mfEgiiO4oTmS", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:88kpXFSm9mfEgiiO4oTmS",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "iP-nzGBFrF39SkzIUveaj",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.815Z",
+            "turn": { "id": "turn:88kpXFSm9mfEgiiO4oTmS", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:iP-nzGBFrF39SkzIUveaj",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "x6QxVSkpV-IyvUTgefWLW",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:42.915Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:x6QxVSkpV-IyvUTgefWLW", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:x6QxVSkpV-IyvUTgefWLW",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "mSoPiudL8TOVQW5FZgSIL",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:42.916Z",
+            "turn": { "id": "turn:x6QxVSkpV-IyvUTgefWLW", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:mSoPiudL8TOVQW5FZgSIL",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "GLtZE0FDTGt4AAqXldDtT",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.015Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:GLtZE0FDTGt4AAqXldDtT", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:GLtZE0FDTGt4AAqXldDtT",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "-NbPuifRn2E97TEPI5OYi",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:43.017Z",
+            "turn": { "id": "turn:GLtZE0FDTGt4AAqXldDtT", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:-NbPuifRn2E97TEPI5OYi",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "1A5-qngooJgH30F9dgPfD",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.114Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:1A5-qngooJgH30F9dgPfD", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:1A5-qngooJgH30F9dgPfD",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "1W-nxL7KeOepo6I7SUVeR",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:43.115Z",
+            "turn": { "id": "turn:1A5-qngooJgH30F9dgPfD", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:1W-nxL7KeOepo6I7SUVeR",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "zk1nY8ZTUlMaR5Em4FE_Z",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.214Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:zk1nY8ZTUlMaR5Em4FE_Z", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:zk1nY8ZTUlMaR5Em4FE_Z",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "vBT3v3r4IRIoRh-DFnX2d",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:43.217Z",
+            "turn": { "id": "turn:zk1nY8ZTUlMaR5Em4FE_Z", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:vBT3v3r4IRIoRh-DFnX2d",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Nw6ZzlmtaNuJBv2489thB",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.315Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:Nw6ZzlmtaNuJBv2489thB", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Nw6ZzlmtaNuJBv2489thB",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "vhkd02nE1r90-eZw13Mle",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:43.317Z",
+            "turn": { "id": "turn:Nw6ZzlmtaNuJBv2489thB", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:vhkd02nE1r90-eZw13Mle",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "44k_VAXNswdq9gMEUfngH",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.414Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:44k_VAXNswdq9gMEUfngH", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:44k_VAXNswdq9gMEUfngH",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "3-7pyo8i37oJ9lHpNqHPb",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:43.415Z",
+            "turn": { "id": "turn:44k_VAXNswdq9gMEUfngH", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:3-7pyo8i37oJ9lHpNqHPb",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "nt9_wD8i-wbGsgU6s9knA",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.513Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:nt9_wD8i-wbGsgU6s9knA", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:nt9_wD8i-wbGsgU6s9knA",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Fqo1zb5OVOQ0hOLrergp6",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:43.514Z",
+            "turn": { "id": "turn:nt9_wD8i-wbGsgU6s9knA", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Fqo1zb5OVOQ0hOLrergp6",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "OHDJXpvvyOF3tnH_ysKCC",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.614Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:OHDJXpvvyOF3tnH_ysKCC", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:OHDJXpvvyOF3tnH_ysKCC",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ziyHOIHMe8sAZ21RlxyGF",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:43.616Z",
+            "turn": { "id": "turn:OHDJXpvvyOF3tnH_ysKCC", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:ziyHOIHMe8sAZ21RlxyGF",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "K4Kkd-VwhhrTO3M1rtBCL",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.714Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:K4Kkd-VwhhrTO3M1rtBCL", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:K4Kkd-VwhhrTO3M1rtBCL",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "M5KcReLlXRbSjGIVa6F9h",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:43.715Z",
+            "turn": { "id": "turn:K4Kkd-VwhhrTO3M1rtBCL", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:M5KcReLlXRbSjGIVa6F9h",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "liSlMCIgdLlN2Aq6Y9pJE",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.815Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:liSlMCIgdLlN2Aq6Y9pJE", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:liSlMCIgdLlN2Aq6Y9pJE",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "GXGq9iq4LHsoAcm_JEGUG",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:43.817Z",
+            "turn": { "id": "turn:liSlMCIgdLlN2Aq6Y9pJE", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:GXGq9iq4LHsoAcm_JEGUG",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "V-Rh8345h3e1jy9zAq5jt",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:43.915Z",
+            "turn": { "facts": { "durationMs": 6 }, "id": "turn:V-Rh8345h3e1jy9zAq5jt", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:V-Rh8345h3e1jy9zAq5jt",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Xn7MuyBLu_uN3dxLsufhq",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 6 },
+            "timestamp": "2026-12-05T09:28:43.919Z",
+            "turn": { "id": "turn:V-Rh8345h3e1jy9zAq5jt", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Xn7MuyBLu_uN3dxLsufhq",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "9yqV8Ex_ujg3HWgyLS77X",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.014Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:9yqV8Ex_ujg3HWgyLS77X", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:9yqV8Ex_ujg3HWgyLS77X",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "CtmXcwfyd0VieUpvzGfhT",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:44.015Z",
+            "turn": { "id": "turn:9yqV8Ex_ujg3HWgyLS77X", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:CtmXcwfyd0VieUpvzGfhT",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Zi3vZ3IbNnvEtEZUR1nIo",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.114Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:Zi3vZ3IbNnvEtEZUR1nIo", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Zi3vZ3IbNnvEtEZUR1nIo",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "oZ3Up_mzDNEcgBqwGT5lz",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:44.115Z",
+            "turn": { "id": "turn:Zi3vZ3IbNnvEtEZUR1nIo", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:oZ3Up_mzDNEcgBqwGT5lz",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "qUXmVkxaUJbKA0OrKDNFW",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.215Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:qUXmVkxaUJbKA0OrKDNFW", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:qUXmVkxaUJbKA0OrKDNFW",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "qE2o1F_f9Jj9F86hPdwzM",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:44.216Z",
+            "turn": { "id": "turn:qUXmVkxaUJbKA0OrKDNFW", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:qE2o1F_f9Jj9F86hPdwzM",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "A-JvLjSXuRBCpWnZVdQaC",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.313Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:A-JvLjSXuRBCpWnZVdQaC", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:A-JvLjSXuRBCpWnZVdQaC",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "V7-v5AdmZax4hdV2ektBy",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:44.314Z",
+            "turn": { "id": "turn:A-JvLjSXuRBCpWnZVdQaC", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:V7-v5AdmZax4hdV2ektBy",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "XIx28iQIBnxZZboTYfWTa",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.414Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:XIx28iQIBnxZZboTYfWTa", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:XIx28iQIBnxZZboTYfWTa",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "JZFj_AmN1L3XcWGlfPoju",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:44.415Z",
+            "turn": { "id": "turn:XIx28iQIBnxZZboTYfWTa", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:JZFj_AmN1L3XcWGlfPoju",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "4wZVqRcyto9ajbGyyUfeN",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.514Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:4wZVqRcyto9ajbGyyUfeN", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:4wZVqRcyto9ajbGyyUfeN",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "mWapWlyVKW-gyLsEq77tJ",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:44.515Z",
+            "turn": { "id": "turn:4wZVqRcyto9ajbGyyUfeN", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:mWapWlyVKW-gyLsEq77tJ",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "HTuqNbQuqMzN8sjode34-",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.615Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:HTuqNbQuqMzN8sjode34-", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:HTuqNbQuqMzN8sjode34-",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "W4tnRuFItzBeUKOeNowMr",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:44.616Z",
+            "turn": { "id": "turn:HTuqNbQuqMzN8sjode34-", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:W4tnRuFItzBeUKOeNowMr",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "0wj72nNra59V2bCtS0ibA",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.715Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:0wj72nNra59V2bCtS0ibA", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:0wj72nNra59V2bCtS0ibA",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "g4wWGzs_MlhdPpg0Nua8T",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:44.716Z",
+            "turn": { "id": "turn:0wj72nNra59V2bCtS0ibA", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:g4wWGzs_MlhdPpg0Nua8T",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "vJtb0As75CsECf3mn94Xt",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.814Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:vJtb0As75CsECf3mn94Xt", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:vJtb0As75CsECf3mn94Xt",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "zXuUIMnN23jFw4Tk_Hd4f",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:44.815Z",
+            "turn": { "id": "turn:vJtb0As75CsECf3mn94Xt", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:zXuUIMnN23jFw4Tk_Hd4f",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "oxMOL18oRebkcfUpMp7EP",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:44.914Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:oxMOL18oRebkcfUpMp7EP", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:oxMOL18oRebkcfUpMp7EP",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "9yKltYWEFl_oaHIqiOAo4",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:44.916Z",
+            "turn": { "id": "turn:oxMOL18oRebkcfUpMp7EP", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:9yKltYWEFl_oaHIqiOAo4",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "MsWPbDI-TtVpc6ahUEiwF",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.014Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:MsWPbDI-TtVpc6ahUEiwF", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:MsWPbDI-TtVpc6ahUEiwF",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "9u0V2hbUi8jTMbjEkX-9v",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.015Z",
+            "turn": { "id": "turn:MsWPbDI-TtVpc6ahUEiwF", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:9u0V2hbUi8jTMbjEkX-9v",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "RaLfwhDwY5J7WPeEtQRlX",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.114Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:RaLfwhDwY5J7WPeEtQRlX", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:RaLfwhDwY5J7WPeEtQRlX",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "kmrWU6y_tlSOMpFoLI1Ic",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:45.116Z",
+            "turn": { "id": "turn:RaLfwhDwY5J7WPeEtQRlX", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:kmrWU6y_tlSOMpFoLI1Ic",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ffgNRznkX6w7_bv9mdzCl",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.214Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:ffgNRznkX6w7_bv9mdzCl", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:ffgNRznkX6w7_bv9mdzCl",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "H0EfUQ6zOQWK1DpSgYTkf",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.215Z",
+            "turn": { "id": "turn:ffgNRznkX6w7_bv9mdzCl", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:H0EfUQ6zOQWK1DpSgYTkf",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "w9zJWfBzONjFOu3VtpIMb",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.313Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:w9zJWfBzONjFOu3VtpIMb", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:w9zJWfBzONjFOu3VtpIMb",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "MJVCaX5mgZu_vLYCJWBMU",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.314Z",
+            "turn": { "id": "turn:w9zJWfBzONjFOu3VtpIMb", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:MJVCaX5mgZu_vLYCJWBMU",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "v6xtZSAixLMk-sqEacD30",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.415Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:v6xtZSAixLMk-sqEacD30", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:v6xtZSAixLMk-sqEacD30",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "1q7mlrC-eJBc7RkUuE9yd",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:45.416Z",
+            "turn": { "id": "turn:v6xtZSAixLMk-sqEacD30", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:1q7mlrC-eJBc7RkUuE9yd",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "r8k58UUtML6soXJ5mrvrW",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.514Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:r8k58UUtML6soXJ5mrvrW", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:r8k58UUtML6soXJ5mrvrW",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "DsUzGmDVICsy9W1mUJ8ln",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.515Z",
+            "turn": { "id": "turn:r8k58UUtML6soXJ5mrvrW", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:DsUzGmDVICsy9W1mUJ8ln",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "myT31RYWXomJAJGUQk3A1",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.614Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:myT31RYWXomJAJGUQk3A1", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:myT31RYWXomJAJGUQk3A1",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "cuwkDsHRRaqmoZ3Er5rJy",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.615Z",
+            "turn": { "id": "turn:myT31RYWXomJAJGUQk3A1", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:cuwkDsHRRaqmoZ3Er5rJy",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "EHE0B4YW9Yr9e0fN21Kyp",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.714Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:EHE0B4YW9Yr9e0fN21Kyp", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:EHE0B4YW9Yr9e0fN21Kyp",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "TrVqvksrAtBh0dul5JXbu",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:45.715Z",
+            "turn": { "id": "turn:EHE0B4YW9Yr9e0fN21Kyp", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:TrVqvksrAtBh0dul5JXbu",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "snsedy_9YdGLUPCExgpNq",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.814Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:snsedy_9YdGLUPCExgpNq", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:snsedy_9YdGLUPCExgpNq",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "44UBmH12nN_fMFWa57ZJj",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:45.815Z",
+            "turn": { "id": "turn:snsedy_9YdGLUPCExgpNq", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:44UBmH12nN_fMFWa57ZJj",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "YEQQDc-Vu5b3rRIP1SPJT",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:45.913Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:YEQQDc-Vu5b3rRIP1SPJT", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:YEQQDc-Vu5b3rRIP1SPJT",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "kuwygR1EoHq_QRgMgnFoB",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:45.916Z",
+            "turn": { "id": "turn:YEQQDc-Vu5b3rRIP1SPJT", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:kuwygR1EoHq_QRgMgnFoB",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "q2-XWmlfTOJvqOi_OmKKG",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.015Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:q2-XWmlfTOJvqOi_OmKKG", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:q2-XWmlfTOJvqOi_OmKKG",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Et4wBL2CL8x9-QfK-6U7h",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:46.017Z",
+            "turn": { "id": "turn:q2-XWmlfTOJvqOi_OmKKG", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Et4wBL2CL8x9-QfK-6U7h",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "3L8ZcIGzPNxBxCbaBn37u",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.114Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:3L8ZcIGzPNxBxCbaBn37u", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:3L8ZcIGzPNxBxCbaBn37u",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gkEXWzggobELHv2LChL_X",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:46.116Z",
+            "turn": { "id": "turn:3L8ZcIGzPNxBxCbaBn37u", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:gkEXWzggobELHv2LChL_X",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "a5JcT2IKQeGWbjhZ_axkg",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.214Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:a5JcT2IKQeGWbjhZ_axkg", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:a5JcT2IKQeGWbjhZ_axkg",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Dby7wGVcwzZsbTEbPWwPo",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:46.214Z",
+            "turn": { "id": "turn:a5JcT2IKQeGWbjhZ_axkg", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Dby7wGVcwzZsbTEbPWwPo",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "7jT9LNqqZp798FskeyASt",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.314Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:7jT9LNqqZp798FskeyASt", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:7jT9LNqqZp798FskeyASt",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "RlizmCwB_Oq1HaIxAWujD",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:46.315Z",
+            "turn": { "id": "turn:7jT9LNqqZp798FskeyASt", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:RlizmCwB_Oq1HaIxAWujD",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "5AaiQztryBABtMk0GAMZP",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.414Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:5AaiQztryBABtMk0GAMZP", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:5AaiQztryBABtMk0GAMZP",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "NwtZkA72zD18h_m7McMb0",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:46.417Z",
+            "turn": { "id": "turn:5AaiQztryBABtMk0GAMZP", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:NwtZkA72zD18h_m7McMb0",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "9r37rQtQvnIa_pke-unx_",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.515Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:9r37rQtQvnIa_pke-unx_", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:9r37rQtQvnIa_pke-unx_",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "li1vFflyHUkBRMYkzHZpu",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:46.516Z",
+            "turn": { "id": "turn:9r37rQtQvnIa_pke-unx_", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:li1vFflyHUkBRMYkzHZpu",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "aJxZSq3Dk3rNsCOtSjZd-",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.614Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:aJxZSq3Dk3rNsCOtSjZd-", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:aJxZSq3Dk3rNsCOtSjZd-",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "exutaKu4ytL8bEDdnNlCG",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:46.616Z",
+            "turn": { "id": "turn:aJxZSq3Dk3rNsCOtSjZd-", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:exutaKu4ytL8bEDdnNlCG",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "7BD7dHH5w15KdKEa8rDux",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.714Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:7BD7dHH5w15KdKEa8rDux", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:7BD7dHH5w15KdKEa8rDux",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "jhx79e7BHXNlVr9dI3-nn",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:46.716Z",
+            "turn": { "id": "turn:7BD7dHH5w15KdKEa8rDux", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:jhx79e7BHXNlVr9dI3-nn",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "kGYT_cTkzHX2sklrr971V",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.814Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:kGYT_cTkzHX2sklrr971V", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:kGYT_cTkzHX2sklrr971V",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Z_X1Y7jUtpFKto7R11W_C",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:46.815Z",
+            "turn": { "id": "turn:kGYT_cTkzHX2sklrr971V", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Z_X1Y7jUtpFKto7R11W_C",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "JX6da1RPTL2cDTt2ilpUq",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:46.914Z",
+            "turn": { "facts": { "durationMs": 6 }, "id": "turn:JX6da1RPTL2cDTt2ilpUq", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:JX6da1RPTL2cDTt2ilpUq",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "-Tl_dZdouiBidLRNHNyHi",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 6 },
+            "timestamp": "2026-12-05T09:28:46.917Z",
+            "turn": { "id": "turn:JX6da1RPTL2cDTt2ilpUq", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:-Tl_dZdouiBidLRNHNyHi",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "vd7SzvMnwWnbdbpIpluow",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.015Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:vd7SzvMnwWnbdbpIpluow", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:vd7SzvMnwWnbdbpIpluow",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "mx4tUye8Tm8d4jmFNBXNo",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:47.017Z",
+            "turn": { "id": "turn:vd7SzvMnwWnbdbpIpluow", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:mx4tUye8Tm8d4jmFNBXNo",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "wpIVtEbn-MnThMUcPF0uH",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.115Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:wpIVtEbn-MnThMUcPF0uH", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:wpIVtEbn-MnThMUcPF0uH",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "oXQyNvqrnug9aP5M6Awko",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:47.116Z",
+            "turn": { "id": "turn:wpIVtEbn-MnThMUcPF0uH", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:oXQyNvqrnug9aP5M6Awko",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "LZWtBW8ebjIhi6J-bABAK",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.215Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:LZWtBW8ebjIhi6J-bABAK", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:LZWtBW8ebjIhi6J-bABAK",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Hoq65gR9TQASJ6vEb5lG6",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:47.217Z",
+            "turn": { "id": "turn:LZWtBW8ebjIhi6J-bABAK", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Hoq65gR9TQASJ6vEb5lG6",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "IWq7ZNPWDLQIDr_KKtLE8",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.314Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:IWq7ZNPWDLQIDr_KKtLE8", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:IWq7ZNPWDLQIDr_KKtLE8",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "xt75jyelQjO6DPsEbPia-",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:47.315Z",
+            "turn": { "id": "turn:IWq7ZNPWDLQIDr_KKtLE8", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:xt75jyelQjO6DPsEbPia-",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "tzyofh-DyG11qXqjxk4BI",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.416Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:tzyofh-DyG11qXqjxk4BI", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:tzyofh-DyG11qXqjxk4BI",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "pokbrhsZo5dtZeW_4SVE7",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:47.419Z",
+            "turn": { "id": "turn:tzyofh-DyG11qXqjxk4BI", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:pokbrhsZo5dtZeW_4SVE7",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "rZ1-azvvSh0NnI_-GeckF",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.516Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:rZ1-azvvSh0NnI_-GeckF", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:rZ1-azvvSh0NnI_-GeckF",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "rZgT33RpI0V6B9TQ5jFZH",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:47.517Z",
+            "turn": { "id": "turn:rZ1-azvvSh0NnI_-GeckF", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:rZgT33RpI0V6B9TQ5jFZH",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "eMU8aUhm6K65kcisK4CJe",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.614Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:eMU8aUhm6K65kcisK4CJe", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:eMU8aUhm6K65kcisK4CJe",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "cK10lI2ROAs_vdnekdnbt",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:47.615Z",
+            "turn": { "id": "turn:eMU8aUhm6K65kcisK4CJe", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:cK10lI2ROAs_vdnekdnbt",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "XdBSwAGzR6EO_dDPsY_dY",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.715Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:XdBSwAGzR6EO_dDPsY_dY", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:XdBSwAGzR6EO_dDPsY_dY",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "zvE5k90cQVCgpmEwkgpcL",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:47.717Z",
+            "turn": { "id": "turn:XdBSwAGzR6EO_dDPsY_dY", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:zvE5k90cQVCgpmEwkgpcL",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "w-nOvYt71hme7UXOmBEid",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.814Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:w-nOvYt71hme7UXOmBEid", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:w-nOvYt71hme7UXOmBEid",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "viCN_lcRuiVECxLNhAzlr",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:47.815Z",
+            "turn": { "id": "turn:w-nOvYt71hme7UXOmBEid", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:viCN_lcRuiVECxLNhAzlr",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "sYHmXMr6U0jPCacmMFOmG",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:47.914Z",
+            "turn": { "facts": { "durationMs": 11 }, "id": "turn:sYHmXMr6U0jPCacmMFOmG", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:sYHmXMr6U0jPCacmMFOmG",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "NtYtAxyHBdpJImUk24iOH",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 11 },
+            "timestamp": "2026-12-05T09:28:47.924Z",
+            "turn": { "id": "turn:sYHmXMr6U0jPCacmMFOmG", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:NtYtAxyHBdpJImUk24iOH",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "B45kBHtOMV5QD-J18HNsU",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.014Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:B45kBHtOMV5QD-J18HNsU", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:B45kBHtOMV5QD-J18HNsU",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "EKjp8bR9GQ3NSk4NoruKw",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:48.016Z",
+            "turn": { "id": "turn:B45kBHtOMV5QD-J18HNsU", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:EKjp8bR9GQ3NSk4NoruKw",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "RtkeGSSBqKQGxBIMRPOn0",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.113Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:RtkeGSSBqKQGxBIMRPOn0", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:RtkeGSSBqKQGxBIMRPOn0",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gxH5ehfPlXYBZlkqeKF41",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:48.114Z",
+            "turn": { "id": "turn:RtkeGSSBqKQGxBIMRPOn0", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:gxH5ehfPlXYBZlkqeKF41",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "asLf0lExHe3e_VDkQxwys",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.214Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:asLf0lExHe3e_VDkQxwys", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:asLf0lExHe3e_VDkQxwys",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "rVWnbgFDi9oA2COWLu3gA",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:48.216Z",
+            "turn": { "id": "turn:asLf0lExHe3e_VDkQxwys", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:rVWnbgFDi9oA2COWLu3gA",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "LcWPLhNI0mNv2T1SlH4Ge",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.314Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:LcWPLhNI0mNv2T1SlH4Ge", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:LcWPLhNI0mNv2T1SlH4Ge",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "17Be6gEXeJLo7_BGnCBzY",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:48.316Z",
+            "turn": { "id": "turn:LcWPLhNI0mNv2T1SlH4Ge", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:17Be6gEXeJLo7_BGnCBzY",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "LYaK0QzXqgS0viekc95Nw",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.414Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:LYaK0QzXqgS0viekc95Nw", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:LYaK0QzXqgS0viekc95Nw",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "RHZfH3R_oH-6yDL7RPUnd",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:48.415Z",
+            "turn": { "id": "turn:LYaK0QzXqgS0viekc95Nw", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:RHZfH3R_oH-6yDL7RPUnd",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "SuUJXqUmMIuIHQwEJrKOl",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.513Z",
+            "turn": { "facts": { "durationMs": 4 }, "id": "turn:SuUJXqUmMIuIHQwEJrKOl", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:SuUJXqUmMIuIHQwEJrKOl",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "pRL9O5WZ-8Bektc08gZYT",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 4 },
+            "timestamp": "2026-12-05T09:28:48.516Z",
+            "turn": { "id": "turn:SuUJXqUmMIuIHQwEJrKOl", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:pRL9O5WZ-8Bektc08gZYT",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "s8M2Xp--B9qd3grX0ltXS",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.615Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:s8M2Xp--B9qd3grX0ltXS", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:s8M2Xp--B9qd3grX0ltXS",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "GOXocp1awSM6clpg7Q6D2",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:48.616Z",
+            "turn": { "id": "turn:s8M2Xp--B9qd3grX0ltXS", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:GOXocp1awSM6clpg7Q6D2",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "orFmAhWwmR_7ISmK475s3",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.714Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:orFmAhWwmR_7ISmK475s3", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:orFmAhWwmR_7ISmK475s3",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "O4klcyz4h4uv7-DN3vl7s",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:48.715Z",
+            "turn": { "id": "turn:orFmAhWwmR_7ISmK475s3", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:O4klcyz4h4uv7-DN3vl7s",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "yad4oIM4FHY1EXFjJwgn1",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.813Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:yad4oIM4FHY1EXFjJwgn1", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:yad4oIM4FHY1EXFjJwgn1",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "XY5pcRDBl7DsvLPFa0BQ3",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:48.814Z",
+            "turn": { "id": "turn:yad4oIM4FHY1EXFjJwgn1", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:XY5pcRDBl7DsvLPFa0BQ3",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "O1PsDJksG4gJC9bcRf74L",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:48.915Z",
+            "turn": { "facts": { "durationMs": 5 }, "id": "turn:O1PsDJksG4gJC9bcRf74L", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:O1PsDJksG4gJC9bcRf74L",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "HvK-MLkB7F0HYqoDBV26k",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 5 },
+            "timestamp": "2026-12-05T09:28:48.918Z",
+            "turn": { "id": "turn:O1PsDJksG4gJC9bcRf74L", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:HvK-MLkB7F0HYqoDBV26k",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "6fLNoXT70ma6WQHdL3ZUH",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.014Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:6fLNoXT70ma6WQHdL3ZUH", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:6fLNoXT70ma6WQHdL3ZUH",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "elytLzu74LytKE76IrD6I",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:49.015Z",
+            "turn": { "id": "turn:6fLNoXT70ma6WQHdL3ZUH", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:elytLzu74LytKE76IrD6I",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "m_ru954VUKZAOlFb7QTH_",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.114Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:m_ru954VUKZAOlFb7QTH_", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:m_ru954VUKZAOlFb7QTH_",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "wsnI1TOywjVZ1Q39kyzFm",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:49.115Z",
+            "turn": { "id": "turn:m_ru954VUKZAOlFb7QTH_", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:wsnI1TOywjVZ1Q39kyzFm",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "60fdeya8x8Vx8ySpIeVZc",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.214Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:60fdeya8x8Vx8ySpIeVZc", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:60fdeya8x8Vx8ySpIeVZc",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "K0tbDuNHfyVJCLtTatBiS",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:49.215Z",
+            "turn": { "id": "turn:60fdeya8x8Vx8ySpIeVZc", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:K0tbDuNHfyVJCLtTatBiS",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "4YryDidlOtXY575ajgblF",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.316Z",
+            "turn": { "facts": { "durationMs": 18 }, "id": "turn:4YryDidlOtXY575ajgblF", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:4YryDidlOtXY575ajgblF",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "pdVa8N6asCC_Nu9ve4a3p",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 18 },
+            "timestamp": "2026-12-05T09:28:49.325Z",
+            "turn": { "id": "turn:4YryDidlOtXY575ajgblF", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:pdVa8N6asCC_Nu9ve4a3p",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "fRHS_v5TCaoD3byqjUZsA",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.414Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:fRHS_v5TCaoD3byqjUZsA", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:fRHS_v5TCaoD3byqjUZsA",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "q9DdMovAUvh2mlYPCp21p",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:49.415Z",
+            "turn": { "id": "turn:fRHS_v5TCaoD3byqjUZsA", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:q9DdMovAUvh2mlYPCp21p",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "FkgLBfjmArX8fe4bii61t",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.513Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:FkgLBfjmArX8fe4bii61t", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:FkgLBfjmArX8fe4bii61t",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "-XDPoIrYWwGieNj2Y3mgE",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:49.514Z",
+            "turn": { "id": "turn:FkgLBfjmArX8fe4bii61t", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:-XDPoIrYWwGieNj2Y3mgE",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "VDlyhLHDrwTvEN9rpuf-1",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.614Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:VDlyhLHDrwTvEN9rpuf-1", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:VDlyhLHDrwTvEN9rpuf-1",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "swxxP9mt3wi4ydyZ_C5d_",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:49.615Z",
+            "turn": { "id": "turn:VDlyhLHDrwTvEN9rpuf-1", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:swxxP9mt3wi4ydyZ_C5d_",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "tKcbRxty_7RrmQeG6hpUD",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.718Z",
+            "turn": { "facts": { "durationMs": 8 }, "id": "turn:tKcbRxty_7RrmQeG6hpUD", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:tKcbRxty_7RrmQeG6hpUD",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "w6m0QzA66MoU4oP-ZHoxJ",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 8 },
+            "timestamp": "2026-12-05T09:28:49.722Z",
+            "turn": { "id": "turn:tKcbRxty_7RrmQeG6hpUD", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:w6m0QzA66MoU4oP-ZHoxJ",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "6GfyY70I5KiP7pLJIa_wc",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.814Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:6GfyY70I5KiP7pLJIa_wc", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:6GfyY70I5KiP7pLJIa_wc",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Y62v93yOEA1FF54QZlVkT",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:49.815Z",
+            "turn": { "id": "turn:6GfyY70I5KiP7pLJIa_wc", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Y62v93yOEA1FF54QZlVkT",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "mN-QwspxZ16WWcbBgKZz-",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:49.918Z",
+            "turn": { "facts": { "durationMs": 5 }, "id": "turn:mN-QwspxZ16WWcbBgKZz-", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:mN-QwspxZ16WWcbBgKZz-",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "PUbwkxJvrwyApq1nMvKF8",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 5 },
+            "timestamp": "2026-12-05T09:28:49.922Z",
+            "turn": { "id": "turn:mN-QwspxZ16WWcbBgKZz-", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:PUbwkxJvrwyApq1nMvKF8",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Eo085JskZSYbGLzZ4R7jM",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.013Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:Eo085JskZSYbGLzZ4R7jM", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Eo085JskZSYbGLzZ4R7jM",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "iRBSjFJezMbGmEvOGmO5O",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:50.014Z",
+            "turn": { "id": "turn:Eo085JskZSYbGLzZ4R7jM", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:iRBSjFJezMbGmEvOGmO5O",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "9JnjMOgezXSglKVWq-NvD",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.116Z",
+            "turn": { "facts": { "durationMs": 15 }, "id": "turn:9JnjMOgezXSglKVWq-NvD", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:9JnjMOgezXSglKVWq-NvD",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "XuVakLGZ6ofQ4t0JoVfKS",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 15 },
+            "timestamp": "2026-12-05T09:28:50.130Z",
+            "turn": { "id": "turn:9JnjMOgezXSglKVWq-NvD", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:XuVakLGZ6ofQ4t0JoVfKS",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Dv07gnehcHDQjMEcELHwe",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.216Z",
+            "turn": { "facts": { "durationMs": 9 }, "id": "turn:Dv07gnehcHDQjMEcELHwe", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:Dv07gnehcHDQjMEcELHwe",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "bEVkfS6QSnQZOgbE93BTn",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 9 },
+            "timestamp": "2026-12-05T09:28:50.223Z",
+            "turn": { "id": "turn:Dv07gnehcHDQjMEcELHwe", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:bEVkfS6QSnQZOgbE93BTn",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "H_hW2IqzYlpveBbHlUfhW",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.313Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:H_hW2IqzYlpveBbHlUfhW", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:H_hW2IqzYlpveBbHlUfhW",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "hJfl94V9WYey6c4EJaKPm",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:50.314Z",
+            "turn": { "id": "turn:H_hW2IqzYlpveBbHlUfhW", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:hJfl94V9WYey6c4EJaKPm",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "EgOSQ4QkrDoUhRVcAsUZ1",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.414Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:EgOSQ4QkrDoUhRVcAsUZ1", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:EgOSQ4QkrDoUhRVcAsUZ1",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "h79QBPPB30cLtyh0kTG-9",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:50.416Z",
+            "turn": { "id": "turn:EgOSQ4QkrDoUhRVcAsUZ1", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:h79QBPPB30cLtyh0kTG-9",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "m7iKzAIj8CvYsbewHwLW0",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.514Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:m7iKzAIj8CvYsbewHwLW0", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:m7iKzAIj8CvYsbewHwLW0",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Fx-blBf6_2o_QybvSXcHU",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:50.515Z",
+            "turn": { "id": "turn:m7iKzAIj8CvYsbewHwLW0", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Fx-blBf6_2o_QybvSXcHU",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "ieQMKUeV9bkegP19WUUbn",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.614Z",
+            "turn": { "facts": { "durationMs": 1 }, "id": "turn:ieQMKUeV9bkegP19WUUbn", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:ieQMKUeV9bkegP19WUUbn",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "aGM7NXjsev5TM6aTb5Nlz",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 1 },
+            "timestamp": "2026-12-05T09:28:50.614Z",
+            "turn": { "id": "turn:ieQMKUeV9bkegP19WUUbn", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:aGM7NXjsev5TM6aTb5Nlz",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "gBuTq1z5J_FYlvGLt92Wv",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.714Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:gBuTq1z5J_FYlvGLt92Wv", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:gBuTq1z5J_FYlvGLt92Wv",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "Ppm3jgxyA7dlKZwVn6YTd",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:50.716Z",
+            "turn": { "id": "turn:gBuTq1z5J_FYlvGLt92Wv", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:Ppm3jgxyA7dlKZwVn6YTd",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "IvWn660DzeqsrxJt25qMr",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.814Z",
+            "turn": { "facts": { "durationMs": 3 }, "id": "turn:IvWn660DzeqsrxJt25qMr", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:IvWn660DzeqsrxJt25qMr",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "5dXyS7-e-s5ejpQ0olrz5",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 3 },
+            "timestamp": "2026-12-05T09:28:50.816Z",
+            "turn": { "id": "turn:IvWn660DzeqsrxJt25qMr", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:5dXyS7-e-s5ejpQ0olrz5",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "wmFfHFgyFZ--qHIzOIUBq",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:50.915Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:wmFfHFgyFZ--qHIzOIUBq", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:wmFfHFgyFZ--qHIzOIUBq",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "1g15Dv8yRwisqPtCEaC91",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:50.916Z",
+            "turn": { "id": "turn:wmFfHFgyFZ--qHIzOIUBq", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:1g15Dv8yRwisqPtCEaC91",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "DqUVgX-w8vl8icYolavKE",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:51.014Z",
+            "turn": { "facts": { "durationMs": 2 }, "id": "turn:DqUVgX-w8vl8icYolavKE", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:DqUVgX-w8vl8icYolavKE",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "q35Tzk2nB0OlrzASJw1J_",
+            "created": true,
+            "messageMeta": { "adapterId": "mock-cli", "turnDurationMs": 2 },
+            "timestamp": "2026-12-05T09:28:51.015Z",
+            "turn": { "id": "turn:DqUVgX-w8vl8icYolavKE", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [
+          {
+            "text": "The **fictional inventory** contains three items.\n\n- Sample finding\n- Sample result",
+            "type": "text"
+          }
+        ],
+        "messageId": "message:0:top:q35Tzk2nB0OlrzASJw1J_",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": { "sessionUpdate": "state_update", "state": "idle" }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_mainframe.dev/queue_state",
+    "params": { "refs": [], "sessionId": "synthetic-transcript-benchmark" }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "_mainframe.dev/replay_complete",
+    "params": { "sessionId": "synthetic-transcript-benchmark" }
+  }
+]

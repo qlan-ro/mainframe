@@ -6,8 +6,7 @@ use mainframe_types::context::SkillFileEntry;
 use serde_json::Value;
 
 use crate::history_converters::{
-    convert_history_entry, synthesize_skill_loaded_from_user_entry,
-    synthesize_unknown_command_from_user_entry,
+    convert_history_entry, synthesize_command_error, synthesize_skill_loaded_from_user_entry,
 };
 use crate::history_subagents::{
     attach_subagent_tool_results, capture_agent_id_mapping, collect_agent_progress_tools,
@@ -24,6 +23,10 @@ fn is_strict_true(v: Option<&Value>) -> bool {
 #[path = "history_reader.rs"]
 mod reader;
 use reader::visit_lines;
+#[path = "history_parallel_budget.rs"]
+mod budget;
+#[path = "history_parallel.rs"]
+mod parallel;
 
 pub struct DiscoveredFiles {
     pub primary_path: String,
@@ -107,11 +110,21 @@ pub(crate) async fn load_history_in_dir_with_index(
 #[path = "history_child.rs"]
 mod history_child;
 pub(crate) use history_child::load as load_child;
+
+/// A workflow agent's transcript (`subagents/workflows/<runId>/agent-<id>.jsonl`),
+/// converted as a sub-agent's is. A missing file is an error.
+pub async fn load_workflow_agent(
+    path: std::path::PathBuf,
+) -> Result<std::sync::Arc<Vec<ChatMessage>>, mainframe_adapter_api::AdapterError> {
+    let path = path.to_string_lossy().into_owned();
+    run_history_worker(move || history_child::load_file(path)).await?
+}
 #[path = "history_agent_facts.rs"]
-mod history_agent_facts;
+pub(crate) mod history_agent_facts;
 #[path = "history_worker.rs"]
-mod history_worker;
-pub(crate) use history_worker::load_discovered_history;
+pub(crate) mod history_worker;
+pub(crate) use history_worker::history_window_eligible;
+pub(crate) use history_worker::{load_discovered_history, load_history_window};
 
 pub(crate) async fn run_history_worker<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -149,153 +162,22 @@ pub(crate) use history_paths::*;
 pub(crate) mod history_prompt_groups;
 use history_prompt_groups::PromptGroups;
 
-#[derive(Default)]
-struct HistoryLoad {
-    messages: Vec<ChatMessage>,
-    agent_tools: HashMap<String, Vec<MessageContent>>,
-    subagent_tool_results: HashMap<String, MessageContent>,
-    seen_uuids: HashSet<String>,
-    seen_api_message_ids: HashSet<String>,
-    agent_id_to_parent_tool_use_id: HashMap<String, String>,
-    prompt_groups: PromptGroups,
-    turn_running: bool,
-}
-impl HistoryLoad {
-    fn entry(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) {
-        if !is_subagent_file {
-            self.observe_turn_boundary(entry, session_id);
-        }
-        if self.filtered(entry, session_id, is_subagent_file) {
-            return;
-        }
-        if entry.get("type").and_then(Value::as_str) == Some("user") {
-            capture_agent_id_mapping(entry, &mut self.agent_id_to_parent_tool_use_id);
-        }
-
-        if is_strict_true(entry.get("isSidechain")) {
-            return;
-        }
-
-        if entry.get("type").and_then(Value::as_str) == Some("user")
-            && let Some(synthesized) = synthesize_unknown_command_from_user_entry(entry, session_id)
-        {
-            for m in synthesized {
-                if self.seen_uuids.contains(&m.id) {
-                    continue;
-                }
-                self.seen_uuids.insert(m.id.clone());
-                self.messages.push(m);
-            }
-            return;
-        }
-
-        if entry.get("type").and_then(Value::as_str) == Some("progress")
-            && entry
-                .get("data")
-                .and_then(|d| d.get("type"))
-                .and_then(Value::as_str)
-                == Some("agent_progress")
-        {
-            collect_agent_progress_tools(entry, &mut self.agent_tools);
-            return;
-        }
-
-        let mut msg = match convert_history_entry(entry, session_id, &mut self.seen_api_message_ids)
-        {
-            Some(m) => m,
-            None => return,
-        };
-        if self.seen_uuids.contains(&msg.id) {
-            return;
-        }
-        self.seen_uuids.insert(msg.id.clone());
-        self.classify_turn_entry(entry, &mut msg);
-        self.messages.push(msg);
-    }
-    fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {
-        self.prompt_groups.observe(entry, session_id);
-        if entry.get("type").and_then(Value::as_str) == Some("result") {
-            self.turn_running = false;
-        }
-    }
-
-    fn classify_turn_entry(&mut self, entry: &Value, message: &mut ChatMessage) {
-        match entry.get("type").and_then(Value::as_str) {
-            Some("attachment") if message.r#type == ChatMessageType::User => {
-                if !self.turn_running
-                    && let Some(meta) = &mut message.metadata
-                {
-                    meta.remove("steered");
-                }
-                self.turn_running = true;
-            }
-            Some("user") if message.r#type == ChatMessageType::User => {
-                self.turn_running = true;
-            }
-            Some("assistant") => {
-                self.prompt_groups.track(self.messages.len(), entry);
-                let reason = entry
-                    .get("message")
-                    .and_then(|m| m.get("stop_reason"))
-                    .and_then(Value::as_str);
-                self.turn_running =
-                    !matches!(reason, Some("end_turn" | "stop_sequence" | "max_tokens"));
-            }
-            _ => {}
-        }
-    }
-
-    fn finish(mut self) -> Vec<ChatMessage> {
-        std::mem::take(&mut self.prompt_groups).apply(&mut self.messages);
-        if !self.agent_tools.is_empty() {
-            inject_agent_children(&mut self.messages, &self.agent_tools);
-        }
-        if !self.subagent_tool_results.is_empty() {
-            attach_subagent_tool_results(&mut self.messages, &self.subagent_tool_results);
-        }
-
-        self.messages
-    }
-}
-
-impl HistoryLoad {
-    fn filtered(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) -> bool {
-        if is_strict_true(entry.get("isMeta"))
-            && entry.get("type").and_then(Value::as_str) == Some("user")
-            && !is_subagent_file
-            && !is_strict_true(entry.get("isSidechain"))
-            && let Some(synthesized) = synthesize_skill_loaded_from_user_entry(entry, session_id)
-        {
-            if !self.seen_uuids.contains(&synthesized.id) {
-                self.seen_uuids.insert(synthesized.id.clone());
-                self.messages.push(synthesized);
-            }
-            return true;
-        }
-
-        if is_strict_true(entry.get("isMeta")) {
-            return true;
-        }
-        if is_strict_true(entry.get("isCompactSummary"))
-            || is_strict_true(entry.get("isVisibleInTranscriptOnly"))
-        {
-            return true;
-        }
-
-        if is_subagent_file {
-            collect_subagent_tool_results(entry, &mut self.subagent_tool_results);
-            collect_subagent_assistant_blocks(
-                entry,
-                &mut self.agent_tools,
-                Some(&self.agent_id_to_parent_tool_use_id),
-            );
-            return true;
-        }
-
-        false
-    }
-}
+#[path = "history_load.rs"]
+mod load;
+use load::HistoryLoad;
 
 #[cfg(test)]
 #[path = "history_queue_tests.rs"]
 mod history_queue_tests;
+#[cfg(test)]
+#[path = "history_parallel_budget_tests.rs"]
+mod parallel_budget_tests;
+#[cfg(test)]
+#[path = "history_parallel_fixture.rs"]
+mod parallel_fixture;
+#[cfg(test)]
+#[path = "history_parallel_perf_tests.rs"]
+mod parallel_perf_tests;
+#[cfg(test)]
+#[path = "history_parallel_tests.rs"]
+mod parallel_tests;

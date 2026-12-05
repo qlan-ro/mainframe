@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { HISTORY_TURNS_DEFAULT, useUiPrefs } from '@/store/ui-prefs';
 import { ChatPane } from '../ChatPane';
 
 beforeEach(() => {
@@ -47,4 +47,93 @@ describe('ChatPane — Enter while running (C9)', () => {
 
     expect(useUiPrefs.getState().enterWhileRunning).toBe('queue');
   });
+});
+
+describe('ChatPane — mentions and commands as chips', () => {
+  beforeEach(() => useUiPrefs.setState({ chipComposer: false }));
+
+  it('is off by default', () => {
+    render(<ChatPane />);
+
+    expect(screen.getByTestId('settings-chat-chip-composer')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('turning it on saves the preference', () => {
+    render(<ChatPane />);
+
+    fireEvent.click(screen.getByTestId('settings-chat-chip-composer'));
+
+    expect(useUiPrefs.getState().chipComposer).toBe(true);
+    expect(screen.getByTestId('settings-chat-chip-composer')).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('ChatPane — turns to load at a time', () => {
+  beforeEach(() => useUiPrefs.setState({ historyTurns: HISTORY_TURNS_DEFAULT }));
+
+  it('shows the default of 10', () => {
+    render(<ChatPane />);
+
+    expect(screen.getByLabelText('Turns to load at a time')).toHaveValue(10);
+  });
+
+  it('saves a new count when the field is committed', () => {
+    render(<ChatPane />);
+    const field = screen.getByTestId('settings-chat-history-turns');
+
+    fireEvent.change(field, { target: { value: '20' } });
+    fireEvent.blur(field);
+
+    expect(useUiPrefs.getState().historyTurns).toBe(20);
+  });
+
+  it('clamps a count outside 2 to 50 and shows the clamped value', () => {
+    render(<ChatPane />);
+    const field = screen.getByTestId('settings-chat-history-turns');
+
+    fireEvent.change(field, { target: { value: '500' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(useUiPrefs.getState().historyTurns).toBe(50);
+    expect(field).toHaveValue(50);
+
+    fireEvent.change(field, { target: { value: '0' } });
+    fireEvent.blur(field);
+    expect(useUiPrefs.getState().historyTurns).toBe(2);
+    expect(field).toHaveValue(2);
+  });
+
+  it('keeps the old count when the field is cleared', () => {
+    render(<ChatPane />);
+    const field = screen.getByTestId('settings-chat-history-turns');
+
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.blur(field);
+
+    expect(useUiPrefs.getState().historyTurns).toBe(10);
+    expect(field).toHaveValue(10);
+  });
+});
+
+it('selects one transcript scroller at a time', () => {
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  render(<ChatPane />);
+  const plain = screen.getByTestId('settings-chat-scroller-plain');
+  const shadcn = screen.getByTestId('settings-chat-scroller-shadcn');
+  expect(plain).toHaveAttribute('data-state', 'on');
+  fireEvent.click(shadcn);
+  expect(shadcn).toHaveAttribute('data-state', 'on');
+  expect(plain).toHaveAttribute('data-state', 'off');
+  expect(useUiPrefs.getState().transcriptScroller).toBe('shadcn');
+  fireEvent.click(plain);
+  expect(useUiPrefs.getState().transcriptScroller).toBe('plain');
+});
+
+it('saves the choice to fold running steps', () => {
+  useUiPrefs.setState({ showRunningSteps: true });
+  render(<ChatPane />);
+  const toggle = screen.getByRole('switch', { name: 'Show steps while a turn runs' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(toggle);
+  expect(useUiPrefs.getState().showRunningSteps).toBe(false);
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
 });

@@ -1,4 +1,9 @@
+mod app_setup;
 mod commands;
+mod daemon_binary;
+mod daemon_launch;
+mod env_boot;
+mod graphite;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
@@ -6,6 +11,7 @@ mod memory_logger;
 mod menu;
 mod presence;
 mod preview;
+mod preview_frame_policy;
 mod quit;
 mod shell_env;
 mod sidecar;
@@ -13,25 +19,25 @@ mod terminal;
 mod updater;
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
 use tauri::{Emitter, Manager};
 
 // Re-export commands at crate root so generate_handler! can find them.
 use commands::{
-    daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert,
-    get_app_info, get_auth_token, get_homedir, get_platform, open_path, read_file,
-    read_file_base64, show_item_in_folder,
+    daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert, get_app_info,
+    get_auth_token, get_homedir, get_platform, open_path, read_file, read_file_base64,
+    show_item_in_folder,
 };
 use presence::{report_activity, DaemonPort};
-use terminal::{terminal_create, terminal_write, terminal_resize, terminal_kill, TerminalManager};
 use preview::{
     preview_capture, preview_create, preview_destroy, preview_eval, preview_navigate,
     preview_set_bounds, preview_set_visible, PreviewManager,
 };
+use terminal::{terminal_create, terminal_kill, terminal_resize, terminal_write, TerminalManager};
 
-/// Retains ownership of the sidecar for shutdown and memory sampling.
-static DAEMON: OnceLock<sidecar::DaemonHandle> = OnceLock::new();
+/// Retains ownership of the sidecar for shutdown and memory sampling. Filled by the
+/// background launch once the daemon env is ready (see `launch_daemon`).
+static DAEMON: daemon_launch::DaemonSlot = daemon_launch::DaemonSlot::new();
 
 /// Daemon HTTP/WS port for this session. Configurable via the `DAEMON_PORT` env
 /// (the dev launch configs set it, alongside `VITE_DAEMON_HTTP_PORT`); falls back
@@ -60,17 +66,12 @@ fn external_daemon() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Daily-rotating JSON log sink (renderer + host logs) — held for app lifetime.
-    // WorkerGuard MUST outlive the tauri::Builder::run() call; binding it here
-    // in run()'s top scope ensures it is dropped only after .run() returns.
+    // Keep the logging guard alive until the event loop returns.
     let _log_guard = log_sink::init_logging();
 
     memory_logger::start_memory_logger();
 
-    // ── C1: Capture the login-shell environment before doing anything else ──
-    // This must happen before window creation so PATH is available when the
-    // renderer asks for connection status.
-    let shell_env = shell_env::resolve_shell_env_with_timeout();
+    let env_boot = env_boot::EnvBoot::start(env_boot::EnvBootConfig::for_app());
 
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -94,157 +95,10 @@ pub fn run() {
         .on_menu_event(|app, event| {
             menu::handle_menu_event(app, event.id().as_ref());
         })
-        .invoke_handler(tauri::generate_handler![
-            get_app_info,
-            get_auth_token,
-            get_homedir,
-            get_daemon_port,
-            get_daemon_status,
-            show_item_in_folder,
-            open_path,
-            read_file,
-            read_file_base64,
-            get_platform,
-            terminal_create,
-            terminal_write,
-            terminal_resize,
-            terminal_kill,
-            // renderer→host log sink (Plan 3, decision 3)
-            log_sink::host_log,
-            // presence reporter command (Plan 3, decision 4)
-            report_activity,
-            // preview child-webview commands
-            preview_create,
-            preview_navigate,
-            preview_set_bounds,
-            preview_set_visible,
-            preview_capture,
-            preview_destroy,
-            preview_eval,
-            // auto-updater commands (Plan 3, decision 1)
-            updater::updater_check,
-            updater::updater_download,
-            updater::updater_install,
-            // remote daemon registry + keyring token commands (Task B1t)
-            daemons_list,
-            daemons_upsert,
-            daemons_remove,
-            daemon_token_get,
-            daemon_token_set,
-        ])
-        .setup(move |app| {
-            #[cfg(target_os = "macos")]
-            quit::install_native_quit(app.handle());
-            // Build the main window ourselves (config has `"create": false`) so we can
-            // attach `on_web_resource_request`. Tauri's asset protocol sends no
-            // Cache-Control/ETag/Last-Modified headers, and WKWebView's disk cache can
-            // keep serving bytes from a pre-update session across an in-place app
-            // update because the tauri:// origin never changes — a version bump alone
-            // doesn't invalidate it. `no-store` forces every asset request to hit the
-            // current bundle, at effectively zero cost since these are local reads.
-            let window_config = app.config().app.windows[0].clone();
-            let main_window = tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)
-                .expect("invalid main window config")
-                .on_web_resource_request(|_request, response| {
-                    response.headers_mut().insert(
-                        tauri::http::header::CACHE_CONTROL,
-                        tauri::http::HeaderValue::from_static("no-store"),
-                    );
-                })
-                .build()
-                .expect("failed to create main window");
-
-            // Manually created windows are not auto-restored by the plugin —
-            // reapply the saved geometry explicitly (no-op on first launch).
-            {
-                use tauri_plugin_window_state::{StateFlags, WindowExt};
-                if let Err(e) = main_window.restore_state(StateFlags::all()) {
-                    tracing::warn!(err = %e, "failed to restore window state");
-                }
-            }
-
-            // Build + set the native application menu. Errors are logged and the
-            // app continues without a menu rather than panicking (degrade gracefully).
-            match menu::build_menu(app.handle()) {
-                Ok(m) => {
-                    if let Err(e) = app.set_menu(m) {
-                        tracing::warn!(err = %e, "failed to set application menu");
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!(err = %e, "failed to build application menu");
-                }
-            }
-
-            // Grant the mcp-bridge capability at runtime so it is absent from the
-            // static capability set that ships in release builds. Mirrors the
-            // `mcp-bridge`-feature plugin registration above.
-            #[cfg(feature = "mcp-bridge")]
-            mcp_bridge::grant_capability(app.handle());
-
-            // Register the terminal manager (uses the same login-shell env as the
-            // daemon so shells inherit the correct PATH/SHELL).
-            app.manage(TerminalManager::new(shell_env.clone()));
-
-            // Manage daemon port so the report_activity command can read it.
-            app.manage(DaemonPort(daemon_port()));
-
-            // Register the preview child-webview manager.
-            app.manage(PreviewManager::new());
-
-            let daemon_result = boot_daemon(&shell_env);
-
-            // Propagate any daemon-boot error to the renderer via the window title
-            // (best-effort — the renderer polls get_daemon_status).
-            if let Err(ref e) = daemon_result {
-                tracing::error!(err = %e, "daemon failed to start");
-            }
-
-            // Emit daemon status to the main window once it's ready.
-            let win = app.get_webview_window("main").expect("main window missing");
-            let status = match &daemon_result {
-                Ok(handle) => format!("started:pid={}", handle.pid().unwrap_or(0)),
-                Err(e) => format!("error:{e}"),
-            };
-            win.emit("daemon:status", &status)
-                .expect("emit daemon:status failed");
-
-            // Store the handle for the lifetime of the app.
-            if let Ok(handle) = daemon_result {
-                let _ = DAEMON.set(handle);
-                // Surface an unexpected daemon death (bind failure, crash) to the
-                // renderer — otherwise the UI keeps polling a port that may be
-                // owned by a stale daemon and everything skews silently.
-                if let Some(h) = DAEMON.get() {
-                    let app_handle = app.handle().clone();
-                    h.watch_exit(move |code| {
-                        let code_label = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into());
-                        tracing::error!(code = %code_label, "daemon sidecar exited unexpectedly");
-                        if let Some(win) = app_handle.get_webview_window("main") {
-                            let _ = win.emit("daemon:status", &format!("error:daemon exited (code {code_label})"));
-                        }
-                    });
-                }
-            }
-
-            // Start the OS-idle presence reporter (Plan 3, decision 4).
-            // Spawns a background thread; mirrors idle-reporter.ts cadence.
-            presence::start_presence_reporter(daemon_port());
-
-            // Start the auto-updater periodic check scheduler (Plan 3, decision 1).
-            // 10s initial check then every 4h — only in release builds.
-            #[cfg(not(debug_assertions))]
-            updater::schedule_update_checks(app.handle().clone());
-
-            Ok(())
-        })
+        .invoke_handler(ipc_handler())
+        .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
-            // A hard reload of the MAIN webview (e.g. Cmd-R) re-runs the renderer
-            // from scratch, but React unmount effects do NOT fire — so any preview
-            // child webviews from the previous page are orphaned and stick on
-            // screen. Tear them all down the moment the main webview starts
-            // loading a new page. (Preview child webviews have non-"main" labels,
-            // so their own loads never trigger this.)
+            // Reloading the main page skips React cleanup and leaves native preview children alive.
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
             {
@@ -258,21 +112,107 @@ pub fn run() {
         .run(quit::on_run_event);
 }
 
-fn boot_daemon(
-    shell_env: &std::collections::HashMap<String, String>,
-) -> Result<sidecar::DaemonHandle, String> {
-    // External daemon: the user (or a separate process) runs the daemon themselves
-    // (MAINFRAME_EXTERNAL_DAEMON) — don't spawn; the renderer connects to it on
-    // daemon_port(). Mirrors the Electron `MAINFRAME_EXTERNAL_DAEMON` flag.
-    if external_daemon() {
-        tracing::info!(
-            port = daemon_port(),
-            "MAINFRAME_EXTERNAL_DAEMON set — not spawning; assuming an external daemon"
-        );
-        return Ok(sidecar::DaemonHandle::external());
+fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        graphite::set_sidebar_material,
+        get_app_info,
+        get_auth_token,
+        get_homedir,
+        get_daemon_port,
+        get_daemon_status,
+        show_item_in_folder,
+        open_path,
+        read_file,
+        read_file_base64,
+        get_platform,
+        terminal_create,
+        terminal_write,
+        terminal_resize,
+        terminal_kill,
+        log_sink::host_log,
+        report_activity,
+        preview_create,
+        preview_navigate,
+        preview_set_bounds,
+        preview_set_visible,
+        preview_capture,
+        preview_destroy,
+        preview_eval,
+        updater::updater_check,
+        updater::updater_download,
+        updater::updater_install,
+        daemons_list,
+        daemons_upsert,
+        daemons_remove,
+        daemon_token_get,
+        daemon_token_set,
+    ]
+}
+
+/// Launch the daemon on a background thread, then report it to the renderer.
+///
+/// With a cached login-shell env this spawns at once; otherwise it waits for the
+/// capture (bounded by `env_boot::DAEMON_ENV_WAIT`, then the fallback env). The
+/// window already exists, so the renderer polls `get_daemon_status` (`starting`
+/// until the spawn) and receives `daemon:status` afterwards.
+fn launch_daemon(app: tauri::AppHandle, env_boot: env_boot::EnvBoot) {
+    let spawned = std::thread::Builder::new()
+        .name("daemon-launch".into())
+        .spawn(move || {
+            // External daemon: the user (or a separate process) runs the daemon
+            // themselves (MAINFRAME_EXTERNAL_DAEMON) — don't spawn and don't wait
+            // for the env; the renderer connects to it on daemon_port().
+            let launched = if external_daemon() {
+                tracing::info!(
+                    port = daemon_port(),
+                    "MAINFRAME_EXTERNAL_DAEMON set — not spawning; assuming an external daemon"
+                );
+                DAEMON.launch(|| Ok(sidecar::DaemonHandle::external()))
+            } else {
+                // `launch_with` logs which env (cached / login_shell / fallback) it used.
+                // Only a real capture lets the daemon skip its own login-shell probe.
+                daemon_launch::launch_with(&DAEMON, &env_boot, |env, source| {
+                    boot_rust_daemon(env, source != env_boot::EnvSource::Fallback)
+                })
+            };
+            let Some(result) = launched else { return };
+            report_daemon_launch(&app, result);
+        });
+    if let Err(err) = spawned {
+        tracing::error!(error = %err, "could not start the daemon launch thread");
+    }
+}
+
+fn report_daemon_launch(app: &tauri::AppHandle, result: Result<&sidecar::DaemonHandle, String>) {
+    let status = match &result {
+        Ok(handle) => format!("started:pid={}", handle.pid().unwrap_or(0)),
+        Err(err) => {
+            tracing::error!(error = %err, "daemon failed to start");
+            format!("error:{err}")
+        }
+    };
+    if let Err(err) = app.emit("daemon:status", &status) {
+        tracing::warn!(error = %err, "could not emit daemon:status");
     }
 
-    boot_rust_daemon(shell_env)
+    // Surface an unexpected daemon death (bind failure, crash) to the renderer —
+    // otherwise the UI keeps polling a port that may be owned by a stale daemon
+    // and everything skews silently.
+    if let Ok(handle) = result {
+        let app_handle = app.clone();
+        handle.watch_exit(move |code| {
+            let code_label = code
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".into());
+            tracing::error!(code = %code_label, "daemon sidecar exited unexpectedly");
+            if let Some(win) = app_handle.get_webview_window("main") {
+                let _ = win.emit(
+                    "daemon:status",
+                    &format!("error:daemon exited (code {code_label})"),
+                );
+            }
+        });
+    }
 }
 
 /// Boot the Rust `mainframe-daemon` binary directly.
@@ -282,8 +222,9 @@ fn boot_daemon(
 /// AND its adapter children inherit the resolved PATH.
 fn boot_rust_daemon(
     shell_env: &std::collections::HashMap<String, String>,
+    shell_env_resolved: bool,
 ) -> Result<sidecar::DaemonHandle, String> {
-    let daemon_bin = resolve_rust_daemon_bin()?;
+    let daemon_bin = daemon_binary::resolve_rust_daemon_bin()?;
 
     tracing::info!(
         daemon = %daemon_bin.display(),
@@ -294,66 +235,10 @@ fn boot_rust_daemon(
     sidecar::spawn_daemon(sidecar::SidecarConfig {
         program: sidecar::DaemonProgram { daemon_bin },
         shell_env: shell_env.clone(),
+        shell_env_resolved,
         daemon_port: daemon_port(),
         data_dir: daemon_data_dir_override(std::env::var_os("MAINFRAME_DATA_DIR")),
     })
-}
-
-/// Locate the Rust `mainframe-daemon` binary.
-///
-/// Precedence:
-///   1. `MAINFRAME_RUST_DAEMON_PATH` env override — dev / CI (both profiles).
-///   2. Bundled externalBin next to the exe — **release only**.
-///   3. Monorepo `packages/core-rs/target/{release,debug}/mainframe-daemon` — dev.
-///
-/// In debug the bundled binary is skipped so a stale packaged artifact never
-/// shadows a fresh `cargo build`. An explicit env override is always honored.
-fn resolve_rust_daemon_bin() -> Result<PathBuf, String> {
-    if let Ok(raw) = std::env::var("MAINFRAME_RUST_DAEMON_PATH") {
-        let path = PathBuf::from(&raw);
-        if path.exists() {
-            tracing::info!(path = %path.display(), "rust daemon resolved (env override)");
-            return Ok(path);
-        }
-        return Err(format!("MAINFRAME_RUST_DAEMON_PATH={raw} does not exist"));
-    }
-
-    if !cfg!(debug_assertions) {
-        if let Some(bundled) = sidecar::find_bundled_rust_daemon() {
-            tracing::info!(path = %bundled.display(), "rust daemon resolved (bundled)");
-            return Ok(bundled);
-        }
-    }
-
-    // Dev fallback: walk up to the monorepo root, prefer a release build.
-    let exe = std::env::current_exe().map_err(|e| format!("cannot determine exe path: {e}"))?;
-    let bin_name = format!("mainframe-daemon{}", std::env::consts::EXE_SUFFIX);
-    let mut dir = exe.as_path();
-    loop {
-        if dir.join("pnpm-workspace.yaml").exists() {
-            for profile in ["release", "debug"] {
-                let candidate = dir
-                    .join("packages/core-rs/target")
-                    .join(profile)
-                    .join(&bin_name);
-                if candidate.exists() {
-                    tracing::info!(path = %candidate.display(), "rust daemon resolved (monorepo)");
-                    return Ok(candidate);
-                }
-            }
-            return Err(format!(
-                "monorepo root at {} but no {bin_name} in packages/core-rs/target/{{release,debug}} — run `cargo build --release -p mainframe-daemon` in packages/core-rs or set MAINFRAME_RUST_DAEMON_PATH",
-                dir.display()
-            ));
-        }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => break,
-        }
-    }
-
-    Err("could not locate monorepo root (pnpm-workspace.yaml) — set MAINFRAME_RUST_DAEMON_PATH"
-        .to_string())
 }
 
 // ── Resolver unit tests ───────────────────────────────────────────────────────
@@ -402,11 +287,5 @@ fn get_daemon_port() -> u16 {
 
 #[tauri::command]
 fn get_daemon_status() -> String {
-    match DAEMON.get() {
-        Some(h) => match h.pid() {
-            Some(pid) => format!("running:{pid}"),
-            None => "exited".to_string(),
-        },
-        None => "not_started".to_string(),
-    }
+    DAEMON.status()
 }

@@ -1,0 +1,57 @@
+# Shared transcript spike
+
+The native transcript is the default. To try the shared transcript, set
+`EXPO_PUBLIC_TRANSCRIPT_EMBED=1` for prebuild and the native build or Metro.
+The capable build links a native asset server. In Settings, turn on Shared transcript.
+The preference persists and starts off on a fresh install. Install CMake and make sure
+Xcode can find it on PATH before building for iOS. Use a fresh generated
+native project when changing the flag. For an iOS simulator build:
+
+```sh
+export EXPO_PUBLIC_TRANSCRIPT_EMBED=1
+npx expo prebuild --platform ios
+npx expo run:ios --configuration Release --no-bundler --device '<simulator name>'
+```
+
+Pair with an isolated daemon on a port other than 31415. Use a fictional
+project and session. Open Sessions, then open an existing chat. Verify
+history, send a plain-text prompt, stop a running prompt, return to Sessions
+and reopen the chat. Repeat in light and dark appearance. Foreground the
+app after suspension and try a tool row that loads a lazy chunk.
+
+With the setting on, the root layout prewarms one WebView before a chat
+opens. The host initializes it on the first chat and sends `open-chat` on
+switches. Returning to the same chat preserves the mounted transcript.
+Changing the daemon, re-pairing the active daemon, or changing the theme
+or font scale reloads the document and initializes the current chat again. The first message of a new
+session uses the native draft flow.
+
+To measure locally, build with `EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS=1` and
+retain the isolated daemon's output. The native log records command names,
+outcomes, elapsed milliseconds and state transitions. It distinguishes a
+command unavailable in the native host, a page reset, a timeout and a
+negative bridge acknowledgement. Bridge v1 returns only `ok: false` for
+both an unavailable embed command and a provider rejection. Inspect the
+transcript and isolated daemon output for the reason. A 35-second
+command timeout keeps the transcript and draft available. Reload restarts
+the asset server on loopback port 39827 and reopens the current chat.
+
+The regular Android spike build allows HTTP to the asset server at
+`127.0.0.1` and uses HTTPS for remote daemons. For isolated Android LAN
+testing, set `TRANSCRIPT_ANDROID_LAB_HTTP=1` during prebuild. Android's
+network security policy applies cleartext permission app-wide in that build.
+Use a fictional paired daemon and keep that build on the lab network.
+
+## Refreshing the bundle
+
+Check out the desired Mainframe revision in a separate directory and follow
+`packages/ui/docs/transcript-embed.md`. From this repository run:
+
+```sh
+python3 scripts/pin-transcript-embed.py \
+  /path/to/mainframe/packages/ui/dist/transcript-embed <full-commit-sha>
+```
+
+Commit the archive and its pin together. The native file-system peer stays
+at 2.40.4 because 2.41.0 uses ArrayBuffer in its TurboModule schema, which
+React Native 0.83's iOS codegen rejects.
