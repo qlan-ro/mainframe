@@ -13,7 +13,7 @@ import {
   type PhaseStatus,
   type PhaseView,
 } from '@/features/chat/workflow/workflow-phase-view';
-import { isTerminalRunStatus } from '@/features/chat/workflow/workflow-progress';
+import { isTerminalRunStatus } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { cn } from '@/lib/utils';
 import { ActivitySpinner } from './ActivitySpinner';
 import { useFocusLoss } from './use-row-focus';

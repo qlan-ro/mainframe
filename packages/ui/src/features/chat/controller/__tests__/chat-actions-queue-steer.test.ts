@@ -17,11 +17,15 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), success: vi.fn(), war
 import { mfToast } from '@/lib/toast';
 import { cancelQueuedMessage } from '../../../../lib/api/chats';
 import { publishCommands } from '../../commands/command-registry';
-import { NotSentError } from '../../../../lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { CLAIM_MS, useHeldQueue } from '../../composer/queue/held-queue-store';
 import { forgetSent } from '../../composer/queue/sent-order';
 import { holdQueuedMessages, sendChatMessage, sendHeldMessages, type ChatActionHost } from '../chat-actions';
-import { createChatThreadState, reduceChatThreadState, type ChatStateEvent } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatStateEvent,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { withSteer } from '../steer';
 
 const CHAT = 'chat-1';

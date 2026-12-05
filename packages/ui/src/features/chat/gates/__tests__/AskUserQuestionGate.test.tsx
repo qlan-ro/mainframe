@@ -20,7 +20,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { PermissionOption } from '@qlan-ro/mainframe-types';
-import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { ReplyFn } from '../gate-types';
 import { AskUserQuestionGate } from '../AskUserQuestionGate';
 

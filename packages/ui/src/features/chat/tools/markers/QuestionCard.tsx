@@ -5,10 +5,20 @@
  * chosen, the viewer's own words, the note, and any question left open.
  */
 import { useTranscriptScope, type TranscriptScope } from '../../messages/turn/transcript-scope';
-import { resolveToolStatus, settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import {
+  resolveToolStatus,
+  settledStatus,
+  wasCancelled,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { FrozenQuestionnaire } from './FrozenQuestionnaire';
-import { NOT_ANSWERED, NOT_RECORDED, questionFailed, questionRecords, replyOf } from './question-record';
+import {
+  NOT_ANSWERED,
+  NOT_RECORDED,
+  questionFailed,
+  questionRecords,
+  replyOf,
+} from '@qlan-ro/mainframe-client-core/transcript/tools/markers/question-record';
 
 /** The CLI's replies when nothing was answered. */
 const SKIPPED = 'User skipped the question';

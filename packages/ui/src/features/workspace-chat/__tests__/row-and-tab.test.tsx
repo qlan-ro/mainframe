@@ -16,7 +16,10 @@ import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider, type ConnectionStatus } from '@/app/ConnectionStatusContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { createChatThreadState, type ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { RootTranscriptScope } from '@/features/chat/messages/turn/transcript-scope';
 import { TurnTranscript } from '@/features/chat/messages/turn/TurnTranscript';
 import { assistant, bash, running, text, tool, user } from '@/features/chat/messages/turn/__tests__/fixtures';

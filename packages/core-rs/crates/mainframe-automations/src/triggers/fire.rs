@@ -2,7 +2,7 @@
 //! sweep, the event router, and chaining. Best-effort: a since-disabled or
 //! deleted automation and a dedup-key loss are silent no-ops, not errors — the
 //! webhook route bypasses this and calls the interpreter directly because it
-//! must tell a duplicate (200) from a start failure (500, A7).
+//! must tell a duplicate (200) from a start failure (500 so the sender retries).
 
 use std::sync::Arc;
 

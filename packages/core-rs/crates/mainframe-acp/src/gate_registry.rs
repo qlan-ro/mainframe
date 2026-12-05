@@ -10,7 +10,7 @@
 //! call [`GateRegistry::mark_resolved`] from that event and
 //! [`GateRegistry::claim`] before ever calling `respond_to_permission`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Per-chat cap on remembered resolved request ids — mirrors
 /// `PermissionManager::CANCELLED_MEMORY`'s bounded-tombstone pattern so a
@@ -29,13 +29,15 @@ pub enum AnswerOutcome {
 
 #[derive(Default)]
 pub struct GateRegistry {
-    /// The request currently being applied per chat, so a second concurrent
-    /// answer for the same request loses the race deterministically.
-    claimed: HashMap<String, String>,
+    /// The requests currently being applied per chat, so a second concurrent
+    /// answer for the same request loses the race deterministically. A chat
+    /// can hold several open gates at once (parallel tool calls), so each
+    /// in-flight request keeps its own claim.
+    claimed: HashMap<String, HashSet<String>>,
     /// Bounded FIFO of request ids resolved per chat (from any surface),
     /// oldest evicted first — a late answer against one of these is
     /// `AlreadyResolved` even after the claim above is cleared.
-    resolved: HashMap<String, Vec<String>>,
+    resolved: HashMap<String, VecDeque<String>>,
 }
 
 impl GateRegistry {
@@ -48,23 +50,24 @@ impl GateRegistry {
         if self.is_resolved(chat_id, request_id) {
             return AnswerOutcome::AlreadyResolved;
         }
-        match self.claimed.get(chat_id) {
-            Some(current) if current == request_id => AnswerOutcome::AlreadyResolved,
-            _ => {
-                self.claimed
-                    .insert(chat_id.to_string(), request_id.to_string());
-                AnswerOutcome::Apply
-            }
+        let claims = self.claimed.entry(chat_id.to_string()).or_default();
+        if claims.insert(request_id.to_string()) {
+            AnswerOutcome::Apply
+        } else {
+            AnswerOutcome::AlreadyResolved
         }
     }
 
     /// Undo a [`GateRegistry::claim`] whose apply failed (e.g.
     /// `respond_to_permission` errored) so a retried answer is not wedged
     /// behind `AlreadyResolved` until chat teardown. A no-op unless this
-    /// `request_id` holds the chat's current claim.
+    /// `request_id` holds a claim on the chat.
     pub fn release(&mut self, chat_id: &str, request_id: &str) {
-        if self.claimed.get(chat_id).is_some_and(|id| id == request_id) {
-            self.claimed.remove(chat_id);
+        if let Some(claims) = self.claimed.get_mut(chat_id) {
+            claims.remove(request_id);
+            if claims.is_empty() {
+                self.claimed.remove(chat_id);
+            }
         }
     }
 
@@ -72,14 +75,12 @@ impl GateRegistry {
     /// from the CLI cancelling it. Idempotent: marking an already-resolved
     /// id again is a no-op past the bounded memory.
     pub fn mark_resolved(&mut self, chat_id: &str, request_id: &str) {
-        if self.claimed.get(chat_id).is_some_and(|id| id == request_id) {
-            self.claimed.remove(chat_id);
-        }
+        self.release(chat_id, request_id);
         let ring = self.resolved.entry(chat_id.to_string()).or_default();
         if !ring.iter().any(|id| id == request_id) {
-            ring.push(request_id.to_string());
-            while ring.len() > RESOLVED_MEMORY {
-                ring.remove(0);
+            ring.push_back(request_id.to_string());
+            if ring.len() > RESOLVED_MEMORY {
+                ring.pop_front();
             }
         }
     }

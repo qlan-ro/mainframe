@@ -166,6 +166,35 @@ async fn broadcasts_file_changed_on_real_modify() {
     }
 }
 
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn reading_a_watched_file_does_not_broadcast_file_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("watched.txt");
+    touch(&file);
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let svc = FileWatcherService::new(move |event| {
+        let _ = tx.send(event);
+    });
+    let path = file.to_str().unwrap();
+    svc.subscribe(path, path);
+
+    assert_eq!(std::fs::read(&file).unwrap(), b"x");
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), rx.recv())
+            .await
+            .is_err(),
+        "reading the watched file should produce no event"
+    );
+
+    std::fs::write(&file, b"changed").unwrap();
+    assert!(matches!(
+        wait_for_event(&mut rx).await,
+        Some(DaemonEvent::FileChanged { path: changed }) if changed == path
+    ));
+}
+
 /// Subscribers racing on one path must each hold a reference: the watcher
 /// survives until every one of them has left.
 #[test]

@@ -16,7 +16,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { useRef } from 'react';
 import type { Chat, ControlResponse, PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import type { ChatThreadState, ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatThreadState, ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const symbolMfExtras = Symbol('mainframe-chat-extras');
 

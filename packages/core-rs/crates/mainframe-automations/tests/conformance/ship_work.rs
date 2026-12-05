@@ -1,4 +1,4 @@
-//! §12 Ship work: a manual run whose showWhen form drives an If. The "create
+//! Ship work: a manual run whose showWhen form drives an If. The "create
 //! new" branch files an ADO item and threads its id into the PR body; the
 //! "skip" branch leaves ⟨workItemId⟩ unset so it renders empty.
 

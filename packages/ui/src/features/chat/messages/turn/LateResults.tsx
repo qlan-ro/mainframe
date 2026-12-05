@@ -11,15 +11,15 @@ import { Bot, Check, CircleStop, CircleX, ListChecks, SquareTerminal, type Lucid
 import type { CompletionStatus, TurnCompletion } from '@qlan-ro/mainframe-types';
 import { TraceIcon, TraceLine, TraceTitle, type TraceStatus } from '@/components/ui/trace';
 import { MarkerPill } from '../../tools/markers/MarkerPill';
-import { parseDelegateResult } from '../../orchestration/delegate-result';
+import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { useChatTitle } from '../../orchestration/use-session-items';
-import { subagentFact } from '../../view-model/subagent-facts';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import { argText, toolTarget } from '../../view-model/turn/tool-values';
-import type { ToolPart } from '../../view-model/turn/types';
+import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { argText, toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useMessageSelector } from '../../view-model/message-data';
-import { taskResultsIn } from '../../markers/task-results';
-import type { TaskResultMarker } from '../../markers/agent-message';
+import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { Prose } from './Prose';
 import { useTurnSelector } from './turn-context';
 

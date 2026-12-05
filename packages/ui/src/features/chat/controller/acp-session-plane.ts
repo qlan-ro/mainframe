@@ -1,21 +1,21 @@
 import { noteScrollTrace } from '../thread/scroll-trace-events';
 import { AcpHistory } from './acp-history';
-import { isHeldHistoryItem } from './acp-history-items';
+import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { planeWindowHost } from './acp-plane-window-host';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import type { WithTurnRows } from '@/lib/daemon/acp-history-client';
-import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
+import type { WithTurnRows } from '@qlan-ro/mainframe-client-core';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../view-model/acp-item-accumulator';
-import type { ChatStateEvent } from './chat-thread-state';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionAttachment, type AcpSessionClientPort } from './acp-session-attachment';
-import { AcpTranscriptStore } from './acp-transcript-store';
-import type { ReplayStage } from './acp-replay-stage';
+import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
+import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
 import { AcpGateTracker } from './acp-session-gates';
-import { AcpRunState, type RunSnapshot } from './acp-run-state';
-import { ResumeCursorTracker } from './acp-resume-cursor';
+import { AcpRunState, type RunSnapshot } from '@qlan-ro/mainframe-client-core/controller/acp-run-state';
+import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/acp-resume-cursor';
 
 export type { AcpSessionClientPort } from './acp-session-attachment';
 

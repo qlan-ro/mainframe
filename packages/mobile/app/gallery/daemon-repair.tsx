@@ -1,0 +1,40 @@
+import { View } from 'react-native';
+import { SessionsHome } from '../../components/sessions/SessionsHome';
+import { DaemonOverlays } from '../../components/daemon/DaemonOverlays';
+import { MV_DAEMONS_SEED, MV_SESSIONS_VM, useSeedServers } from '../../gallery/fixtures';
+import { useForceColorScheme } from '../../gallery/use-force-color-scheme';
+
+const PROJECT_FILTERS = ['All', 'mainframe', 'mainframe-mobile', 'dotfiles'];
+
+/** Full-screen frost overlay when the active server ("Old laptop") needs re-pairing. */
+export default function GalleryDaemonRepair() {
+  useForceColorScheme('light');
+  useSeedServers(MV_DAEMONS_SEED, 'oldbox');
+
+  if (!__DEV__) return null;
+
+  return (
+    <View testID="gallery-daemon-repair" className="flex-1 bg-mv-window-bg">
+      <View style={{ flex: 1 }} pointerEvents="none">
+        <SessionsHome
+          testID="gallery-daemon-repair-sessions"
+          activeSessions={MV_SESSIONS_VM.slice(0, 2)}
+          recentSessions={MV_SESSIONS_VM.slice(2)}
+          projectFilters={PROJECT_FILTERS}
+          activeFilter="All"
+          onFilterChange={() => {}}
+          search=""
+          onSearchChange={() => {}}
+          refreshing={false}
+          onRefresh={() => {}}
+          onSessionPress={() => {}}
+          onArchive={(_id, close) => close()}
+          onOpenSandbox={() => {}}
+          onNewSession={() => {}}
+          canCreate
+        />
+      </View>
+      <DaemonOverlays force />
+    </View>
+  );
+}

@@ -1,8 +1,8 @@
 /** A run of steps as rows, text between them as plain lines, consecutive calls folded into one row. */
 import { memo, useMemo } from 'react';
-import { isMarkerTool } from '../../view-model/turn/tool-kind';
-import { groupSteps, type Step } from '../../view-model/turn/group-steps';
-import type { TurnUnit } from '../../view-model/turn/types';
+import { isMarkerTool } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { groupSteps, type Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { ImageRow, TextUnit, ThoughtRow } from './TextUnit';
 import { ToolRow, type ToolRowProps } from './ToolRow';

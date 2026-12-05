@@ -11,7 +11,7 @@ import { BodyNote } from '../../tools/bodies/Surface';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { HtmlPreviewBody } from '../../tools/html-preview/HtmlPreviewBody';
 import { inlinePreviewReference } from './inline-preview-reference';
-import { publishedPreview } from '../../view-model/turn/tool-values';
+import { publishedPreview } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { RowDisclosure, traceStatus } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
 import { RowGlyph } from './RowGlyph';

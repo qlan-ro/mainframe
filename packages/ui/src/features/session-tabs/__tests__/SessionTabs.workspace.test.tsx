@@ -50,9 +50,9 @@ import { SessionTabs } from '../SessionTabs';
 const render = () => rtlRender(<SessionTabs />, { wrapper: TooltipProvider });
 
 const SESSIONS = [
-  { id: 'chat-a', status: 'regular', custom: { projectId: 'proj-1' }, title: 'Fix the parser' },
-  { id: 'chat-b', status: 'regular', custom: { projectId: 'proj-1' }, title: 'Write the docs' },
-  { id: 'chat-p', status: 'regular', custom: { projectId: 'proj-2' }, title: 'Peek at history' },
+  { id: 'chat-a', remoteId: 'chat-a', status: 'regular', custom: { projectId: 'proj-1' }, title: 'Fix the parser' },
+  { id: 'chat-b', remoteId: 'chat-b', status: 'regular', custom: { projectId: 'proj-1' }, title: 'Write the docs' },
+  { id: 'chat-p', remoteId: 'chat-p', status: 'regular', custom: { projectId: 'proj-2' }, title: 'Peek at history' },
 ];
 
 /** Pinned a + b, previewing p — chat-a active unless a case says otherwise. */

@@ -7,7 +7,7 @@ import { useSessionItems } from '../chat/orchestration/use-session-items';
 import { RequestGroupBody, RequestToastBody, describeGate, type RequestToast } from './RequestToastBody';
 import { gateKind, groupRequests, type GateKind } from './request-model';
 import { useRequestToastPreferences } from './request-toast-preferences';
-import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { mfToast, type MfRequestToast } from '@/lib/toast';
 import type { ReplyFn } from '../chat/gates/gate-types';
 

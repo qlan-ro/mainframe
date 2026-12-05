@@ -2,6 +2,22 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Proposal-TranscriptMarkersDark.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · dark",
+      "w": 1160,
+      "x": 5004,
+      "y": 1820
+    },
+    "Proposal-TranscriptMarkersLight.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · light",
+      "w": 1160,
+      "x": 3764,
+      "y": 1820
+    },
     "Chat-ThreadAgentPrompts.dc.html": {
       "h": 690,
       "page": "transcript",
@@ -24,6 +40,14 @@
       "title": "Chat — transcript dividers",
       "w": 720,
       "x": 10100,
+      "y": 0
+    },
+    "Proposal-ProjectOverview.dc.html": {
+      "h": 2420,
+      "page": "proposals",
+      "title": "New session project overview",
+      "w": 1560,
+      "x": 5560,
       "y": 0
     },
     "Proposal-TurnNavigator.dc.html": {
@@ -170,6 +194,14 @@
       "w": 1792,
       "x": 0,
       "y": 4415
+    },
+    "Chat-TranscriptEmbed.dc.html": {
+      "h": 700,
+      "page": "transcript",
+      "title": "Chat transcript embed",
+      "w": 796,
+      "x": 8000,
+      "y": 0
     },
     "Chat-Thread.dc.html": {
       "h": 4706,
@@ -664,6 +696,9 @@
     }
   },
   "order": [
+    "Proposal-ProjectOverview.dc.html",
+    "Proposal-TranscriptMarkersLight.dc.html",
+    "Proposal-TranscriptMarkersDark.dc.html",
     "Proposal-TurnNavigator.dc.html",
     "Proposal-CheckpointFork.dc.html",
     "Chat-Thread-Checkpoints.dc.html",
@@ -684,6 +719,7 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-TranscriptEmbed.dc.html",
     "Chat-Thread-Questions.dc.html",
     "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",

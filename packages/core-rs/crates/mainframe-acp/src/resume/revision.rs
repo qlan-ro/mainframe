@@ -1,5 +1,4 @@
-//! Revision-cursor resume support, split out of `resume.rs` to keep it under
-//! 300 lines. Resolves a `session/resume` cursor against a chat's `RevisionLog`
+//! Revision-cursor resume support. Resolves a `session/resume` cursor against a chat's `RevisionLog`
 //! when the connection opted in and the chat has one; otherwise falls straight
 //! through to the item/start replay (`super::replay`) with no `cursor` meta at
 //! all, so a connection that never negotiated the feature sees no

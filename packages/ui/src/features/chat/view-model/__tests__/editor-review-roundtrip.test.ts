@@ -17,7 +17,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { formatReview } from '@/lib/editor/format-line-comment';
-import { parseReviewComment } from '../parse-review-comment';
+import { parseReviewComment } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-review-comment';
 
 // ---------------------------------------------------------------------------
 // RT1 — single comment round-trip

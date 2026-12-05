@@ -390,3 +390,18 @@ jobs:
 
           gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" -F draft=false >/dev/null
           echo "Published release $TAG (draft -> published)."
+
+  # GITHUB_TOKEN release events do not start downstream workflows.
+  dispatch-types:
+    needs: publish-release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch the npm publisher
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: gh workflow run publish-types.yml --repo "$REPO" --ref "$DEFAULT_BRANCH" -f ref="$RELEASE_SHA"

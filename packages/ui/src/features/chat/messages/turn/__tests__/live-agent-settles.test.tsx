@@ -9,7 +9,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
-import { AcpItemAccumulator } from '../../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../../view-model/convert-acp-item';
 import { normalizeMessage } from '../../../view-model/aui-bridge';
 import { TurnFixture, user, openAgentWork } from './fixtures';

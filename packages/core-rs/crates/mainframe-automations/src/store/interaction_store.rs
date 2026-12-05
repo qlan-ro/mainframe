@@ -1,4 +1,4 @@
-//! Interaction persistence and the one-transaction resolve (contract §3):
+//! Interaction persistence and the one-transaction resolve:
 //! claiming `pending→answered` and writing the answers into the run
 //! checkpoint commit atomically — a crash cannot strand an `answered`
 //! interaction against a still-`waiting` step.

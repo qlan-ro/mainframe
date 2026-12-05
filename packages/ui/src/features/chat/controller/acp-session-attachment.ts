@@ -1,18 +1,24 @@
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ReplayCursor } from '../../../lib/daemon/acp-client';
-import { AcpSessionCapabilities } from './acp-session-capabilities';
+import { AcpSessionCapabilities } from '@qlan-ro/mainframe-client-core/controller/acp-session-capabilities';
 import { FullReplayRetry, type FullReplayTrigger } from './acp-full-replay';
-import { ReplayCancelledError } from './acp-replay-window';
+import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 import { ReplayWindowCoordinator } from './acp-replay-coordinator';
-import { SnapshotRejectionRecovery } from './acp-snapshot-rejection';
+import { SnapshotRejectionRecovery } from '@qlan-ro/mainframe-client-core/controller/acp-snapshot-rejection';
 import { wireAcpSessionListeners } from './acp-session-listeners';
-import type { ApplyOutcome } from '../view-model/acp-item-accumulator';
-import type { ReplayStage } from './acp-replay-stage';
-import type { AcpSessionAttachmentHost, AcpSessionClientPort } from './acp-session-attachment-types';
+import type { ApplyOutcome } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
+import type {
+  AcpSessionAttachmentHost,
+  AcpSessionClientPort,
+} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
-export type { AcpSessionAttachmentHost, AcpSessionClientPort } from './acp-session-attachment-types';
+export type {
+  AcpSessionAttachmentHost,
+  AcpSessionClientPort,
+} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
-import { requestResume, type ResumeOptions } from './acp-resume-request';
+import { requestResume, type ResumeOptions } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
 
 export class AcpSessionAttachment {
   private client: AcpSessionClientPort | null = null;

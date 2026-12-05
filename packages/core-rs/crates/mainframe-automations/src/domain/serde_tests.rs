@@ -1,5 +1,5 @@
-//! Serde round-trips per variant with EXACT contract §1 wire names,
-//! deny_unknown_fields, defaults, and the A9 `attachments` literal.
+//! Serde round-trips per variant with EXACT wire names, deny_unknown_fields, defaults, and the
+//! `attachments` literal.
 
 use serde_json::{Value, json};
 

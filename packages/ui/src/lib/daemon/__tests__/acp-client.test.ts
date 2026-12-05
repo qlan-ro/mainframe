@@ -5,7 +5,7 @@
  * split to keep each file under the 300-line cap). Shared FakeSocket +
  * connectedClient() live in acp-client-test-kit.ts.
  */
-import { NotSentError } from '../not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AcpFacadeClient } from '../acp-client';
 import { FakeSocket, initializeResult, flushMicrotasks, connectedClient } from './acp-client-test-kit';

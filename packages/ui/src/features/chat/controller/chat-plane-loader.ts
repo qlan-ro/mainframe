@@ -20,8 +20,8 @@ import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
 import type { ChatActionHost } from './chat-actions';
 import { getChat, getChatWorkflowRuns } from '../../../lib/api/chats';
 import type { AcpClientHandle } from './acp-chat-controller';
-import { ReplayCancelledError } from './acp-replay-window';
-import type { ChatStateEvent } from './chat-thread-state';
+import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatLoaderHost {
   getPort(): number;

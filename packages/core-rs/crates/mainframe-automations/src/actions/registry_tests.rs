@@ -85,7 +85,7 @@ fn output_type_enum_is_exactly_text_number_list_record() {
     ] {
         assert_eq!(serde_json::to_string(&ty).unwrap(), wire);
     }
-    // `none` was dropped by contract §5 — it must not deserialize.
+    // `none` must fail to deserialize.
     assert!(serde_json::from_str::<ActionOutputType>("\"none\"").is_err());
 }
 
@@ -108,9 +108,8 @@ fn unknown_id_is_an_error() {
     assert_eq!(err.to_string(), "unknown action 'nope.nothing'");
 }
 
-/// Contract §5: every launch action's named outputs, in order, as the
-/// validator sees them. The manifests are the single source, so this pins
-/// the contract's output table against accidental manifest edits.
+/// Named outputs for each launch action, in the order the validator sees them. The manifests are
+/// the single source, so this pins the contract's output table against accidental manifest edits.
 #[test]
 fn launch_catalog_matches_the_contract_output_table() {
     use crate::domain::catalog::action_outputs;
@@ -176,11 +175,10 @@ fn the_static_manifest_table_matches_the_registered_actions() {
     assert_eq!(registry.catalog(), table);
 }
 
-/// The wire `ActionCatalogEntry` shape (GET /api/automation-actions): camelCase
-/// keys, `credentialLabelHint` omitted when absent, `available` true for an
-/// action with no external prerequisite, and
-/// `fields`/`hasOutputAs`/`idempotent` now cross the wire (the bug this test
-/// used to assert away).
+/// The wire `ActionCatalogEntry` shape (GET /api/automation-actions): camelCase keys,
+/// `credentialLabelHint` omitted when absent, `available` true for an action with no external
+/// prerequisite, and `fields`/`hasOutputAs`/`idempotent` now cross the wire (the bug this test used
+/// to assert away).
 #[tokio::test]
 async fn wire_catalog_projects_manifests_to_the_contract_shape() {
     let mut registry = ActionRegistry::new();
@@ -192,7 +190,7 @@ async fn wire_catalog_projects_manifests_to_the_contract_shape() {
     let entries = registry.wire_catalog().await;
     let json = serde_json::to_value(&entries).unwrap();
 
-    // Launch catalog carries no mcp entries (contract §9).
+    // Launch catalog carries no mcp entries.
     assert!(
         entries.iter().all(|e| !e.id.starts_with("mcp:")),
         "no mcp:* entries at launch"

@@ -1,15 +1,8 @@
-import { apiBase, request } from './http';
+import { createHtmlPreviewsApi } from '@qlan-ro/mainframe-client-core/api/html-previews';
+import * as http from './http';
 
-export async function getHtmlPreviewUrl(
-  chatId: string,
-  previewId: string,
-  toolCallId: string,
-  signal?: AbortSignal,
-): Promise<string> {
-  const base = apiBase();
-  const id = encodeURIComponent(previewId);
-  const path = `/api/chats/${encodeURIComponent(chatId)}/html-previews/${id}`;
-  const query = `?toolCallId=${encodeURIComponent(toolCallId)}`;
-  const { ticket } = await request<{ ticket: string }>('POST', `${base}${path}${query}`, undefined, signal);
-  return `${base}/api/html-preview-document/${id}?ticket=${encodeURIComponent(ticket)}`;
-}
+export const {
+  getHtmlPreviewUrl,
+}: {
+  getHtmlPreviewUrl(chatId: string, previewId: string, toolCallId: string, signal?: AbortSignal): Promise<string>;
+} = createHtmlPreviewsApi(http);

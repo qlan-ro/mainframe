@@ -1,5 +1,5 @@
-//! files.append / files.write / files.read: create-or-append, truncate,
-//! text/lines read, `~` expansion, contract §5 outputs.
+//! Files.append / files.write / files.read: create-or-append, truncate,
+//! text and line reads, `~` expansion, and named outputs.
 
 use serde_json::json;
 

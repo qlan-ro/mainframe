@@ -1,7 +1,10 @@
 import { create } from 'zustand';
-import type { TranscriptMessage, TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptMessageLike,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
 import { normalizeMessage } from '../../view-model/aui-bridge';
 import {

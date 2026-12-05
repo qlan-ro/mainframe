@@ -9,7 +9,7 @@ use crate::store::{RunRecord, RunTriggerContext};
 use super::{AutomationsEngine, EngineError};
 
 /// The runs page every list route serves.
-pub(super) const RUNS_PAGE: u32 = 50;
+const RUNS_PAGE: u32 = 50;
 
 impl AutomationsEngine {
     pub async fn run_manually(&self, id: &str) -> Result<RunRecord, EngineError> {

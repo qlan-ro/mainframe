@@ -24,7 +24,7 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ControlUpdate, PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
-import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { PermissionGate, type ReplyFn } from '../PermissionGate';
 import { installGateLayout } from './gate-layout';
 

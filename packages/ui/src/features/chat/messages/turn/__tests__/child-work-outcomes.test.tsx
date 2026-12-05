@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';

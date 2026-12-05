@@ -102,7 +102,7 @@ Without these env vars, `electron-builder` produces unsigned builds — no error
 
 ### Step 3 — Add EXPO_TOKEN to GitHub Secrets
 
-Go to the **`qlan-ro/mainframe-mobile`** repo (not the root monorepo): **Settings > Secrets and variables > Actions > New repository secret**
+Go to the **`qlan-ro/mainframe`** repo: **Settings > Secrets and variables > Actions > New repository secret**
 
 | Secret name | Value |
 |-------------|-------|
@@ -174,7 +174,7 @@ For automated submission from CI, create an **App Store Connect API Key**:
 2. Create a new app: "Mainframe", package name `ro.qlan.mainframe.app`
 3. Complete the store listing (description, screenshots, content rating, etc.)
 
-For automated submission, create a Google Cloud Service Account:
+Android submission is pending verification. To prepare it, create a Google Cloud Service Account:
 1. Go to [Google Cloud Console](https://console.cloud.google.com)
 2. Create a project (or use existing)
 3. Enable the **Google Play Android Developer API**
@@ -186,15 +186,7 @@ For automated submission, create a Google Cloud Service Account:
 
 ### Step 9 — Trigger a Mobile Release
 
-From the mobile submodule directory:
-
-```bash
-cd packages/mobile
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The `release.yml` workflow in `qlan-ro/mainframe-mobile` will build both platforms on EAS Cloud and submit to both stores.
+Dispatch **Mobile release** from the Actions tab. EAS Cloud builds both platforms and automatically submits the iOS build from that run to App Store Connect. Android submission is pending verification.
 
 ---
 
@@ -203,6 +195,6 @@ The `release.yml` workflow in `qlan-ro/mainframe-mobile` will build both platfor
 | What | Trigger | Where it runs |
 |------|---------|---------------|
 | Desktop release (all platforms) | Push `v*` tag | GitHub Actions (macOS/Windows/Linux runners) |
-| Mobile release (iOS + Android) | Push `v*` tag in `mainframe-mobile` repo | GitHub Actions → EAS Cloud |
+| Mobile release (iOS build and submit, Android build) | Dispatch **Mobile release** | GitHub Actions → EAS Cloud |
 | Desktop signing | Automatic if `CSC_LINK` secret exists | macOS runner only |
 | Mobile signing | Automatic via EAS managed credentials | EAS Cloud |

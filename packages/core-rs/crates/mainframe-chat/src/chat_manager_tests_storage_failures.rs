@@ -56,14 +56,15 @@ async fn failed_steer_mentions_do_not_fail_delivered_steer() {
 }
 
 #[tokio::test]
-async fn failed_archive_list_and_write_still_tears_down_and_emits_ended() {
+async fn failed_archive_list_preserves_shared_scope_and_still_tears_down() {
     let (mgr, deps, session) = title_cmd_manager(Some("named"));
     *deps.store.write_failure.lock().unwrap() = Some("write failed".into());
     *deps.store.list_failure.lock().unwrap() = Some("list failed".into());
     *deps.workspace.has_launches.lock().unwrap() = true;
     mgr.archive_chat("chat-1", false).await;
     assert_eq!(session.kills.load(Ordering::SeqCst), 1);
-    assert!(!deps.workspace.stop_calls.lock().unwrap().is_empty());
+    assert!(deps.workspace.stop_calls.lock().unwrap().is_empty());
+    assert!(deps.workspace.tunnel_stop_calls.lock().unwrap().is_empty());
     assert!(mgr.get_active("chat-1").is_none());
     assert!(
         deps.events()
@@ -72,7 +73,7 @@ async fn failed_archive_list_and_write_still_tears_down_and_emits_ended() {
     );
     assert_storage_events(
         &deps.events(),
-        &["error", "launch.scopeReleased", "chat.ended"],
+        &["error", "chat.ended"],
     );
     mgr.dispose();
 }

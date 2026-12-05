@@ -8,7 +8,7 @@
  * This module imports ONLY the terminal-cache feature — never a store — so
  * layout.ts can import it without creating a layout ↔ subscriber import cycle.
  */
-import { disposeCachedTerminal, getCachedTerminal } from '@/features/terminal/terminal-cache';
+import { disposeCachedTerminal, getCachedTerminal } from '@/features/terminal/terminal-cache-lifecycle';
 
 export function killAndDisposeCachedTerminals(ids: string[]): void {
   for (const id of ids) {

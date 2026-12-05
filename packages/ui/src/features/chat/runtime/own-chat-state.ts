@@ -4,7 +4,7 @@
  * the bound thread's.
  */
 import { createContext, useContext } from 'react';
-import type { ChatThreadState } from '../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useChatExtrasSelector } from './chat-extras';
 
 const Context = createContext<ChatThreadState | null>(null);

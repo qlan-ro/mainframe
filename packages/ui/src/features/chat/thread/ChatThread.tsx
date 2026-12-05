@@ -9,12 +9,15 @@ import { ChatThreadViewport } from './ChatThreadViewport';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import '../transcript.css';
 
+import { NativeComposerContext } from './native-composer-context';
+
 export type ChatThreadVariant = 'main' | 'side';
 export function ChatThread({
   emptyState,
   header,
   variant = 'main',
-}: { emptyState?: ReactNode; header?: ReactNode; variant?: ChatThreadVariant } = {}) {
+  nativeComposer = false,
+}: { emptyState?: ReactNode; header?: ReactNode; variant?: ChatThreadVariant; nativeComposer?: boolean } = {}) {
   const scope = useActiveThreadId();
   const rootRef = useRef<HTMLDivElement>(null);
   return (
@@ -28,8 +31,10 @@ export function ChatThread({
               className="flex h-full flex-col overflow-hidden bg-background text-foreground"
             >
               {header}
-              <ChatThreadViewport emptyState={emptyState} variant={variant} />
-              <ChatSelectionToolbar scopeRef={rootRef} />
+              <NativeComposerContext.Provider value={nativeComposer}>
+                <ChatThreadViewport emptyState={emptyState} variant={variant} />
+              </NativeComposerContext.Provider>
+              {!nativeComposer && <ChatSelectionToolbar scopeRef={rootRef} />}
             </ThreadPrimitive.Root>
           </RootTranscriptScope>
         </SkillsProvider>

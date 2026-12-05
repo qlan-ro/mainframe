@@ -4,7 +4,7 @@
  * background agent, not only ones from the chat on screen.
  */
 import { daemonWs } from '@/lib/daemon/ws-client';
-import { isArtifactUrl } from './artifact-url';
+import { isArtifactUrl } from '@qlan-ro/mainframe-client-core/transcript/tools/artifact-url';
 import { refreshArtifactTabs } from './refresh-artifact-tabs';
 
 /** Register the single always-on `artifact.published` subscriber. Mount once at the app root. */

@@ -2,13 +2,13 @@ import { useTraceExplored } from './use-trace-turn-state';
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
-import type { MessageSlice } from '../../view-model/turn/types';
+import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
-import { toolKind } from '../../view-model/turn/tool-kind';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
@@ -18,7 +18,7 @@ import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope'
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
-import type { Step } from '../../view-model/turn/group-steps';
+import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
   id,

@@ -5,7 +5,7 @@
  */
 
 // ── Pure result logic ────────────────────────────────────────────────────────
-export type { TruncatedResult, ResolvedResult } from './result';
+export type { TruncatedResult, ResolvedResult } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/result';
 export {
   isStructuredResult,
   isTruncatedResult,
@@ -14,10 +14,14 @@ export {
   isErrorResult,
   extractResultContent,
   resultImages,
-} from './result';
+} from '@qlan-ro/mainframe-client-core/transcript/tools/shared/result';
 
 // ── Diff math ────────────────────────────────────────────────────────────────
-export { countDiffStats, reconstructFromHunks, computeFallbackHunks } from './diff-data';
+export {
+  countDiffStats,
+  reconstructFromHunks,
+  computeFallbackHunks,
+} from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 
 // ── Tool-result image thumbnails ────────────────────────────────────────────
 export type { ToolResultImageThumbsProps } from './ToolResultImageThumbs';

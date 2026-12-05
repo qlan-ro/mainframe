@@ -1,5 +1,8 @@
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { createChatThreadState, reduceChatThreadState } from '../../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { publishCommands } from '../../../commands/command-registry';

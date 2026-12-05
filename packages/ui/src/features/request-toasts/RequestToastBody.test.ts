@@ -1,6 +1,6 @@
 /** A toast's inline answer keys the question as the gate does (`answerKey`). */
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { describeGate } from './RequestToastBody';
 
 const entry = (question: Record<string, unknown>): ChatPermissionEntry => ({

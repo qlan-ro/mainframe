@@ -6,15 +6,15 @@
  * container whose child changed, converts again.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   AcpItemAccumulator,
   type AccumulatedItem,
   type AccumulatedMessageItem,
   type AccumulatedToolCallItem,
-} from '../acp-item-accumulator';
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter, convertAcpItems } from '../convert-acp-item';
-import * as parseItemMetaModule from '../parse-item-meta';
+import * as parseItemMetaModule from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-item-meta';
 import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
 
 const stampFor = () => new Date('2026-10-01T00:00:00.000Z');

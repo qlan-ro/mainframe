@@ -86,9 +86,8 @@ async fn advance_branch(
 /// settle to land (it bounces off `TerminalRun`).
 ///
 /// Each branch's terminal outcome is recorded in a marker entry the same way
-/// `run_retry`'s attempts are: `walk_frame` treats an already-`failed` step
-/// as settled and skips past it, so without a marker a replayed failed
-/// branch would read as done.
+/// `run_retry`'s attempts are, so a replay reads the verdict back instead of
+/// re-walking a settled branch.
 ///
 /// Returns the FIRST (by branch/index order) failure once nothing is
 /// parked — the caller passes `branches` in ascending item-index order, so

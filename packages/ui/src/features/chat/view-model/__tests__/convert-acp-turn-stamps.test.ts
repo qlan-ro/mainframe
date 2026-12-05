@@ -1,11 +1,11 @@
 /** The daemon's turn stamps (todo #467) ride each converted message and part. */
 import { describe, expect, it } from 'vitest';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { normalizeMessage } from '../aui-bridge';
 import { convertAcpItems } from '../convert-acp-item';
-import type { MainframeMessageMeta } from '../message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 const stampFor = () => new Date('2026-11-30T00:00:00.000Z');
 const meta = (fields: Record<string, unknown>) => ({ '_mainframe.dev': fields });

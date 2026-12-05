@@ -5,7 +5,10 @@ import { PanelColumnContext } from '@/features/session-panel/panel-control-store
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState, type ChatThreadState } from '../../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { releaseTranscriptViewModels, transcriptViewModels } from '../use-transcript-turns';
 import { TurnFixture, assistant, prompt, stamps, text } from './fixtures';

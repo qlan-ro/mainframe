@@ -1,10 +1,4 @@
-//! Spawn-prep steps extracted out of `do_start_chat` — a child module of
-//! `lifecycle_manager` (declared `mod spawn_prep;` there) so this `impl` block
-//! can still reach `ChatLifecycleManager`'s private fields. `do_start_chat`
-//! gains two call lines instead of growing these inline: resolving the
-//! effective cwd (ensuring a non-project chat's scratch directory along the
-//! way) and the no-persistence decision, then applying that decision's flag
-//! write + active-cell mirror.
+//! Session startup and spawn preparation.
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::sync::LockExt as _;
 use std::sync::{Arc, Mutex};
@@ -174,5 +168,68 @@ impl ChatLifecycleManager {
             )
         );
         cell.lock_recover().chat.vendor_session_ephemeral = no_persistence;
+    }
+}
+
+impl ChatLifecycleManager {
+    async fn do_start_chat(&self, chat_id: &str, opening: bool) -> Result<(), LifecycleError> {
+        self.load_chat_for_start(chat_id).await?;
+
+        let cell = self
+            .get_active(chat_id)
+            .ok_or_else(|| LifecycleError::NotLoaded(chat_id.to_string()))?;
+
+        let (spawned, process, mut chat) = {
+            let guard = cell.lock_recover();
+            (
+                guard.session.as_ref().is_some_and(|s| s.is_spawned()),
+                guard.session.as_ref().and_then(|s| s.get_process_info()),
+                guard.chat.clone(),
+            )
+        };
+        if spawned {
+            if let Some(process) = process {
+                self.shared.emit(DaemonEvent::ProcessStarted {
+                    chat_id: chat_id.to_string(),
+                    process,
+                });
+            }
+            return Ok(());
+        }
+
+        if let Some(wt) = &chat.worktree_path
+            && !self.shared.deps.path_exists(wt)
+        {
+            return Err(LifecycleError::WorktreeMissing(wt.clone()));
+        }
+
+        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
+        // Clear a dead resume target (and stamp the loss) before it is read
+        // into `SessionOptions.chat_id` below.
+        self.mark_context_lost_if_needed(chat_id, &mut chat);
+        // The effective cwd (ensuring a non-project chat's scratch directory
+        // along the way) and the no-persistence decision.
+        let plan = self.resolve_spawn_plan(&chat, project_path).await?;
+
+        let session = self.create_start_session(chat_id, &chat, plan.cwd)?;
+        cell.lock_recover().session = Some(session.clone());
+
+        let sink = self
+            .event_handler
+            .build_sink(chat_id, Some(session.id().to_string()));
+
+        let mut options = self
+            .session_spawn_options(chat_id, &chat, plan.no_persistence)
+            .await;
+
+        // The no-persistence flag write: persisted and mirrored into the active
+        // chat before the spawn, so `on_init`'s stored provider id lands with
+        // the right ephemeral flag already in place.
+        self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
+
+        options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
+        self.spawn_and_announce(chat_id, session, options, sink, opening)
+            .await?;
+        Ok(())
     }
 }

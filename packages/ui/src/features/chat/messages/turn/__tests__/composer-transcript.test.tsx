@@ -11,7 +11,7 @@ import {
   createChatThreadState,
   reduceChatThreadState,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { ChatGateMount } from '../../../gates/ChatGateMount';
 import { assistant, bash, prompt, running, tool, user } from './fixtures';
 import { RunThread, START, transcript, states } from './run-fixture';

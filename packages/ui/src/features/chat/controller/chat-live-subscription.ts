@@ -7,7 +7,7 @@
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { ChatWsSubscription } from './chat-ws-subscription';
 import { routeDaemonEvent } from './chat-event-router';
-import type { ChatStateEvent } from './chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatLiveSubscriptionHost {
   isLocalOnly(): boolean;

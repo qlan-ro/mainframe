@@ -33,7 +33,7 @@ import { cn } from '@/lib/utils';
 import { QuestionChoiceText } from '../../gates/question-choice';
 import { GATE_BUTTON, GATE_COUNTER, GATE_OUTLINE } from '../../gates/shared/GateShell';
 import { visibleLine, visibleText } from '../../gates/visible-text';
-import type { QuestionRecord } from './question-record';
+import type { QuestionRecord } from '@qlan-ro/mainframe-client-core/transcript/tools/markers/question-record';
 
 const OWN_ANSWER = '__own_answer__';
 const ignore = (event: { preventDefault: () => void }) => event.preventDefault();

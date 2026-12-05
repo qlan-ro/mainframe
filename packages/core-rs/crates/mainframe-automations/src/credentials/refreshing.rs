@@ -87,7 +87,7 @@ impl RefreshingCredentialStore {
         let (Some(_), Some(expires_at)) = (&creds.refresh_token, creds.expires_at) else {
             return false;
         };
-        expires_at - self.clock.now().timestamp_millis() <= REFRESH_SKEW_MS
+        expires_at.saturating_sub(self.clock.now().timestamp_millis()) <= REFRESH_SKEW_MS
     }
 
     async fn refresh(
@@ -129,9 +129,8 @@ impl RefreshingCredentialStore {
                 .unwrap_or_else(|| "no access token in response".to_string());
             return Err(refresh_failed(label, &reason));
         };
-        let expires_at = parsed
-            .expires_in
-            .map(|secs| self.clock.now().timestamp_millis() + secs as i64 * 1000);
+        let now_ms = self.clock.now().timestamp_millis();
+        let expires_at = parsed.expires_in.map(|secs| expiry_ms(now_ms, secs));
         Ok(Credentials {
             kind: creds.kind,
             token: access_token,
@@ -149,6 +148,17 @@ struct RefreshBody {
     expires_in: Option<u64>,
     error: Option<String>,
     error_description: Option<String>,
+}
+
+/// `now + expires_in`, saturating: the lifetime comes from the token
+/// endpoint, and an absurd one must not overflow (a panic in debug builds, a
+/// wrapped expiry in the past in release ones).
+fn expiry_ms(now_ms: i64, expires_in_secs: u64) -> i64 {
+    i64::try_from(expires_in_secs)
+        .ok()
+        .and_then(|secs| secs.checked_mul(1000))
+        .and_then(|ms| now_ms.checked_add(ms))
+        .unwrap_or(i64::MAX)
 }
 
 fn refresh_failed(label: &str, reason: &str) -> CredentialError {

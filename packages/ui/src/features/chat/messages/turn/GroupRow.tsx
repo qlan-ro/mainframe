@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
-import { groupSummary, RUNNING_VERBS } from '../../view-model/turn/group-summary';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import { resolveToolStatus } from '../../view-model/turn/tool-status';
-import { toolTarget } from '../../view-model/turn/tool-values';
-import type { GroupStep } from '../../view-model/turn/group-steps';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { groupSummary, RUNNING_VERBS } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-summary';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { GroupStep } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts, useToolRowPresentation } from './ToolRow';

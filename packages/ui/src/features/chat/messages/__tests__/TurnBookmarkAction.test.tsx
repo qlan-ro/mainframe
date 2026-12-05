@@ -25,7 +25,9 @@ vi.mock('../../view-model/message-data', () => {
     useThreadMessagesReader: () => () => data.read() ?? [first, prompt()],
   };
 });
-vi.mock('../../view-model/transcript-message', () => ({ messageMeta: () => ({ turn: { id: 'turn:m1' } }) }));
+vi.mock('@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message', () => ({
+  messageMeta: () => ({ turn: { id: 'turn:m1' } }),
+}));
 
 function Action() {
   const action = useTurnBookmarkAction();

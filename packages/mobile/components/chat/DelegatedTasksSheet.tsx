@@ -1,0 +1,75 @@
+import { useState } from 'react';
+import { router } from 'expo-router';
+import { Sheet, SheetTitle } from '../ui/sheet';
+import { SheetRow } from '../ui/sheet-row';
+import { Btn } from '../ui/btn';
+import { cancelDelegatedTask } from '../../lib/api';
+import { showToast } from '../../store/toast';
+import { canCancelTask, taskStatusLabel, type DelegatedTaskRow } from '../../lib/delegation';
+
+interface DelegatedTasksSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  /** The parent chat that delegated the tasks (the cancel route is scoped to it). */
+  chatId: string;
+  rows: DelegatedTaskRow[];
+}
+
+/** The tasks a chat delegated: tap one to open its chat, or cancel it while unfinished. */
+export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: DelegatedTasksSheetProps) {
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+
+  const cancel = async (taskId: string) => {
+    setPending((prev) => new Set(prev).add(taskId));
+    try {
+      await cancelDelegatedTask(chatId, taskId);
+    } catch (err) {
+      // Usually a 404: the task finished between the render and the tap.
+      console.warn('[chat] cancelDelegatedTask failed', err);
+      showToast('That task already finished');
+    } finally {
+      setPending((prev) => {
+        const next = new Set(prev);
+        next.delete(taskId);
+        return next;
+      });
+    }
+  };
+
+  return (
+    <Sheet
+      visible={visible}
+      onClose={onClose}
+      scroll
+      testID="delegated-tasks-sheet"
+      header={<SheetTitle title="Delegated tasks" onClose={onClose} testID="delegated-tasks-sheet-title" />}
+    >
+      {rows.map((row, i) => (
+        <SheetRow
+          key={row.taskId}
+          first={i === 0}
+          testID={`delegated-task-row-${row.taskId}`}
+          title={row.title}
+          note={row.waiting && row.status === 'running' ? 'waiting for you' : taskStatusLabel(row.status)}
+          onPress={() => {
+            onClose();
+            router.push(`/chat/${row.chatId}`);
+          }}
+          right={
+            canCancelTask(row.status) ? (
+              <Btn
+                small
+                kind="danger"
+                testID={`delegated-task-cancel-${row.taskId}`}
+                disabled={pending.has(row.taskId)}
+                onPress={() => void cancel(row.taskId)}
+              >
+                Cancel
+              </Btn>
+            ) : undefined
+          }
+        />
+      ))}
+    </Sheet>
+  );
+}

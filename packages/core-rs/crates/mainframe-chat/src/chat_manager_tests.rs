@@ -16,3 +16,13 @@ include!("chat_manager_tests_steer_attachments.rs");
 #[rustfmt::skip]
 #[path = "chat_manager_tests_adapter_window.rs"]
 mod adapter_window;
+
+#[path = "chat_manager_audit_send_tests.rs"]
+mod chat_manager_audit_send_tests;
+
+fn seed_active(mgr: &ChatManager, chat_id: &str, chat: Chat, session: Arc<dyn AdapterSession>) {
+    mgr.shared.active_chats.insert(
+        chat_id.to_string(),
+        Arc::new(Mutex::new(ActiveChat::new(chat, Some(session)))),
+    );
+}

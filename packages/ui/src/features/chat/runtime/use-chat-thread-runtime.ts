@@ -23,7 +23,7 @@ const ATTACHMENT_ADAPTER = CHAT_ATTACHMENT_ADAPTER;
 import type { AppendMessage, AssistantRuntime } from '@assistant-ui/react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import type { ChatThreadState } from '../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../controller/transcript-projector';
 import type { StoreMessage } from '../view-model/aui-bridge';
 import { buildChatExtras, isRunningFromState, useChatExtrasState } from './chat-extras';
@@ -92,15 +92,7 @@ export function useChatThreadRuntime(
 ): AssistantRuntime {
   const state = useControllerState(controller); // uses controller.subscribeState (always)
 
-  // The draft-stash key: the caller's thread-list-item id when known (the
-  // same id `OffloadRelease.markForStash` and `chatControllerRegistry.getOrCreate`
-  // use), falling back to the controller's own constructor id for callers that
-  // don't pass one (tests, and any non-aliased single-item thread, where the
-  // two ids coincide anyway). An adopted draft's controller has TWO live
-  // thread-item ids (`__LOCALID_*` and the daemon chatId) sharing ONE
-  // controller whose `getThreadId()` always returns the constructor id — using
-  // that here for both subtrees would collide the two items onto one stash
-  // key (#178 AC14).
+  // Match the thread item id used by OffloadRelease when marking the stash.
   const stashKey = opts?.chatId ?? controller.getThreadId();
 
   // Seed from REST once on mount (deduped by loadPromise inside controller).

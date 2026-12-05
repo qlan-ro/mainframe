@@ -63,8 +63,8 @@ vi.mock('../../controller/transcript-projector', () => ({
 
 import { createForLocal } from '../../../sessions/runtime/new-thread-coordinator';
 import { useChatThreadRuntime as _useChatThreadRuntime } from '../use-chat-thread-runtime';
-import { createChatThreadState } from '../../controller/chat-thread-state';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AssistantRuntime } from '@assistant-ui/react';
 
 // Cast to the intended post-implementation signature (opts is not wired yet — this

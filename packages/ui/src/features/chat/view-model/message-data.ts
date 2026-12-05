@@ -14,8 +14,11 @@
  */
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { fromAuiMessage, fromAuiMessages } from './aui-bridge';
-import type { MainframeMessageMeta } from './message-meta';
-import { messageMeta, type TranscriptMessage } from './transcript-message';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import {
+  messageMeta,
+  type TranscriptMessage,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 const EMPTY_META: MainframeMessageMeta = Object.freeze({});
 

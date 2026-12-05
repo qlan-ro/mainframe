@@ -283,6 +283,7 @@ components:
   queued-row-failed:
     textColor: "{colors.fail}"
   attachment-chip:
+    description: "Draft files show Reading file… with a shimmer during local reads. Failed reads use a failure border and show the reason in the secondary line and tooltip."
     backgroundColor: "{colors.q}"
     rounded: "{rounded.tab}"
     height: "40px"
@@ -581,6 +582,7 @@ The transcript's rows, run groups, turn record, thinking row, marker pills and w
 When Thinking takes over a command group, its Trace disclosure keeps the title's shimmer and shares the summary's expanded state. The chevron appears on hover or keyboard focus when closed and stays visible when open. A separate live region announces Thinking while the button keeps its visible label.
 
 ### Inputs / Fields
+- **Input Group:** shadcn Input Group combines a control with inline or stacked addons. The composer uses stacked addons for draft context above the editor and actions below it. Clicking addon padding focuses the editor. Input Group normally draws the inset focus line when its control has keyboard focus. The composer draws that line on the outer card so the scrollable draft cannot clip it.
 - **Style:** borderless `chip` fields, 30 px tall with 8 px radius and 13 px text (sidebar search, menu search, URL bar). Gate text fields and "Other…" use a `hair2` outline on `card`.
 - **Focus:** a solid 2 px Focus Blue line. Controls (`focus-line`) wear it 2 px off their edge. Fields, full-width rows, tabs and anything a scroll area would clip (`focus-line-inset`) wear it on their own edge, as the composer card does. Menu search lines its container instead.
 - **Invalid:** the border turns `fail`, and the message under the field is `fail`.

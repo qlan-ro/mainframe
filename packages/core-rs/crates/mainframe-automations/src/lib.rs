@@ -1,6 +1,7 @@
 //! Automations v2 engine: When-triggers + linear Do-steps, executed over
-//! trait ports. "Contract" in this crate's comments means the automations v2
-//! wire contract (types, storage, routes, action table).
+//! trait ports. The wire contract is defined by the TypeScript types in
+//! `packages/types/src/automation.ts` and the fixtures in
+//! `packages/types/fixtures/automations`.
 #![forbid(unsafe_code)]
 #![cfg_attr(
     test,

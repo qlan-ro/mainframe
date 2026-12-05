@@ -1,0 +1,275 @@
+import { useCallback, useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import type { Chat, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
+import { useChatsStore } from '../../../store/chats';
+import { useAdaptersStore } from '../../../store/adapters';
+import { useProviderSettingsStore } from '../../../store/provider-settings';
+import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
+import { patchChatConfig, patchChatEffort, patchChatTuning } from './config-api';
+import { useProviderSwitchSupport } from './useProviderSwitchSupport';
+import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
+import { switchProviderWithConfirm } from '../../../lib/switch-provider';
+import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
+import {
+  buildProviders,
+  resolveModel,
+  permDef,
+  EFFORT_LABELS,
+  FALLBACK_ADAPTER_COLOR,
+  type CatalogModel,
+  type CatalogProvider,
+  type PermModeDef,
+} from './config-data';
+
+export interface ModelEffort {
+  value: EffortLevel;
+  label: string;
+  locked: boolean;
+}
+
+export interface ComposerFeature {
+  key: FeatureKey;
+  label: string;
+  note: string;
+  on: boolean;
+}
+
+export interface ComposerConfig {
+  providers: CatalogProvider[];
+  /** The effective provider id (chat override or resolved default) the sheet highlights. */
+  resolvedAdapterId: string | undefined;
+  providerColor: string;
+  modelId: string | undefined;
+  /** The effective model id (chat override or resolved default) the sheet highlights. */
+  resolvedModelId: string | undefined;
+  modelLabel: string;
+  effort: EffortLevel | null;
+  effortLabel: string | null;
+  effortLocked: boolean;
+  supportedEfforts: EffortLevel[];
+  /** Effort a given model row would resolve to (chat effort clamped to that model). */
+  effortForModel: (model: CatalogModel) => ModelEffort | null;
+  permissionMode: ExecutionMode;
+  perm: PermModeDef;
+  effectivePermissionLabel?: string;
+  requestedPermissionLabel?: string;
+  autoMode?: boolean;
+  planMode: boolean;
+  planSupported: boolean;
+  features: ComposerFeature[];
+  /** The provider tabs are inert: the chat has history and the daemon cannot switch in place, or a switch is refused right now. */
+  providerLocked: boolean;
+  /** Why the tabs are inert when the daemon could switch; null falls back to the "start a new session" copy. */
+  providerLockNote: string | null;
+  /** The chat has history and can continue on another provider: tabs browse, picking a model there switches. */
+  providerSwitchable: boolean;
+  setModel: (providerId: string, modelId: string) => void;
+  /** Switch provider and land on that provider's default model. */
+  setProvider: (providerId: string) => void;
+  /** Continue a chat that has history on another provider (confirms first). */
+  switchProvider: (providerId: string, modelId: string) => void;
+  setEffort: (effort: EffortLevel) => void;
+  setPermission: (mode: ExecutionMode) => void;
+  setFeature: (key: FeatureKey, on: boolean) => void;
+  togglePlan: () => void;
+}
+
+export function useComposerConfig(chatId: string): ComposerConfig {
+  // A draft session holds its pre-send config locally; writes stay off the daemon
+  // until the first send creates the chat and seeds it (see persistDraftConfig).
+  const isDraft = chatId === DRAFT_CHAT_ID;
+  const realChat = useChatsStore(useShallow((s) => s.chats.find((c) => c.id === chatId)));
+  const draftChat = useDraftSessionStore((s) => s.config);
+  const chat = isDraft ? draftChat : realChat;
+  const adapters = useAdaptersStore((s) => s.adapters);
+  const hasMessages = useChatsStore((s) => (s.messages.get(chatId)?.length ?? 0) > 0);
+  const allSettings = useProviderSettingsStore((s) => s.settings);
+
+  const providers = useMemo(() => buildProviders(adapters), [adapters]);
+  const queuedCount = useChatsStore((s) => s.messages.get(chatId)?.filter((m) => m.metadata?.queued).length ?? 0);
+  const running = useChatsStore((s) => s.runStates.get(chatId) === 'running');
+  const hasHistory = !isDraft && (hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
+  const switchSupported = useProviderSwitchSupport(chatId, hasHistory && providers.length > 1);
+
+  const adapterId = chat?.adapterId;
+  const modelId = chat?.model;
+  const providerDefaults = useProviderSettingsStore((s) => (adapterId ? s.settings[adapterId] : undefined));
+
+  const match = useMemo(
+    () => resolveModel(providers, adapterId, modelId, providerDefaults?.defaultModel),
+    [providers, adapterId, modelId, providerDefaults?.defaultModel],
+  );
+
+  const provider = match?.provider ?? providers.find((p) => p.id === adapterId);
+  const model = match?.model;
+  const supportedEfforts = model?.supportedEfforts ?? [];
+
+  // Effort resolves to a concrete value for display (chat → provider default →
+  // model default → medium), mirroring the daemon resolver incl. the ultracode lock.
+  const effortDisplay = model ? displayEffort(chat ?? {}, model, providerDefaults) : null;
+  const effort = effortDisplay && supportedEfforts.length > 0 ? effortDisplay.value : null;
+
+  const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
+
+  const features: ComposerFeature[] = useMemo(() => {
+    if (!model) return [];
+    return visibleFeatures(model).map((f) => ({
+      key: f.key,
+      label: f.label,
+      note: f.note,
+      on: effectiveFeature(chat ?? {}, providerDefaults, f.key),
+    }));
+  }, [model, chat, providerDefaults]);
+
+  const effortForModel = useCallback(
+    (m: CatalogModel): ModelEffort | null => {
+      if (!m.supportedEfforts || m.supportedEfforts.length === 0) return null;
+      const d = displayEffort(chat ?? {}, m, providerDefaults);
+      return { value: d.value, label: EFFORT_LABELS[d.value], locked: d.locked };
+    },
+    [chat, providerDefaults],
+  );
+
+  const update = useCallback(
+    (patch: Partial<Chat>) => {
+      if (isDraft) {
+        useDraftSessionStore.getState().update(patch);
+        return;
+      }
+      if (!chat) return;
+      useChatsStore.getState().updateChat({ ...patch, id: chatId });
+    },
+    [isDraft, chat, chatId],
+  );
+
+  const setModel = useCallback(
+    (providerId: string, nextModelId: string) => {
+      const prev = { adapterId: chat?.adapterId, model: chat?.model };
+      update({ adapterId: providerId, model: nextModelId });
+      if (isDraft) return;
+      patchChatConfig(chatId, { adapterId: providerId, model: nextModelId }).catch((err) => {
+        console.warn('[composer] setModel failed:', err);
+        update(prev);
+      });
+    },
+    [isDraft, chat, chatId, update],
+  );
+
+  const setProvider = useCallback(
+    (providerId: string) => {
+      if (providerId === provider?.id) return;
+      const next = resolveModel(providers, providerId, undefined, allSettings[providerId]?.defaultModel);
+      if (!next?.model) return;
+      setModel(providerId, next.model.id);
+    },
+    [provider?.id, providers, allSettings, setModel],
+  );
+
+  const switchProvider = useCallback(
+    (providerId: string, nextModelId: string) => {
+      const from = providers.find((p) => p.id === chat?.adapterId);
+      const to = providers.find((p) => p.id === providerId);
+      void switchProviderWithConfirm({
+        chatId,
+        fromName: from?.name ?? chat?.adapterId ?? 'The current provider',
+        toAdapterId: providerId,
+        toName: to?.name ?? providerId,
+        model: nextModelId,
+      });
+    },
+    [providers, chat?.adapterId, chatId],
+  );
+
+  const setEffort = useCallback(
+    (next: EffortLevel) => {
+      const prev = chat?.effort ?? null;
+      update({ effort: next });
+      if (isDraft) return;
+      patchChatEffort(chatId, next).catch((err) => {
+        console.warn('[composer] setEffort failed:', err);
+        update({ effort: prev });
+      });
+    },
+    [isDraft, chat, chatId, update],
+  );
+
+  const setPermission = useCallback(
+    (mode: ExecutionMode) => {
+      const prev = (chat?.permissionMode ?? 'default') as ExecutionMode;
+      update({ permissionMode: mode });
+      if (isDraft) return;
+      patchChatConfig(chatId, { permissionMode: mode }).catch((err) => {
+        console.warn('[composer] setPermission failed:', err);
+        update({ permissionMode: prev });
+      });
+    },
+    [isDraft, chat, chatId, update],
+  );
+
+  const setFeature = useCallback(
+    (key: FeatureKey, on: boolean) => {
+      const prev = chat?.[key] ?? null;
+      update({ [key]: on });
+      if (isDraft) return;
+      patchChatTuning(chatId, { [key]: on }).catch((err) => {
+        console.warn(`[composer] setFeature(${key}) failed:`, err);
+        update({ [key]: prev });
+      });
+    },
+    [isDraft, chat, chatId, update],
+  );
+
+  const togglePlan = useCallback(() => {
+    const next = !chat?.planMode;
+    update({ planMode: next });
+    if (isDraft) return;
+    patchChatConfig(chatId, { planMode: next }).catch((err) => {
+      console.warn('[composer] togglePlan failed:', err);
+      update({ planMode: !next });
+    });
+  }, [isDraft, chat, chatId, update]);
+
+  const switchBlocked = switchSupported
+    ? providerSwitchBlockedReason(
+        realChat,
+        { queuedCount, running },
+        provider?.name ?? chat?.adapterId ?? 'The current provider',
+      )
+    : null;
+
+  const reported = isDraft ? undefined : realChat?.effectivePermissionMode;
+  const requested = chat?.planMode ? 'plan' : permissionMode;
+  const label = (mode: NonNullable<typeof reported>) => (mode === 'plan' ? 'Planning' : permDef(mode).label);
+
+  return {
+    providers,
+    resolvedAdapterId: provider?.id,
+    providerColor: provider?.color ?? FALLBACK_ADAPTER_COLOR,
+    modelId,
+    resolvedModelId: model?.id,
+    modelLabel: model?.label ?? modelId ?? 'Default',
+    effort,
+    effortLabel: effort ? EFFORT_LABELS[effort] : null,
+    effortLocked: effortDisplay?.locked ?? false,
+    supportedEfforts,
+    effortForModel,
+    permissionMode,
+    perm: permDef(permissionMode),
+    effectivePermissionLabel: reported ? label(reported) : undefined,
+    requestedPermissionLabel: reported && reported !== requested ? label(requested) : undefined,
+    autoMode: provider?.autoMode,
+    planMode: !!chat?.planMode,
+    planSupported: provider?.planMode ?? false,
+    features,
+    providerLocked: hasHistory && (!switchSupported || switchBlocked !== null),
+    providerLockNote: switchBlocked,
+    providerSwitchable: hasHistory && switchSupported && switchBlocked === null,
+    setModel,
+    setProvider,
+    switchProvider,
+    setEffort,
+    setPermission,
+    setFeature,
+    togglePlan,
+  };
+}

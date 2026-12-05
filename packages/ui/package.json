@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:embed": "vite build --mode transcript-embed && node scripts/check-embed-size.mjs",
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit && tsc --noEmit -p benchmarks/transcript-list/tsconfig.json",
     "lint": "eslint src benchmarks/transcript-list",
@@ -37,6 +38,7 @@
     "@lexical/react": "0.54.0",
     "@lexical/utils": "0.54.0",
     "@lezer/highlight": "1.2.5",
+    "@qlan-ro/mainframe-client-core": "workspace:*",
     "@qlan-ro/mainframe-types": "workspace:*",
     "@radix-ui/react-avatar": "^1.3.2",
     "@radix-ui/react-checkbox": "^1.4.2",

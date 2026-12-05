@@ -37,9 +37,23 @@ updates:
       interval: 'weekly'
     rebase-strategy: 'disabled'
     groups:
+      # Before merging, compare the resolved versions with Cargo.lock at a single upstream ripgrep release tag.
+      ripgrep:
+        patterns:
+          - 'ignore'
+          - 'grep-searcher'
+          - 'grep-regex'
+          - 'grep-matcher'
+          - 'globset'
       dependencies:
         patterns:
           - '*'
+        exclude-patterns:
+          - 'ignore'
+          - 'grep-searcher'
+          - 'grep-regex'
+          - 'grep-matcher'
+          - 'globset'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
