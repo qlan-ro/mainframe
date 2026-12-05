@@ -30,13 +30,13 @@ config (`~/.claude.json`, under `mcpServers`) so the entry reads:
 ```json
 "@hypothesi/tauri-mcp-server": {
   "command": "npx",
-  "args": ["-y", "@hypothesi/tauri-mcp-server@0.12.0"]
+  "args": ["-y", "@hypothesi/tauri-mcp-server@0.13.3"]
 }
 ```
 
 Matching repo-side pin: `packages/app-tauri/src-tauri/Cargo.toml` pins
-`tauri-plugin-mcp-bridge = { version = "0.12", optional = true }`, resolved in
-`Cargo.lock` to `0.12.0`. The server config lives outside this repo (it is
+`tauri-plugin-mcp-bridge = { version = "0.13", optional = true }`, resolved in
+`Cargo.lock` to `0.13.3`. The server config lives outside this repo (it is
 user-scoped, not repo-scoped), so this edit is a one-time step per machine,
 not something a commit here can carry for you.
 

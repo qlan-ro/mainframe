@@ -81,7 +81,7 @@ fn belongs_to_host(
 
 fn sample(daemon: Option<Pid>) -> Option<Snapshot> {
     let host = sysinfo::get_current_pid().ok()?;
-    let mut system = System::new();
+    let mut system = System::new().ok()?;
     let processes = if cfg!(target_os = "macos") {
         ProcessesToUpdate::All
     } else {
@@ -89,14 +89,16 @@ fn sample(daemon: Option<Pid>) -> Option<Snapshot> {
     };
     system.refresh_processes_specifics(
         processes,
-        ProcessRefreshKind::new()
+        cfg!(target_os = "macos"),
+        ProcessRefreshKind::nothing()
             .with_memory()
             .with_exe(UpdateKind::OnlyIfNotSet),
     );
     if let Some(pid) = daemon.filter(|_| !cfg!(target_os = "macos")) {
         system.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
-            ProcessRefreshKind::new().with_memory(),
+            false,
+            ProcessRefreshKind::nothing().with_memory(),
         );
     }
     let read = |pid| {
