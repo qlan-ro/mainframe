@@ -4,7 +4,7 @@ import { resolveResultText, stripErrorXml } from '../shared';
 import { useChatId } from '../chat-tool-context';
 import { useTranscriptScope } from '../../messages/turn/transcript-scope';
 import { ToolResultExpand } from '../ToolResultExpand';
-import type { ToolPart } from '../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { KeyValue, Surface } from './Surface';
 
 const cleanPreservingWhitespace = (text: string) => stripErrorXml(text, false);

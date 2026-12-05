@@ -7,11 +7,12 @@
 use std::sync::Arc;
 
 use mainframe_acp::prompt::{BoxFuture, PromptAcceptance, PromptError, PromptPort};
-use mainframe_acp::resume::{ResumePort, ResumeSnapshot};
+use mainframe_acp::resume::{ResumePort, ResumeSnapshot, SnapshotReader, SnapshotReply};
 use mainframe_adapter_api::AdapterError;
 use mainframe_chat::chat_manager::{ChatManager, CommandMeta, SendError};
 use mainframe_chat::permission_handler::PermissionError;
 use mainframe_types::acp::extensions::{PromptRemedy, PromptSendMeta};
+use mainframe_types::acp::jsonrpc::JsonRpcErrorObject;
 use mainframe_types::adapter::ControlResponse;
 
 #[derive(Clone)]
@@ -41,7 +42,13 @@ impl PromptPort for ManagerPorts {
         Box::pin(async move {
             let manager = self.require()?;
             if send_meta.wants_steer()
-                && let Some(acceptance) = steer_prompt(manager, session_id, text).await?
+                && let Some(acceptance) = steer_prompt(
+                    manager,
+                    session_id,
+                    text,
+                    send_meta.attachment_ids.as_deref(),
+                )
+                .await?
             {
                 return Ok(acceptance);
             }
@@ -70,8 +77,11 @@ impl PromptPort for ManagerPorts {
 
     fn cancel<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), PromptError>> {
         Box::pin(async move {
-            self.require()?.interrupt_chat(session_id).await;
-            Ok(())
+            self.require()?
+                .stop_chat(session_id)
+                .await
+                .map(|_| ())
+                .map_err(prompt_error)
         })
     }
 }
@@ -83,8 +93,12 @@ async fn steer_prompt(
     manager: &ChatManager,
     chat_id: &str,
     text: &str,
+    attachment_ids: Option<&[String]>,
 ) -> Result<Option<PromptAcceptance>, PromptError> {
-    if let Err(error) = manager.steer_message(chat_id, text).await {
+    if let Err(error) = manager
+        .steer_with_attachments(chat_id, text, attachment_ids)
+        .await
+    {
         steer_fallback(&error)?;
         tracing::debug!(chat_id, error = %error, "steer unavailable, queueing instead");
         return Ok(None);
@@ -108,23 +122,55 @@ fn steer_fallback(error: &SendError) -> Result<(), PromptError> {
     )))
 }
 
+fn history_load_error(
+    chat_id: &str,
+    error: mainframe_adapter_api::AdapterError,
+) -> JsonRpcErrorObject {
+    tracing::debug!(chat_id, code = -32603, "resume history load failed");
+    mainframe_acp::rpc::internal_error(&error.to_string())
+}
+
 impl ResumePort for ManagerPorts {
+    fn try_resume_snapshot<'a>(
+        &'a self,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Result<ResumeSnapshot, JsonRpcErrorObject>> {
+        Box::pin(async move {
+            let Some(manager) = &self.manager else {
+                return Ok(self.resume_snapshot(session_id).await);
+            };
+            manager
+                .try_read_resume_snapshot(session_id, |messages, streaming, pending| {
+                    ResumeSnapshot {
+                        messages: messages.to_vec(),
+                        streaming,
+                        pending,
+                    }
+                })
+                .await
+                .map_err(|(error, _)| history_load_error(session_id, error))
+        })
+    }
+
     fn read_snapshot<'a>(
         &'a self,
         session_id: &'a str,
-        read: mainframe_acp::resume::SnapshotReader<'a>,
-    ) -> mainframe_acp::resume::BoxFuture<
-        'a,
-        (
-            mainframe_types::acp::jsonrpc::JsonRpcResponse,
-            mainframe_acp::ResumeReplay,
-        ),
-    > {
+        read: SnapshotReader<'a>,
+    ) -> BoxFuture<'a, SnapshotReply> {
         Box::pin(async move {
             match &self.manager {
-                Some(manager) => manager.read_resume_snapshot(session_id, read).await,
-                None => read(&[], None, None),
+                Some(manager) => manager
+                    .try_read_resume_snapshot(session_id, read)
+                    .await
+                    .map_err(|(error, _)| history_load_error(session_id, error)),
+                None => Ok(read(&[], None, None)),
             }
+        })
+    }
+
+    fn unemitted_display_ordinals(&self, session_id: &str) -> Vec<usize> {
+        self.manager.as_ref().map_or_else(Vec::new, |manager| {
+            manager.unemitted_display_ordinals(session_id)
         })
     }
 

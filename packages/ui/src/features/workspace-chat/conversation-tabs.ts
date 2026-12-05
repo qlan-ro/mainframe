@@ -8,6 +8,7 @@
  */
 import type { ChatTabRole, RunState, RunTab } from '@/store/run-pane';
 import { useLayoutStore } from '@/store/layout';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { isSurfaceLit } from '@/store/layout-placement';
 import { clearTabFocus, focusTabBody } from './tab-focus';
 
@@ -47,9 +48,10 @@ function subagentTab({ chatId, toolCallId, messageId, title, savedNestedCall }: 
 export interface OpenOptions {
   /** Moves the keyboard to the tab, for an opener that is about to go away. */
   focus?: boolean;
+  suppressComposerAutofocus?: true;
 }
 
-function addTab(tab: RunTab, sessionId: string | null): void {
+export function addTab(tab: RunTab, sessionId: string | null): void {
   clearTabFocus();
   const store = useLayoutStore.getState();
   if (sessionId == null) store.addRunTab(tab);
@@ -64,12 +66,16 @@ function addTab(tab: RunTab, sessionId: string | null): void {
 export function openChatTab(
   target: ChatTarget,
   sessionId = useLayoutStore.getState().activeSessionId,
-  { focus }: OpenOptions = {},
+  { focus, suppressComposerAutofocus }: OpenOptions = {},
 ): boolean {
   if (target.chatId === sessionId) return false;
   const tab = chatTab(target);
+  if (suppressComposerAutofocus) tab.suppressComposerAutofocus = true;
   const opener = focus ? document.activeElement : null;
   addTab(tab, sessionId);
+  if (sessionId === useLayoutStore.getState().activeSessionId && !suppressComposerAutofocus) {
+    emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
+  }
   if (focus) focusTabBody(tab.id, opener);
   return true;
 }
@@ -79,6 +85,7 @@ export function openSubagentTab(target: SubagentTarget, { focus }: OpenOptions =
   const tab = subagentTab(target);
   const opener = focus ? document.activeElement : null;
   addTab(tab, useLayoutStore.getState().activeSessionId);
+  emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
   if (focus) focusTabBody(tab.id, opener);
 }
 

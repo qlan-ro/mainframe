@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage } from '@assistant-ui/react';
-import type { ToolPart, TurnUnit } from '../../../view-model/turn/types';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { EventMarker } from '../EventMarker';
 import { Zap } from 'lucide-react';
 import { expect, it } from 'vitest';

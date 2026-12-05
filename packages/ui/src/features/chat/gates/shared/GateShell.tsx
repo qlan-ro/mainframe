@@ -1,4 +1,5 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import type { ComponentProps, HTMLAttributes, ReactNode } from 'react';
+import { Item, ItemActions, ItemContent, ItemHeader, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { cn } from '@/lib/utils';
 import { visibleLine } from '../visible-text';
 
@@ -24,12 +25,20 @@ export const GATE_BODY_INSET = 'pl-[calc(1rem+1.5rem+0.625rem)]';
 /** A gate's primary answer: white text needs the deeper blue (DESIGN.md, Deep Blue Fill). */
 export const GATE_PRIMARY = 'bg-accent-fill text-white hover:brightness-108';
 
+/** A gate's "1 of 3" counter badge; the answered question's pager draws the same one. */
+export const GATE_COUNTER =
+  'rounded-sm border border-input px-1.5 py-px font-mono text-caption/[normal] text-ink-secondary';
+
 /** Every answer's button, and the outlined and refusing ones (DESIGN.md, Buttons). */
 export const GATE_BUTTON = 'h-8 text-row font-medium shadow-none';
 export const GATE_OUTLINE =
   'border-input bg-card text-foreground hover:bg-sidebar-accent dark:border-input dark:bg-card dark:hover:bg-sidebar-accent';
 export const GATE_DANGER = 'bg-red/11 text-red hover:bg-red/19 dark:bg-red/11 dark:hover:bg-red/19';
 
+/**
+ * A gate is a question for the viewer, not a step the agent took: shadcn's Item, outside Trace, as the Tool recipe
+ * draws a pending approval (todo #473). The Item stacks its header, body rows and answers, each full width.
+ */
 export function GateCardShell({
   resolved,
   accent = 'primary',
@@ -39,18 +48,19 @@ export function GateCardShell({
 }: HTMLAttributes<HTMLDivElement> & { resolved?: boolean; accent?: GateAccent; children: ReactNode }) {
   return (
     // No width of its own: the gate matches the composer by inheriting the transcript column (#297).
-    <div
+    <Item
+      variant="outline"
       data-testid="chat-gate-card"
       className={cn(
         // `clip`, not `hidden`: it is no scroll container, so a sticky footer answers to the gate's slot.
-        'overflow-clip rounded-tile border bg-card',
+        'flex-col flex-nowrap items-stretch gap-0 overflow-clip rounded-tile bg-card p-0',
         resolved ? 'border-border' : ACCENT_RING[accent],
         className,
       )}
       {...props}
     >
       {children}
-    </div>
+    </Item>
   );
 }
 
@@ -73,14 +83,15 @@ export function GateHead({
   right?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2.5 px-4 pt-3 pb-2">
-      <span
+    <ItemHeader className="justify-start gap-2.5 px-4 pt-3 pb-2">
+      <ItemMedia
+        variant="icon"
         data-testid="gate-head-tile"
-        className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-sm', tileClassName)}
+        className={cn('size-6 rounded-sm border-0 bg-transparent', tileClassName)}
       >
         {icon}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
+      </ItemMedia>
+      <ItemContent className="min-w-0 gap-0">
         <span
           data-testid="gate-head-eyebrow"
           dir="ltr"
@@ -88,16 +99,26 @@ export function GateHead({
         >
           {visibleLine(eyebrow)}
         </span>
-        <span
+        <ItemTitle
           data-testid="gate-head-title"
           dir="ltr"
-          className="stored-order text-title/[1.3] font-semibold text-foreground"
+          className="stored-order block w-auto text-title/[1.3] font-semibold text-foreground"
         >
           {visibleLine(title)}
-        </span>
+        </ItemTitle>
         {subtitle != null && <span className="text-meta/[1.45] text-muted-foreground">{subtitle}</span>}
-      </div>
-      {right}
-    </div>
+      </ItemContent>
+      {right != null && <ItemActions>{right}</ItemActions>}
+    </ItemHeader>
+  );
+}
+
+/** A gate's answers: the Item's actions, in its footer. */
+export function GateActions({ className, ...props }: ComponentProps<'div'>) {
+  return (
+    <ItemActions
+      className={cn('basis-full flex-wrap justify-start gap-2 bg-card px-4 pt-1 pb-3', className)}
+      {...props}
+    />
   );
 }

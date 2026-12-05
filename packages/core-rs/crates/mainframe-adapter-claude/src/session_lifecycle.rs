@@ -1,9 +1,12 @@
 use super::*;
 impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
+        *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
+        state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
         state.child = None;
         drop(state);
@@ -34,20 +37,30 @@ impl ClaudeSession {
         if self.maintenance.suppressing() {
             self.maintenance.timeout();
         }
-        self.state().presentation.invalidate(&NullSink);
+        let sink = self.permission_report.lock_recover().sink.clone();
+        let sink = sink.and_then(|sink| sink.upgrade());
+        self.state()
+            .presentation
+            .cancel(sink.as_deref().unwrap_or(&NullSink));
         let child = self.state().child.clone();
         let Some(child) = child else { return Ok(()) };
 
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
-        let task_ids: Vec<String> = { self.state().active_tasks.keys().cloned().collect() };
+        let task_ids: Vec<String> = self
+            .state()
+            .active_tasks
+            .iter()
+            .filter(|(_, task)| !task.completed)
+            .map(|(id, _)| id.clone())
+            .collect();
         for task_id in &task_ids {
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
             );
         }
-        self.state().active_tasks.clear();
+        self.state().active_tasks.retain(|_, task| task.completed);
         let state = self.state.clone();
         let child_for_timer = child.clone();
         let session_id = self.id.clone();
@@ -131,6 +144,14 @@ impl ClaudeSession {
             return Ok(None);
         };
         crate::history::load_history_window(&id, &discovered, req).await
+    }
+    /// Whether [`load_history_window`](Self::load_history_window) would read
+    /// from the end at all: one complete main transcript long enough for it.
+    pub async fn will_page_history(&self) -> bool {
+        match self.discover_history().await {
+            Some((_, _, discovered)) => crate::history::history_window_eligible(&discovered).await,
+            None => false,
+        }
     }
     /// [`load_history`](Self::load_history) with a capped parse budget, for a
     /// refresh nobody is waiting on.

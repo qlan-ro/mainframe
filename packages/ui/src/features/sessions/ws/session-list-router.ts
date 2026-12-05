@@ -30,6 +30,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
+import { chatUpdatedNeedsAttention } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
@@ -57,10 +58,6 @@ export interface SessionListRouterHandle {
   dispose: () => void;
 }
 
-function chatUpdatedNeedsAttention(event: Extract<DaemonEvent, { type: 'chat.updated' }>): boolean {
-  return event.chat.displayStatus === 'waiting' || event.reason === 'completed' || event.reason === 'error';
-}
-
 export class SessionListRouter {
   private readonly unsubscribe: () => void;
   private disposed = false;
@@ -84,6 +81,7 @@ export class SessionListRouter {
         this.deps.onReload();
         return;
 
+      case 'delegated_task.updated':
       case 'chat.created':
         this.deps.onReload();
         return;

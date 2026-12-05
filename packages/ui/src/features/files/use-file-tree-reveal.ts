@@ -66,5 +66,6 @@ export function useFileTreeReveal(port: number, projectId: string, chatId?: stri
     listings: cached?.tree === activeTree ? cached.listings : undefined,
     onVerifiedRow: scoped ? openAndScroll : undefined,
     refreshListings,
+    clearReveal: () => setSelection(null),
   };
 }

@@ -59,9 +59,9 @@ async fn a_request_without_turns_is_unchanged() {
 }
 
 #[tokio::test]
-async fn hidden_replies_queued_prompts_and_the_running_turn_follow_the_user_turn_rule() {
+async fn hidden_replies_open_turns_and_queued_prompts_ride_at_the_end() {
     let mut port = fixture(8);
-    // u0 a1 a2 | u3 a4 hidden(a5) a6 | queued(7)
+    // u0 a1 a2 | u3 a4 | hidden(a5) a6 | queued(7)
     for index in 0..8 {
         kind(&mut port, index, DisplayMessageType::Assistant);
     }
@@ -75,17 +75,19 @@ async fn hidden_replies_queued_prompts_and_the_running_turn_follow_the_user_turn
         "hiddenPromptEvent",
         json!("Background task finished"),
     );
-    // The hidden-prompt reply is inside the turn that began at u3.
+    // The hidden-prompt reply opens a turn of its own: the CLI ran one for it.
     let (_, replay) = first(&port, json!({"turns":1})).await;
-    assert_eq!(replay.items[0].id(), "message:0:top:m3");
+    assert_eq!(replay.items[0].id(), "message:0:top:m5");
     let (_, replay) = first(&port, json!({"turns":2})).await;
+    assert_eq!(replay.items[0].id(), "message:0:top:m3");
+    let (_, replay) = first(&port, json!({"turns":3})).await;
     assert_eq!(replay.items[0].id(), "message:0:top:m0");
     // A queued prompt rides at the end without counting.
     kind(&mut port, 7, DisplayMessageType::User);
     flag(&mut port, 7, "queued", json!(true));
     let (_, replay) = first(&port, json!({"turns":1})).await;
-    assert_eq!(replay.items[0].id(), "message:0:top:m3");
-    assert_eq!(replay.items.len(), 4);
+    assert_eq!(replay.items[0].id(), "message:0:top:m5");
+    assert_eq!(replay.items.len(), 2);
 }
 
 #[tokio::test]

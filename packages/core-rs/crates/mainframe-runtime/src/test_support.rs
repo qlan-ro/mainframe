@@ -5,10 +5,24 @@ use std::time::{Duration, Instant};
 
 pub fn write_shell_script(path: &Path, body: &str) -> io::Result<()> {
     let body = body.strip_prefix("#!/bin/sh\n").unwrap_or(body);
-    std::fs::write(
+    write_probed_script(
         path,
-        format!("#!/bin/sh\n[ \"$1\" = --mf-exec-probe ] && exit 0\n{body}"),
-    )?;
+        &format!("#!/bin/sh\n[ \"$1\" = --mf-exec-probe ] && exit 0\n{body}"),
+    )
+}
+
+pub fn write_python_script(path: &Path, body: &str) -> io::Result<()> {
+    let body = body.strip_prefix("#!/usr/bin/python3\n").unwrap_or(body);
+    write_probed_script(
+        path,
+        &format!(
+            "#!/usr/bin/python3\nimport sys\nif sys.argv[1:] == ['--mf-exec-probe']: sys.exit(0)\n{body}"
+        ),
+    )
+}
+
+fn write_probed_script(path: &Path, script: &str) -> io::Result<()> {
+    std::fs::write(path, script)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {

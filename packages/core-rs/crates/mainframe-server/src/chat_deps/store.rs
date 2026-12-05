@@ -1,6 +1,7 @@
 use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
+use mainframe_db::idle_compaction_queue::QueuedInput;
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
@@ -63,34 +64,31 @@ impl ChatStore for DaemonChatDeps {
             })
             .map_err(SeamError::new)
     }
+    fn enqueue_task_result(
+        &self,
+        chat_id: &str,
+        input: &QueuedInput,
+        task_ids: &[String],
+    ) -> Result<bool, SeamError> {
+        super::store_queue::enqueue_task_result(&self.db, chat_id, input, task_ids)
+    }
+
     fn idle_queue_replace(
         &self,
         chat_id: &str,
         previous: &str,
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<bool, SeamError> {
-        let db = &self.db;
-        let (chat_id, previous, input) = (chat_id.to_owned(), previous.to_owned(), input.clone());
-        db.call_blocking(move |d| {
-            mainframe_db::idle_compaction_queue::replace(
-                d.connection(),
-                &chat_id,
-                &previous,
-                &input,
-            )
-        })
-        .map_err(SeamError::new)
+        super::store_queue::idle_queue_replace(&self.db, chat_id, previous, input)
+    }
+    fn idle_queue_put_back(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SeamError> {
+        super::store_queue::put_back(&self.db, chat_id, input)
     }
     fn idle_queue_list(
         &self,
         chat_id: &str,
     ) -> Result<Vec<mainframe_db::idle_compaction_queue::QueuedInput>, SeamError> {
-        let chat_id = chat_id.to_owned();
-        self.db
-            .call_blocking(move |d| {
-                mainframe_db::idle_compaction_queue::list(d.connection(), &chat_id)
-            })
-            .map_err(SeamError::new)
+        super::store_queue::idle_queue_list(&self.db, chat_id)
     }
     fn idle_queue_remove(&self, chat_id: &str, uuid: &str) -> Result<bool, SeamError> {
         let (chat_id, uuid) = (chat_id.to_owned(), uuid.to_owned());

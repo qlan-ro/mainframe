@@ -193,3 +193,91 @@ fn parent_level_null_parent_takes_existing_path() {
     );
     assert!(sink.r().subagent.is_empty());
 }
+
+#[test]
+fn resumed_child_records_keep_stdout_uuid() {
+    let s = session();
+    let sink = RecordingSink::default();
+    for call in ["launch", "resume"] {
+        feed(
+            &s,
+            &sink,
+            serde_json::json!({
+                "type": "system", "subtype": "task_started", "task_id": "agent",
+                "task_type": "local_agent", "tool_use_id": call
+            }),
+        );
+    }
+    for kind in ["assistant", "user"] {
+        feed(
+            &s,
+            &sink,
+            serde_json::json!({
+                "type": kind, "uuid": kind, "agent_id": "agent", "parent_tool_use_id": "launch",
+                "message": {"role": kind, "content": [{"type": "text", "text": "Step"}]}
+            }),
+        );
+    }
+    assert_eq!(
+        sink.r().subagent_records,
+        [
+            ("resume".into(), "assistant".into()),
+            ("resume".into(), "user".into()),
+        ]
+    );
+}
+
+#[test]
+fn resumed_child_survives_completion_interleavings() {
+    use serde_json::json;
+    let s = session();
+    let sink = RecordingSink::default();
+    let system = |subtype, call| {
+        feed(
+            &s,
+            &sink,
+            json!({
+                "type": "system", "subtype": subtype, "task_id": "agent",
+                "tool_use_id": call, "task_type": "local_agent", "status": "completed"
+            }),
+        )
+    };
+    let child = |id, agent, parent| {
+        feed(
+            &s,
+            &sink,
+            json!({
+                "type": "assistant", "uuid": id, "agent_id": agent, "parent_tool_use_id": parent,
+                "message": {"role": "assistant", "content": [{"type": "text", "text": "Step"}]}
+            }),
+        )
+    };
+    system("task_started", "launch");
+    system("task_notification", "launch");
+    system("task_started", "first");
+    system("task_notification", "first");
+    child("late", "agent", "launch");
+    system("task_started", "second");
+    system("task_notification", "first");
+    child("delayed", "original-agent", "launch");
+    child("different-parent", "agent", "other-launch");
+    child("current", "agent", "launch");
+    assert_eq!(
+        sink.r()
+            .subagent
+            .iter()
+            .map(|(parent, _)| parent.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "launch", "other-launch", "second"]
+    );
+    // Every child record keeps its stdout uuid, the launch round's too.
+    assert_eq!(
+        sink.r().subagent_records,
+        [
+            ("first".into(), "late".into()),
+            ("launch".into(), "delayed".into()),
+            ("other-launch".into(), "different-parent".into()),
+            ("second".into(), "current".into()),
+        ]
+    );
+}

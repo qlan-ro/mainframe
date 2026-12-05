@@ -1,0 +1,41 @@
+name: Mobile release
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/mobile
+    permissions:
+      contents: read
+
+    strategy:
+      matrix:
+        platform: [ios, android]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build workspace types
+        run: pnpm -w build:types
+
+      - name: Setup EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Build and submit iOS
+        if: matrix.platform == 'ios'
+        run: eas build --platform ios --profile production --non-interactive --auto-submit
+
+      - name: Build Android
+        if: matrix.platform == 'android'
+        run: eas build --platform android --profile production --non-interactive

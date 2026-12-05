@@ -1,7 +1,7 @@
 /** What a draft's captures and code annotations become in the message, read back as the transcript reads it. */
 import { describe, expect, it } from 'vitest';
-import { convertUserContainer } from '../../../view-model/convert-acp-user';
-import { visibleMessageText } from '../../../markers/message-markers';
+import { convertUserContainer } from '@qlan-ro/mainframe-client-core/transcript/view-model/convert-acp-user';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { composeMessage } from '../compose-message';
 import type { DraftCapture, DraftCodeNote } from '../draft-content-store';
 

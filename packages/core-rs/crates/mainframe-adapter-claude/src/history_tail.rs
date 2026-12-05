@@ -22,7 +22,9 @@
 //! - a tool result in the window answers a call before it, or a task update
 //!   without a subject names a task its window never created (the display
 //!   fills the subject from the creating call);
-//! - an assistant message's prompt group could not be resolved from the tail;
+//! - an assistant message's prompt group could not be resolved from the tail,
+//!   or a notification that woke or reached its turn names a launch the tail
+//!   never saw (the end would lose its call, kind or label);
 //! - the file is shorter than [`MIN_FILE`], holds too few prompts, or needs
 //!   more than a third of itself (at most [`MAX_READ`]) for the window, where
 //!   the full read is as cheap.
@@ -72,13 +74,29 @@ pub(crate) async fn load_window(
     load_window_within(session_id, discovered, req, Limits::PRODUCTION).await
 }
 
+/// Whether a window read could start at all: one complete main transcript, at
+/// least [`MIN_FILE`] long. Stats only; the read can still decline later.
+pub(crate) async fn eligible(discovered: &DiscoveredFiles) -> bool {
+    eligible_within(discovered, MIN_FILE).await
+}
+
+/// [`eligible`] with the floor a read runs under, so the read's own first
+/// check and `will_page_history` cannot drift apart.
+async fn eligible_within(discovered: &DiscoveredFiles, min_file: u64) -> bool {
+    discovered.complete
+        && discovered.parent_files().count() == 1
+        && tokio::fs::metadata(&discovered.primary_path)
+            .await
+            .is_ok_and(|meta| meta.len() >= min_file)
+}
+
 async fn load_window_within(
     session_id: &str,
     discovered: &DiscoveredFiles,
     req: WindowRequest<'_>,
     limits: Limits,
 ) -> Result<Option<HistoryPage>, AdapterError> {
-    if !discovered.complete || discovered.parent_files().count() != 1 {
+    if !eligible_within(discovered, limits.min_file).await {
         return Ok(None);
     }
     let mut turns = req.turns.clamp(1, MAX_TURNS);
@@ -223,12 +241,14 @@ fn settle(
     while kept > 0 && is_compaction_marker(&load.messages[kept - 1]) {
         kept -= 1;
     }
-    if load.prompt_groups.chains_leave_records(kept) {
+    if load.prompt_groups.chains_leave_records(kept) || load.prompt_groups.ends_leave_launches(kept)
+    {
         return None;
     }
     let agent_ids = std::mem::take(&mut load.agent_id_to_parent_tool_use_id);
     let mut rows = load.finish();
     facts.apply(&mut rows, &agent_ids, children);
+    history_agent_facts::preview::inject(&mut rows, &agent_ids, children, &facts.resume_rounds());
     let rows = rows.split_off(kept);
     if has_orphan_result(&rows) || has_unresolved_task_update(&rows) {
         return None;
@@ -239,6 +259,9 @@ fn settle(
 #[cfg(test)]
 #[path = "history_tail_budget_tests.rs"]
 mod budget_tests;
+#[cfg(test)]
+#[path = "history_tail_eligible_tests.rs"]
+mod eligible_tests;
 #[cfg(test)]
 #[path = "history_tail_fallback_tests.rs"]
 mod fallback_tests;

@@ -27,6 +27,12 @@ import { V2Shell } from './shells/V2Shell';
 import { AppShell } from './shells/AppShell';
 import { AgentShell } from './shells/AgentShell';
 import { openSomeTurns } from './open-turns';
+import { readStream } from './scenarios/read-stream';
+import { send } from './scenarios/send';
+import { sendQueued } from './scenarios/send-queued';
+import { typing } from './scenarios/typing';
+import { inputOrder } from './scenarios/input-order';
+import { switchBack } from './scenarios/switch-back';
 
 const SHELLS = {
   v0: V0Shell,
@@ -52,9 +58,16 @@ const SCENARIOS = {
   agentPark,
   agentWheel,
   agentBound,
+  readStream,
+  send,
+  sendQueued,
+  typing,
+  inputOrder,
+  switchBack,
 } as Record<string, (o: object) => Promise<unknown>>;
 
 openSomeTurns();
+if (params.chips) useUiPrefs.setState({ chipComposer: true });
 if (params.live && params.shape !== 'real')
   store.set({ messages: [...store.get().messages, ...buildLongTurn(9000)], running: true });
 

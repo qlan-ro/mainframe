@@ -74,6 +74,8 @@ fn tool_result_msg(id: &str, tool_use_id: &str, n: u32) -> ChatMessage {
         chat_id: CHAT_ID.to_string(),
         r#type: ChatMessageType::ToolResult,
         content: vec![MessageContent::Node(MessageContentNode::ToolResult {
+            denied: false,
+            interrupted: false,
             tool_use_id: tool_use_id.to_string(),
             content: "ok".to_string(),
             is_error: false,

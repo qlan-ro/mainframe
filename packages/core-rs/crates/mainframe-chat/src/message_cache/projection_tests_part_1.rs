@@ -129,7 +129,7 @@ fn append_nested_live_records_a_nested_entry_at_the_parents_index() {
         r#type: ChatMessageType::Assistant,
         content: vec![MessageContent::Node(MessageContentNode::ToolUse {
             id: "tool-1".to_string(),
-            name: "Task".to_string(),
+            name: "SendMessage".to_string(),
             input: Default::default(),
             timing: None,
             command_execution: None,
@@ -150,11 +150,32 @@ fn append_nested_live_records_a_nested_entry_at_the_parents_index() {
             text: "child output".to_string(),
             parent_tool_use_id: Some("tool-1".to_string()),
         })],
+        Some(("child-record", false)),
     );
     assert!(appended);
 
     cache.project_display("c1", None, None, || unreachable!());
     assert_eq!(recorder.calls()[1], vec![RawChange::Nested(1)]);
+    use mainframe_acp::encoder::{EncodedItem, encode};
+    let display = mainframe_display::display_pipeline::prepare_messages_for_client(
+        cache.get("c1").unwrap(),
+        Some(&mainframe_types::display::ToolCategories {
+            explore: Default::default(),
+            hidden: Default::default(),
+            progress: Default::default(),
+            subagent: Default::default(),
+        }),
+    );
+    assert!(encode(&display).iter().any(|item| {
+        let EncodedItem::Message {
+            meta: Some(meta), ..
+        } = item
+        else {
+            return false;
+        };
+        let meta = &meta["_mainframe.dev"];
+        meta["containerId"] == "child-record" && meta["parentToolCallId"] == "tool:tool-1"
+    }));
 }
 
 #[test]

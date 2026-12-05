@@ -1,4 +1,4 @@
-use super::parse_ask_user_question::KnownQuestion;
+use super::parse_ask_user_question::{KnownQuestion, KnownQuestionOption};
 use crate::truncate_tool_content::truncate_tool_content;
 use mainframe_types::chat::{MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
@@ -68,9 +68,26 @@ pub(crate) fn extract_known_questions(
             .filter_map(|item| {
                 let question = item.get("question")?.as_str()?.to_string();
                 let multi_select = item.get("multiSelect").and_then(Value::as_bool);
+                let options = item.get("options").and_then(Value::as_array).map(|opts| {
+                    opts.iter()
+                        .map(|o| KnownQuestionOption {
+                            label: o
+                                .get("label")
+                                .and_then(Value::as_str)
+                                .unwrap_or_default()
+                                .to_string(),
+                        })
+                        .collect()
+                });
                 Some(KnownQuestion {
+                    id: item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned),
                     question,
                     multi_select,
+                    options,
                 })
             })
             .collect(),
@@ -88,6 +105,8 @@ pub(crate) fn to_tool_call_result_with_decoders(
     let MessageContent::Node(MessageContentNode::ToolResult {
         content,
         is_error,
+        denied,
+        interrupted,
         structured_patch,
         original_file,
         modified_file,
@@ -97,21 +116,30 @@ pub(crate) fn to_tool_call_result_with_decoders(
     else {
         return None;
     };
-    let t = truncate_tool_content(content);
+    let (answers, reply) = if tool_name == Some("AskUserQuestion") {
+        let envelope = serde_json::from_str::<Value>(content).ok();
+        let answers = decoders.ask_user_question(content, tool_input, envelope.as_ref());
+        let reply = envelope.as_ref().and_then(|envelope| {
+            crate::parse_ask_user_question::render_question_reply(envelope, answers.as_deref())
+        });
+        (answers, reply)
+    } else {
+        (None, None)
+    };
+    let t = truncate_tool_content(reply.as_deref().unwrap_or(content));
     Some(ToolCallResult {
         content: t.content,
         is_error: *is_error,
+        denied: *denied,
+        interrupted: *interrupted,
+        // `block.structuredPatch && {…}` — present when Some (an empty array is truthy).
         structured_patch: structured_patch.clone(),
         // An empty file body is omitted.
         original_file: original_file.clone().filter(|s| !s.is_empty()),
         modified_file: modified_file.clone().filter(|s| !s.is_empty()),
         truncated: if t.truncated { Some(true) } else { None },
         full_bytes: if t.truncated { t.full_bytes } else { None },
-        ask_user_question: if tool_name == Some("AskUserQuestion") {
-            decoders.ask_user_question(content, tool_input)
-        } else {
-            None
-        },
+        ask_user_question: answers,
         // Never truncated — copied verbatim from the transcript node.
         images: images.clone(),
     })

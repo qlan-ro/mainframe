@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { parseSandboxCaptureBlock } from '@/features/chat/view-model/parse-captures';
+import { parseSandboxCaptureBlock } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-captures';
 import { formatCaptures } from '../format-captures';
 
 const PICKER = resolve(

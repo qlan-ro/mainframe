@@ -63,4 +63,12 @@ impl FacadeConnection {
         self.binary_history_frames_opted_in
             .store(true, Ordering::Relaxed);
     }
+
+    pub(crate) fn is_turn_rows_opted_in(&self) -> bool {
+        self.turn_rows_opted_in.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn mark_turn_rows_opted_in(&self) {
+        self.turn_rows_opted_in.store(true, Ordering::Relaxed);
+    }
 }

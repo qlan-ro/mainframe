@@ -33,3 +33,24 @@ fn migration_36_leaves_existing_worktree_base_unknown() {
         .unwrap();
     assert_eq!(row, ("/wt/x".to_string(), "feature/x".to_string(), None));
 }
+
+#[test]
+fn migrations_38_and_39_upgrade_steering_then_html_previews() {
+    let db = Connection::open_in_memory().unwrap();
+    run_migrations(&db, 37).unwrap();
+    assert!(
+        db.prepare("SELECT steer_input_id FROM delegated_tasks")
+            .is_err()
+    );
+
+    run_migrations(&db, 38).unwrap();
+    db.prepare("SELECT steer_input_id FROM delegated_tasks")
+        .unwrap();
+    assert!(db.prepare("SELECT id FROM html_previews").is_err());
+
+    run_migrations(&db, LATEST_VERSION).unwrap();
+    assert_eq!(user_version(&db), LATEST_VERSION);
+    db.prepare("SELECT steer_input_id FROM delegated_tasks")
+        .unwrap();
+    db.prepare("SELECT id FROM html_previews").unwrap();
+}

@@ -1,46 +1,35 @@
-//! Shared helpers for reading V2 task-tool (TaskCreate/TaskUpdate) results.
-//! Used by the daemon's cross-message subject backfill AND the UI's
-//! TaskProgressCard reducer — keep the two sides' id semantics identical.
+//! Reads the task id out of a V2 task-tool (`TaskCreate`) result. The daemon's
+//! subject backfill, the history tail checks and the live todo reducer all use
+//! it, so they agree on which task a result names.
 
 use serde_json::Value;
 
-/// The literal prefix the CLI's TaskCreate result text uses: "Task #<id> …".
-/// The TS source uses the regex `/Task #(\d+)/`; the `regex` crate is not on the
-/// port allowlist, so the `\d+` match is done by hand below.
-pub const TASK_ID_PREFIX: &str = "Task #";
+const TASK_ID_PREFIX: &str = "Task #";
 
-/// Plain text of a task tool result — bare string or ToolCallResult-shaped `{ content }`.
-pub(crate) fn task_result_text(result: &Value) -> String {
-    if let Value::String(s) = result {
-        return s.clone();
-    }
-    if let Value::Object(map) = result
-        && let Some(Value::String(content)) = map.get("content")
-    {
-        return content.clone();
-    }
-    String::new()
+/// The digits after the first `Task #` that a digit follows
+/// (`"Task #12 created"` → `"12"`), the match of the regex `/Task #(\d+)/`.
+pub fn task_id_in(text: &str) -> Option<&str> {
+    text.match_indices(TASK_ID_PREFIX).find_map(|(at, prefix)| {
+        let rest = &text[at + prefix.len()..];
+        let len = rest.bytes().take_while(u8::is_ascii_digit).count();
+        (len > 0).then(|| &rest[..len])
+    })
 }
 
-/// The task id extracted from a TaskCreate result, or `None` when absent.
-/// Mirrors `TASK_ID_RE.exec(...)?.[1]` — the digits following the first
-/// `"Task #"` occurrence, or `None` when no digit follows.
+/// Text of a task tool result: a bare string or a `ToolCallResult`-shaped `{ content }`.
+fn task_result_text(result: &Value) -> Option<&str> {
+    match result {
+        Value::String(text) => Some(text),
+        Value::Object(map) => map.get("content").and_then(Value::as_str),
+        _ => None,
+    }
+}
+
+/// The task id a `TaskCreate` result names, or `None` when it names none.
 pub fn extract_task_id(result: &Value) -> Option<String> {
-    extract_task_id_from_text(&task_result_text(result))
-}
-
-/// The digits following the first `"Task #"` in a task tool's result text.
-pub fn extract_task_id_from_text(text: &str) -> Option<String> {
-    let start = text.find(TASK_ID_PREFIX)? + TASK_ID_PREFIX.len();
-    let digits: String = text[start..]
-        .chars()
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
-    if digits.is_empty() {
-        None
-    } else {
-        Some(digits)
-    }
+    task_result_text(result)
+        .and_then(task_id_in)
+        .map(str::to_owned)
 }
 
 #[cfg(test)]

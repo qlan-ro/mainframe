@@ -1,4 +1,9 @@
 use mainframe_types::display::AskUserQuestionAnswer;
+#[path = "parse_question_reply.rs"]
+mod current;
+pub use current::{KnownQuestion, KnownQuestionOption};
+pub(crate) use current::{render_question_reply, structured_answers};
+
 const PREFIXES: [&str; 2] = [
     "User has answered your questions: ",
     "Your questions have been answered: ",
@@ -7,13 +12,6 @@ const SUFFIXES: [&str; 2] = [
     ". You can now continue with the user's answers in mind.",
     ". You can now continue with these answers in mind.",
 ];
-
-#[derive(Debug, Clone)]
-pub(crate) struct KnownQuestion {
-    pub(crate) question: String,
-    pub(crate) multi_select: Option<bool>,
-}
-
 fn strip_body(content: &str) -> Option<String> {
     let prefix = PREFIXES.iter().find(|p| content.starts_with(**p))?;
     let mut body = &content[prefix.len()..];
@@ -24,7 +22,6 @@ fn strip_body(content: &str) -> Option<String> {
 }
 fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     if multi_select != Some(true) {
-        // Free-text / single-select answers are kept verbatim.
         let trimmed = raw.trim();
         return if !trimmed.is_empty() {
             vec![trimmed.to_string()]
@@ -45,7 +42,6 @@ fn split_answer(raw: &str, multi_select: Option<bool>) -> Vec<String> {
     }
 }
 
-/// `/selected preview:\r?\n([\s\S]*?)(?: user notes: |$)/` — group 1.
 fn match_preview(s: &str) -> Option<String> {
     let p = s.find("selected preview:")?;
     let mut j = p + "selected preview:".len();
@@ -63,7 +59,6 @@ fn match_preview(s: &str) -> Option<String> {
     Some(s[j..end].to_string())
 }
 
-/// `/user notes: ([\s\S]*?)\s*,?\s*$/` — group 1 (the maximal `\s*,?\s*` suffix removed).
 fn match_notes(s: &str) -> Option<String> {
     let p = s.find("user notes: ")?;
     let start = p + "user notes: ".len();
@@ -85,11 +80,15 @@ fn match_notes(s: &str) -> Option<String> {
     Some(x[..boundary].to_string())
 }
 
-/// `segment.search(/ selected preview:| user notes: /)` — first index of either.
 fn search_cut(segment: &str) -> Option<usize> {
-    let preview = segment.find(" selected preview:");
-    let notes = segment.find(" user notes: ");
-    preview.into_iter().chain(notes).min()
+    let a = segment.find(" selected preview:");
+    let b = segment.find(" user notes: ");
+    match (a, b) {
+        (Some(x), Some(y)) => Some(x.min(y)),
+        (Some(x), None) => Some(x),
+        (None, Some(y)) => Some(y),
+        (None, None) => None,
+    }
 }
 
 struct PreviewNotes {
@@ -106,21 +105,20 @@ fn extract_preview_notes(segment: &str) -> PreviewNotes {
         Some(idx) => segment[..idx].to_string(),
         None => segment.to_string(),
     };
-    // Drop the answer's structural closing quote.
     if let Some(stripped) = answer.strip_suffix('"') {
         answer = stripped.to_string();
     }
+    let preview = preview_match
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let notes = notes_match
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     PreviewNotes {
         answer,
-        preview: non_empty_trimmed(preview_match),
-        notes: non_empty_trimmed(notes_match),
+        preview,
+        notes,
     }
-}
-
-fn non_empty_trimmed(value: Option<String>) -> Option<String> {
-    value
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
 }
 
 /// Anchored parse: locate each known question by its exact text, then take the
@@ -154,12 +152,20 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
 
         let segment = &body[ans_start..seg_end];
         let pn = extract_preview_notes(segment);
-        out.push(AskUserQuestionAnswer {
+        let entry = AskUserQuestionAnswer {
             question: q.question.clone(),
-            answer: split_answer(&pn.answer, q.multi_select),
+            question_id: q.id.clone(),
+            answer: split_answer(&pn.answer, q.multi_select)
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            choices: None,
+            other: None,
+            other_index: None,
             preview: pn.preview,
             notes: pn.notes,
-        });
+        };
+        out.push(entry);
         cursor = seg_end;
     }
     if !out.is_empty() { Some(out) } else { None }
@@ -172,7 +178,6 @@ struct Pair {
     end: usize,
 }
 
-/// PAIR = `/"([^"]*)"="([^"]*)"/g` — all non-overlapping matches.
 fn find_pairs(body: &str) -> Vec<Pair> {
     let mut out: Vec<Pair> = Vec::new();
     let mut i = 0;
@@ -227,23 +232,40 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
         let preview_match = match_preview(tail);
         let notes_match = match_notes(tail);
 
-        let mut answer: Vec<String> = cur
+        let mut answer: Vec<_> = cur
             .a
             .split(',')
             .map(|s| s.trim())
             .filter(|s| !s.is_empty())
-            .map(str::to_string)
+            .map(Into::into)
             .collect();
         if answer.is_empty() {
-            answer = vec![cur.a.clone()];
+            answer = vec![cur.a.as_str().into()];
         }
 
-        out.push(AskUserQuestionAnswer {
+        let mut entry = AskUserQuestionAnswer {
             question: cur.q.clone(),
+            question_id: None,
             answer,
-            preview: non_empty_trimmed(preview_match),
-            notes: non_empty_trimmed(notes_match),
-        });
+            choices: None,
+            other: None,
+            other_index: None,
+            preview: None,
+            notes: None,
+        };
+        let preview = preview_match
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let notes = notes_match
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if preview.is_some() {
+            entry.preview = preview;
+        }
+        if notes.is_some() {
+            entry.notes = notes;
+        }
+        out.push(entry);
     }
     out
 }
@@ -252,6 +274,9 @@ pub(crate) fn parse_ask_user_question_result(
     content: &str,
     questions: Option<&[KnownQuestion]>,
 ) -> Vec<AskUserQuestionAnswer> {
+    if let Some(body) = content.strip_prefix("The user answered: ") {
+        return current::parse(body, questions.unwrap_or_default()).unwrap_or_default();
+    }
     let body = match strip_body(content) {
         Some(b) => b,
         None => return Vec::new(),

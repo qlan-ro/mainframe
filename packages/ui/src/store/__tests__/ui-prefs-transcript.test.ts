@@ -2,7 +2,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const STORAGE_KEY = 'mf:ui-prefs';
-// The v9 persisted shape. Older versions are written without the two v9 fields.
 const savedPreferences = {
   sidebarVisible: false,
   sidebarWidth: 320,
@@ -11,7 +10,7 @@ const savedPreferences = {
   enterWhileRunning: 'queue' as const,
   chipComposer: false,
   historyTurns: 10,
-  plainTranscript: false,
+  transcriptScroller: 'plain' as const,
   activityStripCollapsed: false,
   sessionPanelOpen: true,
   sessionPanelSections: { plan: true, context: false },
@@ -27,7 +26,7 @@ const legacyPreferences = (() => {
     activityStripCollapsed: _b,
     chipComposer: _c,
     historyTurns: _d,
-    plainTranscript: _e,
+    transcriptScroller: _e,
     ...rest
   } = savedPreferences;
   return { ...rest, dontConfirmProviderSwitch: true };
@@ -100,6 +99,7 @@ it.each([7, 8].flatMap((version) => invalidValues.map((value) => ({ version, val
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state).toEqual({
       ...savedPreferences,
       sidebarWidth: 330,
+      showRunningSteps: true,
       finishedWork: 'fold',
       openLinksIn: 'workspace',
     });

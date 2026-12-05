@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+async-compression = { version = "0.4", features = ["tokio", "zstd"] }
 mainframe-display = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }
@@ -28,4 +29,5 @@ mainframe-orchestration = { workspace = true }
 
 [dev-dependencies]
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }
+mainframe-runtime = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }

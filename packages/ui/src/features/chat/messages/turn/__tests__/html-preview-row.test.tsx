@@ -1,0 +1,208 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { HtmlPreviewFrame } from '@/features/chat/tools/html-preview/HtmlPreviewFrame';
+import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
+import { ApiRequestError } from '@/lib/api/http';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { TurnFixture, assistant, chatWork, failed, running, stamps, text, tool, user } from './fixtures';
+
+const api = vi.hoisted(() => ({ getHtmlPreviewUrl: vi.fn() }));
+vi.mock('@/lib/api/html-previews', () => api);
+vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
+
+const PREVIEW_URL = 'http://127.0.0.1:31500/api/html-preview-document/hp_0123?ticket=test';
+const PAGE = '<button onclick="this.textContent=1">0</button>';
+const REFERENCE = '{"previewId":"hp_0123","title":"Counter","bytes":4200}';
+let report: (visible: boolean, height?: number) => void;
+
+class PreviewObserver {
+  constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+    const threshold = Number(options?.threshold ?? 0);
+    let previousIntersecting: boolean | undefined;
+    let previousAboveThreshold: boolean | undefined;
+    report = (visible, height = visible ? 320 : 0) => {
+      const intersectionRatio = height / 320;
+      const aboveThreshold = intersectionRatio >= threshold;
+      if (visible === previousIntersecting && aboveThreshold === previousAboveThreshold) return;
+      previousIntersecting = visible;
+      previousAboveThreshold = aboveThreshold;
+      callback(
+        [
+          {
+            isIntersecting: visible,
+            intersectionRatio,
+            intersectionRect: { width: 400, height },
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      );
+    };
+  }
+  observe() {}
+  disconnect() {}
+}
+
+let roots = 0;
+beforeEach(() => {
+  roots++;
+  vi.stubGlobal('IntersectionObserver', PreviewObserver);
+  useUiPrefs.setState({ finishedWork: 'open' });
+  api.getHtmlPreviewUrl.mockReset();
+  api.getHtmlPreviewUrl.mockResolvedValue(PREVIEW_URL);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function show(over: object = {}, extra: ReturnType<typeof text>[] = []) {
+  const part = tool({
+    toolCallId: 'hr',
+    toolName: 'mcp__mainframe__html_render',
+    args: { title: 'Counter', htmlBytes: PAGE.length }, // the daemon drops the document from the call
+    result: REFERENCE,
+    ...over,
+  });
+  const messages = [
+    user('Show it'),
+    assistant([tool(), part, ...extra, text('Done')], 'message', {
+      stamps: stamps('user', ['work', 'work', ...extra.map(() => 'work' as const), 'answer']),
+    }),
+  ];
+  const conversation = (active: boolean) => (
+    <ConversationVisibility.Provider value={active}>
+      <TurnFixture rootId={`hr-${roots}`} messages={messages} />
+    </ConversationVisibility.Provider>
+  );
+  const { rerender } = render(conversation(true));
+  return (active: boolean) => rerender(conversation(active));
+}
+
+const frame = () => screen.queryByTestId<HTMLIFrameElement>('html-preview-hr-frame');
+
+it('mounts only after positive intersection and unmounts when it leaves', async () => {
+  show();
+  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
+  act(() => report(true, 0));
+  expect(frame()).toBeNull();
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+  act(() => report(true));
+  expect(frame()).toBeNull();
+  const iframe = await screen.findByTestId('html-preview-hr-frame');
+  expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
+  expect(iframe).toHaveAttribute('allow', '');
+  expect(iframe.getAttribute('src')).toBe(PREVIEW_URL);
+  expect(api.getHtmlPreviewUrl).toHaveBeenCalledWith(expect.any(String), 'hp_0123', 'hr', expect.any(AbortSignal));
+  act(() => report(true, 0));
+  expect(frame()).toBeNull();
+  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
+});
+
+it('keeps the borderless preview inline when the finished work folds', async () => {
+  useUiPrefs.setState({ finishedWork: 'fold' });
+  show();
+  const [toggle] = chatWork();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  act(() => report(true));
+  const iframe = await screen.findByTitle('Counter');
+  expect(iframe).toHaveClass('border-0', 'bg-transparent');
+  expect(iframe.closest('[data-work-turn]')).toBeNull();
+  expect(iframe.compareDocumentPosition(screen.getByText('Done')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(toggle!);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(toggle!);
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(frame()).toBe(iframe);
+});
+
+it('unmounts the preview when switching away from a still-mounted chat', async () => {
+  const setActive = show();
+  act(() => report(true));
+  const iframe = await screen.findByTestId('html-preview-hr-frame');
+
+  setActive(false);
+  expect(frame()).toBeNull();
+  expect(screen.queryByTestId('chat-row-hr')).toBeNull();
+  expect(api.getHtmlPreviewUrl.mock.calls[0]?.[3].aborted).toBe(true);
+
+  setActive(true);
+  expect(frame()).toBeNull();
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-frame')).not.toBe(iframe);
+});
+
+it('shows a fetch failure inline', async () => {
+  api.getHtmlPreviewUrl.mockRejectedValueOnce(new Error('offline'));
+  show();
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent("The preview couldn't be loaded.");
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTitle('Counter')).toBeInTheDocument();
+});
+
+it('validates, throttles and clamps frame heights', async () => {
+  show();
+  act(() => report(true));
+  await screen.findByTestId('html-preview-hr-frame');
+  const iframe = frame()!;
+  vi.useFakeTimers();
+  try {
+    const send = (source: Window | null, height: unknown) =>
+      window.dispatchEvent(new MessageEvent('message', { source, data: { type: 'mainframe-preview-height', height } }));
+    act(() => {
+      send(window, 500);
+      send(iframe.contentWindow, '500');
+      send(iframe.contentWindow, Infinity);
+      vi.advanceTimersByTime(100);
+    });
+    expect(iframe.style.height).toBe('320px');
+    act(() => {
+      send(iframe.contentWindow, 400);
+      send(iframe.contentWindow, 800);
+      vi.advanceTimersByTime(99);
+    });
+    expect(iframe.style.height).toBe('320px');
+    act(() => vi.advanceTimersByTime(1));
+    expect(iframe.style.height).toBe('640px');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('replaces an unresponsive frame with an inline error', () => {
+  vi.useFakeTimers();
+  try {
+    render(<HtmlPreviewFrame url={PREVIEW_URL} title="Counter" testId="preview" height={320} onHeight={vi.fn()} />);
+    expect(screen.getByTestId('preview')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(screen.queryByTestId('preview')).toBeNull();
+    expect(screen.getByText("The preview couldn't be loaded.")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reports a deleted or mismatched preview as unavailable', async () => {
+  api.getHtmlPreviewUrl.mockRejectedValueOnce(new ApiRequestError('Not found', [], 404));
+  show();
+  act(() => report(true));
+  expect(await screen.findByTestId('html-preview-hr-unavailable')).toHaveTextContent(
+    'This preview is no longer available.',
+  );
+});
+
+it.each([
+  ['is in flight', running],
+  ['failed', failed],
+  ['carries no reference', { result: 'An ordinary result' }],
+])('keeps the normal row for a call that %s', (_what, override) => {
+  show(override);
+  expect(screen.queryByTestId('html-preview-hr-slot')).toBeNull();
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+});
+
+it('keeps the receipt when the client cannot observe visibility', () => {
+  vi.stubGlobal('IntersectionObserver', undefined);
+  show();
+  expect(screen.getByTestId('chat-row-hr-receipt')).toHaveTextContent('4 KB');
+  expect(screen.getByText('Interactive previews aren’t available here.')).toBeInTheDocument();
+  expect(api.getHtmlPreviewUrl).not.toHaveBeenCalled();
+});

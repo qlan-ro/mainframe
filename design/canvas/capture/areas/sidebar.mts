@@ -1,3 +1,4 @@
+import { CAPTURE_TIME } from '../determinism.mts';
 // Sidebar: the session list's rows, states and menus, the other sidebar views, and editing errors.
 import { assertOwnDaemon, fetchRoute } from '../../../../packages/e2e/fixtures/daemon.js';
 import { waitConnected } from '../../../../packages/e2e/helpers/tauri/wait.js';
@@ -60,7 +61,7 @@ async function dressList(page: Page): Promise<void> {
     const response = await fetchRoute(route);
     const body = (await response.json()) as { data: (Over & { id: string; title?: string })[] };
     const parent = body.data.find((chat) => chat.title === FORK[1]);
-    const now = Date.now();
+    const now = CAPTURE_TIME;
     body.data = body.data.map((chat) => {
       const row = byTitle.get(chat.title ?? '');
       if (!row) return chat;

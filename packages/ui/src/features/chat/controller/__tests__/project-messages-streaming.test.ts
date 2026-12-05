@@ -13,18 +13,21 @@
  * shape. Left as-is; flagged in the task report.
  */
 import { describe, it, expect } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 
-const asst = (id: string, extra: Partial<ThreadMessageLike> = {}): ThreadMessageLike => ({
+const asst = (id: string, extra: Partial<TranscriptMessageLike> = {}): TranscriptMessageLike => ({
   id,
   role: 'assistant',
   content: [{ type: 'text', text: 'hi' }],
   ...extra,
 });
 
-function statusOf(messages: ThreadMessageLike[], id: string): { type?: string } | undefined {
+function statusOf(messages: TranscriptMessageLike[], id: string): { type?: string } | undefined {
   return (messages.find((m) => m.id === id) as { status?: { type?: string } }).status;
 }
 

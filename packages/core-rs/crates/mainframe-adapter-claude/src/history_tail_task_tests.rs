@@ -70,3 +70,70 @@ async fn a_task_update_whose_creation_is_before_the_cut_reads_the_whole_file() {
     .unwrap();
     assert!(found.is_none());
 }
+
+/// A background command launched in its own turn, `between` plain turns, then
+/// the notification that it finished, naming only its task id, and the reply
+/// it wakes.
+fn background_transcript(between: usize) -> String {
+    use crate::history::parallel_fixture::{assistant, tool_result, user_text};
+    let mut build = Builder::default();
+    build.turns(2).user("build it");
+    build.n += 1;
+    let line = assistant(
+        build.n,
+        "msg-bg",
+        json!([{"type": "tool_use", "id": "bg_call", "name": "Bash",
+            "input": {"command": "make", "description": "Build the app",
+                "run_in_background": true}}]),
+        json!({}),
+    );
+    build.record(line, None);
+    build.n += 1;
+    let line = tool_result(build.n, "bg_call", json!({})).replace(
+        &format!("output {}", build.n),
+        "Command running in background with ID: bg1. Output is being written to: /tmp/bg1.output",
+    );
+    build.record(line, None);
+    build.reply("started").turns(between);
+    build.n += 1;
+    let body = "<task-notification><task-id>bg1</task-id><status>completed</status>\
+        <summary>Build finished</summary></task-notification>";
+    let line = user_text(build.n, body, json!({"isMeta": true}));
+    build.record(line, Some(format!("hidden-{}", build.n)));
+    build.reply("built");
+    build.text()
+}
+
+#[tokio::test]
+async fn a_notification_whose_launch_is_before_the_cut_reads_the_whole_file() {
+    let file = write(&background_transcript(3));
+    // The newest turn holds the wake; the launch that names its task is older.
+    let found = read_tail(
+        &file.path,
+        SESSION,
+        &HashSet::new(),
+        1,
+        small(300),
+        &mut Held::default(),
+    )
+    .unwrap();
+    assert!(found.is_none(), "the end would lose its launch");
+}
+
+#[tokio::test]
+async fn a_notification_whose_launch_is_in_the_window_matches_the_full_read() {
+    use mainframe_types::transcript_presentation::ENDED_TASKS_KEY;
+    let text = background_transcript(0);
+    for read in READS {
+        let tail = parity(&text, 1, read)
+            .await
+            .expect("the launch is in the window");
+        let ended = tail
+            .iter()
+            .find_map(|message| message.metadata.as_ref()?.get(ENDED_TASKS_KEY));
+        assert_eq!(
+            ended.and_then(|ended| ended[0]["kind"].as_str()),
+            Some("command")
+        );
+    }
+}

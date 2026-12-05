@@ -6,7 +6,7 @@
  * of a turn gets a chance to animate before the turn's own idle flips it to
  * complete.
  *
- * Unlike the original harness (synthetic `ThreadMessageLike` fixtures), this
+ * Unlike the original harness (synthetic `TranscriptMessageLike` fixtures), this
  * one builds `AccumulatedItem[]`, runs them through the REAL
  * `convertAcpItems` → `ChatThreadState` → `projectChatThreadMessages`
  * pipeline, and feeds the resulting messages to the harness — so a
@@ -26,13 +26,18 @@ import {
   MessagePrimitive,
   useExternalStoreRuntime,
   ExportedMessageRepository,
-  type ThreadMessageLike,
   type ThreadMessage,
 } from '@assistant-ui/react';
+import { toAuiLikes } from '../../view-model/aui-bridge';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { MarkdownText } from '../markdown-text';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';
 
 function Assistant() {
@@ -49,11 +54,11 @@ function Assistant() {
   );
 }
 
-function Harness({ messages, isRunning }: { messages: ThreadMessageLike[]; isRunning: boolean }) {
+function Harness({ messages, isRunning }: { messages: TranscriptMessageLike[]; isRunning: boolean }) {
   // Same wiring as use-chat-thread-runtime.ts: a pre-built messageRepository + thread-level isRunning.
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     isRunning,
-    messageRepository: ExportedMessageRepository.fromArray(messages),
+    messageRepository: ExportedMessageRepository.fromArray(toAuiLikes(messages)),
     onNew: async () => {},
   });
   return (
@@ -105,7 +110,7 @@ function stateFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): Ch
 }
 
 /** The real `convertAcpItems` → `projectChatThreadMessages` pipeline, end to end. */
-function messagesFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): ThreadMessageLike[] {
+function messagesFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): TranscriptMessageLike[] {
   return projectChatThreadMessages(stateFromItems(items, phase));
 }
 

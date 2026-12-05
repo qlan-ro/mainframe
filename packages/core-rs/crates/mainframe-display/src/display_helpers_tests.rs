@@ -152,7 +152,10 @@ fn leaves_small_content_and_structured_fields_intact() {
     let r = to_tool_call_result(&block).unwrap();
     assert_eq!(r.truncated, None);
     assert_eq!(r.content, "ok");
-    assert_eq!(r.structured_patch.as_ref().map(Vec::len), Some(1));
+    assert_eq!(
+        r.structured_patch.as_ref().map(|patch| patch.len()),
+        Some(1)
+    );
 }
 
 // ── applyToolGrouping — task_group agentId uniqueness (regression #184) ─────
@@ -227,3 +230,6 @@ fn preserves_grouping_for_a_single_subagent() {
     assert_eq!(groups[0]["taskArgs"]["description"], "investigate auth bug");
     assert_eq!(groups[0]["calls"].as_array().unwrap().len(), 2);
 }
+
+#[path = "display_question_envelope_tests.rs"]
+mod question_envelopes;

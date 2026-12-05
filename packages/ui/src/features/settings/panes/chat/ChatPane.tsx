@@ -5,6 +5,7 @@ import {
   clampHistoryTurns,
   useUiPrefs,
   type EnterWhileRunning,
+  type TranscriptScroller,
 } from '@/store/ui-prefs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,6 +15,11 @@ import { ToggleRow } from '../shared/ToggleRow';
 const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
   { id: 'queue', label: 'Queue' },
   { id: 'steer', label: 'Steer' },
+];
+
+const SCROLLERS: { id: TranscriptScroller; label: string }[] = [
+  { id: 'plain', label: 'Plain transcript list' },
+  { id: 'shadcn', label: 'shadcn Message Scroller' },
 ];
 
 const ENTER_HELP: Record<EnterWhileRunning, string> = {
@@ -68,8 +74,10 @@ export function ChatPane() {
   const setEnter = useUiPrefs((s) => s.setEnterWhileRunning);
   const chips = useUiPrefs((s) => s.chipComposer);
   const setChips = useUiPrefs((s) => s.setChipComposer);
-  const plain = useUiPrefs((s) => s.plainTranscript);
-  const setPlain = useUiPrefs((s) => s.setPlainTranscript);
+  const showRunningSteps = useUiPrefs((s) => s.showRunningSteps);
+  const setShowRunningSteps = useUiPrefs((s) => s.setShowRunningSteps);
+  const scroller = useUiPrefs((s) => s.transcriptScroller);
+  const setScroller = useUiPrefs((s) => s.setTranscriptScroller);
   return (
     <div data-testid="settings-pane-chat" className="flex flex-col">
       <section className="flex flex-col gap-3">
@@ -94,11 +102,17 @@ export function ChatPane() {
         <h3 className="text-sm font-semibold text-foreground">Transcript</h3>
         <HistoryTurnsRow />
         <ToggleRow
-          label="Plain transcript list (preview)"
-          description="Every loaded message is a plain row under one scroll owner, with no virtualizer. Older pages land without moving what you are reading. Off keeps today's list."
-          checked={plain}
-          onChange={setPlain}
-          testId="settings-chat-plain-transcript"
+          label="Show steps while a turn runs"
+          checked={showRunningSteps}
+          onChange={setShowRunningSteps}
+          testId="settings-chat-show-running-steps"
+        />
+        <PickerRow
+          label="Transcript scroller"
+          options={SCROLLERS}
+          current={scroller}
+          onSelect={setScroller}
+          prefix="settings-chat-scroller"
         />
       </section>
     </div>

@@ -6,7 +6,11 @@ const SUFFIX: &str = ". You can now continue with the user's answers in mind.";
 fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
     AskUserQuestionAnswer {
         question: q.to_string(),
-        answer: a.iter().map(|s| s.to_string()).collect(),
+        question_id: None,
+        answer: a.iter().map(|&s| s.into()).collect(),
+        choices: None,
+        other: None,
+        other_index: None,
         preview: None,
         notes: None,
     }
@@ -14,8 +18,10 @@ fn ans(q: &str, a: &[&str]) -> AskUserQuestionAnswer {
 
 fn kq(question: &str, multi_select: Option<bool>) -> KnownQuestion {
     KnownQuestion {
+        id: None,
         question: question.to_string(),
         multi_select,
+        options: None,
     }
 }
 
@@ -110,7 +116,19 @@ fn anchored_keeps_free_text_verbatim() {
 #[test]
 fn anchored_splits_multi_select_only_for_multiselect() {
     let s = format!("{PREFIX}\"Pick\"=\"Red,Blue\"{SUFFIX}");
-    let q = kq("Pick", Some(true));
+    let q = KnownQuestion {
+        id: None,
+        question: "Pick".to_string(),
+        multi_select: Some(true),
+        options: Some(vec![
+            KnownQuestionOption {
+                label: "Red".to_string(),
+            },
+            KnownQuestionOption {
+                label: "Blue".to_string(),
+            },
+        ]),
+    };
     assert_eq!(
         parse_ask_user_question_result(&s, Some(&[q])),
         vec![ans("Pick", &["Red", "Blue"])]
@@ -225,5 +243,57 @@ fn canonical_cli_string_matches_shared_fixture() {
     assert_eq!(
         parse_ask_user_question_result(s, None),
         vec![ans("Which DB?", &["Postgres"]), second]
+    );
+}
+
+#[test]
+fn decodes_current_claude_answers() {
+    let content = "The user answered: \"Choose a color\"=\"Blue, with a \"matte\" finish\". Read the answers carefully before continuing.";
+    assert_eq!(
+        parse_ask_user_question_result(content, Some(&[kq("Choose a color", Some(false))])),
+        vec![ans("Choose a color", &["Blue, with a \"matte\" finish"])]
+    );
+}
+
+#[test]
+fn shared_reply_vectors() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("question_reply_vectors.json")).unwrap();
+    for case in cases {
+        let args =
+            serde_json::from_value(serde_json::json!({"questions": case["questions"]})).unwrap();
+        let questions = crate::display_helpers::extract_known_questions(Some(&args)).unwrap();
+        let expected: Vec<AskUserQuestionAnswer> =
+            serde_json::from_value(case["expected"].clone()).unwrap();
+        assert_eq!(
+            parse_ask_user_question_result(case["reply"].as_str().unwrap(), Some(&questions)),
+            expected,
+            "{}",
+            case["name"],
+        );
+    }
+}
+
+#[test]
+fn native_result_answers_take_precedence_over_input_and_text() {
+    use crate::decoders::{MainframeDecoders, ToolResultDecoders};
+    let input = serde_json::from_value(serde_json::json!({
+        "questions": [{"question": "Color?", "multiSelect": true}],
+        "answers": {"Color?": ["Red"]}
+    }))
+    .unwrap();
+    let text = r#"The user answered: "Color?"="Blue"."#;
+    assert_eq!(
+        MainframeDecoders.ask_user_question(text, Some(&input), None),
+        Some(vec![ans("Color?", &["Red"])])
+    );
+    let result = r#"{"answers":{"Color?":["Blue, with a matte finish"]}}"#;
+    assert_eq!(
+        MainframeDecoders.ask_user_question(
+            result,
+            Some(&input),
+            serde_json::from_str(result).ok().as_ref()
+        ),
+        Some(vec![ans("Color?", &["Blue, with a matte finish"])])
     );
 }

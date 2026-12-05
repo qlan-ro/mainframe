@@ -1,13 +1,40 @@
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useCheatSheetStore } from '@/features/shortcuts/cheat-sheet-store';
 import { chordHint } from '@/features/shortcuts/chord-hint';
+import {
+  hasScrollTraceOwner,
+  saveScrollTrace,
+  setTraceEnabled,
+  traceEnabled,
+} from '@/features/chat/thread/scroll-owner-trace';
+import { mfToast } from '@/lib/toast';
 
 export interface PaletteCommand {
   id: string;
   label: string;
   /** Keyboard hint glyphs (e.g. "⌘⇧R"); rendered as kbd chips. */
   hint?: string;
+  /** Listed only for a search of at least `HIDDEN_MIN_TERM` characters that matches it, never in the full list. */
+  hidden?: boolean;
   run: () => void;
+}
+
+const HIDDEN_MIN_TERM = 6;
+
+/** The opt-in scroll diagnostic for the plain transcript list (`scroll-owner-trace.ts`). */
+function scrollDiagnosticsCommand(): PaletteCommand {
+  const on = traceEnabled();
+  return {
+    id: 'scroll-diagnostics',
+    label: on ? 'Turn off scroll diagnostics' : 'Turn on scroll diagnostics',
+    hidden: true,
+    run: () => {
+      setTraceEnabled(!on);
+      mfToast.success(on ? 'Scroll diagnostics off' : 'Scroll diagnostics on', {
+        description: on ? undefined : 'Save from ⌘K, then type >scroll. Traces are written to the app log.',
+      });
+    },
+  };
 }
 
 export function getPaletteCommands(): PaletteCommand[] {
@@ -45,11 +72,27 @@ export function getPaletteCommands(): PaletteCommand[] {
       // stand down against the palette's own still-mounted content.
       run: () => useCheatSheetStore.getState().setOpen(true),
     },
+    scrollDiagnosticsCommand(),
+    {
+      id: 'save-scroll-trace',
+      label: 'Save scroll trace',
+      hidden: true,
+      run: () => {
+        if (saveScrollTrace()) mfToast.success('Scroll trace saved');
+        else
+          mfToast.info('No active scroll trace', {
+            description: hasScrollTraceOwner()
+              ? 'To turn on diagnostics, open ⌘K, then type >scroll.'
+              : 'Open a chat transcript to record a scroll trace.',
+          });
+      },
+    },
   ];
 }
 
 export function filterCommands(cmds: PaletteCommand[], term: string): PaletteCommand[] {
   const t = term.trim().toLowerCase();
-  if (!t) return cmds;
-  return cmds.filter((c) => c.label.toLowerCase().includes(t));
+  return cmds.filter((c) =>
+    c.hidden ? t.length >= HIDDEN_MIN_TERM && c.label.toLowerCase().includes(t) : c.label.toLowerCase().includes(t),
+  );
 }

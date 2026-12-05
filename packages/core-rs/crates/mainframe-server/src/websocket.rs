@@ -6,13 +6,6 @@
 //! `subscribe:ack` — the reply carries `worktree.offer.snapshot` then the
 //! ack), per-connection file subscriptions wired to the `FileWatcherService`,
 //! and the broadcast fan-out with chatId-scoped vs connection-global gating.
-//!
-//! Each connection is a single task that `select!`s over `socket.recv()` and its
-//! own outbound mpsc (the write task folded in). A separate write task would
-//! need the axum `WebSocket` split into Sink/Stream halves, which needs
-//! `futures_util::StreamExt`, and that is outside the workspace allowlist.
-//! Delivery fans out through the `Arc<DashMap<ClientId, ClientHandle>>`
-//! registry and each connection's mpsc sink.
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashSet;
@@ -37,8 +30,8 @@ use crate::ws_schemas::parse_client_event;
 /// Per-connection registry entry. Holds the outbound sink and the shared chat
 /// subscription set (read by the fan-out, written by the connection task).
 pub struct ClientHandle {
-    tx: mpsc::UnboundedSender<String>,
-    subscriptions: Arc<Mutex<HashSet<String>>>,
+    pub(crate) tx: mpsc::UnboundedSender<String>,
+    pub(crate) subscriptions: Arc<Mutex<HashSet<String>>>,
 }
 
 /// `Arc<DashMap<ClientId, ClientHandle>>` — the shared live-client registry.
@@ -163,7 +156,7 @@ async fn handle_socket(mut socket: WebSocket, ctx: Arc<AppCtx>) {
         }
     }
 
-    ctx.infra.ws_clients.remove(&client_id);
+    crate::chat_viewers::forget_client(&ctx, &client_id);
     file_watch.unsubscribe_all(&ctx.services.watcher);
 }
 
@@ -194,22 +187,24 @@ async fn handle_client_event(
     file_watch: &mut WsFileWatch,
 ) {
     match event {
-        ClientEvent::Subscribe { chat_id } => {
-            subscriptions.lock_recover().insert(chat_id.clone());
-            // Sent even when empty: this snapshot is the client's only re-seed
-            // path for offers, so a reconnect must also clear stale ones.
-            let offers = ctx.chat.chat_manager.worktree_offers_for_chat(&chat_id);
+        ClientEvent::Subscribe {
+            chat_id,
+            offer_snapshot_only,
+        } => {
+            if !offer_snapshot_only {
+                crate::chat_viewers::subscribe(ctx, subscriptions, &chat_id);
+            }
             send(
                 out_tx,
                 &DaemonEvent::WorktreeOfferSnapshot {
                     chat_id: chat_id.clone(),
-                    offers,
+                    offers: ctx.chat.chat_manager.worktree_offers_for_chat(&chat_id),
                 },
             );
             send(out_tx, &DaemonEvent::SubscribeAck { chat_id });
         }
         ClientEvent::Unsubscribe { chat_id } => {
-            subscriptions.lock_recover().remove(&chat_id);
+            crate::chat_viewers::unsubscribe(ctx, subscriptions, &chat_id);
         }
         ClientEvent::SubscribeFile {
             path,

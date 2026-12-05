@@ -27,8 +27,13 @@ use super::facade_conn::{FacadeConnection, SessionSlot, rpc_id_string};
 
 mod fanout;
 mod handlers;
+mod live_turns;
 mod raw_frame_kind;
 mod revisions;
+mod row_states;
+pub(crate) use history::PageRebase;
+pub(crate) use row_states::SnapshotRows;
+mod rows;
 pub use fanout::ResumeSeed;
 mod adapter_window;
 mod history;
@@ -50,6 +55,8 @@ pub struct FacadeHub {
     revisions: RevisionRegistry,
     history_tails: Option<Arc<history_tail::TailStore>>,
     history_refresh: Arc<history_refresh::HistoryRefresher>,
+    live_turns: live_turns::LiveTurnsRegistry,
+    row_states: row_states::RowStates,
 }
 
 impl Default for FacadeHub {
@@ -67,6 +74,8 @@ impl FacadeHub {
             revisions: RevisionRegistry::default(),
             history_tails: None,
             history_refresh: Arc::default(),
+            live_turns: live_turns::LiveTurnsRegistry::default(),
+            row_states: row_states::RowStates::default(),
         }
     }
 
@@ -110,6 +119,7 @@ impl FacadeHub {
             .entry(chat_id.to_string())
             .or_insert_with(|| {
                 let mut stream = SessionStream::new(self.throttle_interval_ms);
+                stream.set_subagent_preview(connection.is_turn_rows_opted_in());
                 if connection.is_windowed_history_opted_in() {
                     stream.enable_window(chat_id);
                 }
@@ -203,9 +213,10 @@ impl FacadeHub {
         };
         let mut stream = SessionStream::new(self.throttle_interval_ms);
         stream.set_previews(seed.preview_ids.clone());
+        stream.set_subagent_preview(seed.subagent_preview);
         stream.seed_containers(seed.containers);
         if connection.is_windowed_history_opted_in() {
-            stream.seed_window(chat_id, seed.containers);
+            stream.seed_window(chat_id, seed.containers, seed.partial_list);
             if let Some(floor) = history::resume_floor(seed.reply) {
                 stream.set_history_floor(floor);
             }
@@ -250,6 +261,10 @@ impl FacadeHub {
             return;
         }
         connection.deliver_gate(chat_id, request, frame);
+    }
+
+    pub(crate) fn is_gate_resolved(&self, chat_id: &str, request_id: &str) -> bool {
+        self.locked_registry().is_resolved(chat_id, request_id)
     }
 
     pub fn claim_gate(&self, chat_id: &str, request_id: &str) -> AnswerOutcome {

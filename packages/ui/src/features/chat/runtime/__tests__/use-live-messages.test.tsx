@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { createChatThreadState } from '../../controller/chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const f = vi.hoisted(() => ({
   shown: [{ id: 'window-1' }] as Array<{ id: string }>,
@@ -21,7 +21,11 @@ vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
 }));
 import { useLiveMessages } from '../use-live-messages';
 
-const message = (id: string): ThreadMessageLike => ({ id, role: 'assistant', content: [{ type: 'text', text: id }] });
+const message = (id: string): TranscriptMessageLike => ({
+  id,
+  role: 'assistant',
+  content: [{ type: 'text', text: id }],
+});
 
 beforeEach(() => {
   f.shown = [{ id: 'window-1' }];

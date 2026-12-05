@@ -39,7 +39,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AdapterInfo, ExecutionMode, PermissionOption } from '@qlan-ro/mainframe-types';
 import { resetAdapters, seedAdapters } from '@/store/adapters';
-import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 vi.mock('../use-gate-queue', () => ({ useGateQueue: vi.fn() }));
 vi.mock('../DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
@@ -346,22 +346,20 @@ describe('ChatGateMount', () => {
   });
 
   // Class-string regression check only: this pins the tokens the height cap
-  // and the composer width parity depend on. `max-h-[45vh]` is the slot's
-  // preferred cap; `min-h-0` is the floor it shrinks to (no lower) once the
-  // footer's own `max-h-[calc(100cqh-2rem)]` (ChatThread.tsx) squeezes it
-  // below that — `overflow-y-auto` zeroes flexbox's automatic minimum, so
+  // and the composer width parity depend on. `max-h-[45vh]` is a permission or
+  // plan gate's cap; a question has none and takes what the footer allows
+  // (below). `min-h-[min(6rem,45vh)]` is the floor the slot shrinks to (no
+  // lower) once the footer's own `max-h-[calc(100cqh-2rem)]` (ThreadFooter.tsx)
+  // squeezes it — `overflow-y-auto` zeroes flexbox's automatic minimum, so
   // without an explicit floor the slot would compress to 0px under a tall
   // composer draft. `shrink-[100]` gives the slot first claim on any
   // shrinkage the footer needs, ahead of the composer wrapper's plain
-  // default (#336 round 3) — without it, a squeeze shrinks both
-  // proportionally instead of the composer only compressing once the slot
-  // is already pinned at its floor. Neither cap is pinnable in full here
-  // because the thread tests stub `ThreadPrimitive` entirely — the real
-  // geometry (both caps engaging against a live container, the edges
-  // lining up while the slot scrolls, and the composer's bottom edge never
-  // painting past the pane) is verified live by the Playwright assertions
-  // in gates.spec.ts. Overlay scrollbars (S3) take no width, so the
-  // edges line up whether or not the slot scrolls.
+  // default (#336 round 3), so the card never sits behind the composer.
+  // Neither cap is pinnable in full here because jsdom lays nothing out — the
+  // real geometry is verified live by the Playwright assertions in
+  // gates.spec.ts, and the question's fit at 500 px by the headless renders
+  // on PR #1083. Overlay scrollbars (S3) take no width, so the edges line up
+  // whether or not the slot scrolls.
   it('carries the slot/scroll/cap class contract the height cap and width parity depend on', () => {
     mockQueue.mockReturnValue(queue(permissionEntry));
     wrap(<ChatGateMount />);
@@ -371,6 +369,22 @@ describe('ChatGateMount', () => {
     expect(slot).toHaveClass('max-h-[45vh]');
     expect(slot).toHaveClass('min-h-[min(6rem,45vh)]');
     expect(slot).toHaveClass('shrink-[100]');
+    // A permission gate keeps its answers pinned at the slot's bottom edge: no fade over them.
+    expect(slot).not.toHaveClass('scroll-fade-y');
+    expect(slot).not.toHaveAttribute('data-gate-kind');
+  });
+
+  it('lifts the 45vh cap for a question and fades its cut edge instead', () => {
+    mockQueue.mockReturnValue(queue(askEntry));
+    wrap(<ChatGateMount />);
+
+    const slot = screen.getByTestId('chat-thread-gate-slot');
+    expect(slot).toHaveAttribute('data-gate-kind', 'question');
+    expect(slot.className).not.toMatch(/max-h-/);
+    expect(slot).toHaveClass('scroll-fade-y', '[--scroll-fade-size:2.5rem]', '[--scroll-fade-reveal:1rem]');
+    expect(slot).toHaveClass('overflow-y-auto');
+    expect(slot).toHaveClass('shrink-[100]');
+    expect(slot).toHaveClass('min-h-[min(6rem,45vh)]');
   });
 });
 

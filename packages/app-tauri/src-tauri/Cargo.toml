@@ -66,6 +66,8 @@ libc = "0.2"
 # Pin to the same major versions as tauri 2.12.7 itself to avoid duplicate
 # crate copies and type-incompatibility when casting the WKWebView pointer.
 [target.'cfg(target_os = "macos")'.dependencies]
+raw-window-handle = "0.6"
+window-vibrancy = "0.8"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["std", "NSError"] }
 objc2-app-kit = { version = "0.3", features = ["std", "NSImage", "NSBitmapImageRep", "NSGraphicsContext"] }

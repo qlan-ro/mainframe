@@ -82,8 +82,13 @@ impl ChatsRepository {
         if !filters.include_archived {
             where_clauses.push("status != 'archived'".to_string());
         }
-        // Automation-created chats (ask_agent steps) are hidden from the default sidebar list.
-        where_clauses.push("automation_run_id IS NULL".to_string());
+        // A deleted parent has no delegate card left through which to open its child.
+        where_clauses.push(
+            "(automation_run_id IS NULL OR (parent_chat_id = created_by_chat_id AND NOT EXISTS (
+                SELECT 1 FROM chats parent WHERE parent.id = chats.parent_chat_id
+            )))"
+            .to_string(),
+        );
         if !filters.include_temporary {
             where_clauses.push("temporary = 0".to_string());
         }

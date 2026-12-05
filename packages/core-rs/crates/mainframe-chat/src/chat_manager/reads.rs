@@ -55,6 +55,15 @@ impl ChatManager {
             .and_then(|c| c.lock_recover().session.clone())
     }
 
+    /// The adapter's last context breakdown for a chat in memory, if any.
+    pub fn get_context_breakdown(
+        &self,
+        chat_id: &str,
+    ) -> Option<mainframe_types::adapter::ContextBreakdown> {
+        self.get_active(chat_id)
+            .and_then(|c| c.lock_recover().context_breakdown.clone())
+    }
+
     /// Return all queued refs for a chat, oldest-first (enqueue order) —
     /// `queue_state` snapshots render in this order, so it is part of the wire
     /// contract, not a courtesy.

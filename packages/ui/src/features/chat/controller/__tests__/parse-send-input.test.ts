@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
-import { parseSendInput } from '../chat-reconcile';
+import { parseSendInput } from '../parse-send-input';
 
 function makeMsg(body: string, role: AppendMessage['role'] = 'user'): AppendMessage {
   return {

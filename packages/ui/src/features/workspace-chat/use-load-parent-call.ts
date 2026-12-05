@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
-import type { SubagentCall } from './find-subagent-call';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
 /**
  * The old way, kept for a daemon that cannot answer `history_around`: page the parent back to the call.
@@ -11,7 +11,7 @@ import type { SubagentCall } from './find-subagent-call';
 export function useLoadParentCall(
   controller: AcpChatController,
   state: ChatThreadState,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   call: SubagentCall | null,
   target: { toolCallId: string; messageId?: string; nested: boolean; fallback: boolean },
 ): string | null {

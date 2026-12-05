@@ -13,6 +13,7 @@
 )]
 
 pub mod encoding;
+mod identity;
 pub mod kill;
 pub mod liveness;
 mod lsof;

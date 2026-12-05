@@ -27,3 +27,6 @@ pub async fn body_json(response: impl IntoResponse) -> Result<(StatusCode, Value
     let bytes = to_bytes(response.into_body(), usize::MAX).await?;
     Ok((status, serde_json::from_slice(&bytes)?))
 }
+
+#[cfg(test)]
+pub(crate) mod git_fixture;

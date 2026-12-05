@@ -13,6 +13,7 @@ import {
   confirmQueuedMessage,
   resumeQueue,
   rows,
+  sendQueueNow,
   startEdit,
 } from './queued-rows-test-harness';
 import { QueuedRows } from '../QueuedRows';
@@ -43,6 +44,20 @@ describe('QueuedRows — queued rows', () => {
     expect(screen.getAllByRole('button', { name: 'Remove queued message' })).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(resumeQueue).toHaveBeenCalledOnce();
+  });
+
+  it('offers Send now, with its risk, on a queue held by background work', () => {
+    const held = { pauseReason: 'Waiting for background agents', heldByWork: true };
+    mockChat.queued = queue(ref('m1', 1, held), ref('m2', 2, held));
+    renderRows();
+
+    expect(screen.getAllByText('Paused · Waiting for background agents')).toHaveLength(2);
+    expect(rows()[0]).toHaveTextContent('Send now may add it to the work still running.');
+    expect(rows()[1]).not.toHaveTextContent('Send now may add');
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
+    expect(sendQueueNow).toHaveBeenCalledExactlyOnceWith('m1');
+    expect(resumeQueue).not.toHaveBeenCalled();
   });
 
   it('shows the attachment count after the text', () => {

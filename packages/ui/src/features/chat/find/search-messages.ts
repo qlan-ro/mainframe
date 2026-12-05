@@ -4,16 +4,14 @@ import type { FindMatch } from './find-in-chat-store';
  * Search the visible chat messages for query matches.
  * Walks [data-mf-chat-thread] → [data-message-id] → [data-text-part] and emits
  * a FindMatch per case-insensitive substring hit (flat char offsets within each
- * part's textContent). Pure over the rendered DOM — the DOM only ever shows the
- * active chat, so no chatId is needed. v1 scope: text parts only.
+ * part's textContent). Searches text parts in the supplied viewport.
  */
-export function searchMessages(query: string): FindMatch[] {
+export function searchMessages(query: string, threadEl = document.querySelector('[data-mf-chat-thread]')): FindMatch[] {
   if (!query) return [];
 
   const lower = query.toLowerCase();
   const matches: FindMatch[] = [];
 
-  const threadEl = document.querySelector('[data-mf-chat-thread]');
   if (!threadEl) return [];
 
   const messageEls = threadEl.querySelectorAll('[data-message-id]');

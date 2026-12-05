@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+import { ThreadPrimitive } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
@@ -58,9 +59,11 @@ function useSelectionOverscan(viewport: HTMLElement | null) {
 }
 
 function useVirtualMessageState() {
-  const serialized = useAuiState((s) => s.thread.messages.map((message) => message.id).join('\0'));
+  const serialized = useThreadMessagesSelector((messages) => messages.map((message) => message.id).join('\0'));
   const ids = useMemo(() => (serialized ? serialized.split('\0') : []), [serialized]);
-  const userCount = useAuiState((s) => s.thread.messages.filter((message) => message.role === 'user').length);
+  const userCount = useThreadMessagesSelector(
+    (messages) => messages.filter((message) => message.role === 'user').length,
+  );
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatId);
   const scroll = useTranscriptScroll();
   const viewport = scroll?.viewport ?? null;
@@ -105,9 +108,9 @@ function useVirtualMessageState() {
 }
 
 function VirtualMessage({ id, components }: { id: string; components: MessageComponents }) {
-  const index = useAuiState((state) => state.thread.messages.findIndex((message) => message.id === id));
+  const index = useThreadMessagesSelector((messages) => messages.findIndex((message) => message.id === id));
   // The turn status row follows the newest sent message, above any queued prompts.
-  const anchor = useAuiState((state) => statusAnchorId(state.thread.messages) === id);
+  const anchor = useThreadMessagesSelector((messages) => statusAnchorId(messages) === id);
   if (index < 0) return null;
   return (
     <>

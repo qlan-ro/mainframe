@@ -1,3 +1,4 @@
+import { useUiPrefs } from '@/store/ui-prefs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,10 @@ function mountThread(html: string) {
   const root = document.createElement('div');
   root.setAttribute('data-mf-chat-thread', '');
   root.innerHTML = html;
-  document.body.appendChild(root);
+  const column = document.createElement('div');
+  column.dataset.chatColumn = '';
+  column.append(root);
+  document.body.appendChild(column);
   return root;
 }
 
@@ -16,12 +20,15 @@ let thread: HTMLElement | null = null;
 
 beforeEach(() => {
   vi.useRealTimers();
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   useFindInChatStore.setState({ isOpen: false, query: '', matches: [], activeIndex: 0 });
 });
 
 afterEach(() => {
-  thread?.remove();
+  useUiPrefs.setState({ transcriptScroller: useUiPrefs.getInitialState().transcriptScroller });
+  thread?.parentElement?.remove();
   thread = null;
+  document.querySelectorAll('[data-mf-chat-thread]').forEach((el) => el.remove());
 });
 
 describe('FindBar', () => {
@@ -41,6 +48,10 @@ describe('FindBar', () => {
   });
 
   it('typing a query runs the debounced search and updates the count', async () => {
+    const workspace = document.createElement('div');
+    workspace.dataset.mfChatThread = '';
+    workspace.innerHTML = '<div data-message-id="other"><div data-text-part>hello</div></div>';
+    document.body.prepend(workspace);
     thread = mountThread(`<div data-message-id="m1"><div data-text-part>hello hello</div></div>`);
     act(() => {
       useFindInChatStore.getState().open();
@@ -50,6 +61,7 @@ describe('FindBar', () => {
     await userEvent.type(input, 'hello');
     await waitFor(() => expect(useFindInChatStore.getState().matches).toHaveLength(2));
     await waitFor(() => expect(screen.getByTestId('find-bar').textContent).toContain('1/2'));
+    workspace.remove();
   });
 
   it('next/prev move the active index', async () => {

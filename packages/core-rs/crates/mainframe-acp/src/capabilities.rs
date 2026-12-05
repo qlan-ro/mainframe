@@ -9,7 +9,8 @@ use mainframe_types::acp::extensions::{
     CompactionWirePhase, CursorParams, GateResolvedParams, HeartbeatParams,
     MAINFRAME_META_NAMESPACE, MainframeCapabilities, QueueStateParams,
     REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, ReplayCompleteParams,
-    ResyncParams, RetryStatusParams, RevisionCursor, TranscriptClearedParams, attempt_fraction,
+    ResyncParams, RetryStatusParams, RevisionCursor, TURN_ROWS_OPT_IN_KEY, TranscriptClearedParams,
+    attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::chat::QueuedMessageRef;
@@ -55,6 +56,10 @@ pub fn mainframe_capabilities(heartbeat_interval_ms: u64) -> MainframeCapabiliti
         // A connection that opts in via `BINARY_HISTORY_FRAMES_OPT_IN_KEY` gets
         // history responses with their batches as binary frames.
         binary_history_frames: Some(true),
+        // Advertised only in the reply to an `initialize` that opted in
+        // (`TURN_ROWS_OPT_IN_KEY`, `handle_initialize`), so a client that did
+        // not ask gets the reply byte for byte as before.
+        turn_rows: None,
     }
 }
 
@@ -85,6 +90,12 @@ pub fn client_opts_into_compressed_replay(params: Option<&Value>) -> bool {
 /// `params._meta["_mainframe.dev"].binaryHistoryFrames == true`.
 pub fn client_opts_into_binary_history_frames(params: Option<&Value>) -> bool {
     client_opt_in(params, BINARY_HISTORY_FRAMES_OPT_IN_KEY)
+}
+
+/// Whether an `initialize` request opted into turn-grouped rows:
+/// `params._meta["_mainframe.dev"].turnRows == true`.
+pub fn client_opts_into_turn_rows(params: Option<&Value>) -> bool {
+    client_opt_in(params, TURN_ROWS_OPT_IN_KEY)
 }
 
 /// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —

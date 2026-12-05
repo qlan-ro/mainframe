@@ -1,11 +1,5 @@
 'use client';
 
-/**
- * Below 400px the model and the permissions are one chip (C6): only the model
- * name truncates, and below 320px it goes, so the permission status always
- * shows.
- */
-
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
@@ -20,8 +14,13 @@ import { ProviderDot } from '@/features/shared/ProviderDot';
 import { cn } from '@/lib/utils';
 import { ComposerHint } from '../composer-card-context';
 import { ModelMenu, activeModel, type ModelMenuProps } from './ModelMenu';
-import { PermissionItems, currentPermission, permissionStatus, permissionTone } from './PermissionSelect';
-import { permissionLabel } from './permission-modes';
+import {
+  PermissionItems,
+  permissionDisplay,
+  permissionInk,
+  permissionStatus,
+  permissionTone,
+} from './PermissionSelect';
 import { MODEL_LOCKED_HINT } from './ProviderModelSelect';
 import { toolbarButton } from './toolbar-button';
 
@@ -35,10 +34,12 @@ interface CombinedSelectProps extends ModelMenuProps {
 export function CombinedSelect({ disabled, setPermissionMode, className, ...menu }: CombinedSelectProps) {
   const [open, setOpen] = useState(false);
   const { activeId, modelLabel, effortLabel } = activeModel(menu);
-  const mode = currentPermission(menu.chat, menu.providerDefaults);
-  const planning = menu.chat.planMode === true;
+  const { mode, planning, requested, requestedPlanning, requestHint } = permissionDisplay(
+    menu.chat,
+    menu.providerDefaults,
+  );
   const status = permissionStatus(mode, planning);
-  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}`;
+  const summary = `${[modelLabel, effortLabel].filter(Boolean).join(' ')} · ${status}${requestHint ? ` · ${requestHint}` : ''}`;
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -49,22 +50,47 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
             data-testid="composer-model-permission-select"
             data-permissions-control
             aria-label={`Model and permissions: ${summary}`}
+            title={summary}
             style={open ? { pointerEvents: 'auto' } : undefined}
-            className={toolbarButton(open, cn(permissionTone(mode, planning), 'text-ink-secondary', className))}
+            className={toolbarButton(
+              open,
+              cn(
+                permissionTone(mode, planning),
+                'px-[calc(--spacing(1.5)-1px)] text-ink-secondary @max-[240px]/composer:h-auto @max-[240px]/composer:min-h-7',
+                className,
+              ),
+            )}
           >
-            <ProviderDot adapterId={activeId} className="@max-[320px]/composer:hidden" />
+            <ProviderDot adapterId={activeId} />
             <span className="flex min-w-0 items-baseline">
-              <span className="min-w-0 truncate @max-[320px]/composer:hidden">{modelLabel}</span>
-              <span className="shrink-0 @max-[320px]/composer:hidden">&nbsp;·&nbsp;</span>
-              <span className={cn('shrink-0', permissionTone(mode, planning), 'bg-transparent ring-0')}>
-                {planning ? 'Planning' : permissionLabel(mode)}
+              <span className="min-w-0 truncate @max-[321px]/composer:hidden">{modelLabel}&nbsp;·&nbsp;</span>
+              <span
+                className={cn(
+                  'shrink-0 @max-[240px]/composer:shrink @max-[240px]/composer:whitespace-normal',
+                  permissionInk(mode, planning),
+                )}
+              >
+                {status}
               </span>
             </span>
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[320px]/composer:hidden" />
+            {requestHint && (
+              <span
+                aria-hidden="true"
+                data-testid="permission-mode-mismatch"
+                className="size-1.5 shrink-0 rounded-full bg-warning"
+              />
+            )}
+            <ChevronDown className="size-3 shrink-0 text-muted-foreground @max-[385px]/composer:hidden" />
           </button>
         </DropdownMenuTrigger>
       </ComposerHint>
-      <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-65">
+      <DropdownMenuContent
+        align="start"
+        side="top"
+        sideOffset={6}
+        collisionPadding={8}
+        className="w-65 min-w-0 max-w-[calc(100dvw-1rem)]"
+      >
         {disabled ? (
           <DropdownMenuLabel className="text-meta font-normal">{MODEL_LOCKED_HINT}</DropdownMenuLabel>
         ) : (
@@ -73,8 +99,8 @@ export function CombinedSelect({ disabled, setPermissionMode, className, ...menu
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Permissions</DropdownMenuLabel>
         <PermissionItems
-          mode={mode}
-          planning={planning}
+          mode={requested}
+          planning={requestedPlanning}
           autoAllowed={menu.adapter?.capabilities.autoMode === true}
           onSelect={setPermissionMode}
         />

@@ -7,7 +7,7 @@ use tower_http::compression::{CompressionLayer, CompressionLevel};
 
 /// Below this, the compressor costs more than the bytes it saves — `/health`
 /// and the small config/state envelopes stay raw.
-const MIN_COMPRESS_BYTES: u16 = 1024;
+const MIN_COMPRESS_BYTES: u64 = 1024;
 
 /// Brotli's own default is quality 11, an order of magnitude slower than gzip;
 /// tower-http applies one quality to every encoding, so pin a fast level that

@@ -122,6 +122,12 @@ pub enum ChatSurfaceEvent {
     ChatEnded {
         chat_id: String,
     },
+    /// The chat's derived display state was dropped (the idle display
+    /// release, or the idle offload). Observers drop what they derived for it
+    /// (the facade hub's revision log); a later resume rebuilds it.
+    DisplayReleased {
+        chat_id: String,
+    },
 }
 
 /// The observer trait itself. `Send + Sync` so it can be stored behind an

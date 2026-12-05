@@ -96,7 +96,7 @@ impl OrchestrationService {
         // Stopped before the sweep, so the child cannot delegate behind it.
         self.begin_stop(&child).await;
         let mut cancelled = self.cancel_delegated(child.clone(), reason).await;
-        self.port.interrupt(&child).await;
+        let _ = /* expected */ self.port.interrupt(&child).await;
         if recorded {
             cancelled.push(task.id);
         }
@@ -179,7 +179,7 @@ impl OrchestrationService {
     ) -> Result<(DelegatedTask, WaitReturned), ToolError> {
         let watched = [self.find_task(task_id).await?.child_chat_id];
         let probe = || async {
-            let task = self.advance(task_id, false).await.ok()?;
+            let task = self.advance(task_id, None).await.ok()?;
             if task.status.is_terminal() {
                 return Some((task, WaitReturned::Terminal));
             }

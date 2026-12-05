@@ -52,7 +52,7 @@ fn attached_file_path_extracts_names_and_strips_tags() {
     let text = "before <attached_file_path name=\"a &amp; b.txt\" /> after";
     let out = parse_attached_file_path_tags(text);
     assert_eq!(out.files.len(), 1);
-    assert_eq!(out.files[0].name, "a & b.txt");
+    assert_eq!(out.files[0]["name"], "a & b.txt");
     assert_eq!(out.clean_text, "before  after");
 }
 

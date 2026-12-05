@@ -1,3 +1,4 @@
+import { RequestToastSettings } from '@/features/request-toasts/RequestToastSettings';
 import type { NotificationConfig } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings, getGeneralSettings } from '../../../../lib/api/settings';
@@ -83,6 +84,7 @@ export function NotificationsPane({ port }: { port: number }) {
       </SettingGroup>
 
       <SettingGroup title="Permissions">
+        <RequestToastSettings />
         <ToggleRow
           label="Tool Request"
           description="Notify when the agent requests a tool permission"

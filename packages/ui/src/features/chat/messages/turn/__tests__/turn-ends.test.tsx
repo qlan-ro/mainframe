@@ -1,11 +1,14 @@
-/** How a run's parts stand once it is over, or once a reload has forgotten where it began: each by its own messages. */
+/**
+ * How a run's parts stand once it is over, or once a reload has forgotten where it began: each by the end the daemon
+ * read of its turn (`facts.end` on its prompt, todo #467), which these fixtures give as the provider's state says.
+ */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { assistant, bash, failed, running, text, tool, user } from './fixtures';
+import { assistant, bash, failed, prompt, running, text, tool, user } from './fixtures';
 import {
   IDLE,
   PROVIDERS,
@@ -33,31 +36,36 @@ beforeEach(() => {
 
 type Content = Extract<ThreadMessage, { role: 'assistant' }>['content'];
 type Said = Partial<TranscriptPresentation> | undefined;
+const END = { completed: 'finished', cancelled: 'stopped', failed: 'error' } as const;
+/** The end the daemon reads of a turn whose provider says `state`. */
+const ended = (id: string, state?: string, value = 'Go') => {
+  const end = END[state as keyof typeof END];
+  return prompt(value, id, end ? { facts: { end } } : {});
+};
 const turn = (presentation: Said, ...content: ThreadMessage['content']): ThreadMessage[] => [
-  user('Go', 'u1'),
+  ended('u1', presentation?.state),
   assistant(content as never, 'a1', { presentation }),
 ];
-const claude = (state: 'running' | 'invalid' | 'completed') => ({ provider: 'claude', turnId: 't1', state }) as const;
+const claude = (state: 'running' | 'cancelled' | 'invalid' | 'completed') =>
+  ({ provider: 'claude', turnId: 't1', state }) as const;
 const codex = (state: 'running' | 'cancelled' | 'completed') => ({ provider: 'codex', turnId: 't1', state }) as const;
 const settled = bash('b', 'ls');
 const cut = bash('cut', 'sleep 60', running);
 const half = text('I will now ch');
 
 /** What each provider says while the turn runs, once it was cut, and what is stored of that. */
-const CUT: [string, Said, Said, Said, string][] = [
-  ['claude', claude('running'), claude('invalid'), undefined, 'Worked'],
-  ['codex', codex('running'), codex('cancelled'), codex('cancelled'), 'Stopped'],
+const CUT: [string, Said, Said][] = [
+  ['claude', claude('running'), claude('cancelled')],
+  ['codex', codex('running'), codex('cancelled')],
 ];
 
-describe.each(CUT)('a turn of %s', (_name, runs, over, stored, word) => {
+describe.each(CUT)('a turn of %s', (_name, runs, over) => {
   const cuts: [string, Content][] = [
     ['in the middle of its words', [settled, half]],
     ['while it thought', [settled]],
     ['in the middle of a step', [settled, cut]],
     ['in a step the interrupt failed', [bash('b', 'sleep 60', failed)]],
   ];
-  // Neutral with a step whose outcome is unknown: it doesn't fold.
-  const stays = (content: Content) => word === 'Worked' && content.includes(cut);
   it.each(cuts)('reads the same when interrupted %s, live and after a reload', async (_at, content) => {
     const session = Session.open([]);
     await session.apply(START, transcript(turn(runs, ...content)));
@@ -65,10 +73,13 @@ describe.each(CUT)('a turn of %s', (_name, runs, over, stored, word) => {
     await session.apply({ type: 'run.cancelling' });
     expect(names()).toEqual(['Running']);
     await session.apply(transcript(turn(over, ...content)), IDLE);
-    expect([names(), opened()]).toEqual([[word], [stays(content)]]);
+    expect([names(), opened()]).toEqual([['Stopped'], [false]]);
     session.close();
-    Session.open(turn(stored, ...content));
-    expect(names()).toEqual([word]);
+    Session.open(turn(over, ...content));
+    expect(names()).toEqual(['Stopped']);
+    const line = screen.getByTestId(/^chat-work-toggle-/).querySelector('[data-slot=trace-line]');
+    expect(line).toHaveTextContent('Stopped: Worked');
+    expect(line).toHaveAttribute('data-status', 'stopped');
   });
 
   it.each([
@@ -88,8 +99,8 @@ it('reads the parts of a run each from its own messages', async () => {
   const session = Session.open([]);
   const done = assistant([bash('c', 'ls'), text('Done')], 'a2', { presentation: claude('completed') });
   await session.apply(START, transcript([...turn(claude('running'), settled), user('More', 'u2')]));
-  expect(names()).toEqual(['Still going']);
-  await session.apply(transcript([...turn(claude('invalid'), settled), user('More', 'u2'), done]), IDLE);
+  expect(names()).toEqual(['Running']);
+  await session.apply(transcript([...turn(claude('invalid'), settled), ended('u2', 'completed', 'More'), done]), IDLE);
   expect(names()).toEqual(['Worked', 'Finished']);
 });
 
@@ -98,7 +109,8 @@ describe.each(PROVIDERS)('a reload while %s runs', (_name, presentation) => {
   const reply = assistant([bash('c', 'ls')], 'a2', { presentation });
 
   const stepIsLive = presentation?.state === 'running';
-  const openStepLabel = stepIsLive ? 'Still going' : 'Worked';
+  // A step the provider says runs keeps its turn in progress: no record yet.
+  const openStepLabel = stepIsLive ? 'Running' : 'Worked';
 
   it('uses the open step’s provider state when the run start is unknown', () => {
     Session.reload(steered(cut));
@@ -138,7 +150,8 @@ describe.each(PROVIDERS)('a reload while %s runs', (_name, presentation) => {
 });
 
 it.each([
-  ['cancelled', codex('cancelled'), 'Stopped', 'stopped'],
+  ['Codex cancelled', codex('cancelled'), 'Stopped', 'stopped'],
+  ['Claude cancelled', claude('cancelled'), 'Stopped', 'stopped'],
   ['cut without a word', claude('invalid'), 'No result recorded', 'no result'],
   ['never placed', undefined, 'No result recorded', 'no result'],
 ] as const)('reads an open step as its turn says: %s', (_what, said, word, receipt) => {
@@ -150,15 +163,16 @@ it.each([
 });
 
 it.each([
-  ['cancelled', codex('cancelled'), 'stopped', 'stopped, not answered'],
-  ['cut without a word', claude('invalid'), 'no result', 'not answered'],
+  ['cancelled', codex('cancelled'), 'stopped', 'Stopped, not answered'],
+  ['cut without a word', claude('invalid'), 'no result', 'Not answered'],
 ] as const)('reads an open pill and question as its turn says: %s', (_what, said, pill, question) => {
   const worktree = tool({ ...running, toolCallId: 'wt', toolName: 'EnterWorktree', args: { name: 'x' } });
   const ask = { question: 'Which?', header: 'Order', options: [] };
   const asked = tool({ ...running, toolCallId: 'q', toolName: 'AskUserQuestion', args: { questions: [ask] } });
   Session.open(turn(said, settled, worktree, asked));
   expect(screen.getByTestId('chat-marker-enterworktree')).toHaveTextContent(pill);
-  expect(screen.getByTestId('chat-ask-header').textContent).toBe(`Order · ${question}`);
+  expect(screen.getByTestId('chat-ask-header').textContent).toBe('Order');
+  expect(screen.getByTestId('chat-ask-status').textContent).toBe(question);
 });
 
 describe('an error', () => {
@@ -179,14 +193,15 @@ describe('an error', () => {
 
   it('the turn did not get over is how it ended', async () => {
     const session = Session.open([]);
-    await session.apply(START, transcript([...turn(claude('invalid'), settled), boom]), IDLE);
+    const erred = [prompt('Go', 'u1', { facts: { end: 'error' } }), ...turn(claude('invalid'), settled).slice(1), boom];
+    await session.apply(START, transcript(erred), IDLE);
     expect(names()).toEqual(['Ended on an error']);
   });
 
   it('that came after a steer is no end of the part before it', async () => {
     const session = Session.open([]);
     await session.apply(START, transcript([...turn(undefined, settled), user('More', 'u2'), boom]));
-    expect(names()).toEqual(['Still going']);
+    expect(names()).toEqual(['Running']);
     await session.apply(IDLE);
     expect(names()).toEqual(['Worked']);
   });
@@ -198,13 +213,17 @@ describe('a sub-agent that outlives the turn', () => {
   const task = { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 };
   const live = { id: 'bg', kind: 'agent', description: 'x', startedAt: 1 } as const;
 
-  it('holds it open while the daemon says it runs, and then leaves the turn as it ended', async () => {
+  it('ends the turn when its model stops: the record says nothing of the agent that still runs', async () => {
     vi.mocked(listBackgroundTasks).mockResolvedValue([task] as never);
     const session = Session.open([]);
     await session.apply(START, transcript(turn(claude('running'), launched, text('Started'))));
+    expect(states()).toEqual(['running']);
     const over = turn(claude('completed'), launched, text('Started'));
     await session.apply({ type: 'background.upsert', task: live }, transcript(over), IDLE);
-    await waitFor(() => expect([states(), opened()]).toEqual([['going'], [true]]));
+    await waitFor(() => expect([states(), opened()]).toEqual([['finished'], [false]]));
+    const record = screen.getByTestId(/^chat-work-header-/);
+    expect(record.querySelector('[data-slot="spinner"], .animate-spin')).toBeNull();
+    expect(screen.getByTestId(/^chat-work-toggle-/).getAttribute('aria-label')).toBe('Finished: Worked, 1 agent');
     vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...task, status: 'completed' }] as never);
     await session.apply({ type: 'background.ended', taskId: 'bg' });
     await waitFor(() => expect([states(), opened()]).toEqual([['finished'], [false]]));
@@ -214,7 +233,7 @@ describe('a sub-agent that outlives the turn', () => {
     const session = Session.open([]);
     const left = turn(codex('running'), agent(running));
     await session.apply(START, transcript(left));
-    expect(states()).toEqual(['going']);
+    expect(states()).toEqual(['running']);
     await session.apply(IDLE);
     expect([states(), opened()]).toEqual([['neutral'], [true]]);
     expect(screen.getByTestId('chat-row-agent')).toHaveTextContent('No result recorded');

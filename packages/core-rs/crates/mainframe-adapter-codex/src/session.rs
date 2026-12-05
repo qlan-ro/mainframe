@@ -77,9 +77,19 @@ impl Default for PendingConfig {
 pub struct CodexScanDeps {
     pub registry: ThreadRegistryDeps,
     pub rollout: RolloutReaderDeps,
+    /// Where answered questions are kept (`question_record`); `None` is the
+    /// configured data directory.
+    pub question_records: Option<std::path::PathBuf>,
 }
 
-type QueuedWriteGuards = std::collections::HashMap<String, Box<dyn FnOnce() -> bool + Send>>;
+type QueuedWriteGuards =
+    std::collections::HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>;
+
+/// The question record store `deps` names, else the data directory's.
+pub(crate) fn question_records_root(deps: Option<&CodexScanDeps>) -> Option<std::path::PathBuf> {
+    deps.and_then(|d| d.question_records.clone())
+        .or_else(crate::question_record::default_root)
+}
 
 pub struct CodexSession {
     span: tracing::Span,
@@ -152,6 +162,11 @@ impl CodexSession {
     pub fn set_scan_deps(&self, deps: CodexScanDeps) {
         *self.scan_deps.lock_recover() = Some(deps);
     }
+
+    fn question_records_root(&self) -> Option<std::path::PathBuf> {
+        let deps = self.scan_deps.lock_recover();
+        question_records_root(deps.as_ref())
+    }
     pub fn set_transcript_present_override(&self, present: bool) {
         *self.transcript_present_override.lock_recover() = Some(present);
     }
@@ -166,6 +181,9 @@ impl CodexSession {
 pub(crate) fn de<T: DeserializeOwned>(v: Value) -> Result<T, AdapterError> {
     serde_json::from_value(v).map_err(AdapterError::from)
 }
+
+#[path = "session_turn_health.rs"]
+mod turn_health;
 
 #[cfg(test)]
 mod tests {
@@ -209,6 +227,8 @@ mod command_metadata_tests;
 
 #[cfg(test)]
 mod presentation_exit_tests;
+#[cfg(test)]
+mod question_record_tests;
 
 #[path = "session_adapter.rs"]
 mod adapter;
@@ -216,6 +236,8 @@ mod adapter;
 mod compaction;
 #[path = "session_history.rs"]
 mod history;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[path = "session_prompt.rs"]

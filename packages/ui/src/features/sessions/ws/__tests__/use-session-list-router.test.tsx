@@ -10,10 +10,6 @@
  *  - onMarkUnread → calls unreadStore.markUnread with the chatId
  *  - onOsNotify → calls the host bridge's notify(), even on the active thread
  *  - active thread change → calls clearUnread with the active id
- *  - cross-project activate (scope set, does not contain the project) → calls clearProjectFilter()
- *  - same-project activate → does NOT call clearProjectFilter
- *  - the project is among several scoped projects → does NOT call clearProjectFilter
- *  - empty scope → does NOT call clearProjectFilter
  *  - archived-active → calls switchToThread with most-recently-updated non-archived thread id
  *  - archived-active with no other thread → does NOT call switchToThread
  *  - unmount → calls router.dispose() exactly once
@@ -61,7 +57,7 @@ let fakeThreadItems: Array<{
   id: string;
   remoteId?: string;
   status?: string;
-  custom?: { projectId?: string; updatedAt?: number };
+  custom?: { projectId?: string; noProject?: boolean; updatedAt?: number };
 }>;
 
 let notifySpy: ReturnType<typeof vi.fn<(title: string, body?: string) => Promise<void>>>;
@@ -379,46 +375,23 @@ describe('useSessionListRouter — active thread change clears unread', () => {
     expect(clearUnreadSpy).toHaveBeenCalledWith('thread-A');
     expect(clearUnreadSpy).toHaveBeenCalledWith('chat-A');
   });
-});
 
-it('calls clearProjectFilterSpy when the scope is set and does not contain the active chat’s project', () => {
-  filterProjectIdsValue = new Set(['p-OLD']);
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p-NEW' } }];
+  it('clears daemon unread when activating a committed local item', () => {
+    mainThreadIdValue = 'chat-A';
+    fakeThreadItems = [
+      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
+      { id: '__LOCALID_reopened', remoteId: 'chat-1', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
+    ];
+    const { rerender } = renderHook(() => useSessionListRouter());
+    act(() => capturedDeps.onMarkUnread('chat-1'));
+    expect(markUnreadSpy).toHaveBeenCalledWith('chat-1');
 
-  renderHook(() => useSessionListRouter());
+    mainThreadIdValue = '__LOCALID_reopened';
+    rerender();
 
-  expect(clearProjectFilterSpy).toHaveBeenCalledTimes(1);
-});
-
-it('does NOT call clearProjectFilterSpy when the scope already contains the active chat’s project', () => {
-  filterProjectIdsValue = new Set(['p-NEW']);
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p-NEW' } }];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(clearProjectFilterSpy).not.toHaveBeenCalled();
-});
-
-it('does NOT call clearProjectFilterSpy when the scope contains the active project among others', () => {
-  filterProjectIdsValue = new Set(['p-OTHER', 'p-NEW']);
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p-NEW' } }];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(clearProjectFilterSpy).not.toHaveBeenCalled();
-});
-
-it('does NOT call clearProjectFilterSpy when the scope is empty', () => {
-  filterProjectIdsValue = new Set();
-  mainThreadIdValue = 'chat-A';
-  fakeThreadItems = [{ id: 'chat-A', remoteId: 'chat-A', custom: { projectId: 'p-NEW' } }];
-
-  renderHook(() => useSessionListRouter());
-
-  expect(clearProjectFilterSpy).not.toHaveBeenCalled();
+    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-1');
+    expect(useLayoutStore.getState().activeSessionId).toBe('chat-1');
+  });
 });
 
 it('calls switchSpy with the most-recently-updated non-archived thread (not list order)', () => {

@@ -50,9 +50,9 @@ export function Sidebar({
         'group peer relative flex h-full shrink-0 flex-col overflow-hidden',
         'bg-sidebar text-sidebar-foreground',
         // A width transition mid-drag lags a frame behind the pointer.
-        resizing ? 'transition-none' : 'transition-[width] duration-200 ease-linear',
+        resizing ? 'transition-none' : 'transition-[width] duration-200 ease-linear motion-reduce:transition-none',
         // No edge hairline at width 0: it would double the content card's own border.
-        'border-sidebar-border data-[side=left]:border-r data-[side=right]:border-l data-[state=collapsed]:border-0',
+        'border-sidebar-border data-[side=left]:data-[state=expanded]:mr-px data-[side=right]:border-l data-[state=collapsed]:border-0',
         className,
       )}
       style={{ width: collapsed ? collapsedWidth(collapsible) : 'var(--sidebar-width)', ...style }}
@@ -60,7 +60,7 @@ export function Sidebar({
     >
       {/* Pinned to the panel's full width, less its hairline, so the contents don't
           reflow while it animates shut — they slide out of the clip instead. */}
-      <div className="flex h-full w-[calc(var(--sidebar-width)-1px)] min-w-[calc(var(--sidebar-width)-1px)] flex-col group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:min-w-0">
+      <div className="flex h-full w-(--sidebar-width) min-w-(--sidebar-width) flex-col group-data-[side=right]:w-[calc(var(--sidebar-width)-1px)] group-data-[side=right]:min-w-[calc(var(--sidebar-width)-1px)] group-data-[collapsible=icon]:w-auto group-data-[collapsible=icon]:min-w-0">
         {children}
       </div>
     </div>
@@ -100,7 +100,7 @@ const DRAG_SLOP = 3;
  * either. A pointer that moved less than the slop is treated as a click, so a
  * resize that lands back where it started does not also toggle the panel.
  */
-export function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
+function useSidebarRailDrag() {
   const { toggleSidebar, setWidth, setResizing } = useSidebar();
 
   function onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
@@ -131,6 +131,11 @@ export function SidebarRail({ className, ...props }: React.ComponentProps<'butto
     window.addEventListener('pointerup', onUp);
   }
 
+  return onPointerDown;
+}
+
+export function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
+  const onPointerDown = useSidebarRailDrag();
   return (
     <Hint label="Drag to resize, click to collapse">
       <button

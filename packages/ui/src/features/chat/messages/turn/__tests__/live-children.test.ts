@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BackgroundActivityTask, BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import type { TurnChild, TurnModel } from '../../../view-model/turn/types';
+import type { TurnChild, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import {
   NO_CHILDREN,
   childCounts,
@@ -171,7 +171,7 @@ describe('liveChildren', () => {
   });
 });
 
-it('counts child work, needs-you first', () => {
+it('counts child work and the ones that wait on you, never the ones that run', () => {
   const live: LiveChildren = {
     ...NO_CHILDREN,
     byCall: new Map([
@@ -184,8 +184,6 @@ it('counts child work, needs-you first', () => {
   expect(childCounts([...children, child({ toolCallId: 'w', kind: 'workflow' })], live)).toEqual({
     who: '4 agents, 1 workflow',
     needsYou: 1,
-    running: 1,
-    queued: 1,
   });
   expect(childCounts([], live)).toBeUndefined();
 });

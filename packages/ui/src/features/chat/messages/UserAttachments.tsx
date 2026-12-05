@@ -1,3 +1,4 @@
+/// <reference lib="esnext.typedarrays" />
 /**
  * UserAttachments — the user turn's native attachment row, on the v2 chat kit.
  *
@@ -26,10 +27,38 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment';
-import { useMainframeMeta } from '../view-model/message-meta';
+import { useMainframeMeta } from '../view-model/message-data';
 import { extTint, fileExtMeta } from './file-ext-colors';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
+
+import { useSideChatScope } from '@/features/side-chat/side-chat-scope';
+import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { getAttachment } from '@/lib/api/attachments';
+import { PASTED_TEXT_MEDIA_TYPE } from '../pasted-text';
+import { PastedTextPreview } from './PastedTextPreview';
+
+function SentPasteTrigger({ name, id }: { name: string; id: string }) {
+  const port = useKnownDaemonPort();
+  const remoteId = useAuiState((s) => s.threadListItem?.remoteId);
+  const chatId = useSideChatScope()?.sideChatId ?? remoteId;
+
+  async function load() {
+    if (port == null || !chatId) throw new Error('Session is unavailable');
+    const { data } = await getAttachment(port, chatId, id);
+    if (Uint8Array.fromBase64) return new TextDecoder().decode(Uint8Array.fromBase64(data));
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  return (
+    <PastedTextPreview name={name} load={load}>
+      <AttachmentTrigger aria-label={`Preview ${name}`} data-testid="chat-pasted-text-preview" />
+    </PastedTextPreview>
+  );
+}
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -40,11 +69,14 @@ function formatSize(bytes: number): string {
 // ── File tile ────────────────────────────────────────────────────────────────
 function FilePill({ name }: { name: string }) {
   const meta = useMainframeMeta();
-  const sizeBytes = meta.attachmentPreviews?.find((p) => p.name === name)?.sizeBytes;
+  const id = useAuiState((s) => s.attachment.id);
+  const preview = meta.attachmentPreviews?.find((p) => (p.id ? p.id === id : p.name === name));
+  const sizeBytes = preview?.sizeBytes;
   const m = fileExtMeta(name);
 
   return (
     <Attachment data-testid={`chat-user-attachment-${name}`} size="sm">
+      {preview?.id && preview.mediaType === PASTED_TEXT_MEDIA_TYPE && <SentPasteTrigger name={name} id={id} />}
       {/* The ext accent is decorative file-type recognition and has no token —
           globals.css defines none per extension (see file-ext-colors.ts). */}
       <AttachmentMedia style={{ background: extTint(m.color) }}>

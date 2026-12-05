@@ -1,16 +1,15 @@
 //! Delegated-task state: advancing a task from its child chat's state,
 //! finalizing it once, and owing the parent exactly one delivery.
 //!
-//! A task is terminal only when its child is idle with nothing queued and
-//! nothing it delegated is still open. Once terminal, its summary is fixed:
-//! later messages to the child never reopen it.
+//! A successful task waits for its child and any nested work to settle.
+//! Once terminal, later messages to the child never reopen it.
 
-use mainframe_types::events::DaemonEvent;
+use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus, TaskWorkState};
 use mainframe_types::sync::LockExt as _;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
-use crate::outcome::{Outcome, idle_outcome};
+use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome};
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
@@ -50,6 +49,10 @@ impl OrchestrationService {
             .lock_recover()
             .get(child_chat_id)
             .cloned()
+    }
+
+    pub(crate) fn has_tracked_tasks(&self) -> bool {
+        !self.active_children.lock_recover().is_empty()
     }
 
     pub(crate) fn tracked_tasks(&self) -> Vec<String> {
@@ -110,11 +113,11 @@ impl OrchestrationService {
         };
         if !cancelled {
             // Catches a child that finished before it was tracked.
-            return self.advance(&task.id, false).await;
+            return self.advance(&task.id, None).await;
         }
         if sent.is_ok() {
             self.begin_stop(&task.child_chat_id).await;
-            self.port.interrupt(&task.child_chat_id).await;
+            let _ = /* expected */ self.port.interrupt(&task.child_chat_id).await;
         }
         Ok(task)
     }
@@ -142,18 +145,34 @@ impl OrchestrationService {
         Ok(Some(task.parent_chat_id))
     }
 
-    /// Re-reads the child and moves the task forward. `interrupted` is set when
-    /// the child's turn just ended on the user's Stop. Returns the task as stored.
+    /// Re-reads the child and moves the task forward.
     pub(crate) async fn advance(
         &self,
         task_id: &str,
-        interrupted: bool,
+        reason: Option<ChatUpdatedReason>,
     ) -> Result<DelegatedTask, ToolError> {
         let task = {
             let guard = self.task_lock.lock().await;
-            self.advance_locked(&guard, task_id, interrupted).await?
+            self.advance_locked(&guard, task_id, reason).await?
         };
         // Outside the lock: a delivery may have to start the parent's CLI.
+        if task.delivery == TaskDelivery::Owed {
+            self.try_flush(&task.parent_chat_id).await;
+        }
+        Ok(task)
+    }
+
+    pub(crate) async fn advance_for_read(
+        &self,
+        ctx: &crate::calls::CallCtx,
+        task_id: &str,
+    ) -> Result<DelegatedTask, ToolError> {
+        let flush = self.flush_lock.lock().await;
+        let guard = self.task_lock.lock().await;
+        let task = self.advance_locked(&guard, task_id, None).await?;
+        let task = self.acknowledge_locked(ctx, task).await?;
+        drop(guard);
+        drop(flush);
         if task.delivery == TaskDelivery::Owed {
             self.try_flush(&task.parent_chat_id).await;
         }
@@ -164,9 +183,9 @@ impl OrchestrationService {
         &self,
         guard: &TaskGuard<'_>,
         task_id: &str,
-        interrupted: bool,
+        reason: Option<ChatUpdatedReason>,
     ) -> Result<DelegatedTask, ToolError> {
-        let mut task = self.find_task(task_id).await?;
+        let task = self.find_task(task_id).await?;
         if task.status.is_terminal() || self.tracked_task(&task.child_chat_id).is_none() {
             return Ok(task);
         }
@@ -183,25 +202,39 @@ impl OrchestrationService {
                 );
                 return self.finalize(guard, task, closed).await;
             }
-            // A waiting tool call sees the same idle chat the event loop does,
-            // but not the event's reason: the stopping flag, which the loop
-            // clears only after advancing, tells a Stop from a finished turn.
-            _ if interrupted || (state == ChatState::Idle && self.is_stopping(&child.id)) => {
+            _ if reason == Some(ChatUpdatedReason::Interrupted)
+                || (state == ChatState::Idle && self.is_stopping(&child.id)) =>
+            {
                 let messages = self.port.messages(&child.id).await;
-                let stopped = Outcome {
-                    status: TaskStatus::Interrupted,
-                    ..idle_outcome(&messages)
-                };
-                return self.finalize(guard, task, stopped).await;
+                return self
+                    .finalize(guard, task, interrupted_outcome(&messages))
+                    .await;
+            }
+            _ if reason == Some(ChatUpdatedReason::Error) => {
+                let messages = self.port.messages(&child.id).await;
+                return self.finalize(guard, task, failed_outcome(&messages)).await;
             }
             ChatState::WaitingForPermission => TaskStatus::Waiting,
             ChatState::Working => TaskStatus::Running,
-            ChatState::Idle if self.has_open_subtasks(&child.id).await? => TaskStatus::Running,
             ChatState::Idle => {
                 let messages = self.port.messages(&child.id).await;
-                return self.finalize(guard, task, idle_outcome(&messages)).await;
+                let outcome = idle_outcome(&messages);
+                if outcome.status == TaskStatus::Failed
+                    || !(child.background_work || self.has_open_subtasks(&child.id).await?)
+                {
+                    return self.finalize(guard, task, outcome).await;
+                }
+                TaskStatus::Running
             }
         };
+        self.update_status(task, next).await
+    }
+
+    async fn update_status(
+        &self,
+        mut task: DelegatedTask,
+        next: TaskStatus,
+    ) -> Result<DelegatedTask, ToolError> {
         if next != task.status {
             task.status = next;
             task.updated_at = now();

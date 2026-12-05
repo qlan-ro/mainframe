@@ -1,10 +1,5 @@
-/**
- * Agents REST wrapper — lists an adapter's agents for a given project path.
- */
-import type { AgentConfig } from '@qlan-ro/mainframe-types';
-import { apiBase, request } from './http';
+import { browserQuery } from './browser-query';
+import { createAgentsApi } from '@qlan-ro/mainframe-client-core/api/agents';
+import * as http from './http';
 
-export const getAgents = (port: number, adapterId: string, projectPath: string): Promise<AgentConfig[]> => {
-  const qs = new URLSearchParams({ projectPath });
-  return request<AgentConfig[]>('GET', `${apiBase(port)}/api/adapters/${encodeURIComponent(adapterId)}/agents?${qs}`);
-};
+export const { getAgents } = createAgentsApi(http, browserQuery);

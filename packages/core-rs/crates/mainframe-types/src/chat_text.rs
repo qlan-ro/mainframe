@@ -22,12 +22,20 @@ pub fn with_ellipsis(text: &str) -> String {
     format!("{text}\u{2026}")
 }
 
+/// `text` cut to at most `max_chars` characters, the last of them an ellipsis
+/// when anything was cut.
 pub fn truncate_with_ellipsis(text: &str, max_chars: usize) -> String {
-    if text.chars().count() <= max_chars {
-        return text.to_string();
+    match text.char_indices().nth(max_chars) {
+        None => text.to_string(),
+        Some(_) if max_chars == 0 => String::new(),
+        Some(_) => {
+            let cut = text
+                .char_indices()
+                .nth(max_chars - 1)
+                .map_or(0, |(at, _)| at);
+            with_ellipsis(&text[..cut])
+        }
     }
-    let head: String = text.chars().take(max_chars.saturating_sub(1)).collect();
-    with_ellipsis(&head)
 }
 
 #[cfg(test)]
@@ -62,5 +70,8 @@ mod tests {
     fn truncates_at_character_boundary_with_one_ellipsis() {
         assert_eq!(truncate_with_ellipsis("abcd", 3), "ab…");
         assert_eq!(truncate_with_ellipsis("éx", 2), "éx");
+        assert_eq!(truncate_with_ellipsis("éxyz", 3), "éx…");
+        assert_eq!(truncate_with_ellipsis("abc", 0), "");
+        assert_eq!(truncate_with_ellipsis("", 0), "");
     }
 }

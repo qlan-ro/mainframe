@@ -13,13 +13,22 @@ pub(crate) fn humanize_agent_path(path: &str) -> Option<String> {
     Some(segment.replace('_', " "))
 }
 
-/// Best display name for a sub-agent card: registry nickname, then role, then a
-/// humanized spawn path, then a generic fallback.
+/// Best display name for a sub-agent card: the task its spawn call names (the
+/// humanized spawn path), then the registry nickname, then the role, then a
+/// generic fallback. The nickname is the card's secondary label
+/// ([`agent_name`]), not its title (#467, owner decision 4).
 pub(crate) fn card_title(meta: Option<&AgentMetadata>, agent_path: Option<&str>) -> String {
-    agent_title(meta)
+    agent_path
+        .and_then(humanize_agent_path)
+        .or_else(|| agent_title(meta))
         .or_else(|| describe_agent(meta))
-        .or_else(|| agent_path.and_then(humanize_agent_path))
         .unwrap_or_else(|| "Sub-agent".to_string())
+}
+
+/// The sub-agent's own name when the registry knows one (the nickname, else
+/// its role): the card's secondary label.
+pub(crate) fn agent_name(meta: Option<&AgentMetadata>) -> Option<String> {
+    agent_title(meta)
 }
 
 /// The card's task line: the spawn prompt when present and non-blank, otherwise

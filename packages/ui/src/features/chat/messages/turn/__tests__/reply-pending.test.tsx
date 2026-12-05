@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { buildChatExtras } from '../../../runtime/chat-extras';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { AcpChatController } from '../../../controller/acp-chat-controller';
+import { TurnFixture, assistant, bash, plainList, running, text, user } from './fixtures';
+
+vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
+vi.mock('@/lib/api/background-tasks', () => ({
+  listBackgroundTasks: vi.fn().mockResolvedValue([]),
+  readBackgroundTaskOutput: vi.fn().mockResolvedValue(''),
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const progress = () => screen.queryByTestId('chat-turn-progress');
+let roots = 0;
+type Messages = Parameters<typeof TurnFixture>[0]['messages'];
+const fixture = (rootId: string, messages: Messages, owned = true, extras?: unknown, isRunning = true) => (
+  <TurnFixture
+    rootId={rootId}
+    messages={messages}
+    isRunning={isRunning}
+    scroll={owned ? plainList() : undefined}
+    extras={extras}
+  />
+);
+const show = (messages: Messages, owned = true, extras?: unknown) =>
+  render(fixture(`pending-${++roots}`, messages, owned, extras));
+
+it('shows a shimmering Thinking line below the sent message immediately', () => {
+  show([user('Go', 'u1')]);
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+  expect(progress()!.previousElementSibling).toHaveTextContent('Go');
+  const line = progress()!.querySelector('[role="status"]')!;
+  expect(line).not.toHaveClass('px-1');
+  expect(line).toHaveAttribute('data-status', 'running');
+  expect(line.className).toContain('data-[status=running]:*:data-[slot=trace-title]:shimmer');
+  expect(line.querySelector('[data-slot=trace-title]')).toHaveClass('motion-reduce:shimmer-none');
+  expect(line.querySelector('.animate-spin, [data-slot=spinner], [data-slot=trace-icon]')).toBeNull();
+  expect(progress()).not.toHaveTextContent(/\d/);
+  expect(screen.queryByTestId(/^chat-work-header-/)).toBeNull();
+  // The stand-in for the reply draws nothing of its own.
+  expect(screen.getByTestId('chat-reply-placeholder')).toBeEmptyDOMElement();
+});
+
+it('says what else the turn waits on', () => {
+  const state = { ...createChatThreadState('chat-fixture'), compacting: true };
+  show([user('Go', 'u1')], true, buildChatExtras({} as AcpChatController, 31415, state));
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Compacting$/);
+});
+
+it('stays one element, hidden while a row runs or text streams, and says Thinking after a quiet second', () => {
+  const rootId = `pending-${++roots}`;
+  const view = render(fixture(rootId, [user('Go', 'u1')]));
+  const element = progress();
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+  // A tool runs: its own row shows that, so the indicator hides at once and never repeats its words.
+  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls', running)], 'a1', { running: true })]));
+  expect(progress()).toBe(element);
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  expect(screen.queryByText('Running ls', { selector: '[data-testid="chat-turn-progress-text"]' })).toBeNull();
+  expect(screen.getByTestId('chat-message-list').lastElementChild).toBe(element);
+  // Text streams: hidden, and it takes no space (no blank band under the text).
+  view.rerender(
+    fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('So far')], 'a1', { running: true })]),
+  );
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  expect(element).toHaveAttribute('aria-hidden', 'true');
+  expect(element).toBeEmptyDOMElement();
+  expect(element).toHaveClass('h-0');
+  // A quiet gap (the step is over, nothing streams): hidden for its first second, then Thinking.
+  view.rerender(fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Checked')], 'a1')]));
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  act(() => vi.advanceTimersByTime(900));
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  act(() => vi.advanceTimersByTime(200));
+  expect(element).toHaveAttribute('data-phase', 'label');
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+  // The next step hides it again at once.
+  view.rerender(
+    fixture(rootId, [
+      user('Go', 'u1'),
+      assistant([bash('b', 'ls'), bash('c', 'pwd', running)], 'a1', { running: true }),
+    ]),
+  );
+  expect(element).toHaveAttribute('data-phase', 'hidden');
+  // Once the turn is over it is gone.
+  view.rerender(
+    fixture(rootId, [user('Go', 'u1'), assistant([bash('b', 'ls'), text('Done')], 'a1')], true, undefined, false),
+  );
+  expect(progress()).toBeNull();
+});
+
+it('says Waiting on you while a request waits on the viewer', () => {
+  const state = createChatThreadState('chat-fixture');
+  const extras = buildChatExtras({} as AcpChatController, 31415, state);
+  show([user('Go', 'u1'), assistant([bash('b', 'rm -rf build', running)], 'a1', { running: true })], true, {
+    ...extras,
+    permissions: { p: { request: { toolUseId: 'b' } } },
+  });
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Waiting on you$/);
+});
+
+it('sits below a prompt queued behind the turn', () => {
+  show([user('Go', 'u1'), user('And this', 'q1', { queued: true })]);
+  expect(progress()!.previousElementSibling).toHaveTextContent('And this');
+  expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent(/^Thinking$/);
+});
+
+it('leaves the legacy list to its own status row', () => {
+  show([user('Go', 'u1')], false);
+  expect(screen.getByTestId('chat-reply-placeholder')).toBeInTheDocument();
+  expect(progress()).toBeNull();
+  expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^Thinking$/);
+});

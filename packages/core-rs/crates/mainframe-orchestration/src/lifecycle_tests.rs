@@ -257,3 +257,38 @@ async fn a_lagged_event_loop_still_ends_a_finished_stop() {
     svc.on_lagged().await;
     assert!(!svc.is_stopping("caller"));
 }
+
+#[tokio::test]
+async fn an_idle_parent_with_queued_prompts_receives_only_task_results() {
+    let port = FakePort::new();
+    port.lock().steer_fails = true;
+    let mut target = port.add_chat("target");
+    target.working = true;
+    port.put(target);
+    port.add_chat("caller");
+    let (svc, _ctx) = service_with(port.clone(), "caller");
+    svc.outbox.push(
+        "target",
+        "caller",
+        OutboxKind::Send,
+        "message".into(),
+        "Message",
+    );
+    svc.outbox.push(
+        "target",
+        "child",
+        OutboxKind::TaskResult {
+            task_id: "task".into(),
+        },
+        "result".into(),
+        "Review",
+    );
+
+    svc.try_flush("target").await;
+    assert!(port.lock().sent.is_empty());
+    port.update("target", |chat| chat.queued_only = true);
+    svc.try_flush("target").await;
+
+    assert_eq!(port.lock().sent, [("target".into(), "result".into())]);
+    assert_eq!(svc.outbox.list_for("target")[0].kind, OutboxKind::Send);
+}

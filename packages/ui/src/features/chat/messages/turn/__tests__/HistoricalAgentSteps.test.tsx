@@ -1,3 +1,4 @@
+import { ConversationVisibility } from '../../../runtime/conversation-visibility';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,7 +66,7 @@ beforeEach(() => {
   releaseSubagentHistory('chat');
   request.mockReset();
 });
-afterEach(() => useUiPrefs.setState({ plainTranscript: false }));
+afterEach(() => useUiPrefs.setState({ transcriptScroller: 'virtualized' }));
 
 const rows = () => screen.queryAllByRole('listitem').map((item) => item.textContent);
 
@@ -105,7 +106,7 @@ it('loads a page on the reader own input only, never on a scroll a landing page 
 });
 
 it('tells the plain list scroll owner before the rows of a page commit', async () => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   await pagedPastTheCap(fakeSubagentPager(200));
   const seen: Array<Array<string | null>> = [];
   const beforePrepend = vi.fn(() => seen.push(rows()));
@@ -193,4 +194,107 @@ it('shows a retry after an error and loads content when retried', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByText('recovered-step')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('appends resumed records and merges the settled snapshot with the loaded pages', async () => {
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  request
+    .mockResolvedValueOnce(page('last-saved', true))
+    .mockResolvedValueOnce(page('older'))
+    .mockResolvedValueOnce(page('live-record'));
+  const live = {
+    id: 'live-record',
+    role: 'assistant',
+    createdAt: new Date(0),
+    metadata: { custom: {} },
+    content: [],
+    status: { type: 'complete', reason: 'stop' },
+  } as const;
+  const card = (messages: readonly (typeof live)[], outcome: 'going' | 'done') => (
+    <DaemonPortProvider port={1234}>
+      <HistoricalAgentSteps
+        chatId="chat"
+        toolCallId="agent"
+        messageId="parent"
+        nativeAgentId="worker"
+        refreshOnOutcome
+        liveResume
+        messages={messages}
+        outcome={outcome}
+      />
+    </DaemonPortProvider>
+  );
+  const view = render(card([], 'going'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Earlier messages' }));
+  await screen.findByText('older');
+
+  view.rerender(card([live], 'going'));
+  expect(rows()).toEqual(['older', 'last-saved', 'live-record']);
+  expect(request).toHaveBeenCalledTimes(2);
+
+  const row = screen.getByText('live-record');
+  await act(async () => view.rerender(card([live], 'done')));
+  expect(rows()).toEqual(['older', 'last-saved', 'live-record']);
+  expect(screen.getByText('live-record')).toBe(row);
+  expect(request).toHaveBeenCalledTimes(3);
+  view.unmount();
+  await act(async () => {});
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+it('fills a stale settle gap after the sidechain grows', async () => {
+  const key = historyKey('chat', 'agent');
+  request
+    .mockResolvedValueOnce({ ...page('removed'), floorItemId: 'removed' })
+    .mockResolvedValueOnce({ ...page('saved', true), floorItemId: 'saved' })
+    .mockResolvedValueOnce({ stale: true, hasMore: false })
+    .mockResolvedValueOnce({
+      hasMore: true,
+      floorItemId: 'saved',
+      updates: [...page('saved').updates!, ...page('growth').updates!],
+    })
+    .mockResolvedValueOnce({ ...page('gap-3', true), floorItemId: 'gap-3' })
+    .mockResolvedValueOnce({ ...page('gap-2', true), floorItemId: 'gap-2' })
+    .mockResolvedValueOnce({ ...page('gap-1', true), floorItemId: 'gap-1' })
+    .mockResolvedValueOnce({ ...page('removed'), floorItemId: 'removed' });
+  await loadSubagentPage(key, request);
+  await loadSubagentPage(key, request, 'open', true, true);
+  await loadSubagentPage(key, request, 'open', true, true);
+  show();
+  await act(async () => {
+    for (let i = 0; i < 2; i++) await loadSubagentPage(key, request, 'newer');
+  });
+  expect(rows()).toEqual(['gap-2', 'gap-3', 'saved', 'growth']);
+  await act(async () => {
+    for (let i = 0; i < 2; i++) await loadSubagentPage(key, request, 'older');
+  });
+  expect(rows()).toEqual(['removed', 'gap-1', 'gap-2']);
+});
+
+it('defers settle refresh until the conversation is visible', async () => {
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  request.mockResolvedValueOnce(page('running')).mockResolvedValueOnce(page('saved'));
+  const card = (visible: boolean, outcome: 'going' | 'done') => (
+    <ConversationVisibility.Provider value={visible}>
+      <DaemonPortProvider port={1234}>
+        <HistoricalAgentSteps
+          chatId="chat"
+          toolCallId="agent"
+          messageId="parent"
+          messages={[]}
+          outcome={outcome}
+          refreshOnOutcome
+          liveResume
+        />
+      </DaemonPortProvider>
+    </ConversationVisibility.Provider>
+  );
+  const view = render(card(true, 'going'));
+  await screen.findByText('running');
+  view.rerender(card(false, 'going'));
+  await act(async () => view.rerender(card(false, 'done')));
+  expect(request).toHaveBeenCalledTimes(1);
+  view.rerender(card(true, 'done'));
+  await screen.findByText('saved');
+  expect(request).toHaveBeenCalledTimes(2);
 });

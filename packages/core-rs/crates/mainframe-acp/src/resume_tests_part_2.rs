@@ -69,6 +69,8 @@ fn tool_call_message(id: &str, result: &str) -> DisplayMessage {
             input: HashMap::new(),
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
+                denied: false,
+                interrupted: false,
                 content: result.to_string(),
                 is_error: false,
                 structured_patch: None,

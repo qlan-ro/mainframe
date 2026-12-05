@@ -1,0 +1,31 @@
+# Transcript embed
+
+From a clean checkout, run:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @qlan-ro/mainframe-types build
+pnpm --filter @qlan-ro/mainframe-ui build:embed
+```
+
+The build caps eager JavaScript at 850,000 gzip bytes. CodeMirror and Lexical are in lazy chunks. The embed omits xterm. Bundle the entire `packages/ui/dist/transcript-embed/` directory, preserving relative paths.
+
+Serve `transcript.html` and its assets from a dedicated HTTP origin bound to loopback, with JavaScript and CSS MIME types. The daemon accepts HTTP(S) origins on `localhost` and `127.0.0.1`, including explicit ports. A `file://` document with an opaque `null` origin fails REST CORS. Expo needs a native asset server for the current bundle. On iOS, suspension can make that server unavailable when the WebView requests a lazy chunk after resume. Verify that the server is accepting requests before resuming the WebView, and recreate the document and reopen the same chat if asset loading failed.
+
+A single HTML document with inline assets and an HTTP loopback base URL is a candidate for removing the server. Confirm the actual REST Origin and WebSocket behavior on both WKWebView and Android WebView before using that approach. Confirm LAN HTTP transport and HTTPS tunnel access on each platform.
+
+## Bridge
+
+The contract lives in `@qlan-ro/mainframe-client-core/embed/bridge`. The embed sends versioned JSON through `window.ReactNativeWebView.postMessage`.
+
+- Start the WebView without config to prewarm it. Wait for `ready`, then send `{version: 1, requestId, type: 'init', config}` when the user opens a chat. Config is `{version: 1, endpoint, token, chatId, theme?, fontScale?}`, with a bare HTTP(S) daemon origin.
+- A host can also inject the config before load as `window.mainframeTranscriptConfig`. The embed consumes and deletes that global. Wait for both `ready` and the matching `chat-state` before using the initialized transcript.
+- Send `{version: 1, requestId, type: 'open-chat', chatId}` to switch chat on the same connection. Reload to change the endpoint, token, theme or font scale.
+- Send `{version: 1, requestId, type: 'send', text}` when the matching state reports `canSend`. Send `{version: 1, requestId, type: 'stop'}` while `runState` is `running`, including when a gate is pending.
+- Use unique request IDs. `result.ok` reports whether a command resolved successfully. Refused or malformed commands with a valid request ID return `ok: false`. Use the transcript and state events for delivery and run status.
+
+Serialize commands through the native injection API. End the injected JavaScript with `true;` so the Promise from the receive function is discarded. Keep credentials out of page URLs, generated HTML, disk caches and logs. ACP uses WebSocket query authentication, so redact socket URLs in diagnostics. Use HTTPS for remote connections.
+
+The native composer owns draft text. V1 supports plain text sends. A queue paused by Stop cannot be resumed, edited or removed from the phone in v1. Non-HTTP link targets, file references and links to the daemon's own origin are inert in the embed.
+
+The host must restrict top-level navigation to its exact bundled document, reject new windows and validate every `open-link` event before passing an HTTP(S) URL to the system browser. Disable web debugging in shipped builds. The bundle blocks remote scripts, frames and images, and narrows network connections to the paired daemon before opening sockets.

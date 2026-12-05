@@ -7,6 +7,12 @@ impl ChatManager {
         self.shared.history_cache.mark_served(chat_id, validation);
     }
 
+    /// Whether the chat is loaded (it has an active cell): its history, worktree
+    /// baseline and scans have run.
+    pub fn is_chat_loaded(&self, chat_id: &str) -> bool {
+        self.shared.active_chats.contains_key(chat_id)
+    }
+
     pub fn publish_initial_history_state(&self, chat_id: &str) {
         self.lifecycle.publish_resume_state(chat_id);
     }
@@ -82,6 +88,31 @@ impl ChatManager {
     /// check it allows a live CLI process, which stays up between turns; the
     /// source stamps catch any write that lands during the read.
     pub(super) fn idle_history_eligible(&self, chat_id: &str) -> bool {
+        self.idle_transcript(chat_id) && self.multi_segment_layout(chat_id).is_none()
+    }
+
+    /// Whether a composed chat's first window may come from its newest
+    /// segments: the initial-history conditions without the single-segment
+    /// one. Snapshots and persisted tails stay single-segment only, since
+    /// their sources are one session's.
+    pub(super) fn composed_window_eligible(&self, chat_id: &str) -> bool {
+        !self.is_chat_running(chat_id) && self.idle_transcript(chat_id)
+    }
+
+    /// The chat's layout when it spans more than one segment.
+    pub(super) fn multi_segment_layout(
+        &self,
+        chat_id: &str,
+    ) -> Option<mainframe_types::segment::SegmentLayout> {
+        self.shared
+            .deps
+            .segment_store()?
+            .layout(chat_id)
+            .filter(mainframe_types::segment::SegmentLayout::is_multi_segment)
+    }
+
+    /// No turn, maintenance, gate or fork in flight, on a durable transcript.
+    fn idle_transcript(&self, chat_id: &str) -> bool {
         let Some(chat) = self.get_chat(chat_id) else {
             return false;
         };
@@ -96,10 +127,5 @@ impl ChatManager {
                 .deps
                 .get_pending_fork(chat_id)
                 .is_ok_and(|fork| fork.is_none())
-            && self.shared.deps.segment_store().is_none_or(|store| {
-                store
-                    .layout(chat_id)
-                    .is_none_or(|layout| !layout.is_multi_segment())
-            })
     }
 }

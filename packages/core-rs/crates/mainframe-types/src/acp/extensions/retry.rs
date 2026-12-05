@@ -18,10 +18,12 @@ pub struct RetryStatusParams {
 }
 
 /// The first `N/M` token in `text` (`Reconnecting... 2/5` → `(2, 5)`): two
-/// digit runs joined by a single `/`. Returns `None` when there is none or a
-/// run overflows `i64`.
+/// digit runs joined by a single `/`, with no letter, digit or `/` touching
+/// either end, so a date (`2026/12/04`) or a path segment (`v2/3`) is skipped.
+/// Returns `None` when there is none or a run overflows `i64`.
 pub fn attempt_fraction(text: &str) -> Option<(i64, i64)> {
     let bytes = text.as_bytes();
+    let joined = |byte: Option<&u8>| byte.is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'/');
     for (slash, _) in text.match_indices('/') {
         let start = bytes[..slash]
             .iter()
@@ -31,7 +33,11 @@ pub fn attempt_fraction(text: &str) -> Option<(i64, i64)> {
             .iter()
             .position(|b| !b.is_ascii_digit())
             .map_or(bytes.len(), |i| slash + 1 + i);
-        if start == slash || end == slash + 1 {
+        if start == slash
+            || end == slash + 1
+            || joined(start.checked_sub(1).and_then(|i| bytes.get(i)))
+            || joined(bytes.get(end))
+        {
             continue;
         }
         if let (Ok(n), Ok(m)) = (text[start..slash].parse(), text[slash + 1..end].parse()) {

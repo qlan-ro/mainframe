@@ -27,6 +27,7 @@
  *
  * data-testid: workspace-tab-<id> / workspace-tab-title-<id> / workspace-tab-stop-<id> / workspace-tab-close-<id>.
  */
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Bot, Code, Diff, Eye, FileText, Globe, Split, Square, SquareTerminal, Terminal, X } from 'lucide-react';
 import { ChatIcon, ChatsIcon } from '@/components/ui/glyphs';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -46,6 +47,7 @@ import { useLayoutStore } from '@/store/layout';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';
 import { ConversationTabDot, useConversationTitle } from '@/features/workspace-chat/conversation-tab-state';
+import { workspaceTabAttr } from '@/features/workspace-chat/tab-focus';
 import { isConversationTab, type ChatTabRole, type RunPane, type RunTab } from '@/store/run-pane';
 
 const GLYPHS: Record<Exclude<RunTab['kind'], 'chat'>, typeof Eye> = {
@@ -107,10 +109,12 @@ function TabPill({ pane, tab, title, configs, scopeStatuses, onStop }: Workspace
       data-testid={`workspace-tab-${tab.id}`}
       role="tab"
       {...TAB_KEYS_ATTR}
+      {...workspaceTabAttr(tab.id)}
       aria-selected={isActive}
       tabIndex={isActive ? 0 : -1}
       onClick={() => {
         activateRunTab(pane.id, tab.id);
+        emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
         if (tab.kind === 'terminal') requestTerminalFocus(tab.id);
       }}
       onDoubleClick={() => promoteFileTab(tab.id)}

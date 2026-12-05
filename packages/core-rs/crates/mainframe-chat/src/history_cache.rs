@@ -6,80 +6,23 @@ use std::time::SystemTime;
 use mainframe_types::chat::ChatMessage;
 use serde::{Deserialize, Serialize};
 
-// Version 4 replaces inlined Claude child histories with parent row facts.
-// Version 5 adds the sub-agent ids carried by those rows' agent facts.
-const FORMAT_VERSION: u32 = 5;
-
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.
 const DEFAULT_MAX_SNAPSHOTS: usize = 200;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct SourceFingerprint {
-    path: String,
-    len: u64,
-    mtime_ns: u64,
-    identity: Option<[u64; 4]>,
-}
+#[path = "history_cache_fingerprint.rs"]
+mod fingerprint;
+pub(crate) use fingerprint::HistoryFingerprint;
 
-/// What a cached load is pinned to: the exact files `load_history` would
-/// read, at the size/mtime they had when the snapshot was written.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct HistoryFingerprint {
-    #[serde(default)]
-    context: String,
-    format_version: u32,
-    daemon_version: String,
-    /// Sorted by `path` — `history_sources`' own order isn't guaranteed
-    /// stable (a directory listing), so comparing fingerprints structurally
-    /// (`==`) would otherwise false-miss on a mere reordering.
-    sources: Vec<SourceFingerprint>,
-}
-
-impl HistoryFingerprint {
-    /// `None` when `sources` is empty (the adapter opted out — see the
-    /// trait's own doc) or when any source can't be stat'd (deleted,
-    /// permission error, or a pre-1970 mtime `SystemTime` can't subtract):
-    /// both cases mean "do not cache" for this load, same as a disabled
-    /// cache would.
-    pub(crate) async fn compute(sources: &[PathBuf]) -> Option<Self> {
-        if sources.is_empty() {
-            return None;
-        }
-        let mut stats = Vec::with_capacity(sources.len());
-        for path in sources {
-            stats.push(stat(path).await?);
-        }
-        stats.sort_by(|a, b| a.path.cmp(&b.path));
-        Some(Self {
-            context: String::new(),
-            format_version: FORMAT_VERSION,
-            daemon_version: env!("CARGO_PKG_VERSION").to_string(),
-            sources: stats,
-        })
-    }
-}
-
-async fn stat(path: &Path) -> Option<SourceFingerprint> {
-    let source = mainframe_adapter_api::HistoryDependency::capture(path.to_path_buf()).await?;
-    let mtime_ns = source
-        .modified
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()?
-        .as_nanos() as u64;
-    Some(SourceFingerprint {
-        path: path.to_string_lossy().into_owned(),
-        len: source.len,
-        mtime_ns,
-        identity: source.identity,
-    })
-}
-
+/// Written in field order: `fingerprint` first, so a stale snapshot is told
+/// from the file's first bytes (`history_cache_peek.rs`). Files written before
+/// it led hold it after `adapter_state` and `dependencies`; they still parse,
+/// and the peek's limit decides whether they are served (see `HEAD_LIMIT`).
 #[derive(Serialize, Deserialize)]
 struct Snapshot {
+    fingerprint: HistoryFingerprint,
     adapter_state: serde_json::Value,
     dependencies: Vec<mainframe_adapter_api::HistoryDependency>,
-    fingerprint: HistoryFingerprint,
     messages: Vec<ChatMessage>,
     /// Older snapshots lack it; the scan then reads the transcript as before.
     #[serde(default)]
@@ -128,15 +71,6 @@ impl HistorySnapshotCache {
         }
     }
 
-    /// Whether a snapshot file exists for `chat_id`, valid or not. A cheap
-    /// stand-in for a hit: a stale one costs the full read it would have cost
-    /// anyway, a missing one is what paged reads are for.
-    pub(crate) async fn has_snapshot(&self, chat_id: &str) -> bool {
-        tokio::fs::metadata(self.snapshot_path(chat_id))
-            .await
-            .is_ok()
-    }
-
     pub(crate) fn mark_window(&self, chat_id: &str, marker: Vec<crate::window_marker::Mark>) {
         let mut windows = self.windows.lock().unwrap_or_else(|e| e.into_inner());
         if windows.len() >= self.max_snapshots
@@ -178,6 +112,10 @@ impl HistorySnapshotCache {
         chat_id: &str,
         expected: &HistoryFingerprint,
     ) -> Option<Snapshot> {
+        // A stale snapshot is told from its first bytes, not a whole read.
+        if self.peek_fingerprint(chat_id).await.as_ref() != Some(expected) {
+            return None;
+        }
         let bytes = tokio::fs::read(self.snapshot_path(chat_id)).await.ok()?;
         let snapshot: Snapshot =
             match tokio::task::spawn_blocking(move || serde_json::from_slice(&bytes))
@@ -334,3 +272,6 @@ enum SnapshotWriteError {
 
 #[path = "history_cache_load.rs"]
 mod load;
+
+#[path = "history_cache_peek.rs"]
+mod peek;

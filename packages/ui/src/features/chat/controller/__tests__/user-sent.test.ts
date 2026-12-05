@@ -12,9 +12,10 @@ vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn().mockResolvedValue(null),
   getChatWorkflowRuns: vi.fn().mockResolvedValue([]),
   resumeChat: vi.fn().mockResolvedValue(undefined),
-  cancelQueuedMessage: vi.fn().mockResolvedValue(true),
+  cancelQueuedMessage: vi.fn().mockResolvedValue('cancelled'),
   editQueuedMessage: vi.fn().mockResolvedValue(undefined),
   resumeQueuedMessages: vi.fn().mockResolvedValue(undefined),
+  sendHeldQueueNow: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('../../../../lib/api/git', () => ({
   acceptWorktreeOffer: vi.fn().mockResolvedValue(undefined),
@@ -24,7 +25,7 @@ vi.mock('@/lib/toast', () => ({
   mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
-import { resumeQueuedMessages } from '../../../../lib/api/chats';
+import { resumeQueuedMessages, sendHeldQueueNow } from '../../../../lib/api/chats';
 import { uploadAttachments } from '../../../../lib/api/attachments';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { emitUserSent, onUserSent } from '../user-sent';
@@ -111,6 +112,13 @@ describe('AcpChatController — the user’s own sends', () => {
     const { ctrl } = makeController();
     await ctrl.resumeQueue();
     expect(resumeQueuedMessages).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID);
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  it('Send now on a queue held by background work names the clicked row', async () => {
+    const { ctrl } = makeController();
+    await ctrl.sendQueueNow('m1');
+    expect(sendHeldQueueNow).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, 'm1');
     expect(heard).toHaveBeenCalledOnce();
   });
 });

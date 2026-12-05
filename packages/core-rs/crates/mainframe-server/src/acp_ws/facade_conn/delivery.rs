@@ -6,6 +6,17 @@ use mainframe_types::acp::jsonrpc::RequestId;
 use mainframe_types::acp::update::SessionUpdate;
 use tokio::sync::mpsc;
 
+/// How a turn-rows connection gets its resume replay (`send_row_replay`).
+pub(crate) struct RowReplay {
+    pub stamp: mainframe_acp::turn_rows::RowStamp,
+    /// Only the changed items were planned (`ResumeReplay::incremental`).
+    pub incremental: bool,
+    /// An incremental replay's turns to re-stamp (`turn_rows::restamped_turns`).
+    pub restamp: Vec<String>,
+    /// `ResumeReplay::oldest_cut`: where the oldest row starts in its turn.
+    pub oldest_cut: mainframe_acp::turn_rows::EdgeCut,
+}
+
 impl FacadeConnection {
     /// The receiving end of the binary frame channel, for the socket loop
     /// that owns this connection. Taken once; later calls get `None`.
@@ -69,6 +80,51 @@ impl FacadeConnection {
             let _ = self.binary_tx.send(frame);
         }
         self.send_json(&rpc::success_response(id, result));
+    }
+
+    /// A resume replay for a connection that opted into turn rows. A full
+    /// replay goes as `_mainframe.dev/turn_rows` snapshot messages (the first
+    /// `replace: true`), its rows stamped; the frames that are no item (the
+    /// closing `state_update`) follow as plain updates. An incremental replay
+    /// sends only the changed items, exactly as an item client gets them, then
+    /// a `turn_update` for each turn the client may hold stale
+    /// (`RowReplay::restamp`).
+    pub(crate) fn send_row_replay(
+        &self,
+        chat_id: &str,
+        mut updates: Vec<SessionUpdate>,
+        plan: RowReplay,
+    ) {
+        use mainframe_acp::turn_rows;
+        if plan.incremental {
+            self.send_replay(chat_id, updates);
+            for turn in &plan.restamp {
+                let state = plan.stamp.state_of(turn);
+                self.send_json(&turn_rows::turn_update_notification(chat_id, turn, state));
+            }
+            return;
+        }
+        if self.is_lazy_tool_images_opted_in() {
+            for update in &mut updates {
+                mainframe_acp::tool_images::reference_images(chat_id, update);
+            }
+        }
+        let (mut rows, rest) = turn_rows::group(updates);
+        turn_rows::stamp(&mut rows, &plan.stamp);
+        turn_rows::mark_edges(
+            &mut rows,
+            turn_rows::Edges {
+                before: plan.oldest_cut,
+                after: 0,
+            },
+        );
+        let compressed = self.is_compressed_replay_opted_in();
+        for note in turn_rows::turn_rows_notifications(chat_id, rows, compressed) {
+            self.send_json(&note);
+        }
+        for update in rest {
+            self.send_update(chat_id, update);
+        }
     }
 
     pub(crate) fn send_replay(&self, chat_id: &str, mut updates: Vec<SessionUpdate>) {

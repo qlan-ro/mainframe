@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { AcpItemAccumulator } from '../acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../convert-acp-item';
-import type { MainframeMessageMeta } from '../message-meta';
-import { normalizeNativeMessage } from '../normalize-native-messages';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { normalizeMessage } from '../aui-bridge';
 
 const META = '_mainframe.dev';
 const child = { created: true, parentToolCallId: 'task' };
@@ -45,7 +45,7 @@ it('names every step of a sub-agent uniquely, whatever its kind and however many
   ] as never);
   const [message] = new TranscriptConverter()
     .convert(accumulator.itemsInOrder, () => new Date(0))
-    .map(normalizeNativeMessage);
+    .map(normalizeMessage);
   const call = message!.content.find((part) => part.type === 'tool-call')!;
   const transcript = (
     call as unknown as { messages: { id: string; metadata: { custom: { mainframe?: MainframeMessageMeta } } }[] }
@@ -53,4 +53,26 @@ it('names every step of a sub-agent uniquely, whatever its kind and however many
   const keys = transcript.metadata.custom.mainframe?.partKeys;
   expect(keys).toEqual(['m1#0', 'm1#1', 'm1#2', 'th1#thought', 's1#call']);
   expect(new Set(keys).size).toBe(keys!.length);
+});
+
+it('keeps resumed records on the resume call with their saved container IDs', () => {
+  const accumulator = new AcpItemAccumulator();
+  accumulator.prepend([
+    ...['launch', 'resume'].map((id) => ({
+      sessionUpdate: 'tool_call_update',
+      toolCallId: `tool:${id}`,
+      title: 'Agent',
+      status: 'in_progress',
+      _meta: { [META]: { created: true, subagent: true, sourceToolCallId: id, containerId: 'parent' } },
+    })),
+    {
+      sessionUpdate: 'agent_message',
+      messageId: 'message:0:top:uuid',
+      content: [{ type: 'text', text: 'Step' }],
+      _meta: { [META]: { created: true, parentToolCallId: 'tool:resume', containerId: 'uuid' } },
+    },
+  ] as never);
+  const [message] = new TranscriptConverter().convert(accumulator.itemsInOrder, () => new Date(0));
+  const calls = normalizeMessage(message!).content.filter((part) => part.type === 'tool-call');
+  expect(calls.map((part) => part.messages?.map(({ id }) => id))).toEqual([[], ['uuid']]);
 });

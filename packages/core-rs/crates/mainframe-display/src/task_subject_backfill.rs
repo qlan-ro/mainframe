@@ -10,7 +10,7 @@ use std::sync::Arc;
 use mainframe_types::display::{
     DisplayContent, DisplayMessage, DisplayMessageType, DisplayNode, TaskProgressItem,
 };
-use mainframe_types::task_progress::extract_task_id_from_text;
+use mainframe_types::task_progress::task_id_in;
 use serde_json::Value;
 
 /// Mutable walk state for one task-id namespace. The incremental projector
@@ -86,7 +86,8 @@ fn backfill_item(item: &mut TaskProgressItem, scope: &mut SubjectScope) {
         let id = item
             .result
             .as_ref()
-            .and_then(|r| extract_task_id_from_text(&r.content))
+            .and_then(|r| task_id_in(&r.content))
+            .map(str::to_owned)
             .unwrap_or_else(|| scope.next_id.to_string());
         let n = id.parse::<i64>().unwrap_or(scope.next_id);
         scope.next_id = scope.next_id.max(n).saturating_add(1);

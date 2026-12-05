@@ -7,8 +7,14 @@ export interface TranscriptScrollController {
   beginInteraction: () => () => void;
   /** The plain list's owner (no virtualizer, no row or prepend anchors of Mainframe's own). */
   owned?: boolean;
+  shadcn?: boolean;
   /** Called before rows land above the reader, so the owner can record what they read. */
   beforePrepend?: () => void;
+  /**
+   * Rows landed above the reader and the owner has not put the position back yet: until it has, the position says
+   * nothing about where they read (it is still the one from before the rows, so 0 for a reader who was at the top).
+   */
+  landing?: () => boolean;
   /** While following, move to the tail now (from a layout effect, before paint). */
   followNow?: () => void;
   /** The chat this list belongs to (a jump or Find names a chat; a list answers only its own). */
@@ -20,6 +26,11 @@ export interface TranscriptScrollController {
     get: () => boolean;
     subscribe: (listener: () => void) => () => void;
     set: (pending: boolean) => void;
+  };
+  /** The plain list's owner: the reader is at the tail (following, or at the bottom). Off: they read above it. */
+  pinned?: {
+    get: () => boolean;
+    subscribe: (listener: () => void) => () => void;
   };
 }
 const Context = createContext<TranscriptScrollController | null>(null);

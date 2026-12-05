@@ -8,7 +8,10 @@ vi.mock('@assistant-ui/react', () => ({
   MessagePrimitive: { Root: ({ children, ...props }: { children?: ReactNode }) => <div {...props}>{children}</div> },
   useAuiState: () => 'msg-1',
 }));
-vi.mock('../../view-model/message-meta', () => ({ useMainframeMeta: () => meta }));
+vi.mock('../../view-model/message-data', async (original) => ({
+  ...(await original<typeof import('../../view-model/message-data')>()),
+  useMainframeMeta: () => meta,
+}));
 vi.mock('../AssistantErrorBlock', () => ({ AssistantErrorBlock: ({ text }: { text: string }) => <div>{text}</div> }));
 
 import { AssistantMessage } from '../AssistantMessage';

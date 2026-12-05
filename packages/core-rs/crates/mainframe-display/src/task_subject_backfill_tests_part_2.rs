@@ -12,6 +12,8 @@ fn coerces_numeric_taskid() {
         .collect(),
         category: ToolCategory::Progress,
         result: Some(ToolCallResult {
+            denied: false,
+            interrupted: false,
             content: "Updated task #3 status".to_string(),
             is_error: false,
             structured_patch: None,

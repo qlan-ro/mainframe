@@ -1,6 +1,6 @@
 //! In-memory `OrchestrationPort` for the tool tests.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use mainframe_types::chat::ChatMessage;
@@ -11,43 +11,11 @@ use tokio::sync::broadcast;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::ports::{
     AdapterView, BoxFuture, ChatView, LaunchRequest, LaunchWorkspace, ModelView, OrchestrationPort,
+    SteerOutcome, SteerReceipt,
 };
+pub use crate::test_port_state::FakeState;
+pub use crate::test_port_steer::FakeSteer;
 use crate::test_support::{chat_view, wire_chat};
-
-#[derive(Default)]
-pub struct FakeState {
-    pub chats: HashMap<String, ChatView>,
-    pub messages: HashMap<String, Vec<ChatMessage>>,
-    pub adapters: Vec<AdapterView>,
-    pub projects: HashSet<String>,
-    pub sent: Vec<(String, String)>,
-    pub steered: Vec<(String, String)>,
-    pub interrupted: Vec<String>,
-    pub launched: Vec<LaunchRequest>,
-    pub send_marks_working: bool,
-    /// `send` fails for these chats (their CLI does not start).
-    pub send_fails: HashSet<String>,
-    /// Every failed `send`.
-    pub failed_sends: usize,
-    /// Every retired chat, and whether its worktree went with it.
-    pub retired: Vec<(String, bool)>,
-    /// `chat` fails while set, as on a locked or broken database.
-    pub chat_reads_fail: bool,
-    /// Every `chat_changed` call, in order.
-    pub changed: Vec<String>,
-    /// `chat_changed` also emits `chat.updated`, as the daemon does.
-    pub announce_changes: bool,
-    /// Called synchronously right after `launch_chat` creates the chat, and
-    /// before it returns. Lets a test land a state change (a Stop) exactly
-    /// between "the child exists" and "the task is inserted" deterministically:
-    /// `FakePort`'s other async methods complete without yielding, so there
-    /// is no real race to win there otherwise.
-    pub after_launch: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Called at the start of every `interrupt`.
-    pub before_interrupt: Option<Arc<dyn Fn() + Send + Sync>>,
-    /// Awaited at the start of every `send`.
-    pub before_send: Option<Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>>,
-}
 
 #[derive(Clone)]
 pub struct FakePort {
@@ -231,18 +199,63 @@ impl OrchestrationPort for FakePort {
         })
     }
 
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        _title: &'a str,
+        _task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        self.send(chat_id, text)
+    }
+
     fn steer<'a>(
         &'a self,
         chat_id: &'a str,
         text: &'a str,
     ) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
-            self.lock().steered.push((chat_id.into(), text.into()));
+            let mut state = self.lock();
+            state.steer_attempts += 1;
+            if state.steer_fails {
+                return Err(PortError::Internal("steer refused".into()));
+            }
+            state.steered.push((chat_id.into(), text.into()));
             Ok(())
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        input_id: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome> {
+        Box::pin(async move {
+            match self.steer(chat_id, text).await {
+                Ok(()) => self.lock().steering.accept(input_id),
+                Err(_) => SteerOutcome::Refused,
+            }
+        })
+    }
+
+    fn steer_receipt(&self, _chat_id: &str, input_id: &str) -> SteerReceipt {
+        self.lock().steering.receipt(input_id)
+    }
+
+    fn provider_received<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        input_id: &'a str,
+        _task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
+        Box::pin(async move { self.lock().steering.received(input_id) })
+    }
+
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
         Box::pin(async move {
             let hook = self.lock().before_interrupt.clone();
             if let Some(hook) = hook {
@@ -250,8 +263,15 @@ impl OrchestrationPort for FakePort {
             }
             let mut state = self.lock();
             state.interrupted.push(chat_id.into());
-            if let Some(chat) = state.chats.get_mut(chat_id) {
+            if !state.ignore_interrupt
+                && let Some(chat) = state.chats.get_mut(chat_id)
+            {
                 chat.working = false;
+                Ok(mainframe_types::adapter::InterruptOutcome::Stopped)
+            } else {
+                Err(PortError::Internal(
+                    "Turn termination was not confirmed".into(),
+                ))
             }
         })
     }

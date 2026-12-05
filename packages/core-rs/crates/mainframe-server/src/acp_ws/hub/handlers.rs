@@ -47,10 +47,12 @@ fn usage_update(usage: &ContextUsage) -> UsageUpdate {
 impl FacadeHub {
     pub(super) fn handle_turn_started(&self, chat_id: &str, started_at_ms: Option<i64>) {
         self.apply_stream_op(chat_id, StreamOp::TurnStarted { started_at_ms });
+        self.rows_turn_started(chat_id);
     }
 
     pub(super) fn handle_turn_finished(&self, chat_id: &str, reason: TurnStopReason) {
         self.apply_stream_op(chat_id, StreamOp::TurnFinished(stop_reason(reason)));
+        self.rows_turn_finished(chat_id, stop_reason(reason));
         self.schedule_history_refresh(chat_id);
     }
 
@@ -59,7 +61,8 @@ impl FacadeHub {
     /// chat with neither pays nothing new.
     ///
     /// Encodes only `delta.changes` (`encode_container`, not
-    /// `encode_revision`'s whole-snapshot `encode_messages`), with the
+    /// `encode_revision`'s whole-snapshot `encode_messages`), plus any other
+    /// container whose turn stamp moved (`live_turns.rs`), with the
     /// `streaming` flag landing on ordinal `len - 1` — the chat side's own
     /// "last non-queued container" rule, which already guarantees that ordinal
     /// is always in `changes` whenever `streaming` is `Some`. `full` is a
@@ -77,20 +80,36 @@ impl FacadeHub {
         delta: &DisplayDelta,
         streaming: Option<StreamingLeafKind>,
     ) {
+        self.live_turns.note_revision(chat_id);
+        // Kept even when nothing is encoded: a run that ends reads its turn
+        // from it.
+        self.row_states.watch_display(chat_id, &delta.snapshot);
         let connections = self.attached_connections(chat_id);
         if connections.is_empty() && !self.has_revision_log(chat_id) {
+            self.live_turns.forget(chat_id);
+            self.rows_untracked(chat_id);
             return;
         }
         let full = lazy_full_encoding(delta, streaming);
         let encoded = if delta.full {
-            EncodedDelta::full(full())
+            let containers = full();
+            self.live_turns.seed(chat_id, delta, &containers);
+            EncodedDelta::full(containers)
         } else {
-            encode_changes(delta, streaming)
+            EncodedDelta {
+                full: false,
+                changes: self.live_turns.encode(chat_id, delta, streaming, || full()),
+                len: delta.len,
+            }
         };
         let cursor = self.record_display_delta(chat_id, &encoded, || full());
         if !connections.is_empty() {
             self.on_display_revision(chat_id, Arc::new(encoded), full, cursor);
         }
+        // Behind the revision's own frames, and with no listener too while
+        // the log records: a turn that ends then binds its end to the right
+        // turn.
+        self.rows_revised(chat_id, delta);
     }
 
     pub(super) fn handle_gate_raised(&self, chat_id: &str, request: ControlRequest) {
@@ -103,11 +122,14 @@ impl FacadeHub {
             warn!(chat_id, "failed to serialize a gate request");
             return;
         };
-        self.raise_gate(chat_id, &request, payload);
+        self.rows_gate_raised(chat_id, &request.request_id, || {
+            self.raise_gate(chat_id, &request, payload);
+        });
     }
 
     pub(super) fn handle_gate_resolved(&self, chat_id: &str, request_id: &str) {
         self.locked_registry().mark_resolved(chat_id, request_id);
+        self.rows_gate_resolved(chat_id, request_id);
         let rpc_id = super::rpc_id_string(request_id);
         // A connection still holding the delivered gate did not answer it
         // (the answer path removes its own entry first) — push the
@@ -146,6 +168,7 @@ impl FacadeHub {
     /// to prevent.
     pub(super) fn handle_transcript_cleared(&self, chat_id: &str) {
         self.reset_revision_epoch(chat_id);
+        self.rows_cleared(chat_id);
         let note = mainframe_acp::transcript_cleared_notification(chat_id);
         self.push_notification(chat_id, &note, RawFrameKind::TranscriptCleared);
     }
@@ -190,6 +213,8 @@ impl FacadeHub {
         }
         self.drop_revision_log(chat_id);
         self.forget_history_refresh(chat_id);
+        self.live_turns.end(chat_id);
+        self.rows_forget(chat_id);
     }
 }
 
@@ -239,28 +264,12 @@ impl ChatSurface for FacadeHub {
             }
             ChatSurfaceEvent::Usage { chat_id, usage } => self.handle_usage(&chat_id, &usage),
             ChatSurfaceEvent::ChatEnded { chat_id } => self.handle_chat_ended(&chat_id),
+            ChatSurfaceEvent::DisplayReleased { chat_id } => {
+                self.live_turns.forget(&chat_id);
+                self.row_states.unwatch_display(&chat_id);
+                self.handle_display_released(&chat_id);
+            }
         }
-    }
-}
-
-/// `delta.changes` re-encoded one container at a time, with `streaming`
-/// landing on ordinal `len - 1` — the hub-side half of the "last non-queued
-/// container" rule the chat-side projector already enforces when it decides
-/// which ordinal belongs in `changes` for a streaming update.
-fn encode_changes(delta: &DisplayDelta, streaming: Option<StreamingLeafKind>) -> EncodedDelta {
-    let streaming_ordinal = delta.len.checked_sub(1);
-    let changes = delta
-        .changes
-        .iter()
-        .map(|(ordinal, message)| {
-            let leaf = streaming.filter(|_| Some(*ordinal) == streaming_ordinal);
-            (*ordinal, encoder::encode_container(message, leaf))
-        })
-        .collect();
-    EncodedDelta {
-        full: false,
-        changes,
-        len: delta.len,
     }
 }
 
