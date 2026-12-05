@@ -121,3 +121,6 @@ async fn fork_to_worktree_records_its_new_base_and_disabling_clears_it() {
     manager.disable_worktree(&fork).await.unwrap();
     assert_eq!(manager.get_chat(&fork).unwrap().base_branch, None);
 }
+
+#[path = "fork_worktree_failure_tests.rs"]
+mod fork_worktree_failure_tests;

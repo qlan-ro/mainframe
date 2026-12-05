@@ -20,6 +20,7 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) move_destinations: Mutex<Vec<String>>,
     pub(crate) moved_sessions: Arc<Mutex<Vec<String>>>,
     pub(crate) branch_missing: Mutex<bool>,
+    pub(crate) add_worktree_failure: Mutex<Option<String>>,
     pub(crate) added_worktrees: Mutex<Vec<(String, String, String)>>,
     /// Interleaving log shared with recording sessions: `kill:<chat>:<wt>`
     /// entries from `kill_tasks_for_chat` next to the session's own kills.
@@ -102,13 +103,14 @@ impl WorkspacePort for FakeDeps {
         project: &'a str,
         path: &'a str,
         branch: &'a str,
-    ) -> BoxFuture<'a, ()> {
+    ) -> BoxFuture<'a, Result<(), SeamError>> {
         self.workspace.added_worktrees.lock_recover().push((
             project.into(),
             path.into(),
             branch.into(),
         ));
-        Box::pin(async {})
+        let failure = self.workspace.add_worktree_failure.lock_recover().clone();
+        Box::pin(async move { failure.map_or(Ok(()), |message| Err(SeamError::msg(message))) })
     }
 
     fn remove_scratch_dir<'a>(

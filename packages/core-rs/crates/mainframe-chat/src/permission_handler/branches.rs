@@ -33,7 +33,10 @@ impl ChatPermissionHandler {
             self.plan_mode.handle_no_process(active, &response)?;
         }
 
-        self.lifecycle.start_chat(chat_id).await;
+        if let Err(error) = self.lifecycle.start_chat_result(chat_id).await {
+            self.lifecycle.emit_start_error(chat_id, &error);
+            return Err(PermissionError::Restart(error));
+        }
 
         if let Some(started) = self.shared.active(chat_id)
             && Self::session_spawned(&started)

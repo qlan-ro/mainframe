@@ -190,3 +190,7 @@ async fn recreate_worktree_rejects_when_no_stored_worktree_branch() {
         .unwrap_err();
     assert!(err.to_string().to_lowercase().contains("no worktree"));
 }
+
+#[cfg(test)]
+#[path = "recreate_failure_tests.rs"]
+mod recreate_failure_tests;

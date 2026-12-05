@@ -80,6 +80,9 @@ impl ChatManager {
                     enough: &probe,
                 })
                 .await
+                .inspect_err(|error| {
+                    tracing::warn!(chat_id, %error, "failed to load adapter history window");
+                })
                 .ok()??,
             WindowSource::Composed(composed) => {
                 let (chat, layout) = *composed;
@@ -168,7 +171,12 @@ impl ChatManager {
         let raw = if composed {
             raw
         } else {
-            self.shared.merge_idle_window(chat_id, raw, older).ok()?
+            self.shared
+                .merge_idle_window(chat_id, raw, older)
+                .inspect_err(|error| {
+                    tracing::warn!(chat_id, %error, "failed to merge adapter history window");
+                })
+                .ok()?
         };
         let reused = probed
             .lock_recover()
