@@ -52,4 +52,6 @@ Use stable event messages and put changing values in structured fields.
 
 Every PR needs an appropriate changeset. Create or update one with `pnpm changeset`; use `pnpm changeset --empty` for changes without a changelog entry. Reuse an existing suitable changeset rather than adding one per commit. Keep hooks and CI checks enabled.
 
-`packages/mobile` is a separate repository mounted as a submodule. Cross-cutting mobile changes need their own PR there; do not bump its pointer in a feature PR.
+`packages/mobile` is an Expo app in the pnpm workspace. Run `pnpm build:types`, then `pnpm --filter @qlan-ro/mainframe-mobile typecheck` and `pnpm --filter @qlan-ro/mainframe-mobile test`. See the [mobile README](../../packages/mobile/README.md) for native builds and snapshot provenance.
+
+If your checkout still uses the mobile submodule, follow the [mobile migration steps](../../packages/mobile/README.md#migrate-an-existing-submodule-checkout) before updating. Open the guide from the snapshot branch in GitHub while your working checkout still points at the submodule. Move the complete submodule outside the repository and verify the backup before deinitializing or pulling. Preserve dirty, untracked, and ignored files, including local signing credentials and IPAs.

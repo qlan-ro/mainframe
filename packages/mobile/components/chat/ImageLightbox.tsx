@@ -1,0 +1,109 @@
+import { useEffect, useState } from 'react';
+import { Modal, View, Image, Pressable, Dimensions, StatusBar } from 'react-native';
+import { X, ChevronLeft, ChevronRight, ImageOff } from 'lucide-react-native';
+import { Text } from '../ui/text';
+import { Spin } from '../ui/spin';
+import { useToolImage } from '../../hooks/useToolImage';
+
+interface ImageItem {
+  mediaType: string;
+  data: string;
+  /** A deferred tool-result image: empty `data` and the daemon-relative reference to fetch it from. */
+  uri?: string;
+}
+
+/** The current image at full size; a deferred one is fetched when the gallery reaches it. */
+function LightboxPicture({ image, width, height }: { image: ImageItem; width: number; height: number }) {
+  const view = useToolImage(image);
+  if (view.status === 'ready') {
+    return <Image source={{ uri: view.src }} style={{ width, height }} resizeMode="contain" />;
+  }
+  if (view.status === 'loading') {
+    return (
+      <View style={{ width, height, justifyContent: 'center', alignItems: 'center' }}>
+        <Spin color="white" size={28} testID="mf-lightbox-loading" />
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      testID="mf-lightbox-retry"
+      accessibilityLabel="Retry image"
+      onPress={view.retry}
+      style={{ width, height, justifyContent: 'center', alignItems: 'center', gap: 12 }}
+    >
+      <ImageOff color="#a1a1aa" size={36} />
+      <Text style={{ color: '#a1a1aa', fontSize: 14 }}>Image unavailable. Tap to retry</Text>
+    </Pressable>
+  );
+}
+
+interface ImageLightboxProps {
+  images: ImageItem[];
+  initialIndex: number;
+  visible: boolean;
+  onClose: () => void;
+}
+
+export function ImageLightbox({ images, initialIndex, visible, onClose }: ImageLightboxProps) {
+  const [index, setIndex] = useState(initialIndex);
+  const { width, height } = Dimensions.get('window');
+
+  // Callers that keep the lightbox mounted across opens would otherwise reuse the
+  // index from the previous open, showing the wrong image.
+  useEffect(() => {
+    if (visible) setIndex(initialIndex);
+  }, [visible, initialIndex]);
+
+  const image = images[index];
+  if (!image) return null;
+
+  const hasPrev = index > 0;
+  const hasNext = index < images.length - 1;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <StatusBar barStyle="light-content" />
+      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+        {/* Close button */}
+        <Pressable
+          onPress={onClose}
+          style={{ position: 'absolute', top: 60, right: 20, zIndex: 10, padding: 8 }}
+          hitSlop={16}
+        >
+          <X color="#fff" size={24} />
+        </Pressable>
+
+        {/* Image */}
+        <LightboxPicture image={image} width={width * 0.9} height={height * 0.7} />
+
+        {/* Navigation arrows */}
+        {images.length > 1 && (
+          <>
+            {hasPrev && (
+              <Pressable
+                onPress={() => setIndex(index - 1)}
+                style={{ position: 'absolute', left: 12, padding: 12 }}
+                hitSlop={16}
+              >
+                <ChevronLeft color="#fff" size={32} />
+              </Pressable>
+            )}
+            {hasNext && (
+              <Pressable
+                onPress={() => setIndex(index + 1)}
+                style={{ position: 'absolute', right: 12, padding: 12 }}
+                hitSlop={16}
+              >
+                <ChevronRight color="#fff" size={32} />
+              </Pressable>
+            )}
+            <Text style={{ color: '#a1a1aa', fontSize: 14, marginTop: 16 }}>
+              {index + 1} / {images.length}
+            </Text>
+          </>
+        )}
+      </View>
+    </Modal>
+  );
+}
