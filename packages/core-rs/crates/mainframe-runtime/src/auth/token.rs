@@ -5,7 +5,7 @@
 //! text).
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::Rng;
+use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
 use super::hmac::{sign_sha256, verify_sha256};
@@ -51,9 +51,9 @@ pub(crate) fn validate_token(secret: &str, token: &str) -> Option<TokenPayload> 
 /// A 6-char pairing code over `[A-Z0-9]`.
 pub fn generate_pairing_code() -> String {
     const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     (0..6)
-        .map(|_| CHARS[rng.gen_range(0..CHARS.len())] as char)
+        .map(|_| CHARS[rng.random_range(0..CHARS.len())] as char)
         .collect()
 }
 

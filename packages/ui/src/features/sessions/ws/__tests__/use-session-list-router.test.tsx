@@ -375,6 +375,23 @@ describe('useSessionListRouter — active thread change clears unread', () => {
     expect(clearUnreadSpy).toHaveBeenCalledWith('thread-A');
     expect(clearUnreadSpy).toHaveBeenCalledWith('chat-A');
   });
+
+  it('clears daemon unread when activating a committed local item', () => {
+    mainThreadIdValue = 'chat-A';
+    fakeThreadItems = [
+      { id: 'chat-A', remoteId: 'chat-A', status: 'regular', custom: { projectId: 'p1', updatedAt: 3000 } },
+      { id: '__LOCALID_reopened', remoteId: 'chat-1', status: 'regular', custom: { projectId: 'p1', updatedAt: 4000 } },
+    ];
+    const { rerender } = renderHook(() => useSessionListRouter());
+    act(() => capturedDeps.onMarkUnread('chat-1'));
+    expect(markUnreadSpy).toHaveBeenCalledWith('chat-1');
+
+    mainThreadIdValue = '__LOCALID_reopened';
+    rerender();
+
+    expect(clearUnreadSpy).toHaveBeenCalledWith('chat-1');
+    expect(useLayoutStore.getState().activeSessionId).toBe('chat-1');
+  });
 });
 
 it('calls switchSpy with the most-recently-updated non-archived thread (not list order)', () => {

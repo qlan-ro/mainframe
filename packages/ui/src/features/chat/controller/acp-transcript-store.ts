@@ -16,7 +16,7 @@ import {
   type ApplyOutcome,
 } from '../view-model/acp-item-accumulator';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
-import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import { ReplayStage } from './acp-replay-stage';
 import { newestPageStart } from './acp-window-trim';
 import { TurnRowBook, type TurnRows } from './turn-row-book';

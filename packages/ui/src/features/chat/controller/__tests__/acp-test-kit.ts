@@ -37,8 +37,8 @@ import type {
   SnapshotRejectedListener,
   TranscriptClearedListener,
   TurnRowListener,
-} from '../../../../lib/daemon/acp-notification-router';
-import type { TurnRowInfo } from '../../../../lib/daemon/acp-turn-rows';
+} from '@qlan-ro/mainframe-client-core';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import { AcpChatController, type AcpClientHandle } from '../acp-chat-controller';
 
 export const CHAT_ID = 'chat-abc';

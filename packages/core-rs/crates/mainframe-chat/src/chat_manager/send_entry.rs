@@ -92,8 +92,8 @@ impl ChatManager {
         if let Some(chat) = &chat
             && chat.worktree_missing == Some(true)
         {
-            self.emit_worktree_missing_error(chat_id, chat).await;
-            return Ok(None);
+            let message = self.emit_worktree_missing_error(chat_id, chat).await;
+            return Err(AdapterError::DeliveryRejected(message).into());
         }
 
         self.lifecycle
@@ -166,19 +166,25 @@ impl ChatManager {
     /// chat's cache is empty, and appending straight into it would replace the
     /// whole transcript with just this one error message — the next resume
     /// snapshot then shows nothing else.
-    async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) {
+    async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) -> String {
+        let message = format!(
+            "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
+            chat.worktree_path.as_deref().unwrap_or_default()
+        );
         self.get_messages(chat_id).await;
-        let error_msg = self.shared.messages.lock_recover()
+        let error_msg = self
+            .shared
+            .messages
+            .lock_recover()
             .create_transient_message(
                 chat_id,
                 ChatMessageType::Error,
-                vec![MessageContent::Node(mainframe_types::chat::MessageContentNode::Error {
-                    message: format!(
-                        "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
-                        chat.worktree_path.as_deref().unwrap_or_default()
-                    ),
-                    parent_tool_use_id: None,
-                })],
+                vec![MessageContent::Node(
+                    mainframe_types::chat::MessageContentNode::Error {
+                        message: message.clone(),
+                        parent_tool_use_id: None,
+                    },
+                )],
                 None,
             );
         self.shared
@@ -186,6 +192,7 @@ impl ChatManager {
             .lock_recover()
             .append(chat_id, error_msg);
         self.event_handler.emit_display(chat_id);
+        message
     }
 
     pub(super) fn session_is_spawned(&self, chat_id: &str) -> bool {

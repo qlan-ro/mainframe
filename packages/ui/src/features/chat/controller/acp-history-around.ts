@@ -1,5 +1,5 @@
 import type { HistoryAroundResult } from '@qlan-ro/mainframe-types';
-import type { WithTurnRows } from '@/lib/daemon/acp-history-client';
+import type { WithTurnRows } from '@qlan-ro/mainframe-client-core';
 
 /** A `history_around` answer, with its rows' infos when it came as turn rows (todo #467). */
 export type AroundResult = WithTurnRows<HistoryAroundResult>;

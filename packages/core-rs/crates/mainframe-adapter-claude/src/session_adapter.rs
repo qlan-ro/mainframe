@@ -99,7 +99,21 @@ impl AdapterSession for ClaudeSession {
         images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((ClaudeSession::steer(self, message, images, uuid)).instrument(self.span.clone()))
+        Box::pin(
+            self.write_steer(message, images, uuid, false)
+                .instrument(self.span.clone()),
+        )
+    }
+    fn steer_task_result(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        Box::pin(
+            self.write_steer(message, images, uuid, true)
+                .instrument(self.span.clone()),
+        )
     }
     fn respond_to_permission(
         &self,
@@ -117,24 +131,7 @@ impl AdapterSession for ClaudeSession {
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
-        Box::pin(
-            (async move {
-                if !self.is_spawned() {
-                    return None;
-                }
-                let response = self
-                    .await_terminal(json!({"subtype": "get_settings"}), "get_settings")
-                    .await?;
-                crate::effective_model::applied_model(&response).map(|model| {
-                    if self.is_endpoint_session() {
-                        format!("{}/{model}", cliproxy::ENDPOINT_ID)
-                    } else {
-                        model
-                    }
-                })
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin(self.read_effective_model().instrument(self.span.clone()))
     }
 
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {

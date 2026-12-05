@@ -32,6 +32,18 @@ impl MaintenanceState {
     }
 }
 
+struct RegisteredRequest<'a> {
+    maintenance: &'a MaintenanceState,
+    chat_id: &'a str,
+    request: &'a NativeCompactionRequest,
+}
+
+impl Drop for RegisteredRequest<'_> {
+    fn drop(&mut self) {
+        self.maintenance.finish(self.chat_id, self.request);
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct IdleCompactor {
     pub shared: Arc<ChatShared>,
@@ -60,6 +72,11 @@ impl IdleCompactor {
             .requests
             .lock_recover()
             .insert(chat_id.to_owned(), request.clone());
+        let _registered = RegisteredRequest {
+            maintenance: &self.shared.maintenance,
+            chat_id,
+            request: &request,
+        };
         if !self.enabled().await || !self.dispatch_eligible(chat_id, &request) {
             return;
         }
@@ -70,7 +87,6 @@ impl IdleCompactor {
             }
             Err(_) => tracing::warn!(chat_id, "idle compaction request failed"),
         }
-        self.shared.maintenance.finish(chat_id, &request);
     }
 
     async fn enabled(&self) -> bool {

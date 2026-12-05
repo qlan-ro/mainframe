@@ -125,18 +125,23 @@ fn record_path(shared: &ChatShared, chat: &mut Chat, path: String) {
 
 /// Persist the flipped flag, mirror it in memory, and broadcast chat.updated.
 fn apply_flag(shared: &ChatShared, chat: &mut Chat, missing: bool) {
-    chat.transcript_missing = Some(missing);
-    if let Some(cell) = shared.active(&chat.id) {
-        cell.lock_recover().chat.transcript_missing = Some(missing);
-    }
-    storage_event!(
-        shared,
-        shared.update_and_emit(
-            chat.clone(),
+    let update = storage_event!(
+        shared, Some(chat.id.as_str());
+        shared.prepare_update(
+            &chat.id,
             &ChatPatch {
                 transcript_missing: Some(missing),
                 ..Default::default()
             },
         )
     );
+    chat.transcript_missing = Some(missing);
+    if let Some(cell) = shared.active(&chat.id) {
+        cell.lock_recover().chat.transcript_missing = Some(missing);
+    }
+    update.emit(chat.clone(), None);
 }
+
+#[cfg(test)]
+#[path = "flag_failure_tests.rs"]
+mod flag_failure_tests;

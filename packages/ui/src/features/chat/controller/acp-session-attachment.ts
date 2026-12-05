@@ -1,4 +1,4 @@
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import type { ReplayCursor } from '../../../lib/daemon/acp-client';
 import { AcpSessionCapabilities } from './acp-session-capabilities';
 import { FullReplayRetry, type FullReplayTrigger } from './acp-full-replay';

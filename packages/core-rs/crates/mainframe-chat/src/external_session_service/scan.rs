@@ -208,20 +208,14 @@ async fn count_sessions<D: ExternalSessionDeps>(
 }
 
 fn sort_sessions(collected: &mut [ExternalSession]) {
-    collected.sort_by(|a, b| {
-        let d = parse_ms(&b.modified_at) - parse_ms(&a.modified_at);
-        if d != 0 {
-            if d > 0 {
-                Ordering::Greater
-            } else {
-                Ordering::Less
-            }
-        } else if a.session_id < b.session_id {
-            Ordering::Greater
-        } else {
-            Ordering::Less
-        }
-    });
+    collected.sort_by(compare_sessions);
+}
+
+fn compare_sessions(a: &ExternalSession, b: &ExternalSession) -> std::cmp::Ordering {
+    parse_ms(&b.modified_at)
+        .cmp(&parse_ms(&a.modified_at))
+        .then_with(|| b.session_id.cmp(&a.session_id))
+        .then_with(|| a.adapter_id.cmp(&b.adapter_id))
 }
 
 fn session_page(
@@ -245,3 +239,7 @@ fn session_page(
         next_offset,
     }
 }
+
+#[cfg(test)]
+#[path = "session_sort_tests.rs"]
+mod session_sort_tests;
