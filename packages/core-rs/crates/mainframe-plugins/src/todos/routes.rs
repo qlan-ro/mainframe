@@ -1,6 +1,6 @@
 //! The CRUD, move and start-session handlers. Each handler validates the body,
-//! writes through `repo`, stamps the GitHub touch map, and answers with the
-//! re-read row so the response is exactly what was persisted.
+//! writes through the project's `TodoStore`, stamps the GitHub touch map, and
+//! answers with the re-read row so the response is exactly what was persisted.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,8 +12,8 @@ use mainframe_types::time::now_iso8601;
 use serde_json::{Value, json};
 
 use super::input::{CreateTodo, MoveTodo, PatchTodo};
-use super::repo;
 use super::respond::{bad_request, json_response, not_found, server_error};
+use super::store::TodoStore;
 use super::types::{Todo, TodoStatus};
 use crate::PluginError;
 use crate::context::{CreateChatArgs, NotifyOptions, PluginContext};
@@ -26,7 +26,8 @@ pub(super) async fn get_todos(
     let Some(project_id) = params.get("projectId") else {
         return bad_request("projectId required");
     };
-    match repo::list(&ctx, project_id).await {
+    let store = ctx.projects.todos_for_project(project_id);
+    match store.list(project_id).await {
         Ok(todos) => json_response(StatusCode::OK, json!({ "todos": todos })),
         Err(err) => server_error(err),
     }
@@ -41,13 +42,14 @@ pub(crate) async fn post_todo(
     };
     let now = now_iso8601();
     let id = nanoid::nanoid!();
-    if let Err(err) = repo::insert(&ctx, &id, input, &now).await {
+    let store = ctx.projects.todos_for_project(&input.project_id);
+    if let Err(err) = store.create(&id, input, &now).await {
         return server_error(err);
     }
     if let Err(err) = touch::stamp_create(&ctx, &id, &now).await {
         return server_error(err);
     }
-    match repo::fetch(&ctx, &id).await {
+    match store.get(&id).await {
         Ok(Some(todo)) => json_response(StatusCode::CREATED, json!({ "todo": todo })),
         Ok(None) => server_error(PluginError::Invariant("inserted row not found")),
         Err(err) => server_error(err),
@@ -59,7 +61,8 @@ pub(crate) async fn patch_todo(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let existing = match repo::fetch(&ctx, &id).await {
+    let store = ctx.projects.todos_for_todo(&id);
+    let existing = match store.get(&id).await {
         Ok(Some(todo)) => todo,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
@@ -68,13 +71,13 @@ pub(crate) async fn patch_todo(
         return bad_request("Invalid input");
     };
     let now = now_iso8601();
-    if let Err(err) = repo::update(&ctx, &id, &patch, &now).await {
+    if let Err(err) = store.patch(&id, &patch, &now).await {
         return server_error(err);
     }
     if let Err(err) = touch::stamp_patch(&ctx, &id, &existing, &patch, &now).await {
         return server_error(err);
     }
-    let updated = match repo::fetch(&ctx, &id).await {
+    let updated = match store.get(&id).await {
         Ok(Some(todo)) => todo,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
@@ -101,24 +104,25 @@ pub(crate) async fn move_todo(
     let Some(MoveTodo { status }) = MoveTodo::parse(body) else {
         return bad_request("Invalid status");
     };
-    let previous = match repo::fetch(&ctx, &id).await {
+    let store = ctx.projects.todos_for_todo(&id);
+    let previous = match store.get(&id).await {
         Ok(Some(todo)) => todo.status,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
     };
     let now = now_iso8601();
-    if let Err(err) = repo::set_status(&ctx, &id, &status, &now).await {
+    if let Err(err) = store.move_to(&id, &status, &now).await {
         return server_error(err);
     }
     if let Err(err) = touch::stamp_move(&ctx, &id, &previous, &status, &now).await {
         return server_error(err);
     }
-    let todo = match repo::fetch(&ctx, &id).await {
+    let todo = match store.get(&id).await {
         Ok(Some(todo)) => todo,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
     };
-    if let Err(err) = warn_open_dependencies(&ctx, &todo).await {
+    if let Err(err) = warn_open_dependencies(&ctx, store.as_ref(), &todo).await {
         return server_error(err);
     }
     json_response(StatusCode::OK, json!({ "todo": todo }))
@@ -126,11 +130,16 @@ pub(crate) async fn move_todo(
 
 /// Closing a todo whose dependencies are still open raises a warning
 /// notification; the move itself is never blocked.
-async fn warn_open_dependencies(ctx: &PluginContext, todo: &Todo) -> Result<(), PluginError> {
+async fn warn_open_dependencies(
+    ctx: &PluginContext,
+    store: &dyn TodoStore,
+    todo: &Todo,
+) -> Result<(), PluginError> {
     if todo.status != TodoStatus::Done || todo.dependencies.is_empty() {
         return Ok(());
     }
-    let open = repo::dependencies(ctx, todo)
+    let open = store
+        .dependencies(todo)
         .await?
         .into_iter()
         .filter(|dependency| dependency.status != TodoStatus::Done)
@@ -155,7 +164,7 @@ pub(crate) async fn delete_todo(
     if let Err(err) = touch::clear_for_todo(&ctx, &id).await {
         return server_error(err);
     }
-    match repo::delete(&ctx, &id).await {
+    match ctx.projects.todos_for_todo(&id).delete(&id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => server_error(err),
     }
@@ -166,7 +175,8 @@ pub(super) async fn start_session(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
-    let todo = match repo::fetch(&ctx, &id).await {
+    let store = ctx.projects.todos_for_todo(&id);
+    let todo = match store.get(&id).await {
         Ok(Some(todo)) => todo,
         Ok(None) => return not_found(),
         Err(err) => return server_error(err),
@@ -180,7 +190,7 @@ pub(super) async fn start_session(
             json!({ "error": "chat:create capability required" }),
         );
     }
-    let dependencies = match repo::dependencies(&ctx, &todo).await {
+    let dependencies = match store.dependencies(&todo).await {
         Ok(dependencies) => dependencies,
         Err(err) => return server_error(err),
     };

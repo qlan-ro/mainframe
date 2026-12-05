@@ -1778,6 +1778,7 @@ version = "0.0.0"
 dependencies = [
  "axum",
  "dashmap",
+ "hex",
  "mainframe-adapter-api",
  "mainframe-db",
  "mainframe-git",
@@ -1788,8 +1789,10 @@ dependencies = [
  "nanoid",
  "reqwest",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

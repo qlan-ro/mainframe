@@ -24,6 +24,8 @@ pub mod db_context;
 pub mod github_port;
 mod github_port_guard;
 pub mod manager;
+pub mod project_docs;
+pub mod project_storage;
 pub mod services;
 pub mod todos;
 pub mod todos_github;

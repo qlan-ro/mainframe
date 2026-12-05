@@ -54,6 +54,9 @@ fn manager_with_github(
         host_db: Arc::new(NullHostDb),
         emit,
         github,
+        project_documents: Arc::new(crate::project_docs::ProjectDocuments::new(
+            std::path::PathBuf::new(),
+        )),
     });
     (mgr, events)
 }

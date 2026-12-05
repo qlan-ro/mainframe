@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     RegistryLaunchStopper, RegistryScopeTunnelStopper, build_chat_manager, build_orchestration,
 };
+use mainframe_plugins::project_docs::ProjectDocuments;
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
 impl AppCtxBuilder {
@@ -108,6 +109,9 @@ impl AppCtxBuilder {
                         let _ = tx.send(event);
                     }),
                     github: None,
+                    project_documents: Arc::new(ProjectDocuments::new(
+                        core.data_dir.join("projects"),
+                    )),
                 },
             ))
         });

@@ -243,3 +243,21 @@ async fn activate_without_storage_is_rejected_by_the_guard() {
     );
     assert!(!dir.path().join("data.db").exists());
 }
+
+/// Without `storage` the project documents are unavailable, and nothing is
+/// created under the projects directory.
+#[tokio::test]
+async fn project_documents_need_the_storage_capability() {
+    use crate::project_docs::DocumentError;
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _) = build_context(dir.path(), Vec::new(), Arc::new(FakeHostDb::default()));
+    assert!(matches!(
+        ctx.projects.documents("p1"),
+        Err(DocumentError::Unavailable)
+    ));
+    assert!(matches!(
+        ctx.projects.existing_documents(dir.path()),
+        Err(DocumentError::Unavailable)
+    ));
+    assert!(!dir.path().join("projects").exists());
+}

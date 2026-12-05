@@ -13,12 +13,13 @@ use serde_json::json;
 use crate::context::{
     EmitSink, PluginContext, PluginContextDeps, PluginHostDb, build_plugin_context,
 };
+use crate::project_docs::ProjectDocuments;
 
 /// A recorded `chats_create` call: (projectId, adapterId, model, mode).
 type CreatedChat = (String, String, Option<String>, Option<String>);
 
 #[derive(Default)]
-pub(super) struct FakeHostDb {
+pub(crate) struct FakeHostDb {
     pub(super) created: Mutex<Vec<CreatedChat>>,
     pub(super) settings: MemorySettings,
 }
@@ -90,6 +91,17 @@ pub(super) fn build_context(
     capabilities: Vec<PluginCapability>,
     host: Arc<FakeHostDb>,
 ) -> (Arc<PluginContext>, Arc<Mutex<Vec<DaemonEvent>>>) {
+    let documents = Arc::new(ProjectDocuments::new(plugin_dir.join("projects")));
+    build_context_with(plugin_dir, capabilities, host, documents)
+}
+
+/// `build_context` over a given (possibly shared) project document registry.
+pub(crate) fn build_context_with(
+    plugin_dir: &Path,
+    capabilities: Vec<PluginCapability>,
+    host: Arc<FakeHostDb>,
+    project_documents: Arc<ProjectDocuments>,
+) -> (Arc<PluginContext>, Arc<Mutex<Vec<DaemonEvent>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&events);
     let emit: EmitSink = Arc::new(move |e| sink.lock().unwrap().push(e));
@@ -99,6 +111,7 @@ pub(super) fn build_context(
         host_db: host as Arc<dyn PluginHostDb>,
         emit,
         github: None,
+        project_documents,
     })
     .unwrap();
     (ctx, events)

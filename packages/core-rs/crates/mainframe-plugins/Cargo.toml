@@ -25,6 +25,11 @@ mainframe-runtime = { workspace = true }
 mainframe-services = { workspace = true }
 mainframe-adapter-api = { workspace = true }
 mainframe-git = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
