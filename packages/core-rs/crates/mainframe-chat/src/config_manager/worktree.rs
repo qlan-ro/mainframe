@@ -42,6 +42,7 @@ impl ChatConfigManager {
                         },
                         worktree_path: worktree_path.to_string(),
                         branch_name,
+                        base_branch: None,
                     },
                 )
                 .await;
@@ -55,8 +56,8 @@ impl ChatConfigManager {
             Some(worktree_path.to_string()),
             branch_name,
             None,
-        )?;
-        Ok(())
+            None,
+        )
     }
 
     pub async fn disable_worktree(&self, chat_id: &str) -> Result<(), ConfigError> {
@@ -97,16 +98,40 @@ impl ChatConfigManager {
             fut.await;
         }
 
-        if let Some(project) = self.shared.deps.projects_get_path(&project_id) {
-            remove_worktree(
-                &project,
-                &worktree_path,
-                branch_name.as_deref().unwrap_or_default(),
-            )
+        self.apply_worktree_update(&cell, chat_id, None, None, None, None)?;
+        self.remove_disabled_worktree(chat_id, project_id, worktree_path, branch_name)
             .await;
-        }
-
-        self.apply_worktree_update(&cell, chat_id, None, None, None)?;
         Ok(())
+    }
+
+    async fn remove_disabled_worktree(
+        &self,
+        chat_id: &str,
+        project_id: String,
+        worktree_path: String,
+        branch_name: Option<String>,
+    ) {
+        let shared = self.shared.clone();
+        let cleanup = tokio::spawn({
+            let chat_id = chat_id.to_owned();
+            async move {
+                if let Some(project) = shared.deps.projects_get_path(&project_id) {
+                    let mut affected = shared
+                        .worktree_base_candidates(&chat_id, &worktree_path)
+                        .await;
+                    affected.retain(|id| id != &chat_id);
+                    remove_worktree(
+                        &project,
+                        &worktree_path,
+                        branch_name.as_deref().unwrap_or_default(),
+                    )
+                    .await;
+                    shared.clear_removed_worktree_bases(affected);
+                }
+            }
+        });
+        if let Err(error) = cleanup.await {
+            tracing::warn!(chat_id, %error, "worktree cleanup task failed");
+        }
     }
 }

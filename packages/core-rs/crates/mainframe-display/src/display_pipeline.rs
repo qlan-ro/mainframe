@@ -117,6 +117,17 @@ pub(crate) fn convert_grouped_to_display(
             })
         }
 
+        ChatMessageType::Error
+            if msg
+                .base
+                .metadata
+                .as_ref()
+                .and_then(|meta| meta.get("duplicateProviderError"))
+                == Some(&serde_json::Value::Bool(true)) =>
+        {
+            None
+        }
+
         ChatMessageType::System | ChatMessageType::Error | ChatMessageType::Permission => {
             Some(super::display_pipeline_markers::convert_marker(msg))
         }
@@ -138,7 +149,7 @@ fn convert_assistant_message(
         sources = super::presentation_display::regroup(&content, &grouped, sources);
         content = grouped;
     }
-    let mut metadata = crate::turn_boundary::strip_turn_key(msg.base.metadata.clone());
+    let mut metadata = msg.base.metadata.clone();
     if !sources.is_empty() {
         super::presentation_grouping::store(metadata.get_or_insert_default(), sources);
     }

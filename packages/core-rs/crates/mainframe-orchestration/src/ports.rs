@@ -4,6 +4,7 @@
 
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::orchestration::DelegatedTask;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -33,6 +34,10 @@ pub struct ChatView {
     pub status: ChatStatus,
     /// The CLI is mid-turn, or holds CLI-queued prompts.
     pub working: bool,
+    /// Work outlives the CLI's turn: a background command, a sub-agent, or
+    /// provider work (a live Codex terminal) the adapter still reports.
+    pub background_work: bool,
+    pub queued_only: bool,
     pub pending_permission: Option<PendingPermissionView>,
     pub temporary: bool,
     /// Created by an automation run; such chats are not agent-addressable.
@@ -123,32 +128,99 @@ pub struct LaunchRequest {
 }
 
 /// Persistence for `delegated_tasks`. Every failure is internal: the tools
-/// never expose storage errors to the model.
+/// never expose storage errors to the model. A failed read is an error, never
+/// "nothing there": read as empty it would finish a task that still has open
+/// subtasks, lift the task limits, or start a retried task twice.
 pub trait TaskStore: Send + Sync {
     fn insert(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>>;
     fn update(&self, task: DelegatedTask) -> BoxFuture<'_, Result<(), PortError>>;
-    fn get<'a>(&'a self, task_id: &'a str) -> BoxFuture<'a, Option<DelegatedTask>>;
-    fn by_child<'a>(&'a self, child_chat_id: &'a str) -> BoxFuture<'a, Option<DelegatedTask>>;
+    fn get<'a>(
+        &'a self,
+        task_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
+    fn by_child<'a>(
+        &'a self,
+        child_chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
     fn by_request<'a>(
         &'a self,
         parent_chat_id: &'a str,
         client_request_id: &'a str,
-    ) -> BoxFuture<'a, Option<DelegatedTask>>;
+    ) -> BoxFuture<'a, Result<Option<DelegatedTask>, PortError>>;
     /// The parent's tasks, newest first.
     fn by_parent<'a>(
         &'a self,
         parent_chat_id: &'a str,
         limit: u32,
-    ) -> BoxFuture<'a, Vec<DelegatedTask>>;
-    fn nonterminal(&self) -> BoxFuture<'_, Vec<DelegatedTask>>;
-    fn owed(&self) -> BoxFuture<'_, Vec<DelegatedTask>>;
+    ) -> BoxFuture<'a, Result<Vec<DelegatedTask>, PortError>>;
+    fn nonterminal(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
+    fn owed(&self) -> BoxFuture<'_, Result<Vec<DelegatedTask>, PortError>>;
     /// Boot: marks every unfinished task interrupted (its CLI died with the
     /// previous daemon). Returns how many.
-    fn interrupt_unfinished(&self) -> BoxFuture<'_, usize>;
+    fn interrupt_unfinished(&self) -> BoxFuture<'_, Result<usize, PortError>>;
+    /// Records (or with `None` clears) the provider input a steer of these
+    /// tasks' results went out as, before the steer is sent. Writing a
+    /// delivery other than owed clears it too.
+    fn set_steer_attempt<'a>(
+        &'a self,
+        task_ids: &'a [String],
+        input_id: Option<&'a str>,
+    ) -> BoxFuture<'a, Result<(), PortError>>;
+    /// Every owed task's recorded steer input, as `(task_id, input_id)`.
+    fn owed_steer_attempts(&self) -> BoxFuture<'_, Result<Vec<(String, String)>, PortError>>;
+}
+
+/// How a task result's steer reached the parent's provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteerOutcome {
+    /// The provider holds the input.
+    Consumed,
+    /// Written; the provider's receipt is still to come
+    /// ([`OrchestrationPort::steer_receipt`]).
+    AwaitingReceipt,
+    /// Never delivered: the turn cannot take a steer.
+    Refused,
+    /// The write failed after it may have reached the provider.
+    Unconfirmed,
+}
+
+/// Where the provider stands on a steer left awaiting its receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteerReceipt {
+    Consumed,
+    Pending,
+    /// Gone without a receipt (the provider exited, say): only its own
+    /// transcript can tell whether it read the input first.
+    Lost,
+}
+
+/// How storing an `html_render` preview ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreviewPublish {
+    Stored(HtmlPreview),
+    /// The chat already holds this preview (a retried call).
+    Existing(HtmlPreview),
+    /// This tool call already published a different preview.
+    CallTaken,
+    /// Storing it would take the chat past `chat_budget` bytes.
+    OverBudget {
+        used: usize,
+    },
+}
+
+/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
+pub trait PreviewStore: Send + Sync {
+    fn publish(
+        &self,
+        preview: HtmlPreview,
+        chat_budget: usize,
+    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
 }
 
 pub trait OrchestrationPort: Send + Sync {
-    fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<ChatView>>;
+    /// `None` only when the chat does not exist: a read that failed is an
+    /// error, so a storage hiccup never reads as a deleted chat.
+    fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Option<ChatView>, PortError>>;
     fn list_chats<'a>(
         &'a self,
         project_id: &'a str,
@@ -162,12 +234,50 @@ pub trait OrchestrationPort: Send + Sync {
     /// Creates (and, for `NewWorktree`, provisions) a chat. Workspace problems
     /// come back as `PortError::Public(workspace_invalid)`.
     fn launch_chat(&self, request: LaunchRequest) -> BoxFuture<'_, Result<ChatView, PortError>>;
+    /// Archives a chat `launch_chat` created but the launch could not finish
+    /// with: the caller never learns its id, so it must not stay behind, nor
+    /// may a worktree made for it (`delete_worktree`).
+    fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()>;
     /// An ordinary send: resumes an offloaded chat, starts a turn when idle.
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>>;
-    /// Folds `text` into the running turn at the next tool boundary.
+    /// Queues a result for the next turn boundary.
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        title: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>>;
+
+    /// Steers task results into `chat_id`'s running turn as the provider
+    /// input `input_id`, so its receipt can be matched later.
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        input_id: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome>;
+
+    /// The receipt of a steer that went out [`SteerOutcome::AwaitingReceipt`].
+    /// Reports a settled receipt once.
+    fn steer_receipt(&self, chat_id: &str, input_id: &str) -> SteerReceipt;
+
+    /// Whether the provider's own transcript of `chat_id` holds the input
+    /// `input_id` or a result of one of `task_ids`: the receipt of a steer
+    /// whose answer was lost.
+    fn provider_received<'a>(
+        &'a self,
+        chat_id: &'a str,
+        input_id: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<bool, PortError>>;
+
     fn steer<'a>(&'a self, chat_id: &'a str, text: &'a str)
     -> BoxFuture<'a, Result<(), PortError>>;
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()>;
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>>;
     /// The daemon event stream. Waiters subscribe before reading state so no
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;

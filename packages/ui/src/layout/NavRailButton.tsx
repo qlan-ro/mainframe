@@ -1,6 +1,6 @@
 /**
  * NavRailButton — one 38px button on the nav rail: a 20px lucide glyph,
- * `rounded-[10px]`, `bg-sidebar-accent` when selected, optional `primary`
+ * `rounded-[10px]`, `bg-chrome-selected` when selected, optional `primary`
  * dot for "something here wants you". The hint sits to the right because the
  * rail is the window's left edge.
  *
@@ -41,8 +41,8 @@ export function NavRailButton({
         aria-pressed={selected || undefined}
         className={cn(
           'relative flex size-9.5 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors',
-          'hover:bg-sidebar-accent hover:text-foreground',
-          selected && 'bg-sidebar-accent text-foreground',
+          'hover:bg-sidebar-accent hover:text-foreground focus-visible:focus-line',
+          selected && 'bg-chrome-selected text-foreground',
           className,
         )}
         {...props}

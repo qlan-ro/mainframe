@@ -13,14 +13,21 @@
  *        `<button type="submit">` inside `ComposerPrimitive.Root`, not a primitive)
  *  - Mock `./edit/composer-edit-context` to return { editing: null, cancelEdit: vi.fn() }
  *    (edit mode is inactive in all cases tested here).
- *  - Mock `./config-toolbar/ComposerToolbar` and `./attachments/ComposerAttachmentStrip`
- *    to plain no-op stubs so their internal hooks don't run.
+ *  - Mock the card's children at their module seams (toolbar, strips, queue rows,
+ *    Context button, send controls, add menu, attachment strip) so their hooks
+ *    don't run; each has its own suite. The toolbar stub exposes the
+ *    `cyclePermission` handle ⇧⇥ drives.
  *  - All assertions use hardcoded expected values.
+ *
+ * The field's own behaviour (ARIA, placeholder copy, Enter, ⇧⇥, Escape, focus)
+ * runs against both fields, textarea and chips, in
+ * `composer-field-modes.test.tsx`. What stays here is the textarea path's
+ * structure: the overlay behind a transparent textarea.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, createEvent, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useComposerSegments } from '../segments/segment-store';
+import { useUiPrefs } from '@/store/ui-prefs';
 
 const THREAD_ID = 'thread-1';
 
@@ -33,6 +40,7 @@ const THREAD_ID = 'thread-1';
 // `(s) => s.thread.isRunning` is applied. The stub invokes the selector against
 // a fake state object so the real selector path is exercised.
 let __isRunning = false;
+let __messages: unknown[] = [];
 // useSubmitComposition's imperative read (submit's __internal_getRuntime-first
 // path — see use-submit-composition.ts) — non-empty by default so the
 // Enter-to-queue tests exercise a real submit, not a no-op guarded by emptiness.
@@ -42,6 +50,11 @@ const __composerGetState = () => ({ text: 'queued message', attachments: [], run
 
 // Stub ComposerPrimitive with passthrough primitives that forward the props
 // our assertions depend on (data-testid, disabled, children).
+// The chat's agent can take a message mid-turn, so Enter follows the setting.
+vi.mock('../send/use-enter-mode', async () => {
+  const { useUiPrefs: prefs } = await import('@/store/ui-prefs');
+  return { useCanSteer: () => true, useEnterMode: () => prefs((state) => state.enterWhileRunning) };
+});
 vi.mock('@assistant-ui/react', () => ({
   ComposerPrimitive: {
     Root: ({ children, ...rest }: React.HTMLAttributes<HTMLDivElement>) => <div {...rest}>{children}</div>,
@@ -68,7 +81,7 @@ vi.mock('@assistant-ui/react', () => ({
   // logic all call useAuiState with selectors over this same fake state object.
   useAuiState: (
     selector: (s: { thread: { isRunning: boolean; messages: unknown[] }; threadListItem: { id: string } }) => unknown,
-  ) => selector({ thread: { isRunning: __isRunning, messages: [] }, threadListItem: { id: THREAD_ID } }),
+  ) => selector({ thread: { isRunning: __isRunning, messages: __messages }, threadListItem: { id: THREAD_ID } }),
   // useAui returns thread()/composer() handles matching useSubmitComposition's
   // shape: thread().append is a spy so tests can assert on it; composer()
   // exposes __internal_getRuntime().getState() (the live read submit() prefers)
@@ -83,6 +96,9 @@ vi.mock('@assistant-ui/react', () => ({
       reset: __resetSpy,
     },
   }),
+  // The long-paste undo history listens for composer events; no test here
+  // emits them, so the subscription is a no-op.
+  useAuiEvent: () => {},
 }));
 
 // ComposerSegments reads the real segment store directly; stub the component
@@ -93,28 +109,30 @@ vi.mock('../segments/ComposerSegments', () => ({
   ComposerSegments: () => null,
 }));
 
-// The run state the Stop button reads — 'running' unless a test sets 'cancelling'.
-let __runStateType = 'running';
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ state: { runState: { type: __runStateType } } }),
-}));
-
 // Edit context — editing is null so Composer renders the normal shell, not ComposerEditMode.
 vi.mock('../edit/composer-edit-context', () => ({
   useComposerEdit: () => ({ editing: null, cancelEdit: vi.fn() }),
 }));
 
-// ComposerToolbar uses many hooks internally — stub it to avoid those.
-vi.mock('../config-toolbar/ComposerToolbar', () => ({
-  ComposerToolbar: () => null,
-}));
+// ⇧⇥ reaches the permissions through the toolbar's imperative handle.
+const cyclePermission = vi.fn();
+vi.mock('../config-toolbar/ComposerToolbar', async () => {
+  const { useImperativeHandle } = await import('react');
+  return {
+    ComposerToolbar: ({ ref }: { ref?: React.Ref<{ cyclePermission: () => void }> }) => {
+      useImperativeHandle(ref, () => ({ cyclePermission }));
+      return null;
+    },
+  };
+});
 
-// The attachment strip calls useAuiState internally — stub it.
-vi.mock('../attachments/ComposerAttachmentStrip', () => ({
-  ComposerAttachments: () => null,
-  ComposerAddAttachment: () => null,
-  ComposerAddMention: () => null,
-}));
+// The card's other children each have their own suite.
+vi.mock('../attachments/ComposerAttachmentStrip', () => ({ ComposerAttachments: () => null }));
+vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
+vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
+vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
+vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
+vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="send-controls-stub" /> }));
 
 // ComposerTriggers pulls in Unstable_TriggerPopover* primitives, useChatSkills,
 // and searchFiles — stub it to a passthrough so Composer.test doesn't exercise
@@ -140,6 +158,9 @@ import { Composer } from '../Composer';
 // Helpers
 // ---------------------------------------------------------------------------
 
+// The stubbed `@assistant-ui/react` above can only host the textarea field.
+beforeEach(() => useUiPrefs.setState({ chipComposer: false }));
+
 function renderComposer() {
   return render(
     <TooltipProvider>
@@ -164,113 +185,64 @@ describe('Composer — healthy shell', () => {
 
     expect(screen.queryByTestId('chat-composer-worktree-missing')).not.toBeInTheDocument();
   });
-
-  it('input (chat-composer-input) is NOT disabled', () => {
-    renderComposer();
-
-    expect(screen.getByTestId('chat-composer-input')).not.toBeDisabled();
-  });
-
-  // S8: field.ariaProps must reach ComposerPrimitive.Input, not just the
-  // automations field. ComposerTriggers is mocked to a passthrough here, so
-  // this exercises the real (unmocked) trigger-field-aria-context default —
-  // proof that Composer.tsx itself spreads the hook's result onto the input.
-  it('input carries the collapsed-combobox ARIA from useTriggerFieldAria()', () => {
-    renderComposer();
-
-    const input = screen.getByTestId('chat-composer-input');
-    expect(input).toHaveAttribute('role', 'combobox');
-    expect(input).toHaveAttribute('aria-expanded', 'false');
-    expect(input).toHaveAttribute('aria-haspopup', 'listbox');
-  });
 });
 
 // ---------------------------------------------------------------------------
-// Send ↔ Stop swap in the send slot
+// The card's parts
 // ---------------------------------------------------------------------------
 
-describe('Composer — Send ↔ Stop swap', () => {
+describe('Composer — structure', () => {
   beforeEach(() => {
-    __runStateType = 'running';
-  });
-
-  it('shows Send, and no Stop, while idle', () => {
     __isRunning = false;
-    renderComposer();
-
-    expect(screen.getByTestId('chat-composer-send')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-composer-cancel')).toBeNull();
+    __messages = [];
   });
 
-  it('swaps Send for an enabled Stop while a turn runs', () => {
-    __isRunning = true;
+  it('focuses the message field when clicking toolbar padding', () => {
     renderComposer();
 
-    const stop = screen.getByTestId('chat-composer-cancel');
-    expect(stop).toHaveAttribute('aria-label', 'Stop');
-    expect(stop).not.toBeDisabled();
-    expect(stop).not.toHaveAttribute('data-stopping');
-    expect(screen.queryByTestId('chat-composer-send')).toBeNull();
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    expect(toolbar).toHaveAttribute('data-align', 'block-end');
+    toolbar.click();
+    expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
   });
 
-  it('shows a disabled "Stopping" state once the run is cancelling', () => {
-    __isRunning = true;
-    __runStateType = 'cancelling';
+  it('keeps the card focus line available to quoted segment textareas', () => {
     renderComposer();
 
-    const stop = screen.getByTestId('chat-composer-cancel');
-    expect(stop).toHaveAttribute('aria-label', 'Stopping');
-    expect(stop).toHaveAttribute('data-stopping', 'true');
-    expect(stop).toBeDisabled();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Mid-run Enter-to-queue interception (handleInputKeyDown)
-// ---------------------------------------------------------------------------
-//
-// When isRunning=true, pressing plain Enter on the composer input must call
-// submit() → aui.thread.append() exactly once (the daemon-backed queue path)
-// and prevent the default browser action. Every other combination must leave
-// appendSpy uncalled so the native path handles the event.
-
-describe('Composer — mid-run Enter-to-queue interception', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __appendSpy = vi.fn();
+    expect(screen.getByTestId('chat-composer')).toHaveClass('has-[textarea:focus-visible]:focus-line-inset');
   });
 
-  it('calls append() once and prevents default when isRunning=true', () => {
-    __isRunning = true;
+  it('lets the card shrink and the send controls wrap together in a narrow pane', () => {
     renderComposer();
 
-    const input = screen.getByTestId('chat-composer-input');
-    // Use createEvent so we can inspect defaultPrevented after dispatch.
-    const event = createEvent.keyDown(input, { key: 'Enter', bubbles: true });
-    fireEvent(input, event);
+    const card = screen.getByTestId('chat-composer');
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    const sendGroup = screen.getByTestId('send-controls-stub').parentElement;
 
-    expect(event.defaultPrevented).toBe(true);
-    expect(__appendSpy).toHaveBeenCalledTimes(1);
+    expect(card).toHaveClass('min-w-0');
+    expect([...card.classList].filter((name) => /(?:^|:)!?min-w-/.test(name))).toEqual(['min-w-0']);
+    expect(toolbar).toHaveClass('@max-[360px]/composer:flex-wrap');
+    expect(toolbar).toContainElement(sendGroup);
+    expect(sendGroup).toHaveClass('shrink-0', '@max-[360px]/composer:ml-auto');
   });
 
-  it('does NOT call append() when Shift+Enter is pressed (isRunning=true)', () => {
-    __isRunning = true;
+  it('hosts the send controls inside the card and the strip above it', () => {
     renderComposer();
 
-    const input = screen.getByTestId('chat-composer-input');
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
-
-    expect(__appendSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByTestId('send-controls-stub'));
+    expect(screen.getByTestId('top-strip-stub')).toBeInTheDocument();
   });
 
-  it('does NOT call append() when isRunning=false (idle — native path handles submit)', () => {
-    __isRunning = false;
-    renderComposer();
+  it('the side variant has no strip', () => {
+    useUiPrefs.setState({ chipComposer: false });
+    render(
+      <TooltipProvider>
+        <Composer variant="side" />
+      </TooltipProvider>,
+    );
 
-    const input = screen.getByTestId('chat-composer-input');
-    fireEvent.keyDown(input, { key: 'Enter' });
-
-    expect(__appendSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('top-strip-stub')).toBeNull();
+    expect(screen.getByTestId('chat-composer-input')).toBeInTheDocument();
   });
 });
 
@@ -305,37 +277,5 @@ describe('Composer — highlight overlay wired + input is text-transparent', () 
     renderComposer();
     const input = screen.getByTestId('chat-composer-input');
     expect(input.className).toContain('caret-foreground');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Placeholder copy — "Reply to the agent…" default, "Add a message…" when the
-// live segment has a pending quote (finding 8.3: design 03-content.jsx:747).
-// The rule now reads the segment store's liveQuote, not the native
-// composer.quote (multi-quote composer, #280) — see ComposerSegments.test.tsx
-// for the committed-segment half of the same placeholder rule.
-// ---------------------------------------------------------------------------
-
-describe('Composer — placeholder copy switches on pending-quote state', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    __isRunning = false;
-    __appendSpy = vi.fn();
-    useComposerSegments.setState({ byThread: {} });
-  });
-
-  it('shows "Reply to the agent…" when no quote is pending', () => {
-    renderComposer();
-    const input = screen.getByTestId('chat-composer-input');
-    expect(input).toHaveAttribute('placeholder', 'Reply to the agent…');
-  });
-
-  it('shows "Add a message…" when the live segment has a pending quote', () => {
-    useComposerSegments.setState({
-      byThread: { [THREAD_ID]: { committed: [], liveQuote: { id: 'live1', text: 'quoted snippet' } } },
-    });
-    renderComposer();
-    const input = screen.getByTestId('chat-composer-input');
-    expect(input).toHaveAttribute('placeholder', 'Add a message…');
   });
 });

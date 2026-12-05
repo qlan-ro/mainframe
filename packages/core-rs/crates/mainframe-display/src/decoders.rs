@@ -16,6 +16,7 @@ pub trait ToolResultDecoders: Send + Sync {
         &self,
         _content: &str,
         _input: Option<&HashMap<String, Value>>,
+        _result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
         None
     }
@@ -36,11 +37,43 @@ impl ToolResultDecoders for MainframeDecoders {
         &self,
         content: &str,
         input: Option<&HashMap<String, Value>>,
+        result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
+        if result
+            .and_then(|value| value.get("questionReplyOrigin"))
+            .and_then(Value::as_str)
+            .is_some_and(|origin| matches!(origin, "synthetic" | "unverified"))
+        {
+            return Some(Vec::new());
+        }
+        let questions = crate::display_helpers::extract_known_questions(input);
+        let answers = result
+            .and_then(|value| value.get("answers")?.as_object())
+            .or_else(|| input?.get("answers")?.as_object());
+        if let Some(answers) = answers {
+            use crate::parse_ask_user_question::structured_answers;
+            let known = questions.as_deref().unwrap_or_default();
+            let mut decoded = structured_answers(answers, known);
+            if let Some(reply) = result.and_then(|value| value.get("originalReply")?.as_str()) {
+                let legacy = input
+                    .and_then(|input| input.get("answers")?.as_object())
+                    .map_or_else(
+                        || {
+                            crate::parse_ask_user_question::parse_ask_user_question_result(
+                                reply,
+                                questions.as_deref(),
+                            )
+                        },
+                        |answers| structured_answers(answers, known),
+                    );
+                keep_reply_labels(&mut decoded, answers, &legacy);
+            }
+            return Some(decoded);
+        }
         Some(
             crate::parse_ask_user_question::parse_ask_user_question_result(
                 content,
-                crate::display_helpers::extract_known_questions(input).as_deref(),
+                questions.as_deref(),
             ),
         )
     }
@@ -122,5 +155,38 @@ impl ToolResultDecoders for DecoderSet {
                 .cloned()
                 .unwrap_or_else(|| std::sync::Arc::new(NoopDecoders)),
         )
+    }
+}
+
+/// Each decoded answer takes the labels the reply showed, unless its saved
+/// selection kept its own (`legacy`).
+fn keep_reply_labels(
+    decoded: &mut [AskUserQuestionAnswer],
+    answers: &serde_json::Map<String, Value>,
+    reply: &[AskUserQuestionAnswer],
+) {
+    for entry in decoded {
+        let key = entry
+            .question_id
+            .as_deref()
+            .filter(|id| answers.contains_key(*id))
+            .unwrap_or(&entry.question);
+        if answers.get(key).and_then(|v| v.get("legacy")).is_some() {
+            continue;
+        }
+        let Some(old) = reply.iter().find(|old| {
+            old.question == entry.question
+                && (old.question_id.is_none() || old.question_id == entry.question_id)
+        }) else {
+            continue;
+        };
+        entry.answer.clone_from(&old.answer);
+        if let Some(other) = &entry.other {
+            for value in &mut entry.answer {
+                if value == other {
+                    *value = other.clone();
+                }
+            }
+        }
     }
 }

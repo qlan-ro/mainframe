@@ -7,7 +7,7 @@
  * click goes through `panel-control-store.togglePanel`, which carries the
  * float-when-narrow rule and reads the column's measured `fits`.
  */
-import { PanelRight } from 'lucide-react';
+import { Info, PanelRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
@@ -25,9 +25,16 @@ interface SessionPanelToggleProps {
   /** The tour's `session-rail` anchor — set on the single surface's toggle only. */
   tourAnchor?: boolean;
   className?: string;
+  infoIcon?: boolean;
 }
 
-export function SessionPanelToggle({ columnId, testId, tourAnchor = false, className }: SessionPanelToggleProps) {
+export function SessionPanelToggle({
+  columnId,
+  testId,
+  tourAnchor = false,
+  className,
+  infoIcon = false,
+}: SessionPanelToggleProps) {
   const open = usePanelOpen(columnId);
   const fits = usePanelControl(selectFits(columnId));
   const floating = usePanelControl(selectOverlayOpen(columnId));
@@ -37,13 +44,16 @@ export function SessionPanelToggle({ columnId, testId, tourAnchor = false, class
   const showing = open && (fits || floating);
   const label = showing ? 'Hide session details' : 'Show session details';
 
+  const Icon = infoIcon ? Info : PanelRight;
   return (
     <Hint label={label}>
       <Button
         data-testid={testId}
+        data-session-panel-toggle
         data-tut={tourAnchor ? 'session-rail' : undefined}
         aria-label={label}
         aria-pressed={showing}
+        aria-haspopup={fits ? undefined : 'dialog'}
         variant="ghost"
         size="icon-sm"
         onClick={(event) => {
@@ -52,9 +62,13 @@ export function SessionPanelToggle({ columnId, testId, tourAnchor = false, class
           event.stopPropagation();
           togglePanel(columnId, fits);
         }}
-        className={cn('text-muted-foreground', showing && 'bg-accent text-foreground', className)}
+        className={cn(
+          'text-muted-foreground hover:bg-sidebar-accent',
+          showing && 'bg-chrome-chip text-foreground hover:bg-chrome-chip dark:hover:bg-chrome-chip',
+          className,
+        )}
       >
-        <PanelRight className="size-4" />
+        <Icon className="size-4" />
       </Button>
     </Hint>
   );

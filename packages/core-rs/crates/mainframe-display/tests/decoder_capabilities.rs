@@ -123,3 +123,106 @@ fn assert_incremental_routes(
             .contains("mainframe-command-response")
     );
 }
+
+#[test]
+fn question_results_match_between_live_projection_and_history() {
+    let scenarios = [
+        (false, "Blue", vec!["Blue"]),
+        (
+            false,
+            "Blue, with a \"matte\" finish",
+            vec!["Blue, with a \"matte\" finish"],
+        ),
+        (true, "Blue, Green", vec!["Blue", "Green"]),
+        (false, "", vec![]),
+    ];
+    for (multi_select, reply, expected) in scenarios {
+        let content = if reply.is_empty() {
+            "User skipped the question".to_owned()
+        } else {
+            format!(
+                "The user answered: \"Choose a color\"=\"{reply}\". Read the answers carefully."
+            )
+        };
+        let raw = question_turn(multi_select, &content);
+        let history = prepare_messages_with_decoders(&raw, None, &MainframeDecoders);
+        let result = &serde_json::to_value(&history[0].content).unwrap()[0]["result"];
+        let answers = if expected.is_empty() {
+            json!([])
+        } else {
+            json!([{"question":"Choose a color", "answer":expected}])
+        };
+        assert_eq!(result["askUserQuestion"], answers);
+        let mut projector = IncrementalProjector::with_decoders(Arc::new(MainframeDecoders));
+        for end in 1..=raw.len() {
+            let delta = projector.project(ProjectionInput {
+                raw: &raw[..end],
+                overlay: None,
+                categories: None,
+                changes: [mainframe_display::RawChange::Appended]
+                    .into_iter()
+                    .collect(),
+            });
+            if end == raw.len() {
+                assert_eq!(delta.snapshot.materialize(), history);
+            }
+        }
+    }
+}
+
+fn question_turn(multi_select: bool, content: &str) -> Vec<ChatMessage> {
+    serde_json::from_value(json!([
+        {"id":"m", "chatId":"c", "type":"assistant", "timestamp":"t", "content":[
+            {"type":"tool_use", "id":"q", "name":"AskUserQuestion", "input":{"questions":[
+                {"question":"Choose a color", "multiSelect":multi_select,
+                 "options":[{"label":"Blue"},{"label":"Green"}]}
+            ]}}
+        ]},
+        {"id":"r", "chatId":"c", "type":"tool_result", "timestamp":"t", "content":[
+            {"type":"tool_result", "toolUseId":"q", "content":content, "isError":false}
+        ]}
+    ]))
+    .unwrap()
+}
+
+#[test]
+fn structured_other_matches_between_live_projection_and_history() {
+    let legacy = question_turn(
+        true,
+        r#"{"answers":{"Choose a color":"Blue, with a matte finish"}}"#,
+    );
+    let raw = question_turn(
+        true,
+        r#"{"answers":{"Choose a color":{"options":[],"other":"Blue, with a matte finish"}}}"#,
+    );
+    let mut projector = IncrementalProjector::with_decoders(Arc::new(MainframeDecoders));
+    let _ = projector.project(ProjectionInput {
+        raw: &raw[..1],
+        overlay: None,
+        categories: None,
+        changes: [mainframe_display::RawChange::Appended]
+            .into_iter()
+            .collect(),
+    });
+    let live = projector.project(ProjectionInput {
+        raw: &raw,
+        overlay: None,
+        categories: None,
+        changes: [mainframe_display::RawChange::Appended]
+            .into_iter()
+            .collect(),
+    });
+    let history = prepare_messages_with_decoders(&raw, None, &MainframeDecoders);
+    assert_eq!(live.snapshot.materialize(), history);
+    let result = &serde_json::to_value(&history[0].content).unwrap()[0]["result"];
+    let old = prepare_messages_with_decoders(&legacy, None, &MainframeDecoders);
+    let old = serde_json::to_value(&old[0].content).unwrap();
+    assert_eq!(
+        result["askUserQuestion"][0]["answer"],
+        old[0]["result"]["askUserQuestion"][0]["answer"]
+    );
+    assert_eq!(
+        result["askUserQuestion"],
+        json!([{"question":"Choose a color","answer":["Blue, with a matte finish"],"choices":[],"other":"Blue, with a matte finish"}]),
+    );
+}

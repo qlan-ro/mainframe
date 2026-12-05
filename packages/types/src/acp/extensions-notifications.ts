@@ -17,6 +17,9 @@ export const QueuedRefSchema = z
     content: z.string(),
     attachmentIds: z.array(z.string()).optional(),
     timestamp: z.string(),
+    steered: z.boolean().optional(),
+    pauseReason: z.string().optional(),
+    heldByWork: z.boolean().optional(),
   })
   .loose();
 

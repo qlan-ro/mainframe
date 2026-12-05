@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fictional-garden","update":{"sessionUpdate":"user_message","messageId":"seed","content":[{"type":"text","text":"Count the seedlings."}],"_meta":{"_mainframe.dev":{"created":true,"turn":{"id":"turn:seed","part":0,"role":"prompt"}}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fictional-garden","update":{"sessionUpdate":"agent_message","messageId":"reply","content":[{"type":"text","text":"There are"}],"_meta":{"_mainframe.dev":{"created":true,"turn":{"id":"turn:seed","part":0,"role":"answer"}}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fictional-garden","update":{"sessionUpdate":"agent_message_chunk","messageId":"reply","content":{"type":"text","text":" two."}}}}
+{"jsonrpc":"2.0","method":"_mainframe.dev/replay_complete","params":{"sessionId":"fictional-garden"}}

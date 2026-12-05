@@ -177,6 +177,9 @@ fn run_live_pipeline() -> Vec<mainframe_types::chat::ChatMessage> {
             cache.lock().unwrap().append(CHAT_ID, message);
             continue;
         }
+        // As stream-json delivers it: the session id under `session_id`.
+        let mut entry = entry;
+        entry["session_id"] = entry["sessionId"].clone();
         let line = format!("{}\n", serde_json::to_string(&entry).unwrap());
         handle_stdout(&session, line.as_bytes(), sink.as_ref());
     }
@@ -193,7 +196,9 @@ fn run_live_pipeline() -> Vec<mainframe_types::chat::ChatMessage> {
 /// `load_history`, then the same chat-id remap `chat_manager::shared`
 /// applies before caching (`remap_history`).
 async fn run_cold_reload(transcript_path: &str) -> Vec<mainframe_types::chat::ChatMessage> {
-    let raw = load_history(SESSION_ID, PROJECT_PATH, Some(transcript_path)).await;
+    let raw = load_history(SESSION_ID, PROJECT_PATH, Some(transcript_path))
+        .await
+        .unwrap();
     raw.into_iter()
         .map(|mut m| {
             m.chat_id = CHAT_ID.to_string();

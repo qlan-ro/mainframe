@@ -17,8 +17,10 @@ use crate::types::RequestId;
 mod answers;
 mod approval_options;
 mod intake;
+mod question_answers;
 
-use answers::{answer_approval, answer_user_input};
+use crate::question_log::QuestionLog;
+use answers::{answer_approval, answer_user_input, question_ids};
 
 /// `respond(id, result)` — the JSON-RPC reply callback captured per request.
 /// An `Err` means the reply never reached the app-server.
@@ -42,12 +44,15 @@ struct PendingApproval {
     option_labels: Option<Vec<Vec<String>>>,
     /// For `requestUserInput`, the raw question objects (for building the answers map).
     questions: Option<Vec<Value>>,
+    /// The call the request belongs to: an `AskUserQuestion`'s record id.
+    tool_use_id: String,
 }
 
 pub struct ApprovalHandler {
     pending: Mutex<HashMap<String, PendingApproval>>,
     plan_context: Mutex<PlanContext>,
     sink: Arc<dyn SessionSink>,
+    question_log: Mutex<Option<Arc<QuestionLog>>>,
 }
 
 impl ApprovalHandler {
@@ -56,11 +61,34 @@ impl ApprovalHandler {
             pending: Mutex::new(HashMap::new()),
             plan_context: Mutex::new(PlanContext::default()),
             sink,
+            question_log: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn has_pending(&self) -> bool {
+        !self.pending.lock_recover().is_empty()
     }
 
     pub fn set_plan_context(&self, ctx: PlanContext) {
         *self.plan_context.lock_recover() = ctx;
+    }
+
+    /// Where answered `AskUserQuestion` requests are drawn and kept.
+    pub(crate) fn set_question_log(&self, log: Arc<QuestionLog>) {
+        *self.question_log.lock_recover() = Some(log);
+    }
+
+    fn question_log(&self) -> Option<Arc<QuestionLog>> {
+        self.question_log.lock_recover().clone()
+    }
+
+    /// A question that will get no answer draws nothing more.
+    fn withdraw(&self, entry: &PendingApproval) {
+        if entry.tool_name == "AskUserQuestion"
+            && let Some(log) = self.question_log()
+        {
+            log.withdrawn(&entry.tool_use_id);
+        }
     }
 
     /// Answer the pending request `response` resolves. `Err` when the answer
@@ -74,11 +102,19 @@ impl ApprovalHandler {
             );
             return Ok(());
         };
-        if entry.method == "item/tool/requestUserInput" {
-            answer_user_input(entry, response)
-        } else {
-            answer_approval(entry, response)
+        if entry.method != "item/tool/requestUserInput" {
+            return answer_approval(entry, response);
         }
+        let record = (entry.tool_name == "AskUserQuestion").then(|| {
+            let questions = question_ids(&entry, response);
+            let answers = question_answers::recorded_answers(&questions, response);
+            (entry.tool_use_id.clone(), answers)
+        });
+        answer_user_input(entry, response)?;
+        if let (Some((id, answers)), Some(log)) = (record, self.question_log()) {
+            log.answered(&id, answers);
+        }
+        Ok(())
     }
 
     pub fn handle_resolved(&self, params: &Value) {
@@ -94,8 +130,9 @@ impl ApprovalHandler {
                 .iter()
                 .find(|(_, entry)| entry.json_rpc_id == id)
                 .map(|(request_id, _)| request_id.clone());
-            if let Some(request_id) = &request_id {
-                pending.remove(request_id);
+            let entry = request_id.as_ref().and_then(|id| pending.remove(id));
+            if let Some(entry) = &entry {
+                self.withdraw(entry);
             }
             request_id
         };
@@ -104,9 +141,18 @@ impl ApprovalHandler {
         }
     }
 
+    pub(crate) fn cancel_on_exit(&self) {
+        let pending = std::mem::take(&mut *self.pending.lock_recover());
+        for (request_id, entry) in &pending {
+            self.withdraw(entry);
+            self.sink.on_permission_cancelled(request_id);
+        }
+    }
+
     pub(crate) fn reject_all(&self) {
         let mut pending = self.pending.lock_recover();
         for (_, entry) in pending.drain() {
+            self.withdraw(&entry);
             let result = if entry.method == "item/tool/requestUserInput" {
                 (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }))
             } else {

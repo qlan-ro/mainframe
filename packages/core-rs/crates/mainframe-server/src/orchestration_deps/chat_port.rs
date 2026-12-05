@@ -7,15 +7,18 @@ use mainframe_chat::chat_manager::ChatManager;
 use mainframe_orchestration::errors::{PortError, cap_chars};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchRequest, ModelView, OrchestrationPort,
-    PendingPermissionView,
+    PendingPermissionView, SteerOutcome, SteerReceipt,
 };
 use mainframe_types::adapter::ControlRequest;
-use mainframe_types::chat::{Chat, ChatMessage, NO_PROJECT_ID, ProcessState};
+use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID, ProcessState};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
 
 use crate::db::Db;
+
+#[path = "chat_port_steer.rs"]
+mod steer;
 
 const PERMISSION_SUMMARY_CHARS: usize = 200;
 
@@ -52,7 +55,15 @@ impl DaemonOrchestrationPort {
     pub(super) async fn view(&self, chat: Chat) -> ChatView {
         let pending = self.pending_permission(&chat.id).await;
         let queued = self.chats.queued_message_count(&chat.id);
-        chat_view(chat, pending, queued)
+        let provider_busy = self
+            .chats
+            .get_session_for_chat(&chat.id)
+            .is_some_and(|session| {
+                session.work_quiescence() != mainframe_adapter_api::adapter::InputQuiescence::Quiet
+            });
+        let mut view = chat_view(chat, pending, queued);
+        view.background_work |= provider_busy;
+        view
     }
 }
 
@@ -67,7 +78,10 @@ fn permission_view(request: &ControlRequest) -> PendingPermissionView {
 /// The adapter-neutral view. `working` covers a live turn and prompts the
 /// CLI still holds in its own queue. Provenance comes off the `Chat` itself.
 fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) -> ChatView {
-    let working = chat.process_state == Some(Some(ProcessState::Working)) || queued > 0;
+    let turn_running = chat.process_state == Some(Some(ProcessState::Working));
+    let parent_chat_id = chat.parent_chat_id.flatten();
+    let delegated =
+        parent_chat_id.is_some() && parent_chat_id == chat.orchestration.created_by_chat_id;
     ChatView {
         id: chat.id,
         project_id: chat.project_id,
@@ -77,11 +91,13 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         permission_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
         plan_mode: chat.plan_mode.unwrap_or(false),
         status: chat.status,
-        working,
+        working: turn_running || queued > 0,
+        background_work: chat.background_activity.is_some(),
+        queued_only: !turn_running && queued > 0,
         pending_permission: pending,
         temporary: chat.temporary,
-        automation: chat.automation_run_id.is_some(),
-        parent_chat_id: chat.parent_chat_id.flatten(),
+        automation: chat.automation_run_id.is_some() && !delegated,
+        parent_chat_id,
         created_by_chat_id: chat.orchestration.created_by_chat_id,
         task_id: chat.orchestration.delegation.map(|d| d.task_id),
         worktree_path: chat.worktree_path,
@@ -92,10 +108,16 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
 }
 
 impl OrchestrationPort for DaemonOrchestrationPort {
-    fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<ChatView>> {
+    fn chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Result<Option<ChatView>, PortError>> {
         Box::pin(async move {
-            let chat = self.chats.get_chat(chat_id)?;
-            Some(self.view(chat).await)
+            let chat = self
+                .chats
+                .try_get_chat(chat_id)
+                .map_err(|error| PortError::Internal(error.to_string()))?;
+            Ok(match chat {
+                Some(chat) => Some(self.view(chat).await),
+                None => None,
+            })
         })
     }
 
@@ -107,11 +129,16 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         Box::pin(async move {
             let chats = self
                 .chats
-                .list_filtered(Some(project_id), None, false, include_archived, false)
+                .list_chats(project_id)
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             let mut views = Vec::with_capacity(chats.len());
             for chat in chats {
-                views.push(self.view(chat).await);
+                if !chat.temporary && (include_archived || chat.status != ChatStatus::Archived) {
+                    let view = self.view(chat).await;
+                    if view.is_agent_addressable() {
+                        views.push(view);
+                    }
+                }
             }
             Ok(views)
         })
@@ -170,6 +197,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         Box::pin(async move { self.launch(request).await })
     }
 
+    fn retire_chat<'a>(&'a self, chat_id: &'a str, delete_worktree: bool) -> BoxFuture<'a, ()> {
+        Box::pin(async move { self.chats.archive_chat(chat_id, delete_worktree).await })
+    }
+
     fn send<'a>(&'a self, chat_id: &'a str, text: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
         Box::pin(async move {
             self.chats
@@ -177,6 +208,43 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .await
                 .map_err(|err| PortError::Internal(err.to_string()))
         })
+    }
+
+    fn send_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        title: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<(), PortError>> {
+        Box::pin(async move {
+            self.chats
+                .enqueue_task_result(chat_id, text, title, task_ids)
+                .await
+                .map_err(|err| PortError::Internal(err.to_string()))
+        })
+    }
+
+    fn steer_task_result<'a>(
+        &'a self,
+        chat_id: &'a str,
+        text: &'a str,
+        input_id: &'a str,
+    ) -> BoxFuture<'a, SteerOutcome> {
+        Box::pin(self.steer_input(chat_id, text, input_id))
+    }
+
+    fn steer_receipt(&self, chat_id: &str, input_id: &str) -> SteerReceipt {
+        self.input_receipt(chat_id, input_id)
+    }
+
+    fn provider_received<'a>(
+        &'a self,
+        chat_id: &'a str,
+        input_id: &'a str,
+        task_ids: &'a [String],
+    ) -> BoxFuture<'a, Result<bool, PortError>> {
+        Box::pin(self.transcript_holds(chat_id, input_id, task_ids))
     }
 
     fn steer<'a>(
@@ -192,8 +260,24 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         })
     }
 
-    fn interrupt<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async move { self.chats.interrupt_chat(chat_id).await })
+    fn interrupt<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<mainframe_types::adapter::InterruptOutcome, PortError>> {
+        Box::pin(async move {
+            if !self
+                .chats
+                .get_chat(chat_id)
+                .is_some_and(|chat| chat.adapter_id == "codex")
+            {
+                self.chats.interrupt_chat(chat_id).await;
+                return Ok(mainframe_types::adapter::InterruptOutcome::Stopped);
+            }
+            self.chats
+                .stop_chat(chat_id)
+                .await
+                .map_err(|err| PortError::Internal(err.to_string()))
+        })
     }
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {

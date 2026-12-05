@@ -56,10 +56,10 @@ fn env_source(pairs: &[(&str, &str)]) -> HashMap<String, String> {
 }
 
 use crate::process::{
-    BoxFuture, ChildRegistryPort, FileChildRegistry, ManagedChildEntry, ManagedChildKind,
-    default_sweep_deps, sweep_stray_children,
+    ChildRegistryPort, FileChildRegistry, ManagedChildEntry, ManagedChildKind, default_sweep_deps,
+    sweep_stray_children,
 };
-use std::os::unix::fs::PermissionsExt;
+use mainframe_types::BoxFuture;
 
 struct RecordingRegistry {
     added: StdMutex<Vec<ManagedChildEntry>>,
@@ -95,12 +95,6 @@ impl ChildRegistryPort for RecordingRegistry {
     fn list(&self) -> BoxFuture<'_, Vec<ManagedChildEntry>> {
         Box::pin(async { vec![] })
     }
-    fn list_by_kind(&self, _kind: ManagedChildKind) -> BoxFuture<'_, Vec<ManagedChildEntry>> {
-        Box::pin(async { vec![] })
-    }
-    fn clear(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
-    }
 }
 
 fn reader(output: Option<&'static str>) -> ReadCommandFn {
@@ -108,8 +102,7 @@ fn reader(output: Option<&'static str>) -> ReadCommandFn {
 }
 
 fn write_executable(path: &std::path::Path, body: &str) {
-    std::fs::write(path, body).unwrap();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    mainframe_runtime::test_support::write_shell_script(path, body).unwrap();
 }
 
 fn launch_cfg(name: &str, exe: &str, args: &[&str]) -> LaunchConfiguration {

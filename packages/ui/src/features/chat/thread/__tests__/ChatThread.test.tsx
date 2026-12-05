@@ -16,13 +16,11 @@ vi.mock('@assistant-ui/react', () => {
     ThreadPrimitive: {
       Root: ({ children }: { children?: ReactNode }) => <div data-testid="tp-root">{children}</div>,
       Viewport: ({ children }: { children?: ReactNode }) => <div data-testid="tp-viewport">{children}</div>,
-      ViewportFooter: ({ children }: { children?: ReactNode }) => (
-        <div data-testid="tp-viewport-footer">{children}</div>
-      ),
       ScrollToBottom: ({ children }: { children?: ReactNode }) => <>{children}</>,
       Messages: () => <div data-testid="tp-messages" />,
     },
     // isRunning selector → true; messages.length selector → 1.
+    useAui: () => ({}),
     useAuiState: (
       sel: (s: {
         thread: { isRunning: boolean; messages: unknown[] };
@@ -37,9 +35,10 @@ vi.mock('@assistant-ui/react', () => {
 });
 
 // ── Heavy children → stubs ───────────────────────────────────────────────────
-vi.mock('../../messages/bounded-messages', () => ({ boundedMessageComponents: {} }));
+vi.mock('../../messages/turn/TurnTranscript', () => ({ TurnTranscript: () => <div data-testid="messages-stub" /> }));
 vi.mock('../../composer/Composer', () => ({ Composer: () => <div data-testid="composer-stub" /> }));
 vi.mock('../../composer/WorktreeSwitchBanner', () => ({ WorktreeSwitchBanner: () => null }));
+vi.mock('../../composer/strips/BottomStrip', () => ({ BottomStrip: () => null }));
 vi.mock('../../orchestration/AgentOutboxChip', () => ({ AgentOutboxChip: () => null }));
 vi.mock('../ChatSelectionToolbar', () => ({ ChatSelectionToolbar: () => null }));
 vi.mock('../../composer/edit/composer-edit-context', () => ({
@@ -107,9 +106,9 @@ describe('ChatThread — footer', () => {
 });
 
 /**
- * ⌘F is a registry entry now, so the thread registers the ACTION and the app's
- * one dispatcher delivers the chord. The chord stays inert while no thread is
- * mounted, which is what keeps Find chat-scoped.
+ * ⌘F is a registry entry. The chat column (ChatSurface) registers the action,
+ * not the thread, so a workspace or side thread never takes Find; the column's
+ * registration is covered in ChatSurface.panel.test.tsx.
  */
 describe('ChatThread — the ⌘F Find registration', () => {
   function Dispatcher() {
@@ -121,7 +120,7 @@ describe('ChatThread — the ⌘F Find registration', () => {
     useFindInChatStore.getState().close();
   });
 
-  it('opens the Find bar on ⌘F while the thread is mounted', () => {
+  it('leaves ⌘F to the chat column: a thread alone does not open Find', () => {
     render(
       <>
         <Dispatcher />
@@ -131,7 +130,7 @@ describe('ChatThread — the ⌘F Find registration', () => {
 
     fireEvent.keyDown(window, { key: 'f', code: 'KeyF', metaKey: true });
 
-    expect(useFindInChatStore.getState().isOpen).toBe(true);
+    expect(useFindInChatStore.getState().isOpen).toBe(false);
   });
 
   it('leaves ⌘F inert with no thread mounted — Find belongs to the chat surface', () => {

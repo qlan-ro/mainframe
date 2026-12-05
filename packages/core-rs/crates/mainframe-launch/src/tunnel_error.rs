@@ -17,14 +17,37 @@ pub enum TunnelStartError {
     Spawn(Arc<std::io::Error>),
     #[error("Tunnel \"{label}\" timed out after {ms}ms")]
     Timeout { label: String, ms: u128 },
-    /// `code` is the exit code, or `null` for a signal.
-    #[error("Tunnel \"{label}\" process exited before ready (code {code})")]
-    ExitedEarly { label: String, code: String },
+    /// `code` is `None` when a signal ended the process; the text then reads
+    /// `code null`.
+    #[error(
+        "Tunnel \"{label}\" process exited before ready (code {})",
+        .code.map_or_else(|| "null".to_string(), |code| code.to_string())
+    )]
+    ExitedEarly { label: String, code: Option<i32> },
     #[error("Tunnel start cancelled")]
     Cancelled,
     /// The start the caller joined ended without publishing an outcome.
     #[error("Tunnel start abandoned")]
     Abandoned,
+    /// The port already has a tunnel to an origin of the other scheme. Joining
+    /// it would forward an HTTPS URL over plain HTTP (or the reverse).
+    #[error(
+        "Port {port} is already tunnelled over {}; stop that tunnel to open it over {}",
+        .running.as_str().to_uppercase(),
+        .requested.as_str().to_uppercase()
+    )]
+    SchemeMismatch {
+        port: u16,
+        running: mainframe_types::events::OriginScheme,
+        requested: mainframe_types::events::OriginScheme,
+    },
+    /// An HTTPS dev server the tunnel could not verify, refused before launch.
+    /// Certificate checks stay on, so tunnelling it would only fail later.
+    #[error("{reason}")]
+    OriginRejected { port: u16, reason: String },
+    /// The port's tunnel already has `MAX_PORT_TUNNEL_HOLDERS` holders.
+    #[error("Port {port}'s tunnel already has the most viewers it keeps; close some of its tabs")]
+    TooManyHolders { port: u16 },
 }
 
 impl TunnelStartError {
@@ -63,9 +86,16 @@ mod tests {
             (
                 TunnelStartError::ExitedEarly {
                     label: "daemon".into(),
-                    code: "null".into(),
+                    code: None,
                 },
                 "Tunnel \"daemon\" process exited before ready (code null)",
+            ),
+            (
+                TunnelStartError::ExitedEarly {
+                    label: "daemon".into(),
+                    code: Some(1),
+                },
+                "Tunnel \"daemon\" process exited before ready (code 1)",
             ),
             (TunnelStartError::Cancelled, "Tunnel start cancelled"),
             (TunnelStartError::Abandoned, "Tunnel start abandoned"),

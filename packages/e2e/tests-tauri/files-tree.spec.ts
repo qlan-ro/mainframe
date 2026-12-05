@@ -66,8 +66,7 @@ function gitCommit(cwd: string, message: string): void {
  * Toggle the workspace surface on (MainToolbar surface rail).
  *
  * Wait on the SURFACE, not on a pane strip: with no tabs open the workspace renders
- * `workspace-empty-state`, whose header is the same chrome row minus a pane
- * (WorkspaceStripChrome), so `workspace-tab-strip-pane-<id>` does not exist yet.
+ * `workspace-empty-state` and no `workspace-tab-strip-pane-<id>` exists yet.
  */
 async function ensureWorkspaceOn(page: import('@playwright/test').Page): Promise<void> {
   const surface = page.getByTestId('workspace-surface');
@@ -265,7 +264,8 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
   test('the root row context menu is available from the header label', async () => {
     const { page } = app;
-    const rootLabel = page.getByTestId('file-tree').getByText(path.basename(project.projectPath), { exact: true });
+    const rootLabel = page.getByTestId('file-tree').getByText('Files', { exact: true });
+    await expect(rootLabel).toHaveAttribute('title', path.basename(project.projectPath));
     await rootLabel.click({ button: 'right' });
     await expect(page.getByTestId('file-tree-find-in-folder')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('file-tree-reveal')).toBeVisible();

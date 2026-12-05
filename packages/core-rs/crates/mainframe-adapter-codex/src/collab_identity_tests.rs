@@ -16,7 +16,7 @@ fn humanize_returns_none_for_empty_or_root() {
 }
 
 #[test]
-fn card_title_prefers_registry_nickname() {
+fn card_title_prefers_the_spawned_task_over_the_nickname() {
     let meta = AgentMetadata {
         nickname: Some("Maxwell".to_string()),
         role: Some("explorer".to_string()),
@@ -24,21 +24,25 @@ fn card_title_prefers_registry_nickname() {
     };
     assert_eq!(
         card_title(Some(&meta), Some("/root/compute_sum")),
-        "Maxwell"
+        "compute sum"
     );
+    assert_eq!(agent_name(Some(&meta)).as_deref(), Some("Maxwell"));
 }
 
 #[test]
-fn card_title_falls_back_to_role_when_nickname_absent() {
-    let meta = AgentMetadata {
+fn card_title_falls_back_to_nickname_then_role_without_a_task() {
+    let named = AgentMetadata {
+        nickname: Some("Maxwell".to_string()),
+        role: Some("explorer".to_string()),
+        rollout_path: None,
+    };
+    assert_eq!(card_title(Some(&named), None), "Maxwell");
+    let role_only = AgentMetadata {
         nickname: None,
         role: Some("explorer".to_string()),
         rollout_path: None,
     };
-    assert_eq!(
-        card_title(Some(&meta), Some("/root/compute_sum")),
-        "explorer"
-    );
+    assert_eq!(card_title(Some(&role_only), None), "explorer");
 }
 
 #[test]

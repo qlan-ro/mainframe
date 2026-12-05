@@ -11,8 +11,6 @@ import { vi } from 'vitest';
 import type { AppendMessage } from '@assistant-ui/react';
 import type {
   Chat,
-  ClientEvent,
-  DaemonEvent,
   MainframeCapabilities,
   QueuedMessageRef,
   JsonRpcRequestId,
@@ -24,7 +22,8 @@ import type {
   RevisionCursor,
   SessionUpdate,
 } from '@qlan-ro/mainframe-types';
-import type { DaemonWsClient } from '../../../../lib/daemon/ws-client';
+import { makeFakeWs, type FakeWs } from './fake-chat-ws';
+export { makeFakeWs, type FakeWs } from './fake-chat-ws';
 import type { GapListener, ReplayCursor } from '../../../../lib/daemon/acp-client';
 import type {
   CursorListener,
@@ -35,19 +34,19 @@ import type {
   ReplayCompleteListener,
   ResyncListener,
   SessionUpdateListener,
+  SnapshotRejectedListener,
   TranscriptClearedListener,
-} from '../../../../lib/daemon/acp-notification-router';
+  TurnRowListener,
+} from '@qlan-ro/mainframe-client-core';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import { AcpChatController, type AcpClientHandle } from '../acp-chat-controller';
 
 export const CHAT_ID = 'chat-abc';
 export const PORT = 9999;
 
-// ---------------------------------------------------------------------------
-// Fake ACP facade client — the `resolveClient` test seam.
-// ---------------------------------------------------------------------------
-
 export interface FakeAcpClient extends AcpClientHandle {
   readonly promptCalls: Array<{ sessionId: string; text: string; extra?: Pick<PromptRequest, '_meta'> }>;
+  connected: boolean;
   readonly resumeCalls: Array<{ sessionId: string; cursor: ReplayCursor | undefined }>;
   readonly cancelCalls: string[];
   readonly respondCalls: Array<{ id: JsonRpcRequestId; response: RequestPermissionResponse }>;
@@ -65,6 +64,9 @@ export interface FakeAcpClient extends AcpClientHandle {
   emitReplayComplete(sessionId: string, aborted?: boolean): void;
   /** `_mainframe.dev/cursor` (todo #377) — advances the durable revision cursor outside a resume round trip. */
   emitCursor(sessionId: string, cursor: RevisionCursor): void;
+  emitTurnRow(sessionId: string, info: TurnRowInfo): void;
+  /** A `turn_rows` snapshot message the router could not read (todo #467). */
+  emitSnapshotRejected(sessionId: string | undefined): void;
   /** A live-socket heartbeat/sequence gap — the connection is unchanged. */
   emitGap(): void;
   /**
@@ -99,11 +101,14 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
   const resyncListeners = new Set<ResyncListener>();
   const replayCompleteListeners = new Set<ReplayCompleteListener>();
   const cursorListeners = new Set<CursorListener>();
+  const turnRowListeners = new Set<TurnRowListener>();
+  const snapshotRejectedListeners = new Set<SnapshotRejectedListener>();
   const gapListeners = new Set<GapListener>();
   let connectionGeneration = 0;
 
   const client: FakeAcpClient = {
     promptCalls: [],
+    connected: true,
     resumeCalls: [],
     cancelCalls: [],
     respondCalls: [],
@@ -151,6 +156,14 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
     onCursor(listener) {
       cursorListeners.add(listener);
       return () => cursorListeners.delete(listener);
+    },
+    onTurnRow(listener) {
+      turnRowListeners.add(listener);
+      return () => turnRowListeners.delete(listener);
+    },
+    onSnapshotRejected(listener) {
+      snapshotRejectedListeners.add(listener);
+      return () => snapshotRejectedListeners.delete(listener);
     },
     onGap(listener) {
       gapListeners.add(listener);
@@ -202,6 +215,12 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
     emitCursor(sessionId, cursor) {
       for (const l of cursorListeners) l(sessionId, cursor);
     },
+    emitTurnRow(sessionId, info) {
+      for (const l of turnRowListeners) l(sessionId, info);
+    },
+    emitSnapshotRejected(sessionId) {
+      for (const l of snapshotRejectedListeners) l(sessionId);
+    },
     emitGap() {
       for (const l of gapListeners) l();
     },
@@ -216,64 +235,6 @@ export function makeFakeAcpClient(options: { capabilities?: MainframeCapabilitie
 
   return client;
 }
-
-// ---------------------------------------------------------------------------
-// Fake side-band WS client — same shape the legacy suites used.
-// ---------------------------------------------------------------------------
-
-export interface FakeWs {
-  fakeClient: DaemonWsClient;
-  sentEvents: ClientEvent[];
-  pushEvent: (event: DaemonEvent) => void;
-  connectionListeners: Array<() => void>;
-}
-
-export function makeFakeWs(options: { connected?: boolean } = {}): FakeWs {
-  const sentEvents: ClientEvent[] = [];
-  const connectionListeners: Array<() => void> = [];
-  let capturedHandler: ((event: DaemonEvent) => void) | null = null;
-
-  const fakeClient: DaemonWsClient = {
-    get connected() {
-      return options.connected ?? true;
-    },
-    send(event: ClientEvent) {
-      sentEvents.push(event);
-    },
-    onEvent(handler: (event: DaemonEvent) => void) {
-      capturedHandler = handler;
-      return () => {
-        capturedHandler = null;
-      };
-    },
-    subscribe: () => {},
-    unsubscribe: () => {},
-    subscribeConnection(listener: () => void) {
-      connectionListeners.push(listener);
-      return () => {
-        const i = connectionListeners.indexOf(listener);
-        if (i >= 0) connectionListeners.splice(i, 1);
-      };
-    },
-    setPort: () => {},
-    connect: () => {},
-    disconnect: () => {},
-  } as unknown as DaemonWsClient;
-
-  return {
-    fakeClient,
-    sentEvents,
-    connectionListeners,
-    pushEvent(event: DaemonEvent) {
-      if (!capturedHandler) throw new Error('onEvent handler not yet registered — call subscribeLive() first');
-      capturedHandler(event);
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Message / chat fixtures
-// ---------------------------------------------------------------------------
 
 export function makeChat(overrides: Partial<Chat> = {}): Chat {
   return { id: CHAT_ID, adapterId: 'claude', projectId: 'p1', directoryMissing: false, ...overrides } as Chat;
@@ -306,12 +267,6 @@ export async function flushMicrotasks(): Promise<void> {
 export function userMessageUpdate(messageId: string, text: string): SessionUpdate {
   return { sessionUpdate: 'user_message', messageId, content: [{ type: 'text', text }] };
 }
-
-// ---------------------------------------------------------------------------
-// Controller factory — always injects a fake resolveClient so a test never
-// falls through to the real `getAcpFacadeClient` (which would try to open an
-// actual WebSocket in the test environment).
-// ---------------------------------------------------------------------------
 
 export interface ControllerRig {
   ctrl: AcpChatController;

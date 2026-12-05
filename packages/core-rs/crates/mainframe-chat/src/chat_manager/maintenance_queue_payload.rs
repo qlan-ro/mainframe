@@ -4,6 +4,45 @@ use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInpu
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
+    pub async fn enqueue_task_result(
+        &self,
+        chat_id: &str,
+        content: &str,
+        title: &str,
+        task_ids: &[String],
+    ) -> Result<(), SendError> {
+        let _send = self.lifecycle.begin_send(chat_id).await;
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        self.shared.restore_queue_pause(chat_id)?;
+        let outgoing = self.prepare_outgoing(chat_id, content, None).await;
+        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
+        input
+            .message
+            .metadata
+            .get_or_insert_default()
+            .insert("taskResultTitle".to_owned(), serde_json::json!(title));
+        if !self
+            .shared
+            .deps
+            .enqueue_task_result(chat_id, &input, task_ids)?
+        {
+            return Ok(());
+        }
+        self.shared
+            .messages
+            .lock_recover()
+            .append(chat_id, input.message);
+        if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
+            self.lifecycle.start_chat(chat_id).await;
+        }
+        self.refresh_agent_lineage(chat_id);
+        self.shared.schedule_maintenance_drain(chat_id);
+        Ok(())
+    }
+
     pub(super) fn build_maintenance_input(
         &self,
         chat_id: &str,
@@ -56,6 +95,7 @@ impl ChatManager {
                 source: c.source,
                 args: c.args,
             }),
+            attempt: None,
         }
     }
 }
@@ -75,6 +115,19 @@ pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
 ) -> Result<(), AdapterError> {
+    let result = write(session, input).await;
+    info!(
+        chat_id = input.message.chat_id,
+        uuid = input.uuid,
+        message_id = input.message.id,
+        adapter = session.adapter_id(),
+        ok = result.is_ok(),
+        "queued message written to provider"
+    );
+    result
+}
+
+async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result<(), AdapterError> {
     let images = input
         .images
         .iter()
@@ -88,7 +141,7 @@ pub(super) async fn dispatch(
     match &input.command {
         Some(cmd) if cmd.source != "mainframe" => {
             session
-                .send_command(cmd.name.clone(), cmd.args.clone())
+                .send_queued_command(cmd.name.clone(), cmd.args.clone(), input.uuid.clone())
                 .await
         }
         Some(cmd) => {
@@ -115,3 +168,7 @@ pub(super) async fn dispatch(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "task_result_queue_tests.rs"]
+mod tests;

@@ -1,6 +1,8 @@
 name: Publish @qlan-ro/mainframe-types
 
 on:
+  release:
+    types: [published]
   push:
     tags:
       - 'types-v*'
@@ -12,8 +14,13 @@ on:
         description: 'Commit, tag or branch to publish the types from'
         required: true
 
+concurrency:
+  group: publish-mainframe-types
+  queue: max
+
 jobs:
   publish:
+    if: github.event_name != 'release' || startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -23,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -53,4 +60,26 @@ jobs:
       # already ran, so skip the prepublishOnly rebuild.
       - name: Publish
         working-directory: packages/types
-        run: npm publish --access public --ignore-scripts
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          versions=$(npm view @qlan-ro/mainframe-types versions --json --registry=https://registry.npmjs.org)
+          if jq -e --arg version "$version" 'index($version) != null' <<<"$versions" >/dev/null; then
+            echo "@qlan-ro/mainframe-types@$version already exists on npm."
+            exit 0
+          fi
+
+          tag=latest
+          if [[ "${version%%+*}" == *-* ]]; then
+            tag=next
+          else
+            dist_tags=$(npm view @qlan-ro/mainframe-types dist-tags --json --registry=https://registry.npmjs.org)
+            latest=$(jq -er '.latest | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+($|[-+])"))' <<<"$dist_tags")
+            latest_core=${latest%%[-+]*}
+            version_core=${version%%+*}
+            if [[ "$latest_core" != "$version_core" ]] &&
+              [[ "$(printf '%s\n' "$latest_core" "$version_core" | sort -V | tail -n 1)" == "$latest_core" ]]; then
+              tag="backfill-$version_core"
+            fi
+          fi
+          npm publish --access public --ignore-scripts --tag "$tag"

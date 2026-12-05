@@ -10,13 +10,17 @@ fn moves_the_acked_message_to_the_end_strips_metadata_and_deletes_the_ref() {
         .unwrap()
         .append("c1", umsg("assistant-reply", None));
     let refs = vec![QueuedMessageRef {
+        attempt: None,
         delivery: None,
+        pause_reason: None,
+        held_by_work: None,
         message_id: "q".to_string(),
         chat_id: "c1".to_string(),
         uuid: "u1".to_string(),
         content: "q".to_string(),
         attachment_ids: None,
         timestamp: String::new(),
+        steered: None,
     }];
     let h = Harness::with_queue(cell(ProcessState::Working, None), refs, messages.clone());
     let surface = Arc::new(QueueSurface::default());

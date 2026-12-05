@@ -86,7 +86,11 @@ impl ClaudeSession {
         handle
     }
     pub(super) fn start_stdin(&self, stdin: Option<tokio::process::ChildStdin>) {
-        let stdin_tx = mainframe_runtime::process::spawn_stdin_writer(stdin);
+        let guards = Arc::clone(&self.queued_write_guards);
+        let quiescence = Arc::clone(&self.quiescence);
+        let stdin_tx = mainframe_runtime::process::spawn_gated_writer(stdin, move |line| {
+            crate::quiescence::admit_line(&guards, &quiescence, line)
+        });
         *self.stdin_tx.lock_recover() = Some(stdin_tx);
     }
     pub(super) fn start_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(

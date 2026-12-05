@@ -5,8 +5,9 @@
  * behavior (lazy expand, reveal auto-expand/scroll/highlight) is unchanged.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, File, Folder } from 'lucide-react';
+import { FileText, Folder, FolderOpen } from 'lucide-react';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
+import type { FileTreeListings } from '@/store/files';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import type { TabMode } from '@/store/run-pane';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -14,7 +15,11 @@ import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { openModeForMouseEvent } from './open-mode-from-mouse';
 import { isAncestorOf, sortEntries, toFullPath } from './file-tree-utils';
+import { useFolderExpansion, usePruneFileTreeListing } from './use-file-tree-memory';
 import './file-tree.css';
+
+const ROW =
+  'flex h-[26px] w-full items-center gap-1.5 rounded-sm pr-2 text-left text-small text-ink-secondary focus-visible:focus-line-inset';
 
 /** Emits `open-file`, adding `mode` only when it isn't the default preview — keeps existing exact-shape assertions green. */
 function emitOpenFile(path: string, mode: TabMode): void {
@@ -31,123 +36,40 @@ interface NodeProps {
   base: string | undefined;
   /** Normalized relative path to reveal, or null when no reveal is pending. */
   revealPath: string | null;
+  listings?: FileTreeListings;
+  onVerifiedRow?: (row: HTMLButtonElement) => (() => void) | undefined;
   /** Path of the file currently open in the active tab. */
   activeFilePath: string | null;
 }
 
-export function FileTreeNode({ entry, depth, port, projectId, chatId, base, revealPath, activeFilePath }: NodeProps) {
-  const [open, setOpen] = useState(false);
-  const [children, setChildren] = useState<FileTreeEntry[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const indent = 8 + depth * 12;
+export function FileTreeNode(props: NodeProps) {
+  return props.entry.type === 'directory' ? <FolderNode {...props} /> : <FileNode {...props} />;
+}
 
-  const isRevealTarget = revealPath !== null && entry.path === revealPath;
-  const isRevealAncestor = entry.type === 'directory' && revealPath !== null && isAncestorOf(entry.path, revealPath);
-  const isSelected = entry.type === 'file' && entry.path === activeFilePath;
-
-  const rowRef = useRef<HTMLButtonElement>(null);
-
-  const fetchChildren = useCallback(async () => {
-    if (children !== null || loading) return;
-    setLoading(true);
-    try {
-      setChildren(await getFileTree(port, projectId, entry.path, chatId));
-    } catch (err) {
-      console.warn('[FileTree] failed to load', entry.path, err);
-      setChildren([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [children, loading, port, projectId, entry.path, chatId]);
-
-  const toggle = useCallback(async () => {
-    const next = !open;
-    setOpen(next);
-    if (next) {
-      await fetchChildren();
-    }
-  }, [open, fetchChildren]);
-
-  // Auto-expand ancestor directories to reach the reveal target — but only ONCE
-  // per reveal. The latch is load-bearing: without it, collapsing an ancestor of
-  // the last-revealed file re-fires this effect (open flips to false while the
-  // node is still a reveal-ancestor) and immediately re-opens it, making the
-  // folder impossible to collapse. Keyed on revealPath so a NEW reveal re-arms it.
-  const autoExpandedRevealRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isRevealAncestor || revealPath === null) return;
-    if (autoExpandedRevealRef.current === revealPath) return;
-    autoExpandedRevealRef.current = revealPath;
-    if (open) return;
-    setOpen(true);
-    fetchChildren().catch((err: unknown) => {
-      console.warn('[FileTree] reveal auto-expand failed', entry.path, err);
-    });
-  }, [isRevealAncestor, revealPath, open, fetchChildren, entry.path]);
-
-  // Scroll and highlight the target row once it's mounted in the DOM.
-  useEffect(() => {
-    if (!isRevealTarget || rowRef.current === null) return;
-    rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }, [isRevealTarget]);
-
+function FolderNode(props: NodeProps) {
+  const { entry, depth, base, revealPath, onVerifiedRow } = props;
+  const [open, setOpen] = useFolderExpansion(entry.path);
+  const { children, failed } = useFolderChildren(props, open);
+  const rowRef = useRevealRow(entry.path === revealPath, onVerifiedRow);
+  useRevealFolder(entry.path, revealPath, onVerifiedRow, open, setOpen);
+  const indent = 6 + depth * 14;
   const fullPath = toFullPath(base, entry.path);
-
-  if (entry.type === 'file') {
-    return (
-      <FileTreeRowMenu entry={entry} fullPath={fullPath}>
-        <button
-          ref={rowRef}
-          data-testid={`file-tree-row-${entry.path}`}
-          data-kind="file"
-          data-highlighted={isRevealTarget ? 'true' : undefined}
-          type="button"
-          onClick={(e) => emitOpenFile(entry.path, openModeForMouseEvent(e, isMacPlatform()))}
-          onDoubleClick={() => emitOpenFile(entry.path, 'permanent')}
-          onMouseUp={(e) => {
-            if (e.button === 1) emitOpenFile(entry.path, 'permanent');
-          }}
-          style={{ paddingLeft: indent }}
-          className={[
-            'flex h-[22px] w-full items-center gap-[5px] border-l-2 border-solid pr-[12px] text-left text-xs text-muted-foreground hover:bg-accent hover:text-foreground',
-            isSelected ? 'border-l-primary bg-accent font-semibold text-foreground' : 'border-l-transparent',
-            isRevealTarget ? 'bg-accent/60 text-foreground' : 'bg-transparent',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
-          <span className="w-[9px] flex-shrink-0" />
-          <File size={12} className="flex-shrink-0 text-muted-foreground" />
-          <TruncatedWithTooltip
-            text={entry.name}
-            tooltip={fullPath}
-            className="min-w-0"
-            contentClassName="file-tree-path-tooltip font-mono break-all"
-            delayDuration={500}
-            skipDelayDuration={0}
-            disableHoverableContent
-          />
-        </button>
-      </FileTreeRowMenu>
-    );
-  }
-
+  const Icon = open ? FolderOpen : Folder;
   return (
     <>
       <FileTreeRowMenu entry={entry} fullPath={fullPath}>
         <button
           data-testid={`file-tree-row-${entry.path}`}
+          ref={rowRef}
           data-kind="directory"
+          data-listing-pending={open && children === null && !failed ? true : undefined}
           type="button"
-          onClick={toggle}
+          onClick={() => setOpen(!open)}
           style={{ paddingLeft: indent }}
-          className="flex h-[22px] w-full items-center gap-[5px] border-none bg-transparent pr-[12px] text-left text-xs font-medium text-foreground hover:bg-accent"
+          aria-expanded={open}
+          className={`${ROW} hover:bg-sidebar-accent`}
         >
-          <ChevronRight
-            size={12}
-            className={`flex-shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-90' : ''}`}
-          />
-          <Folder size={12} className="flex-shrink-0 fill-current text-primary" />
+          <Icon size={16} className="flex-shrink-0 text-muted-foreground" />
           <TruncatedWithTooltip
             text={entry.name}
             tooltip={fullPath}
@@ -162,18 +84,114 @@ export function FileTreeNode({ entry, depth, port, projectId, chatId, base, reve
       {open &&
         (children ?? []).length > 0 &&
         sortEntries(children!).map((child) => (
-          <FileTreeNode
-            key={child.path}
-            entry={child}
-            depth={depth + 1}
-            port={port}
-            projectId={projectId}
-            chatId={chatId}
-            base={base}
-            revealPath={revealPath}
-            activeFilePath={activeFilePath}
-          />
+          <FileTreeNode {...props} key={child.path} entry={child} depth={depth + 1} />
         ))}
     </>
   );
+}
+
+function FileNode({ entry, depth, base, revealPath, activeFilePath, onVerifiedRow }: NodeProps) {
+  const indent = 6 + depth * 14;
+  const isRevealTarget = entry.path === revealPath;
+  const isSelected = entry.path === activeFilePath;
+  const rowRef = useRevealRow(isRevealTarget, onVerifiedRow);
+  const fullPath = toFullPath(base, entry.path);
+  return (
+    <FileTreeRowMenu entry={entry} fullPath={fullPath}>
+      <button
+        ref={rowRef}
+        data-testid={`file-tree-row-${entry.path}`}
+        data-kind="file"
+        data-highlighted={isRevealTarget ? 'true' : undefined}
+        type="button"
+        onClick={(e) => emitOpenFile(entry.path, openModeForMouseEvent(e, isMacPlatform()))}
+        onDoubleClick={() => emitOpenFile(entry.path, 'permanent')}
+        onMouseUp={(e) => {
+          if (e.button === 1) emitOpenFile(entry.path, 'permanent');
+        }}
+        style={{ paddingLeft: indent }}
+        className={[
+          ROW,
+          isSelected || isRevealTarget ? 'bg-chrome-selected text-foreground' : 'hover:bg-sidebar-accent',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <FileText size={16} className="flex-shrink-0 text-muted-foreground" />
+        <TruncatedWithTooltip
+          text={entry.name}
+          tooltip={fullPath}
+          className="min-w-0"
+          contentClassName="file-tree-path-tooltip font-mono break-all"
+          delayDuration={500}
+          skipDelayDuration={0}
+          disableHoverableContent
+        />
+      </button>
+    </FileTreeRowMenu>
+  );
+}
+
+function useRevealRow(isRevealTarget: boolean, onVerifiedRow: NodeProps['onVerifiedRow']) {
+  const rowRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isRevealTarget || rowRef.current === null) return;
+    if (onVerifiedRow) return onVerifiedRow(rowRef.current);
+    rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [isRevealTarget, onVerifiedRow]);
+
+  return rowRef;
+}
+
+function useFolderChildren(
+  { entry, port, projectId, chatId, listings }: Pick<NodeProps, 'entry' | 'port' | 'projectId' | 'chatId' | 'listings'>,
+  open: boolean,
+) {
+  const [cachedChildren, setChildren] = useState<FileTreeEntry[] | null>(null);
+  const children = listings?.get(entry.path) ?? cachedChildren;
+  usePruneFileTreeListing(entry.path, children);
+  const loading = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const fetchChildren = useCallback(async () => {
+    if (children !== null || loading.current) return;
+    loading.current = true;
+    try {
+      setChildren(await getFileTree(port, projectId, entry.path, chatId));
+    } catch (err) {
+      setFailed(true);
+      console.warn('[FileTree] failed to load', entry.path, err);
+    } finally {
+      loading.current = false;
+    }
+  }, [children, port, projectId, entry.path, chatId]);
+
+  useEffect(() => {
+    if (open) void fetchChildren();
+  }, [open, fetchChildren]);
+
+  return { children, failed };
+}
+
+function useRevealFolder(
+  path: string,
+  revealPath: string | null,
+  onVerifiedRow: NodeProps['onVerifiedRow'],
+  open: boolean,
+  setOpen: (open: boolean) => void,
+) {
+  const isRevealAncestor = revealPath !== null && isAncestorOf(path, revealPath);
+  // Auto-expand ancestor directories to reach the reveal target — but only ONCE
+  // per reveal. The latch is load-bearing: without it, collapsing an ancestor of
+  // the last-revealed file re-fires this effect (open flips to false while the
+  // node is still a reveal-ancestor) and immediately re-opens it, making the
+  // folder impossible to collapse. Keyed on revealPath so a NEW reveal re-arms it.
+  const reveal = onVerifiedRow ?? revealPath;
+  const autoExpandedRevealRef = useRef<typeof reveal>(null);
+  useEffect(() => {
+    if (!isRevealAncestor || revealPath === null) return;
+    if (autoExpandedRevealRef.current === reveal) return;
+    autoExpandedRevealRef.current = reveal;
+    if (open) return;
+    setOpen(true);
+  }, [isRevealAncestor, revealPath, reveal, open, setOpen]);
 }

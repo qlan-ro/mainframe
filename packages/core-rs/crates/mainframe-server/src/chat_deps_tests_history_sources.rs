@@ -35,9 +35,9 @@ impl mainframe_adapter_api::Adapter for DualAdapter {
     fn capabilities(&self) -> mainframe_types::adapter::AdapterCapabilities {
         mainframe_types::adapter::AdapterCapabilities {
             plan_mode: false,
-            auto_mode: false,
             no_persistence: false,
             fork: false,
+            ..mainframe_types::adapter::AdapterCapabilities::default()
         }
     }
     fn is_installed(&self) -> BoxFuture<'_, Result<bool, AdapterError>> {
@@ -102,6 +102,7 @@ async fn assert_history_sources(reuse_canonical: bool) {
         &deps,
         &chat.id,
         reuse_canonical.then_some(canonical.as_slice()),
+        None,
     )
     .await;
     assert_eq!(

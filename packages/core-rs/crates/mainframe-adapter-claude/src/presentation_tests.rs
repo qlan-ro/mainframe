@@ -1,5 +1,7 @@
 #[path = "presentation_tests_lifecycle.rs"]
 mod lifecycle;
+#[path = "presentation_tests_notifications.rs"]
+mod notifications;
 #[path = "presentation_tests_support.rs"]
 mod support;
 use mainframe_types::transcript_presentation::PresentationPhase;
@@ -162,3 +164,62 @@ fn assert_final_update(sink: &RecordingSink) {
         Some(123)
     );
 }
+
+#[test]
+fn explicit_live_task_prompt_labels_each_message_across_compaction() {
+    let session = session();
+    let sink = RecordingSink::default();
+    feed(&session, &sink, assistant("first", "a1", json!("end_turn")));
+    feed(&session, &sink, result());
+    feed(
+        &session,
+        &sink,
+        json!({
+            "type": "user",
+            "session_id": "provider-session",
+            "origin": {"kind":"task-notification"},
+            "promptId": "task-prompt",
+            "message": {"content": "<task-notification><status>completed</status><summary>Tests finished</summary></task-notification>"}
+        }),
+    );
+    let mut empty = assistant("second", "a-empty", Value::Null);
+    empty["message"]["content"] = json!([]);
+    feed(&session, &sink, empty);
+    feed(
+        &session,
+        &sink,
+        assistant("second", "a2", json!("tool_use")),
+    );
+    feed(
+        &session,
+        &sink,
+        json!({"type":"system","subtype":"compact_boundary"}),
+    );
+    feed(
+        &session,
+        &sink,
+        assistant("continued", "a4", json!("end_turn")),
+    );
+    feed(&session, &sink, result());
+    feed(&session, &sink, assistant("third", "a3", json!("end_turn")));
+    let group = Some(r#"["provider-session","task-prompt"]"#.to_string());
+    assert_eq!(
+        *sink.prompt_groups.lock().unwrap(),
+        vec![None, group.clone(), group.clone(), group, None]
+    );
+    let messages = sink.messages.lock().unwrap();
+    assert_ne!(messages[0].2.turn_id, messages[1].2.turn_id);
+    assert_eq!(
+        *sink.prompt_events.lock().unwrap(),
+        vec![
+            None,
+            Some("Tests finished".into()),
+            Some("Tests finished".into()),
+            Some("Tests finished".into()),
+            None
+        ]
+    );
+}
+
+#[path = "presentation_tests_ends.rs"]
+mod ends;

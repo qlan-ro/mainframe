@@ -91,7 +91,11 @@ export type ControlBehavior = 'allow' | 'deny';
 
 export type ControlDestination = 'userSettings' | 'projectSettings' | 'localSettings' | 'session' | 'cliArg';
 
-/** A control rule update to save for future tool uses. */
+/**
+ * A control rule update to save for future tool uses. A request's suggestions may
+ * also hold shapes not listed here (the daemon passes on what it cannot read), and
+ * an answer never may: the daemon takes those out, and modes wider than `acceptEdits`.
+ */
 export type ControlUpdate =
   | {
       type: 'addRules';
@@ -138,6 +142,7 @@ export interface ControlRequest {
 export type PermissionScope = 'once' | 'session';
 
 export interface ControlResponse {
+  questionAnswers?: Record<string, { options: string[]; other?: string; otherIndex?: number; notes?: string }>;
   requestId: string;
   toolUseId: string;
   toolName?: string;
@@ -154,6 +159,30 @@ export interface ContextUsage {
   percentage: number;
   totalTokens: number;
   maxTokens: number;
+  /** What fills the window; the daemon keeps it and serves it as `ContextBreakdown`. */
+  breakdown?: ContextCategory[];
+}
+
+/** How a slice occupies the window: counted as used, held back for auto-compaction, or free. */
+export type ContextCategoryKind = 'used' | 'buffer' | 'free';
+
+/** One slice of the context window, as Claude Code's `/context` reports it. */
+export interface ContextCategory {
+  /** Stable provider key (`system_prompt`, `messages`, ...). */
+  id: string;
+  label: string;
+  tokens: number;
+  kind: ContextCategoryKind;
+}
+
+/**
+ * `GET /api/chats/:id/context-breakdown`: the last breakdown and the totals it
+ * was measured with, or `null` when the adapter reported none.
+ */
+export interface ContextBreakdown {
+  totalTokens: number;
+  maxTokens: number;
+  categories: ContextCategory[];
 }
 
 export interface QuotaWindow {
@@ -297,6 +326,8 @@ export interface AdapterInfo {
     noPersistence?: boolean;
     /** Can branch this chat's conversation into a new chat (todo #343). Absent means unsupported. */
     fork?: boolean;
+    /** Can fold a message into a running turn (C9). Absent means unsupported. */
+    steer?: boolean;
   };
   /**
    * Why `capabilities.fork` is currently false (todo #368), e.g. a CLI below
@@ -429,6 +460,8 @@ export interface Adapter {
     noPersistence?: boolean;
     /** Can branch this chat's conversation into a new chat (todo #343). Absent means unsupported. */
     fork?: boolean;
+    /** Can fold a message into a running turn (C9). Absent means unsupported. */
+    steer?: boolean;
   };
 
   isInstalled(): Promise<boolean>;

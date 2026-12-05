@@ -9,8 +9,9 @@
  * drives the same panel this hook renders. The hook measures the column and
  * publishes its `fits` verdict to that store for the toggle to read.
  */
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useUiPrefs, isSessionPanelSectionOpen, type SessionPanelOpenSectionId } from '@/store/ui-prefs';
+import { useBootRestoring } from '@/features/sessions/runtime/boot-restore';
 import { columnFitsPanel, derivePanelMode, type PanelMode } from './panel-mode';
 import { selectOverlayOpen, usePanelControl, usePanelOpen, type PanelColumnId } from './panel-control-store';
 
@@ -44,8 +45,11 @@ export interface SessionPanelState {
   toggleSection: (id: SessionPanelOpenSectionId) => void;
 }
 
-/** Radix portals render outside the panel root; a click in one is not "outside". */
-const PORTAL_SELECTOR = '[data-radix-popper-content-wrapper],[role="menu"],[role="dialog"]';
+/** Radix portals (a dialog's backdrop too) and scrollbar thumbs render outside the panel root; a click in one is not "outside". */
+const PORTAL_SELECTOR =
+  '[data-radix-popper-content-wrapper],[role="menu"],[role="dialog"],[data-slot="dialog-overlay"],.mf-scrollbar';
+/** Stays usable while the panel floats: the composer under it, and the toggle, which closes it itself. */
+const USABLE_SELECTOR = '[data-chat-footer],[data-session-panel-toggle]';
 
 /** An open dialog owns Escape; the non-modal overlay must not swallow it. */
 function hasOpenDialogOutside(root: HTMLElement | null): boolean {
@@ -105,20 +109,27 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
   // The panel is on by default whenever there is room: the first time the
   // column fits after boot, it opens — even over a persisted close from a
   // previous run. Closing it stays honoured within the run (the ref arms once).
+  // The verdict waits for the boot restore: until the last chat is back the
+  // column is measured in a layout built for a draft (no side chat, no workspace
+  // beside it), so it fits, opens the panel, and the real layout then takes the
+  // room back. A layout effect, so the open lands before the first painted frame.
+  const restoring = useBootRestoring();
   const bootOpened = useRef(false);
-  useEffect(() => {
-    if (bootOpened.current || !gutterFits) return;
+  useLayoutEffect(() => {
+    if (bootOpened.current || restoring || !gutterFits) return;
     bootOpened.current = true;
     setPanelOpen(columnId, true);
-  }, [gutterFits, setPanelOpen, columnId]);
+  }, [gutterFits, restoring, setPanelOpen, columnId]);
 
   // Light dismiss — Escape, or a pointer outside both the panel and any portal.
   useEffect(() => {
     if (mode !== 'overlay') return;
+    const focusToggle = () => hostEl?.querySelector<HTMLElement>('[data-session-panel-toggle]')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (hasOpenDialogOutside(rootRef.current)) return;
       setOverlayOpen(false);
+      focusToggle();
     };
     const onPointerDown = (event: PointerEvent) => {
       const node = event.target;
@@ -126,7 +137,13 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
       if (rootRef.current?.contains(node)) return;
       const element = node instanceof Element ? node : node.parentElement;
       if (element?.closest(PORTAL_SELECTOR)) return;
+      if (hostEl?.contains(node) && element?.closest(USABLE_SELECTOR)) return;
       setOverlayOpen(false);
+      // The press moves focus after this event. Where it landed on something
+      // focusable that keeps it; otherwise focus went down with the panel.
+      setTimeout(() => {
+        if (document.activeElement === null || document.activeElement === document.body) focusToggle();
+      });
     };
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -134,7 +151,7 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [mode, setOverlayOpen]);
+  }, [mode, setOverlayOpen, hostEl]);
 
   const hostRef = useCallback((el: HTMLElement | null) => setHostEl(el), []);
 

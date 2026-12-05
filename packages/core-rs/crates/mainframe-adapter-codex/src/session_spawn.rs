@@ -4,6 +4,7 @@ impl CodexSession {
         &self,
         options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn SessionSink>>,
+        opening: bool,
     ) -> Result<AdapterProcess, AdapterError> {
         let (options, sink) = self.configure_spawn(options, sink);
         if std::fs::metadata(&self.project_path).is_err() {
@@ -15,9 +16,15 @@ impl CodexSession {
         *self.approval_handler.lock_recover() = Some(approval.clone());
 
         let handlers = self.build_handlers(approval);
+        self.touch_activity();
         let client = Arc::new(JsonRpcClient::new(child, handlers));
-        *self.client.lock_recover() = Some(client.clone());
-        self.initialize_client(&client, &*sink).await?;
+        if opening {
+            self.initialize_opened_thread(&client, &*sink).await?;
+            *self.client.lock_recover() = Some(client.clone());
+        } else {
+            *self.client.lock_recover() = Some(client.clone());
+            self.initialize_client(&client, &*sink).await?;
+        }
 
         tracing::info!(
             session_id = %self.id,
@@ -43,6 +50,17 @@ impl CodexSession {
         self.get_process_info()
             .ok_or(AdapterError::Invariant("no process info"))
     }
+    async fn initialize_opened_thread(
+        &self,
+        client: &Arc<JsonRpcClient>,
+        sink: &dyn SessionSink,
+    ) -> Result<(), AdapterError> {
+        self.initialize_client(client, sink).await?;
+        self.resume_opened_thread(client)
+            .await
+            .inspect_err(|_| client.close())
+    }
+
     fn configure_spawn(
         &self,
         options: Option<SessionSpawnOptions>,
@@ -146,6 +164,8 @@ pub(super) fn build_app_server_command(
 ) -> tokio::process::Command {
     let path = mainframe_runtime::ResolvedPath::from_value(path);
     let mut cmd = mainframe_runtime::process::cli_command(executable, &path);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    cmd.process_group(0);
     cmd.arg("app-server");
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
@@ -164,6 +184,7 @@ pub(crate) async fn spawn_temp_app_server(
     let client = Arc::new(JsonRpcClient::new(
         child,
         JsonRpcHandlers {
+            on_activity: Box::new(|| {}),
             on_notification: Box::new(|_, _| {}),
             on_request: Box::new(|_, _, _| {}),
             on_error: Box::new(|_| {}),

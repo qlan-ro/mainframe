@@ -159,6 +159,10 @@ pub struct TodoListItem {
 pub struct UserContentBlock {
     #[serde(rename = "type")]
     pub kind: String,
+    #[serde(alias = "image_url", skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -169,6 +173,8 @@ pub struct UserContentBlock {
 #[serde(rename_all = "camelCase")]
 pub struct UserMessageItem {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
     /// Codex 0.125 stores the prompt under `content[].text`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<Vec<UserContentBlock>>,
@@ -282,16 +288,7 @@ pub struct SleepItem {
     pub duration_ms: i64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HookPromptFragment {
-    pub text: String,
-    pub hook_run_id: String,
-}
+pub use hook_prompt::*;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HookPromptItem {
-    pub id: String,
-    pub fragments: Vec<HookPromptFragment>,
-}
+#[path = "hook_prompt_items.rs"]
+mod hook_prompt;

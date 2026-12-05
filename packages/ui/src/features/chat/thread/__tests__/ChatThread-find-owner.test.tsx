@@ -6,19 +6,19 @@ const Focus = createContext('one');
 const Scope = createContext('one');
 vi.mock('@assistant-ui/react', () => ({
   ThreadPrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div> },
+  useAui: () => ({}),
   useAuiState: (select: (state: unknown) => unknown) =>
     select({ threads: { mainThreadId: useContext(Focus) }, threadListItem: { id: useContext(Scope) } }),
 }));
 vi.mock('../ChatThreadViewport', () => ({ ChatThreadViewport: () => null }));
 vi.mock('../ChatSelectionToolbar', () => ({ ChatSelectionToolbar: () => null }));
-vi.mock('../../tools/register-cards', () => ({}));
 vi.mock('../../composer/edit/composer-edit-context', () => ({
   ComposerEditProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('@/features/skills/use-chat-skills', () => ({
   SkillsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
-vi.mock('../../messages/compact/transcript-scope', () => ({
+vi.mock('../../messages/turn/transcript-scope', () => ({
   RootTranscriptScope: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 vi.mock('../../find/FindBar', () => ({ FindBar: () => <div data-testid="find-bar">{useContext(Scope)}</div> }));
@@ -27,25 +27,20 @@ vi.mock('../../find/DaemonFind', () => ({
 }));
 import { ChatThread } from '../ChatThread';
 
-function Split({ focused }: { focused: string }) {
-  return (
-    <Focus.Provider value={focused}>
-      <Scope.Provider value="one">
-        <ChatThread />
-      </Scope.Provider>
+it('leaves workspace and side threads without search ownership, even if they look focused', () => {
+  const view = render(
+    <Focus.Provider value="two">
       <Scope.Provider value="two">
         <ChatThread />
         <ChatThread variant="side" />
       </Scope.Provider>
-    </Focus.Provider>
+    </Focus.Provider>,
   );
-}
+  expect(view.queryByTestId('find-bar')).toBeNull();
+  expect(view.queryByTestId('search-owner')).toBeNull();
+});
 
-it('gives search and navigation to only the focused main chat across split focus changes', () => {
-  const view = render(<Split focused="one" />);
-  expect(view.getAllByTestId('find-bar')).toHaveLength(1);
-  expect(view.getByTestId('search-owner').textContent).toBe('one');
-  view.rerender(<Split focused="two" />);
-  expect(view.getAllByTestId('find-bar')).toHaveLength(1);
-  expect(view.getByTestId('search-owner').textContent).toBe('two');
+it('renders search supplied by the chat column', () => {
+  const view = render(<ChatThread header={<div data-testid="column-search" />} />);
+  expect(view.getByTestId('column-search')).toBeInTheDocument();
 });

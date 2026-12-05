@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { RotateCw, ExternalLink, Eraser } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCw, ExternalLink, Eraser } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { usePreviewAddress } from './use-preview-address';
@@ -58,6 +58,10 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
     }
   }
 
+  function goHistory(direction: -1 | 1) {
+    handle?.goHistory?.(direction).catch((error: unknown) => console.warn('[preview] history navigation', error));
+  }
+
   function handleReload() {
     if (!currentUrl) return;
     handle?.navigate(currentUrl).catch((e: unknown) => console.warn('[preview] url-bar reload', e));
@@ -73,8 +77,30 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
   }
 
   return (
-    <InputGroup className="h-7 min-w-0 flex-1">
+    <InputGroup className="ml-1 h-7 min-w-0 flex-1 rounded-md border-transparent bg-chrome-chip shadow-none dark:bg-chrome-chip">
       <InputGroupAddon className="gap-1">
+        <Hint label="Back">
+          <InputGroupButton
+            data-testid="preview-url-back"
+            size="icon-xs"
+            aria-label="Back"
+            disabled={!canAct || !handle?.goHistory}
+            onClick={() => goHistory(-1)}
+          >
+            <ChevronLeft />
+          </InputGroupButton>
+        </Hint>
+        <Hint label="Forward">
+          <InputGroupButton
+            data-testid="preview-url-forward"
+            size="icon-xs"
+            aria-label="Forward"
+            disabled={!canAct || !handle?.goHistory}
+            onClick={() => goHistory(1)}
+          >
+            <ChevronRight />
+          </InputGroupButton>
+        </Hint>
         <Hint label="Reload preview">
           <InputGroupButton
             data-testid="preview-url-reload"
@@ -83,14 +109,9 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
             onClick={handleReload}
             disabled={!canAct}
           >
-            <RotateCw />
+            <RotateCw className="size-4" />
           </InputGroupButton>
         </Hint>
-        {/* Live-address indicator: a pulse while the bar is wired to a webview. */}
-        <span
-          className={enabled ? 'size-1.5 animate-pulse rounded-full bg-success' : 'size-1.5 rounded-full bg-border'}
-          aria-hidden
-        />
       </InputGroupAddon>
 
       <InputGroupInput
@@ -106,7 +127,7 @@ export function PreviewUrlBar({ handle, seedUrl, enabled, onCommitUrl }: Preview
           setInvalid(false);
         }}
         onKeyDown={handleKeyDown}
-        className="font-mono text-sm"
+        className="text-meta/[1.45] text-ink-secondary md:text-meta/[1.45]"
       />
 
       <InputGroupAddon align="inline-end" className="gap-1">

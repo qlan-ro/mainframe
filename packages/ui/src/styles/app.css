@@ -8,25 +8,32 @@
    ════════════════════════════════════════════════════════════════════════ */
 @import './globals.css';
 @import './domain-tokens.css';
+@import './toasts.css';
+@import './graphite.css';
 
 /* Source detection roots at the entry sheet's directory (which would scan only
    styles/); the v2 sheet points at its own tree, this points at the rest. */
 @source "../";
 
-/* App theme overrides on top of the stock v2 preset. The preset's light
-   sidebar is a zero-chroma gray, which reads yellowish beside blue-leaning
-   content; a violet-leaning cool gray (#F5F5F8, hover #ECECEF — the
-   Linear/macOS chrome family) keeps it cool. Dark keeps the stock values.
-   MUST stay scoped to light: a bare `:root` ties the v2 `.dark` block on
-   specificity, and stylesheet order (which HMR reshuffles) then decides the
-   winner — the dark sidebar rendered light whenever this sheet came last. */
-:root:not(.dark) {
-  --sidebar: oklch(0.97 0.004 286);
-  --sidebar-accent: oklch(0.945 0.004 286);
+::selection {
+  background: var(--text-selection);
 }
 
-/* Native scrollbars/form controls must be painted for the active mode, or
-   WebKit draws light chrome (the white track) on dark surfaces. */
+/* Glyphs are drawn as the prototype draws them, without macOS's heavier subpixel weight. */
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Icons carry a 1.5 stroke on Lucide's 24-unit grid (DESIGN.md, Shapes), not its own
+   2: 1px in a 16px icon, 1.25px in the rail. An icon that names another width, as
+   attribute or utility, keeps it. */
+@layer base {
+  .lucide[stroke-width='2'] {
+    stroke-width: 1.5;
+  }
+}
+
+/* Native form controls must be painted for the active mode. */
 :root {
   color-scheme: light;
 }
@@ -65,42 +72,86 @@ code {
   opacity: 1;
 }
 
-/* WebKit needs direct track painting because its native track can ignore scrollbar-color. */
+/* Scrollbars (S3) are overlay thumbs only: no track and no gutter, in every
+   engine and with every macOS scroll-bar setting. WKWebView with "always show"
+   ignores scrollbar-color and takes 15px, so native bars are hidden outright and
+   `lib/overlay-scrollbars` draws `.mf-scrollbar` for the area that is hovered or
+   scrolling. `data-scrollbar="none"` opts a strip out of the thumb. */
 @layer base {
-  /* A vertical thumb sits 6px in from the right edge, so a scroller that ends
-     on a border (the transcript beside the docked panel) doesn't touch it.
-     The 8px thumb plus that gap is why vertical bars are 14px wide. */
-  @supports selector(*::-webkit-scrollbar) {
-    *::-webkit-scrollbar {
-      width: 14px;
-      height: 8px;
-    }
-    *::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    *::-webkit-scrollbar-thumb {
-      background: var(--border);
-      border-radius: 999px;
-    }
-    /* The 999px pill radius clamps to half the 14px box (7px), leaving the
-       painted 8px only 1px of rounding beside the 6px border. Per-corner radii
-       give 4px circles on both sides: 4 on the left, 10 − 6 on the right. */
-    *::-webkit-scrollbar-thumb:vertical {
-      border: solid transparent;
-      border-width: 0 6px 0 0;
-      border-radius: 4px 10px 10px 4px / 4px;
-      background-clip: padding-box;
-    }
+  * {
+    scrollbar-width: none;
   }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+}
 
-  @supports not selector(*::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
-    }
-    *:hover {
-      scrollbar-color: var(--border) transparent;
-    }
+/* The element is the 10px grab area; its span is the painted thumb, 6px wide and
+   2px from the edge, 8px under the pointer. Above every portal it may scroll. */
+.mf-scrollbar {
+  /* Where an edge resize strip keeps the outer 2px, the grab area starts after
+     them and thumb.ts sets this to 0: the paint stays 2px from the edge. */
+  --thumb-inset: 2px;
+  position: fixed;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  transition: opacity 250ms;
+}
+.mf-scrollbar[data-visible] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mf-scrollbar > span {
+  position: absolute;
+  inset: 0 var(--thumb-inset) 0 auto;
+  width: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--foreground) 26%, transparent);
+  transition:
+    width 120ms,
+    height 120ms,
+    background-color 120ms;
+}
+.mf-scrollbar[data-axis='x'] > span {
+  inset: auto 0 var(--thumb-inset) 0;
+  width: auto;
+  height: 6px;
+}
+.mf-scrollbar:is(:hover, [data-dragging]) > span {
+  width: 8px;
+  background: color-mix(in srgb, var(--foreground) 42%, transparent);
+}
+.mf-scrollbar[data-axis='x']:is(:hover, [data-dragging]) > span {
+  width: auto;
+  height: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-scrollbar,
+  .mf-scrollbar > span {
+    transition: none;
+  }
+}
+
+/* xterm draws its own overlay bar (terminal-cache.ts sets its 10px lane and its
+   colours); only its geometry and fade are ours to match. It styles the slider
+   inline, hence !important. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  left: 2px !important;
+  width: 6px !important;
+  border-radius: 3px;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active) {
+  left: 0 !important;
+  width: 8px !important;
+  border-radius: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xterm .xterm-scrollable-element > :is(.visible, .invisible.fade) {
+    transition: none;
   }
 }
 
@@ -128,52 +179,39 @@ code {
   -webkit-app-region: no-drag;
 }
 
-/* Toasts: a themed grid card. Header row `icon | content | close`, then a
-   full-width footer for buttons. Selectors out-rank sonner's injected
-   `[data-sonner-toast][data-styled='true']` rules; its `--gray*` palette is
-   bypassed by painting from app tokens. */
-[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 8px;
-  row-gap: 8px;
-  padding: 12px;
-  border: 0;
+/* The boot cover's spinner (ContentCard.tsx): on the cover from its first frame,
+   transparent until the restore has lasted its delay. A CSS delay, not a timer, so a
+   main thread busy mounting the shell cannot hold it back. A step, not a fade, so it
+   holds under prefers-reduced-motion too. */
+@keyframes mf-boot-spinner-in {
+  to {
+    opacity: 1;
+  }
+}
+[data-boot-spinner] {
+  display: inline-flex;
+  opacity: 0;
+  animation: mf-boot-spinner-in 0s linear var(--mf-boot-spinner-delay, 400ms) forwards;
+}
+
+/* A jump marks the transcript row it lands on for about 2s: the tint is still
+   under prefers-reduced-motion, and fades out otherwise. */
+@keyframes mf-activity-flash {
+  0%,
+  35% {
+    background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+[data-activity-flash] {
   border-radius: var(--radius-md);
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
-    0 4px 12px rgb(0 0 0 / 0.1);
-  background: var(--popover);
-  color: var(--popover-foreground);
+  background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+  animation: mf-activity-flash 2.2s ease-out forwards;
 }
-/* Unlayered sonner rules beat Tailwind utilities, so the muted colour lives here. */
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-description] {
-  color: var(--muted-foreground);
-}
-[data-sonner-toaster] [data-sonner-toast] [data-icon] {
-  grid-column: 1;
-  grid-row: 1;
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-content] {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  gap: 2px;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-toast-close] {
-  grid-column: 3;
-  grid-row: 1;
-  margin: -4px -4px 0 0;
-}
-[data-sonner-toaster] [data-sonner-toast] [data-toast-footer] {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-/* No icon (e.g. default type): content takes the first column. */
-[data-sonner-toaster] [data-sonner-toast]:not(:has([data-icon])) [data-content] {
-  grid-column: 1 / 3;
+@media (prefers-reduced-motion: reduce) {
+  [data-activity-flash] {
+    animation: none;
+  }
 }

@@ -1,0 +1,49 @@
+//! What a live stub's sessions share with the test driving them.
+use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use mainframe_adapter_api::SessionSink;
+use mainframe_types::adapter::ControlResponse;
+
+/// What a live stub's sessions share with the test driving them.
+#[derive(Default)]
+pub(crate) struct LiveStub {
+    pub(super) sinks: Mutex<HashMap<String, Arc<dyn SessionSink>>>,
+    pub(super) answers: Mutex<Vec<ControlResponse>>,
+    /// Every message sent to a session, as `(chat, text)`.
+    pub(super) sent: Mutex<Vec<(String, String)>>,
+    /// Every steer a session took, as `(chat, text, uuid)`.
+    pub(super) steered: Mutex<Vec<(String, String, Option<String>)>>,
+    /// Sessions acknowledge queued input by replaying its uuid, as Claude.
+    pub(crate) replay_ack: AtomicBool,
+    /// Sessions report work outliving their turn (a background command).
+    pub(crate) work_busy: AtomicBool,
+}
+
+impl LiveStub {
+    /// The sink of the session spawned for `chat_id`.
+    pub(crate) fn sink(&self, chat_id: &str) -> Arc<dyn SessionSink> {
+        self.sinks.lock().unwrap()[chat_id].clone()
+    }
+
+    /// Whether a session was spawned for `chat_id`.
+    pub(crate) fn has_sink(&self, chat_id: &str) -> bool {
+        self.sinks.lock().unwrap().contains_key(chat_id)
+    }
+
+    /// What the sessions were sent, oldest first, as `(chat, text)`.
+    pub(crate) fn sent(&self) -> Vec<(String, String)> {
+        self.sent.lock().unwrap().clone()
+    }
+
+    /// What the sessions took as steers, oldest first.
+    pub(crate) fn steered(&self) -> Vec<(String, String, Option<String>)> {
+        self.steered.lock().unwrap().clone()
+    }
+
+    /// Every permission answer the sessions received, oldest first.
+    pub(crate) fn answers(&self) -> Vec<ControlResponse> {
+        self.answers.lock().unwrap().clone()
+    }
+}

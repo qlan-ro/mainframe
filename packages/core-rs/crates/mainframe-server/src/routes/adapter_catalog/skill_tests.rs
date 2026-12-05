@@ -5,10 +5,9 @@ use crate::test_support::read_json as read;
 #[cfg(unix)]
 #[tokio::test]
 async fn list_codex_skills_uses_cli_catalog() {
-    use std::os::unix::fs::PermissionsExt;
     let temp = tempfile::tempdir().unwrap();
     let binary = temp.path().join("codex");
-    std::fs::write(&binary, r#"#!/bin/sh
+    mainframe_runtime::test_support::write_shell_script(&binary, r#"#!/bin/sh
 while IFS= read -r line; do
 case "$line" in
   *'"method":"initialize"'*) printf '%s\n' '{"id":1,"result":{}}' ;;
@@ -16,7 +15,6 @@ case "$line" in
 esac
 done
 "#).unwrap();
-    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut ctx = AppCtx::test_ctx();
     Arc::get_mut(&mut ctx).unwrap().core.resolved_path =
         mainframe_runtime::ResolvedPath::from_value(temp.path().to_str().unwrap());

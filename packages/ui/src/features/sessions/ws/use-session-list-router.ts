@@ -9,6 +9,9 @@
  *                                          re-derives custom from the daemon)
  *   chat.notification / permission(notify) → unread.markUnread()
  *   chat.notification (attention_request)  → host.notify() (OS banner)
+ *   socket (re)connected                → threads.reload() (what moved while
+ *                                          it was down was never sent); a boot
+ *                                          connect waits for the list to load
  *
  * On every active-thread change it also: clears the active chat's unread,
  * clears the project filter when the activated chat crosses projects, adopts
@@ -30,26 +33,25 @@ import type { Chat } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '../../../lib/daemon/ws-client';
 import { getHost } from '../../../lib/host';
 import { useUnreadStore } from '../../../store/unread-store';
-import { useZonesStore } from '../../chat/zones/zones-store';
+import { useMountedConversations } from '../../workspace-chat/mounted-conversations';
 import { useSessionFilters } from '../../../store/session-filters';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
-import { isCreateInFlight } from '../runtime/new-thread-coordinator';
+import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
-import { pickInitialSession } from '../view-model/initial-session';
+import { matchesProjectScope } from '../filter/apply-session-filters';
 import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
-
-/** The previous layout-followed session, for the split-member gate below. */
-let lastLayoutSessionId: string | null = null;
+import { useHeldQueuePrune } from './use-held-queue-prune';
+import { useBootAutoSelect } from './use-boot-auto-select';
 
 /** Persist the newly-active session (boot restore + per-project + workspace layout). */
-function rememberActiveSession(active: SessionItem | undefined, items: readonly SessionItem[]): void {
+function rememberActiveSession(active: SessionItem | undefined): void {
   if (active?.remoteId == null) return;
   useLastSessionStore.getState().setLastSessionId(active.remoteId);
   if (active.custom?.projectId != null) {
@@ -58,31 +60,20 @@ function rememberActiveSession(active: SessionItem | undefined, items: readonly 
   // Follow the active session with its remembered workspace layout, keyed by the
   // stable daemon chat id. This function only runs for a real (non-draft) active
   // item — the draft's own layout key is set in the caller's draft branch instead.
-  // ALSO skipped when flipping focus BETWEEN the two chats of an open split:
-  // the surface arrangement belongs to the visible split there, and swapping
-  // per-session layouts made the workspace blink in and out per zone click.
-  const zonePair = useZonesStore.getState().zones;
-  if (zonePair != null && lastLayoutSessionId != null) {
-    const memberRemoteIds = zonePair.map((id) => items.find((t) => t.id === id)?.remoteId ?? id);
-    if (memberRemoteIds.includes(active.remoteId) && memberRemoteIds.includes(lastLayoutSessionId)) {
-      lastLayoutSessionId = active.remoteId;
-      return;
-    }
-  }
-  lastLayoutSessionId = active.remoteId;
   useLayoutStore.getState().setActiveSession(active.remoteId);
 }
 
 /** Clear the project scope when the activated chat's project falls outside it. */
 function clearFilterOnCrossProject(active: SessionItem | undefined): void {
   const { filterProjectIds, clearProjectFilter } = useSessionFilters.getState();
-  const projectId = active?.custom?.projectId;
-  if (filterProjectIds.size > 0 && projectId != null && !filterProjectIds.has(projectId)) {
+  if (active?.custom?.projectId != null && !matchesProjectScope(active, filterProjectIds)) {
     clearProjectFilter();
   }
 }
 
 export function useSessionListRouter(): void {
+  // First: the boot selection below yields to a draft brought from another daemon.
+  useDraftCarry();
   // The `threads` SCOPE, not the client: `useAui()` returns a fresh client on
   // every main-thread switch, and the WS wiring below must outlive those.
   const threads = useAui().threads;
@@ -97,25 +88,22 @@ export function useSessionListRouter(): void {
 
   // Keep a ref so the router callback (created once in the [threads] effect) can
   // read the current active thread id without closing over a stale value.
-  // While the split is VISIBLE, both zone chats count as viewed: they join the
-  // suppression set and clear their dots on entry. A PARKED pair is off screen
-  // and badges normally.
-  const zones = useZonesStore((s) => s.zones);
+  // A chat showing in a workspace tab counts as viewed too: it joins the
+  // suppression set and clears its dot. A tab behind another badges normally.
+  const viewedInTabs = useMountedConversations((s) => s.viewed);
   const activeChatIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const active = mainThreadId == null ? undefined : items.find((t) => t.id === mainThreadId);
-    const zoneIds = zones != null && mainThreadId != null && zones.includes(mainThreadId) ? zones : [];
-    const zoneRemotes = zoneIds
-      .map((id) => items.find((t) => t.id === id)?.remoteId)
-      .filter((id): id is string => id != null);
     activeChatIdsRef.current = new Set(
-      [mainThreadId ?? undefined, active?.id, active?.remoteId, ...zoneIds, ...zoneRemotes].filter(
+      [mainThreadId ?? undefined, active?.id, active?.remoteId, ...viewedInTabs].filter(
         (id): id is string => id != null,
       ),
     );
     const unreadStore = useUnreadStore.getState();
-    for (const id of [...zoneIds, ...zoneRemotes]) unreadStore.clearUnread(id);
-  }, [items, mainThreadId, zones]);
+    for (const id of viewedInTabs) unreadStore.clearUnread(id);
+  }, [items, mainThreadId, viewedInTabs]);
+
+  const reloadAfterBootLoadRef = useRef<(() => void) | null>(null);
 
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
@@ -160,8 +148,23 @@ export function useSessionListRouter(): void {
           .catch((err: unknown) => console.warn('[sessions/useSessionListRouter] notify failed', err));
       },
     });
+    // Events are not replayed: a gate opened, a run ended or a chat created while
+    // the socket was down reaches the list only by asking again.
+    // At boot the socket can open while the runtime's own first load is running, whose
+    // answer may be older than the socket. Reloading at once would discard that answer,
+    // leaving no list if the second request fails, so it waits for the load to settle.
+    let booting = !daemonWs.connected;
+    const unsubscribeConnection = daemonWs.subscribeConnection(() => {
+      const bootLoadRunning = booting && threads.getState().isLoading;
+      booting = false;
+      if (!daemonWs.connected) return;
+      if (bootLoadRunning) reloadAfterBootLoadRef.current = scheduleReload;
+      else scheduleReload();
+    });
     return () => {
       if (cooling != null) clearTimeout(cooling);
+      reloadAfterBootLoadRef.current = null;
+      unsubscribeConnection();
       router.dispose();
     };
     // The scope's identity survives a thread switch (the client's does not), so
@@ -170,6 +173,15 @@ export function useSessionListRouter(): void {
     // would drop a queued trailing reload, stranding the list on stale metadata
     // until the next event.
   }, [threads]);
+
+  const isLoading = useAuiState((s) => s.threads.isLoading);
+  useBootAutoSelect(items, mainThreadId, threads, newThreadSwitchPending, isLoading);
+  useEffect(() => {
+    if (isLoading) return;
+    const reload = reloadAfterBootLoadRef.current;
+    reloadAfterBootLoadRef.current = null;
+    reload?.();
+  }, [isLoading]);
 
   // Active-thread side-effects: unread clear, cross-project filter clear, and the
   // archived-active fallback. `lastActiveRef` dedupes the once-per-activation work;
@@ -180,7 +192,6 @@ export function useSessionListRouter(): void {
   useEffect(() => {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
-    const onDraft = active == null || mainThreadId.startsWith('__LOCALID_');
 
     // Desktop parity: land on the last-used (else most-recent) non-archived session,
     // respecting the active project filter. pickArchiveFallback skips archived items.
@@ -191,12 +202,8 @@ export function useSessionListRouter(): void {
         useLastSessionStore.getState().lastSessionId,
       );
 
-    if (onDraft) {
-      // First-send handoff (todo #210): the draft's initialize stamped a remoteId,
-      // and the chat.created reload re-keyed the list to the canonical remote item —
-      // stranding the selection on the orphaned local draft (custom-less → no launch
-      // scope → the workspace empties; the sidebar shows the new session
-      // unselected). Adopt the remote item, exactly like the manual sidebar click.
+    if (active?.remoteId == null) {
+      // Recover selection if only the remote-keyed item has list metadata.
       const draftRemoteId = threadItems.find((t) => t.id === mainThreadId)?.remoteId;
       if (draftRemoteId != null && items.some((t) => t.id === draftRemoteId)) {
         // Carry the draft's arrangement onto the real chat id before switching, so
@@ -219,7 +226,6 @@ export function useSessionListRouter(): void {
       // rememberActiveSession ever restores its layout.
       if (isDraftSessionId(mainThreadId) && useLayoutStore.getState().activeSessionId !== mainThreadId) {
         useLayoutStore.getState().setActiveSession(mainThreadId);
-        lastLayoutSessionId = mainThreadId;
         lastActiveRef.current = mainThreadId;
       }
 
@@ -233,7 +239,6 @@ export function useSessionListRouter(): void {
       }
       return;
     }
-    if (active == null) return; // unreachable (onDraft covers it) — narrows for TS
 
     // Defensive: aui usually switches away first, but if the active thread itself
     // is archived out from under us, fall back the same way — unless a New is
@@ -246,45 +251,22 @@ export function useSessionListRouter(): void {
     }
 
     prevRealActiveRef.current = mainThreadId;
-    if (mainThreadId === lastActiveRef.current) return;
-    lastActiveRef.current = mainThreadId;
+    if (active.remoteId === lastActiveRef.current) return;
+    lastActiveRef.current = active.remoteId;
+    if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
 
     const unreadStore = useUnreadStore.getState();
     unreadStore.clearUnread(mainThreadId);
-    if (active.remoteId != null && active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
-    rememberActiveSession(active, items);
+    if (active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
+    rememberActiveSession(active);
     clearFilterOnCrossProject(active);
   }, [mainThreadId, items, threadItems, threads, newThreadSwitchPending]);
 
-  // Boot auto-select: open a session once the list first loads, so the app doesn't
-  // land on the empty new-thread picker. Prefers the last session open before the
-  // app closed (persisted by daemon chat id), falling back to the most-recent one
-  // when it's gone or archived. One-shot — consumed on the first non-empty list —
-  // and only while on the boot draft (mainThreadId null/`__LOCALID_*`), so it
-  // never overrides a thread the user opened or a new chat they started sending.
-  //
-  // A create in flight for the draft means the user already chose it by sending.
-  // On a fresh install the first non-empty list is the reload triggered by that
-  // chat's own `chat.created`, which lands before the create workflow settles;
-  // switching then reads as abandoning the draft and destroys the new chat.
-  const didAutoSelectRef = useRef(false);
-  useEffect(() => {
-    if (didAutoSelectRef.current || items.length === 0) return;
-    didAutoSelectRef.current = true;
-
-    const onBootDraft = mainThreadId == null || mainThreadId.startsWith('__LOCALID_');
-    // The one-shot is consumed above regardless — a New switch pending (todo
-    // #375) means the user already chose it, same as isCreateInFlight.
-    if (!onBootDraft || newThreadSwitchPending || (mainThreadId != null && isCreateInFlight(mainThreadId))) return;
-
-    const target = pickInitialSession(items, useLastSessionStore.getState().lastSessionId);
-    if (target != null && target !== mainThreadId) {
-      threads.switchToThread(target);
-    }
-  }, [items, mainThreadId, threads, newThreadSwitchPending]);
-
   // Ghost-chat prune (todo #346) — see use-ghost-chat-prune.ts.
   useGhostChatPrune(items, threads);
+
+  // Held messages of sessions removed while this client was away.
+  useHeldQueuePrune();
 
   // GC: prune persisted layout entries for sessions no longer in the thread list.
   // Guard: only when the list is non-empty to avoid wiping everything before first load.

@@ -2,7 +2,10 @@ use super::idle_compaction_tests::{compactor, fixture};
 use super::idle_test_session::IdleTestSession;
 use super::*;
 use crate::chat_surface::{ChatSurface, ChatSurfaceEvent};
+use mainframe_acp::history_page::{PageOptions, prepare};
+use mainframe_acp::history_window::encode_range;
 use mainframe_types::{
+    acp::extensions::HistoryPageParams,
     adapter::{ContextUsage, SessionResult},
     sync::LockExt as _,
 };
@@ -28,6 +31,12 @@ fn result() -> SessionResult {
 #[tokio::test(flavor = "multi_thread")]
 async fn idle_compaction_only_emits_display_and_keeps_real_activity() {
     let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    let earlier_id = {
+        let mut cache = manager.shared.messages.lock_recover();
+        let delta = cache.project_display("c", None, None, || deps.display_projector("c"));
+        let messages = delta.snapshot.materialize();
+        encode_range(&messages, None, 0, 1)[0][0].id().to_owned()
+    };
     let surface = Arc::new(Surface::default());
     manager.event_handler.set_chat_surface(surface.clone());
     *deps.push.task_complete.lock_recover() = true;
@@ -40,7 +49,8 @@ async fn idle_compaction_only_emits_display_and_keeps_real_activity() {
     };
     session.started.notified().await;
     let sink = session.sink.lock_recover().as_ref().unwrap().clone();
-    assert_silent_callbacks(&deps, &session, &surface, &sink);
+    assert_silent_callbacks(&deps, &session, &sink);
+    assert_marker_pages(&surface, &earlier_id);
     let before = manager.shared.active("c").unwrap().lock_recover().clone();
     assert_eq!(before.last_used_at, 10);
     assert_eq!(before.chat.total_cost, 0.0);
@@ -78,7 +88,6 @@ async fn idle_compaction_only_emits_display_and_keeps_real_activity() {
 fn assert_silent_callbacks(
     deps: &crate::test_support::FakeDeps,
     session: &IdleTestSession,
-    surface: &Surface,
     sink: &Arc<dyn mainframe_adapter_api::SessionSink>,
 ) {
     sink.on_result(result());
@@ -93,19 +102,38 @@ fn assert_silent_callbacks(
         total_tokens: 99_000,
         max_tokens: 200_000,
         percentage: 49.5,
+        breakdown: None,
     });
     let request = session.requests.lock_recover()[0].clone();
     sink.on_compact_with_metadata(request.metadata(Some("boundary")));
     assert_eq!(deps.idle_markers("c").unwrap().len(), 1);
     assert!(deps.events().is_empty());
     assert!(deps.push.pushes().is_empty());
-    assert!(
-        surface
-            .0
-            .lock_recover()
-            .iter()
-            .all(|e| matches!(e, ChatSurfaceEvent::DisplayRevision { .. }))
+}
+
+fn assert_marker_pages(surface: &Surface, earlier_id: &str) {
+    let events = surface.0.lock_recover();
+    assert_eq!(events.len(), 1);
+    let ChatSurfaceEvent::DisplayRevision { delta, .. } = &events[0] else {
+        unreachable!("idle marker must emit a display revision");
+    };
+    let messages = delta.snapshot.materialize();
+    assert_eq!(delta.stats.full_rebuilds, 0);
+    let page = prepare(
+        &messages,
+        &HistoryPageParams {
+            session_id: "c".into(),
+            before: "boundary".into(),
+            containers: None,
+            items: None,
+            turns: Some(1),
+            until_item_id: None,
+        },
+        PageOptions::default(),
     );
+    assert_ne!(page.result.stale, Some(true));
+    assert_eq!(page.containers.len(), 1);
+    assert_eq!(page.containers[0][0].id(), earlier_id);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -162,7 +190,7 @@ async fn idle_compaction_interrupt_does_not_mark_next_real_run_interrupted() {
         })
     };
     session.started.notified().await;
-    manager.lifecycle.interrupt_chat("c").await;
+    manager.lifecycle.interrupt_chat("c").await.unwrap();
     assert!(
         !manager
             .shared
@@ -175,7 +203,7 @@ async fn idle_compaction_interrupt_does_not_mark_next_real_run_interrupted() {
     session
         .ready
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    manager.lifecycle.interrupt_chat("c").await;
+    manager.lifecycle.interrupt_chat("c").await.unwrap();
     assert!(
         !manager
             .shared

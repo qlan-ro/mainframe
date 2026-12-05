@@ -1,9 +1,12 @@
 use super::*;
 impl ClaudeSession {
     pub(crate) fn process_exited(&self, sink: &dyn SessionSink) {
+        *self.permission_report.lock_recover() = PermissionReport::default();
         self.maintenance.finish(false);
+        *self.quiescence.lock_recover() = Default::default();
         *self.cache_evidence.lock_recover() = Default::default();
         let mut state = self.state();
+        state.active_stop_hooks.clear();
         state.presentation.invalidate(sink);
         state.child = None;
         drop(state);
@@ -34,20 +37,30 @@ impl ClaudeSession {
         if self.maintenance.suppressing() {
             self.maintenance.timeout();
         }
-        self.state().presentation.invalidate(&NullSink);
+        let sink = self.permission_report.lock_recover().sink.clone();
+        let sink = sink.and_then(|sink| sink.upgrade());
+        self.state()
+            .presentation
+            .cancel(sink.as_deref().unwrap_or(&NullSink));
         let child = self.state().child.clone();
         let Some(child) = child else { return Ok(()) };
 
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
-        let task_ids: Vec<String> = { self.state().active_tasks.keys().cloned().collect() };
+        let task_ids: Vec<String> = self
+            .state()
+            .active_tasks
+            .iter()
+            .filter(|(_, task)| !task.completed)
+            .map(|(id, _)| id.clone())
+            .collect();
         for task_id in &task_ids {
             self.send_control(
                 stdin.as_ref(),
                 &json!({ "subtype": "stop_task", "task_id": task_id }),
             );
         }
-        self.state().active_tasks.clear();
+        self.state().active_tasks.retain(|_, task| task.completed);
         let state = self.state.clone();
         let child_for_timer = child.clone();
         let session_id = self.id.clone();
@@ -117,25 +130,88 @@ impl ClaudeSession {
         )
     }
     pub async fn load_history(&self) -> Result<Vec<ChatMessage>, AdapterError> {
-        match self.resume_target().await {
-            crate::fork::ResumeTarget::Own(id) => Ok(crate::history::load_history_with_index(
-                &id,
-                &self.project_path,
-                self.session_file_path.as_deref(),
-                self.history_index.as_deref(),
-            )
-            .await),
+        let (messages, files) = self.read_history(true).await?;
+        *self.history_files.lock_recover() = Some(files);
+        Ok(messages)
+    }
+    /// The newest whole turns of the history, read from the end of the main
+    /// transcript, or `None` when the cut cannot be settled from the tail.
+    pub async fn load_history_window(
+        &self,
+        req: mainframe_adapter_api::WindowRequest<'_>,
+    ) -> Result<Option<mainframe_adapter_api::HistoryPage>, AdapterError> {
+        let Some((id, _, discovered)) = self.discover_history().await else {
+            return Ok(None);
+        };
+        crate::history::load_history_window(&id, &discovered, req).await
+    }
+    /// Whether [`load_history_window`](Self::load_history_window) would read
+    /// from the end at all: one complete main transcript long enough for it.
+    pub async fn will_page_history(&self) -> bool {
+        match self.discover_history().await {
+            Some((_, _, discovered)) => crate::history::history_window_eligible(&discovered).await,
+            None => false,
+        }
+    }
+    /// [`load_history`](Self::load_history) with a capped parse budget, for a
+    /// refresh nobody is waiting on.
+    pub async fn load_history_background(&self) -> Result<Vec<ChatMessage>, AdapterError> {
+        let (messages, files) = match self.discover_history().await {
+            Some((id, base, found)) => {
+                crate::history::history_worker::load_discovered_history_as(
+                    true, &id, &found, &base, true,
+                )
+                .await?
+            }
+            None => Default::default(),
+        };
+        *self.history_files.lock_recover() = Some(files);
+        Ok(messages)
+    }
+    pub(super) async fn read_history(
+        &self,
+        messages: bool,
+    ) -> Result<
+        (
+            Vec<ChatMessage>,
+            mainframe_adapter_api::CollectedHistoryFiles,
+        ),
+        AdapterError,
+    > {
+        let Some((id, base, discovered)) = self.discover_history().await else {
+            return Ok(Default::default());
+        };
+        crate::history::load_discovered_history(&id, &discovered, &base, messages).await
+    }
+    pub(super) async fn discover_history(
+        &self,
+    ) -> Option<(String, String, crate::history::DiscoveredFiles)> {
+        let (id, base, discovered) = match self.resume_target().await {
+            crate::fork::ResumeTarget::Own(id) => {
+                let base =
+                    crate::transcript::get_session_jsonl_path(&id, &self.project_path).project_dir;
+                let found = crate::history::history_discovery::discover_indexed_session_files(
+                    &id,
+                    &self.project_path,
+                    self.session_file_path.as_deref(),
+                    self.history_index.as_deref(),
+                )
+                .await;
+                (id, base, found)
+            }
             crate::fork::ResumeTarget::Fork(path) => {
                 let (session_id, dir) = fork_snapshot_lookup(&path, &self.fork_source);
-                Ok(crate::history::load_history_in_dir_with_index(
+                let found = crate::history::history_discovery::discover_indexed_files_in_dir(
                     &session_id,
                     &dir,
                     self.history_index.as_deref(),
                 )
-                .await)
+                .await;
+                (session_id, dir, found)
             }
-            crate::fork::ResumeTarget::Fresh => Ok(vec![]),
-        }
+            crate::fork::ResumeTarget::Fresh => return None,
+        };
+        Some((id, base, discovered))
     }
     /// `load_history`'s own transcript files (main + subagent), resolved the
     /// same way — the history snapshot cache's freshness fingerprint
@@ -143,26 +219,8 @@ impl ClaudeSession {
     /// it must mirror every branch `load_history` takes, not just the common
     /// one.
     pub async fn history_sources(&self) -> Vec<std::path::PathBuf> {
-        let discovered = match self.resume_target().await {
-            crate::fork::ResumeTarget::Own(id) => {
-                crate::history::history_discovery::discover_indexed_session_files(
-                    &id,
-                    &self.project_path,
-                    self.session_file_path.as_deref(),
-                    self.history_index.as_deref(),
-                )
-                .await
-            }
-            crate::fork::ResumeTarget::Fork(path) => {
-                let (session_id, dir) = fork_snapshot_lookup(&path, &self.fork_source);
-                crate::history::history_discovery::discover_indexed_files_in_dir(
-                    &session_id,
-                    &dir,
-                    self.history_index.as_deref(),
-                )
-                .await
-            }
-            crate::fork::ResumeTarget::Fresh => return Vec::new(),
+        let Some((_, _, discovered)) = self.discover_history().await else {
+            return Vec::new();
         };
         if !discovered.complete {
             return Vec::new();
@@ -175,35 +233,39 @@ impl ClaudeSession {
     }
     pub async fn extract_plan_files(&self) -> Result<Vec<String>, AdapterError> {
         match self.resume_target().await {
-            crate::fork::ResumeTarget::Own(id) => Ok(crate::history::extract_plan_file_paths(
-                &id,
-                &self.project_path,
-                self.session_file_path.as_deref(),
-            )
-            .await),
+            crate::fork::ResumeTarget::Own(id) => {
+                crate::history::extract_plan_file_paths(
+                    &id,
+                    &self.project_path,
+                    self.session_file_path.as_deref(),
+                )
+                .await
+            }
             crate::fork::ResumeTarget::Fork(path) => {
                 let (session_id, dir) = fork_snapshot_lookup(&path, &self.fork_source);
-                Ok(crate::history::extract_plan_file_paths_in_dir(&session_id, &dir).await)
+                crate::history::extract_plan_file_paths_in_dir(&session_id, &dir).await
             }
             crate::fork::ResumeTarget::Fresh => Ok(vec![]),
         }
     }
     pub async fn extract_skill_files(&self) -> Result<Vec<SkillFileEntry>, AdapterError> {
         match self.resume_target().await {
-            crate::fork::ResumeTarget::Own(id) => Ok(crate::history::extract_skill_file_paths(
-                &id,
-                &self.project_path,
-                self.session_file_path.as_deref(),
-            )
-            .await),
+            crate::fork::ResumeTarget::Own(id) => {
+                crate::history::extract_skill_file_paths(
+                    &id,
+                    &self.project_path,
+                    self.session_file_path.as_deref(),
+                )
+                .await
+            }
             crate::fork::ResumeTarget::Fork(path) => {
                 let (session_id, dir) = fork_snapshot_lookup(&path, &self.fork_source);
-                Ok(crate::history::extract_skill_file_paths_in_dir(
+                crate::history::extract_skill_file_paths_in_dir(
                     &session_id,
                     &dir,
                     &self.project_path,
                 )
-                .await)
+                .await
             }
             crate::fork::ResumeTarget::Fresh => Ok(vec![]),
         }

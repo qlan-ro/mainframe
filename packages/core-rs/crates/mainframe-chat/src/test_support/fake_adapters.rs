@@ -30,6 +30,7 @@ pub(crate) enum PinFailure {
 
 #[derive(Default)]
 pub(crate) struct FakeAdapterPort {
+    pub(crate) real_display: std::sync::atomic::AtomicBool,
     pub(crate) scan_gate: Mutex<Option<Arc<tokio::sync::Notify>>>,
     pub(crate) scan_started: tokio::sync::Notify,
     /// `locate_transcript`'s answer (`None` = cannot determine).
@@ -44,8 +45,12 @@ pub(crate) struct FakeAdapterPort {
     pub(crate) history_loads: Arc<AtomicUsize>,
     /// `AdapterSession::history_sources()` for every `FakeSession` handed out.
     pub(crate) history_sources: Mutex<Vec<std::path::PathBuf>>,
+    /// The files each read collects, and what every scan was handed.
+    pub(crate) scan: super::fake_scan::FakeScan,
     /// When `Some`, `create_session` returns it instead of a `FakeSession`.
     pub(crate) session_to_return: Mutex<Option<Arc<dyn AdapterSession>>>,
+    /// Sessions by provider session id, ahead of `session_to_return`.
+    pub(crate) sessions_by_native: Mutex<HashMap<String, Arc<dyn AdapterSession>>>,
     /// Every `SessionOptions` `create_session` was called with, in order.
     pub(crate) created_sessions: Mutex<Vec<SessionOptions>>,
     /// What every `FakeSession` this hands out sets `spawn_ok` to.
@@ -100,7 +105,7 @@ impl AdapterPort for FakeDeps {
         raw: &[ChatMessage],
         categories: Option<&ToolCategories>,
     ) -> Vec<DisplayMessage> {
-        FakeAdapterPort::convert(raw, categories)
+        self.adapters.project(raw, categories)
     }
     fn display_projector(&self, _chat_id: &str) -> Box<dyn mainframe_display::DisplayProjector> {
         if let Some(factory) = self.adapters.projector_factory {
@@ -149,8 +154,7 @@ impl AdapterPort for FakeDeps {
         _adapter_id: &str,
         options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
-        self.adapters.created_sessions.lock_recover().push(options);
-        if let Some(session) = self.adapters.session_to_return.lock_recover().clone() {
+        if let Some(session) = self.adapters.record_session(options) {
             return Some(session);
         }
         self.adapters.history.lock_recover().clone().map(|history| {
@@ -158,6 +162,7 @@ impl AdapterPort for FakeDeps {
                 history,
                 history_loads: Some(Arc::clone(&self.adapters.history_loads)),
                 history_sources: self.adapters.history_sources.lock_recover().clone(),
+                collects_files: self.adapters.scan.collects.lock_recover().clone(),
                 spawn_ok: *self.adapters.spawn_ok.lock_recover(),
                 ..Default::default()
             }) as Arc<dyn AdapterSession>
@@ -173,14 +178,9 @@ impl AdapterPort for FakeDeps {
         &'a self,
         _chat_id: &'a str,
         _canonical: Option<&'a [ChatMessage]>,
+        files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
     ) -> BoxFuture<'a, ()> {
-        let gate = self.adapters.scan_gate.lock_recover().clone();
-        Box::pin(async move {
-            self.adapters.scan_started.notify_one();
-            if let Some(gate) = gate {
-                gate.notified().await;
-            }
-        })
+        self.adapters.scan(files)
     }
     fn resolve_tuning<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, Option<ResolvedTuning>> {
         let resolved = self.adapters.resolved_tuning.lock_recover().clone();

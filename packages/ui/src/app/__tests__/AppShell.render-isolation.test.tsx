@@ -11,7 +11,7 @@
  * subscribe to one test store, which the test bumps to stand in for a reload,
  * a switch or a background `chat.updated`.
  */
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -75,10 +75,12 @@ vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar') }));
 vi.mock('../../layout/NavRail', () => ({ NavRail: counted('NavRail') }));
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
+vi.mock('@/features/session-tabs/use-session-tabs-sync', () => ({ useSessionTabsSync: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));
 vi.mock('@/features/palette/SpotlightPalette', () => ({ SpotlightPalette: counted('SpotlightPalette') }));
+vi.mock('@/features/request-toasts/RequestToasts', () => ({ RequestToasts: () => null }));
 vi.mock('@/features/sessions/ArchiveWorktreeDialog', () => ({
   ArchiveWorktreeDialog: counted('ArchiveWorktreeDialog'),
 }));
@@ -92,12 +94,13 @@ vi.mock('../../features/automations/AutomationsSurface', () => ({ AutomationsSur
 vi.mock('../../features/setup-advisor/AdvisorSurface', () => ({ AdvisorSurface: counted('AdvisorSurface') }));
 vi.mock('../../features/settings/SettingsSurface', () => ({ SettingsSurface: counted('SettingsSurface') }));
 vi.mock('../../components/overlays/ConfirmDialogHost', () => ({ ConfirmDialogHost: counted('ConfirmDialogHost') }));
-vi.mock('../../features/review/ReviewPanel', () => ({ ReviewPanel: counted('ReviewPanel') }));
+vi.mock('../../features/review/LazyReviewPanel', () => ({ LazyReviewPanel: counted('ReviewPanel') }));
 vi.mock('../../features/tour/TutorialOverlay', () => ({ TutorialOverlay: counted('TutorialOverlay') }));
 vi.mock('../../features/shortcuts/ShortcutsCheatSheet', () => ({
   ShortcutsCheatSheet: counted('ShortcutsCheatSheet'),
 }));
 
+import { conversationProps, heldConversation } from '@/lib/conversation-focus';
 import { AppShell } from '../AppShell';
 
 const CHROME = [
@@ -132,4 +135,18 @@ describe('AppShell render isolation', () => {
     expect(renders.get('useSessionListRouter')).toBe(before.get('useSessionListRouter')! + 5);
     expect(renders.get('useActiveIdentity')).toBe(before.get('useActiveIdentity')! + 5);
   });
+});
+
+it('follows the focus out of a conversation, for ⌘.', () => {
+  render(
+    <>
+      <AppShell port={31415} />
+      <button {...conversationProps('chat-1')}>chat</button>
+      <button>settings</button>
+    </>,
+  );
+  act(() => screen.getByText('chat').focus());
+  expect(heldConversation()).toBe('chat-1');
+  act(() => screen.getByText('settings').focus());
+  expect(heldConversation()).toBeNull();
 });

@@ -1,8 +1,7 @@
 /**
  * openNewThreadDraft — the order-sensitive new-thread sequence (spec §2.4).
  *
- * Pure and dependency-injected so both call sites (the sidebar "New" button
- * and the selection toolbar's "New session" action) share one implementation.
+ * Shared by generic New Session controls and actions that explicitly pass a project.
  * Every dependency is read fresh via `runtimeThreads.getState()` rather than
  * captured once, because a call site can unmount mid-await.
  *
@@ -11,7 +10,8 @@
  * (todo #375) — so `useSessionListRouter`'s automatic selections yield to
  * this switch instead of racing it and cancelling it out from under us.
  */
-import { beginNewThreadSwitch } from './new-thread-switch-pending';
+import { isCreatePending } from '../runtime/new-thread-coordinator';
+import { beginNewThreadSwitch, isNewThreadSwitchPending } from './new-thread-switch-pending';
 export interface OpenNewThreadDraftDeps {
   filterProjectIds: ReadonlySet<string>;
   clearProjectFilter: () => void;
@@ -26,13 +26,13 @@ export interface OpenNewThreadDraftDeps {
   };
   setReturnTarget: (id: string | null) => void;
   resetNewThreadDraft: (id: string | null | undefined) => void;
-  initializeDraft: (args: { localId: string; projectId: string; adapterId?: string }) => Promise<unknown>;
+  initializeDraft: (args: { localId: string; projectId: string | null; adapterId?: string }) => Promise<unknown>;
   setText: (text: string) => void;
   mfToastError: (title: string, options: { description: string }) => void;
 }
 
 export interface OpenNewThreadDraftArgs {
-  projectId: string;
+  projectId: string | null;
   adapterId?: string;
   prefill?: string;
 }
@@ -49,9 +49,12 @@ const SWITCHED_DRAFT_POLL_BOUND_MS = 1000;
  * resolves on the first read. Bounded so a slot that never settles fails
  * loudly instead of hanging.
  */
-async function waitForSwitchedDraft(runtimeThreads: OpenNewThreadDraftDeps['runtimeThreads']): Promise<string | null> {
+async function waitForSwitchedDraft(
+  runtimeThreads: OpenNewThreadDraftDeps['runtimeThreads'],
+  isCurrent: () => boolean,
+): Promise<string | null> {
   const deadline = Date.now() + SWITCHED_DRAFT_POLL_BOUND_MS;
-  for (;;) {
+  while (isCurrent()) {
     const state = runtimeThreads.getState();
     if (state.newThreadId != null && state.newThreadId === state.mainThreadId) {
       return state.newThreadId;
@@ -59,43 +62,43 @@ async function waitForSwitchedDraft(runtimeThreads: OpenNewThreadDraftDeps['runt
     if (Date.now() >= deadline) return null;
     await new Promise((resolve) => setTimeout(resolve, SWITCHED_DRAFT_POLL_INTERVAL_MS));
   }
+  return null;
 }
 
-export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: OpenNewThreadDraftDeps): Promise<void> {
-  const { projectId, adapterId, prefill } = args;
-  const {
-    filterProjectIds,
-    clearProjectFilter,
-    runtimeThreads,
-    setReturnTarget,
-    resetNewThreadDraft,
-    initializeDraft,
-    setText,
-    mfToastError,
-  } = deps;
-
-  if (filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
-    clearProjectFilter();
-  }
-
+function prepareDraftSwitch({ runtimeThreads, setReturnTarget, resetNewThreadDraft }: OpenNewThreadDraftDeps): void {
   const preSwitch = runtimeThreads.getState();
   // Skip when the active thread already IS the new-thread slot (a second
   // trigger on the draft being initialized, todo #365) — keep the return
   // target recorded when the draft was first opened rather than overwriting
   // it with the draft itself, which would strand a discard on the draft.
-  if (preSwitch.newThreadId == null || preSwitch.newThreadId !== preSwitch.mainThreadId) {
+  const draftId =
+    preSwitch.newThreadId ??
+    (preSwitch.mainThreadId && isCreatePending(preSwitch.mainThreadId) ? preSwitch.mainThreadId : null);
+  if (!isNewThreadSwitchPending() && (draftId == null || draftId !== preSwitch.mainThreadId)) {
     setReturnTarget(preSwitch.mainThreadId ?? null);
   }
 
-  resetNewThreadDraft(runtimeThreads.getState().newThreadId);
-  const releaseSwitchPending = beginNewThreadSwitch();
+  resetNewThreadDraft(runtimeThreads.getState().newThreadId ?? draftId);
+}
+
+export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: OpenNewThreadDraftDeps): Promise<void> {
+  const { projectId, adapterId, prefill } = args;
+  const { filterProjectIds, clearProjectFilter, runtimeThreads, initializeDraft, setText, mfToastError } = deps;
+
+  if (projectId != null && filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
+    clearProjectFilter();
+  }
+
+  prepareDraftSwitch(deps);
+  const { isCurrent, release } = beginNewThreadSwitch(projectId);
   let newThreadId: string | null;
   try {
     await runtimeThreads.switchToNewThread();
-    newThreadId = await waitForSwitchedDraft(runtimeThreads);
+    newThreadId = await waitForSwitchedDraft(runtimeThreads, isCurrent);
   } finally {
-    releaseSwitchPending();
+    release();
   }
+  if (!isCurrent()) return;
   if (newThreadId == null) {
     mfToastError('Couldn’t open a new session', {
       description: 'The new session never became active. Try again.',
@@ -106,13 +109,20 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
   try {
     await initializeDraft({ localId: newThreadId, projectId, adapterId });
   } catch (error) {
+    if (!isCurrent()) return;
     mfToastError('Couldn’t initialize session', {
       description: error instanceof Error ? error.message : String(error),
     });
     return;
   }
 
-  if (prefill !== undefined) {
+  const active = runtimeThreads.getState();
+  if (
+    prefill !== undefined &&
+    isCurrent() &&
+    active.mainThreadId === newThreadId &&
+    active.newThreadId === newThreadId
+  ) {
     setText(prefill);
   }
 }

@@ -6,7 +6,7 @@
  * plan task 37, R2.13 — split to keep each file under the 300-line cap).
  */
 import { describe, expect, it } from 'vitest';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 
 const createdAt = new Date('2026-08-28T00:00:00.000Z');
@@ -223,43 +223,8 @@ describe('convertAcpItems — reaggregation', () => {
   });
 });
 
-describe('convertAcpItems — tool-group echo', () => {
-  it('echoes groupId membership into partGroups and derives a groupSummaries entry', () => {
-    const items: AccumulatedItem[] = [
-      {
-        kind: 'tool-call',
-        id: 't1',
-        title: 'Read',
-        status: 'completed',
-        content: [],
-        rawInput: {},
-        meta: itemMeta({ containerId: 'c1', groupId: 'g1' }),
-      },
-      {
-        kind: 'tool-call',
-        id: 't2',
-        title: 'Read',
-        status: 'completed',
-        content: [],
-        rawInput: {},
-        meta: itemMeta({ containerId: 'c1', groupId: 'g1' }),
-      },
-    ];
-
-    const container = convertAcpItems(items, stampFor)[0]!;
-    expect(container.metadata).toEqual({
-      custom: {
-        mainframe: {
-          partGroups: { t1: 'g1', t2: 'g1' },
-          groupSummaries: { g1: 'Read 2 files' },
-        },
-      },
-    });
-  });
-});
-
 describe('convertAcpItems — assistant cost/timing', () => {
-  it('reads cost_usd and turnDurationMs off messageMeta into metadata.custom.mainframe.cost and metadata.timing', () => {
+  it('leaves a message’s own cost and duration to the turn’s facts', () => {
     const items: AccumulatedItem[] = [
       {
         kind: 'message',
@@ -270,10 +235,7 @@ describe('convertAcpItems — assistant cost/timing', () => {
       },
     ];
 
-    const container = convertAcpItems(items, stampFor)[0]!;
-    expect(container.metadata).toEqual({
-      timing: { streamStartTime: 0, totalStreamTime: 5120, totalChunks: 0, toolCallCount: 0 },
-      custom: { mainframe: { cost: 0.42 } },
-    });
+    // The daemon sums them over the whole turn (`turn.facts`, todo #467).
+    expect(convertAcpItems(items, stampFor)[0]!.metadata).toBeUndefined();
   });
 });

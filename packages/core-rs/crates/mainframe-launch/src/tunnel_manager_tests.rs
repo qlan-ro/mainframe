@@ -64,11 +64,13 @@ fn insert_ready(manager: &TunnelManager, label: &str, url: &str) {
             process: TunnelProcess::exited_for_test(),
             url: url.to_string(),
             ready: true,
+            dns_verified: Some(true),
         },
     );
 }
 
-use crate::process::{BoxFuture, ManagedChildEntry, ManagedChildKind};
+use crate::process::{ManagedChildEntry, ManagedChildKind};
+use mainframe_types::BoxFuture;
 
 struct RecordingRegistry {
     added: Mutex<Vec<ManagedChildEntry>>,
@@ -103,12 +105,6 @@ impl ChildRegistryPort for RecordingRegistry {
     }
     fn list(&self) -> BoxFuture<'_, Vec<ManagedChildEntry>> {
         Box::pin(async { vec![] })
-    }
-    fn list_by_kind(&self, _kind: ManagedChildKind) -> BoxFuture<'_, Vec<ManagedChildEntry>> {
-        Box::pin(async { vec![] })
-    }
-    fn clear(&self) -> BoxFuture<'_, ()> {
-        Box::pin(async {})
     }
 }
 
@@ -179,5 +175,7 @@ mod behavior;
 #[path = "tunnel_manager/shutdown_tests.rs"]
 mod shutdown;
 
+#[path = "tunnel_manager/dns_identity_tests.rs"]
+mod dns_identity_tests;
 #[path = "tunnel_manager/shutdown_gate_tests.rs"]
 mod shutdown_gate_tests;

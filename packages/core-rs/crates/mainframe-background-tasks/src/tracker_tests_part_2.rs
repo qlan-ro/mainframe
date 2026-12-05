@@ -36,7 +36,7 @@ fn plain_seed(id: &str) -> TaskSeed {
 }
 
 #[test]
-fn list_all_running_returns_every_running_task_with_chat_id() {
+fn running_bash_returns_running_shell_tasks_with_chat_id() {
     let tracker = BackgroundTaskTracker::new();
     tracker.start("chat-a", plain_seed("t1"), "/p/a-t1".to_string());
     tracker.start("chat-a", plain_seed("t2"), "/p/a-t2".to_string());
@@ -52,7 +52,7 @@ fn list_all_running_returns_every_running_task_with_chat_id() {
         },
     );
     let mut all: Vec<String> = tracker
-        .list_all_running()
+        .running_bash()
         .into_iter()
         .map(|(chat_id, task)| format!("{chat_id}/{}", task.id))
         .collect();

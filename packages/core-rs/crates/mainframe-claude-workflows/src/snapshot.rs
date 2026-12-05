@@ -65,6 +65,7 @@ fn parse_agent(entry: &Value) -> ClaudeWorkflowAgent {
         duration_ms: i64_or_zero(entry, "durationMs"),
         error: opt_str(entry, "error"),
         result_preview: opt_str(entry, "resultPreview"),
+        prompt_preview: opt_str(entry, "promptPreview"),
         last_tool_name: opt_str(entry, "lastToolName"),
         last_tool_summary: opt_str(entry, "lastToolSummary"),
         last_progress_at: opt_i64(entry, "lastProgressAt"),

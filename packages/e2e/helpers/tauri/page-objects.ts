@@ -46,7 +46,7 @@ export function composer(page: Page) {
       await this.send().click();
     },
     modelOption: (id: string) => page.getByTestId(`composer-model-select-option-${id}`),
-    /** Effort now lives in a model row's flyout, keyed by the model it belongs to. */
+    /** The selected model's effort segment, below the model list. */
     modelEffortOption: (modelId: string, level: string) =>
       page.getByTestId(`composer-model-${modelId}-effort-${level}`),
     permissionModeOption: (id: string) => page.getByTestId(`composer-permission-mode-select-option-${id}`),
@@ -110,7 +110,9 @@ export function workspace(page: Page) {
     },
     /** Open the file picker from whichever affordance the current state offers. */
     async openFilePicker(): Promise<void> {
-      if ((await page.locator(WORKSPACE.add).count()) > 0) {
+      // The title bar's `+` is there either way; with nothing open the card is the
+      // affordance the specs mean.
+      if ((await page.locator(WORKSPACE.pane).count()) > 0) {
         const paneId = await this.openAddMenu();
         await page.getByTestId(`workspace-pane-open-file-${paneId}`).click();
         return;

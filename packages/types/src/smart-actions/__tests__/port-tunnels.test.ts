@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { classifyLocalhostUrl, isTunnelEligiblePort, parsePortTunnelLabel, portTunnelLabel } from '../port-tunnels.js';
+import {
+  classifyLocalhostUrl,
+  isTunnelEligiblePort,
+  originScheme,
+  parsePortTunnelLabel,
+  portTunnelLabel,
+  schemeMismatchReason,
+} from '../port-tunnels.js';
+
+describe('originScheme', () => {
+  it('reads http and https, and nothing else', () => {
+    expect(originScheme('https://localhost:8443/app')).toBe('https');
+    expect(originScheme('http://localhost:5173')).toBe('http');
+    expect(originScheme('ws://localhost:5173')).toBeNull();
+    expect(originScheme('not a url')).toBeNull();
+  });
+
+  it('words a mismatch exactly as the daemon does', () => {
+    expect(schemeMismatchReason(8443, 'http', 'https')).toBe(
+      'Port 8443 is already tunnelled over HTTP; stop that tunnel to open it over HTTPS',
+    );
+  });
+});
 
 describe('classifyLocalhostUrl', () => {
   it('reads an explicit port from every localhost host form', () => {
     expect(classifyLocalhostUrl('http://localhost:5173')).toEqual({ port: 5173 });
     expect(classifyLocalhostUrl('http://127.0.0.1:3000/path?q=1')).toEqual({ port: 3000 });
     expect(classifyLocalhostUrl('http://[::1]:8080')).toEqual({ port: 8080 });
+    expect(classifyLocalhostUrl('http://0.0.0.0:5173/')).toEqual({ port: 5173 });
   });
 
   it('defaults the port by scheme when none is given', () => {

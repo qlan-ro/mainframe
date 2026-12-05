@@ -55,6 +55,15 @@ impl ChatManager {
             .and_then(|c| c.lock_recover().session.clone())
     }
 
+    /// The adapter's last context breakdown for a chat in memory, if any.
+    pub fn get_context_breakdown(
+        &self,
+        chat_id: &str,
+    ) -> Option<mainframe_types::adapter::ContextBreakdown> {
+        self.get_active(chat_id)
+            .and_then(|c| c.lock_recover().context_breakdown.clone())
+    }
+
     /// Return all queued refs for a chat, oldest-first (enqueue order) —
     /// `queue_state` snapshots render in this order, so it is part of the wire
     /// contract, not a courtesy.
@@ -145,6 +154,27 @@ impl ChatManager {
         if let Some(chat) = self.get_chat(chat_id) {
             self.emit(DaemonEvent::ChatUpdated { chat, reason: None });
         }
+    }
+
+    pub fn apply_cleared_worktree_base(&self, base: &mainframe_db::ClearedWorktreeBase) {
+        if let Some(cell) = self.get_active(&base.chat_id) {
+            let mut guard = cell.lock_recover();
+            let chat = &mut guard.chat;
+            if chat.project_id == base.project_id
+                && chat.worktree_path == base.worktree_path
+                && chat.branch_name.as_deref() == Some(base.branch_name.as_str())
+            {
+                chat.base_branch = None;
+            }
+        }
+        self.emit_chat_updated(&base.chat_id);
+    }
+
+    pub fn emit_worktree_deleted(&self, chat_id: &str) {
+        if let Err(error) = self.shared.clear_missing_worktree_base(chat_id) {
+            tracing::warn!(chat_id, %error, "failed to clear the removed worktree's base branch");
+        }
+        self.emit_chat_updated(chat_id);
     }
 
     /// Re-reads a chat's agent lineage and delegation state into its cached

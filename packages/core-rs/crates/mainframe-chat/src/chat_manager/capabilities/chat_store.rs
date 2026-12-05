@@ -13,12 +13,46 @@ pub trait ChatStore: Send + Sync {
         Ok(Vec::new())
     }
 
+    fn idle_queue_pause_reason(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+    fn idle_queue_set_pause(&self, _chat_id: &str, _reason: Option<&str>) -> Result<(), SeamError> {
+        Ok(())
+    }
+
     fn idle_queue_put(
         &self,
         _chat_id: &str,
         _input: &mainframe_db::idle_compaction_queue::QueuedInput,
     ) -> Result<(), SeamError> {
         Err(SeamError::msg("maintenance queue unavailable"))
+    }
+    fn enqueue_task_result(
+        &self,
+        chat_id: &str,
+        input: &mainframe_db::idle_compaction_queue::QueuedInput,
+        _task_ids: &[String],
+    ) -> Result<bool, SeamError> {
+        self.idle_queue_put(chat_id, input)?;
+        Ok(true)
+    }
+
+    fn idle_queue_replace(
+        &self,
+        _chat_id: &str,
+        _previous: &str,
+        _input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+    /// Puts `input` back only while its row is still Unconfirmed by the
+    /// dispatch attempt `input` carries; `false` when the row moved on.
+    fn idle_queue_put_back(
+        &self,
+        _chat_id: &str,
+        _input: &mainframe_db::idle_compaction_queue::QueuedInput,
+    ) -> Result<bool, SeamError> {
+        Ok(false)
     }
     fn idle_queue_list(
         &self,

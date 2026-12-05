@@ -88,3 +88,28 @@ fn preserves_utf8_across_an_eight_kib_read_with_a_partial_next_line() {
     assert_eq!(sink.r().messages, 2);
     assert_eq!(recorded_text(&sink, 1), "next ·");
 }
+
+/// An `html_render` call (todo #437) reaches the transcript without its
+/// document: the daemon stores the page once, so the call keeps only the title
+/// and the size, whether the publish succeeded or was refused.
+#[test]
+fn drops_the_document_from_a_live_html_render_call() {
+    let s = session();
+    let sink = RecordingSink::default();
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({
+            "type": "assistant",
+            "message": {"content": [{
+                "type": "tool_use", "id": "toolu_1", "name": "mcp__mainframe__html_render",
+                "input": {"html": "<p>page</p>", "title": "Chart"}
+            }]}
+        }),
+    );
+    let call = block_value(&sink.r().message_content[0], 0);
+    assert_eq!(
+        call["input"],
+        serde_json::json!({"title": "Chart", "htmlBytes": 11})
+    );
+}

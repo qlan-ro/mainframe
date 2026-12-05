@@ -132,3 +132,128 @@ fn does_not_emit_turn_timing_when_turn_started_at_was_never_stamped() {
         });
     assert!(!has_timing);
 }
+
+#[test]
+fn usage_limit_result_emits_error_and_leaves_chat_idle() {
+    for subtype in ["success", "error_during_execution"] {
+        assert_usage_limit_result(subtype);
+    }
+}
+
+fn assert_usage_limit_result(subtype: &str) {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active.clone());
+    let mut limit = result(subtype, Some(true));
+    limit.result = Some("Usage limit reached".into());
+    h.sink("c1").on_result(limit);
+
+    assert_eq!(
+        active.lock().unwrap().chat.process_state,
+        Some(Some(ProcessState::Idle))
+    );
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
+}
+
+#[test]
+fn detached_provider_exit_does_not_report_a_turn_failure() {
+    let active = cell(ProcessState::Working, None);
+    let h = Harness::new(active);
+    h.handler
+        .build_sink("c1", Some("detached".into()))
+        .on_exit(Some(1));
+    assert!(!h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
+}
+
+#[test]
+fn plan_restart_exit_keeps_the_child_turn_open() {
+    let active = cell(ProcessState::Working, None);
+    active.lock_recover().expected_exit = Some(("plan-session".into(), true));
+    let h = Harness::new(active.clone());
+    h.handler
+        .build_sink("c1", Some("plan-session".into()))
+        .on_exit(Some(1));
+
+    assert_eq!(
+        active.lock_recover().chat.process_state,
+        Some(Some(ProcessState::Working))
+    );
+    assert!(
+        !h.deps
+            .events()
+            .iter()
+            .any(|event| matches!(event, DaemonEvent::ChatUpdated { .. }))
+    );
+}
+
+#[test]
+fn killed_provider_clears_the_permission_before_the_chat_goes_idle() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    sink.on_permission(mainframe_types::adapter::ControlRequest {
+        request_id: "approval".into(),
+        tool_name: "Bash".into(),
+        tool_use_id: "tool".into(),
+        input: Default::default(),
+        suggestions: Vec::new(),
+        decision_reason: None,
+        options: None,
+    });
+    assert!(h.permissions().lock_recover().has_pending("c1"));
+
+    sink.on_exit(Some(137));
+
+    assert!(!h.permissions().lock_recover().has_pending("c1"));
+    assert!(h.deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated { chat, reason: Some(ChatUpdatedReason::Error) }
+            if chat.display_status == Some(mainframe_types::chat::DisplayStatus::Idle)
+    )));
+}
+
+#[test]
+fn matching_assistant_text_retains_failure_evidence_for_an_idle_waiter() {
+    let h = Harness::new(cell(ProcessState::Working, None));
+    let sink = h.sink("c1");
+    sink.on_message(
+        vec![MessageContent::Leaf(LeafContent::Text {
+            text: "Usage limit reached".into(),
+            parent_tool_use_id: None,
+        })],
+        None,
+    );
+    let mut limit = result("error_during_execution", Some(true));
+    limit.result = Some("Usage limit reached".into());
+    sink.on_result(limit);
+
+    let cache = h.messages();
+    let cache = cache.lock_recover();
+    let last = cache
+        .get("c1")
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|message| message.r#type != ChatMessageType::System)
+        .unwrap();
+    assert_eq!(last.r#type, ChatMessageType::Error);
+    let display = mainframe_display::display_pipeline::prepare_messages_for_client(
+        cache.get("c1").unwrap(),
+        None,
+    );
+    assert_eq!(display.len(), 1);
+    assert_eq!(
+        display[0].r#type,
+        mainframe_types::display::DisplayMessageType::Assistant
+    );
+}

@@ -1,14 +1,115 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e references
-(554). Unused: 536._
+_Generated 2026-08-11. Source: packages/ui/src data-testids (1188) minus e2e references
+(626). Unused: 562._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## automations (96)
+## chat (98)
+
+- `chat-agent-message-card-${…}`
+- `chat-agent-model`
+- `chat-agent-steps`
+- `chat-ask-answer-notes`
+- `chat-ask-answer-preview`
+- `chat-ask-reply`
+- `chat-background-output-${…}`
+- `chat-background-output-error`
+- `chat-background-output-truncated`
+- `chat-bash-region`
+- `chat-capture-selector`
+- `chat-composer-agent-outbox-cancel-${…}`
+- `chat-composer-agent-outbox-chip`
+- `chat-composer-edit-cancel`
+- `chat-composer-edit-save`
+- `chat-composer-edit-toolbar`
+- `chat-composer-frame`
+- `chat-composer-send-running`
+- `chat-composer-toolbar`
+- `chat-context-not-preserved-${…}`
+- `chat-context-not-preserved-dismiss-${…}`
+- `chat-degraded-continue`
+- `chat-degraded-error`
+- `chat-edit-raw`
+- `chat-edit-unavailable`
+- `chat-error-block`
+- `chat-explore-${…}`
+- `chat-fileref-${…}`
+- `chat-fileref-open-${…}`
+- `chat-footnote-link`
+- `chat-header-title`
+- `chat-image-${…}`
+- `chat-image-zoom-dialog`
+- `chat-image-zoom-image`
+- `chat-image-zoom-trigger`
+- `chat-link-copy`
+- `chat-link-note`
+- `chat-link-tunnel-state-${…}`
+- `chat-link-tunnel-stop-${…}`
+- `chat-markdown-image-skeleton`
+- `chat-markdown-image-unavailable`
+- `chat-markdown-table-scroll`
+- `chat-marker-answer`
+- `chat-message-footer`
+- `chat-message-quote`
+- `chat-message-session-chip-${…}`
+- `chat-plan-revise-cancel`
+- `chat-provider-keeps-transcript-${…}`
+- `chat-provider-switch-logo-${…}`
+- `chat-question-context`
+- `chat-question-text`
+- `chat-queued-bubble`
+- `chat-queued-retry`
+- `chat-read-only-note`
+- `chat-read-reminder`
+- `chat-reply-placeholder`
+- `chat-row-open-file-${…}`
+- `chat-step-text`
+- `chat-task-stop-${…}`
+- `chat-thought-${…}`
+- `chat-thread-area`
+- `chat-thread-load-error`
+- `chat-thread-load-retry`
+- `chat-thread-running-elapsed`
+- `chat-thread-running-tasks`
+- `chat-thread-running-text`
+- `chat-thread-tasks-finished`
+- `chat-tool-delegate-task-body-${…}`
+- `chat-tool-delegate-task-empty-${…}`
+- `chat-tool-delegate-task-open-full-${…}`
+- `chat-tool-delegate-task-prompt`
+- `chat-tool-error`
+- `chat-tool-images`
+- `chat-turn-status`
+- `chat-user-attachment-${…}`
+- `chat-user-attachments`
+- `chat-user-message-send-error`
+- `chat-user-message-unarchive`
+- `chat-user-snippet-expand-${…}`
+- `chat-user-snippet-scroll-${…}`
+- `chat-user-steered`
+- `chat-work-agents-${…}`
+- `chat-work-header-${…}`
+- `chat-workflow-agent-${…}`
+- `chat-workflow-agent-note-${…}`
+- `chat-workflow-agent-toggle-${…}`
+- `chat-workflow-launcher-${…}`
+- `chat-workflow-launcher-open-${…}`
+- `chat-workflow-launcher-result-${…}`
+- `chat-workflow-phase-${…}`
+- `chat-workflow-phase-toggle-${…}`
+- `chat-workflow-phase-unassigned`
+- `chat-workflow-rail`
+- `chat-workflow-stale-banner-${…}`
+- `chat-workflow-status-pill`
+- `chat-workflow-upnext`
+- `chat-workflow-upnext-${…}`
+- `chat-workflow-upnext-toggle`
+
+## automations (80)
 
 - `automations-blank-build`
 - `automations-blank-describe`
@@ -22,40 +123,28 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `automations-describe-input`
 - `automations-describe-open-editor`
 - `automations-describe-retry`
-- `automations-details`
-- `automations-details-back`
 - `automations-details-edit`
 - `automations-details-not-found`
 - `automations-details-overview`
 - `automations-details-run`
-- `automations-details-run-${…}`
-- `automations-details-runs`
-- `automations-details-runs-empty`
 - `automations-details-step-${…}`
-- `automations-details-tab-${…}`
+- `automations-details-toggle`
 - `automations-draft-preview`
 - `automations-editor`
 - `automations-editor-back`
 - `automations-editor-cancel`
-- `automations-editor-description`
 - `automations-editor-issues`
-- `automations-editor-name`
+- `automations-editor-project`
+- `automations-editor-project-${…}`
+- `automations-editor-project-name`
 - `automations-editor-save`
+- `automations-empty-new`
 - `automations-file-item${…}`
 - `automations-if-add-condition-${…}`
 - `automations-if-add-otherwise-${…}`
 - `automations-if-match-all`
 - `automations-if-match-any`
 - `automations-if-remove-otherwise-${…}`
-- `automations-library-edit-${…}`
-- `automations-library-error`
-- `automations-library-error-banner`
-- `automations-library-error-retry`
-- `automations-library-last-run-${…}`
-- `automations-library-new`
-- `automations-library-retry`
-- `automations-library-run-${…}`
-- `automations-library-toggle-${…}`
 - `automations-loop-max-${…}`
 - `automations-loop-mode-${…}`
 - `automations-loop-recipe-${…}`
@@ -64,7 +153,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `automations-parallel-branch-remove-${…}`
 - `automations-parallel-recipe-${…}`
 - `automations-parallel-remove-confirm-${…}`
-- `automations-recipe-${…}`
 - `automations-recipe-root`
 - `automations-repeat-concurrency-${…}`
 - `automations-repeat-concurrency-caveat-${…}`
@@ -75,22 +163,21 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `automations-retry-recipe-${…}`
 - `automations-retry-warning-${…}`
 - `automations-run-again`
-- `automations-run-back`
 - `automations-run-cancel`
 - `automations-run-not-found`
 - `automations-run-repeat-${…}`
 - `automations-run-step-${…}`
 - `automations-run-timeline`
-- `automations-run-view`
+- `automations-runs-column`
+- `automations-runs-empty`
+- `automations-runs-overview`
+- `automations-runs-row-${…}`
 - `automations-section-describe`
 - `automations-section-details`
 - `automations-section-editor`
-- `automations-section-library`
-- `automations-section-run`
 - `automations-sidebar-empty`
 - `automations-sidebar-error`
 - `automations-sidebar-loading`
-- `automations-sidebar-row-${…}`
 - `automations-sidebar-row-status`
 - `automations-skill-item${…}`
 - `automations-step-${…}`
@@ -100,91 +187,14 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `automations-step-issues-${…}`
 - `automations-step-setup-${…}`
 - `automations-step-title-${…}`
-- `automations-title-count`
 - `automations-trigger-${…}`
-- `automations-view`
 - `automations-when-add`
 - `automations-when-add-${…}`
 - `automations-when-add-menu`
 
-## chat (74)
+## tasks (43)
 
-- `chat-ask-answer-notes`
-- `chat-ask-answer-preview`
-- `chat-ask-question-text`
-- `chat-ask-trigger`
-- `chat-capture-selector`
-- `chat-compact-elapsed`
-- `chat-compact-row-${…}`
-- `chat-compact-transcript`
-- `chat-composer-cancel`
-- `chat-composer-edit-cancel`
-- `chat-composer-edit-save`
-- `chat-composer-edit-toolbar`
-- `chat-composer-toolbar`
-- `chat-context-not-preserved-${…}`
-- `chat-context-not-preserved-dismiss-${…}`
-- `chat-degraded-continue`
-- `chat-degraded-error`
-- `chat-edit-error-text`
-- `chat-edit-trigger`
-- `chat-error-block`
-- `chat-fileref-${…}`
-- `chat-fileref-open-${…}`
-- `chat-header-parent-link`
-- `chat-image-zoom-dialog`
-- `chat-image-zoom-image`
-- `chat-image-zoom-trigger`
-- `chat-link-copy`
-- `chat-link-copy-url`
-- `chat-markdown-table-scroll`
-- `chat-message-session-chip-${…}`
-- `chat-plan-exec-mode`
-- `chat-plan-revise-cancel`
-- `chat-provider-keeps-transcript-${…}`
-- `chat-question-text`
-- `chat-queued-bubble`
-- `chat-reasoning-toggle`
-- `chat-slash-command-args`
-- `chat-split-divider`
-- `chat-split-row`
-- `chat-system-message`
-- `chat-thread-area`
-- `chat-thread-load-error`
-- `chat-thread-load-retry`
-- `chat-thread-loading`
-- `chat-thread-running-elapsed`
-- `chat-thread-running-text`
-- `chat-tool-fallback-error`
-- `chat-tool-fallback-images`
-- `chat-user-attachment-${…}`
-- `chat-user-attachments`
-- `chat-user-message-send-error`
-- `chat-user-snippet-expand-${…}`
-- `chat-user-snippet-scroll-${…}`
-- `chat-work-toggle-${…}`
-- `chat-workflow-agent-${…}`
-- `chat-workflow-agent-note-${…}`
-- `chat-workflow-agent-toggle-${…}`
-- `chat-workflow-launcher-${…}`
-- `chat-workflow-launcher-dot`
-- `chat-workflow-panel-${…}`
-- `chat-workflow-phase-${…}`
-- `chat-workflow-phase-toggle-${…}`
-- `chat-workflow-phase-unassigned`
-- `chat-workflow-rail`
-- `chat-workflow-stale-banner-${…}`
-- `chat-workflow-status-pill`
-- `chat-workflow-upnext`
-- `chat-workflow-upnext-${…}`
-- `chat-workflow-upnext-toggle`
-- `chat-write-error-text`
-- `chat-zone-${…}`
-- `chat-zone-close-${…}`
-- `chat-zone-strip-${…}`
-
-## tasks (49)
-
+- `tasks-board-close`
 - `tasks-board-loading`
 - `tasks-edit-body`
 - `tasks-github-banner`
@@ -200,7 +210,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `tasks-github-import-error`
 - `tasks-github-import-issue-${…}`
 - `tasks-github-import-update-token`
-- `tasks-github-link`
 - `tasks-github-link-cancel`
 - `tasks-github-link-confirm`
 - `tasks-github-link-dialog`
@@ -209,7 +218,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `tasks-github-menu-sync`
 - `tasks-github-menu-token`
 - `tasks-github-menu-unlink`
-- `tasks-github-pill`
 - `tasks-github-publish-cancel`
 - `tasks-github-publish-confirm`
 - `tasks-github-publish-dialog`
@@ -221,64 +229,94 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `tasks-github-token`
 - `tasks-github-token-dialog`
 - `tasks-github-unlink-dialog`
-- `tasks-priority-dot-${…}`
 - `tasks-quick-feature`
 - `tasks-quick-project`
-- `tasks-sidebar-cycle-${…}`
 - `tasks-sidebar-edit-${…}`
 - `tasks-sidebar-empty`
-- `tasks-sidebar-group-${…}`
-- `tasks-sidebar-group-toggle-${…}`
 - `tasks-sidebar-loading`
-- `tasks-sidebar-new`
-- `tasks-sidebar-no-project`
 - `tasks-sidebar-row-${…}`
+- `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## sessions (40)
+## composer (41)
+
+- `composer-activity-gate-toggle`
+- `composer-activity-open`
+- `composer-activity-stop`
+- `composer-activity-strip`
+- `composer-activity-toggle`
+- `composer-adapter-logo-${…}`
+- `composer-adapter-switch-blocked-${…}`
+- `composer-attachment-preview`
+- `composer-attachments`
+- `composer-branch-manage`
+- `composer-branch-menu`
+- `composer-branch-worktree-${…}`
+- `composer-capture-tile`
+- `composer-changes-popover`
+- `composer-command-item-${…}`
+- `composer-context-compact`
+- `composer-draft-strip`
+- `composer-dropzone`
+- `composer-mention-session-${…}`
+- `composer-model-current`
+- `composer-model-group-header-${…}`
+- `composer-model-older-header`
+- `composer-model-permission-select`
+- `composer-model-provider-dot`
+- `composer-note-edit`
+- `composer-permission-announcement`
+- `composer-permission-planning-note`
+- `composer-provider-blocked`
+- `composer-quote-text`
+- `composer-segment`
+- `composer-segment-input`
+- `composer-temporary`
+- `composer-tuning-warning`
+- `composer-unsent`
+- `composer-unsent-copy`
+- `composer-unsent-discard`
+- `composer-unsent-reason`
+- `composer-unsent-restore`
+- `composer-where`
+- `composer-worktree-busy`
+- `composer-worktree-open-folder`
+
+## sessions (31)
 
 - `sessions-archive-cancel`
 - `sessions-ctx-fork`
-- `sessions-ctx-open-split`
 - `sessions-ctx-side-chat`
 - `sessions-draft-row-title`
 - `sessions-firstrun-no-project`
 - `sessions-import-back`
-- `sessions-meta-card`
+- `sessions-meta-card-delegated-by`
 - `sessions-meta-card-fork-count`
 - `sessions-meta-card-forked-from`
 - `sessions-meta-card-label-${…}`
 - `sessions-meta-card-no-project`
-- `sessions-meta-card-pr`
-- `sessions-meta-card-tags`
+- `sessions-meta-card-provider`
+- `sessions-meta-card-started-by`
+- `sessions-meta-card-temporary`
 - `sessions-meta-card-title`
-- `sessions-meta-card-worktree`
 - `sessions-more-menu`
-- `sessions-row-fork-nest`
 - `sessions-row-fork-nest-2`
-- `sessions-row-fork-nest-glyph`
 - `sessions-row-hint`
-- `sessions-row-meta`
-- `sessions-row-meta-glyphs`
-- `sessions-row-meta-pr`
-- `sessions-row-meta-tag-dots`
-- `sessions-row-no-project`
-- `sessions-row-parent-link`
-- `sessions-row-pin-glyph`
-- `sessions-row-project`
-- `sessions-row-provider`
 - `sessions-row-provider-logo`
-- `sessions-row-temporary-glyph`
-- `sessions-row-your-turn`
+- `sessions-scope-avatars`
 - `sessions-scope-more`
-- `sessions-scope-strip`
+- `sessions-scope-names`
+- `sessions-scope-summary`
+- `sessions-scope-tooltip`
 - `sessions-section`
-- `sessions-tag-filter-clear`
 - `sessions-tag-filter-synthetic-${…}`
 - `sessions-tag-popover-error`
-- `sessions-welcome-suggestion-insert-${…}`
+- `sessions-welcome-recent-retry`
+- `sessions-welcome-tasks`
+- `sessions-welcome-tasks-retry`
+- `sessions-welcome-tile`
 
-## settings (24)
+## settings (25)
 
 - `settings-about-homedir`
 - `settings-config-conflicts-warning`
@@ -298,7 +336,8 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `settings-notify-tool-request-toggle`
 - `settings-notify-user-question-toggle`
 - `settings-pane-about`
-- `settings-pane-general`
+- `settings-pane-chat`
+- `settings-pane-external-clients`
 - `settings-pane-keybindings`
 - `settings-pane-notifications`
 - `settings-pane-providers`
@@ -332,49 +371,47 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `skills-section-source`
 - `skills-section-source-error`
 
-## session (21)
+## session (22)
 
+- `session-drop-workspace`
+- `session-panel-activity-jump-${…}`
+- `session-panel-activity-stop-${…}`
+- `session-panel-attachments-more`
+- `session-panel-context-file-${…}`
 - `session-panel-launch-spinner-${…}`
+- `session-panel-mentions-all`
+- `session-panel-none`
 - `session-panel-section-prs`
 - `session-panel-sections`
-- `session-panel-summary-empty`
 - `session-panel-summary-pr-${…}`
 - `session-panel-tasks-attachments`
 - `session-panel-tasks-attachments-clear`
-- `session-panel-workflow-${…}`
-- `session-panel-workflow-back-${…}`
+- `session-panel-workflow-phaseless`
+- `session-tab-controls-${…}`
 - `session-tab-ctx-close`
-- `session-tab-ctx-close-split`
 - `session-tab-ctx-fork`
-- `session-tab-ctx-keep-open`
-- `session-tab-ctx-open-split`
 - `session-tab-ctx-side-chat`
 - `session-tab-hint-${…}`
-- `session-tab-open-beside-${…}`
-- `session-tab-provider-${…}`
+- `session-tab-status-${…}`
 - `session-tab-waiting-${…}`
 - `session-tabs`
-- `session-tabs-zone-group`
 
-## composer (17)
+## external (14)
 
-- `composer-adapter-logo-${…}`
-- `composer-attachments`
-- `composer-command-item-${…}`
-- `composer-context-percent`
-- `composer-dropzone`
-- `composer-mention-session-${…}`
-- `composer-model-current`
-- `composer-model-group-header-${…}`
-- `composer-model-older-header`
-- `composer-model-provider-dot`
-- `composer-segment`
-- `composer-segment-input`
-- `composer-temporary-toggle`
-- `composer-tuning-warning`
-- `composer-worktree-busy`
-- `composer-worktree-draft-cancel`
-- `composer-worktree-draft-panel`
+- `external-clients-access`
+- `external-clients-add`
+- `external-clients-answer-prompts`
+- `external-clients-confirm-${…}`
+- `external-clients-done`
+- `external-clients-form`
+- `external-clients-key`
+- `external-clients-mode`
+- `external-clients-name`
+- `external-clients-project-${…}`
+- `external-clients-revoke-${…}`
+- `external-clients-row-${…}`
+- `external-session-branch`
+- `external-session-worktree`
 
 ## preview (13)
 
@@ -407,7 +444,22 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `url-tab-retry`
 - `url-tab-toolbar`
 
-## daemon (10)
+## workspace (12)
+
+- `workspace-agent-report-${…}`
+- `workspace-agent-stop-${…}`
+- `workspace-chat-retry-${…}`
+- `workspace-chat-unlisted-${…}`
+- `workspace-pane-close-${…}`
+- `workspace-pane-open-url-${…}`
+- `workspace-picker-recent-${…}`
+- `workspace-tab-state-${…}`
+- `workspace-tab-stop-${…}`
+- `workspace-tab-title-${…}`
+- `workspace-url-entry`
+- `workspace-url-entry-input`
+
+## daemon (9)
 
 - `daemon-add-error`
 - `daemon-add-insecure`
@@ -416,42 +468,44 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `daemon-add-storage-error`
 - `daemon-add-unreachable`
 - `daemon-dialog-cancel`
-- `daemon-footer-trigger-host`
 - `daemon-pair-insecure`
 - `daemon-picker-fallback`
 
-## provider (9)
+## shell (9)
 
-- `provider-quota-card`
-- `provider-quota-freshness-${…}`
-- `provider-quota-glyph-${…}`
-- `provider-quota-popover-${…}`
-- `provider-quota-popover-glyph-${…}`
-- `provider-quota-refresh-${…}`
-- `provider-quota-row-${…}`
-- `provider-quota-unknown-${…}`
-- `provider-quota-window-${…}`
+- `shell-rail`
+- `shell-rail-appearance`
+- `shell-rail-automations-pending`
+- `shell-rail-update`
+- `shell-rail-update-app`
+- `shell-rail-update-cli-${…}`
+- `shell-rail-update-dot`
+- `shell-rail-update-menu`
+- `shell-rail-update-settings`
 
-## viewer (8)
+## usage (9)
+
+- `usage-capsule-dots`
+- `usage-capsule-item-${…}`
+- `usage-capsule-popover`
+- `usage-popover`
+- `usage-popover-freshness-${…}`
+- `usage-popover-provider-${…}`
+- `usage-popover-refresh`
+- `usage-popover-unknown-${…}`
+- `usage-popover-window-${…}`
+
+## viewer (9)
 
 - `viewer-csv-preview-toggle`
 - `viewer-csv-source`
 - `viewer-csv-source-toggle`
+- `viewer-shell-reveal-finder`
 - `viewer-unsupported`
 - `viewer-unsupported-card`
 - `viewer-unsupported-icon-chip`
 - `viewer-unsupported-open`
 - `viewer-unsupported-reveal`
-
-## automation (7)
-
-- `automation-recommender-copy-${…}`
-- `automation-recommender-evidence-toggle`
-- `automation-recommender-loading`
-- `automation-recommender-open`
-- `automation-recommender-retry`
-- `automation-recommender-sheet`
-- `automation-recommender-tab-${…}`
 
 ## editor (7)
 
@@ -473,16 +527,6 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `run-console-resize`
 - `run-terminal-${…}`
 
-## search (7)
-
-- `search-card-error-body`
-- `search-card-path`
-- `search-card-plain-body`
-- `search-card-trigger`
-- `search-palette-footer`
-- `search-palette-loading`
-- `search-palette-symbol-row-${…}`
-
 ## image (6)
 
 - `image-context-menu`
@@ -492,23 +536,22 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `image-lightbox-next`
 - `image-lightbox-prev`
 
-## side (6)
+## title (6)
 
-- `side-chat-close-${…}`
-- `side-chat-collapse-${…}`
-- `side-chat-divider-${…}`
-- `side-chat-header-${…}`
-- `side-chat-panel-${…}`
-- `side-chat-toggle-${…}`
+- `title-bar-actions`
+- `title-bar-chat-column`
+- `title-bar-separator-actions`
+- `title-bar-sidebar-segment`
+- `title-bar-trailing`
+- `title-bar-workspace`
 
-## workspace (6)
+## automation (5)
 
-- `workspace-pane-close-${…}`
-- `workspace-pane-open-url-${…}`
-- `workspace-picker-recent-${…}`
-- `workspace-tab-stop-${…}`
-- `workspace-url-entry`
-- `workspace-url-entry-input`
+- `automation-recommender-copy-${…}`
+- `automation-recommender-evidence-toggle`
+- `automation-recommender-loading`
+- `automation-recommender-retry`
+- `automation-recommender-tab-${…}`
 
 ## git (5)
 
@@ -518,21 +561,21 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `git-rename-cancel`
 - `git-submenu-rebase`
 
-## push (5)
+## review (5)
 
-- `push-notification-card-error-body`
-- `push-notification-card-message`
-- `push-notification-card-result`
-- `push-notification-card-root`
-- `push-notification-card-trigger`
+- `review-commit-error`
+- `review-file-status-${…}`
+- `review-file-toolbar-stat`
+- `review-load-error`
+- `review-session-diff-fallback`
 
-## smart (5)
+## toast (5)
 
-- `smart-action-instruction-append`
-- `smart-action-instruction-new-session`
-- `smart-action-url-copy`
-- `smart-action-url-open`
-- `smart-action-url-stop-tunnel`
+- `toast-description`
+- `toast-details-body`
+- `toast-details-close`
+- `toast-details-copy`
+- `toast-details-dialog`
 
 ## worktree (5)
 
@@ -549,33 +592,31 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `error-state-retry`
 - `error-state-root`
 
-## shell (4)
+## html (4)
 
-- `shell-rail`
-- `shell-rail-appearance`
-- `shell-rail-automations-pending`
-- `shell-rail-update`
+- `html-mode-edit`
+- `html-mode-preview`
+- `html-open-in-browser`
+- `html-preview-frame`
 
-## toast (4)
+## search (4)
 
-- `toast-details-body`
-- `toast-details-close`
-- `toast-details-copy`
-- `toast-details-dialog`
+- `search-card-plain-body`
+- `search-palette-footer`
+- `search-palette-loading`
+- `search-palette-symbol-row-${…}`
 
-## tool (4)
+## artifact (3)
 
-- `tool-card-path-open`
-- `tool-card-status-dot`
-- `tool-result-expand-collapse`
-- `tool-result-image-${…}`
+- `artifact-card-open`
+- `artifact-card-open-browser`
+- `artifact-card-result`
 
-## zone (4)
+## gate (3)
 
-- `zone-drop-left`
-- `zone-drop-right`
-- `zone-drop-split`
-- `zone-drop-split-left`
+- `gate-head-eyebrow`
+- `gate-head-tile`
+- `gate-head-title`
 
 ## pairing (3)
 
@@ -583,35 +624,11 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `pairing-generate-code`
 - `pairing-regenerate-code`
 
-## review (3)
-
-- `review-commit-error`
-- `review-file-status-${…}`
-- `review-load-error`
-
 ## shortcuts (3)
 
 - `shortcuts-cheat-sheet`
 - `shortcuts-cheat-sheet-group-${…}`
 - `shortcuts-cheat-sheet-row-${…}`
-
-## sidebar (3)
-
-- `sidebar-collapse`
-- `sidebar-scroll`
-- `sidebar-search`
-
-## thread (3)
-
-- `thread-find-close`
-- `thread-find-next`
-- `thread-find-prev`
-
-## title (3)
-
-- `title-bar-actions`
-- `title-bar-chat-column`
-- `title-bar-sidebar-section`
 
 ## tunnel (3)
 
@@ -634,20 +651,15 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `directory-picker-load-error-${…}`
 - `directory-picker-node-loading-${…}`
 
-## edit (2)
-
-- `edit-card-diff-raw`
-- `edit-card-diff-unavailable`
-
-## external (2)
-
-- `external-session-branch`
-- `external-session-worktree`
-
 ## file (2)
 
 - `file-picker-loading`
 - `file-tree-keep-open-${…}`
+
+## idle (2)
+
+- `idle-compaction-${…}`
+- `idle-compaction-enabled`
 
 ## md (2)
 
@@ -659,15 +671,30 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 - `named-tunnel-clear-config`
 - `named-tunnel-toggle`
 
+## project (2)
+
+- `project-avatar`
+- `project-avatar-check`
+
 ## remote (2)
 
 - `remote-access-device-remove-${…}`
 - `remote-access-port-tunnel-stop-${…}`
 
-## web (2)
+## sidebar (2)
 
-- `web-fetch-card-error-body`
-- `web-fetch-card-no-target`
+- `sidebar-collapse`
+- `sidebar-search`
+
+## smart (2)
+
+- `smart-action-instruction-append`
+- `smart-action-instruction-new-session`
+
+## tool (2)
+
+- `tool-card-path-open`
+- `tool-result-image-${…}`
 
 ## confirm (1)
 
@@ -685,34 +712,22 @@ _Generated 2026-08-11. Source: packages/ui/src data-testids (1090) minus e2e ref
 
 - `find-in-path-error`
 
-## gate (1)
-
-- `gate-head-tile`
-
-## main (1)
-
-- `main-surface-shell`
-
 ## new (1)
 
 - `new-session-initialization-retry`
 
-## read (1)
-
-- `read-card-error-body`
-
 ## setup (1)
 
-- `setup-advisor-section-${…}`
+- `setup-advisor-sidebar-section-${…}`
 
-## surface (1)
+## thread (1)
 
-- `surface-rail`
+- `thread-find-limit`
+
+## transcript (1)
+
+- `transcript-width-handle-${…}`
 
 ## trigger (1)
 
 - `trigger-field-popover`
-
-## welcome (1)
-
-- `welcome-project-picker-no-project`

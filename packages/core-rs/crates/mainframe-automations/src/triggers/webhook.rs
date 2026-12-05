@@ -178,7 +178,7 @@ pub(crate) async fn ensure_webhook_secret(
         return Ok(existing.token);
     }
     let mut bytes = [0u8; 32];
-    rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut bytes);
+    rand::Rng::fill_bytes(&mut rand::rng(), &mut bytes);
     let token = hex::encode(bytes);
     credentials
         .set(

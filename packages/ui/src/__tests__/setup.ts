@@ -3,7 +3,7 @@
  *
  * Mirrors packages/app-electron/src/__tests__/setup.ts: a localStorage shim, the
  * React act environment flag, jest-dom matchers, and a ResizeObserver stub for
- * Radix-based primitives (scroll-area, collapsible).
+ * Radix-based primitives (collapsible).
  *
  * Also stubs DOM Range methods required by CodeMirror 6: CM6 measures text
  * via Range.getClientRects / getBoundingClientRect which jsdom doesn't
@@ -37,6 +37,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import '@testing-library/jest-dom/vitest';
+import { openAfterFirstPaintForTests } from '../lib/after-first-paint';
+
+// Boot defers git reads until the first paint; a test renders its hook and expects the read, so
+// every file starts on a page that has already painted. `after-first-paint.test.tsx` resets it.
+openAfterFirstPaintForTests();
 
 class ResizeObserverStub {
   observe() {}
@@ -109,4 +114,12 @@ if (typeof Element !== 'undefined' && !Element.prototype.hasPointerCapture) {
   Element.prototype.releasePointerCapture = () => {
     /* jsdom stub */
   };
+}
+
+// `pnpm test:chips` reruns the composer suites with the chip field as the
+// default (Settings › Chat › Mentions and commands as chips), seeded the way a
+// user who turned it on would have it stored. Suites that set the preference
+// themselves still win.
+if (process.env.MF_TEST_CHIP_COMPOSER === '1') {
+  localStorage.setItem('mf:ui-prefs', JSON.stringify({ state: { chipComposer: true }, version: 9 }));
 }

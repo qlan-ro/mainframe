@@ -115,10 +115,9 @@ impl ChatManager {
         if self.is_chat_working(chat_id) {
             return Err(OfferError::ChatBusy);
         }
-        let offer = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
+        let (offer, _claim) = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
 
         if tokio::fs::metadata(worktree_path).await.is_err() {
-            self.worktree_offers.release_accept(chat_id);
             self.worktree_offers.expire(chat_id, worktree_path);
             return Err(OfferError::Vanished);
         }
@@ -127,7 +126,6 @@ impl ChatManager {
             .config
             .attach_worktree(chat_id, worktree_path, offer.branch_name.as_deref())
             .await;
-        self.worktree_offers.release_accept(chat_id);
         result.map_err(OfferError::from)
     }
 
@@ -155,9 +153,20 @@ impl ChatManager {
             .lifecycle
             .fork_to_worktree(chat_id, base_branch, branch_name)
             .await?;
-        self.config
+        if let Err(error) = self
+            .config
             .enable_worktree(&new_chat_id, base_branch, branch_name)
-            .await?;
+            .await
+        {
+            if let Err(cleanup) = self.discard_chat(&new_chat_id).await {
+                tracing::warn!(
+                    chat_id = new_chat_id,
+                    error = %cleanup,
+                    "failed to discard fork after worktree setup failed"
+                );
+            }
+            return Err(error.into());
+        }
         Ok(new_chat_id)
     }
 
@@ -171,13 +180,18 @@ impl ChatManager {
         // Unfiltered `ChatsRepository::list` (via `chats_list`), so a temporary
         // chat's live state and row are torn down along with the project.
         let chats = self.shared.deps.chats_list(project_id)?;
-        for chat in chats {
-            self.teardown_live_chat(&chat).await;
+        for chat in &chats {
+            self.teardown_live_chat(chat).await;
         }
         self.shared
             .deps
             .projects_remove(project_id)
             .map_err(RemoveProjectError::Store)?;
+        // The rows are gone for good: clients drop what they kept for these chats.
+        for chat in chats {
+            self.shared
+                .emit(DaemonEvent::ChatEnded { chat_id: chat.id });
+        }
         info!(project_id, "project removed");
         Ok(())
     }

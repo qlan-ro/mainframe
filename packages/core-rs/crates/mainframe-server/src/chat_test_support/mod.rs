@@ -5,13 +5,12 @@
 //! touching a real CLI process.
 #![cfg(test)]
 
-use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{
-    Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, ImageInput, SessionSink,
-    StopBackgroundTaskResult,
+    Adapter, AdapterError, AdapterSession, BoxFuture, ContextFiles, HistoryPageFuture, ImageInput,
+    StopBackgroundTaskResult, WindowRequest,
 };
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, AdapterProcess, AdapterProcessStatus, ControlResponse,
@@ -22,7 +21,12 @@ use mainframe_types::context::SkillFileEntry;
 use mainframe_types::settings::ExecutionMode;
 use mainframe_types::transcript::TranscriptLocation;
 
+mod adapter;
 mod app_ctx;
+mod live;
+mod paged;
+pub(crate) use live::LiveStub;
+pub(crate) use paged::StubHistory;
 
 pub(crate) use app_ctx::build_test_context;
 
@@ -44,25 +48,10 @@ pub(crate) struct StubAdapter {
     /// Set by [`StubAdapter::live`]: sessions stay spawned, keep their sink so
     /// a test can raise session events, and record permission answers.
     pub(crate) live: Option<Arc<LiveStub>>,
-}
-
-/// What a live stub's sessions share with the test driving them.
-#[derive(Default)]
-pub(crate) struct LiveStub {
-    sinks: Mutex<HashMap<String, Arc<dyn SessionSink>>>,
-    answers: Mutex<Vec<ControlResponse>>,
-}
-
-impl LiveStub {
-    /// The sink of the session spawned for `chat_id`.
-    pub(crate) fn sink(&self, chat_id: &str) -> Arc<dyn SessionSink> {
-        self.sinks.lock().unwrap()[chat_id].clone()
-    }
-
-    /// Every permission answer the sessions received, oldest first.
-    pub(crate) fn answers(&self) -> Vec<ControlResponse> {
-        self.answers.lock().unwrap().clone()
-    }
+    /// What every session's `load_subagent_history` returns; `None` fails it.
+    pub(crate) subagent_rows: Option<Arc<Vec<ChatMessage>>>,
+    /// Pages `load_history_page` serves; see `paged.rs`.
+    pub(crate) pager: Option<Arc<StubHistory>>,
 }
 
 impl StubAdapter {
@@ -75,6 +64,8 @@ impl StubAdapter {
             conflicts: Vec::new(),
             kills: Arc::new(AtomicUsize::new(0)),
             live: None,
+            subagent_rows: None,
+            pager: None,
         })
     }
 
@@ -87,75 +78,13 @@ impl StubAdapter {
             conflicts: Vec::new(),
             kills: Arc::new(AtomicUsize::new(0)),
             live: Some(Arc::default()),
+            subagent_rows: None,
+            pager: None,
         })
     }
 }
 
-impl Adapter for StubAdapter {
-    fn config_conflicts(&self) -> BoxFuture<'_, Vec<String>> {
-        Box::pin(async { self.conflicts.clone() })
-    }
-
-    fn read_tool_result(&self, path: String, tool_id: String) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async move {
-            match &self.tool_reader {
-                Some(reader) => reader.read_tool_result(path, tool_id).await,
-                None => None,
-            }
-        })
-    }
-
-    fn id(&self) -> &str {
-        &self.id
-    }
-    fn name(&self) -> &str {
-        &self.id
-    }
-    fn locate_transcript(
-        &self,
-        _session_id: String,
-        _project_path: String,
-        _session_file_path: Option<String>,
-    ) -> BoxFuture<'_, Result<Option<TranscriptLocation>, AdapterError>> {
-        let location = self.transcript_location.clone();
-        Box::pin(async move { Ok(location) })
-    }
-    fn capabilities(&self) -> AdapterCapabilities {
-        AdapterCapabilities {
-            plan_mode: false,
-            auto_mode: false,
-            no_persistence: self.no_persistence,
-            fork: false,
-        }
-    }
-    fn is_installed(&self) -> BoxFuture<'_, Result<bool, AdapterError>> {
-        Box::pin(async { Ok(true) })
-    }
-    fn get_version(&self) -> BoxFuture<'_, Result<Option<String>, AdapterError>> {
-        Box::pin(async { Ok(None) })
-    }
-    fn catalog(&self) -> Vec<AdapterModel> {
-        Vec::new()
-    }
-    fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
-        let id = options.chat_id.clone().unwrap_or_else(|| {
-            let n = NEXT_SESSION_ID.fetch_add(1, Ordering::SeqCst);
-            format!("stub-sess-{n}")
-        });
-        Arc::new(StubSession {
-            chat_id: options.mainframe_chat_id,
-            id,
-            adapter_id: self.id.clone(),
-            project_path: options.project_path,
-            kills: self.kills.clone(),
-            live: self.live.clone(),
-            spawned: AtomicBool::new(false),
-        })
-    }
-    fn kill_all(&self) {}
-}
-
-struct StubSession {
+pub(super) struct StubSession {
     chat_id: String,
     id: String,
     adapter_id: String,
@@ -163,6 +92,8 @@ struct StubSession {
     kills: Arc<AtomicUsize>,
     live: Option<Arc<LiveStub>>,
     spawned: AtomicBool,
+    subagent_rows: Option<Arc<Vec<ChatMessage>>>,
+    pager: Option<Arc<StubHistory>>,
 }
 
 fn ok<'a>() -> BoxFuture<'a, Result<(), AdapterError>> {
@@ -218,10 +149,49 @@ impl AdapterSession for StubSession {
     }
     fn send_message(
         &self,
-        _message: String,
+        message: String,
         _images: Vec<ImageInput>,
         _uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        if let Some(live) = &self.live {
+            live.sent
+                .lock()
+                .unwrap()
+                .push((self.chat_id.clone(), message));
+        }
+        ok()
+    }
+    fn supports_steer(&self) -> bool {
+        self.live.is_some()
+    }
+    fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        let busy = self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.work_busy.load(Ordering::SeqCst));
+        if busy {
+            mainframe_adapter_api::adapter::InputQuiescence::Busy
+        } else {
+            mainframe_adapter_api::adapter::InputQuiescence::Quiet
+        }
+    }
+    fn supports_replay_ack(&self) -> bool {
+        self.live
+            .as_ref()
+            .is_some_and(|live| live.replay_ack.load(Ordering::SeqCst))
+    }
+    fn steer(
+        &self,
+        message: String,
+        _images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        if let Some(live) = &self.live {
+            live.steered
+                .lock()
+                .unwrap()
+                .push((self.chat_id.clone(), message, uuid));
+        }
         ok()
     }
     fn respond_to_permission(
@@ -259,7 +229,23 @@ impl AdapterSession for StubSession {
         ContextFiles::default()
     }
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async { paged::whole(self.pager.as_deref()) })
+    }
+    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
+        paged::window(self.pager.as_deref(), req)
+    }
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        paged::will_page(self.pager.as_deref())
+    }
+    fn history_sources(&self) -> BoxFuture<'_, Vec<std::path::PathBuf>> {
+        paged::sources(self.pager.as_deref())
+    }
+    fn load_subagent_history(
+        &self,
+        _agent_id: String,
+    ) -> BoxFuture<'_, Result<Arc<Vec<ChatMessage>>, AdapterError>> {
+        let rows = self.subagent_rows.clone();
+        Box::pin(async move { rows.ok_or(AdapterError::Unavailable("no sub-agent rows")) })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
         Box::pin(async { Ok(Vec::new()) })

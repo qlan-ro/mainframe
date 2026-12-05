@@ -20,9 +20,14 @@ struct Placement {
 impl DaemonOrchestrationPort {
     pub(super) async fn launch(&self, request: LaunchRequest) -> Result<ChatView, PortError> {
         let placement = self.place(&request).await?;
-        let mode = serde_json::to_value(request.permission_mode)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_string));
+        let automation_run_id = match request.parent_chat_id.as_deref() {
+            Some(parent_id) => self
+                .chats
+                .try_get_chat(parent_id)
+                .map_err(|error| PortError::Internal(error.to_string()))?
+                .and_then(|parent| parent.automation_run_id),
+            None => None,
+        };
         let chat = self
             .chats
             .create_chat_with_defaults(
@@ -30,8 +35,8 @@ impl DaemonOrchestrationPort {
                     project_id: request.project_id.clone(),
                     adapter_id: request.adapter_id.clone(),
                     model: request.model.clone(),
-                    permission_mode: mode,
-                    automation_run_id: None,
+                    permission_mode: Some(request.permission_mode.as_str().to_string()),
+                    automation_run_id,
                     temporary: false,
                     scratch_root: None,
                 },

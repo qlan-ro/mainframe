@@ -13,8 +13,8 @@ import type {
   RequestPermissionRequest,
 } from '@qlan-ro/mainframe-types';
 import { buildAcpRichAnswer } from '../gates/build-acp-permission-response';
-import { resolveGateControlRequest } from './synthesize-control-request';
-import type { ChatStateEvent } from './chat-thread-state';
+import { resolveGateControlRequest } from '@qlan-ro/mainframe-client-core/controller/synthesize-control-request';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpSessionClientPort } from './acp-session-attachment';
 
 const GateMetaSchema = z.object({ controlRequest: z.record(z.string(), z.unknown()) }).loose();

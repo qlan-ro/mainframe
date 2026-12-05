@@ -113,6 +113,7 @@ fn approval() -> ControlResponse {
             "plan".to_string(),
             serde_json::Value::String("Step 1: do the thing.".to_string()),
         )])),
+        question_answers: None,
         updated_permissions: None,
         message: None,
         execution_mode: Some(ExecutionMode::AcceptEdits),

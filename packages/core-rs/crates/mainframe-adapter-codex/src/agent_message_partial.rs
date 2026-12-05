@@ -68,6 +68,11 @@ impl Default for AgentMessagePartialState {
 }
 
 impl AgentMessagePartialState {
+    pub(crate) fn take_unfinished_message(&mut self) -> Option<(String, String)> {
+        let message = self.in_flight.take()?;
+        (!message.text.is_empty()).then_some((message.item_id, message.text))
+    }
+
     /// Full reset: kill, process exit, or a turn ending (any status,
     /// including `failed`/`interrupted`) — no delta may survive across it.
     pub fn clear(&mut self) {

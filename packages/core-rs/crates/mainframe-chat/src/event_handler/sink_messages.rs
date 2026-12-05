@@ -16,7 +16,7 @@ impl SessionSinkImpl {
             "assistant message received"
         );
 
-        if !content.iter().any(has_child_owner)
+        if !content.iter().any(crate::handoff::items::is_subagent_block)
             && presentation
                 .as_ref()
                 .and_then(|p| p.parent_tool_use_id.as_ref())
@@ -165,6 +165,26 @@ impl SessionSinkImpl {
         let mut vendor_id = None;
         if let Some(m) = metadata {
             vendor_id = m.vendor_id;
+            if let Some(group) = m.turn_group {
+                meta.insert(
+                    mainframe_types::transcript_presentation::TURN_GROUP_KEY.into(),
+                    serde_json::Value::String(group),
+                );
+            }
+            if let Some(event) = m.hidden_prompt_event {
+                meta.insert(
+                    mainframe_types::transcript_presentation::HIDDEN_PROMPT_EVENT_KEY.into(),
+                    serde_json::Value::String(event),
+                );
+            }
+            if !m.ended_tasks.is_empty()
+                && let Ok(ended) = serde_json::to_value(&m.ended_tasks)
+            {
+                meta.insert(
+                    mainframe_types::transcript_presentation::ENDED_TASKS_KEY.into(),
+                    ended,
+                );
+            }
             if let Some(model) = m.model {
                 meta.insert("model".to_string(), serde_json::Value::String(model));
             }
@@ -176,42 +196,4 @@ impl SessionSinkImpl {
         }
         (meta, vendor_id)
     }
-}
-
-fn has_child_owner(content: &MessageContent) -> bool {
-    let parent = match content {
-        MessageContent::Leaf(
-            LeafContent::Text {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::Thinking {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::Image {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::SkillLoaded {
-                parent_tool_use_id, ..
-            },
-        ) => parent_tool_use_id,
-        MessageContent::Node(
-            MessageContentNode::ToolUse {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::ToolResult {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::PermissionRequest {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::Error {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::Compaction {
-                parent_tool_use_id, ..
-            },
-        ) => parent_tool_use_id,
-        MessageContent::Node(MessageContentNode::ProviderSwitch { .. }) => return false,
-    };
-    parent.as_deref().is_some_and(|id| !id.is_empty())
 }

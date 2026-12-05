@@ -70,13 +70,32 @@ struct ChatOffers {
     rescanning: bool,
     rescan_queued: bool,
     /// Target path of the in-flight switch — the only switch guard there is.
-    switching: Option<String>,
+    switching: Option<Arc<str>>,
 }
 
 pub struct WorktreeOfferRegistry {
     shared: Arc<ChatShared>,
     now: NowFn,
     state: Mutex<HashMap<String, ChatOffers>>,
+}
+
+pub(crate) struct AcceptClaim<'a> {
+    registry: &'a WorktreeOfferRegistry,
+    chat_id: &'a str,
+    path: Arc<str>,
+}
+
+impl Drop for AcceptClaim<'_> {
+    fn drop(&mut self) {
+        if let Some(chat) = self.registry.lock().get_mut(self.chat_id)
+            && chat
+                .switching
+                .as_ref()
+                .is_some_and(|path| Arc::ptr_eq(path, &self.path))
+        {
+            chat.switching = None;
+        }
+    }
 }
 
 impl WorktreeOfferRegistry {
@@ -150,11 +169,11 @@ impl WorktreeOfferRegistry {
 
     /// Claims the one switch slot. The offer stays pending: a rebind that fails
     /// must leave the user something to retry.
-    pub(crate) fn claim_accept(
-        &self,
-        chat_id: &str,
+    pub(crate) fn claim_accept<'a>(
+        &'a self,
+        chat_id: &'a str,
         worktree_path: &str,
-    ) -> Result<WorktreeSwitchOffer, OfferError> {
+    ) -> Result<(WorktreeSwitchOffer, AcceptClaim<'a>), OfferError> {
         let mut state = self.lock();
         let chat = state.get_mut(chat_id).ok_or(OfferError::NotPending)?;
         let offer = chat
@@ -165,15 +184,16 @@ impl WorktreeOfferRegistry {
         if chat.switching.is_some() {
             return Err(OfferError::SwitchInProgress);
         }
-        chat.switching = Some(worktree_path.to_string());
-        Ok(offer)
-    }
-
-    pub(crate) fn release_accept(&self, chat_id: &str) {
-        let mut state = self.lock();
-        if let Some(chat) = state.get_mut(chat_id) {
-            chat.switching = None;
-        }
+        let path: Arc<str> = worktree_path.into();
+        chat.switching = Some(path.clone());
+        Ok((
+            offer,
+            AcceptClaim {
+                registry: self,
+                chat_id,
+                path,
+            },
+        ))
     }
 
     pub fn expire(&self, chat_id: &str, worktree_path: &str) {
@@ -225,3 +245,7 @@ fn resolved_event(
 #[cfg(test)]
 #[path = "worktree_offer_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "worktree_offer_cancel_tests.rs"]
+mod cancel_tests;

@@ -8,6 +8,10 @@ mod special;
 pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
+mod v39_html_previews;
+mod v40_turn_bookmarks;
+mod v41_automation_delegates;
+mod v42_fork_segments;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -216,6 +220,42 @@ const MIGRATIONS: &[Migration] = &[
         "answer_prompts",
         "ALTER TABLE external_mcp_clients ADD COLUMN answer_prompts INTEGER NOT NULL DEFAULT 0"
     ),
+    column!(
+        36,
+        "chats",
+        "base_branch",
+        "ALTER TABLE chats ADD COLUMN base_branch TEXT"
+    ),
+    column!(
+        37,
+        "chats",
+        "queue_pause_reason",
+        "ALTER TABLE chats ADD COLUMN queue_pause_reason TEXT"
+    ),
+    // The provider input an owed task result was steered as, until the
+    // provider's receipt settles it (orchestration `steer_delivery.rs`).
+    column!(
+        38,
+        "delegated_tasks",
+        "steer_input_id",
+        "ALTER TABLE delegated_tasks ADD COLUMN steer_input_id TEXT"
+    ),
+    Migration {
+        version: 39,
+        up: v39_html_previews::up,
+    },
+    Migration {
+        version: 40,
+        up: v40_turn_bookmarks::up,
+    },
+    Migration {
+        version: 41,
+        up: v41_automation_delegates::up,
+    },
+    Migration {
+        version: 42,
+        up: v42_fork_segments::up,
+    },
 ];
 
 pub fn migrations() -> &'static [Migration] {

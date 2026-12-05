@@ -1,23 +1,19 @@
 /**
  * UserMessage — the user turn, on the v2 chat kit.
  *
- * The shell is `Message align="end"` › `MessageContent` › `Bubble variant="tinted"`
- * › `BubbleContent`: aui supplies the message state, the kit supplies the pixels.
- * `tinted` is the kit's soft-primary fill — the v2 analogue of the warm-chrome
- * `--mf-um-card` gradient this replaced. The 470px cap is kept over the kit's
- * relative `max-w-[80%]`: at this column width 80% measures ~582px, and the
- * absolute cap is a deliberate app value (an e2e case pins it).
+ * The shell is `Message align="end"` › `MessageContent` › `Bubble` ›
+ * `BubbleContent`: aui supplies the message state, the kit supplies the pixels.
+ * The bubble is neutral (T1), 14 px corners, at most 85% of the column.
  *
  * Variants rendered by this file:
  *   - Plain text    → CoolCard + ReadMoreBubble + markdown + @mention chips
  *   - /command|skill → CoolCard + leading pill badge (metadata-driven) + user text
- *   - Queued badge  → quiet animated footer badge above the card
  *   - Inline images → thumbnail row (regular image parts)
  *   - Attachments   → UserAttachments: file pills + clickable capture-image
  *     tiles with their selector context (native message.attachments)
- *   - Implementing plan → PlanBubble, when the daemon sent a clear-context
+ *   - Plan approved → PlanApprovedMarker, when the daemon sent a clear-context
  *     `Implement the following plan:` turn (see plan-message.ts)
- *   - Agent-sent turn → AgentMessageCard, when another chat's agent wrote it
+ *   - Agent-sent turn → attributed UserBubble, when another chat's agent wrote it
  *     through the orchestration MCP server (see markers/agent-message.ts)
  *
  * Inline directives (@mention, @session, /command) render through
@@ -28,50 +24,39 @@
  * but the text itself starts with `/command`, the formatter will emit a command
  * chip — so both paths produce a chip, just at different levels.
  */
-import { memo, useMemo, type ReactNode } from 'react';
-import { MessagePrimitive, useAuiState } from '@assistant-ui/react';
+import { memo, useMemo } from 'react';
+import { MessagePrimitive } from '@assistant-ui/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Wrench, Zap } from 'lucide-react';
 import { Message, MessageContent } from '@/components/ui/message';
-import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Badge } from '@/components/ui/badge';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
-import { useMainframeMeta } from '../view-model/message-meta';
-import { useChatExtras, useChatQueuedMessages } from '../runtime/chat-extras';
+import { withParseCache } from '../parts/markdown-parse-cache';
+import { useMainframeMeta, useMessageId, useMessageSelector } from '../view-model/message-data';
+import { MessageFooter } from './MessageFooter';
+import { useIsNestedTranscript } from './nested-transcript-context';
 import { ReadMoreBubble } from './ReadMoreBubble';
-import { QueuedUserTurn } from './QueuedUserTurn';
-import { queuePosition } from './queue-position';
+import { UserBubble } from './UserBubble';
 import { InlineImageThumbs } from './InlineImageThumbs';
 import { userMarkdownComponents } from './user-directive-renderers';
-import { visibleMessageText } from '../markers/message-markers';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatSkills, resolveSkillName } from '@/features/skills/use-chat-skills';
 import { UserAttachments } from './UserAttachments';
 import { ReviewCommentCard } from './ReviewCommentCard';
-import { PlanBubble } from './PlanBubble';
-import { parsePlanUserMessage } from './plan-message';
+import { PlanApprovedMarker } from './PlanApprovedMarker';
+import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
 import { SendFailureNotice } from './SendFailureNotice';
-import { parseAgentText } from '../markers/agent-message';
+import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const REMARK_PLUGINS = [remarkGfm, remarkAppLinks, remarkBreaks];
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Bubble shell
-// ─────────────────────────────────────────────────────────────────────────────
-
-function UserBubble({ children }: { children: ReactNode }) {
-  return (
-    <Bubble variant="tinted" align="end" className="max-w-[470px]">
-      <BubbleContent data-testid="chat-user-bubble">{children}</BubbleContent>
-    </Bubble>
-  );
-}
+// A sent message's text is settled, so its parse is kept for the next mount (`markdown-parse-cache.ts`).
+const REMARK_PLUGINS = withParseCache([remarkGfm, remarkAppLinks, remarkBreaks]);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Slash (command / skill) badge — metadata-driven leading badge
@@ -99,41 +84,27 @@ function SlashPill({ kind, name }: SlashPillProps) {
 
 function UserMessageImpl() {
   const meta = useMainframeMeta();
-  const chatExtras = useChatExtras();
-  const isQueued = meta.queued === true;
-  // FIFO position/total for the queued footer (design 7.2: UMQueuedStack).
-  // Only needed while queued — the hook is cheap (memoized off extras.queued).
-  const queuedRefs = useChatQueuedMessages();
+  const nested = useIsNestedTranscript();
 
-  // H6: s.message is typed as MessageState (= ThreadMessage & extras) via the
-  // ScopeRegistry augmentation in @assistant-ui/core — no cast needed.
-  const messageId = useAuiState((s) => s.message.id);
-
-  const { position: queuePos, total: queueTotal } = useMemo(
-    () => queuePosition(queuedRefs, messageId),
-    [queuedRefs, messageId],
-  );
+  const messageId = useMessageId();
 
   // Resolve text: prefer cleanText (pipeline-stripped) over raw part text.
-  // Read the stable content ref; derive text outside useAuiState to avoid a
+  // Read the stable content ref; derive text outside the selector to avoid a
   // fresh-array reference on every render triggering a getSnapshot loop.
-  const rawText = useAuiState((s) => {
-    const textPart = s.message.content.find((p) => p.type === 'text');
-    return textPart && 'text' in textPart ? (textPart.text as string) : '';
+  const rawText = useMessageSelector((message) => {
+    const textPart = message.content.find((p) => p.type === 'text');
+    return textPart && 'text' in textPart ? textPart.text : '';
   });
 
-  // Native image parts projected from DisplayContent images in convert-message.
-  // Select the stable content ref, then derive — a filter inside useAuiState
+  // Image parts projected from the message's image blocks by the converter.
+  // Select the stable content ref, then derive — a filter inside the selector
   // returns a fresh array each render and loops (getSnapshot).
-  const content = useAuiState((s) => s.message.content);
+  const content = useMessageSelector((message) => message.content);
   const imageParts = useMemo(
     () =>
       content.filter((p): p is { type: 'image'; image: string } => p.type === 'image' && typeof p.image === 'string'),
     [content],
   );
-  // Native attachments (file pills + capture image tiles) live on
-  // message.attachments (built in convert-message).
-  const attachmentCount = useAuiState((s) => s.message.attachments?.length ?? 0);
 
   // Reference lines are addressed to the agent, not the reader — the chips in
   // the body already say which sessions were referenced.
@@ -159,11 +130,9 @@ function UserMessageImpl() {
   const reviewCard = meta.reviewComment ? <ReviewCommentCard review={meta.reviewComment} /> : null;
 
   // Clear-context "Implementing plan" turn: the daemon prefixes the plan with
-  // `Implement the following plan:` — render the PlanBubble in place of the
-  // plain bubble (never a command/review turn, never queued).
+  // `Implement the following plan:` — render the approved plan's marker in place
+  // of the plain bubble (never a command/review turn, never queued).
   const planBody = !slashProps && !meta.reviewComment ? parsePlanUserMessage(cleanText) : null;
-  // A message another agent sent (chat_send/launch, a task prompt, task
-  // results) renders as a card naming the sender, never as the user's bubble.
   const agentText = !slashProps && !meta.reviewComment && !planBody ? parseAgentText(cleanText) : null;
 
   const body =
@@ -184,56 +153,35 @@ function UserMessageImpl() {
   // status === 'failed'; SendFailureNotice offers Retry (and the remedy).
   const sendError = meta.error;
 
-  // Capture context + attachments + image thumbs. For a queued turn these ride
-  // INSIDE QueuedUserTurn (above its meta footer, with the ghost treatment —
-  // artboard "Queued + attachment"); for a sent turn they stack as siblings
-  // below the cool-card. Built once so both paths share the exact same content.
+  // Capture context + attachments + image thumbs, stacked below the bubble.
   const extras = (
     <>
       <UserAttachments />
       <InlineImageThumbs parts={imageParts} />
     </>
   );
-  // Render the queued shell when there is a text body OR meaningful extras, so an
-  // attachment/image/capture-only queued send is never dropped (codex review).
-  const hasExtras = imageParts.length > 0 || attachmentCount > 0;
-
   return (
-    // The fork bar's footer takes over most of the bottom padding when it renders.
     <MessagePrimitive.Root
       data-testid="chat-user-message"
       data-message-id={messageId}
+      // A prompt waiting its turn: no turn of its own yet (`newestTurnWork` in the e2e helpers skips it).
+      data-queued={meta.queued ? '' : undefined}
       data-search-item-id={messageId}
-      className="pt-1 pb-4 has-data-[slot=message-footer]:pb-1"
+      data-tr-message
+      className="pt-1 pb-1"
     >
       <Message align="end">
         <MessageContent>
           {reviewCard && <div data-text-part>{reviewCard}</div>}
 
-          {isQueued ? (
-            (body || hasExtras) && (
-              <QueuedUserTurn
-                delivery={meta.queueDelivery}
-                messageId={messageId}
-                content={cleanText}
-                extrasSlot={extras}
-                position={queuePos}
-                total={queueTotal}
-              >
-                {body}
-              </QueuedUserTurn>
-            )
-          ) : planBody ? (
-            // The gate shell's max-width cap should govern the record's width,
-            // not MessageContent's end-alignment of its slotted children — an
-            // explicit full-width wrapper escapes the shrink-to-fit sizing.
-            <div className="w-full" data-text-part>
-              <PlanBubble plan={planBody} clearedContext executionMode={chatExtras?.state.chatConfig?.permissionMode} />
+          {planBody ? (
+            // Full width, so the marker centres on the spine rather than on the
+            // end-aligned column.
+            <div className="w-full">
+              <PlanApprovedMarker plan={planBody} messageId={messageId} />
             </div>
           ) : agentText ? (
-            <div data-text-part>
-              <AgentMessageCard parsed={agentText} messageId={messageId} />
-            </div>
+            <AgentMessageCard parsed={agentText} messageId={messageId} />
           ) : (
             <>
               {body && <UserBubble>{body}</UserBubble>}
@@ -251,6 +199,7 @@ function UserMessageImpl() {
           )}
         </MessageContent>
       </Message>
+      {!meta.queued && !planBody && !nested && <MessageFooter user />}
     </MessagePrimitive.Root>
   );
 }

@@ -70,6 +70,7 @@ impl ChatStore for FakeDeps {
         Ok(())
     }
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
+        crate::test_support::storage_call("chats_update");
         if let Some(error) = self.store.write_failure.lock_recover().clone() {
             return Err(SeamError::msg(error));
         }
@@ -202,6 +203,7 @@ impl ChatStore for FakeDeps {
         if let Some(c) = self.store.chats.lock_recover().get_mut(chat_id) {
             c.worktree_path = None;
             c.branch_name = None;
+            c.base_branch = None;
         }
 
         Ok(())

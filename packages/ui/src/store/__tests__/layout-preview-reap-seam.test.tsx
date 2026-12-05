@@ -67,7 +67,15 @@ function PreviewTabHost({ tabs, host }: { tabs: string[]; host: FakeHostBridge }
     <ActiveDaemonProvider>
       <HostProvider host={host}>
         {tabs.map((id) => (
-          <PreviewInstance key={id} tabId={id} config="dev" visible port={3000} projectId="proj-1" />
+          <PreviewInstance
+            key={id}
+            tabId={id}
+            config="dev"
+            visible
+            scopeKey="proj-1:/ws"
+            port={3000}
+            projectId="proj-1"
+          />
         ))}
       </HostProvider>
     </ActiveDaemonProvider>
@@ -107,7 +115,7 @@ beforeEach(() => {
   });
 
   useLayoutStore.setState({
-    layout: { top: ['chat', 'workspace'], bottom: null, topFlex: {}, vFlex: { top: 1, bottom: 0.4 } },
+    layout: { top: ['chat', 'workspace'], topFlex: {} },
     run: {
       dir: 'v',
       flex: [1],

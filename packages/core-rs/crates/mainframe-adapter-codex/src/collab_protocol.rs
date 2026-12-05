@@ -33,6 +33,8 @@ pub(crate) enum SubAgentKind {
     Started,
     Interacted,
     Interrupted,
+    /// The child's turn ended: Codex reports it to the parent turn that spawned it.
+    Completed,
     Unknown,
 }
 
@@ -41,11 +43,19 @@ pub(crate) fn classify_sub_agent_kind(kind: &str) -> SubAgentKind {
         "started" => SubAgentKind::Started,
         "interacted" => SubAgentKind::Interacted,
         "interrupted" => SubAgentKind::Interrupted,
+        "completed" => SubAgentKind::Completed,
         _ => {
             tracing::debug!(kind, "unknown subAgentActivity kind");
             SubAgentKind::Unknown
         }
     }
+}
+
+/// The `subagentFacts` a card carries once Codex reports its child completed:
+/// the daemon stamps the end on the card (`TurnItemMeta::completes`), live and
+/// from history.
+pub(crate) fn completion_facts() -> serde_json::Value {
+    serde_json::json!({"status": "completed", "completion": "completed"})
 }
 
 /// The `status` field on a `collabAgentToolCall` item. `"interrupted"` is

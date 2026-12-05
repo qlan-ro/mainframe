@@ -37,12 +37,14 @@ impl<'a> ToolResultSpec<'a> {
 fn tool_result(r: ToolResultSpec<'_>) -> MessageContent {
     let images: Vec<ToolResultImage> = Vec::new();
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
+        interrupted: false,
         tool_use_id: r.id.to_string(),
         content: "ok".to_string(),
         is_error: r.is_error,
-        structured_patch: r.patch,
-        original_file: r.original.map(String::from),
-        modified_file: r.modified.map(String::from),
+        structured_patch: r.patch.map(Into::into),
+        original_file: r.original.map(Into::into),
+        modified_file: r.modified.map(Into::into),
         images,
         parent_tool_use_id: None,
     })

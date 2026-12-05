@@ -6,21 +6,25 @@
  * queued/pending turns still follow the transcript in a linear parent chain.
  */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadRepository } from '../project-messages';
 import { TranscriptProjector } from '../transcript-projector';
 import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
 
 const stampFor = () => new Date('2026-10-01T00:00:00.000Z');
 
-function withMessages(state: ChatThreadState, messages: ThreadMessageLike[]): ChatThreadState {
+function withMessages(state: ChatThreadState, messages: TranscriptMessageLike[]): ChatThreadState {
   return reduceChatThreadState(state, { type: 'transcript.updated', messages });
 }
 
-function assistant(id: string, text: string, extra: Partial<ThreadMessageLike> = {}): ThreadMessageLike {
+function assistant(id: string, text: string, extra: Partial<TranscriptMessageLike> = {}): TranscriptMessageLike {
   return { id, role: 'assistant', content: [{ type: 'text', text }], ...extra };
 }
 
@@ -133,14 +137,23 @@ describe('TranscriptProjector — identity across projections', () => {
     expect(projector.projectMessages(state)[0]).toBe(idle);
   });
 
-  it('queued and pending turns follow the transcript in a linear parent chain, matching the one-shot projection', () => {
+  it('steered and pending turns follow the transcript in a linear parent chain, matching the one-shot projection', () => {
     const projector = new TranscriptProjector();
     // A like without `createdAt` is stamped `new Date()` at projection time, so
     // the two projections below only compare equal with a fixed stamp.
     let state = withMessages(createChatThreadState('c1'), [assistant('a1', 'answer', { createdAt: stampFor() })]);
     state = reduceChatThreadState(state, {
       type: 'queued.snapshot',
-      refs: [{ uuid: 'q1', messageId: 'q1', chatId: 'c1', content: 'queued', timestamp: '2026-10-01T00:00:01.000Z' }],
+      refs: [
+        {
+          uuid: 'q1',
+          messageId: 'q1',
+          chatId: 'c1',
+          content: 'steered',
+          timestamp: '2026-10-01T00:00:01.000Z',
+          steered: true,
+        },
+      ],
     });
     state = reduceChatThreadState(state, {
       type: 'local.message.queued',

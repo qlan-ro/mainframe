@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { ThreadPrimitive, useAuiState } from '@assistant-ui/react';
+import { ThreadPrimitive } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
-import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
-import type { ActivitySource } from '@/features/session-panel/activity-model';
+import { ACTIVITY_JUMP_EVENT, type ActivityJump } from '@/features/session-panel/activity-source';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { seekingComponents, useScrollSeek } from './use-scroll-seek';
 import { useFindInChatStore } from '../find/find-in-chat-store';
 import { waitForMessage } from '../find/daemon-highlights';
+import { TimeMarker } from './TimeMarker';
 import { TurnStatusRow } from './TurnStatusRow';
 import { statusAnchorId } from './turn-phase';
+import { markFirstTranscriptShown } from '@/lib/after-first-paint';
 
 type MessageComponents = ComponentProps<typeof ThreadPrimitive.MessageByIndex>['components'];
 const FIRST_INDEX = 1_000_000_000;
@@ -57,9 +59,11 @@ function useSelectionOverscan(viewport: HTMLElement | null) {
 }
 
 function useVirtualMessageState() {
-  const serialized = useAuiState((s) => s.thread.messages.map((message) => message.id).join('\0'));
+  const serialized = useThreadMessagesSelector((messages) => messages.map((message) => message.id).join('\0'));
   const ids = useMemo(() => (serialized ? serialized.split('\0') : []), [serialized]);
-  const userCount = useAuiState((s) => s.thread.messages.filter((message) => message.role === 'user').length);
+  const userCount = useThreadMessagesSelector(
+    (messages) => messages.filter((message) => message.role === 'user').length,
+  );
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatId);
   const scroll = useTranscriptScroll();
   const viewport = scroll?.viewport ?? null;
@@ -70,13 +74,14 @@ function useVirtualMessageState() {
   const overscan = useSelectionOverscan(viewport);
   useEffect(() => {
     const jump = (event: Event) => {
-      const detail = (event as CustomEvent<{ chatId: string; source: ActivitySource }>).detail;
+      const detail = (event as CustomEvent<ActivityJump>).detail;
       if (detail.chatId !== chatId) return;
       interaction.current?.();
       const release = scroll?.beginInteraction() ?? (() => undefined);
       interaction.current = release;
       setTarget(detail.source.messageId);
-      void waitForMessage(detail.chatId, detail.source.messageId).then(() =>
+      const shown = detail.settled ?? waitForMessage(detail.chatId, detail.source.messageId);
+      void shown.then(() =>
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
             if (interaction.current !== release) return;
@@ -103,12 +108,13 @@ function useVirtualMessageState() {
 }
 
 function VirtualMessage({ id, components }: { id: string; components: MessageComponents }) {
-  const index = useAuiState((state) => state.thread.messages.findIndex((message) => message.id === id));
+  const index = useThreadMessagesSelector((messages) => messages.findIndex((message) => message.id === id));
   // The turn status row follows the newest sent message, above any queued prompts.
-  const anchor = useAuiState((state) => statusAnchorId(state.thread.messages) === id);
+  const anchor = useThreadMessagesSelector((messages) => statusAnchorId(messages) === id);
   if (index < 0) return null;
   return (
     <>
+      <TimeMarker index={index} />
       <ThreadPrimitive.MessageByIndex index={index} components={components} />
       {anchor && <TurnStatusRow />}
     </>
@@ -120,6 +126,10 @@ export function VirtualMessages({ components }: { components: MessageComponents 
   const scrollSeek = useScrollSeek(scroll, viewport);
   const [ready, setReady] = useState(-1);
   const legacyFind = useFindInChatStore((s) => s.isOpen && !s.daemon);
+  const revealed = ready === range.generation;
+  useEffect(() => {
+    if (revealed) markFirstTranscriptShown();
+  }, [revealed]);
   return (
     <DisclosureStateProvider>
       <div

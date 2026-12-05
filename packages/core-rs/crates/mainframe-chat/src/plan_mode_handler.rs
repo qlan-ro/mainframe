@@ -30,7 +30,12 @@ pub trait PlanModeContext: Send + Sync {
     /// Build the action context for `chat_id`. `request_id` is threaded through
     /// so `PlanActionContext::permissions_shift` can pop on a front match
     /// (`PermissionManager::shift(chat_id, request_id)`).
-    fn action_context(&self, chat_id: &str, request_id: &str) -> Arc<dyn PlanActionContext>;
+    fn action_context(
+        &self,
+        chat_id: &str,
+        request_id: &str,
+        continues_turn: bool,
+    ) -> Arc<dyn PlanActionContext>;
 }
 
 /// Adapter-agnostic dispatcher for plan-mode actions.
@@ -89,7 +94,14 @@ impl<C: PlanModeContext> PlanModeHandler<C> {
             warn!(chat_id, adapter_id, "no plan-mode handler for adapter");
             return Ok(());
         };
-        let action_ctx = self.ctx.action_context(chat_id, &response.request_id);
+        let continues_turn = response
+            .updated_input
+            .as_ref()
+            .and_then(|input| input.get("plan"))
+            .is_some_and(serde_json::Value::is_string);
+        let action_ctx = self
+            .ctx
+            .action_context(chat_id, &response.request_id, continues_turn);
         handler
             .on_approve_and_clear_context(response, action_ctx.as_ref())
             .await
@@ -107,7 +119,9 @@ impl<C: PlanModeContext> PlanModeHandler<C> {
             warn!(chat_id, adapter_id, "no plan-mode handler for adapter");
             return Ok(());
         };
-        let action_ctx = self.ctx.action_context(chat_id, &response.request_id);
+        let action_ctx = self
+            .ctx
+            .action_context(chat_id, &response.request_id, false);
         handler.on_approve(response, action_ctx.as_ref()).await
     }
 }

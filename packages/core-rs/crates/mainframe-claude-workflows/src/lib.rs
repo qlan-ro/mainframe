@@ -6,8 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agent_files;
 pub mod bridge;
 mod fields;
+mod journal;
 pub mod merge;
 pub mod reconcile;
 pub mod record;

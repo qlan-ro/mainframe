@@ -33,7 +33,10 @@ impl ChatPermissionHandler {
             self.plan_mode.handle_no_process(active, &response)?;
         }
 
-        self.lifecycle.start_chat(chat_id).await;
+        if let Err(error) = self.lifecycle.start_chat_result(chat_id).await {
+            self.lifecycle.emit_start_error(chat_id, &error);
+            return Err(PermissionError::Restart(error));
+        }
 
         if let Some(started) = self.shared.active(chat_id)
             && Self::session_spawned(&started)
@@ -64,10 +67,24 @@ impl ChatPermissionHandler {
         active: Arc<Mutex<ActiveChat>>,
         response: ControlResponse,
     ) -> Result<(), PermissionError> {
-        self.plan_mode
+        let previous_session = active.lock_recover().session.clone();
+        let result = self
+            .plan_mode
             .handle_clear_context(chat_id, &active, response)
-            .await?;
-        Ok(())
+            .await;
+        if result.is_err() {
+            let replaced = previous_session.is_some_and(|previous| {
+                active
+                    .lock_recover()
+                    .session
+                    .as_ref()
+                    .is_none_or(|session| !Arc::ptr_eq(session, &previous))
+            });
+            if replaced {
+                self.event_handler.fail_plan_restart(chat_id);
+            }
+        }
+        result.map_err(Into::into)
     }
 
     pub(super) async fn handle_normal_permission(
@@ -116,13 +133,18 @@ impl ChatPermissionHandler {
         Ok(())
     }
 
-    pub(super) fn transient_user_text(&self, chat_id: &str, text: &str) -> ChatMessage {
+    pub(super) fn transient_text(
+        &self,
+        chat_id: &str,
+        author: ChatMessageType,
+        text: &str,
+    ) -> ChatMessage {
         self.shared
             .messages
             .lock_recover()
             .create_transient_message(
                 chat_id,
-                ChatMessageType::User,
+                author,
                 vec![MessageContent::Leaf(LeafContent::Text {
                     text: text.to_string(),
                     parent_tool_use_id: None,

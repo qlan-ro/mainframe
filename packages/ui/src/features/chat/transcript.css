@@ -1,0 +1,284 @@
+/* The transcript's own scale and inks (DESIGN.md: transcript 14/22, mono 12/19,
+   meta 12). The app's text utilities are its chrome scale, which steps 11/13. */
+/* DESIGN.md: “keep text at 4.5:1 (`meta` is the lowest text colour)” */
+:root {
+  --mf-tr-link: var(--accent-ink);
+  --mf-tr-ink: var(--foreground);
+  --mf-tr-secondary: var(--ink-secondary);
+  --mf-tr-hover: var(--sidebar-accent);
+  --mf-tr-table-rule: var(--border);
+  --mf-tr-table-header: var(--queue-well);
+  --mf-tr-add-ink: oklch(from var(--success) 0.48148 c h);
+  --mf-tr-del-ink: oklch(from var(--red) 0.51035 c h);
+  --mf-tr-bubble: var(--bubble-tinted);
+  --mf-tr-ok: var(--success);
+  --mf-tr-del: var(--red);
+  --mf-tr-code: var(--code-surface);
+  --mf-tr-muted: var(--muted-foreground);
+  --mf-tr-failure: var(--fail);
+  --mf-tr-code-fail: var(--mf-tr-failure);
+  --mf-tr-code-link: var(--mf-tr-link);
+  --mf-tr-term: var(--mf-tr-code);
+  --mf-tr-term-ink: var(--mf-tr-ink);
+  --mf-tr-term-muted: var(--mf-tr-muted);
+  --mf-tr-term-ok: var(--mf-tr-ok);
+  --mf-tr-term-err: var(--crit);
+  /* The code inks on a changed line's tint (below). */
+  --mf-tr-tint-kw: oklch(from var(--mf-code-kw) 0.46 c h);
+  --mf-tr-tint-str: oklch(from var(--mf-code-str) 0.46 c h);
+  --mf-tr-tint-fn: oklch(from var(--mf-code-fn) 0.46 c h);
+}
+.dark {
+  --mf-tr-add-ink: #4cc38a;
+  --mf-tr-del-ink: oklch(from var(--red) 0.78217 c h);
+  --mf-tr-code-link: oklch(from var(--mf-tr-link) 0.74422 c h);
+  --mf-tr-term: #0f0f10;
+  --mf-tr-term-ink: #e4e4e7;
+  --mf-tr-term-muted: #a3a3ab;
+  --mf-tr-term-ok: #7ee787;
+  --mf-tr-term-err: #ff8a80;
+  --mf-tr-tint-kw: var(--mf-code-kw);
+  --mf-tr-tint-str: var(--mf-code-str);
+  --mf-tr-tint-fn: var(--mf-code-fn);
+}
+
+/* The surfaces that tint their ground re-point the app's inks to the ones above. */
+.bg-mf-tr-code,
+.bg-mf-tr-term {
+  --muted-foreground: var(--mf-tr-muted);
+  --fail: var(--mf-tr-code-fail);
+}
+.bg-mf-tr-code .mf-link,
+.bg-mf-tr-term .mf-link {
+  color: var(--mf-tr-code-link);
+}
+.bg-mf-tr-term {
+  --fail: var(--mf-tr-failure);
+}
+.bg-mf-tr-term .mf-link {
+  color: var(--mf-tr-link);
+}
+.mf-tr-bubble {
+  --muted-foreground: var(--mf-tr-muted);
+  --primary: var(--mf-tr-link);
+  /* What a clamped message fades into. */
+  --mf-bubble-fill: var(--mf-tr-bubble);
+  --muted: var(--mf-tr-bubble);
+  --foreground: var(--mf-tr-ink);
+}
+
+/* Utilities for the inks above; `@theme` lives in the app's own stylesheets. */
+.bg-mf-tr-code {
+  background-color: var(--mf-tr-code);
+}
+.bg-mf-tr-term {
+  background-color: var(--mf-tr-term);
+}
+.bg-mf-tr-link {
+  background-color: var(--mf-tr-link);
+}
+.text-mf-tr-ok {
+  color: var(--mf-tr-ok);
+}
+.text-mf-tr-del {
+  color: var(--mf-tr-del);
+}
+.text-mf-tr-term-muted {
+  color: var(--mf-tr-term-muted);
+}
+.text-mf-tr-term-ink {
+  color: var(--mf-tr-term-ink);
+}
+.text-mf-tr-term-ok {
+  color: var(--mf-tr-term-ok);
+}
+.text-mf-tr-term-err {
+  color: var(--mf-tr-term-err);
+}
+
+.mf-prose {
+  color: var(--mf-tr-ink);
+  font-size: 14px;
+  line-height: 22px;
+}
+.mf-tr-answer .aui-md {
+  display: flow-root;
+}
+.mf-tr-answer .aui-md > .aui-md-p:last-child {
+  margin-bottom: 8px;
+}
+.mf-tr-step .aui-md > .aui-md-p:last-child {
+  margin-bottom: 2px;
+}
+.mf-tr-answer .aui-md-strong {
+  font-weight: 700;
+}
+.mf-tr-answer sup:has(> [data-footnote-ref]) {
+  font-size: smaller;
+  line-height: inherit;
+  position: static;
+  vertical-align: super;
+}
+.mf-tr-answer sup > [data-footnote-ref] {
+  font-size: 11px;
+  margin-inline-start: 1px;
+}
+.mf-tr-meta {
+  font-size: 12px;
+  line-height: 16px;
+}
+.mf-tr-clock {
+  font-size: 12px;
+  line-height: 22px;
+}
+.mf-tr-marker-label {
+  font-size: 12.5px;
+  line-height: 22px;
+}
+.mf-tr-marker-body {
+  font-size: 13.5px;
+}
+.mf-tr-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 19px;
+}
+.mf-tr-code {
+  font-size: 0.92em;
+}
+.mf-tr-h1 {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.mf-tr-h2 {
+  margin: 18px 0 6px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.mf-tr-h3 {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.mf-tr-h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+/* A changed line is a tint over the code surface. Its code is highlighted like any other line (#474), so the
+   code inks that would drop under 4.5:1 on the darker ground darken with it (light only: dark keeps 4.6:1). */
+.mf-tr-add {
+  background: color-mix(in srgb, var(--mf-tr-ok) 14%, transparent);
+}
+.mf-tr-del {
+  background: color-mix(in srgb, var(--mf-tr-del) 14%, transparent);
+}
+.mf-tr-add,
+.mf-tr-del {
+  --mf-code-kw: var(--mf-tr-tint-kw);
+  --mf-code-str: var(--mf-tr-tint-str);
+  --mf-code-fn: var(--mf-tr-tint-fn);
+}
+.mf-tr-table {
+  --mf-tr-table-font: -apple-system, 'system-ui', 'SF Pro Text', system-ui, sans-serif;
+  font-family: var(--mf-tr-table-font);
+  box-shadow: inset 0 0 0 1px var(--mf-tr-table-rule);
+}
+.mf-tr-table,
+.mf-tr-table table,
+.mf-tr-table thead,
+.mf-tr-table tbody,
+.mf-tr-table tr,
+.mf-tr-table th,
+.mf-tr-table td,
+.mf-tr-table code {
+  border-style: none;
+  border-color: currentColor;
+  color: var(--mf-tr-ink);
+}
+.mf-tr-table th {
+  border-bottom: 1px solid var(--mf-tr-table-rule);
+}
+.mf-tr-table td {
+  border-top: 1px solid var(--mf-tr-table-rule);
+}
+.mf-tr-table .n {
+  font-variant-numeric: tabular-nums;
+}
+.mf-tr-table td code {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12px;
+  color: inherit;
+}
+
+/* A link in a reply (T1d): one blue, underlined, wherever it opens. */
+.mf-link {
+  color: var(--mf-tr-link);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mf-link-mono {
+  font-size: 0.92em;
+}
+.bg-mf-tr-code .mf-tr-fetch-link {
+  color: var(--mf-tr-link);
+  font-size: 12px;
+}
+.mf-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The footer keeps its height and shows on hover or keyboard focus. */
+.mf-tr-footer {
+  color: var(--mf-tr-ink);
+  font-size: 14px;
+  line-height: 22px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+[data-tr-message]:hover > .mf-tr-footer,
+[data-tr-message]:focus-within > .mf-tr-footer,
+.mf-tr-footer:has([data-state='open'], [data-copied='true']) {
+  opacity: 1;
+}
+@media (hover: hover) {
+  [data-tr-message]:not(:hover):not(:focus-within)
+    > .mf-tr-footer:has([data-testid='chat-turn-bookmark'][aria-pressed='true']):not(:has([data-state='open'])) {
+    opacity: 1;
+    & > :not(:has([aria-pressed='true'])),
+    & [data-slot='button']:not([aria-pressed='true']) {
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-tr-footer {
+    transition: none;
+  }
+}
+/* Touch and pen have no hover. */
+@media (hover: none) {
+  .mf-tr-footer {
+    opacity: 1;
+  }
+}
+
+.mf-tr-divider {
+  margin-block: 10px 14px;
+  min-height: 22px;
+  gap: 6px;
+  font-size: var(--text-meta);
+  line-height: 22px;
+}
+
+[data-testid^='chat-provider-switch-marker-'].mf-tr-divider {
+  margin-block: 10px;
+}

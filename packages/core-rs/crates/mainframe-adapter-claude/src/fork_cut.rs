@@ -65,15 +65,13 @@ fn classify(entry: &Value, vendor_message_id: &str) -> LineMatch {
     }
     match entry.get("type").and_then(Value::as_str) {
         Some("attachment") => LineMatch::JoinedTurn,
-        Some("user") if is_turn_start(entry) => LineMatch::Turn,
+        Some("user") if is_fork_point(entry) => LineMatch::Turn,
         _ => LineMatch::Other,
     }
 }
 
-/// A `user` entry starts a turn only when it is the main chain's own prompt:
-/// subagent (`isSidechain`) and injected (`isMeta`) lines share the type, and a
-/// tool result is a `user` entry the CLI writes mid-turn.
-fn is_turn_start(entry: &Value) -> bool {
+// Claude forks at a main-chain user record, including a delivered task result.
+fn is_fork_point(entry: &Value) -> bool {
     let flag = |key: &str| entry.get(key).and_then(Value::as_bool) == Some(true);
     !flag("isSidechain") && !flag("isMeta") && !is_only_tool_results(entry)
 }

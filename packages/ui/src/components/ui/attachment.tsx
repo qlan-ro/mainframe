@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 const attachmentVariants = cva(
-  'group/attachment relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border bg-card text-card-foreground transition-colors focus-within:ring-1 focus-within:ring-ring/50 has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed',
+  'group/attachment relative flex w-fit max-w-full min-w-0 shrink-0 flex-wrap rounded-xl border bg-card text-card-foreground transition-colors focus-within:focus-line-inset has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-fail/30 data-[state=idle]:border-dashed',
   {
     variants: {
       size: {
@@ -35,24 +35,24 @@ function Attachment({
   }) {
   return (
     <div
+      // TooltipTrigger asChild passes its own data-state.
+      {...props}
       data-slot="attachment"
       data-state={state}
       data-size={size}
       data-orientation={orientation}
       className={cn(attachmentVariants({ size, orientation }), className)}
-      {...props}
     />
   );
 }
 
 const attachmentMediaVariants = cva(
-  "relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-foreground group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md group-data-[state=error]/attachment:bg-destructive/10 group-data-[state=error]/attachment:text-destructive [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
+  "relative flex aspect-square w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-foreground group-data-[orientation=vertical]/attachment:w-full group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md group-data-[state=error]/attachment:bg-fail/10 group-data-[state=error]/attachment:text-fail [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
         icon: '',
-        image:
-          'opacity-60 group-data-[state=done]/attachment:opacity-100 group-data-[state=idle]/attachment:opacity-100 *:[img]:aspect-square *:[img]:w-full *:[img]:object-cover',
+        image: '*:[img]:aspect-square *:[img]:w-full *:[img]:object-cover',
       },
     },
     defaultVariants: {
@@ -93,7 +93,10 @@ function AttachmentTitle({ className, ...props }: React.ComponentProps<'span'>) 
   return (
     <span
       data-slot="attachment-title"
-      className={cn('block max-w-full min-w-0 truncate font-medium', className)}
+      className={cn(
+        'block max-w-full min-w-0 truncate font-medium group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer',
+        className,
+      )}
       {...props}
     />
   );
@@ -104,7 +107,7 @@ function AttachmentDescription({ className, ...props }: React.ComponentProps<'sp
     <span
       data-slot="attachment-description"
       className={cn(
-        'mt-0.5 block max-w-full min-w-0 truncate text-xs text-muted-foreground group-data-[state=error]/attachment:text-destructive/80',
+        'mt-0.5 block max-w-full min-w-0 truncate text-xs text-muted-foreground group-data-[state=error]/attachment:text-fail',
         className,
       )}
       {...props}
@@ -155,9 +158,9 @@ function AttachmentGroup({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="attachment-group"
+      data-scrollbar="none"
       className={cn(
-        // `[scrollbar-width:none]` is app.css's scrollbar opt-out idiom.
-        'flex min-w-0 snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] scroll-fade-x *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start',
+        'flex min-w-0 snap-x snap-mandatory scroll-px-1 gap-3 scrollbar-none overflow-x-auto overscroll-x-contain py-1 scroll-fade-x *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start',
         className,
       )}
       {...props}

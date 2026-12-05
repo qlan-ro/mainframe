@@ -11,36 +11,63 @@ impl SessionSinkImpl {
         let Some(cell) = self.shared.active(&self.chat_id) else {
             return;
         };
+        self.shared
+            .active_queue_echoes
+            .remove_if(&self.chat_id, |_, echo| !echo.task_result);
         self.retire_fork();
         let cost = data.total_cost_usd.unwrap_or(0.0);
         let totals = self.result_totals(&cell, &data);
         let now = now_iso8601();
-        let refs_after = self.reconcile_result_queue();
-        let update = self.persist_result(&cell, &data, totals, refs_after.len(), now);
+        let held_queue = self.holds_turn_queue();
+        let remaining = if held_queue {
+            0
+        } else {
+            self.reconcile_result_queue().len()
+        };
+        let reason = self.result_reason(&data);
+        if reason == ChatUpdatedReason::Error {
+            self.record_result_error(&data);
+        }
+        let update = self.persist_result(&cell, &data, totals, remaining, now);
         self.record_segment_result(&data);
-        let (reason, was_interrupted, is_error) = self.result_reason(&data);
-        if let Some(generation) = cell.lock_recover().real_run_generation.take() {
-            let completed = (!was_interrupted
-                && !is_error
-                && data.is_error != Some(true)
-                && data.subtype.as_deref() == Some("success"))
-            .then(now_ms);
-            if self
+        let completed =
+            reason == ChatUpdatedReason::Completed && data.subtype.as_deref() == Some("success");
+        self.complete_run(&cell, completed);
+        self.emit_result_state(update, &cell, reason);
+        self.emit_turn_duration(&cell);
+        match reason {
+            ChatUpdatedReason::Error => self.notify_result_error(),
+            ChatUpdatedReason::Completed => self.notify_result_complete(cost),
+            ChatUpdatedReason::Interrupted => {}
+        }
+        if held_queue {
+            self.release_held_queue_after_result(completed);
+        }
+        self.shared.schedule_idle_evaluation(&self.chat_id);
+    }
+
+    fn complete_run(&self, cell: &Arc<Mutex<ActiveChat>>, completed: bool) {
+        let generation = cell.lock_recover().real_run_generation.take();
+        if let Some(generation) = generation
+            && self
                 .shared
                 .deps
-                .idle_run_complete(&self.chat_id, &generation, completed)
+                .idle_run_complete(&self.chat_id, &generation, completed.then(now_ms))
                 .is_err()
-            {
-                warn!(
-                    chat_id = self.chat_id,
-                    "idle run completion persistence failed"
-                );
-            }
+        {
+            warn!(
+                chat_id = self.chat_id,
+                "idle run completion persistence failed"
+            );
         }
-        self.emit_result_state(update, &cell, reason, was_interrupted, is_error);
-        self.emit_turn_duration(&cell);
-        self.result_notifications(&data, cost, was_interrupted, is_error);
-        self.shared.schedule_idle_evaluation(&self.chat_id);
+    }
+
+    fn release_held_queue_after_result(&self, completed: bool) {
+        if completed {
+            self.shared.schedule_maintenance_drain(&self.chat_id);
+        } else {
+            self.pause_held_queue("Error: Turn did not complete");
+        }
     }
 
     fn retire_fork(&self) {
@@ -140,41 +167,47 @@ impl SessionSinkImpl {
         }
         update
     }
-    fn result_reason(&self, data: &SessionResult) -> (ChatUpdatedReason, bool, bool) {
+    fn result_reason(&self, data: &SessionResult) -> ChatUpdatedReason {
+        let force_stopping = self.force_stopping.swap(false, Ordering::Relaxed);
         let was_interrupted = self
             .permissions
             .lock_recover()
-            .clear_interrupted(&self.chat_id);
-        self.permissions.lock_recover().clear(&self.chat_id);
+            .clear_interrupted(&self.chat_id)
+            || force_stopping
+            || data.subtype.as_deref() == Some("interrupted");
+        self.resolve_pending_gates();
 
-        let is_error = data.subtype.as_deref() == Some("error_during_execution")
-            && data.is_error != Some(false);
+        let is_error = data.is_error == Some(true)
+            || (data.subtype.as_deref() == Some("error_during_execution")
+                && data.is_error != Some(false));
         if was_interrupted || is_error {
             self.finish_tool_timing();
         }
-        let reason = if was_interrupted {
+        if was_interrupted || is_error {
+            self.pause_held_queue(if was_interrupted {
+                "Interrupted"
+            } else {
+                "Error: Turn failed"
+            });
+        }
+        if was_interrupted {
             ChatUpdatedReason::Interrupted
         } else if is_error {
             ChatUpdatedReason::Error
         } else {
             ChatUpdatedReason::Completed
-        };
-        (reason, was_interrupted, is_error)
+        }
     }
     fn emit_result_state(
         &self,
         update: crate::chat_manager::PendingChatUpdate<'_>,
         cell: &Arc<Mutex<ActiveChat>>,
         reason: ChatUpdatedReason,
-        was_interrupted: bool,
-        is_error: bool,
     ) {
         let chat = cell.lock_recover().chat.clone();
         debug!(
             chat_id = self.chat_id,
             ?reason,
-            was_interrupted,
-            is_error,
             "emitting chat.updated with processState=idle"
         );
         update.emit(chat, Some(reason));

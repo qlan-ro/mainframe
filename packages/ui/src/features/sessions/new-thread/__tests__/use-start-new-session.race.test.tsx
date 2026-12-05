@@ -1,72 +1,29 @@
-/**
- * Exercises double New triggers through the real draft initialization and stores.
- * Daemon settings/model reads and the assistant-ui threads scope are controlled.
- */
+import { draftRowVisible } from '../draft-row';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 
-const DRAFT_ID = '__LOCALID_1';
-const SOURCE_THREAD_ID = 'chat-7';
+import { createThreadsDouble, DRAFT_ID, SOURCE_THREAD_ID, type ThreadsDouble } from './new-session-threads-double';
+import type { OpenNewThreadDraftArgs } from '../open-new-thread-draft';
+
 const SOURCE_PROJECT_ID = 'proj-source';
-
-// ---------------------------------------------------------------------------
-// A stateful aui `threads` double supporting both starting states the brief
-// requires: a boot draft already occupying the slot, and an empty slot whose
-// newThreadId lags switchToNewThread by one macrotask (#359's model).
-// ---------------------------------------------------------------------------
-interface ThreadsDouble {
-  getState: () => { mainThreadId: string | null; newThreadId: string | null };
-  switchToNewThread: () => void | Promise<void>;
-}
-
-function createThreadsDouble(kind: 'boot' | 'empty'): ThreadsDouble {
-  let mainThreadId: string | null = SOURCE_THREAD_ID;
-  let settled = kind === 'boot';
-
-  return {
-    getState: () => ({ mainThreadId, newThreadId: settled ? DRAFT_ID : kind === 'boot' ? DRAFT_ID : null }),
-    switchToNewThread: () => {
-      mainThreadId = DRAFT_ID;
-      if (kind === 'boot') {
-        settled = true;
-        return;
-      }
-      // Empty slot: switchToNewThread's own await resolves fast, but the slot
-      // stays unobservable (newThreadId null) until a later macrotask.
-      return Promise.resolve().then(() => {
-        setTimeout(() => {
-          settled = true;
-        }, 0);
-      });
-    },
-  };
-}
 
 let currentDouble: ThreadsDouble = createThreadsDouble('boot');
 let filterProjectIds: Set<string> = new Set();
-let sourceProjectId: string | null = SOURCE_PROJECT_ID;
 
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads: currentDouble }),
 }));
 
 vi.mock('@/store/session-filters', () => ({
-  useSessionFilters: (sel: (s: { filterProjectIds: Set<string> }) => unknown) => sel({ filterProjectIds }),
+  useSessionFilters: { getState: () => ({ filterProjectIds }) },
   soleProjectId: (ids: ReadonlySet<string>) => (ids.size === 1 ? [...ids][0]! : null),
-}));
-
-vi.mock('../../use-active-identity', () => ({
-  useActiveIdentity: () => {
-    const { mainThreadId } = currentDouble.getState();
-    if (mainThreadId === SOURCE_THREAD_ID) return { projectId: sourceProjectId ?? undefined };
-    return { projectId: getDraftConfig(mainThreadId ?? '')?.projectId };
-  },
 }));
 
 const abandonCreateForLocal = vi.fn();
 vi.mock('../../runtime/new-thread-coordinator', () => ({
   abandonCreateForLocal: (...args: unknown[]) => abandonCreateForLocal(...args),
+  isCreatePending: () => false,
 }));
 
 const getEffectiveModel = vi.fn();
@@ -78,43 +35,41 @@ const setText = vi.fn();
 const mfToastError = vi.fn();
 const clearProjectFilter = vi.fn();
 
-// A hand-wired stand-in for useOpenNewThreadDraft: same real openNewThreadDraft
-// + real resetNewThreadDraft/initializeDraft, deps read fresh like production,
-// but skipping the daemon-port/settings/adapters store plumbing the real hook
-// pulls in.
-vi.mock('../use-open-new-thread-draft', () => ({
-  useOpenNewThreadDraft: () => (args: { projectId: string; adapterId?: string }) =>
-    realOpenNewThreadDraft(args, {
-      filterProjectIds,
-      clearProjectFilter,
-      runtimeThreads: currentDouble,
-      setReturnTarget: (id: string | null) => realUseDraftReturnTarget.getState().setReturnTarget(id),
-      resetNewThreadDraft: realResetNewThreadDraft,
-      initializeDraft: ({
+function openDraft(args: OpenNewThreadDraftArgs) {
+  return realOpenNewThreadDraft(args, {
+    filterProjectIds,
+    clearProjectFilter,
+    runtimeThreads: currentDouble,
+    setReturnTarget: (id: string | null) => realUseDraftReturnTarget.getState().setReturnTarget(id),
+    resetNewThreadDraft: realResetNewThreadDraft,
+    initializeDraft: ({
+      localId,
+      projectId,
+      adapterId,
+    }: {
+      localId: string;
+      projectId: string | null;
+      adapterId?: string;
+    }) =>
+      realInitializeDraft({
         localId,
         projectId,
+        port: 31415,
+        defaultAdapterId: null,
+        adapters: TEST_ADAPTERS,
         adapterId,
-      }: {
-        localId: string;
-        projectId: string;
-        adapterId?: string;
-      }) =>
-        realInitializeDraft({
-          localId,
-          projectId,
-          port: 31415,
-          defaultAdapterId: null,
-          adapters: TEST_ADAPTERS,
-          adapterId,
-        }),
-      setText,
-      mfToastError,
-    }),
+      }),
+    setText,
+    mfToastError,
+  });
+}
+
+vi.mock('../use-open-new-thread-draft', () => ({
+  useOpenNewThreadDraft: () => openDraft,
 }));
 
 import { getDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
-import { usePendingDraftProject } from '../pending-draft-project';
 import { useDraftReturnTarget as realUseDraftReturnTarget } from '../use-draft-return-target';
 import { resetNewThreadDraft as realResetNewThreadDraft } from '../reset-new-thread-draft';
 import { initializeDraft as realInitializeDraft } from '../initialize-draft';
@@ -132,10 +87,6 @@ const TEST_ADAPTERS: AdapterInfo[] = [
   },
 ];
 
-/** Waits for the empty-slot double's newThreadId to become observable (the
- *  same macrotask gap #359's `waitForSwitchedDraft` bridges). `vi.waitFor`
- *  only stops retrying once the callback does NOT throw — a bare boolean
- *  return is not enough. */
 async function waitForSlotSettled(): Promise<void> {
   await vi.waitFor(() => {
     if (currentDouble.getState().newThreadId == null) throw new Error('slot not settled yet');
@@ -150,35 +101,81 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Mirrors ChatSurface's isInitializing gate for the active draft. */
-function isInitializingLikeChatSurface(): boolean {
-  const { mainThreadId, newThreadId } = currentDouble.getState();
-  const activeId = mainThreadId ?? newThreadId;
-  if (activeId == null) return false;
-  const initialization = useNewThreadReady.getState().getInitialization(activeId);
-  const draftCfg = getDraftConfig(activeId);
-  const pendingProjectId = usePendingDraftProject.getState().projectId;
-  const isReady = useNewThreadReady.getState().readyIds.has(activeId);
-  return (
-    initialization.status === 'initializing' ||
-    (initialization.status === 'idle' && pendingProjectId != null && draftCfg == null && !isReady)
-  );
-}
-
 beforeEach(() => {
   filterProjectIds = new Set();
-  sourceProjectId = SOURCE_PROJECT_ID;
   currentDouble = createThreadsDouble('boot');
   getProviderSettings.mockReset();
   getEffectiveModel.mockReset().mockResolvedValue(null);
   abandonCreateForLocal.mockReset();
   setText.mockReset();
   mfToastError.mockReset();
-  clearProjectFilter.mockReset();
+  clearProjectFilter.mockReset().mockImplementation(() => {
+    filterProjectIds = new Set();
+  });
   useDraftConfigStore.setState({ drafts: new Map() });
   useNewThreadReady.setState({ readyIds: new Set(), initializations: new Map() });
-  usePendingDraftProject.setState({ projectId: null, token: 0 });
   realUseDraftReturnTarget.setState({ returnThreadId: null });
+});
+
+it('replaces a pending filtered boot draft with No project', async () => {
+  filterProjectIds = new Set([SOURCE_PROJECT_ID]);
+  currentDouble.switchToNewThread();
+  const projectSettings = deferred<Record<string, unknown>>();
+  getProviderSettings.mockResolvedValue({}).mockReturnValueOnce(projectSettings.promise);
+  const oldDraft = realInitializeDraft({
+    localId: DRAFT_ID,
+    projectId: SOURCE_PROJECT_ID,
+    port: 31415,
+    defaultAdapterId: null,
+    adapters: TEST_ADAPTERS,
+  });
+  const { result } = renderHook(() => useStartNewSession());
+
+  act(() => result.current());
+  try {
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+  } finally {
+    projectSettings.resolve({});
+    await oldDraft;
+  }
+
+  expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
+  expect(filterProjectIds).toEqual(new Set([SOURCE_PROJECT_ID]));
+});
+
+it('supersedes a project switch before a draft ID is observable', async () => {
+  currentDouble = createThreadsDouble('empty');
+  getProviderSettings.mockResolvedValue({});
+  const { result } = renderHook(() => useStartNewSession());
+  const project = openDraft({ projectId: SOURCE_PROJECT_ID, prefill: 'Project prompt' });
+  expect(currentDouble.getState().newThreadId).toBeNull();
+  act(() => {
+    result.current();
+    result.current();
+  });
+  await project;
+  await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+  expect(getProviderSettings).toHaveBeenCalledOnce();
+  expect(setText).not.toHaveBeenCalled();
+  expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
+});
+
+it('preserves typed text when a superseded project model lookup finishes', async () => {
+  const model = deferred<string>();
+  getProviderSettings.mockResolvedValue({});
+  getEffectiveModel.mockReturnValueOnce(model.promise);
+  const { result } = renderHook(() => useStartNewSession());
+  const project = openDraft({ projectId: SOURCE_PROJECT_ID, prefill: 'Project prompt' });
+  try {
+    await vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce());
+    act(() => result.current());
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+    setText('Typed after New Session');
+  } finally {
+    model.resolve('sonnet');
+    await project;
+  }
+  expect(setText.mock.calls).toEqual([['Typed after New Session']]);
 });
 
 describe.each([
@@ -189,7 +186,7 @@ describe.each([
     currentDouble = createThreadsDouble(kind);
   });
 
-  it('ends scoped to the originating project (active session, no pill) and never shows the choose-a-project welcome in between', async () => {
+  it('coalesces repeated New Session triggers', async () => {
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
 
@@ -198,21 +195,23 @@ describe.each([
     act(() => result.current());
     if (kind === 'empty') await act(async () => waitForSlotSettled());
     rerender();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
 
-    // Second trigger, still before the fetch resolves.
     act(() => result.current());
     rerender();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
 
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
-    expect(getDraftConfig(DRAFT_ID)?.projectId).toBe(SOURCE_PROJECT_ID);
-    expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
+    expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
-  it('with a sole pill, ends scoped to the pill project', async () => {
+  it('keeps the filtered sidebar scope and shows the No project draft', async () => {
     filterProjectIds = new Set(['proj-pill']);
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
@@ -228,11 +227,17 @@ describe.each([
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
 
-    expect(getDraftConfig(DRAFT_ID)?.projectId).toBe('proj-pill');
+    const draft = getDraftConfig(DRAFT_ID);
+    expect(draft?.projectId).toBeNull();
+    expect(filterProjectIds).toEqual(new Set(['proj-pill']));
+    expect(
+      draftRowVisible(draft ? { newThreadId: DRAFT_ID, projectId: draft.projectId } : null, filterProjectIds),
+    ).toBe(true);
+    expect(getProviderSettings).toHaveBeenCalledOnce();
     expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
   });
 
-  it('preserves the originating project through a second trigger while model resolution is pending', async () => {
+  it('keeps No project through a second trigger while model resolution is pending', async () => {
     const model = deferred<string>();
     getProviderSettings.mockResolvedValue({ claude: { defaultMode: 'acceptEdits' } });
     getEffectiveModel.mockReturnValue(model.promise);
@@ -240,43 +245,56 @@ describe.each([
 
     act(() => result.current());
     await act(async () => vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce()));
-    expect(getEffectiveModel).toHaveBeenCalledWith(31415, 'claude', SOURCE_PROJECT_ID);
+    expect(getEffectiveModel).toHaveBeenCalledWith(31415, 'claude', undefined);
     expect(getDraftConfig(DRAFT_ID)).toBeUndefined();
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
     rerender();
     act(() => result.current());
-    expect(isInitializingLikeChatSurface()).toBe(true);
+    await vi.waitFor(() =>
+      expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
+    );
     expect(getProviderSettings).toHaveBeenCalledOnce();
     expect(getEffectiveModel).toHaveBeenCalledOnce();
 
     model.resolve('claude-fable-5-1');
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
     expect(getDraftConfig(DRAFT_ID)).toMatchObject({
-      projectId: SOURCE_PROJECT_ID,
+      projectId: null,
       model: 'default',
       cliModel: 'claude-fable-5-1',
     });
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
-  it('with no pill and no active project, ends unscoped with no initialization (unchanged)', async () => {
-    filterProjectIds = new Set();
-    sourceProjectId = null;
+  it('opens a draft again after leaving it during model resolution', async () => {
+    const model = deferred<string>();
+    getProviderSettings.mockResolvedValue({});
+    getEffectiveModel.mockReturnValueOnce(model.promise);
+    const { result } = renderHook(() => useStartNewSession());
 
+    try {
+      act(() => result.current());
+      await vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce());
+      currentDouble.selectExistingThread();
+
+      act(() => result.current());
+      expect(currentDouble.getState().mainThreadId).toBe(DRAFT_ID);
+      await vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true));
+    } finally {
+      model.resolve('sonnet');
+    }
+  });
+
+  it('opens No project when no project filter is selected', async () => {
+    getProviderSettings.mockResolvedValue({});
     const { result } = renderHook(() => useStartNewSession());
 
     act(() => result.current());
-    if (kind === 'empty') await act(async () => waitForSlotSettled());
-    act(() => result.current());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
 
-    expect(getProviderSettings).not.toHaveBeenCalled();
-    expect(getEffectiveModel).not.toHaveBeenCalled();
-    expect(getDraftConfig(DRAFT_ID)).toBeUndefined();
-    expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('idle');
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+    expect(clearProjectFilter).not.toHaveBeenCalled();
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 });

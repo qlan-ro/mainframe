@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::content::ContentBlock;
+use super::diff_meta::DiffMeta;
 use super::patch;
 
 pub type ToolCallId = String;
@@ -120,8 +121,10 @@ pub struct Diff {
     pub changes: Vec<DiffChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patch: Option<DiffPatch>,
+    /// Typed when it is the daemon's fidelity payload, so the encoded item
+    /// shares the result's file text (see [`DiffMeta`]).
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "_meta")]
-    pub meta: Option<Value>,
+    pub meta: Option<DiffMeta>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

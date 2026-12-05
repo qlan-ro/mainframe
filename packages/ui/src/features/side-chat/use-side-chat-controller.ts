@@ -2,16 +2,15 @@
 
 /**
  * The side chat's shared controller (todo #344, UI rule 8). Read by
- * `SideChatHost` (which owns the `load`/`subscribeLive` effect, so the
- * controller stays warm whether the panel is collapsed or expanded), by the
- * parent header's `SideChatToggle`, and by `SideChatPanelHeader` — all three
- * agree on running/waiting state without each owning its own subscription.
+ * `useSideChatTab` (which keeps it loaded and live, tab open or not), by the
+ * parent header's `SideChatToggle`, and by the tab's dot — all three agree on
+ * running/waiting state without each owning its own subscription.
  * `chatControllerRegistry.getOrCreate` is idempotent, so every caller gets the
  * SAME instance for a given side-chat id.
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { isRunningFromState } from '@/features/chat/runtime/chat-extras';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';

@@ -5,7 +5,7 @@
  * have multiple causes, in which case transcript recovery merges into the
  * working-directory action.
  *
- * ONE recipe for every cause (user decision 2026-08-06): a v2 destructive
+ * ONE recipe for every cause (user decision 2026-08-06): a `fail`
  * `Alert` per cause, then a single row of `Button variant="outline"` actions.
  * The three banners used to differ in chrome, which read as three features.
  */
@@ -36,7 +36,7 @@ function MissingPath({ path }: { path: string }) {
 
 function Cause({ title, body }: { title: string; body: ReactNode }) {
   return (
-    <Alert variant="destructive">
+    <Alert variant="fail">
       <AlertTriangleIcon />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
@@ -51,8 +51,8 @@ export function DegradedChatCard() {
   const port = useDaemonPort();
   // This card itself adds no scoping: on the main surface `threadListItem`
   // resolves to the active chat's item (the same default binding ChatSurface
-  // reads for `s.threadListItem`); in a split pane, ChatZone rebinds
-  // `threadListItem` to that zone's own chatId via its AuiProvider before
+  // reads for `s.threadListItem`); in a workspace tab, ChatTabBody rebinds
+  // `threadListItem` to that tab's own chat via its AuiProvider before
   // mounting this card, so the same unscoped read resolves to the right item
   // there too — no SessionRowItemScope needed in either case.
   const aui = useAui();
@@ -120,7 +120,7 @@ export function DegradedChatCard() {
       )}
 
       {recreateError != null && (
-        <p data-testid="chat-degraded-error" className="text-xs text-destructive">
+        <p data-testid="chat-degraded-error" className="text-xs text-fail">
           {recreateError}
         </p>
       )}

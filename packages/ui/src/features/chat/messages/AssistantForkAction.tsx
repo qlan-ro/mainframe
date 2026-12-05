@@ -9,7 +9,14 @@ import { useForkChat } from '@/features/sessions/use-fork-chat';
 import { useAdaptersStore } from '@/store/adapters';
 import { ActionIconButton } from './action-icon-button';
 import { assistantForkAvailability, assistantForkPoint, type AssistantForkPoint } from './assistant-fork-point';
+import { useTurnSelector } from './turn/turn-context';
 import { useIsNestedTranscript } from './nested-transcript-context';
+import {
+  useMessageId,
+  useMessageSelector,
+  useThreadMessages,
+  useThreadMessagesSelector,
+} from '../view-model/message-data';
 
 function forkBaseInput(custom: SessionCustom, adapter?: AdapterInfo): ForkBaseInput {
   return {
@@ -51,10 +58,19 @@ function ForkButton({
 
 export function AssistantForkAction() {
   const nested = useIsNestedTranscript();
-  const messageId = useAuiState((s) => s.message.id);
-  const messageStatus = useAuiState((s) => s.message.status?.type);
+  const ownId = useMessageId();
+  // The footer can sit on an earlier message of the turn than its last: the fork keeps the whole turn.
+  const messageId = useTurnSelector(({ model }) => {
+    const key = model.slices.get(ownId)?.turnKey;
+    return (key === undefined ? undefined : model.turns.get(key)?.lastMessageId) ?? ownId;
+  }, ownId);
+  const ownStatus = useMessageSelector((message) => message.status?.type);
+  const endStatus = useThreadMessagesSelector((messages) =>
+    messageId === ownId ? undefined : messages.find(({ id }) => id === messageId)?.status?.type,
+  );
+  const messageStatus = messageId === ownId ? ownStatus : endStatus;
   const hasMoreHistory = useChatExtrasSelector((extras) => extras?.state.historyWindow?.hasMore);
-  const messages = useAuiState((s) => s.thread.messages);
+  const messages = useThreadMessages();
   const threadRunning = useAuiState((s) => s.thread.isRunning);
   const chatId = useAuiState((s) => s.threadListItem.remoteId);
   const custom = useAuiState((s) => activeSessionCustom(s.threadListItem, s.threads.threadItems));

@@ -1,7 +1,10 @@
 use super::{ChatStatus, DisplayStatus, ProcessState, TodoItem};
 use crate::{
-    adapter::DetectedPr, background_task::BackgroundActivity, context::SessionMention,
-    orchestration::ChatOrchestration, settings::ExecutionMode,
+    adapter::DetectedPr,
+    background_task::BackgroundActivity,
+    context::SessionMention,
+    orchestration::ChatOrchestration,
+    settings::{ExecutionMode, PermissionMode},
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +25,8 @@ pub struct Chat {
     pub model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub permission_mode: Option<ExecutionMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective_permission_mode: Option<PermissionMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_mode: Option<bool>,
     pub status: ChatStatus,
@@ -48,6 +53,8 @@ pub struct Chat {
     pub worktree_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_branch: Option<String>,
     #[serde(
         default,
         deserialize_with = "crate::serde_util::double_option",

@@ -1,196 +1,139 @@
-import { useState, useCallback } from 'react';
-import { MessageCircleQuestionIcon } from 'lucide-react';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+/**
+ * The AskUserQuestion gate (and Codex's `requestUserInput`, which the daemon
+ * hands over as the same request) on shadcn Questionnaire: one item per
+ * question, shown one at a time, native radios and checkboxes, number
+ * shortcuts, arrow keys, Enter to continue and ⌘/Ctrl+Enter from anywhere.
+ *
+ * One addition sits beside the kit's own parts, as the owner decided (#472):
+ * the whole-request Skip is a plain button next to the per-question
+ * `QuestionnaireSkip`. There is no note field: the owner writes notes in
+ * "Other". Next and Submit wait for an answer or a skip, as the docs'
+ * Navigation State example does.
+ */
+import { useCallback, useState, type SubmitEvent } from 'react';
+import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+} from '@/components/ui/questionnaire';
 import { cn } from '@/lib/utils';
-import { GateCardShell, GateHead, GATE_BODY_INSET } from './shared/GateShell';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import {
+  GateCardShell,
+  GATE_BODY_INSET,
+  GATE_BUTTON,
+  GATE_COUNTER,
+  GATE_OUTLINE,
+  GATE_PRIMARY,
+} from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
-import { AskQuestionWizard } from './AskQuestionWizard';
-import { assembleAnswers, resolveChosen } from './answers';
-import type { AskQuestion } from './answers';
-import type { ReplyFn } from './gate-types';
-
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
+import { AskQuestionStep } from './AskQuestionStep';
+import { assembleAnswers, questionField, readPicks, type AskQuestion } from './answers';
+import { askerParts, type GateContext, type ReplyFn } from './gate-types';
+import { visibleLine } from './visible-text';
 
 export interface AskUserQuestionGateProps {
   entry: ChatPermissionEntry;
   reply: ReplyFn;
+  context?: GateContext;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+const EMPTY_QUESTIONS: AskQuestion[] = [];
+const OUTLINE = cn(GATE_BUTTON, GATE_OUTLINE);
+const PRIMARY = cn(GATE_BUTTON, GATE_PRIMARY);
 
-function toggle(
-  prev: Map<number, Set<string>>,
-  qIdx: number,
-  label: string,
-  isMulti: boolean,
-): Map<number, Set<string>> {
-  const next = new Map(prev);
-  const current = new Set(prev.get(qIdx) ?? []);
-  if (current.has(label)) {
-    current.delete(label);
-  } else {
-    if (!isMulti) current.clear();
-    current.add(label);
-  }
-  next.set(qIdx, current);
-  return next;
+function useStatuses() {
+  const [statuses, setStatuses] = useState<Record<number, QuestionnaireItemStatus>>({});
+  const onStatusChange = useCallback((index: number, status: QuestionnaireItemStatus) => {
+    setStatuses((prev) => (prev[index] === status ? prev : { ...prev, [index]: status }));
+  }, []);
+  return { statuses, onStatusChange };
 }
 
-/** Decide if a single question has at least one resolved answer. */
-function isQuestionAnswered(
-  qIdx: number,
-  selections: ReadonlyMap<number, ReadonlySet<string>>,
-  otherText: ReadonlyMap<number, string>,
-): boolean {
-  return resolveChosen([...(selections.get(qIdx) ?? new Set<string>())], otherText.get(qIdx) ?? '').length > 0;
-}
-
-// ---------------------------------------------------------------------------
-// Footer
-// ---------------------------------------------------------------------------
-
-interface FooterProps {
-  current: number;
-  total: number;
-  isAnswered: boolean;
-  onSkip: () => void;
-  onBack: () => void;
-  onNext: () => void;
-  onSubmit: () => void;
-}
-
-function WizardFooter({ current, total, isAnswered, onSkip, onBack, onNext, onSubmit }: FooterProps) {
-  const isLast = current === total - 1;
-
+/** "1 of 2" in the card's corner: the kit's progressbar, drawn as the gate counter badge (G4). */
+function GateProgress() {
   return (
-    <div className="flex items-center gap-2 px-4 pt-1 pb-3">
-      <Button variant="outline" size="sm" data-testid="chat-question-skip" onClick={onSkip}>
-        Skip
+    <QuestionnaireProgress
+      className={cn('absolute top-3 right-4', GATE_COUNTER)}
+      render={(props, state) => (
+        <span {...props}>
+          {state.current} of {state.total}
+        </span>
+      )}
+    />
+  );
+}
+
+/** Skip all (the owner's addition, #472), then the kit's Skip, Back, Next and Submit. */
+function GateActions({ several, waiting, onSkipAll }: { several: boolean; waiting: boolean; onSkipAll: () => void }) {
+  return (
+    <QuestionnaireActions className={cn('pr-4 pb-3', GATE_BODY_INSET)}>
+      <Button variant="outline" size="sm" className={OUTLINE} data-testid="chat-question-skip" onClick={onSkipAll}>
+        {several ? 'Skip all' : 'Skip'}
       </Button>
-      {current > 0 && (
-        <Button variant="outline" size="sm" data-testid="chat-question-back" onClick={onBack}>
-          Back
-        </Button>
+      {several && (
+        <QuestionnaireSkip className={OUTLINE} data-testid="chat-question-skip-one">
+          Skip question
+        </QuestionnaireSkip>
       )}
+      <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
+        Back
+      </QuestionnairePrevious>
       <div className="flex-1" />
-      {!isLast && (
-        <Button size="sm" data-testid="chat-question-next" disabled={!isAnswered} onClick={onNext}>
-          Next
-        </Button>
-      )}
-      {isLast && (
-        <Button size="sm" data-testid="chat-question-submit" disabled={!isAnswered} onClick={onSubmit}>
-          Submit
-        </Button>
-      )}
-    </div>
+      <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" disabled={waiting}>
+        Next
+      </QuestionnaireNext>
+      <QuestionnaireSubmit className={PRIMARY} data-testid="chat-question-submit" disabled={waiting}>
+        Submit
+      </QuestionnaireSubmit>
+    </QuestionnaireActions>
   );
 }
 
-// ---------------------------------------------------------------------------
-// AskUserQuestionGate
-// ---------------------------------------------------------------------------
+export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGateProps) {
+  const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
+  const [item, setItem] = useState(questionField(0));
+  const { statuses, onStatusChange } = useStatuses();
+  const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
+  const several = questions.length > 1;
+  const asker = visibleLine(askerParts(context, true).join(' · '));
 
-export function AskUserQuestionGate({ entry, reply }: AskUserQuestionGateProps) {
-  const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? [];
-
-  const [current, setCurrent] = useState(0);
-  const [selections, setSelections] = useState<Map<number, Set<string>>>(() => new Map());
-  const [otherText, setOtherText] = useState<Map<number, string>>(() => new Map());
-
-  const activeQuestion = questions[current];
-  const isMulti = Boolean(activeQuestion?.multiSelect);
-  const isAnswered = activeQuestion ? isQuestionAnswered(current, selections, otherText) : false;
-
-  const handleToggle = useCallback(
-    (label: string) => {
-      setSelections((prev) => toggle(prev, current, label, isMulti));
-    },
-    [current, isMulti],
-  );
-
-  const handleOtherText = useCallback(
-    (v: string) => {
-      setOtherText((prev) => {
-        const next = new Map(prev);
-        next.set(current, v);
-        return next;
-      });
-    },
-    [current],
-  );
-
-  const handleSkip = useCallback(() => {
-    void reply(buildAskUserQuestionResponse(entry, undefined));
-  }, [entry, reply]);
-
-  const handleBack = useCallback(() => {
-    setCurrent((c) => c - 1);
-  }, []);
-
-  const handleNext = useCallback(() => {
-    setCurrent((c) => c + 1);
-  }, []);
-
-  const handleSubmit = useCallback(() => {
-    const answers = assembleAnswers(questions, selections, otherText);
-    void reply(buildAskUserQuestionResponse(entry, answers));
-  }, [entry, questions, reply, selections, otherText]);
-
-  const eyebrow = isMulti ? 'Question · select all that apply' : 'Question';
-  // Title with the model's short `header` label when present (e.g. "Auth method"),
-  // mirroring desktop; the question text then drops to a body line so it isn't lost.
-  // Without a header, the question text stays the title (current behavior).
-  const headerTitle = activeQuestion?.header ?? questions[0]?.header;
-  const title = headerTitle ?? activeQuestion?.question ?? '';
-  const questionBody = headerTitle ? activeQuestion?.question : undefined;
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const picks = readPicks(event.currentTarget, questions.length);
+    const { answers, structured } = assembleAnswers(questions, picks);
+    // Every question skipped one by one is the whole request skipped.
+    const none = Object.keys(answers).length === 0;
+    void reply(buildAskUserQuestionResponse(entry, none ? undefined : answers, structured));
+  };
 
   return (
-    <div data-testid="chat-question-gate">
-      <GateCardShell>
-        <GateHead
-          icon={<MessageCircleQuestionIcon className="size-3.5" />}
-          tileClassName="bg-primary/10 text-primary"
-          eyebrow={eyebrow}
-          title={title}
-          right={
-            questions.length > 1 ? (
-              <Badge variant="outline" className="shrink-0 font-mono tabular-nums">
-                {current + 1} of {questions.length}
-              </Badge>
-            ) : undefined
-          }
-        />
-        {questionBody && (
-          <p data-testid="chat-question-text" className={cn('pr-4 pb-1 text-sm text-foreground', GATE_BODY_INSET)}>
-            {questionBody}
-          </p>
-        )}
-        {activeQuestion && (
-          <AskQuestionWizard
-            question={activeQuestion}
-            qIndex={current}
-            selected={selections.get(current) ?? new Set<string>()}
-            otherText={otherText.get(current) ?? ''}
-            onToggle={handleToggle}
-            onOtherText={handleOtherText}
+    <div data-testid="chat-question-gate" role="group" aria-label="Question from the agent">
+      <GateCardShell className="relative">
+        <Questionnaire item={item} onItemChange={setItem} shortcuts="numbers" onSubmit={submit}>
+          {several && <GateProgress />}
+          {questions.map((question, index) => (
+            <AskQuestionStep
+              key={index}
+              question={question}
+              index={index}
+              asker={asker}
+              counted={several}
+              onStatusChange={onStatusChange}
+            />
+          ))}
+          <GateActions
+            several={several}
+            waiting={waiting}
+            onSkipAll={() => void reply(buildAskUserQuestionResponse(entry, undefined))}
           />
-        )}
-        <WizardFooter
-          current={current}
-          total={questions.length}
-          isAnswered={isAnswered}
-          onSkip={handleSkip}
-          onBack={handleBack}
-          onNext={handleNext}
-          onSubmit={handleSubmit}
-        />
+        </Questionnaire>
       </GateCardShell>
     </div>
   );

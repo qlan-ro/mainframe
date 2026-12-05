@@ -1,23 +1,33 @@
-/** `L42–46` / `L42` — shared snippet helpers for review-comment cards. */
-import { useState } from 'react';
-import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
+/** A review comment's lines of a file: Code Block numbered from the file's own line. */
+import type { ComponentProps } from 'react';
+import { languageOfPath } from '@/lib/highlighter';
+import { useHighlightedCode } from '@/lib/use-highlighted-code';
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from '@/components/ui/code-block';
+import { OpenInEditor } from '../tools/bodies/CodeBody';
+import { ShowMoreFooter, useShowMore, useWrap, WrapToggle } from '../tools/bodies/code-frame';
 
-/** Numbered mono snippet rows (line numbers from `start`) — shared with
- *  ReviewCommentCard. select-text keeps the code copyable despite the
- *  chrome-wide user-select:none; the gutter stays select-none. */
-export function SnippetLines({ lines, start }: { lines: readonly string[]; start: number }) {
+/** The lines, numbered from `start` and highlighted by the file's language. */
+export function SnippetLines({
+  lines,
+  start,
+  path,
+  ...props
+}: { lines: readonly string[]; start: number; path?: string } & ComponentProps<typeof CodeBlockContent>) {
+  const highlighted = useHighlightedCode(lines.join('\n'), languageOfPath(path));
   return (
-    <>
-      {lines.map((line, i) => (
-        // 18px line-height pins the line-number gutter alignment — a fixed
-        // layout metric (matches the prototype), not a typography token.
-        <div key={i} className="flex min-h-[18px] font-mono text-xs" style={{ lineHeight: '18px' }}>
-          <span className="w-10 shrink-0 select-none pr-3 text-right text-xs text-muted-foreground">{start + i}</span>
-          <span className="flex-1 whitespace-pre pr-3 text-foreground">{line}</span>
-        </div>
+    <CodeBlockContent {...props} lineNumbers startLine={start}>
+      {lines.map((_, index) => (
+        <CodeBlockLine key={index}>{highlighted[index]}</CodeBlockLine>
       ))}
-    </>
+    </CodeBlockContent>
   );
 }
 
@@ -26,67 +36,46 @@ export function rangeLabel(range: { start: number; end?: number }): string {
   return range.end != null && range.end !== range.start ? `L${range.start}–${range.end}` : `L${range.start}`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SnippetBlock — collapse/expand clamp (design 7.8, UMCodeRef)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Snippets longer than this render behind a fade + "Show all N lines" expander. */
-const COLLAPSED_LINES = 7;
-/** Line height used by SnippetLines (18px) × COLLAPSED_LINES. */
-const COLLAPSED_HEIGHT_PX = COLLAPSED_LINES * 18;
-/** Scroll cap once expanded (design: max-height 240px). */
-const EXPANDED_MAX_HEIGHT_PX = 240;
-
 /**
- * Wraps SnippetLines with the design's collapse/expand behavior (UMCodeRef,
- * 11-usermessages.jsx:324-365): a long snippet (> COLLAPSED_LINES) starts
- * clamped behind a fade with a persistent full-width footer-bar toggle —
- * collapsed reads "Show all N lines" with a down chevron; expanded reads
- * "Collapse" with an up chevron and re-collapses on click. The toggle never
- * unmounts (two-way state), matching the artboard footer bar.
- *
- * `id` scopes the testids — callers that render multiple SnippetBlocks in one
- * tree (e.g. ReviewCommentCard's per-comment sections) must pass a stable,
- * per-instance id so `chat-user-snippet-scroll-${id}` /
- * `chat-user-snippet-expand-${id}` stay unique.
+ * Seven lines, then Show all. The range is the title, then the file's language, Wrap,
+ * Open in editor and Copy, as a tool's file body has them.
  */
-export function SnippetBlock({ id, lines, start }: { id: string; lines: readonly string[]; start: number }) {
-  const [expanded, setExpanded] = useState(false);
-  const needsClamp = lines.length > COLLAPSED_LINES;
-  const collapsed = needsClamp && !expanded;
-
+export function SnippetBlock({
+  id,
+  lines,
+  start,
+  end,
+  path,
+}: {
+  id: string;
+  lines: readonly string[];
+  start: number;
+  end?: number;
+  path?: string;
+}) {
+  const more = useShowMore(`snippet:${id}`, lines.length, 7, 0);
+  const { wrap, toggle } = useWrap(`snippet:${id}`);
+  const language = languageOfPath(path);
   return (
-    <div className="relative">
-      <div
+    <CodeBlock size="sm" data-testid={`chat-user-snippet-${id}`}>
+      <CodeBlockHeader>
+        <CodeBlockTitle>{rangeLabel({ start, end })}</CodeBlockTitle>
+        {language && <span data-testid={`chat-user-snippet-language-${id}`}>{language}</span>}
+        <CodeBlockActions>
+          <WrapToggle wrap={wrap} onToggle={toggle} testId={`chat-user-snippet-wrap-${id}`} />
+          {path && <OpenInEditor path={path} line={start} testId={`chat-user-snippet-open-${id}`} />}
+          <CodeBlockCopyButton value={lines.join('\n')} data-testid={`chat-user-snippet-copy-${id}`} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <SnippetLines
+        {...more.content}
+        wrap={wrap}
         data-testid={`chat-user-snippet-scroll-${id}`}
-        style={
-          collapsed ? { maxHeight: COLLAPSED_HEIGHT_PX } : expanded ? { maxHeight: EXPANDED_MAX_HEIGHT_PX } : undefined
-        }
-        className={cn(collapsed && 'overflow-hidden', expanded && 'max-h-[240px] overflow-y-auto')}
-      >
-        <SnippetLines lines={lines} start={start} />
-      </div>
-
-      {collapsed && (
-        // The ramp has to end on the snippet's own fill, so it names the token
-        // the container uses (`bg-muted`) rather than a gradient-stop utility.
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-[linear-gradient(to_bottom,transparent,var(--muted))]"
-        />
-      )}
-
-      {needsClamp && (
-        <button
-          data-testid={`chat-user-snippet-expand-${id}`}
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          className="mt-px flex w-full items-center justify-center gap-1 border-t border-border bg-card py-1.5 text-xs font-semibold text-primary hover:bg-muted"
-        >
-          {expanded ? 'Collapse' : `Show all ${lines.length} lines`}
-          {expanded ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
-        </button>
-      )}
-    </div>
+        lines={lines.slice(0, more.shown)}
+        start={start}
+        path={path}
+      />
+      <ShowMoreFooter more={more} total={lines.length} testId={`chat-user-snippet-expand-${id}`} />
+    </CodeBlock>
   );
 }

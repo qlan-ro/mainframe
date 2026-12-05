@@ -1,24 +1,25 @@
 //! `chat_interrupt`: stop a chat's active turn and everything it delegated.
 
+use mainframe_types::adapter::InterruptOutcome;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolDef;
+use crate::calls::CallCtx;
 use crate::errors::{ErrorCode, ToolError};
 use crate::input::{
     Validate, check_id, check_opt_len, id_schema, object_schema, parse_args, string_schema,
 };
 use crate::policy::{REASON_MAX, check_ceiling};
-use crate::service::{CallCtx, OrchestrationService};
+use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
 pub(super) fn definition() -> ToolDef {
     ToolDef {
-        name: "chat_interrupt",
         title: "Interrupt a Mainframe chat",
         description: "Stop a chat's active turn. Its delegated tasks are cancelled first, deepest \
             first, and messages Mainframe was holding for it are dropped. The chat itself is \
-            kept and can be continued. Returns no_active_turn when the chat is idle.",
+            kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to interrupt."),
@@ -55,24 +56,33 @@ pub(super) async fn run(
     let caller = svc.active_caller(ctx).await?;
     let target = svc.target_chat(&input.chat_id, &caller).await?;
     check_ceiling(&caller.privileges(), &target.privileges())?;
-    if !matches!(
+    let codex = target.adapter_id == "codex";
+    let (outcome, cancelled) = if matches!(
         svc.state_of(&target),
         ChatState::Working | ChatState::WaitingForPermission
     ) {
+        let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
+        (svc.port.interrupt(&target.id).await?, cancelled)
+    } else if codex {
+        (InterruptOutcome::NothingToStop, Vec::new())
+    } else {
         return Err(ToolError::new(
             ErrorCode::NoActiveTurn,
             "The chat has no active turn to interrupt.",
         ));
-    }
-    let cancelled = svc.cascade_stop(&target.id, input.reason.as_deref()).await;
-    svc.port.interrupt(&target.id).await;
-    let after = svc.port.chat(&target.id).await.unwrap_or(target);
-    Ok(json!({
+    };
+    let after = svc.reread(target).await;
+    let state = svc.state_of(&after);
+    let mut result = json!({
         "chatId": after.id,
-        "interrupted": true,
-        "state": svc.state_of(&after),
+        "interrupted": outcome != InterruptOutcome::NothingToStop,
+        "state": state,
         "cancelledTaskIds": cancelled,
-    }))
+    });
+    if codex {
+        result["outcome"] = json!(outcome);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

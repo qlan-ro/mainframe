@@ -1,52 +1,36 @@
 /**
- * layout/surfaces/WorkspaceSurface.tsx — the single non-chat surface: files,
- * terminals, consoles, previews and URL tabs in one pane model.
- * 1 or 2 panes laid out along `run.dir`; each pane is a `WorkspaceTabStrip` + the
- * active body. A preview-config tab shows the webview (`PreviewInstance`); a
+ * layout/surfaces/WorkspaceSurface.tsx — everything that is not the conversation:
+ * files, terminals, consoles, previews, URL tabs, and every secondary chat or
+ * sub-agent (W8, W9), in one pane model.
+ * 1 or 2 panes laid out along `run.dir`. The first pane's tabs are in the title
+ * bar (W2); a second pane has its own `WorkspaceTabStrip`. A preview-config tab shows the webview (`PreviewInstance`); a
  * process-config tab shows a full-space console (`ConsolePane variant="full"`);
  * a terminal tab shows the PTY; a `url` tab shows an arbitrary address in the
  * same webview (`UrlTabInstance`); a file tab shows the editor/diff/viewer
- * (`EditorTabBody`). The surface is a drop target for a tab drag
+ * (`EditorTabBody`); a chat or agent tab shows a conversation
+ * (`ConversationTabBody`). The surface is a drop target for a tab drag
  * (`data-drop-surface="workspace"`).
  */
 import { TerminalInstance } from '@/features/terminal/TerminalInstance';
 import { PreviewInstance } from '@/features/preview/PreviewInstance';
 import { UrlTabInstance } from '@/features/url-tab/UrlTabInstance';
 import { ConsolePane } from '@/features/run/ConsolePane';
+import { ConversationTabBody } from '@/features/workspace-chat/ConversationTabBody';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import { useLayoutStore } from '@/store/layout';
 import { useSandboxStore } from '@/store/sandbox';
-import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from '@/store/workspace-files-panel';
-import { activeLaunchScope } from '@/lib/launch-scope';
-import { filterRunByScope } from '@/store/run-scope-filter';
 import { WorkspaceFilesPanel } from '@/features/files/WorkspaceFilesPanel';
 import { WorkspaceEmptyState } from '../WorkspaceEmptyState';
-import { STRIP_ROW, WorkspaceStripActions, WorkspaceStripLead } from '../WorkspaceStripChrome';
 import { WorkspaceTabStrip } from '../WorkspaceTabStrip';
 import { EditorTabBody } from './EditorTabBody';
-import type { RunPane, RunTab } from '@/store/run-pane';
-
-/**
- * Header shown when the workspace has no tabs — keeps the split/close controls
- * reachable so an empty surface can still be split or dismissed (todo #195). The
- * `+`/add affordance is the empty state below, so it isn't repeated here; there
- * is no pane yet either, so this cannot be the strip itself.
- */
-function WorkspaceEmptyHeader() {
-  return (
-    <div className={STRIP_ROW}>
-      <WorkspaceStripLead primary />
-      <div className="flex-1" />
-      <WorkspaceStripActions primary />
-    </div>
-  );
-}
+import { useScopedRun } from './use-scoped-run';
+import { isConversationTab, type RunPane, type RunTab } from '@/store/run-pane';
 
 interface WorkspacePaneViewProps {
   pane: RunPane;
   primary: boolean;
+  visible: boolean;
   scopeKey: string | null;
   projectId?: string;
 }
@@ -54,11 +38,13 @@ interface WorkspacePaneViewProps {
 function WorkspaceTabBody({
   tab,
   active,
+  visible,
   scopeKey,
   projectId,
 }: {
   tab: RunTab;
   active: boolean;
+  visible: boolean;
   scopeKey: string | null;
   projectId?: string;
 }) {
@@ -67,14 +53,14 @@ function WorkspaceTabBody({
   // workspace tabs are global, so the active chat may not resolve to this tab's scope.
   const tabScope = tab.scopeKey ?? scopeKey;
   if (tab.kind === 'terminal') {
-    return <TerminalInstance terminalId={tab.id} visible={active} />;
+    return <TerminalInstance terminalId={tab.id} visible={active && visible} />;
   }
   if (tab.kind === 'preview') {
     return (
       <PreviewInstance
         tabId={tab.id}
         config={tab.config}
-        visible={active}
+        visible={active && visible}
         scopeKey={tabScope ?? undefined}
         projectId={projectId ?? undefined}
         port={tab.port ?? null}
@@ -88,7 +74,7 @@ function WorkspaceTabBody({
       <UrlTabInstance
         tabId={tab.id}
         url={tab.url ?? ''}
-        visible={active}
+        visible={active && visible}
         scopeKey={tabScope ?? undefined}
         projectId={projectId ?? undefined}
       />
@@ -105,6 +91,7 @@ function WorkspaceTabBody({
       </div>
     );
   }
+  if (isConversationTab(tab)) return <ConversationTabBody tab={tab} active={active} />;
   // File tabs (code/diff/skill/viewer) mount lazily and only while active: the
   // editor and viewers are heavy, and a hidden CodeMirror can't be measured.
   if (!active) return null;
@@ -115,16 +102,17 @@ function WorkspaceTabBody({
   );
 }
 
-function WorkspacePaneView({ pane, primary, scopeKey, projectId }: WorkspacePaneViewProps) {
+function WorkspacePaneView({ pane, primary, visible, scopeKey, projectId }: WorkspacePaneViewProps) {
   return (
     <div data-testid={`workspace-pane-${pane.id}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <WorkspaceTabStrip pane={pane} primary={primary} />
+      {!primary && <WorkspaceTabStrip pane={pane} />}
       <div className="relative min-h-0 flex-1">
         {pane.tabs.map((t) => (
           <WorkspaceTabBody
             key={t.id}
             tab={t}
             active={t.id === pane.active}
+            visible={visible}
             scopeKey={scopeKey}
             projectId={projectId}
           />
@@ -134,16 +122,10 @@ function WorkspacePaneView({ pane, primary, scopeKey, projectId }: WorkspacePane
   );
 }
 
-export function WorkspaceSurface() {
-  const storeRun = useLayoutStore((s) => s.run);
-
-  const { projectId, worktreePath, projectPath } = useActiveIdentity();
+/** `leaving`: the panel is sliding out, so an emptied one shows nothing rather than the empty state (W5). */
+export function WorkspaceSurface({ leaving = false, visible = true }: { leaving?: boolean; visible?: boolean } = {}) {
+  const { run, scopeKey: activeScopeKey, projectId } = useScopedRun();
   const processStatuses = useSandboxStore((s) => s.processStatuses);
-
-  // Show only the tabs belonging to the active session's launch scope — a tab
-  // opened under another project/worktree must not leak into this session.
-  const activeScopeKey = activeLaunchScope(projectId, worktreePath, projectPath);
-  const run = filterRunByScope(storeRun, activeScopeKey);
   const hasContent = run && run.panes.some((p) => p.tabs.length > 0);
 
   // Fallback scope for any legacy tab that predates per-tab scopeKeys: the first
@@ -172,15 +154,18 @@ export function WorkspaceSurface() {
                   i > 0 ? (run.dir === 'h' ? 'border-t border-border' : 'border-l border-border') : ''
                 }`}
               >
-                <WorkspacePaneView pane={pane} primary={i === 0} scopeKey={scopeKey} projectId={projectId} />
+                <WorkspacePaneView
+                  pane={pane}
+                  primary={i === 0}
+                  visible={visible}
+                  scopeKey={scopeKey}
+                  projectId={projectId}
+                />
               </div>
             ))}
           </div>
         ) : (
-          <>
-            <WorkspaceEmptyHeader />
-            <WorkspaceEmptyState />
-          </>
+          !leaving && <WorkspaceEmptyState />
         )}
       </div>
       <WorkspaceFilesPanel />

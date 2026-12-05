@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { stripItems } from '@/features/chat/composer/strips/activity-strip-model';
 import { delegatedEntries } from '../activity-model';
 
 function child(isRunning: boolean, hasPending = false): SessionItem {
@@ -42,13 +43,25 @@ describe('resumed child activity', () => {
 
   it('shows a resumed child waiting at a permission gate', () => {
     const entries = delegatedEntries(delegatedTasksOf([child(false, true)], 'parent'), []);
-    expect(entries[0]?.state).toBe('waiting');
+    expect(entries[0]?.state).toBe('needs-you');
   });
 
   it('returns to the original outcome when the resumed turn ends', () => {
     const entries = delegatedEntries(delegatedTasksOf([child(false)], 'parent'), []);
     expect(entries[0]?.state).toBe('stopped');
     expect(entries[0]?.detail).not.toContain('Resumed chat');
+  });
+
+  it('removes a killed Claude child from the strip once its permission is cleared', () => {
+    const waiting = child(true, true);
+    const settled = child(false);
+    waiting.custom.delegation = { taskId: 'task_child', role: 'general', status: 'running' };
+    settled.custom.delegation = { taskId: 'task_child', role: 'general', status: 'failed' };
+
+    const items = (session: SessionItem) =>
+      stripItems(delegatedEntries(delegatedTasksOf([session], 'parent'), []), new Set());
+    expect(items(waiting)[0]?.needsYou).toBe(true);
+    expect(items(settled)).toEqual([]);
   });
 
   it('does not put the parent-owned delegation in the child activity list', () => {

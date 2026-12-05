@@ -90,6 +90,7 @@ mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;
 mod store;
+mod store_queue;
 mod workspace;
 use bridges::AttachmentListerHandle;
 pub use build::{ChatManagerParams, build_chat_manager};

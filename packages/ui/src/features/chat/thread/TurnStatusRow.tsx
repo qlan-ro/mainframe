@@ -1,59 +1,39 @@
 /**
- * The turn status row: the transcript's last line while a turn runs, as in the
- * Claude and Codex desktop apps. It reports the phase, how long the turn has run,
- * and live background work, and it outlives the turn while background tasks run.
- * It never names a tool: activity group headers and tool cards own the step.
+ * The turn status row: the legacy list's last line while a turn runs. It reports
+ * the phase (`use-turn-progress.ts`, the same words as the plain list's progress
+ * indicator), how long the turn has run, and live background work, and it
+ * outlives the turn while background tasks run. Only the legacy list draws it
+ * (`VirtualMessages.tsx`); the plain list draws `TurnProgress`.
  *
- * One live indicator per turn: while a live activity group ends the transcript,
- * that group's header hosts the clock and task count (`TurnStatusTrailing`) and
- * this row steps aside (see `useTurnStatusHost`).
- *
- * `chat-thread-running` exists only while the turn runs, on whichever element
- * hosts the status (e2e waits read its removal as the turn's end).
+ * `chat-thread-running` exists only while the turn runs (e2e waits read its
+ * removal as the turn's end).
  */
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { PanelColumnContext, usePanelControl } from '@/features/session-panel/panel-control-store';
 import { runningCount } from '@/features/session-panel/activity-view';
+import { useTurnStalled } from '../runtime/use-turn-stalled';
 import { useChatExtras } from '../runtime/chat-extras';
 import { formatElapsedSeconds } from '../format-duration';
-import { useStableActivityLabel } from '../messages/compact/use-stable-activity-label';
+import { Spinner } from '../messages/turn/RowGlyph';
 import { useRunElapsed } from './use-run-elapsed';
-import { useTurnStatusHost } from './turn-status-host';
-import { isReconnectText, retryStatusTestId, useHostedRetryLabel, useRetryLabel } from './retry-status';
-import { runningTasksLabel, turnPhase } from './turn-phase';
+import { useTurnSelector } from '../messages/turn/turn-context';
+import { useTurnProgress } from '../messages/turn/use-turn-progress';
+import { isReconnectText, retryStatusTestId } from './retry-status';
+import { runningTasksLabel } from './turn-phase';
 
 const FINISHED_FLASH_MS = 1500;
 /** Each segment and phase change fades in, rising 3px (the desktop apps' 180ms morph). */
 const ENTER =
   'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-[3px] duration-180 ease-[cubic-bezier(0.2,0,0,1)]';
 
-function usePhase() {
-  const extras = useChatExtras();
-  const permissions = extras?.permissions;
-  const pending = useMemo(
-    () =>
-      new Set(
-        Object.values(permissions ?? {}).flatMap((entry) => (entry.request.toolUseId ? [entry.request.toolUseId] : [])),
-      ),
-    [permissions],
-  );
-  const retryLabel = useRetryLabel();
-  const inputs = {
-    stopping: extras?.state.runState.type === 'cancelling',
-    compacting: extras?.state.compacting === true,
-    awaitingInput: Object.keys(permissions ?? {}).length > 0,
-    reconnecting: retryLabel !== null,
-  };
-  const phase = useAuiState((s) => turnPhase(inputs, s.thread.messages, pending));
-  // A phase shows for at least a second, so tool gaps don't flicker Working/Thinking. The reconnect
-  // phase carries its numbers as text: a new count under the same identity replaces the label at once.
-  return useStableActivityLabel(
-    { identity: phase, text: phase === 'Reconnecting' ? (retryLabel ?? phase) : phase },
-    true,
-  );
+/** The running turn's phase as this row's words; empty while its text streams (the text is the sign). */
+function usePhase(): string {
+  const phase = useTurnProgress(true);
+  if (phase.kind === 'needs-you') return 'Waiting on you';
+  return phase.kind === 'label' ? phase.text : '';
 }
 
 function useTurnClock() {
@@ -74,10 +54,10 @@ function Separator() {
   );
 }
 
-function Elapsed({ seconds, lead = true }: { seconds: number; lead?: boolean }) {
+function Elapsed({ seconds }: { seconds: number }) {
   return (
     <span className={cn('flex shrink-0 items-center gap-2', ENTER)}>
-      {lead && <Separator />}
+      <Separator />
       <span data-testid="chat-thread-running-elapsed" className="font-mono tabular-nums text-muted-foreground">
         {formatElapsedSeconds(seconds)}
       </span>
@@ -85,55 +65,25 @@ function Elapsed({ seconds, lead = true }: { seconds: number; lead?: boolean }) 
   );
 }
 
-/** The reconnect status in a host's trailing slot: a warning dot and the label in the phase-word style, ahead of the clock. */
-function ReconnectingSegment({ label, testId }: { label: string; testId: string }) {
-  return (
-    <span
-      data-testid={testId}
-      className={cn('flex shrink-0 items-center gap-2 font-medium text-muted-foreground', ENTER)}
-    >
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-      {label}
-    </span>
-  );
-}
-
-/** The clock and task count, hosted at the right edge of the live header that ends the transcript. */
-export function TurnStatusTrailing() {
-  const elapsed = useTurnClock();
-  const tasks = useRunningTasks();
-  const reconnecting = useHostedRetryLabel();
-  return (
-    // `min-w-px` keeps a box before the first second, so the running marker is visible from the start.
-    <span data-testid="chat-thread-running" className="inline-flex h-4 min-w-px shrink-0 items-center gap-2 text-xs">
-      {reconnecting && <ReconnectingSegment {...reconnecting} />}
-      {elapsed !== undefined && <Elapsed seconds={elapsed} lead={reconnecting !== null} />}
-      {tasks > 0 && (
-        <span className={cn('flex items-center gap-2 text-muted-foreground', ENTER)}>
-          {(elapsed !== undefined || reconnecting) && <Separator />}
-          <span data-testid="chat-thread-running-tasks">{runningTasksLabel(tasks)}</span>
-        </span>
-      )}
-    </span>
-  );
-}
-
 function RunningStatus() {
-  const phase = usePhase();
-  const attention = phase === 'Needs your input';
+  const runningPhase = usePhase();
+  const stalled = useTurnStalled();
+  const phase = stalled ? 'No activity from Codex for 10 min' : runningPhase;
+  const attention = stalled || phase === 'Waiting on you';
   // The shown text decides: the label (and its test id) outlives the retry by at most the phase dwell.
   const reconnecting = isReconnectText(phase);
   const chatId = useChatExtras()?.state.chatId ?? '';
   const elapsed = useTurnClock();
   return (
     <div data-testid="chat-thread-running" className="flex min-w-0 items-center gap-2">
-      <span
-        aria-hidden
-        className={cn(
-          'size-1.5 shrink-0 animate-pulse rounded-full motion-reduce:animate-none',
-          attention || reconnecting ? 'bg-warning' : 'bg-primary',
-        )}
-      />
+      {attention || reconnecting ? (
+        <span
+          aria-hidden
+          className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning-dot motion-reduce:animate-none"
+        />
+      ) : (
+        <Spinner />
+      )}
       {/* Two spans: the enter morph and the idle pulse both own `animation`. */}
       <span
         key={reconnecting ? 'Reconnecting' : phase}
@@ -200,20 +150,31 @@ function BackgroundTasks({ count, finished }: { count: number; finished: number 
   );
 }
 
+/** A thread whose turn waits on a request reports itself idle; the turn still runs, waiting on the viewer. */
+function WaitingStatus() {
+  return (
+    <span data-testid="chat-thread-waiting" className="flex min-w-0 items-center gap-2">
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-dot" />
+      <span className="font-medium text-warning">Waiting on you</span>
+    </span>
+  );
+}
+
 export function TurnStatusRow() {
   const isRunning = useAuiState((s) => s.thread.isRunning);
+  const waiting = useTurnSelector(
+    ({ model }) => !isRunning && model.runningKey !== undefined && model.turns.get(model.runningKey)?.needsYou === true,
+    false,
+  );
   const count = useRunningTasks();
   const finished = useFinishedFlash(count);
-  // A live group header carries the running status, its clock and task count included.
-  const hosted = useTurnStatusHost() !== null;
-  const running = isRunning && !hosted;
-  const tasks = hosted ? 0 : count;
-  if (!running && !tasks && !finished) return null;
+  if (!isRunning && !waiting && !count && !finished) return null;
   return (
-    <div data-testid="chat-turn-status" className="flex h-7 min-w-0 items-center gap-2 text-xs">
-      {running && <RunningStatus />}
-      {running && (tasks > 0 || finished > 0) && <Separator />}
-      <BackgroundTasks count={tasks} finished={finished} />
+    <div data-testid="chat-turn-status" role="status" className="flex h-7 min-w-0 items-center gap-2 px-1 text-sm">
+      {isRunning && <RunningStatus />}
+      {waiting && <WaitingStatus />}
+      {(isRunning || waiting) && (count > 0 || finished > 0) && <Separator />}
+      <BackgroundTasks count={count} finished={finished} />
     </div>
   );
 }

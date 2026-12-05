@@ -5,7 +5,7 @@
  */
 
 // ── Pure result logic ────────────────────────────────────────────────────────
-export type { TruncatedResult, ResolvedResult } from './result';
+export type { TruncatedResult, ResolvedResult } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/result';
 export {
   isStructuredResult,
   isTruncatedResult,
@@ -14,18 +14,14 @@ export {
   isErrorResult,
   extractResultContent,
   resultImages,
-} from './result';
+} from '@qlan-ro/mainframe-client-core/transcript/tools/shared/result';
 
-// ── Diff math + rendering ────────────────────────────────────────────────────
-export { countDiffStats, reconstructFromHunks, computeFallbackHunks } from './diff';
-export { DiffFromPatch, DiffFallback } from './diff';
-
-// ── Status chrome ────────────────────────────────────────────────────────────
-export { StatusDot, ErrorDot, cardStyle, shortFilename, ClickableFilePath } from './chrome';
-
-// ── Card shell ───────────────────────────────────────────────────────────────
-export type { CollapsibleCardShellProps, ErrorBodyProps } from './card-shell';
-export { CollapsibleCardShell, ErrorBody } from './card-shell';
+// ── Diff math ────────────────────────────────────────────────────────────────
+export {
+  countDiffStats,
+  reconstructFromHunks,
+  computeFallbackHunks,
+} from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 
 // ── Tool-result image thumbnails ────────────────────────────────────────────
 export type { ToolResultImageThumbsProps } from './ToolResultImageThumbs';

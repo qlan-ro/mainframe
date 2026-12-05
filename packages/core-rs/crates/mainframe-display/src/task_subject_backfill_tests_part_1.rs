@@ -12,6 +12,8 @@ fn create_item(id: &str, subject: &str) -> TaskProgressItem {
             .collect(),
         category: ToolCategory::Progress,
         result: Some(ToolCallResult {
+            denied: false,
+            interrupted: false,
             content: format!("Task #{id} created successfully: {subject}"),
             is_error: false,
             structured_patch: None,
@@ -39,6 +41,8 @@ fn update_item(task_id: &str, status: &str, extra: Vec<(&str, Value)>) -> TaskPr
         input,
         category: ToolCategory::Progress,
         result: Some(ToolCallResult {
+            denied: false,
+            interrupted: false,
             content: format!("Updated task #{task_id} status"),
             is_error: false,
             structured_patch: None,

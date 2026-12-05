@@ -1,18 +1,24 @@
-import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
-import { AlertTriangleIcon, Loader2Icon } from 'lucide-react';
+import { AlertTriangleIcon } from 'lucide-react';
+import { Spinner } from '@/components/ui/spinner';
+import { LOADING_MIN_VISIBLE_MS, useDelayedVisible } from '@/lib/use-delayed-visible';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
+import { errorMessage } from '@/lib/error-message';
+import { messageCount } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
+
 export function LoadErrorBanner() {
   const extras = useChatExtras();
   if (extras?.state.loadState.type !== 'error') return null;
+  const { error } = extras.state.loadState;
   return (
     <div data-testid="chat-thread-load-error" className="mx-auto my-8 flex max-w-sm flex-col gap-3">
-      <Alert variant="destructive">
+      <Alert variant="fail">
         <AlertTriangleIcon />
         <AlertTitle>Couldn’t load this chat</AlertTitle>
-        <AlertDescription>Its history is on the daemon — retrying re-reads it.</AlertDescription>
+        <AlertDescription className="break-words [overflow-wrap:anywhere]">{errorMessage(error)}</AlertDescription>
       </Alert>
       <div className="flex">
         <Button data-testid="chat-thread-load-retry" variant="outline" size="sm" onClick={() => void extras.retry()}>
@@ -23,12 +29,23 @@ export function LoadErrorBanner() {
   );
 }
 
+/** Shown only when a load outlasts this, so a cached or fast open never flashes it. */
+export const LOADING_DELAY_MS = 200;
+
 export function ChatThreadLoadingSpinner() {
   const extras = useChatExtras();
   const threadId = useSideAwareThreadId();
-  const messageCount = useAuiState((s: { thread: { messages: readonly unknown[] } }) => s.thread.messages.length);
-  const isDraft = threadId?.startsWith('__LOCALID_') === true;
-  if (extras?.state.loadState.type !== 'loading' || messageCount > 0 || isDraft) return null;
+  // assistant-ui's stand-in for the coming reply is no history.
+  const messages = useThreadMessagesSelector(messageCount);
+  const loadState = extras?.state.loadState.type;
+  const loading = loadState === 'loading' && messages === 0;
+  const visible = useDelayedVisible(loading, {
+    delay: LOADING_DELAY_MS,
+    minVisible: LOADING_MIN_VISIBLE_MS,
+    resetKey: threadId,
+  });
+  // An error replaces the spinner at once; so do the first messages.
+  if (!visible || loadState === 'error' || messages > 0) return null;
   return (
     <div
       data-testid="chat-thread-loading"
@@ -36,7 +53,7 @@ export function ChatThreadLoadingSpinner() {
       aria-label="Loading chat history"
       className="absolute inset-0 flex items-center justify-center"
     >
-      <Loader2Icon className="size-6 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden />
+      <Spinner aria-hidden role="presentation" className="size-6 text-muted-foreground" />
     </div>
   );
 }

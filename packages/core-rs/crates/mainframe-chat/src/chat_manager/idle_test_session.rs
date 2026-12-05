@@ -8,6 +8,10 @@ use mainframe_types::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mainframe_types::adapter::InterruptOutcome;
+
+type WriteGuard = mainframe_adapter_api::adapter::QueuedWriteCheck;
+
 pub(super) struct IdleTestSession {
     pub inner: crate::test_support::FakeSession,
     pub supported: bool,
@@ -15,15 +19,31 @@ pub(super) struct IdleTestSession {
     pub ready: AtomicBool,
     pub requests: Mutex<Vec<NativeCompactionRequest>>,
     pub sent: Mutex<Vec<(String, Option<String>)>>,
+    pub steered: Mutex<Vec<String>>,
+    pub task_results_steered: Mutex<Vec<String>>,
     pub sink: Mutex<Option<Arc<dyn SessionSink>>>,
     pub started: tokio::sync::Notify,
     pub finish: tokio::sync::Notify,
     pub fail: bool,
+    pub hold_compact_boundary: bool,
+    pub can_steer: bool,
+    pub force_stop: bool,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
+    pub acknowledge_by_echo: bool,
+    pub replay_ack: bool,
+    pub capture_guard: bool,
+    pub write_guard: Mutex<Option<WriteGuard>>,
+    pub history: Mutex<Option<Result<Vec<ChatMessage>, AdapterError>>>,
+    pub send_timeout: Option<std::time::Duration>,
     pub hold_send: AtomicBool,
     pub send_started: tokio::sync::Notify,
+    pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
+#[path = "idle_test_write.rs"]
+mod write;
+pub(super) use write::{attempt_write, write_through};
+
 impl IdleTestSession {
     pub fn new() -> Self {
         Self {
@@ -37,14 +57,26 @@ impl IdleTestSession {
             ready: AtomicBool::new(true),
             requests: Mutex::new(Vec::new()),
             sent: Mutex::new(Vec::new()),
+            steered: Mutex::new(Vec::new()),
+            task_results_steered: Mutex::new(Vec::new()),
             sink: Mutex::new(None),
             started: tokio::sync::Notify::new(),
             finish: tokio::sync::Notify::new(),
             fail: false,
+            hold_compact_boundary: false,
+            can_steer: false,
+            force_stop: false,
             legacy: false,
             send_failure: Mutex::new(None),
+            acknowledge_by_echo: false,
+            replay_ack: false,
+            capture_guard: false,
+            write_guard: Default::default(),
+            history: Default::default(),
+            send_timeout: None,
             hold_send: AtomicBool::new(false),
             send_started: tokio::sync::Notify::new(),
+            quiescence: Mutex::new(mainframe_adapter_api::adapter::InputQuiescence::Quiet),
         }
     }
 }
@@ -64,6 +96,13 @@ impl AdapterSession for IdleTestSession {
     fn ready_for_input(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
     }
+    fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        mainframe_adapter_api::adapter::InputQuiescence::Quiet
+    }
+
+    fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
+        *self.quiescence.lock_recover()
+    }
     fn native_compact(
         &self,
         request: NativeCompactionRequest,
@@ -77,13 +116,19 @@ impl AdapterSession for IdleTestSession {
             }
             metadata.before_tokens = Some(20_000);
             metadata.after_tokens = Some(2_000);
+            if self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if !self.fail
                 && let Some(sink) = self.sink.lock_recover().as_ref()
             {
                 sink.on_compact_with_metadata(metadata.clone());
             }
-            self.started.notify_one();
-            self.finish.notified().await;
+            if !self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if self.fail {
                 return Err(AdapterError::Message("test failure".into()));
             }
@@ -131,8 +176,46 @@ impl AdapterSession for IdleTestSession {
             if self.hold_send.load(Ordering::SeqCst) {
                 std::future::pending::<()>().await;
             }
+            if let Some(timeout) = self.send_timeout {
+                return tokio::time::timeout(timeout, std::future::pending())
+                    .await
+                    .map_err(|_| AdapterError::Message("turn/start timed out".into()));
+            }
             failure.map_or(Ok(()), Err)
         })
+    }
+    fn guard_queued_write(&self, _uuid: String, guard: WriteGuard) -> bool {
+        if self.capture_guard {
+            *self.write_guard.lock_recover() = Some(guard);
+        }
+        self.capture_guard
+    }
+    fn acknowledges_queued_input_by_echo(&self) -> bool {
+        self.acknowledge_by_echo
+    }
+    fn supports_replay_ack(&self) -> bool {
+        self.replay_ack
+    }
+    fn supports_steer(&self) -> bool {
+        self.can_steer || self.adapter_id() == "codex"
+    }
+    fn steer(
+        &self,
+        message: String,
+        _: Vec<ImageInput>,
+        _: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.steered.lock_recover().push(message);
+        Box::pin(async { Ok(()) })
+    }
+    fn steer_task_result(
+        &self,
+        message: String,
+        _: Vec<ImageInput>,
+        _: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.task_results_steered.lock_recover().push(message);
+        Box::pin(async { Ok(()) })
     }
     fn respond_to_permission(
         &self,
@@ -142,6 +225,18 @@ impl AdapterSession for IdleTestSession {
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.interrupt()
+    }
+    fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
+        Box::pin(async {
+            if !self.force_stop {
+                return self.interrupt().await.map(|()| InterruptOutcome::Stopped);
+            }
+            if let Some(sink) = self.sink.lock_recover().as_ref() {
+                sink.on_force_stopping();
+                sink.on_exit(None);
+            }
+            Ok(InterruptOutcome::ForceStopped)
+        })
     }
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.set_model(model)
@@ -170,7 +265,13 @@ impl AdapterSession for IdleTestSession {
         self.inner.get_context_files()
     }
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
-        self.inner.load_history()
+        let history = self.history.lock_recover().take();
+        Box::pin(async {
+            match history {
+                Some(history) => history,
+                None => self.inner.load_history().await,
+            }
+        })
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>> {
         self.inner.extract_plan_files()

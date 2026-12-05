@@ -7,16 +7,21 @@ mod history;
 mod prompt;
 mod replay;
 mod retry;
+mod turn;
+mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
-    COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams, MainframeCapabilities,
-    REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, RevisionCursor,
+    BINARY_HISTORY_FRAMES_OPT_IN_KEY, COMPRESSED_REPLAY_OPT_IN_KEY, CursorParams,
+    MainframeCapabilities, REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY,
+    RevisionCursor,
 };
 pub use history::*;
 pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
+pub use turn::*;
+pub use turn_completion::*;
 
 /// The `_meta` key every extension value below is namespaced under.
 pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";
@@ -29,17 +34,6 @@ pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";
 #[serde(rename_all = "camelCase")]
 pub struct UsageMeta {
     pub percentage: f64,
-}
-
-/// A slash-command invocation riding [`PromptSendMeta`] (formerly the legacy
-/// `message.send` frame's `metadata.command`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MessageSendCommand {
-    pub name: String,
-    pub source: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<String>,
 }
 
 /// Display-fidelity payload riding every encoded item's
@@ -100,6 +94,15 @@ pub struct ItemMeta {
     /// its `title` is the task description, not a tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<bool>,
+    /// On a failed tool call: it never ran, because it was refused (#563).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_denied: Option<bool>,
+    /// On a sub-agent card: it has more steps than the preview it carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subagent_earlier_steps: Option<bool>,
+    /// The turn the item belongs to (#467).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnItemMeta>,
     /// True only on the item the partial-message overlay currently backs.
     /// Drops through the same diff as the committing
     /// text, or the item is cleared on abort; clients drive per-part
@@ -131,19 +134,6 @@ pub struct SkillLoadedMeta {
     pub content: String,
 }
 
-/// The send context a `session/prompt`'s `_meta["_mainframe.dev"]` carries
-/// (desktop-cutover pass): uploaded attachment ids and the slash-command
-/// invocation — the two fields the legacy `message.send` frame carried that
-/// the core ACP prompt has no construct for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PromptSendMeta {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attachment_ids: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command: Option<MessageSendCommand>,
-}
-
 /// `api_retry` modeled as a content-replacing patch plus this marker,
 /// riding a message/tool-call upsert's `_meta["_mainframe.dev"]`
 /// alongside the replaced `content` — never a distinct lifecycle frame.
@@ -158,10 +148,12 @@ pub struct RetryMarker {
 /// Queued-prompt state: an ordinary accepted prompt's
 /// `PromptResponse._meta["_mainframe.dev"]` carries this while the prompt
 /// waits for its turn. No `queue.*` frame family exists on the facade.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueuedPromptState {
     pub position: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
 }
 
 /// The rich permission answer: today's `ControlResponse`
@@ -185,11 +177,11 @@ pub struct RichPermissionAnswer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StructuredDiff {
-    pub structured_patch: Vec<DiffHunk>,
+    pub structured_patch: crate::shared_slice::SharedSlice<DiffHunk>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub original_file: Option<String>,
+    pub original_file: Option<crate::shared_str::SharedStr>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub modified_file: Option<String>,
+    pub modified_file: Option<crate::shared_str::SharedStr>,
 }
 
 /// Params for the daemon's custom `_mainframe.dev/heartbeat` notification.

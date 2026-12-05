@@ -17,7 +17,6 @@
 mod common;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use common::Recorder;
@@ -73,14 +72,12 @@ fn write_fake_app_server(
     thread_start_extra: &str,
 ) -> std::path::PathBuf {
     let fake = dir.join("codex");
-    fs::write(
+    mainframe_runtime::test_support::write_shell_script(
         &fake,
-        fake_app_server_script(capture_path, thread_start_extra),
+        &fake_app_server_script(capture_path, thread_start_extra),
     )
     .unwrap();
-    let mut perms = fs::metadata(&fake).unwrap().permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&fake, perms).unwrap();
+
     fake
 }
 
@@ -166,7 +163,6 @@ fn captured_requests(capture_path: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// The `params` object of the captured `turn/start` request, if one was sent.
 fn turn_start_params(capture_path: &Path) -> Option<Value> {
     captured_requests(capture_path)
         .into_iter()
@@ -180,11 +176,12 @@ async fn configured_model_is_sent_verbatim_in_collaboration_mode_settings() {
         spawn_test_session(Some("gpt-5.5"), None, r#","model":"gpt-5.6-sol""#).await;
 
     session
-        .send_message("hello".to_string(), Vec::new(), None)
+        .send_message("hello".to_string(), Vec::new(), Some("queue-id".into()))
         .await
         .expect("send_message succeeds when the chat has a configured model");
 
     let params = turn_start_params(&capture_path).expect("turn/start was sent");
+    assert_eq!(params["clientUserMessageId"], "queue-id");
     assert_eq!(
         params["collaborationMode"]["settings"]["model"],
         Value::String("gpt-5.5".to_string())

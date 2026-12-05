@@ -25,7 +25,9 @@ interface FakeWs {
   fakeClient: DaemonWsClient;
   pushEvent: (event: DaemonEvent) => void;
   fireConnectionListener: () => void;
+  fireDisconnect: () => void;
   subscribeCalls: string[];
+  snapshotCalls: string[];
   unsubscribeCalls: string[];
 }
 
@@ -35,6 +37,7 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
   let isConnected = initiallyConnected;
   const subscribeCalls: string[] = [];
   const unsubscribeCalls: string[] = [];
+  const snapshotCalls: string[] = [];
 
   const fakeClient: DaemonWsClient = {
     get connected() {
@@ -47,8 +50,9 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
         eventHandler = null;
       };
     },
-    subscribe(chatId: string) {
-      subscribeCalls.push(chatId);
+    subscribe(chatId: string, snapshotOnly?: boolean) {
+      if (snapshotOnly) snapshotCalls.push(chatId);
+      else subscribeCalls.push(chatId);
     },
     unsubscribe(chatId: string) {
       unsubscribeCalls.push(chatId);
@@ -67,6 +71,7 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
   return {
     fakeClient,
     subscribeCalls,
+    snapshotCalls,
     unsubscribeCalls,
     pushEvent(event) {
       // No-op once torn down (post-detach) — matches a real WS client, which
@@ -75,6 +80,11 @@ function makeFakeWs(initiallyConnected = true): FakeWs {
     },
     fireConnectionListener() {
       isConnected = true;
+      if (!connListener) throw new Error('connection listener not registered — call attach() first');
+      connListener();
+    },
+    fireDisconnect() {
+      isConnected = false;
       if (!connListener) throw new Error('connection listener not registered — call attach() first');
       connListener();
     },
@@ -168,17 +178,61 @@ describe('ChatWsSubscription — event routing', () => {
 });
 
 describe('ChatWsSubscription — reconnect', () => {
-  it('re-subscribes and re-warms when the connection listener fires while connected', () => {
+  it('re-subscribes and re-warms when the socket opens again after a drop', () => {
     const ws = makeFakeWs();
     const sub = new ChatWsSubscription(makeHost(ws));
     sub.attach();
     vi.mocked(resumeChat).mockClear();
     ws.subscribeCalls.length = 0;
 
+    ws.fireDisconnect();
+    expect(ws.subscribeCalls).toEqual([]);
     ws.fireConnectionListener();
 
     expect(ws.subscribeCalls).toEqual([CHAT_ID]);
     expect(resumeChat).toHaveBeenCalledWith(PORT, CHAT_ID, { waitFor: 'transcript', initialWindow: true });
+  });
+
+  it('does nothing on the first open of a socket it subscribed before', async () => {
+    const ws = makeFakeWs(false);
+    const sub = new ChatWsSubscription(makeHost(ws));
+    sub.attach();
+    await sub.whenTranscriptReady();
+    vi.mocked(resumeChat).mockClear();
+    ws.subscribeCalls.length = 0;
+
+    ws.fireConnectionListener();
+
+    expect(ws.subscribeCalls).toEqual([]);
+    expect(resumeChat).not.toHaveBeenCalled();
+  });
+
+  it('asks again on that first open if the warm-up request failed', async () => {
+    vi.mocked(resumeChat).mockRejectedValueOnce(new Error('daemon not up yet'));
+    const ws = makeFakeWs(false);
+    const sub = new ChatWsSubscription(makeHost(ws));
+    sub.attach();
+    await sub.whenTranscriptReady();
+    vi.mocked(resumeChat).mockClear();
+    ws.subscribeCalls.length = 0;
+
+    ws.fireConnectionListener();
+
+    expect(ws.subscribeCalls).toEqual([CHAT_ID]);
+    expect(resumeChat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ChatWsSubscription — warm-up failure on an open socket', () => {
+  it('retries once, and stops after that', async () => {
+    vi.mocked(resumeChat).mockReset().mockRejectedValue(new Error('daemon busy'));
+    const ws = makeFakeWs(true);
+    const sub = new ChatWsSubscription(makeHost(ws));
+    sub.attach();
+    await sub.whenTranscriptReady();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resumeChat).toHaveBeenCalledTimes(2);
+    vi.mocked(resumeChat).mockReset().mockResolvedValue(undefined);
   });
 });
 
@@ -195,4 +249,31 @@ describe('ChatWsSubscription.detach', () => {
     ws.pushEvent({ type: 'chat.trustRequired', chatId: CHAT_ID, projectPath: '/p' });
     expect(host.events).toEqual([]);
   });
+});
+
+it('takes snapshots while idle, switches to a viewer while active, and resumes observation on reconnect', () => {
+  const ws = makeFakeWs();
+  const host = makeHost(ws);
+  const subscription = new ChatWsSubscription(host);
+  subscription.attach(false);
+
+  expect(ws.snapshotCalls).toEqual([CHAT_ID]);
+  expect(ws.subscribeCalls).toEqual([]);
+  expect(resumeChat).not.toHaveBeenCalled();
+  const snapshot: DaemonEvent = { type: 'worktree.offer.snapshot', chatId: CHAT_ID, offers: [] };
+  ws.pushEvent(snapshot);
+  ws.pushEvent({ type: 'error', error: 'unrelated' });
+  expect(host.events).toEqual([snapshot]);
+
+  subscription.setTranscriptWarmup(true);
+  expect(ws.subscribeCalls).toEqual([CHAT_ID]);
+  expect(resumeChat).toHaveBeenCalledTimes(1);
+
+  subscription.setTranscriptWarmup(false);
+  ws.fireDisconnect();
+  ws.fireConnectionListener();
+  subscription.detach();
+  expect(ws.unsubscribeCalls).toEqual([CHAT_ID]);
+  expect(ws.snapshotCalls).toEqual([CHAT_ID, CHAT_ID]);
+  expect(resumeChat).toHaveBeenCalledTimes(1);
 });

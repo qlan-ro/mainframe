@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SystemMessage } from '../SystemMessage';
 
@@ -11,7 +11,10 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (selector: (value: unknown) => unknown) => selector({ message: { id: state.id } }),
   MessagePrimitive: { Root: ({ children }: { children: ReactNode }) => <div>{children}</div>, Parts: () => null },
 }));
-vi.mock('../../view-model/message-meta', () => ({ useMainframeMeta: () => state.meta }));
+vi.mock('../../view-model/message-data', async (original) => ({
+  ...(await original<typeof import('../../view-model/message-data')>()),
+  useMainframeMeta: () => state.meta,
+}));
 vi.mock('../../tools/cards/SkillLoadedCard', () => ({ SkillLoadedCard: () => null }));
 vi.mock('../ProviderSwitchMarker', () => ({ ProviderSwitchMarker: () => null }));
 
@@ -35,6 +38,7 @@ describe('idle compaction transcript marker', () => {
     mount();
     const marker = screen.getByTestId('idle-compaction-idle-message-1');
     expect(marker).toHaveAttribute('data-variant', 'separator');
+    expect(screen.getByRole('separator', { name: /Compacted while idle *· 197k → 19k tokens/ })).toBe(marker);
     expect(marker).toHaveTextContent('Compacted while idle · 197k → 19k tokens');
     expect(marker.querySelector('[data-slot="marker-icon"] svg')).not.toBeNull();
     expect(marker.querySelector('.text-muted-foreground\\/60')).not.toBeNull();
@@ -62,7 +66,9 @@ describe('idle compaction transcript marker', () => {
   it('retains ordinary compaction label and selector', () => {
     state.meta = { isCompacted: true };
     mount();
-    expect(screen.getByTestId('chat-compaction-pill')).toHaveTextContent('Context compacted');
+    expect(screen.getByRole('separator', { name: 'Context compacted' })).toBe(
+      screen.getByTestId('chat-compaction-pill'),
+    );
     expect(screen.queryByText('Compacted while idle')).toBeNull();
   });
 });

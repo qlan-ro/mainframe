@@ -24,7 +24,13 @@ async fn returns_ok_via_stop_task_when_cli_succeeds() {
         tracker: &tracker,
     })
     .await;
-    assert_eq!(r, Ok(Via::StopTask));
+    assert_eq!(
+        r,
+        Ok(KillOutcome {
+            via: Via::StopTask,
+            warning: None
+        })
+    );
     assert!(tk_calls(&tk).is_empty());
 }
 
@@ -56,7 +62,13 @@ async fn falls_back_to_lsof_and_signal_when_stop_fails_and_writer_exists() {
     let calls = tk_calls(&tk);
     assert!(calls.contains(&(42, Signal::Sigterm)));
     assert!(calls.contains(&(42, Signal::Sigkill)));
-    assert_eq!(r, Ok(Via::Signal));
+    assert_eq!(
+        r,
+        Ok(KillOutcome {
+            via: Via::Signal,
+            warning: None
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -112,7 +124,13 @@ async fn works_without_a_session_goes_straight_to_os_path() {
     })
     .await;
     assert!(tk_calls(&tk).contains(&(99, Signal::Sigkill)));
-    assert_eq!(r, Ok(Via::Signal));
+    assert_eq!(
+        r,
+        Ok(KillOutcome {
+            via: Via::Signal,
+            warning: None
+        })
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -128,7 +146,13 @@ async fn marks_the_task_stopped_after_os_path_success() {
         tracker: &tracker,
     })
     .await;
-    assert_eq!(r, Ok(Via::Signal));
+    assert_eq!(
+        r,
+        Ok(KillOutcome {
+            via: Via::Signal,
+            warning: None
+        })
+    );
     let t = tracker.get("c", "t1").unwrap();
     assert_eq!(t.status, BackgroundTaskStatus::Stopped);
     assert_eq!(t.summary.as_deref(), Some("killed via signal"));

@@ -32,8 +32,13 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
         if line.trim().is_empty() {
             continue;
         }
-        tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
         if let Ok(event) = serde_json::from_str::<Value>(line.trim()) {
+            if !matches!(
+                event["subtype"].as_str(),
+                Some("hook_started" | "hook_progress" | "hook_response")
+            ) {
+                tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
+            }
             if !session.maintenance.suppressing() && !session.is_retired_maintenance_event(&event) {
                 session.bump_last_activity();
             }
@@ -106,6 +111,12 @@ fn handle_rate_limit_event(session: &ClaudeSession, event: &Value, sink: &dyn Se
 }
 
 fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    dispatch_event(session, event, sink);
+    crate::live_agent_facts::observe(session, event, sink);
+    crate::quiescence::observe(session, event, sink);
+}
+
+fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     session
         .cache_evidence
         .lock_recover()
@@ -120,6 +131,7 @@ fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) 
         subtype = ?event.get("subtype"),
         "claude event"
     );
+    let rejected_stop = session.state.lock_recover().rejection_stop.observe(event);
     match ty {
         Some("system") => handle_system_event(session, event, sink),
         Some("assistant") => handle_assistant_event(session, event, sink),
@@ -144,7 +156,7 @@ fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) 
                 );
                 return;
             }
-            handle_result_event(session, event, sink);
+            handle_result_event(session, event, sink, rejected_stop);
         }
         _ => {
             tracing::debug!(
@@ -158,11 +170,12 @@ fn handle_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) 
 
 #[cfg(test)]
 #[path = "events_tests_support.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[path = "event_system.rs"]
 mod event_system;
 use event_system::*;
+pub(crate) use event_system::{handle_synthetic_task_notification, reported_permission_mode};
 #[path = "event_control.rs"]
 mod event_control;
 pub(crate) use event_control::handle_control_response_event;

@@ -32,6 +32,9 @@ impl TunnelManager {
         label: &str,
         options: Option<TunnelStartOptions>,
     ) -> Result<String, TunnelStartError> {
+        let options = options.unwrap_or_default();
+        self.check_origin(port, label, &options).await?;
+
         // Stop any existing tunnel for this label to prevent leaks.
         self.stop(label).await;
 
@@ -40,8 +43,8 @@ impl TunnelManager {
             return Err(TunnelStartError::ShuttingDown);
         }
 
-        let options = options.unwrap_or_default();
         let is_named = options.token.is_some();
+        let scheme = (!is_named).then_some(options.origin);
 
         self.broadcast(DaemonEvent::TunnelStatus {
             state: TunnelState::Starting,
@@ -49,11 +52,11 @@ impl TunnelManager {
             url: None,
             dns_verified: None,
             error: None,
+            scheme,
         });
 
         let mut child = self.spawn_tunnel(port, label, &options)?;
-        let mut out_lines = child.stdout.take().map(|s| BufReader::new(s).lines());
-        let mut err_lines = child.stderr.take().map(|s| BufReader::new(s).lines());
+        let (pumps, mut lines) = pump_output_lines(&mut child);
         // Tracked in `live` (and its reap pid recorded) BEFORE the start window,
         // so a shutdown or crash during it can reap the child (see stop_all).
         let process = self.watch_child(child, label);
@@ -67,24 +70,15 @@ impl TunnelManager {
 
         let initial_url = if is_named { options.url.clone() } else { None };
         let url = self
-            .wait_for_registration(
-                label,
-                is_named,
-                initial_url,
-                &process,
-                &mut out_lines,
-                &mut err_lines,
-            )
+            .wait_for_registration(label, is_named, initial_url, &process, &mut lines)
             .await?;
+        // The pumps keep draining the pipes; only the forwarding stops.
+        drop(lines);
 
-        // Keep reading the child's output for its whole life: dropping the pipe
-        // readers closes the pipes, and cloudflared (Go) dies on SIGPIPE at its
-        // next log write.
-        let pumps = spawn_output_drain(out_lines, err_lines);
+        self.register_connected(label, port, &url, &process, scheme);
 
-        self.register_connected(label, port, &url, &process);
-
-        self.verify_started_tunnel(label, &url, &process).await?;
+        self.verify_started_tunnel(label, &url, &process, scheme)
+            .await?;
         guard.armed = false;
         self.spawn_exit_watcher(label.to_string(), process.clone(), pumps);
         Ok(url)
@@ -95,44 +89,34 @@ impl TunnelManager {
         label: &str,
         options: &TunnelStartOptions,
     ) -> Result<Child, TunnelStartError> {
-        let is_named = options.token.is_some();
-        let args: Vec<String> = if is_named {
-            vec![
+        let args: Vec<String> = match &options.token {
+            Some(token) => vec![
                 "tunnel".to_string(),
                 "run".to_string(),
                 "--token".to_string(),
-                options.token.clone().unwrap_or_default(),
-            ]
-        } else {
-            vec![
-                "tunnel".to_string(),
-                "--url".to_string(),
-                format!("http://localhost:{port}"),
-            ]
+                token.clone(),
+            ],
+            None => quick_tunnel_args(port, options.origin),
         };
 
-        let child = match build_cloudflared_command(
+        build_cloudflared_command(
             &self.config.cloudflared_bin,
             &args,
             self.resolved_path.as_deref(),
         )
         .spawn()
-        {
-            Ok(child) => child,
-            Err(err) => {
-                let error = TunnelStartError::spawn(err);
-                self.broadcast(DaemonEvent::TunnelStatus {
-                    state: TunnelState::Error,
-                    label: label.to_string(),
-                    url: None,
-                    dns_verified: None,
-                    error: Some(error.to_string()),
-                });
-                return Err(error);
-            }
-        };
-
-        Ok(child)
+        .map_err(|err| {
+            let error = TunnelStartError::spawn(err);
+            self.broadcast(DaemonEvent::TunnelStatus {
+                state: TunnelState::Error,
+                label: label.to_string(),
+                url: None,
+                dns_verified: None,
+                error: Some(error.to_string()),
+                scheme: None,
+            });
+            error
+        })
     }
 
     async fn wait_for_registration(
@@ -141,8 +125,7 @@ impl TunnelManager {
         is_named: bool,
         initial_url: Option<String>,
         process: &process::TunnelProcess,
-        out_lines: &mut Option<Lines<BufReader<ChildStdout>>>,
-        err_lines: &mut Option<Lines<BufReader<ChildStderr>>>,
+        lines: &mut mpsc::UnboundedReceiver<String>,
     ) -> Result<String, TunnelStartError> {
         let mut pending_url = initial_url;
         let mut registered = false;
@@ -152,19 +135,13 @@ impl TunnelManager {
 
         // Step 1: wait for URL + registration (or timeout / early exit).
         loop {
-            if pending_url.is_some() && registered {
-                break;
+            if registered && let Some(url) = pending_url.take() {
+                return Ok(url);
             }
             tokio::select! {
-                line = next_line_stdout(out_lines) => {
-                    if let Some(line) = line {
-                        self.scan_line(&line, is_named, label, &mut pending_url, &mut registered);
-                    }
-                }
-                line = next_line_stderr(err_lines) => {
-                    if let Some(line) = line {
-                        self.scan_line(&line, is_named, label, &mut pending_url, &mut registered);
-                    }
+                // `None` once both pipes closed; the exit arm then ends the wait.
+                Some(line) = lines.recv() => {
+                    self.scan_line(&line, is_named, label, &mut pending_url, &mut registered);
                 }
                 () = &mut start_deadline => {
                     process.terminate(self.config.stop_grace).await;
@@ -178,6 +155,7 @@ impl TunnelManager {
                         url: None,
                         dns_verified: None,
                         error: Some(error.to_string()),
+                        scheme: None,
                     });
                     return Err(error);
                 }
@@ -186,8 +164,6 @@ impl TunnelManager {
                 }
             }
         }
-
-        Ok(pending_url.unwrap_or_default())
     }
 
     fn register_connected(
@@ -196,6 +172,7 @@ impl TunnelManager {
         port: u16,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) {
         // Step 2: connected. Register the tunnel, then wait for DNS while still
         // watching for an early exit (which fails the start).
@@ -205,6 +182,7 @@ impl TunnelManager {
                 process: process.clone(),
                 url: url.to_string(),
                 ready: false,
+                dns_verified: None,
             },
         );
         tracing::info!(
@@ -219,6 +197,7 @@ impl TunnelManager {
             url: Some(url.to_string()),
             dns_verified: Some(false),
             error: None,
+            scheme,
         });
     }
     async fn verify_started_tunnel(
@@ -226,25 +205,19 @@ impl TunnelManager {
         label: &str,
         url: &str,
         process: &process::TunnelProcess,
+        scheme: Option<OriginScheme>,
     ) -> Result<(), TunnelStartError> {
         tokio::select! {
             dns_ok = self.wait_for_dns(url) => {
-                if let Some(mut tunnel) = self.tunnels.get_mut(label) {
-                    tunnel.ready = true;
-                }
-                if dns_ok {
+                // A check that outlived its tunnel says nothing about the
+                // replacement, which runs its own.
+                if !self.record_dns_outcome(label, url, dns_ok, scheme) {
+                    tracing::info!(label, url, "tunnel replaced during its DNS check; outcome dropped");
+                } else if dns_ok {
                     tracing::info!(label, url, "tunnel ready (DNS verified)");
                 } else {
                     tracing::warn!(label, url, "tunnel DNS verification timed out, emitting anyway");
                 }
-                self.broadcast(DaemonEvent::TunnelStatus {
-                    state: TunnelState::DnsVerified,
-                    label: label.to_string(),
-                    url: Some(url.to_string()),
-                    dns_verified: Some(dns_ok),
-                    error: None,
-                });
-
                 Ok(())
             }
             exit = process.exited() => Err(self.on_exit_before_ready(label, exit)),

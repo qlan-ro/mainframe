@@ -51,6 +51,11 @@ pub struct CodexSessionState {
     /// configured model.
     pub reported_model: Option<String>,
     pub current_turn_id: Option<String>,
+    pub reconciled_inactive_turn: Option<String>,
+    pub send_generation: u64,
+    pub last_provider_activity_ms: i64,
+    pub turn_start_pending: bool,
+    pub running_tools: std::collections::HashSet<(String, String)>,
     pub current_turn_plan: Option<CurrentTurnPlan>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
@@ -58,6 +63,7 @@ pub struct CodexSessionState {
     pub resolved_turn_model: Option<String>,
     /// child thread id → delegation card.
     pub sub_agent_cards: HashMap<String, SubAgentCard>,
+    pub raw_spawn_briefs: HashMap<String, String>,
     /// child thread id → spawn prompt (captured from `spawnAgent` items).
     pub spawn_prompts: HashMap<String, String>,
     /// Per-turn dedupe: compact-done already emitted (item or legacy `thread/compacted` path).
@@ -75,13 +81,48 @@ pub struct CodexSessionState {
     /// child thread id → its live tracker task id. Presence means "a row is live".
     pub agent_task_ids: HashMap<String, String>,
     pub agent_task_names: HashMap<String, String>,
+    /// Child threads still working, kept past the parent turn (`child_work`).
+    pub busy_children: std::collections::HashSet<String>,
+    /// Unified-exec terminals still running, by item id (`child_work`).
+    pub live_terminals: std::collections::HashSet<String>,
+    /// Threads seen working before a card made them children (`child_work`).
+    pub unowned_busy_threads: std::collections::HashSet<String>,
+    /// A thread's work went unrecorded because `unowned_busy_threads` was
+    /// full, so a child adopted without a record may still be busy.
+    pub unowned_overflowed: bool,
+    /// Children adopted without a record after an overflow, whose status the
+    /// session asks the server for (`child_work::reconcile_status`), each
+    /// with its read's generation.
+    pub children_to_reconcile: Vec<(String, u64)>,
+    /// Child → generation of its status read in flight; a lifecycle event for
+    /// the child removes it, so the older reply is discarded.
+    pub status_reads: HashMap<String, u64>,
+    pub status_read_seq: u64,
     /// The parent's own in-flight `item/agentMessage/delta`
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
     pub presentation: crate::transcript_presentation::PresentationStateByThread,
+    /// The parent thread's last started item, as `(turn id, item id)`: where
+    /// a question asked now sits in its turn (`question_log`).
+    pub last_started_item: Option<(String, String)>,
 }
 
 impl CodexSessionState {
+    pub(crate) fn blocks_idle_offload(&self) -> bool {
+        self.turn_start_pending
+            || self.current_turn_id.is_some()
+            || !self.maintenance.ready()
+            || !self.agent_task_ids.is_empty()
+            || self
+                .sub_agent_cards
+                .values()
+                .any(|card| card.open && !card.resolved)
+            || self
+                .background_tasks
+                .as_ref()
+                .is_some_and(|tracker| !tracker.list_live(&self.mainframe_chat_id).is_empty())
+    }
+
     pub fn card_for_thread(&self, tid: &str) -> Option<&SubAgentCard> {
         self.sub_agent_cards.get(tid)
     }
@@ -93,10 +134,18 @@ impl CodexSessionState {
     /// early would let a late delta from the same turn restart the text
     /// mid-message.
     pub fn clear_transient(&mut self) {
+        self.turn_start_pending = false;
+        self.running_tools.clear();
         self.maintenance.finish(false);
         self.presentation.clear();
         self.command_state.clear();
         self.agent_message_partial.clear();
+        self.busy_children.clear();
+        self.live_terminals.clear();
+        self.unowned_busy_threads.clear();
+        self.unowned_overflowed = false;
+        self.children_to_reconcile.clear();
+        self.status_reads.clear();
     }
 
     pub fn open_card_ids(&self) -> Vec<String> {

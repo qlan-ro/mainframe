@@ -12,20 +12,52 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
         command: Option<CommandMeta>,
     ) -> Result<(), SendError> {
+        self.send_message_with_queue_id(chat_id, content, attachment_ids, command)
+            .await
+            .map(|_| ())
+    }
+
+    pub async fn send_message_with_queue_id(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        command: Option<CommandMeta>,
+    ) -> Result<Option<String>, SendError> {
+        self.send_turn(chat_id, content, attachment_ids, command, false)
+            .await
+    }
+
+    pub(super) async fn send_turn(
+        &self,
+        chat_id: &str,
+        content: &str,
+        attachment_ids: Option<&[String]>,
+        command: Option<CommandMeta>,
+        plan_restart: bool,
+    ) -> Result<Option<String>, SendError> {
         // Register before reading any registry/cache state; the guard drops on
         // every return path below, `?` included.
         let _send_guard = self.lifecycle.begin_send(chat_id).await;
-        if self
-            .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
-            .await?
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        if !plan_restart
+            && let Some(message_id) = self
+                .enqueue_when_reserved(chat_id, content, attachment_ids, command.as_ref())
+                .await?
         {
-            return Ok(());
+            return Ok(Some(message_id));
         }
         let Some(((post, session), handoff)) = self
             .prepare_send(chat_id, content, attachment_ids, command.as_ref())
             .await?
         else {
-            return Ok(());
+            if plan_restart {
+                return Err(SendError::NotRunning(chat_id.to_string()));
+            }
+            return Ok(None);
         };
         info!(chat_id, "user message sent");
         self.mark_turn_accepted(&post, chat_id)?;
@@ -33,7 +65,8 @@ impl ChatManager {
         if let Some(cmd) = command {
             return self
                 .dispatch_command(cmd, &post, &session, chat_id, content, handoff.as_deref())
-                .await;
+                .await
+                .map(|_| None);
         }
         self.send_plain_text(
             &post,
@@ -59,10 +92,18 @@ impl ChatManager {
         if let Some(chat) = &chat
             && chat.worktree_missing == Some(true)
         {
-            self.emit_worktree_missing_error(chat_id, chat).await;
-            return Ok(None);
+            let message = self.emit_worktree_missing_error(chat_id, chat).await;
+            return Err(AdapterError::DeliveryRejected(message).into());
         }
 
+        self.lifecycle
+            .finish_closing_session(chat_id)
+            .await
+            .map_err(|error| {
+                AdapterError::DeliveryRejected(format!(
+                    "The previous session is still shutting down ({error}). Try again."
+                ))
+            })?;
         self.reset_transcript_if_orphaned(chat_id, chat.as_ref())
             .await?;
 
@@ -82,8 +123,17 @@ impl ChatManager {
             }
         };
 
-        if !self.session_is_spawned(chat_id) {
-            self.lifecycle.start_chat(chat_id).await;
+        if !self.session_is_spawned(chat_id)
+            && let Err(error) = self.lifecycle.start_chat_result(chat_id).await
+        {
+            #[cfg(unix)]
+            if let crate::lifecycle_manager::LifecycleError::Adapter(err @ AdapterError::Io(io)) =
+                &error
+                && mainframe_runtime::process::is_fd_exhaustion(io)
+            {
+                return Err(AdapterError::DeliveryRejected(err.to_string()).into());
+            }
+            self.lifecycle.emit_start_error(chat_id, &error);
         }
 
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
@@ -116,19 +166,25 @@ impl ChatManager {
     /// chat's cache is empty, and appending straight into it would replace the
     /// whole transcript with just this one error message — the next resume
     /// snapshot then shows nothing else.
-    async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) {
+    async fn emit_worktree_missing_error(&self, chat_id: &str, chat: &Chat) -> String {
+        let message = format!(
+            "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
+            chat.worktree_path.as_deref().unwrap_or_default()
+        );
         self.get_messages(chat_id).await;
-        let error_msg = self.shared.messages.lock_recover()
+        let error_msg = self
+            .shared
+            .messages
+            .lock_recover()
             .create_transient_message(
                 chat_id,
                 ChatMessageType::Error,
-                vec![MessageContent::Node(mainframe_types::chat::MessageContentNode::Error {
-                    message: format!(
-                        "Worktree directory no longer exists: {}. Archive this session or recreate the worktree.",
-                        chat.worktree_path.as_deref().unwrap_or_default()
-                    ),
-                    parent_tool_use_id: None,
-                })],
+                vec![MessageContent::Node(
+                    mainframe_types::chat::MessageContentNode::Error {
+                        message: message.clone(),
+                        parent_tool_use_id: None,
+                    },
+                )],
                 None,
             );
         self.shared
@@ -136,6 +192,7 @@ impl ChatManager {
             .lock_recover()
             .append(chat_id, error_msg);
         self.event_handler.emit_display(chat_id);
+        message
     }
 
     pub(super) fn session_is_spawned(&self, chat_id: &str) -> bool {

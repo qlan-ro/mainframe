@@ -86,3 +86,107 @@ fn a_cancel_frame_without_a_usable_request_id_forwards_nothing() {
     );
     assert!(sink.r().cancelled.is_empty());
 }
+
+fn suggestions_of(suggestions: Value) -> Vec<mainframe_types::adapter::ControlUpdate> {
+    let s = session();
+    let sink = RecordingSink::default();
+    feed(
+        &s,
+        &sink,
+        serde_json::json!({
+            "type": "control_request",
+            "request_id": "req_8",
+            "request": {
+                "subtype": "can_use_tool",
+                "tool_name": "Bash",
+                "tool_use_id": "tu_8",
+                "input": {},
+                "permission_suggestions": suggestions
+            }
+        }),
+    );
+    sink.r().permissions[0].suggestions.clone()
+}
+
+#[test]
+fn one_suggestion_it_cannot_read_does_not_drop_the_others() {
+    let rule = serde_json::json!({
+        "type": "addRules",
+        "rules": [{ "toolName": "Bash", "ruleContent": "ls *" }],
+        "behavior": "allow",
+        "destination": "localSettings"
+    });
+    let bypass = serde_json::json!({ "type": "setMode", "mode": "bypassPermissions", "destination": "session" });
+
+    let read = suggestions_of(serde_json::json!([bypass, rule]));
+
+    assert_eq!(
+        read[0],
+        mainframe_types::adapter::ControlUpdate::Unknown(bypass)
+    );
+    assert!(read[1].grantable());
+    assert_eq!(serde_json::to_value(&read[1]).unwrap(), rule);
+}
+
+#[test]
+fn suggestions_that_are_not_a_list_grant_nothing() {
+    assert!(suggestions_of(Value::Null).is_empty());
+    let read = suggestions_of(serde_json::json!({ "type": "addRules" }));
+    assert_eq!(read.len(), 1);
+    assert!(!read[0].grantable());
+}
+
+/// The recorded CLI 2.1.318 response reaches the sink with its breakdown
+/// beside the totals the meter already used.
+#[test]
+fn a_context_usage_response_carries_its_breakdown_to_the_sink() {
+    let s = session();
+    let sink = RecordingSink::default();
+    let event: Value =
+        serde_json::from_str(include_str!("__fixtures__/get-context-usage-response.json")).unwrap();
+    handle_control_response_event(&s, &event, &sink);
+    let usage = &sink.r().context_usage[0];
+    assert_eq!((usage.total_tokens, usage.max_tokens), (44_449, 1_000_000));
+    let ids: Vec<&str> = usage
+        .breakdown
+        .as_deref()
+        .unwrap()
+        .iter()
+        .map(|c| c.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "system_prompt",
+            "system_tools",
+            "custom_agents",
+            "memory_files",
+            "skills",
+            "messages",
+            "autocompact_buffer",
+            "free_space"
+        ]
+    );
+}
+
+#[test]
+fn a_context_usage_response_reports_380000_of_400000_as_95_percent() {
+    let sink = RecordingSink::default();
+    let event = serde_json::json!({
+        "response": {
+            "subtype": "success",
+            "response": {
+                "totalTokens": 380000,
+                "maxTokens": 400000,
+                "rawMaxTokens": 400000,
+                "autocompactSource": "auto",
+                "autoWindow": 400000,
+                "percentage": 95
+            }
+        }
+    });
+    handle_control_response_event(&session(), &event, &sink);
+    let usage = &sink.r().context_usage[0];
+    assert_eq!((usage.total_tokens, usage.max_tokens), (380_000, 400_000));
+    assert_eq!(usage.percentage, 95.0);
+}

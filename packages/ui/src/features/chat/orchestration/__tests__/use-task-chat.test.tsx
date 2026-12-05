@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import type { ControlResponse } from '@qlan-ro/mainframe-types';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   createChatThreadState,
-  type ChatPermissionEntry,
+  reduceChatThreadState,
   type ChatThreadState,
-} from '../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 /** The slice of `AcpChatController` the hook drives. */
@@ -16,7 +15,10 @@ class FakeController {
   readonly listeners = new Set<() => void>();
   readonly release = vi.fn();
   readonly holdActive = vi.fn(() => this.release);
-  readonly replyToPermission = vi.fn(async () => {});
+  readonly unsubscribe = vi.fn();
+  readonly subscribeLive = vi.fn(() => this.unsubscribe);
+  readonly liveHistory = { hasMore: false };
+  readonly loadEarlierLive = vi.fn(async () => true);
   getState = () => this.state;
   subscribeState = (listener: () => void) => {
     this.listeners.add(listener);
@@ -27,6 +29,9 @@ class FakeController {
     this.listeners.forEach((fn) => fn());
   }
 }
+
+const list = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: list }));
 
 const controllers = new Map<string, FakeController>();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
@@ -48,20 +53,14 @@ function wrapper({ children }: { children: ReactNode }) {
   return <DaemonPortProvider port={31415}>{children}</DaemonPortProvider>;
 }
 
-function message(i: number): ThreadMessageLike {
+function message(i: number): TranscriptMessageLike {
   return { id: `m${i}`, role: 'assistant', createdAt: new Date(i), content: [{ type: 'text', text: `m${i}` }] };
 }
 
-function gate(requestId: string, askedAt: number): ChatPermissionEntry {
-  return {
-    requestId,
-    askedAt,
-    request: { requestId, toolName: 'Bash', toolUseId: `tu-${requestId}`, input: {}, suggestions: [] },
-    options: [],
-  };
-}
-
-beforeEach(() => controllers.clear());
+beforeEach(() => {
+  controllers.clear();
+  list.mockReset().mockResolvedValue([]);
+});
 
 describe('useTaskChat', () => {
   it("holds the child's stream only while mounted", () => {
@@ -71,6 +70,33 @@ describe('useTaskChat', () => {
     expect(controller.release).not.toHaveBeenCalled();
     unmount();
     expect(controller.release).toHaveBeenCalledTimes(1);
+    expect(controller.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('knows its own sub-agents: what runs, what is listed, and which of its parts are over', async () => {
+    list.mockResolvedValue([{ id: 'bg', toolUseId: 'late', status: 'running', startedAt: 1 }]);
+    const { result } = renderHook(() => useTaskChat('kid'), { wrapper });
+    expect(result.current.world).toMatchObject({ runs: false, tasks: null });
+    expect(list).not.toHaveBeenCalled();
+    const agent = (id: string): TranscriptMessageLike => ({
+      id: `a-${id}`,
+      role: 'assistant',
+      createdAt: new Date(1),
+      content: [{ type: 'tool-call', toolCallId: id, toolName: 'Task', args: {} }],
+      status: { type: 'complete', reason: 'stop' },
+    });
+    const prompt: TranscriptMessageLike = { id: 'u', role: 'user', content: [{ type: 'text', text: 'Go on' }] };
+    const controller = controllers.get('kid')!;
+    await act(async () =>
+      controller.set({
+        ...controller.state,
+        runState: { type: 'running' } as never,
+        messages: [agent('early'), prompt, agent('late')],
+      }),
+    );
+    expect(result.current.world).toMatchObject({ runs: true, live: true, tasks: [{ id: 'bg' }] });
+    expect(result.current.world.over).toEqual(new Set(['early']));
+    expect(list).toHaveBeenCalledWith('kid', expect.anything());
   });
 
   it('shows the latest messages and counts the rest', () => {
@@ -83,15 +109,21 @@ describe('useTaskChat', () => {
     expect(result.current.messages[0]!.id).toBe('m5');
   });
 
-  it("surfaces the child's oldest open gate and answers it into the child's session", async () => {
+  it('exposes the pending tool ID, and no reply handler', () => {
     const { result } = renderHook(() => useTaskChat('kid'), { wrapper });
     const controller = controllers.get('kid')!;
-    const interactions = { ...controller.state.interactions, permissions: { b: gate('b', 2), a: gate('a', 1) } };
-    act(() => controller.set({ ...controller.state, interactions }));
-    expect(result.current.gate?.requestId).toBe('a');
+    act(() =>
+      controller.set(
+        reduceChatThreadState(controller.state, {
+          type: 'permission.requested',
+          requestId: 'req',
+          request: { requestId: 'req', toolUseId: 'cmd', toolName: 'Bash', input: {}, suggestions: [] },
+          options: [],
+        }),
+      ),
+    );
 
-    const response = { requestId: 'a', behavior: 'deny' } as unknown as ControlResponse;
-    await result.current.reply(response, 'reject-once');
-    expect(controller.replyToPermission).toHaveBeenCalledWith(response, 'reject-once');
+    expect(result.current).not.toHaveProperty('reply');
+    expect(result.current.pendingToolIds).toEqual(new Set(['cmd']));
   });
 });

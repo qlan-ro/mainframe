@@ -37,6 +37,7 @@ fn source(index: usize, running: bool) -> DisplayPresentationSource {
         path: vec![index],
         identity: PresentationSourceIdentity {
             source_message_id: format!("source-{index}"),
+            user_record: None,
             source_block_index: 0,
             streaming: Some(running && final_answer),
             presentation: TranscriptPresentation {

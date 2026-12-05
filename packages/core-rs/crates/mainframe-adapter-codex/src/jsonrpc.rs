@@ -45,10 +45,12 @@ impl RpcFailure {
         }
     }
 }
+type WriteGate = Box<dyn mainframe_runtime::process::WriteGate>;
+type WriteGuards = Arc<Mutex<HashMap<i64, write_guard::GuardedWrite>>>;
 type PendingTx = oneshot::Sender<Result<Value, RpcFailure>>;
 
-/// The four callbacks the client fans events out to (mirrors `JsonRpcHandlers`).
 pub struct JsonRpcHandlers {
+    pub on_activity: Box<dyn Fn() + Send + Sync>,
     pub on_notification: Box<dyn Fn(String, Value) + Send + Sync>,
     pub on_request: Box<dyn Fn(String, Value, RequestId) + Send + Sync>,
     pub on_error: Box<dyn Fn(String) + Send + Sync>,
@@ -64,6 +66,7 @@ pub struct JsonRpcClient {
     kill_notify: Arc<Notify>,
     write_tx: mainframe_runtime::process::StdinWriter,
     request_timeout_ms: u64,
+    write_guards: Option<WriteGuards>,
 }
 
 impl JsonRpcClient {
@@ -81,6 +84,15 @@ impl JsonRpcClient {
         method: &str,
         params: Option<Value>,
     ) -> Result<Value, RpcFailure> {
+        self.request_guarded(method, params, None).await
+    }
+
+    pub(crate) async fn request_guarded(
+        &self,
+        method: &str,
+        params: Option<Value>,
+        guard: Option<WriteGate>,
+    ) -> Result<Value, RpcFailure> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(RpcFailure::NotWritten(JsonRpcError(
                 "Client closed".to_string(),
@@ -91,12 +103,13 @@ impl JsonRpcClient {
         let msg = serde_json::json!({ "id": id, "method": method, "params": params.unwrap_or(Value::Object(Map::new())) });
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(req_id.clone(), tx);
-        if let Err(error) = self.write(&msg) {
-            self.pending.lock_recover().remove(&req_id);
-            return Err(RpcFailure::NotWritten(JsonRpcError(format!(
-                "Request {method} (id={id}) not written: {error}"
-            ))));
-        }
+        let _pending = dispatch::PendingRequest {
+            pending: &self.pending,
+            id: req_id,
+        };
+        let first_byte = self
+            .enqueue_request(method, id, &msg, guard)
+            .map_err(RpcFailure::NotWritten)?;
 
         match tokio::time::timeout(Duration::from_millis(self.request_timeout_ms), rx).await {
             Ok(Ok(result)) => result,
@@ -104,12 +117,84 @@ impl JsonRpcClient {
                 "Client closed".to_string(),
             ))),
             Err(_elapsed) => {
-                self.pending.lock_recover().remove(&req_id);
-                Err(RpcFailure::Unconfirmed(JsonRpcError(format!(
+                // A guarded request that has not gone out yet never will:
+                // the timeout and its first byte are decided under one lock.
+                let may_have_gone_out = first_byte.is_none_or(|first_byte| first_byte.expire());
+                let error = JsonRpcError(format!(
                     "Request {method} (id={id}) timed out after {}ms",
                     self.request_timeout_ms
-                ))))
+                ));
+                Err(if may_have_gone_out {
+                    RpcFailure::Unconfirmed(error)
+                } else {
+                    RpcFailure::NotWritten(error)
+                })
             }
+        }
+    }
+
+    fn enqueue_request(
+        &self,
+        method: &str,
+        id: i64,
+        message: &Value,
+        guard: Option<WriteGate>,
+    ) -> Result<Option<Arc<write_guard::FirstByte>>, JsonRpcError> {
+        let mut first_byte = None;
+        if let Some(gate) = guard {
+            if let Some(guards) = &self.write_guards {
+                let first = Arc::<write_guard::FirstByte>::default();
+                first_byte = Some(Arc::clone(&first));
+                guards.lock_recover().insert(
+                    id,
+                    write_guard::GuardedWrite {
+                        gate,
+                        first_byte: first,
+                    },
+                );
+            } else {
+                return self
+                    .write_through_gate(method, id, message, gate)
+                    .map(|()| None);
+            }
+        }
+        self.write(message).map(|()| first_byte).map_err(|error| {
+            if let Some(guards) = &self.write_guards {
+                guards.lock_recover().remove(&id);
+            }
+            JsonRpcError(format!("Request {method} (id={id}) not written: {error}"))
+        })
+    }
+
+    /// A client without a writer task: the gate's write is the queue entry.
+    fn write_through_gate(
+        &self,
+        method: &str,
+        id: i64,
+        message: &Value,
+        mut gate: WriteGate,
+    ) -> Result<(), JsonRpcError> {
+        use mainframe_runtime::process::FirstWrite;
+        let mut queued = None;
+        gate.admit(&mut || {
+            let result = self.write(message);
+            let outcome = if result.is_ok() {
+                FirstWrite::Accepted
+            } else {
+                FirstWrite::Failed
+            };
+            queued = Some(result);
+            outcome
+        });
+        match queued {
+            None => Err(cancelled_write()),
+            Some(Ok(())) => {
+                gate.committed();
+                Ok(())
+            }
+            Some(Err(error)) => Err(JsonRpcError(format!(
+                "Request {method} (id={id}) not written: {error}"
+            ))),
         }
     }
 
@@ -149,11 +234,14 @@ impl JsonRpcClient {
         }
     }
 
+    pub(crate) fn is_closing(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
     pub fn close(&self) {
-        if self.closed.swap(true, Ordering::SeqCst) {
-            return;
+        if !self.closed.swap(true, Ordering::SeqCst) {
+            reject_all_pending(&self.pending, JsonRpcError("Client closed".to_string()));
         }
-        reject_all_pending(&self.pending, JsonRpcError("Client closed".to_string()));
         self.kill_notify.notify_one();
     }
 
@@ -185,54 +273,18 @@ fn reject_all_pending(pending: &Arc<Mutex<HashMap<RequestId, PendingTx>>>, err: 
     }
 }
 
-/// `2026-07-13T13:10:39.248771Z` — a `^\d{4}-\d{2}-\d{2}T[\d:.]+Z` prefix.
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    // Pure framing tests. A full stdin queue is covered in `write_tests.rs`;
-    // the process-backed close/dispatch cases need a mock child process and
-    // are a known test gap.
-
-    #[test]
-    fn parses_a_single_json_object_line() {
-        let msgs =
-            parse_jsonrpc_messages(r#"{"method":"turn/started","params":{}}"#).expect("parse");
-        assert_eq!(msgs.len(), 1);
-        assert_eq!(msgs[0].get("method"), Some(&json!("turn/started")));
-    }
-
-    #[test]
-    fn dispatches_a_valid_object_before_trailing_stdout_noise_on_the_same_line() {
-        let notification = r#"{"method":"thread/tokenUsage/updated","params":{"tokenUsage":{"total":{"totalTokens":20805}}}}"#;
-        let line = format!("{notification}progress: still running");
-        let msgs = parse_jsonrpc_messages(&line).expect("parse");
-        assert_eq!(msgs.len(), 1);
-        assert_eq!(
-            msgs[0].get("method"),
-            Some(&json!("thread/tokenUsage/updated"))
-        );
-    }
-
-    #[test]
-    fn skips_malformed_json_lines() {
-        assert!(parse_jsonrpc_messages("not valid json").is_err());
-    }
-
-    #[test]
-    fn find_json_object_end_returns_index_past_first_object() {
-        assert_eq!(find_json_object_end(r#"{"a":1}{"b":2}"#), Some(7));
-        // A `}` inside a string must NOT close the object (depth tracking + string skip).
-        assert_eq!(find_json_object_end(r#"{"a":"}"}"#), Some(9));
-        assert_eq!(find_json_object_end(r#"{"a":1"#), None);
-    }
+fn cancelled_write() -> JsonRpcError {
+    JsonRpcError("Queued start cancelled before write".into())
 }
+
+#[cfg(test)]
+mod framing_tests;
 
 mod dispatch;
 mod parsing;
 mod process;
 mod stderr;
+mod write_guard;
 #[cfg(test)]
 mod write_tests;
 use dispatch::dispatch;
@@ -261,11 +313,54 @@ impl JsonRpcClient {
                 close_notify: Arc::new(Notify::new()),
                 kill_notify: Arc::new(Notify::new()),
                 write_tx,
+                write_guards: None,
                 request_timeout_ms: 100,
             },
             receiver,
         )
     }
+    /// A client whose guarded writer task writes into `pipe`.
+    pub(crate) fn test_piped<W>(pipe: W) -> Self
+    where
+        W: tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
+        let pending = Arc::new(Mutex::new(HashMap::new()));
+        let guards = WriteGuards::default();
+        let write_tx = write_guard::guarded_writer(Some(pipe), pending.clone(), guards.clone());
+        let (mut client, _) = Self::test_transport();
+        client.pending = pending;
+        client.write_tx = write_tx;
+        client.write_guards = Some(guards);
+        client.request_timeout_ms = 2_000;
+        client
+    }
+    pub(crate) fn test_enable_write_filter(&mut self) {
+        self.write_guards = Some(WriteGuards::default());
+    }
+
+    /// Runs `line` through the writer's admission with a pipe that always
+    /// has room; whether the line went out.
+    pub(crate) fn test_allow_write(&self, line: &[u8]) -> bool {
+        use mainframe_runtime::process::{FirstWrite, LineAdmission};
+        let admission =
+            write_guard::allow_write(line, &self.pending, self.write_guards.as_ref().unwrap());
+        match admission {
+            LineAdmission::Write => true,
+            LineAdmission::Skip => false,
+            LineAdmission::Gated(mut gate) => {
+                let mut wrote = false;
+                gate.admit(&mut || {
+                    wrote = true;
+                    FirstWrite::Accepted
+                });
+                if wrote {
+                    gate.committed();
+                }
+                wrote
+            }
+        }
+    }
+
     pub(crate) fn test_reject(&self, id: i64) {
         if let Some(sender) = self.pending.lock_recover().remove(&RequestId::Number(id)) {
             let _ = sender.send(Err(RpcFailure::Rejected(JsonRpcError("rejected".into()))));

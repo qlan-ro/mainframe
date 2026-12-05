@@ -4,7 +4,8 @@
  * thread list, is stubbed.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { AgentMessageCard } from '../AgentMessageCard';
 
 const TITLES: Record<string, string> = { parent_1: 'Fix the login flow', c1: 'Review PR 12853' };
@@ -34,20 +35,38 @@ describe('AgentMessageCard', () => {
       />,
     );
     const card = screen.getByTestId('chat-agent-message-card-m4');
-    expect(card).toHaveTextContent('Task from Fix the login flow');
+    expect(card).toHaveTextContent('From Fix the login flow');
     expect(card).not.toHaveTextContent('parent_1');
   });
 
-  it('is full width rather than end-aligned like the user bubble', () => {
+  it('uses the shared user bubble for a send', () => {
     render(
       <AgentMessageCard
         messageId="m5"
-        parsed={{ type: 'task-results', results: [{ taskId: 't9', chatId: 'c1', status: 'completed', body: 'Ok' }] }}
+        parsed={{ type: 'agent-message', message: { fromChatId: 'parent_1', kind: 'send', body: 'Hi' } }}
       />,
     );
     const card = screen.getByTestId('chat-agent-message-card-m5');
-    expect(card).toHaveClass('w-full');
-    expect(card).not.toHaveClass('self-end');
+    expect(card).toHaveAttribute('data-align', 'end');
+    expect(card).toHaveClass('max-w-[85%]');
+    expect(screen.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From Fix the login flow');
+    expect(screen.getByTestId('chat-user-bubble')).toHaveTextContent('Hi');
+  });
+
+  it('clamps a long task prompt and expands it on demand', () => {
+    render(
+      <AgentMessageCard
+        messageId="m6"
+        parsed={{
+          type: 'agent-message',
+          message: { fromChatId: 'parent_1', kind: 'task', body: 'Review it. '.repeat(60) },
+        }}
+      />,
+    );
+    const toggle = screen.getByRole('button', { name: 'Read more' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('renders a dropped-send notice without attributing it to a sender', () => {
@@ -65,27 +84,34 @@ describe('AgentMessageCard', () => {
     expect(card).toHaveTextContent('Your queued message to chat_2 was not delivered.');
     // Unlike the other kinds, the header never attributes the notice to
     // `fromChatId` as a speaker (it's the target chat it was headed to).
-    expect(card.querySelector('.font-mono')).toBeNull();
+    expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
+    expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });
 
-  it('renders one section per batched task result', () => {
+  it('keeps each task result whose row is not loaded as a line that opens on it', () => {
     render(
-      <AgentMessageCard
-        messageId="m2"
-        parsed={{
-          type: 'task-results',
-          results: [
-            { taskId: 't1', chatId: 'c1', status: 'completed', body: 'Done' },
-            { taskId: 't2', chatId: 'c2', status: 'waiting_for_children', body: '' },
-          ],
-        }}
-      />,
+      <TooltipProvider>
+        <AgentMessageCard
+          messageId="m2"
+          parsed={{
+            type: 'task-results',
+            results: [
+              { taskId: 't1', chatId: 'c1', status: 'completed', body: 'Done **well**' },
+              { taskId: 't2', chatId: 'c2', status: 'cancelled', body: '' },
+              { taskId: 't3', chatId: 'c3', status: 'waiting_for_children', body: '' },
+            ],
+          }}
+        />
+      </TooltipProvider>,
     );
-    expect(screen.getByTestId('chat-task-result-card-t1')).toHaveTextContent(
-      'Task result · completed · Review PR 12853',
-    );
-    expect(screen.getByTestId('chat-task-result-card-t1')).not.toHaveTextContent('c1');
-    expect(screen.getByTestId('chat-task-result-card-t1')).toHaveTextContent('Done');
-    expect(screen.getByTestId('chat-task-result-card-t2')).toHaveTextContent('waiting for children · chat c2');
+    const first = screen.getByTestId('chat-task-result-t1');
+    expect(first).toHaveTextContent('Task result Review PR 12853·completed');
+    expect(screen.queryByText('well')).toBeNull();
+    fireEvent.click(first);
+    expect(screen.getByText('well').tagName).toBe('STRONG');
+    // Stopped, never cancelled (T1c); nothing came back to open.
+    expect(screen.getByTestId('chat-task-result-t2')).toHaveTextContent('c2·stopped');
+    expect(screen.getByTestId('chat-task-result-t2')).toBeDisabled();
+    expect(screen.getByTestId('chat-task-result-t3')).toHaveTextContent('c3·waiting for children');
   });
 });

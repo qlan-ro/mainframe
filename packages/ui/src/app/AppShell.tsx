@@ -1,15 +1,7 @@
-/**
- * AppShell — the runnable application under a live daemon connection.
- *
- * DaemonPortProvider → AssistantRuntimeProvider feed the sidebar + surface host.
- * useSessionListRouter() runs INSIDE the provider (needs the live thread list).
- *
- * The chrome is a COLUMN over a ROW: the title bar spans the window; under it
- * the nav rail and the one content card (sidebar + chat). The app root is the
- * `sidebar` ground; the card is the only `background` surface. The
- * SidebarProvider wraps the whole column so the title bar reads
- * `--sidebar-width` live during a resize.
- */
+import { SidebarUsage } from '@/features/quota/SidebarUsage';
+import { useSessionTabShortcuts } from '@/features/session-tabs/use-session-tab-shortcuts';
+import { useSessionTabsSync } from '@/features/session-tabs/use-session-tabs-sync';
+import { RequestToasts } from '@/features/request-toasts/RequestToasts';
 import { useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -27,7 +19,7 @@ import { AutomationsSurface } from '../features/automations/AutomationsSurface';
 import { AdvisorSurface } from '../features/setup-advisor/AdvisorSurface';
 import { SettingsSurface } from '../features/settings/SettingsSurface';
 import { ConfirmDialogHost } from '../components/overlays/ConfirmDialogHost';
-import { ReviewPanel } from '../features/review/ReviewPanel';
+import { LazyReviewPanel } from '../features/review/LazyReviewPanel';
 import { TutorialOverlay } from '../features/tour/TutorialOverlay';
 import { useFirstRunTour } from '../features/tour/use-first-run-tour';
 import { useSessionsThreadList } from '../features/sessions/runtime/use-sessions-thread-list';
@@ -36,17 +28,21 @@ import { useOffloadRelease } from '../features/sessions/runtime/use-offload-rele
 import { useStartNewSession } from '../features/sessions/new-thread/use-start-new-session';
 import { useActiveIdentity } from '../features/sessions/use-active-identity';
 import { useActiveBasesStore } from '../store/active-bases-store';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { activeLaunchScope } from '../lib/launch-scope';
 import { useUiPrefs } from '../store/ui-prefs';
 import { AppSidebar } from '../layout/AppSidebar';
 import { ContentCard } from '../layout/ContentCard';
 import { NavRail } from '../layout/NavRail';
+import { useSurfaceShortcuts } from '../layout/surface-navigation';
 import { SurfaceHost } from '../layout/SurfaceHost';
-import { TitleBar } from '../layout/TitleBar';
+import { GraphiteEffect } from '../layout/GraphiteEffect';
+import { ShowSidebar, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
 import { navigateToSession } from '../features/side-chat/navigate-to-session';
+import { useTrackConversationFocus } from './use-track-conversation-focus';
 import { useShortcutDispatcher } from '../features/shortcuts/use-shortcut-dispatcher';
 import { useIndexHintReveal } from '../features/shortcuts/index-hints';
 import { ShortcutsCheatSheet } from '../features/shortcuts/ShortcutsCheatSheet';
@@ -66,6 +62,21 @@ import { useSandboxWsRouter } from '../features/run/use-sandbox-ws-router';
  * Chats remounts `SurfaceHost`, which re-reads the same stores and re-mounts
  * the webview fresh.
  */
+function AuxiliaryHeader() {
+  const view = useUiPrefs((s) => s.sidebarView);
+  return view === 'chats' ? null : (
+    <header data-drag-region className="flex h-12 shrink-0 items-center border-b border-(--pane-line)">
+      <ShowSidebar />
+    </header>
+  );
+}
+
+function ChatsSurface() {
+  useSessionTabsSync();
+  useSessionTabShortcuts();
+  return <SurfaceHost />;
+}
+
 function MainSurface({ port }: { port: number }) {
   const view = useUiPrefs((s) => s.sidebarView);
   switch (view) {
@@ -78,7 +89,7 @@ function MainSurface({ port }: { port: number }) {
     case 'settings':
       return <SettingsSurface port={port} />;
     case 'chats':
-      return <SurfaceHost />;
+      return <ChatsSurface />;
   }
 }
 
@@ -98,6 +109,8 @@ function ShellRuntime({ port }: { port: number }) {
   useSandboxWsRouter();
   // The app's ONE keydown listener — every app chord dispatches through it.
   useShortcutDispatcher();
+  useSurfaceShortcuts();
+  useTrackConversationFocus();
   // Hold ⌘ (Ctrl off-mac) to reveal which number each session tab answers to.
   useIndexHintReveal();
   // D3: a session activation (tab click, ⌘N, a task/automation's "open
@@ -105,10 +118,6 @@ function ShellRuntime({ port }: { port: number }) {
   // was on.
   useReturnToChatsOnActivate();
 
-  // Register the session navigator so global toasts (mfToast) can deep-link to a
-  // session via their "Open session →" CTA without reaching through to the runtime.
-  // navigateToSession resolves a side-chat id to its parent + expands the panel
-  // (todo #344, UI rule 2) instead of switching straight to an id aui never lists.
   const aui = useAui();
   useEffect(() => {
     setSessionNavigator((chatId) => {
@@ -125,14 +134,19 @@ function ShellRuntime({ port }: { port: number }) {
   // active session's project → none) and opens the draft there.
   useAppShortcutActions({ onNewSession: useStartNewSession() });
 
-  const { worktreePath, projectPath, projectId } = useActiveIdentity();
+  const { worktreePath, projectPath, projectId, chatId } = useActiveIdentity();
+  const daemonId = getActiveDaemon().id;
 
   // Sync the active bases into the store so the intent subscriber (outside React)
   // can normalize open-file path flavors to a canonical relative key (F1 fix).
   const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
   useEffect(() => {
-    setActiveBases({ worktreePath, projectPath }, activeLaunchScope(projectId, worktreePath, projectPath));
-  }, [projectId, worktreePath, projectPath, setActiveBases]);
+    setActiveBases(
+      { worktreePath, projectPath },
+      activeLaunchScope(projectId, worktreePath, projectPath),
+      projectId ? { projectId, chatId, daemonId, port } : null,
+    );
+  }, [projectId, chatId, daemonId, port, worktreePath, projectPath, setActiveBases]);
 
   return null;
 }
@@ -140,6 +154,20 @@ function ShellRuntime({ port }: { port: number }) {
 /** First-run coachmark tour — auto-opens only on an empty workspace. */
 function FirstRunTour() {
   return useFirstRunTour() ? <TutorialOverlay /> : null;
+}
+
+function WindowSidebar() {
+  const open = useUiPrefs((s) => s.sidebarVisible);
+  return (
+    <div data-window-sidebar className="flex shrink-0 flex-col bg-sidebar">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1">
+        <NavRail />
+        <AppSidebar />
+      </div>
+      {open && <SidebarUsage />}
+    </div>
+  );
 }
 
 function RuntimeBody({ port }: { port: number }) {
@@ -157,12 +185,13 @@ function RuntimeBody({ port }: { port: number }) {
       onWidthChange={setSidebarWidth}
       className="min-h-0 flex-1 flex-col overflow-hidden bg-sidebar"
     >
-      <TitleBar />
+      <GraphiteEffect />
+      <RequestToasts key={port} port={port} />
       <div className="flex min-h-0 flex-1">
-        <NavRail />
+        <WindowSidebar />
         <ContentCard>
-          <AppSidebar />
           <SidebarInset data-testid="main-surface-shell" className="overflow-hidden">
+            <AuxiliaryHeader />
             <MainSurface port={port} />
           </SidebarInset>
         </ContentCard>
@@ -174,7 +203,7 @@ function RuntimeBody({ port }: { port: number }) {
       <SpotlightPalette />
       <FindInPathModal />
       <DirectoryPickerModal />
-      <ReviewPanel />
+      <LazyReviewPanel />
       <TagPopoverHost port={port} />
       <TasksModalHost port={port} />
       {/* Automations: the always-on runtime (toasts, WS patches, the rail's

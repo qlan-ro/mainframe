@@ -9,14 +9,20 @@ import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import type { ViewRun } from './workflow-agent-view';
-import { formatRunDuration, formatRunTokens, runKey, statusChipLabel, summarizeRun } from './workflow-progress';
+import {
+  formatRunDuration,
+  formatRunTokens,
+  runKey,
+  statusChipLabel,
+  summarizeRun,
+} from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { currentPhase, donePhaseCount, runTimeline, type PhaseStatus, type RunTimeline } from './workflow-phase-view';
 
 /** The semantic hue rides the tint (and the running dot), never the ink. */
 const PILL_TINT: Record<ClaudeWorkflowRunStatus, string> = {
   running: 'bg-primary/10 text-foreground',
   completed: 'bg-success/10 text-foreground',
-  failed: 'bg-destructive/10 text-foreground',
+  failed: 'bg-fail/10 text-foreground',
   stopped: 'bg-muted text-muted-foreground',
   paused: 'bg-muted text-muted-foreground',
   unavailable: 'bg-muted text-muted-foreground',
@@ -24,8 +30,8 @@ const PILL_TINT: Record<ClaudeWorkflowRunStatus, string> = {
 
 const RAIL_FILL: Record<PhaseStatus, string> = {
   done: 'bg-success',
-  failed: 'bg-destructive',
-  running: 'bg-primary motion-safe:animate-pulse',
+  failed: 'bg-fail',
+  running: 'bg-live motion-safe:animate-pulse',
   unknown: 'bg-muted-foreground/40',
   pending: 'bg-muted',
 };
@@ -39,9 +45,7 @@ function StatusPill({ status }: { status: ClaudeWorkflowRunStatus }) {
         PILL_TINT[status],
       )}
     >
-      {status === 'running' && (
-        <span aria-hidden className="size-1 rounded-full bg-primary motion-safe:animate-pulse" />
-      )}
+      {status === 'running' && <span aria-hidden className="size-1 rounded-full bg-live motion-safe:animate-pulse" />}
       {statusChipLabel(status)}
     </span>
   );

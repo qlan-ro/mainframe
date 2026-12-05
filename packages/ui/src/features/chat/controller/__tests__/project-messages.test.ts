@@ -17,8 +17,12 @@
  * through a type cast.
  */
 import { describe, it, expect } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { createChatThreadState, reduceChatThreadState, type PendingUserMessage } from '../chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type PendingUserMessage,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages, projectChatThreadRepository } from '../project-messages';
 
 // ---------------------------------------------------------------------------
@@ -95,15 +99,15 @@ describe('projectChatThreadRepository — fromArray integration', () => {
 // `running` while a run is active so assistant-ui's useSmooth reveals its
 // text character-by-character. Historical/idle messages stay complete.
 // `state.messages` arrives pre-converted now (AcpSessionPlane's
-// transcript.updated), so fixtures are ThreadMessageLike directly.
+// transcript.updated), so fixtures are TranscriptMessageLike directly.
 // ---------------------------------------------------------------------------
 
-function textMessage(id: string, role: ThreadMessageLike['role'], text: string): ThreadMessageLike {
-  return { id, role, content: [{ type: 'text', text }] } as ThreadMessageLike;
+function textMessage(id: string, role: TranscriptMessageLike['role'], text: string): TranscriptMessageLike {
+  return { id, role, content: [{ type: 'text', text }] } as TranscriptMessageLike;
 }
 
 /** Seeds pre-converted server messages via `transcript.updated`, then optionally flips the run active. */
-function stateWithMessages(messages: ThreadMessageLike[], running: boolean) {
+function stateWithMessages(messages: TranscriptMessageLike[], running: boolean) {
   let state = reduceChatThreadState(createChatThreadState('chat-1'), { type: 'transcript.updated', messages });
   if (running) state = reduceChatThreadState(state, { type: 'run.started' });
   return state;

@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { ToolCallTimingSchema } from '../tool-call-timing.js';
 import { CommandExecutionMetadataSchema } from '../command-execution.js';
 import { ProviderSwitchMarkerSchema } from '../segment.js';
+import { TurnItemMetaSchema } from './extensions-turns.js';
 
 /**
  * The CLI's own context-occupancy percentage riding a `usage_update`'s
@@ -46,6 +47,7 @@ export type RetryMarker = z.infer<typeof RetryMarkerSchema>;
 export const QueuedPromptStateSchema = z
   .object({
     position: z.number().int(),
+    messageId: z.string().optional(),
   })
   .loose();
 export type QueuedPromptState = z.infer<typeof QueuedPromptStateSchema>;
@@ -65,6 +67,8 @@ export const PromptFailureSchema = z
   .object({
     reason: z.string(),
     remedy: PromptRemedySchema.optional().catch(undefined),
+    /** The agent certainly did not get the prompt. Absent, it may have. */
+    neverDelivered: z.boolean().optional().catch(undefined),
   })
   .loose();
 export type PromptFailure = z.infer<typeof PromptFailureSchema>;
@@ -161,6 +165,12 @@ export const ItemMetaSchema = z
      */
     streaming: z.boolean().optional(),
     presentationSources: PresentationSourcesSchema.optional().catch(undefined),
+    /** On a failed tool call: it never ran, because the user or a permission rule refused it (#563). */
+    toolDenied: z.boolean().optional(),
+    /** Set on a sub-agent card whose earlier steps a turn row left out (#467). */
+    subagentEarlierSteps: z.boolean().optional(),
+    /** Where the item sits in its turn (#467). */
+    turn: TurnItemMetaSchema.optional().catch(undefined),
   })
   .loose();
 export type ItemMeta = z.infer<typeof ItemMetaSchema>;
@@ -175,6 +185,8 @@ export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     command: z.object({ name: z.string(), source: z.string(), args: z.string().optional() }).loose().optional(),
+    /** Fold the prompt and any attachments into the running turn when the adapter accepts them. */
+    steer: z.boolean().optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;

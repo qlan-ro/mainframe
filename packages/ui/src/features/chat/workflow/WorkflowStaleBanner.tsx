@@ -8,7 +8,7 @@
  */
 import { CircleSlash } from 'lucide-react';
 import { staleAgents, staleGapSeconds, type ViewRun } from './workflow-agent-view';
-import { runKey } from './workflow-progress';
+import { runKey } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 
 export function WorkflowStaleBanner({ run, now }: { run: ViewRun; now: number }) {
   const stale = staleAgents(run.agents);

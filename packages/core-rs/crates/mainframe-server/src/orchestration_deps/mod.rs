@@ -17,6 +17,7 @@ use crate::db::Db;
 
 mod chat_port;
 mod launch;
+mod preview_store;
 pub(crate) mod push;
 mod task_store;
 mod workspace;
@@ -25,7 +26,16 @@ mod workspace;
 #[path = "../orchestration_deps_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "../orchestration_handoff_support.rs"]
+mod support;
+
+#[cfg(test)]
+#[path = "../orchestration_handoff_tests.rs"]
+mod handoff_tests;
+
 pub use chat_port::DaemonOrchestrationPort;
+pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;
 
@@ -41,13 +51,20 @@ pub fn build_orchestration(
     daemon_port: u16,
 ) -> Arc<OrchestrationService> {
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
+    let previews = Arc::new(DbPreviewStore::new(db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
         adapters,
         broadcast,
     ));
-    let service = Arc::new(OrchestrationService::new(port, tasks, version, daemon_port));
+    let service = Arc::new(OrchestrationService::new(
+        port,
+        tasks,
+        previews,
+        version,
+        daemon_port,
+    ));
     chats.set_orchestration_hooks(Arc::new(ChatOrchestrationHooks {
         service: Arc::downgrade(&service),
     }));
@@ -76,6 +93,15 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
         Box::pin(async move {
             if let Some(service) = self.service.upgrade() {
                 service.cascade_stop(chat_id, None).await;
+            }
+        })
+    }
+
+    fn reserve_idle_close<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Option<Box<dyn Send>>> {
+        Box::pin(async move {
+            match self.service.upgrade() {
+                Some(service) => service.reserve_idle_close(chat_id).await,
+                None => Some(Box::new(()) as Box<dyn Send>),
             }
         })
     }
