@@ -23,8 +23,7 @@
  * notification's epoch, which would adopt a boundary with no corresponding
  * seed replay behind it.
  */
-import type { MainframeCapabilities, RevisionCursor } from '@qlan-ro/mainframe-types';
-import type { ReplayCursor } from '../index';
+import type { MainframeCapabilities, RevisionCursor, ReplayCursor } from '@qlan-ro/mainframe-types';
 
 export class ResumeCursorTracker {
   private lastSettledItemId: string | null = null;

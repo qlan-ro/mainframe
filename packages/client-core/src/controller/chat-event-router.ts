@@ -1,15 +1,3 @@
-/**
- * Daemon-event routing — the controller's side-effect dispatch for a single
- * SIDE-BAND daemon event, extracted so the controller stays under the
- * 300-line limit. The transcript/run/gate planes live on the ACP facade
- * (`acp-session-plane.ts`), not here.
- *
- * Owns NO state. It mirrors live chat.updated into the composer config,
- * surfaces trust/run-failure toasts, and runs the pure `handleDaemonEvent`
- * mapper. Transcript clearing arrives on the facade
- * (`_mainframe.dev/transcript_cleared`, handled by the session plane), not
- * here.
- */
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { ChatStateEvent } from './chat-thread-state';
 import { handleDaemonEvent } from './handle-daemon-event';

@@ -4,14 +4,7 @@ import type {
   HistorySearchResult,
   HistoryState,
   HistoryWindow,
-} from '@qlan-ro/mainframe-types';
-/**
- * `AcpSessionAttachment`'s two interfaces — the narrowed client port it
- * needs, and the host callbacks it drives — split out once the attachment
- * crossed 300 lines (D4, plan task U2). See `acp-session-attachment.ts`'s
- * module doc for the staged-replay contract these methods serve.
- */
-import type {
+  ReplayCursor,
   JsonRpcRequestId,
   MainframeCapabilities,
   PromptRequest,
@@ -35,19 +28,19 @@ import type {
   TranscriptClearedListener,
   SnapshotRejectedListener,
   TurnRowListener,
-} from '../index';
-import type { TurnRowInfo } from '../index';
-import type { CapabilitiesListener } from '../index';
-import type { GapListener, ReplayCursor } from '../index';
+} from '../acp-notification-router';
+import type { TurnRowInfo } from '../acp-turn-rows';
+import type { CapabilitiesListener } from '../acp-capability-state';
+import type { AcpFacadeClient, GapListener } from '../acp-client';
 import type { ReplayStage } from './acp-replay-stage';
 import type { ChatStateEvent } from './chat-thread-state';
 
 /** The `AcpFacadeClient` surface the plane needs — narrowed so a test double doesn't reimplement the whole client. */
 export interface AcpSessionClientPort {
   readonly connected?: boolean;
-  historyTrim?: import('../index').AcpFacadeClient['historyTrim'];
-  historyAround?: import('../index').AcpFacadeClient['historyAround'];
-  subagentHistoryPage?: import('../index').AcpFacadeClient['subagentHistoryPage'];
+  historyTrim?: AcpFacadeClient['historyTrim'];
+  historyAround?: AcpFacadeClient['historyAround'];
+  subagentHistoryPage?: AcpFacadeClient['subagentHistoryPage'];
   onCapabilitiesChanged?(listener: CapabilitiesListener): () => void;
   onSessionUpdate(listener: SessionUpdateListener): () => void;
   onPermissionRequest(listener: PermissionRequestListener): () => void;

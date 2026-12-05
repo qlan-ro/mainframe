@@ -1,6 +1,10 @@
-import { HistoryStateSchema, MAINFRAME_META_NAMESPACE, RevisionCursorSchema } from '@qlan-ro/mainframe-types';
+import {
+  HistoryStateSchema,
+  MAINFRAME_META_NAMESPACE,
+  RevisionCursorSchema,
+  type ReplayCursor,
+} from '@qlan-ro/mainframe-types';
 import { z } from 'zod';
-import type { ReplayCursor } from '../index';
 import type { AcpSessionClientPort } from './acp-session-attachment-types';
 
 const ResumeMetaSchema = z

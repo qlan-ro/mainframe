@@ -6,7 +6,7 @@
  * replay's staging (published with it, or discarded with it), and the window
  * around a jump target.
  */
-import type { TurnRowInfo } from '../index';
+import type { TurnRowInfo } from '../acp-turn-rows';
 
 /** A turn as the book keeps it: a row without its items or the `continued` mark. */
 export type TurnRowFacts = Omit<TurnRowInfo, 'continued'>;
