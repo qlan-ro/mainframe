@@ -33,6 +33,18 @@ mod tests {
     }
 
     #[test]
+    fn matches_rfc_4231_case_six() {
+        let key = [0xaa; 131];
+        let message = b"Test Using Larger Than Block-Size Key - Hash Key First";
+        let expected =
+            hex::decode("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+                .unwrap();
+
+        assert_eq!(sign_sha256(&key, message).unwrap().as_slice(), expected);
+        assert!(verify_sha256(&key, message, &expected));
+    }
+
+    #[test]
     fn signs_and_verifies_literal_sha256_vector() {
         let signature = sign_sha256(b"key", b"body").unwrap();
         assert_eq!(
