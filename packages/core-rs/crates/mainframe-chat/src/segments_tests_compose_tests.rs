@@ -227,4 +227,10 @@ fn full_copy_fork_removes_the_prefix_before_the_copied_marker() {
     assert_eq!(active.len(), 2);
     assert_eq!(active[0].id, "c-u2");
     assert_eq!(text_of(&active[0]), "back again");
+    let occurrences = composed
+        .messages
+        .iter()
+        .filter(|message| message.id == "c-u2")
+        .count();
+    assert_eq!(occurrences, 1);
 }
