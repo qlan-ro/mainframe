@@ -91,7 +91,7 @@
   },
   "devDependencies": {
     "@assistant-ui/core": "0.3.38",
-    "@babel/core": "^8.1.5",
+    "@babel/core": "^7.29.17",
     "@legendapp/list": "3.9.2",
     "@rolldown/plugin-babel": "^0.3.2",
     "@testing-library/jest-dom": "^8.0.0",
