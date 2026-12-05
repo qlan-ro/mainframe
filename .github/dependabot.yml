@@ -21,6 +21,63 @@ updates:
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
       - dependency-name: '@assistant-ui/*'
+      # Todo #582 phase 7 upgrades Expo 55 and NativeWind 4 together.
+      - dependency-name: 'expo'
+        versions: ['>=56']
+      - dependency-name: 'expo-asset'
+        versions: ['>=56']
+      - dependency-name: 'expo-blur'
+        versions: ['>=56']
+      - dependency-name: 'expo-build-properties'
+        versions: ['>=56']
+      - dependency-name: 'expo-clipboard'
+        versions: ['>=56']
+      - dependency-name: 'expo-constants'
+        versions: ['>=56']
+      - dependency-name: 'expo-crypto'
+        versions: ['>=56']
+      - dependency-name: 'expo-dev-client'
+        versions: ['>=56']
+      - dependency-name: 'expo-device'
+        versions: ['>=56']
+      - dependency-name: 'expo-file-system'
+        versions: ['>=56']
+      - dependency-name: 'expo-haptics'
+        versions: ['>=56']
+      - dependency-name: 'expo-image-picker'
+        versions: ['>=56']
+      - dependency-name: 'expo-linking'
+        versions: ['>=56']
+      - dependency-name: 'expo-notifications'
+        versions: ['>=56']
+      - dependency-name: 'expo-router'
+        versions: ['>=56']
+      - dependency-name: 'expo-secure-store'
+        versions: ['>=56']
+      - dependency-name: 'babel-preset-expo'
+        versions: ['>=56']
+      - dependency-name: '@react-native-async-storage/async-storage'
+        versions: ['>=3']
+      - dependency-name: 'react-native-gesture-handler'
+        versions: ['>=3']
+      - dependency-name: 'react-native-pager-view'
+        versions: ['>=9']
+      - dependency-name: 'react-native-webview'
+        versions: ['>=14']
+      - dependency-name: 'tailwindcss'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@babel/core'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@babel/preset-react'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'react-native'
+        versions: ['>=0.84']
+      - dependency-name: 'react-native-worklets'
+        versions: ['>=0.8']
+      - dependency-name: '@dr.pogodin/react-native-fs'
+        versions: ['2.41.0']
       # The Tauri CLI rejects a build whose JS packages and Rust crates differ
       # in major or minor version, and no PR check compiles the shell. Bump
       # these by hand in the same PR as packages/app-tauri/src-tauri's crates.
