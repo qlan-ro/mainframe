@@ -15,10 +15,6 @@ updates:
     open-pull-requests-limit: 10
     ignore:
       # Held updates. Delete an entry when its unblock condition is met.
-      # monaco-languageclient stable (10.x) pins monaco 0.55.1; unblocks when
-      # its v11 goes stable. Scoped to 0.56.x so a future 0.57 resurfaces.
-      - dependency-name: 'monaco-editor'
-        versions: ['0.56.x']
       # 0.15.36 fails 33 streaming, reasoning and selection tests (2026-11
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
