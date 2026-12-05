@@ -65,12 +65,11 @@ impl ChatManager {
         });
     }
 
-    /// Both dispatch shapes store and emit the user's text, so they share this.
+    /// Stores and emits the user message.
     ///
-    /// `vendor_id`, when given, becomes the stored message's own id in place of
-    /// a minted nanoid — the same uuid handed to `send_message` below, so the
-    /// CLI records this turn's transcript entry under the id the daemon already
-    /// committed to live (live and cold-reloaded ids must match).
+    /// A supplied `vendor_id` also goes to the CLI so the live message and the
+    /// reloaded transcript use the same ID.
+    /// When no vendor ID is supplied, the store mints a nanoid.
     pub(super) fn store_user_message(
         &self,
         chat_id: &str,
@@ -136,6 +135,7 @@ impl ChatManager {
             message,
             message_uuid,
             is_queued,
+            task_result: delivery.input_id().is_some(),
             text: outgoing.text,
             images: outgoing.images,
         };

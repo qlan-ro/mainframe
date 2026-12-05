@@ -7,6 +7,7 @@ pub(super) struct PendingMessage<'a> {
     pub(super) message: ChatMessage,
     pub(super) message_uuid: String,
     pub(super) is_queued: bool,
+    pub(super) task_result: bool,
     pub(super) text: String,
     pub(super) images: Vec<ImageInput>,
 }
@@ -61,6 +62,7 @@ impl ChatManager {
             message_uuid,
             is_queued,
             text,
+            task_result: _,
             images,
         } = pending;
         self.record_message_context(post, chat_id, content);
@@ -104,6 +106,7 @@ impl ChatManager {
             message,
             message_uuid,
             is_queued,
+            task_result,
             text,
             images,
         } = pending;
@@ -119,10 +122,13 @@ impl ChatManager {
                 attachment_ids,
             );
         }
-        if let Err(err) = session
-            .steer(text, images, Some(message_uuid.clone()))
-            .await
-        {
+        let uuid = Some(message_uuid.clone());
+        let send = if task_result {
+            session.steer_task_result(text, images, uuid)
+        } else {
+            session.steer(text, images, uuid)
+        };
+        if let Err(err) = send.await {
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
             }

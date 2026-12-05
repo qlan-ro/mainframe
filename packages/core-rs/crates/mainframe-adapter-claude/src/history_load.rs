@@ -138,7 +138,9 @@ impl HistoryLoad {
 
 impl HistoryLoad {
     fn filtered(&mut self, entry: &Value, session_id: &str, is_subagent_file: bool) -> bool {
-        if is_strict_true(entry.get("isMeta"))
+        let hidden_meta = is_strict_true(entry.get("isMeta"))
+            && !(!is_subagent_file && is_relayed_task_result(entry));
+        if hidden_meta
             && entry.get("type").and_then(Value::as_str) == Some("user")
             && !is_subagent_file
             && !is_strict_true(entry.get("isSidechain"))
@@ -151,7 +153,7 @@ impl HistoryLoad {
             return true;
         }
 
-        if is_strict_true(entry.get("isMeta"))
+        if hidden_meta
             || is_strict_true(entry.get("isCompactSummary"))
             || (is_subagent_file && is_strict_true(entry.get("isVisibleInTranscriptOnly")))
         {
@@ -170,6 +172,23 @@ impl HistoryLoad {
 
         false
     }
+}
+
+fn is_relayed_task_result(entry: &Value) -> bool {
+    if entry["type"] != "user" {
+        return false;
+    }
+    let content = &entry["message"]["content"];
+    if let Some(text) = content.as_str() {
+        return mainframe_types::task_result::is_task_result([Some(text)]);
+    }
+    mainframe_types::task_result::is_task_result(
+        content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|block| block["text"].as_str()),
+    )
 }
 
 fn interruption_marker(entry: &Value) -> Option<&str> {
