@@ -1,11 +1,13 @@
+import { RpcError } from '../src/acp-rpc-error';
+import { runtime } from './runtime';
 import { afterEach, expect, it, vi } from 'vitest';
-import { RpcConnection } from '../acp-rpc-connection';
-import { FakeSocket } from './acp-client-test-kit';
+import { RpcConnection } from '../src/acp-rpc-connection';
+import { FakeSocket } from './fake-socket';
 
 afterEach(() => vi.useRealTimers());
 async function opened() {
   const socket = new FakeSocket();
-  const connection = new RpcConnection('ws://test', () => socket);
+  const connection = new RpcConnection('ws://test', () => socket, runtime);
   const ready = connection.open();
   socket.open();
   await ready;
@@ -39,12 +41,13 @@ it('rejects observer failures and clears the pending entry and deadline', async 
   expect(vi.getTimerCount()).toBe(0);
   connection.close();
 });
-it('keeps RPC errors unchanged and never calls the success observer for them', async () => {
+it('preserves RPC error fields and never calls the success observer for them', async () => {
   const { socket, connection } = await opened();
   const observer = vi.fn();
   const request = connection.sendRequest('initialize', {}, observer);
   socket.receive({ jsonrpc: '2.0', id: 1, error: { code: -32001, message: 'unsupported' } });
-  await expect(request).rejects.toEqual({ code: -32001, message: 'unsupported' });
+  await expect(request).rejects.toBeInstanceOf(RpcError);
+  await expect(request).rejects.toMatchObject({ code: -32001, message: 'unsupported' });
   expect(observer).not.toHaveBeenCalled();
   connection.close();
 });

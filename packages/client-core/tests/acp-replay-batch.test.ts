@@ -1,3 +1,4 @@
+import { runtime } from './runtime';
 /**
  * `decodeReplayBatch` (spec Decision 42) and the router's fan-out of one
  * `_mainframe.dev/replay_batch` into ordered `session/update` deliveries.
@@ -5,8 +6,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { strToU8, zlibSync } from 'fflate';
 import { REPLAY_BATCH_ENCODING, type SessionUpdate } from '@qlan-ro/mainframe-types';
-import { decodeReplayBatch } from '../acp-replay-batch';
-import { AcpNotificationRouter } from '../acp-notification-router';
+import { decodeReplayBatch as decodeReplayBatchCore } from '../src/acp-replay-batch';
+import { AcpNotificationRouter } from '../src/acp-notification-router';
 
 function chunk(id: string, text: string): SessionUpdate {
   return { sessionUpdate: 'agent_message_chunk', messageId: id, content: { type: 'text', text } };
@@ -61,7 +62,7 @@ describe('decodeReplayBatch', () => {
 
 describe('AcpNotificationRouter — _mainframe.dev/replay_batch', () => {
   it('fans the batch out to the session/update listeners, in order, under the batch session id', () => {
-    const router = new AcpNotificationRouter(vi.fn(), vi.fn());
+    const router = new AcpNotificationRouter(runtime, vi.fn(), vi.fn());
     const listener = vi.fn();
     router.onSessionUpdate(listener);
 
@@ -79,7 +80,7 @@ describe('AcpNotificationRouter — _mainframe.dev/replay_batch', () => {
 
   it('delivers nothing for a batch it cannot decode', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const router = new AcpNotificationRouter(vi.fn(), vi.fn());
+    const router = new AcpNotificationRouter(runtime, vi.fn(), vi.fn());
     const listener = vi.fn();
     router.onSessionUpdate(listener);
 
@@ -94,3 +95,9 @@ describe('AcpNotificationRouter — _mainframe.dev/replay_batch', () => {
     warn.mockRestore();
   });
 });
+
+function decodeReplayBatch(
+  ...args: Parameters<typeof decodeReplayBatchCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return decodeReplayBatchCore(...args, runtime);
+}

@@ -35,9 +35,9 @@ import type {
   TranscriptClearedListener,
   SnapshotRejectedListener,
   TurnRowListener,
-} from '../../../lib/daemon/acp-notification-router';
-import type { TurnRowInfo } from '../../../lib/daemon/acp-turn-rows';
-import type { CapabilitiesListener } from '../../../lib/daemon/acp-capability-state';
+} from '@qlan-ro/mainframe-client-core';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
+import type { CapabilitiesListener } from '@qlan-ro/mainframe-client-core';
 import type { GapListener, ReplayCursor } from '../../../lib/daemon/acp-client';
 import type { ReplayStage } from './acp-replay-stage';
 import type { ChatStateEvent } from './chat-thread-state';

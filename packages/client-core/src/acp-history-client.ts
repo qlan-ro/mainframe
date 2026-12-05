@@ -1,3 +1,4 @@
+import type { AcpReplayRuntime } from './acp-runtime';
 import {
   HistoryAroundResultSchema,
   HistoryPageResultSchema,
@@ -35,15 +36,20 @@ interface EncodedPage {
 }
 
 /** A row answer's rows: plain, base64 batches, or batches the transport inflated from binary frames. */
-function pageRows(page: EncodedPage, sessionId: string, what: string): TurnRow[] | undefined {
+function pageRows(
+  page: EncodedPage,
+  sessionId: string,
+  what: string,
+  runtime: AcpReplayRuntime,
+): TurnRow[] | undefined {
   if (page.rowBatches) {
-    const rows = decodeRowBatches(page.rowBatches, sessionId);
+    const rows = decodeRowBatches(page.rowBatches, sessionId, runtime);
     if (!rows) throw new Error(`Invalid ${what.toLowerCase()} batch`);
     return rows;
   }
   if (page.inflatedBatches && page.rowFrames) {
     return page.inflatedBatches.flatMap((batch) => {
-      const rows = validateRows(batch.updates, batch.count);
+      const rows = validateRows(batch.updates, batch.count, runtime);
       if (!rows) throw new Error(`Invalid ${what.toLowerCase()} batch`);
       return rows;
     });
@@ -58,10 +64,15 @@ function pageRows(page: EncodedPage, sessionId: string, what: string): TurnRow[]
  * become `updates` and whose infos `turnRows`. Either way an unusable batch
  * fails the whole page.
  */
-function decodeBatches<T extends EncodedPage>(page: T, sessionId: string, what: string): void {
+function decodeBatches<T extends EncodedPage>(
+  page: T,
+  sessionId: string,
+  what: string,
+  runtime: AcpReplayRuntime,
+): void {
   const encodings = [page.updates, page.batches, page.inflatedBatches, page.rows, page.rowBatches];
   if (encodings.filter((value) => value !== undefined).length > 1) throw new Error(`${what} has two update encodings`);
-  const rows = pageRows(page, sessionId, what);
+  const rows = pageRows(page, sessionId, what, runtime);
   if (rows) {
     const { updates, infos } = splitRows(rows);
     page.updates = updates;
@@ -70,7 +81,7 @@ function decodeBatches<T extends EncodedPage>(page: T, sessionId: string, what: 
   }
   if (page.inflatedBatches) {
     page.updates = page.inflatedBatches.flatMap((batch) => {
-      const updates = validateBatchUpdates(batch.updates, batch.count);
+      const updates = validateBatchUpdates(batch.updates, batch.count, runtime);
       if (updates.length !== batch.count) throw new Error(`Invalid ${what.toLowerCase()} batch`);
       return updates;
     });
@@ -78,7 +89,7 @@ function decodeBatches<T extends EncodedPage>(page: T, sessionId: string, what: 
   }
   if (!page.batches) return;
   page.updates = page.batches.flatMap((batch) => {
-    const updates = decodeReplayBatch(batch);
+    const updates = decodeReplayBatch(batch, runtime);
     if (!updates || updates.length !== batch.count || batch.sessionId !== sessionId) {
       throw new Error(`Invalid ${what.toLowerCase()} batch`);
     }
@@ -94,7 +105,7 @@ export async function requestHistoryAround(
   let result: WithTurnRows<HistoryAroundResult> | undefined;
   await connection.sendRequest('_mainframe.dev/history_around', params, (raw) => {
     result = HistoryAroundResultSchema.parse(raw);
-    decodeBatches(result, params.sessionId, 'History window');
+    decodeBatches(result, params.sessionId, 'History window', connection.runtime);
   });
   return result!;
 }
@@ -115,7 +126,7 @@ export function requestHistoryPage(
   const method = 'agentId' in params ? '_mainframe.dev/subagent_history_page' : '_mainframe.dev/history_page';
   return connection.sendRequest(method, params, (raw) => {
     const page: WithTurnRows<HistoryPageResult> = HistoryPageResultSchema.parse(raw);
-    decodeBatches(page, params.sessionId, 'History page');
+    decodeBatches(page, params.sessionId, 'History page', connection.runtime);
     apply(page);
   });
 }

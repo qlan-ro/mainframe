@@ -1,11 +1,15 @@
+import { runtime } from './runtime';
 /** The binary frame header, its golden fixture shared with the daemon, and native inflate. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { canInflateBinaryFrames, inflateBinaryFrame, parseBinaryFrame } from '../acp-binary-frame';
-import { binaryFrame, deflateBatch } from './support/synthetic-history';
+import {
+  inflateBinaryFrame as inflateBinaryFrameCore,
+  parseBinaryFrame as parseBinaryFrameCore,
+} from '../src/acp-binary-frame';
+import { binaryFrame, deflateBatch } from './synthetic-history';
 
 const GOLDEN = new URL(
-  '../../../../../core-rs/crates/mainframe-types/tests/fixtures/acp/binary-frame.golden.hex',
+  '../../core-rs/crates/mainframe-types/tests/fixtures/acp/binary-frame.golden.hex',
   import.meta.url,
 );
 
@@ -40,7 +44,7 @@ describe('parseBinaryFrame', () => {
 
 describe('inflateBinaryFrame', () => {
   it('inflates a payload with the platform decoder', async () => {
-    expect(canInflateBinaryFrames()).toBe(true);
+    expect(runtime.binary !== undefined).toBe(true);
     const updates = [{ sessionUpdate: 'usage_update', used: 1, size: 2 }, { note: 'héllo ✓' }];
     const frame = parseBinaryFrame(binaryFrame('1', 0, 1, 2, deflateBatch(updates)))!;
     await expect(inflateBinaryFrame(frame)).resolves.toEqual({ count: 2, updates });
@@ -56,3 +60,15 @@ describe('inflateBinaryFrame', () => {
     await expect(inflateBinaryFrame(parseBinaryFrame(binaryFrame('1', 0, 1, 1, object))!)).rejects.toThrow(/array/);
   });
 });
+
+function parseBinaryFrame(
+  ...args: Parameters<typeof parseBinaryFrameCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return parseBinaryFrameCore(...args, runtime.binary!);
+}
+
+function inflateBinaryFrame(
+  ...args: Parameters<typeof inflateBinaryFrameCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return inflateBinaryFrameCore(...args, runtime.binary!);
+}

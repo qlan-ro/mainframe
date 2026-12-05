@@ -12,7 +12,7 @@
  */
 import { MAINFRAME_META_NAMESPACE, PromptFailureSchema } from '@qlan-ro/mainframe-types';
 import type { PromptFailure, PromptRemedy } from '@qlan-ro/mainframe-types';
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
