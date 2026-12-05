@@ -2,4 +2,4 @@
 "@qlan-ro/mainframe-ui": patch
 ---
 
-Clear tab shortcuts from tabs and session rows on pointer press or visibility change so missed modifier releases do not leave numbers stuck on screen.
+Tab and session-row shortcut hints now clear when you move or click the pointer after releasing the modifier, or when document visibility changes.
