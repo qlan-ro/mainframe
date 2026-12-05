@@ -199,7 +199,7 @@ describe.each(FIELD_MODES)('ComposerSegments prose field (%s)', (mode) => {
     expect(dismiss.dataset.segmentId).toBe('s1');
     expect(input.tagName).toBe(mode === 'chips' ? 'DIV' : 'TEXTAREA');
     expect(input.dataset.segmentId).toBe('s1');
-    expect(fieldText(input)).toBe('keep me');
+    await waitFor(() => expect(fieldText(input)).toBe('keep me'));
   });
 
   it('dismissing a committed segment with prose present keeps the segment, drops only the quote pill', async () => {
@@ -213,7 +213,8 @@ describe.each(FIELD_MODES)('ComposerSegments prose field (%s)', (mode) => {
     });
 
     expect(within(findSegment('s1')).queryByTestId('composer-quote-preview')).toBeNull();
-    expect(fieldText(await segmentInput('s1'))).toBe('keep me');
+    const input = await segmentInput('s1');
+    await waitFor(() => expect(fieldText(input)).toBe('keep me'));
   });
 
   it('placeholder rule: a committed box under a quote reads "Add a message…", a quoteless committed box reads "Reply to the agent…"', async () => {
@@ -241,6 +242,7 @@ describe.each(FIELD_MODES)('ComposerSegments prose field (%s)', (mode) => {
     const { container } = render(<Harness />);
     const input = await segmentInput('s1');
 
+    await waitFor(() => expect(fieldText(input)).toBe('see @src/a.ts'));
     expect(chipsIn(container)).toEqual(mode === 'chips' ? ['@src/a.ts'] : []);
     replaceText(input, 'see @src/a.ts and more');
 

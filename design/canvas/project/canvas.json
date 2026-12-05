@@ -2,6 +2,22 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Proposal-TranscriptMarkersDark.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · dark",
+      "w": 1160,
+      "x": 5004,
+      "y": 1820
+    },
+    "Proposal-TranscriptMarkersLight.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · light",
+      "w": 1160,
+      "x": 3764,
+      "y": 1820
+    },
     "Chat-ThreadAgentPrompts.dc.html": {
       "h": 690,
       "page": "transcript",
@@ -24,6 +40,14 @@
       "title": "Chat — transcript dividers",
       "w": 720,
       "x": 10100,
+      "y": 0
+    },
+    "Proposal-ProjectOverview.dc.html": {
+      "h": 2420,
+      "page": "proposals",
+      "title": "New session project overview",
+      "w": 1560,
+      "x": 5560,
       "y": 0
     },
     "Proposal-TurnNavigator.dc.html": {
@@ -664,6 +688,9 @@
     }
   },
   "order": [
+    "Proposal-ProjectOverview.dc.html",
+    "Proposal-TranscriptMarkersLight.dc.html",
+    "Proposal-TranscriptMarkersDark.dc.html",
     "Proposal-TurnNavigator.dc.html",
     "Proposal-CheckpointFork.dc.html",
     "Chat-Thread-Checkpoints.dc.html",

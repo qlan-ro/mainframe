@@ -6,7 +6,7 @@
  * suite); live `turn_update`s and a cursor replay's rows change the live book at once.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { TurnRowInfo } from '@/lib/daemon/acp-turn-rows';
+import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import type { ChatStateEvent } from '../chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';

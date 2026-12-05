@@ -192,7 +192,6 @@ export function useSessionListRouter(): void {
   useEffect(() => {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
-    const onDraft = active == null || mainThreadId.startsWith('__LOCALID_');
 
     // Desktop parity: land on the last-used (else most-recent) non-archived session,
     // respecting the active project filter. pickArchiveFallback skips archived items.
@@ -203,12 +202,8 @@ export function useSessionListRouter(): void {
         useLastSessionStore.getState().lastSessionId,
       );
 
-    if (onDraft) {
-      // First-send handoff (todo #210): the draft's initialize stamped a remoteId,
-      // and the chat.created reload re-keyed the list to the canonical remote item —
-      // stranding the selection on the orphaned local draft (custom-less → no launch
-      // scope → the workspace empties; the sidebar shows the new session
-      // unselected). Adopt the remote item, exactly like the manual sidebar click.
+    if (active?.remoteId == null) {
+      // Recover selection if only the remote-keyed item has list metadata.
       const draftRemoteId = threadItems.find((t) => t.id === mainThreadId)?.remoteId;
       if (draftRemoteId != null && items.some((t) => t.id === draftRemoteId)) {
         // Carry the draft's arrangement onto the real chat id before switching, so
@@ -244,7 +239,6 @@ export function useSessionListRouter(): void {
       }
       return;
     }
-    if (active == null) return; // unreachable (onDraft covers it) — narrows for TS
 
     // Defensive: aui usually switches away first, but if the active thread itself
     // is archived out from under us, fall back the same way — unless a New is
@@ -257,12 +251,13 @@ export function useSessionListRouter(): void {
     }
 
     prevRealActiveRef.current = mainThreadId;
-    if (mainThreadId === lastActiveRef.current) return;
-    lastActiveRef.current = mainThreadId;
+    if (active.remoteId === lastActiveRef.current) return;
+    lastActiveRef.current = active.remoteId;
+    if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
 
     const unreadStore = useUnreadStore.getState();
     unreadStore.clearUnread(mainThreadId);
-    if (active.remoteId != null && active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
+    if (active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
     rememberActiveSession(active);
     clearFilterOnCrossProject(active);
   }, [mainThreadId, items, threadItems, threads, newThreadSwitchPending]);

@@ -64,7 +64,7 @@ vi.mock('../../../../lib/daemon/acp-clients', () => ({
 
 import { archiveChat, createChat, unarchiveNativeSession } from '../../../../lib/api/chats';
 import { uploadAttachments } from '../../../../lib/api/attachments';
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';

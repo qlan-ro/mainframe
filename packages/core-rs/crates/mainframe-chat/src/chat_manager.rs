@@ -161,6 +161,10 @@ pub(crate) mod tests;
 
 #[cfg(test)]
 mod idle_compaction_tests;
+
+#[cfg(test)]
+#[path = "chat_manager/abandoned_compaction_tests.rs"]
+mod abandoned_compaction_tests;
 #[cfg(test)]
 mod idle_test_session;
 

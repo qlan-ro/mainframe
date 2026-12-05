@@ -49,7 +49,7 @@ import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
-import { toCompleteAttachment } from '../attachment-adapter';
+import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
 import { composeMessage } from '../draft-content/compose-message';
 import { draftItemsOf, holdSentCaptures, useDraftContent, useDraftItems } from '../draft-content/draft-content-store';
 import { prependSessionReferences } from '../../session-references/reference-line';
@@ -70,6 +70,7 @@ export function useSubmitComposition(): SubmitComposition {
     if (threadId == null) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
+    if (state.attachments.some(isAttachmentUnready)) return;
     const composition = useComposerSegments.getState().byThread[threadId];
 
     const text = serializeComposition(composition?.committed ?? [], {
@@ -123,11 +124,12 @@ export function useCanSubmit(): boolean {
   const composition = useComposerSegments((s) => (threadId ? s.byThread[threadId] : undefined));
   const liveText = useAuiState((s) => s.composer?.text ?? '');
   const itemCount = useDraftItems(threadId).length;
+  const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
 
   const serialized = serializeComposition(composition?.committed ?? [], {
     quote: composition?.liveQuote?.text ?? null,
     text: liveText,
   });
-  return serialized !== '' || liveAttachmentCount > 0 || itemCount > 0;
+  return !blocked && (serialized !== '' || liveAttachmentCount > 0 || itemCount > 0);
 }

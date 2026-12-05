@@ -74,7 +74,7 @@ export function SessionTabs() {
             key={id}
             tab={entryOf(id)}
             hintIndex={hintOf(id)}
-            canOpenBeside={canOpenBeside(activeTabId, id)}
+            canOpenBeside={canOpenBeside(activeTabId, id, items)}
             {...actions}
           />
         ))}
