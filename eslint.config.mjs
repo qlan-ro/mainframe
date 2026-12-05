@@ -1,7 +1,51 @@
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'eslint/config';
 import eslintConfigPrettier from 'eslint-config-prettier';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
+
+const clientCoreRoot = fileURLToPath(new URL('./packages/client-core', import.meta.url));
+const platformPackage =
+  /^(?:react(?:-[^/]+)?|preact|expo(?:-[^/]+)?|@(?:react-native|react-native-community|react-navigation|expo|assistant-ui|tauri-apps|radix-ui)\/[^/]+|@qlan-ro\/mainframe-(?:ui|mobile|app-tauri)|@)(?:\/|$)/;
+
+const platformImports = {
+  meta: {
+    messages: {
+      platform: 'Keep platform adapters in the consuming app.',
+      computed: 'Use a literal module specifier in client-core.',
+    },
+  },
+  create(context) {
+    function check(source) {
+      if (!source) return;
+      const specifier =
+        source.type === 'TemplateLiteral' && source.expressions.length === 0
+          ? source.quasis[0].value.cooked
+          : source.value;
+      if (typeof specifier !== 'string') {
+        context.report({ node: source, messageId: 'computed' });
+        return;
+      }
+      const relativePath = /^(?:\.\.?)(?:\/|$)/.test(specifier);
+      const escapesPackage =
+        relativePath && relative(clientCoreRoot, resolve(dirname(context.filename), specifier)).split(sep)[0] === '..';
+      if (platformPackage.test(specifier) || escapesPackage || isAbsolute(specifier)) {
+        context.report({ node: source, messageId: 'platform' });
+      }
+    }
+
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      TSExternalModuleReference: (node) => check(node.expression),
+      TSImportType: (node) => check(node.source),
+      "CallExpression[callee.name='require']": (node) => check(node.arguments[0]),
+    };
+  },
+};
 
 export default defineConfig(
   tseslint.configs.recommended,
@@ -13,48 +57,10 @@ export default defineConfig(
     },
   },
   {
-    files: ['packages/client-core/**/*.{ts,tsx}'],
+    files: ['packages/client-core/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
+    plugins: { 'client-core': { rules: { 'platform-imports': platformImports } } },
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: [
-                'react',
-                'react/**',
-                'react-dom',
-                'react-dom/**',
-                'react-native',
-                'react-native/**',
-                'react-native-web',
-                'react-native-web/**',
-                '@react-native/**',
-                '@react-native-community/**',
-                'expo',
-                'expo/**',
-                'expo-*',
-                'expo-*/**',
-                '@expo/**',
-                '@assistant-ui/**',
-                '@tauri-apps/**',
-                '@radix-ui/**',
-                '@qlan-ro/mainframe-ui',
-                '@qlan-ro/mainframe-ui/**',
-                '@qlan-ro/mainframe-mobile',
-                '@qlan-ro/mainframe-mobile/**',
-                '@qlan-ro/mainframe-app-tauri',
-                '@qlan-ro/mainframe-app-tauri/**',
-                '@/**',
-                '**/ui/**',
-                '**/mobile/**',
-                '**/app-tauri/**',
-              ],
-              message: 'Keep platform adapters in the consuming app.',
-            },
-          ],
-        },
-      ],
+      'client-core/platform-imports': 'error',
     },
   },
   {

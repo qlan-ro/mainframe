@@ -5,6 +5,7 @@
     "types": [],
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "verbatimModuleSyntax": true,
     "strict": true,
     "noEmit": true
   },

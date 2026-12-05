@@ -1,4 +1,5 @@
 export interface ClientSocket {
+  /** Set to 'arraybuffer' on open when supported so binary history arrives as ArrayBuffer. */
   binaryType?: string;
   onopen: (() => void) | null;
   onmessage: ((event: { data: string | ArrayBuffer }) => void) | null;
@@ -11,7 +12,7 @@ export interface ClientSocket {
 export type ClientSocketFactory = (url: string) => ClientSocket;
 
 export interface ClientEndpoint {
-  readonly baseUrl: string;
+  getBaseUrl(): string;
   getToken(): string | null;
   createSocket: ClientSocketFactory;
 }
