@@ -29,11 +29,11 @@ struct ForkCopy<'a> {
     rows: HashMap<String, String>,
 }
 
-/// Copies the parent's segments into `fork_id` as `plan` says: pinned
-/// segments run on one fresh native row of the fork's own (the pending fork
-/// resumes into it), every other one on a borrowed row bounded where its
-/// segment ended. Copies keep kind, ordinal, start marker, turn count and
-/// delivered handoff summaries; cost and token counters start at zero.
+/// Copies the parent's segments into `fork_id` as `plan` says. The pinned
+/// target resumes on a fresh native row. Earlier segments use borrowed rows
+/// bounded where each source segment ended. Copies keep kind, ordinal, start
+/// marker, turn count and delivered handoff summaries. Cost and token counters
+/// start at zero.
 pub(crate) fn copy_from_parent(
     db: &Connection,
     fork_id: &str,

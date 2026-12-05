@@ -65,12 +65,11 @@ impl ChatManager {
         });
     }
 
-    /// Both dispatch shapes store and emit the user's text, so they share this.
+    /// Stores and emits the user message.
     ///
-    /// `vendor_id`, when given, becomes the stored message's own id in place of
-    /// a minted nanoid — the same uuid handed to `send_message` below, so the
-    /// CLI records this turn's transcript entry under the id the daemon already
-    /// committed to live (live and cold-reloaded ids must match).
+    /// A supplied `vendor_id` also goes to the CLI so the live message and the
+    /// reloaded transcript use the same ID.
+    /// When no vendor ID is supplied, the store mints a nanoid.
     pub(super) fn store_user_message(
         &self,
         chat_id: &str,
@@ -108,61 +107,6 @@ impl ChatManager {
         message
     }
 
-    /// Command dispatch: store and emit the user's text, title the chat, hand the
-    /// command to the adapter (wrapped for mainframe-source commands), mark working.
-    pub(super) async fn dispatch_command(
-        &self,
-        cmd: CommandMeta,
-        post: &Arc<Mutex<ActiveChat>>,
-        session: &Arc<dyn AdapterSession>,
-        chat_id: &str,
-        content: &str,
-        handoff: Option<&str>,
-    ) -> Result<(), SendError> {
-        // A command dispatched while another turn is already running is not a
-        // turn start — a turn is already in progress. Only a command sent to a
-        // free chat opens one.
-        let was_working =
-            post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
-        self.store_user_message(
-            chat_id,
-            vec![MessageContent::Leaf(LeafContent::Text {
-                text: content.to_string(),
-                parent_tool_use_id: None,
-            })],
-            HashMap::new(),
-            None,
-            None,
-        );
-        self.assign_initial_title(post, chat_id, content);
-
-        if cmd.source == "mainframe" {
-            let resolved_args = cmd
-                .args
-                .clone()
-                .or_else(|| find_mainframe_command(&cmd.name).and_then(|c| c.prompt_template));
-            let wrapped = wrap_mainframe_command(&cmd.name, resolved_args.as_deref());
-            session
-                .send_message(with_handoff(handoff, wrapped), Vec::new(), None)
-                .await?;
-        } else {
-            session
-                .send_command(cmd.name.clone(), cmd.args.clone())
-                .await?;
-        }
-        let now = now_iso8601();
-        self.set_working(post, &now);
-        // Commands are never queued behind a running turn, so acceptance
-        // (send_entry.rs) and start are the same moment — UNLESS a turn was
-        // already running: the command still bypasses the queue and runs
-        // immediately, but that turn already started, so re-announcing it
-        // would be a spurious running transition.
-        if !was_working {
-            self.event_handler
-                .notify_chat_surface(self.shared.turn_started_event(chat_id));
-        }
-        Ok(())
-    }
     pub(super) async fn send_plain_text(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
@@ -184,40 +128,27 @@ impl ChatManager {
             attachment_ids,
             Some(message_uuid.clone()),
         );
-        let handoff = match delivery {
-            Delivery::Steer | Delivery::InputSteer(_) => {
-                let steer = SteerMessage {
-                    chat_id,
-                    content,
-                    attachment_ids,
-                    message,
-                    message_uuid,
-                    is_queued,
-                    task_result: delivery.input_id().is_some(),
-                    text: outgoing.text,
-                    images: outgoing.images,
-                };
-                self.deliver_steer(post, session, steer).await?;
-                return Ok(None);
-            }
-            Delivery::Turn { handoff } => handoff,
+        let mut pending = PendingMessage {
+            chat_id,
+            content,
+            attachment_ids,
+            message,
+            message_uuid,
+            is_queued,
+            task_result: delivery.input_id().is_some(),
+            text: outgoing.text,
+            images: outgoing.images,
         };
-        self.record_message_context(post, chat_id, content);
-        let prior_state = post.lock_recover().chat.process_state.flatten();
-        self.set_working(post, &now_iso8601());
-        let uuid = Some(message_uuid.clone());
-        let text = with_handoff(handoff, outgoing.text);
-        if let Err(err) = session.send_message(text, outgoing.images, uuid).await {
-            self.roll_back_refused_turn(post, chat_id, &message, prior_state, &err);
-            return Err(err.into());
+        match delivery {
+            Delivery::Steer | Delivery::InputSteer(_) => {
+                self.deliver_steer(post, session, pending).await?;
+                Ok(None)
+            }
+            Delivery::Turn { handoff } => {
+                pending.text = with_handoff(handoff, pending.text);
+                self.deliver_turn(post, session, pending).await
+            }
         }
-        if is_queued {
-            self.record_queued_ref(chat_id, &message, message_uuid, content, attachment_ids);
-            return Ok(Some(message.id));
-        }
-        self.event_handler
-            .notify_chat_surface(self.shared.turn_started_event(chat_id));
-        Ok(None)
     }
 }
 
@@ -229,4 +160,6 @@ fn with_handoff(handoff: Option<&str>, text: String) -> String {
 }
 
 mod delivery;
-use delivery::SteerMessage;
+use delivery::PendingMessage;
+
+mod command;

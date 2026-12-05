@@ -1,0 +1,19 @@
+{
+  "name": "@qlan-ro/mainframe-client-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qlan-ro/mainframe-types": "workspace:*",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

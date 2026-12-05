@@ -7,13 +7,14 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const switchToThread = vi.fn();
+let threadItems: { id: string; remoteId: string }[] = [];
 let mainThreadId: string | null = 'chat-parent';
 const reload = vi.fn().mockResolvedValue(undefined);
 const forkChatMock = vi.fn();
 const toastError = vi.fn();
 
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId }) } }),
+  useAui: () => ({ threads: { switchToThread, reload, getState: () => ({ mainThreadId, threadItems }) } }),
 }));
 vi.mock('@/lib/api/chats', () => ({ forkChat: (...args: unknown[]) => forkChatMock(...args) }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: (...args: unknown[]) => toastError(...args) } }));
@@ -34,6 +35,7 @@ beforeEach(() => {
     activeSessionId: 'chat-parent',
   });
   mainThreadId = 'chat-parent';
+  threadItems = [];
 });
 
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs) ?? [];
@@ -56,7 +58,8 @@ describe('useForkChat', () => {
   });
 
   it('opens it beside the conversation on screen when the parent is another session', async () => {
-    mainThreadId = 'chat-current';
+    mainThreadId = '__LOCALID_current';
+    threadItems = [{ id: mainThreadId, remoteId: 'chat-current' }];
     useLayoutStore.setState({ activeSessionId: 'chat-current' });
     forkChatMock.mockResolvedValue({ id: 'chat-fork-1' });
     const { result } = renderHook(() => useForkChat());

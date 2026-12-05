@@ -82,9 +82,8 @@ struct RecSession {
     /// When set, `steer` fails with this message instead of recording the
     /// call (a Codex `turn/steer` rejected because the turn already ended).
     steer_err: Mutex<Option<String>>,
-    /// When set, `send_message` fails with this message instead of recording
-    /// the call (Codex refusing `thread/resume` for an archived thread).
-    send_err: Mutex<Option<String>>,
+    send_err: Mutex<Option<AdapterError>>,
+    ack_sink: Mutex<Option<Arc<dyn SessionSink>>>,
     /// Set once the CLI has exited (an interrupt lands).
     exited: std::sync::atomic::AtomicBool,
 }
@@ -106,6 +105,7 @@ impl RecSession {
             steer_calls: Mutex::new(Vec::new()),
             steer_err: Mutex::new(None),
             send_err: Mutex::new(None),
+            ack_sink: Mutex::new(None),
             exited: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -125,6 +125,7 @@ impl RecSession {
             steer_calls: Mutex::new(Vec::new()),
             steer_err: Mutex::new(None),
             send_err: Mutex::new(None),
+            ack_sink: Mutex::new(None),
             exited: std::sync::atomic::AtomicBool::new(false),
         })
     }
@@ -174,8 +175,11 @@ impl AdapterSession for RecSession {
         images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        if let Some(msg) = self.send_err.lock().unwrap().clone() {
-            return Box::pin(async move { Err(AdapterError::Message(msg)) });
+        if let Some(error) = self.send_err.lock().unwrap().take() {
+            return Box::pin(async move { Err(error) });
+        }
+        if let (Some(sink), Some(uuid)) = (&*self.ack_sink.lock().unwrap(), &uuid) {
+            sink.on_queued_processed(uuid);
         }
         self.images_calls.lock().unwrap().push(images.len());
         self.send_message_calls
@@ -259,13 +263,6 @@ impl AdapterSession for RecSession {
             })
         })
     }
-}
-
-fn seed_active(mgr: &ChatManager, chat_id: &str, chat: Chat, session: Arc<dyn AdapterSession>) {
-    mgr.shared.active_chats.insert(
-        chat_id.to_string(),
-        Arc::new(Mutex::new(ActiveChat::new(chat, Some(session)))),
-    );
 }
 
 /// Yields long enough for a `tokio::spawn`ed title-generation task to run to

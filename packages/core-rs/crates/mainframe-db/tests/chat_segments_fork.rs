@@ -1,6 +1,4 @@
-//! Forks of multi-segment chats: `create_fork` copies the parent's segments
-//! as planned, and a switch commit can turn an unsent fork's pinned native
-//! row into a borrowed view of the parent.
+//! Copying multi-segment forks and borrowing an unsent pin during a switch.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -297,3 +295,6 @@ fn a_switch_turns_the_unsent_fork_pin_into_a_borrowed_view() {
         ("claude", None)
     );
 }
+
+#[path = "cases/chat_fork_repair.rs"]
+mod fork_history;

@@ -5,7 +5,7 @@
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use mainframe_automations::triggers::{WebhookDecision, WebhookHeaders};
 use serde_json::{Value, json};
 use sha2::Sha256;

@@ -16,7 +16,7 @@ impl SessionSinkImpl {
             "assistant message received"
         );
 
-        if !content.iter().any(has_child_owner)
+        if !content.iter().any(crate::handoff::items::is_subagent_block)
             && presentation
                 .as_ref()
                 .and_then(|p| p.parent_tool_use_id.as_ref())
@@ -196,42 +196,4 @@ impl SessionSinkImpl {
         }
         (meta, vendor_id)
     }
-}
-
-fn has_child_owner(content: &MessageContent) -> bool {
-    let parent = match content {
-        MessageContent::Leaf(
-            LeafContent::Text {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::Thinking {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::Image {
-                parent_tool_use_id, ..
-            }
-            | LeafContent::SkillLoaded {
-                parent_tool_use_id, ..
-            },
-        ) => parent_tool_use_id,
-        MessageContent::Node(
-            MessageContentNode::ToolUse {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::ToolResult {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::PermissionRequest {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::Error {
-                parent_tool_use_id, ..
-            }
-            | MessageContentNode::Compaction {
-                parent_tool_use_id, ..
-            },
-        ) => parent_tool_use_id,
-        MessageContent::Node(MessageContentNode::ProviderSwitch { .. }) => return false,
-    };
-    parent.as_deref().is_some_and(|id| !id.is_empty())
 }

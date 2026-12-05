@@ -50,6 +50,11 @@ jobs:
       - name: Type check
         run: pnpm --filter @qlan-ro/mainframe-ui typecheck
 
+      - name: Check client core
+        run: |
+          pnpm --filter @qlan-ro/mainframe-client-core typecheck
+          pnpm --filter @qlan-ro/mainframe-client-core lint
+
       - name: Security audit
         run: pnpm audit --audit-level=high
         continue-on-error: true

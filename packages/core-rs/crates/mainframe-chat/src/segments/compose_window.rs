@@ -27,6 +27,7 @@ use mainframe_types::segment::{NativeSessionRecord, SegmentLayout, SegmentRecord
 
 use super::compose::{native_cwd, native_session, natives_in_use, segments_on, slices_of};
 use super::divider::divider_for;
+use super::partition::copied_start;
 use crate::chat_manager::{ChatManagerDeps, remap_history_for};
 
 /// When a window read may stop: it accepts the composed messages read so far.
@@ -153,16 +154,19 @@ impl Reader<'_> {
         let probe = |raw: &[ChatMessage]| {
             let mut composed = self.slice(native, segment, raw.to_vec());
             composed.extend_from_slice(tail);
-            enough(&composed)
+            enough(&composed) || copied_start(raw, segment).is_some()
         };
         let request = WindowRequest {
             turns: self.turns,
             enough: &probe,
         };
         match session.load_history_window(request).await {
-            Ok(page) => Some(page.map(|page| HistoryPage {
-                messages: self.slice(native, segment, page.messages),
-                older: page.older,
+            Ok(page) => Some(page.map(|page| {
+                let crossed_start = copied_start(&page.messages, segment).is_some();
+                HistoryPage {
+                    messages: self.slice(native, segment, page.messages),
+                    older: page.older && !crossed_start,
+                }
             })),
             Err(error) => {
                 tracing::debug!(%error, chat_id = %self.chat.id, native = %native.id, "segment window read failed");
