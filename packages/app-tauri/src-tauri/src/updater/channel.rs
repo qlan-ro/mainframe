@@ -60,15 +60,19 @@ fn parse_channel_response(body: &str) -> UpdateChannel {
 /// (offline, rate-limited, no matching release/asset, parse error) — callers
 /// must fall back to the static stable endpoint rather than hard-failing.
 pub fn resolve_prerelease_endpoint() -> Option<Url> {
+    fetch_prerelease_endpoint(GITHUB_RELEASES_URL)
+}
+
+fn fetch_prerelease_endpoint(releases_url: &str) -> Option<Url> {
     let agent = ureq::Agent::config_builder()
         .proxy(None)
         .timeout_connect(Some(Duration::from_secs(3)))
         .timeout_recv_response(Some(Duration::from_secs(3)))
-        .timeout_recv_body(Some(Duration::from_secs(3)))
+        .timeout_recv_body(Some(Duration::from_secs(30)))
         .build()
         .new_agent();
     let body = agent
-        .get(GITHUB_RELEASES_URL)
+        .get(releases_url)
         .header("User-Agent", "mainframe-updater")
         .call()
         .ok()?
@@ -137,6 +141,44 @@ mod tests {
             matches!(&error, ureq::Error::Io(err) if err.kind() == std::io::ErrorKind::InvalidData),
             "{error}"
         );
+    }
+
+    #[test]
+    fn prerelease_lookup_accepts_a_body_slower_than_three_seconds() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let endpoint = "https://example.com/prerelease.json";
+        let server = thread::spawn(move || {
+            use std::io::{BufRead, BufReader};
+
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                line.clear();
+            }
+
+            let body = format!(
+                "[{}]",
+                release(
+                    false,
+                    true,
+                    &format!("[{}]", asset("latest.json", endpoint))
+                )
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n[",
+                body.len()
+            )
+            .unwrap();
+            thread::sleep(Duration::from_millis(3200));
+            let _ = stream.write_all(&body.as_bytes()[1..]);
+        });
+
+        let result = fetch_prerelease_endpoint(&format!("http://{address}"));
+        server.join().unwrap();
+        assert_eq!(result, Some(Url::parse(endpoint).unwrap()));
     }
 
     #[test]

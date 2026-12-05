@@ -82,7 +82,6 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "url",
- "which",
  "window-vibrancy",
 ]
 
@@ -5484,15 +5483,6 @@ dependencies = [
  "thiserror 2.0.18",
  "windows",
  "windows-core",
-]
-
-[[package]]
-name = "which"
-version = "8.0.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
-dependencies = [
- "libc",
 ]
 
 [[package]]
