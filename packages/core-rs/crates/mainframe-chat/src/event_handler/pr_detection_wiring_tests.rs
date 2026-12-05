@@ -33,6 +33,7 @@ fn bash_create_tool_use() -> MessageContent {
 fn pr_url_tool_result() -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: "tu1".to_string(),
         content: "Created https://github.com/acme/repo/pull/7".to_string(),
         is_error: false,

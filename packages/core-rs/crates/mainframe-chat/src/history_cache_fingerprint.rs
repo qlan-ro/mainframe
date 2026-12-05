@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 // gives each Codex child step its own message under its card (#467).
 // Version 7 records the work background notifications end (`endedTasks`) and
 // keeps a notification that came while a turn ran out of that turn's group.
-const FORMAT_VERSION: u32 = 7;
+// Version 8 omits Claude rejection aborts from history.
+const FORMAT_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SourceFingerprint {

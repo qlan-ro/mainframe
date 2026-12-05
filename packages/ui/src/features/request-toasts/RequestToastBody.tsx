@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { openSessionById } from '@/lib/session-nav';
 import { mfToast } from '@/lib/toast';
-import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { answerKey } from '../chat/gates/answers';
 import { buildAskUserQuestionResponse, buildOptionResponse } from '../chat/gates/build-control-response';
 import type { ReplyFn } from '../chat/gates/gate-types';

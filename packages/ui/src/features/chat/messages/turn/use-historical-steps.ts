@@ -9,8 +9,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
-import { subagentPromptId } from '../../view-model/subagent-facts';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { subagentPromptId } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import type { AgentOutcome } from './agent-outcome';
 import { mergeLivePreview, mergeResumedRecords } from './merge-resumed-records';
 import { loadSubagentPage, type LoadSide, type SubagentHistoryEntry } from './subagent-history-store';

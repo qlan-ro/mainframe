@@ -1,7 +1,6 @@
 //! A composed chat's first window read from its newest segments
 //! (`segments/compose_window.rs`): every window, at every depth, is the tail
-//! of the full compose, and older segments stay unread until a window
-//! reaches them.
+//! of the full compose, with older segments read only as needed.
 use super::super::segment_fake::{FakeStore, native, segment};
 use super::*;
 use crate::segments::compose::compose;
@@ -296,3 +295,6 @@ async fn a_window_the_newest_segment_fills_leaves_older_transcripts_unread() {
     );
     assert!(manager.shared.messages.lock().unwrap().get("c1").is_none());
 }
+
+#[path = "chat_manager_tests_composed_window_forks.rs"]
+mod fork_history;

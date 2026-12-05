@@ -1,5 +1,5 @@
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -45,7 +45,7 @@ it('keeps six different failures closed after later successes and still counts a
     />,
   );
   expect(header()).toHaveAccessibleName('Worked');
-  expect(screen.getByRole('button', { name: 'Show the failed step' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show the failed step', hidden: true })).not.toBeInTheDocument();
   // They are steps of one run with the calls that came after: its row counts them and stays closed.
   const run = screen.getByTestId('chat-step-group-bad-0');
   expect(run).toHaveAttribute('data-state', 'closed');

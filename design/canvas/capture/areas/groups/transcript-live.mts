@@ -9,7 +9,7 @@ async function plainList(page: Page, showRunningSteps = true): Promise<void> {
     (steps) =>
       localStorage.setItem(
         'mf:ui-prefs',
-        JSON.stringify({ state: { plainTranscript: true, showRunningSteps: steps }, version: 10 }),
+        JSON.stringify({ state: { transcriptScroller: 'plain', showRunningSteps: steps }, version: 10 }),
       ),
     showRunningSteps,
   );
@@ -53,7 +53,7 @@ function live(
 
 /** The running turn's progress indicator, in a phase. */
 const progress = (page: Page, phase: string) =>
-  page.locator(`[data-testid="chat-turn-progress"][data-phase="${phase}"]`).waitFor();
+  page.locator(`[data-testid="chat-turn-progress"][data-phase="${phase}"]`).waitFor({ state: phase === 'hidden' ? 'attached' : 'visible' });
 
 /** The last turn is off screen, so the virtualized list has no row for it, until the thread is scrolled to it. */
 export const liveGroups: CaptureGroup[] = [

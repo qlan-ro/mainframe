@@ -3,9 +3,9 @@
  * shown in its task's row, or a skill's text, shown in its marker. The message
  * itself draws nothing, so the match is shown where its text is.
  */
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { showActivityRow } from '@/features/session-panel/activity-source';
-import { taskResultsIn } from '../markers/task-results';
+import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
 
 /** Several results can come in one message; the one that holds the query, else the first. */
 function callFor(calls: readonly string[], message: TranscriptMessage | undefined, query: string): string {

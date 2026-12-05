@@ -1,5 +1,5 @@
 //! Interaction store: pending lifecycle and the one-transaction
-//! `resolve_interaction` (contract §3: a crash cannot strand an `answered`
+//! `resolve_interaction` (a crash cannot strand an `answered`
 //! interaction against a still-`waiting` step).
 
 use serde_json::{Value, json};

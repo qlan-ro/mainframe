@@ -11,8 +11,8 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    command_failed, file_change_input, mcp_result_content, parse_unified_diff, reasoning_text,
-    text_block, thinking_block, tool_result_block, tool_use_block, vendor_metadata,
+    file_change_input, mcp_result_content, parse_unified_diff, reasoning_text, text_block,
+    thinking_block, tool_result_block, tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
 use crate::item_outcome::item_result_block;
@@ -132,16 +132,9 @@ fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink
         vec![crate::command_metadata::tool_block(c)],
         vendor_metadata(&c.id),
     );
-    sink.on_tool_result(
-        vec![item_result_block(
-            &c.id,
-            &c.aggregated_output,
-            &c.status,
-            command_failed(c),
-            None,
-        )],
-        Some(format!("{}:result", c.id)),
-    );
+    if let Some(result) = crate::command_metadata::result_block(c) {
+        sink.on_tool_result(vec![result], Some(format!("{}:result", c.id)));
+    }
 }
 
 fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {

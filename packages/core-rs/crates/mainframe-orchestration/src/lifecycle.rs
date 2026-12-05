@@ -59,14 +59,11 @@ impl OrchestrationService {
             return;
         };
         if let Some(task_id) = self.tracked_task(chat_id) {
-            let interrupted = matches!(
-                event,
-                DaemonEvent::ChatUpdated {
-                    reason: Some(ChatUpdatedReason::Interrupted),
-                    ..
-                }
-            );
-            self.advance_or_warn(&task_id, interrupted).await;
+            let reason = match event {
+                DaemonEvent::ChatUpdated { reason, .. } => *reason,
+                _ => None,
+            };
+            self.advance_or_warn(&task_id, reason).await;
         }
         // After advancing, which reads the stopping flag.
         self.settle_turn(chat_id).await;
@@ -85,12 +82,12 @@ impl OrchestrationService {
 
     async fn reconcile_tracked_tasks(&self) {
         for task_id in self.tracked_tasks() {
-            self.advance_or_warn(&task_id, false).await;
+            self.advance_or_warn(&task_id, None).await;
         }
     }
 
-    async fn advance_or_warn(&self, task_id: &str, interrupted: bool) {
-        if let Err(err) = self.advance(task_id, interrupted).await {
+    async fn advance_or_warn(&self, task_id: &str, reason: Option<ChatUpdatedReason>) {
+        if let Err(err) = self.advance(task_id, reason).await {
             tracing::warn!(task_id, error = %err, "failed to advance a delegated task");
         }
     }

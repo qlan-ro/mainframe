@@ -21,9 +21,8 @@ function spinnerDelayStyle(): CSSProperties {
 
 /**
  * An opaque sheet over the card while the last chat is restored. The surfaces
- * under it stay mounted, laid out and focusable (`visibility:hidden` would make
- * WebKit drop the composer's autofocus); they are just not seen until the chat
- * is ready (`boot-restore`). It marks itself `data-preview-overlay`, so a native
+ * under it stay mounted and laid out while the card is inert. The cover marks
+ * itself `data-preview-overlay`, so a native
  * preview webview, which composites above all DOM, steps aside for it too.
  */
 function BootCover() {
@@ -60,11 +59,9 @@ export function ContentCard({ className, children, ...props }: ComponentProps<'d
       data-testid="content-card"
       data-boot-restoring={restoring ? '' : undefined}
       aria-busy={restoring || undefined}
-      className={cn(
-        'relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-[10px] border-t border-l bg-background',
-        className,
-      )}
+      className={cn('relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background', className)}
       {...props}
+      inert={restoring || props.inert}
     >
       {children}
       {restoring && <BootCover />}

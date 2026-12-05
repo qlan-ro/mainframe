@@ -6,7 +6,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChatGateMount } from '../../../gates/ChatGateMount';
 import type { PendingGate } from '../../../gates/use-gate-queue';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TranscriptScopeProvider } from '../../../messages/turn/transcript-scope';
 import { QuestionCard } from '../QuestionCard';
 

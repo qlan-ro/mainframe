@@ -16,7 +16,7 @@ import { restoreConversations } from '@/store/conversation-tabs-persist';
  */
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useActiveBasesStore } from '@/store/active-bases-store';
 import { onSurfaceIntent } from '@/store/surface-intents';
 import type { ThreadMessage } from '@assistant-ui/react';

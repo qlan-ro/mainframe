@@ -49,3 +49,36 @@ async fn fixture_project_path_placeholder_resolves_to_the_live_project() {
     let file_path = state.replay.events[0].args[0][0]["input"]["file_path"].as_str();
     assert_eq!(file_path, Some("/tmp/live-project/index.ts"));
 }
+
+/// A kill that lands while a turn's file effects are being written must win:
+/// the stale turn neither marks the session busy nor starts a pump.
+#[tokio::test]
+async fn a_turn_taken_before_a_kill_is_dropped_by_emit() {
+    let project = tempfile::tempdir().unwrap();
+    let existing = project.path().join("existing");
+    std::fs::write(&existing, "keep").unwrap();
+    let events = crate::parse_fixture(
+        r#"{"dir":"fx","method":"onResult","args":[],"delayMs":0,"files":[{"path":"new/file","content":"late"}],"deleted":["existing"]}
+{"dir":"out","method":"onResult","args":[{"subtype":"success"}],"delayMs":0}"#,
+    )
+    .unwrap();
+    let session = ReplaySession::new(
+        SessionOptions {
+            project_path: project.path().display().to_string(),
+            chat_id: None,
+            mainframe_chat_id: "chat-1".to_string(),
+            session_file_path: None,
+            fork_source: None,
+        },
+        events,
+    );
+    *session.sink.lock().unwrap() = Some(Arc::new(mainframe_adapter_api::test_support::NullSink));
+    let turn = session.state.lock().unwrap().take_outputs();
+
+    session.cancel_replay();
+    session.emit(turn).await;
+
+    assert!(!project.path().join("new").exists());
+    assert!(existing.exists());
+    assert!(!session.state.lock().unwrap().turn_in_flight);
+}

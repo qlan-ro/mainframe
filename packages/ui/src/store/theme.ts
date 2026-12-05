@@ -21,6 +21,14 @@ export const UI_SCALE_FACTORS: Record<UiScale, number> = {
   large: 1.15,
 };
 
+function readGraphite(): boolean {
+  try {
+    return localStorage.getItem('mf-graphite') === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function readMode(): ThemeMode {
   try {
     const mode = localStorage.getItem(MODE_KEY);
@@ -83,6 +91,8 @@ export function applyStoredTheme(): void {
 }
 
 interface ThemeState {
+  graphite: boolean;
+  setGraphite: (enabled: boolean) => void;
   mode: ThemeMode;
   resolvedMode: ResolvedThemeMode;
   uiScale: UiScale;
@@ -95,6 +105,11 @@ interface ThemeState {
 export const useTheme = create<ThemeState>((set, get) => {
   const mode = readMode();
   return {
+    graphite: readGraphite(),
+    setGraphite: (enabled) => {
+      persist('mf-graphite', String(enabled));
+      set({ graphite: enabled });
+    },
     mode,
     resolvedMode: resolveMode(mode),
     uiScale: readUiScale(),

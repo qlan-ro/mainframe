@@ -11,6 +11,7 @@ import { useAui } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
@@ -24,13 +25,17 @@ import { useFailedOpen } from '../messages/turn/use-failed-open';
 import { useRowOpen } from '../messages/turn/use-row-open';
 import { BodyNote } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
-import { argText } from '../view-model/turn/tool-values';
-import { rowName } from '../view-model/turn/tool-row';
-import type { ToolPart } from '../view-model/turn/types';
-import { isTaskStatus, parseDelegateResult, type DelegateResult } from './delegate-result';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import {
+  isTaskStatus,
+  parseDelegateResult,
+  type DelegateResult,
+} from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { resumed, taskStatusOf } from './task-standing';
 import { useTaskResult } from './use-task-result';
-import type { TaskResultMarker } from '../markers/agent-message';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { agentOutcome } from '../messages/turn/agent-outcome';
 import { ResultText } from '../tools/bodies/ResultText';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';
@@ -68,12 +73,22 @@ const NOTES: Partial<Record<RowStatus, string>> = {
  * how to open it: as a workspace tab beside the parent, which stays the
  * conversation (W8). Opening an archived child restores it.
  */
-function useTaskChild(childChatId: string | undefined) {
+function useTaskChild(parsed: DelegateResult | null) {
   const aui = useAui();
   const items = useSessionItems();
+  const childChatId = parsed?.childChatId;
   const child = childChatId == null ? undefined : findSession(items, childChatId);
   const needsYou = child != null && (child.custom.hasPending || child.custom.delegatedWaiting === true);
-  const openChild = child == null ? undefined : () => openTaskTab(aui.threads, child.id);
+  const openChild =
+    parsed == null
+      ? undefined
+      : () => {
+          if (child) {
+            openTaskTab(aui.threads, child.id);
+          } else {
+            openChatTab({ chatId: parsed.childChatId, role: 'task', title: parsed.title ?? 'Task' });
+          }
+        };
   return { child, needsYou, openChild };
 }
 
@@ -165,7 +180,7 @@ function TaskBody(props: TaskBodyProps) {
 export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const facts = useToolFacts({ unit, part });
   const parsed = part.isError ? null : parseDelegateResult(resolveResultText(part.result).text);
-  const { child, needsYou, openChild } = useTaskChild(parsed?.childChatId);
+  const { child, needsYou, openChild } = useTaskChild(parsed);
   const result = useTaskResult(parsed?.taskId);
   const live = useTranscriptScope().live !== false;
   const task = taskStatusOf({

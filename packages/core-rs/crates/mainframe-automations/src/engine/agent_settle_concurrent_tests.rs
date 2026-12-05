@@ -1,17 +1,8 @@
-//! MUST-FIX 3 — an agent failure that arrives out-of-band (settle, not
-//! `start()`) inside a concurrent branch. Before this fix, the agent settle path
-//! never told the branch driver at all: with `keepGoing: false` it finalized
-//! the run immediately while a sibling chat kept running unattended, and the
-//! failed leaf's own branch marker was never written, so a later replay would
-//! have skipped it and laundered the branch into `Succeeded`. `keepGoing`
-//! means the same thing here as everywhere else — don't fail the run over
-//! this step — so `keepGoing: true` deliberately skips the marker write and
-//! lets the driver's own replay walk past the failed leaf, settling the
-//! branch Done exactly like a sequential repeat's iteration would. All of
-//! this is covered here via the REAL settle path (`agent_rig`), not a
-//! synthetic checkpoint edit — `blocks_concurrent_tests.rs`'s equivalent
-//! coverage only exercises the synchronous `start()`-failure path a real
-//! agent never takes.
+//! An agent failure that arrives out of band (settle, not `start()`) inside a
+//! concurrent branch, through the real settle path (`agent_rig`). Without
+//! `keepGoing` the failed leaf fails its branch while the sibling chat keeps
+//! the run waiting; with `keepGoing` the branch walks past the failed leaf
+//! and settles Done, exactly like a sequential repeat's iteration would.
 
 use std::sync::{Arc, Mutex};
 
@@ -64,8 +55,10 @@ async fn keep_going_false_out_of_band_failure_waits_for_the_sibling_before_final
 
     rig.port.complete("chat-1", Ok(AgentOutcome::Errored));
 
+    // The leaf commit and the branch marker land in separate writes: wait
+    // for the marker the advance writes after the failed leaf.
     let mid = wait_for_run(&rig.h.store, &run.id, |r| {
-        r.checkpoint.steps["agent#0"].status == StepStatus::Failed
+        r.checkpoint.steps.contains_key("fanout@c#0")
     })
     .await;
     assert_eq!(
@@ -76,8 +69,7 @@ async fn keep_going_false_out_of_band_failure_waits_for_the_sibling_before_final
     assert_eq!(
         mid.checkpoint.steps["fanout@c#0"].status,
         StepStatus::Failed,
-        "the branch's own marker must be written directly, or a replay would \
-         later launder it into Succeeded"
+        "the failed leaf must fail its branch, not be laundered into Succeeded"
     );
     assert_eq!(mid.checkpoint.steps["agent#1"].status, StepStatus::Waiting);
 

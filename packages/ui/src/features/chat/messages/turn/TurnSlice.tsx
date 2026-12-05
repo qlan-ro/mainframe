@@ -2,13 +2,13 @@ import { useTraceExplored } from './use-trace-turn-state';
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
-import type { MessageSlice } from '../../view-model/turn/types';
+import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
-import { toolKind } from '../../view-model/turn/tool-kind';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { StepEntry } from './StepList';
 import { TextUnit } from './TextUnit';
 import { WorkHeader, workId } from './WorkHeader';
@@ -18,25 +18,25 @@ import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope'
 import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
-import type { Step } from '../../view-model/turn/group-steps';
+import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
   id,
   turnKey,
   open,
-  running,
+  className,
   retained,
   children,
 }: {
   id?: string;
   turnKey: string;
   open: boolean;
-  running: boolean;
+  className: string;
   retained: boolean;
   children: ReactNode;
 }) {
   return (
-    <div id={id} data-work-turn={turnKey} hidden={!open} className={cn('min-w-0 py-0.5', !running && TRACE_GUIDE)}>
+    <div id={id} data-work-turn={turnKey} hidden={!open} className={cn('min-w-0', className)}>
       {retained ? (
         <TraceCollapsible open={open} onOpenChange={ignoreOpenChange} retain={false}>
           <TraceCollapsibleContent inset={false} keepMounted>
@@ -71,10 +71,13 @@ function stepEntries(
         <EventMarker unit={unit} part={unit.part} />
       </div>,
     ];
-  const id = slice.header && unit === slice.work[0] ? workId(slice.turnKey) : undefined;
+  const firstWork = slice.header && unit === slice.work[0];
+  const id = firstWork ? workId(slice.turnKey) : undefined;
+  const leadingProse = running && firstWork && unit.part.type === 'text';
+  const workClass = cn(!leadingProse && 'py-0.5', !running && TRACE_GUIDE);
   const wrapWork = (row: ReactNode) =>
     (open || retained) && (
-      <SliceWork key={step.key} id={id} turnKey={slice.turnKey} {...{ open, running, retained }}>
+      <SliceWork key={step.key} id={id} turnKey={slice.turnKey} open={open} retained={retained} className={workClass}>
         {row}
       </SliceWork>
     );
@@ -85,7 +88,12 @@ function stepEntries(
       ...(open ? completedRows(step, ended, slice.turnKey) : []),
     ];
   if (!open && !retained) return [];
-  const row = part.type === 'text' ? <TextUnit unit={unit} step /> : <StepEntry step={step} turnKey={slice.turnKey} />;
+  const row =
+    part.type === 'text' ? (
+      <TextUnit unit={unit} step compact={!leadingProse} />
+    ) : (
+      <StepEntry step={step} turnKey={slice.turnKey} />
+    );
   return [wrapWork(row), ...(open ? completedRows(step, ended, slice.turnKey) : [])];
 }
 
@@ -145,7 +153,7 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         'flex min-w-0 flex-col',
         empty && !owned && 'h-px',
         slice.footer && !final && 'pb-1',
-        final && slice.header && 'pt-3',
+        final && slice.header && !running && 'pt-3',
       )}
     >
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>

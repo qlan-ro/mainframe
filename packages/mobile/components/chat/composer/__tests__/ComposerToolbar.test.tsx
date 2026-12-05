@@ -1,0 +1,92 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, fireEvent } from '@testing-library/react';
+import React from 'react';
+
+vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) }));
+vi.mock('../../../ui/spin', () => ({ Spin: () => null }));
+vi.mock('lucide-react-native', () => {
+  const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
+  return { ArrowUp: Icon, Check: Icon, Plus: Icon, Shield: Icon, ClipboardList: Icon, Square: Icon, ChevronDown: Icon };
+});
+
+import { ComposerToolbar } from '../ComposerToolbar';
+import type { ComposerConfig } from '../useComposerConfig';
+
+const CONFIG = {
+  providerColor: '#d97757',
+  modelLabel: 'Sonnet',
+  effortLabel: null,
+  planSupported: false,
+  planMode: false,
+  togglePlan: vi.fn(),
+} as unknown as ComposerConfig;
+
+function toolbar(props: Partial<React.ComponentProps<typeof ComposerToolbar>> = {}) {
+  const handlers = { onAttach: vi.fn(), onOpenSheet: vi.fn(), onSend: vi.fn(), onStop: vi.fn() };
+  const utils = render(
+    <ComposerToolbar config={CONFIG} hasContent={false} isEditing={false} {...handlers} {...props} />,
+  );
+  return { ...utils, ...handlers };
+}
+
+describe('ComposerToolbar send slot', () => {
+  it('is Send while idle', () => {
+    const { getByTestId, queryByTestId } = toolbar();
+
+    expect(getByTestId('composer-send')).toBeTruthy();
+    expect(queryByTestId('composer-stop')).toBeNull();
+  });
+
+  it('becomes Stop while a turn runs and nothing is typed', () => {
+    const { getByTestId, queryByTestId, onStop, onSend } = toolbar({ isWorking: true });
+
+    fireEvent.click(getByTestId('composer-stop'));
+
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(queryByTestId('composer-send')).toBeNull();
+  });
+
+  it('keeps Send once something is typed during a run, so the message queues', () => {
+    const { getByTestId, queryByTestId } = toolbar({ isWorking: true, hasContent: true });
+
+    expect(getByTestId('composer-send')).toBeTruthy();
+    expect(queryByTestId('composer-stop')).toBeNull();
+  });
+
+  it('keeps the edit confirm while editing a queued message mid-run', () => {
+    const { getByTestId, queryByTestId } = toolbar({ isWorking: true, isEditing: true });
+
+    expect(getByTestId('composer-send')).toBeTruthy();
+    expect(queryByTestId('composer-stop')).toBeNull();
+  });
+
+  it('shows a distinct stopping state once Stop was tapped', () => {
+    const { getByTestId, queryByTestId } = toolbar({ isWorking: true, isStopping: true });
+
+    expect(getByTestId('composer-stopping')).toBeTruthy();
+    expect(queryByTestId('composer-stop')).toBeNull();
+  });
+});
+
+it('marks the permission chip when Claude reports a different mode', () => {
+  const config = { ...CONFIG, effectivePermissionLabel: 'Interactive', requestedPermissionLabel: 'Auto' };
+  const { getByTestId, getByText } = toolbar({ config });
+
+  expect(getByTestId('permission-mode-mismatch')).toBeTruthy();
+  expect(getByText('· Requested: Auto')).toBeTruthy();
+});
+
+it('omits the marker when there is no permission mismatch', () => {
+  const { queryByTestId } = toolbar();
+
+  expect(queryByTestId('permission-mode-mismatch')).toBeNull();
+});
+
+it('shows Auto without a marker when Claude confirms requested Auto', () => {
+  const config = { ...CONFIG, permissionMode: 'auto' as const, effectivePermissionLabel: 'Auto' };
+  const { getByText, queryByTestId } = toolbar({ config });
+
+  expect(getByText('Auto')).toBeTruthy();
+  expect(queryByTestId('permission-mode-mismatch')).toBeNull();
+});

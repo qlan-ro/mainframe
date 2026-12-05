@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    command_failed, file_change_input, make_message, mcp_result_content, reasoning_text,
-    text_block, thinking_block, tool_result_block, tool_use_block,
+    file_change_input, make_message, mcp_result_content, reasoning_text, text_block,
+    thinking_block, tool_result_block, tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
@@ -69,18 +69,14 @@ pub fn convert_thread_items<'a>(
                     ChatMessageType::Assistant,
                     vec![crate::command_metadata::tool_block(c)],
                 ));
-                messages.push(make_message(
-                    &format!("{}:result", c.id),
-                    chat_id,
-                    ChatMessageType::ToolResult,
-                    vec![item_result_block(
-                        &c.id,
-                        &c.aggregated_output,
-                        &c.status,
-                        command_failed(c),
-                        None,
-                    )],
-                ));
+                if let Some(result) = crate::command_metadata::result_block(c) {
+                    messages.push(make_message(
+                        &format!("{}:result", c.id),
+                        chat_id,
+                        ChatMessageType::ToolResult,
+                        vec![result],
+                    ));
+                }
             }
             ThreadItem::FileChange(f) => {
                 let is_error = f.status == "failed";

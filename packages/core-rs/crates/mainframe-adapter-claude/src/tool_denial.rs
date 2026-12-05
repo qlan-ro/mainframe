@@ -85,9 +85,18 @@ fn is_denial_kind(kind: Option<&str>) -> bool {
     kind.is_some_and(|kind| DENIAL_KINDS.contains(&kind))
 }
 
-/// Whether the result `tool_use_id` of `record` was refused. `results` is how
-/// many tool results the record carries: the transcript's stamp is the
-/// record's, so it names a call only when there is one.
+fn non_execution_kind<'a>(record: &'a Value, tool_use_id: &str, results: usize) -> Option<&'a str> {
+    if let Some(entry) = record["tool_result_meta"].as_array().and_then(|meta| {
+        meta.iter()
+            .find(|entry| entry["id"].as_str() == Some(tool_use_id))
+    }) {
+        return Some(entry["non_execution_kind"].as_str().unwrap_or_default());
+    }
+    record["toolDenialKind"]
+        .as_str()
+        .map(|kind| if results == 1 { kind } else { "" })
+}
+
 pub(crate) fn is_denied(
     record: &Value,
     tool_use_id: &str,
@@ -95,18 +104,106 @@ pub(crate) fn is_denied(
     is_error: bool,
     content: &str,
 ) -> bool {
-    if let Some(meta) = record.get("tool_result_meta").and_then(Value::as_array) {
-        let entry = meta
-            .iter()
-            .find(|entry| entry.get("id").and_then(Value::as_str) == Some(tool_use_id));
-        if let Some(entry) = entry {
-            return is_denial_kind(entry.get("non_execution_kind").and_then(Value::as_str));
+    non_execution_kind(record, tool_use_id, results).map_or_else(
+        || is_error && reads_as_refusal(content),
+        |kind| is_denial_kind(Some(kind)),
+    )
+}
+
+pub(crate) fn is_interruption_marker(content: &str) -> bool {
+    matches!(
+        content.trim(),
+        "[Request interrupted by user]"
+            | "[Request interrupted by user for tool use]"
+            | "Interrupted by user"
+    )
+}
+
+pub(crate) fn interruption_text(content: &Value) -> Option<&str> {
+    content.as_str().or_else(|| {
+        let [part] = content.as_array()?.as_slice() else {
+            return None;
+        };
+        (part["type"] == "text")
+            .then(|| part["text"].as_str())
+            .flatten()
+    })
+}
+
+pub(crate) fn is_interrupted(
+    record: &Value,
+    tool_use_id: &str,
+    results: usize,
+    is_error: bool,
+    content: &Value,
+) -> bool {
+    non_execution_kind(record, tool_use_id, results).map_or_else(
+        || is_error && interruption_text(content).is_some_and(is_interruption_marker),
+        |kind| matches!(kind, "interrupted" | "cancelled"),
+    )
+}
+
+#[derive(Default)]
+pub(crate) struct RejectionStop {
+    after_rejection: bool,
+}
+
+impl RejectionStop {
+    pub(crate) fn observe(&mut self, entry: &Value) -> bool {
+        if entry
+            .get("parent_tool_use_id")
+            .is_some_and(|id| !id.is_null())
+            || entry.get("isSidechain").and_then(Value::as_bool) == Some(true)
+        {
+            return false;
         }
+        match entry.get("type").and_then(Value::as_str) {
+            Some("user") if entry.get("isReplay").and_then(Value::as_bool) != Some(true) => {
+                if !interruption_text(&entry["message"]["content"])
+                    .is_some_and(is_interruption_marker)
+                {
+                    self.after_rejection = user_rejected(entry);
+                }
+            }
+            Some("assistant" | "attachment") => self.after_rejection = false,
+            Some("result") => {
+                return std::mem::take(&mut self.after_rejection)
+                    && entry.get("subtype").and_then(Value::as_str)
+                        == Some("error_during_execution")
+                    && entry.get("is_error").and_then(Value::as_bool) != Some(false)
+                    && entry.get("runner_exit").is_none()
+                    && matches!(
+                        entry.get("terminal_reason").and_then(Value::as_str),
+                        None | Some("aborted_tools" | "aborted_streaming")
+                    );
+            }
+            _ => {}
+        }
+        false
     }
-    if let Some(kind) = record.get("toolDenialKind").and_then(Value::as_str) {
-        return results == 1 && is_denial_kind(Some(kind));
+}
+
+fn user_rejected(entry: &Value) -> bool {
+    let Some([block]) = entry["message"]["content"].as_array().map(Vec::as_slice) else {
+        return false;
+    };
+    let Some(tool_id) = block["tool_use_id"].as_str() else {
+        return false;
+    };
+    if block["type"] != "tool_result" || block["is_error"] != true {
+        return false;
     }
-    is_error && reads_as_refusal(content)
+    match non_execution_kind(entry, tool_id, 1) {
+        Some("user-rejected") => true,
+        None | Some("permission-rule") => {
+            interruption_text(&block["content"]).is_some_and(|text| {
+                text == "User denied permission"
+                    || text.starts_with(REFUSAL_OPENINGS[0])
+                    || text.starts_with(REFUSAL_OPENINGS[1])
+            })
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

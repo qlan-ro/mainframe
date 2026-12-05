@@ -1,4 +1,4 @@
-//! Flat token references (contract §1): `TokenRef {stepId, output, field?}`.
+//! Flat token references: `TokenRef {stepId, output, field?}`.
 //! No tagged kinds — reserved stepIds distinguish trigger/builtin/current.
 
 use serde::{Deserialize, Serialize};

@@ -38,6 +38,7 @@ fn tool_result(r: ToolResultSpec<'_>) -> MessageContent {
     let images: Vec<ToolResultImage> = Vec::new();
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: r.id.to_string(),
         content: "ok".to_string(),
         is_error: r.is_error,

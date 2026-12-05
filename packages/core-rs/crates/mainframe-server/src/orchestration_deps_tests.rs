@@ -278,3 +278,6 @@ async fn a_task_chats_permission_push_names_its_parent_and_opens_the_top_level_c
     );
     assert_eq!(delegated_permission_push(&ctx.core.db, &caller).await, None);
 }
+
+#[path = "orchestration_deps_automation_tests.rs"]
+mod automation;

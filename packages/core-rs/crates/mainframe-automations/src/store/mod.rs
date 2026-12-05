@@ -1,4 +1,4 @@
-//! SQLite store on its own `<dataDir>/automations.db` (contract §3) — the
+//! SQLite store on its own `<dataDir>/automations.db` — the
 //! three contract tables plus `automation_webhook_state`; engine state is
 //! otherwise derived, never cached in extra tables (locked decision:
 //! scheduler state derived).
@@ -35,7 +35,7 @@ pub use mainframe_types::automation::{
 };
 
 /// The statuses `RunStore::finalize` may set (a run never re-enters
-/// `running|waiting` once finalized — A8).
+/// `running|waiting` once finalized).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TerminalStatus {
     Succeeded,
@@ -53,7 +53,7 @@ impl TerminalStatus {
     }
 }
 
-/// The firing context frozen into the checkpoint at run start (contract §2).
+/// The firing context frozen into the checkpoint at run start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunTriggerContext {
@@ -77,7 +77,7 @@ impl RunTriggerContext {
     }
 }
 
-/// One `stepRef` entry (contract §2). The stored shape writes
+/// One `stepRef` entry. The stored shape writes
 /// `outputs`/`error`/`startedAt`/`finishedAt` as explicit `null`, so those
 /// carry no `skip_serializing_if`; `chatId`/`interactionId` are optional and
 /// omitted when absent.
@@ -107,7 +107,7 @@ pub struct CheckpointStep {
     pub wake_at: Option<i64>,
 }
 
-/// Canonical checkpoint (contract §2). `definition` is the FROZEN snapshot
+/// Canonical checkpoint. `definition` is the FROZEN snapshot
 /// at run start — `advance()` re-walks this, never the live `automations`
 /// row, so mid-run edits cannot shift stepRefs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,7 +149,7 @@ impl AutomationCheckpoint {
     }
 }
 
-/// A5 — a run whose checkpoint has ANY step `waiting` reports `waiting`
+/// A run whose checkpoint has ANY step `waiting` reports `waiting`
 /// regardless of `wakeAt` (ask_me waits carry a null wakeAt by design).
 pub(crate) fn derive_run_status(checkpoint: &AutomationCheckpoint) -> RunStatus {
     if checkpoint.wake_at.is_some() {

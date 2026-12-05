@@ -178,6 +178,7 @@ describe('SessionPanel — sections', () => {
       'Pull requests',
       'Plan',
       'Activity',
+      'Bookmarks',
       'Launch',
       'Memory files',
       'Mentioned files',

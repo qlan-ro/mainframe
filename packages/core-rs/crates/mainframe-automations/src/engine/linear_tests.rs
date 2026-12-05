@@ -196,7 +196,7 @@ async fn emits_run_updated_after_each_leaf_step_settles_not_just_start_and_final
         .unwrap();
     engine.advance(&run.id).await.unwrap();
 
-    // A6: start, step-a settled, step-b settled, finalize.
+    // RunUpdated events: start, step-a settled, step-b settled, finalize.
     let updates = h.sink.run_updates();
     assert_eq!(updates.len(), 4);
     assert_eq!(updates[0].status, RunStatus::Running);

@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useComposerSegments } from '../../segments/segment-store';
-import { stripReferenceLines } from '../../../markers/message-markers';
+import { stripReferenceLines } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 
 const THREAD_ID = 'thread-1';
 

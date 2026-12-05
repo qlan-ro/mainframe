@@ -1,4 +1,4 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 export function roundEnd(
   messages: readonly TranscriptMessage[],

@@ -63,6 +63,7 @@ fn attach_subagent_tool_results_appends_after_tool_use_with_parent() {
         "child".to_string(),
         MessageContent::Node(MessageContentNode::ToolResult {
             denied: false,
+            interrupted: false,
             tool_use_id: "child".to_string(),
             content: "R".to_string(),
             is_error: false,

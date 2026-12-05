@@ -6,11 +6,15 @@ import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
-import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
-import { argText } from '../../view-model/turn/tool-values';
-import { rowName, toolRowFacts, type ToolRowFacts } from '../../view-model/turn/tool-row';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { settledStatus, wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import {
+  rowName,
+  toolRowFacts,
+  type ToolRowFacts,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
@@ -114,8 +118,7 @@ function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
   return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
 }
 
-function StandardRow({ unit, part, turnKey }: ToolRowProps) {
-  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
+export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
   const call = useToolFacts({ unit, part });
   const startedAt = useBackgroundStart(part.toolCallId);
   const end = useLateEnd(part.toolCallId);
@@ -127,26 +130,40 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
         : call;
   const { status, kind } = facts;
   const duration = useStepDuration({ ...facts, running: status === 'running' });
-  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { target, filePath } = useRowTarget(part, facts);
   const hasReceipt = Boolean(facts.diff || facts.receipt || duration);
+  return {
+    facts,
+    filePath,
+    presentation: {
+      name: rowName({ ...facts, target }),
+      statusWord: STATUS_WORDS[status],
+      status: traceStatus(status),
+      icon: <RowGlyph icon={KIND_ICONS[kind]} status={status} />,
+      verb: facts.verb,
+      target,
+      mono: facts.mono,
+      where: facts.where,
+      receipt: hasReceipt && <Receipt facts={facts} duration={duration} />,
+    },
+  };
+}
+
+function StandardRow({ unit, part, turnKey }: ToolRowProps) {
+  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
+  const { facts, filePath, presentation } = useToolRowPresentation({ unit, part });
+  const { kind, status } = facts;
+  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   return (
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-row-${part.toolCallId}`}
-      name={thinking ? 'Thinking' : rowName({ ...facts, target })}
+      {...presentation}
+      name={thinking ? 'Thinking' : presentation.name}
       {...thinkingProps}
-      statusWord={STATUS_WORDS[status]}
-      icon={<RowGlyph icon={KIND_ICONS[kind]} status={status} />}
-      verb={facts.verb}
-      target={target}
-      mono={facts.mono}
-      where={facts.where}
-      receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
-      status={traceStatus(status)}
       actions={
         !thinking && FILE_KINDS.has(kind) ? (
-          <FileActions part={part} kind={kind} target={target} diff={status !== 'denied'} />
+          <FileActions part={part} kind={kind} target={presentation.target} diff={status !== 'denied'} />
         ) : undefined
       }
       defaultOpen={failedOpen}

@@ -101,20 +101,7 @@ function validTabIds(items: readonly ThreadListEntry[], activeId: string | null)
   return valid;
 }
 
-/**
- * A session's ONE tab id. aui keeps both of a session's identities in its
- * thread map for the run — the first send stamps `remoteId` onto the local
- * entry (`RemoteThreadListThreadListRuntimeCore.initialize`) and the
- * `chat.created` reload adds a second, remote-keyed entry (`classifyThreads`),
- * with nothing deleting the first. `switchToThread` resolves either id, so the
- * remote-keyed one is the safe canonical form.
- *
- * Only collapse once that remote-keyed entry exists: until it lands (and
- * forever, after a failed list load) the local entry is the session's only
- * entry, and a tab pointing at an id with no entry would show "New Session"
- * and no project colour. Lookups are by exact id — matching `remoteId` too
- * would collapse a session onto itself before its canonical entry arrives.
- */
+/** Prefer an existing remote-keyed entry when both identities are listed. */
 export function canonicalTabId(id: string, items: readonly ThreadListEntry[]): string {
   const remoteId = items.find((t) => t.id === id)?.remoteId;
   if (remoteId == null || remoteId === id) return id;
@@ -241,12 +228,13 @@ export function nextBesideId(
   displayed: readonly string[],
   activeId: string,
   opened: (id: string) => boolean = () => false,
+  items: Parameters<typeof canOpenBeside>[2] = [],
 ): string | null {
   const start = displayed.indexOf(activeId);
   if (start === -1) return null;
   for (let step = 1; step < displayed.length; step++) {
     const candidate = displayed[(start + step) % displayed.length] as string;
-    if (canOpenBeside(activeId, candidate) && !opened(candidate)) return candidate;
+    if (canOpenBeside(activeId, candidate, items) && !opened(candidate)) return candidate;
   }
   return null;
 }

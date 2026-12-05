@@ -1,6 +1,6 @@
 import type { ControlResponse, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { useAdapters } from '@/store/adapters';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { GateContext } from './gate-types';
 import { PermissionGate } from './PermissionGate';
 import { AskUserQuestionGate } from './AskUserQuestionGate';

@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+use mainframe_types::sync::LockExt as _;
 
 use mainframe_adapter_api::AdapterSession;
 use mainframe_types::adapter::ContextBreakdown;
@@ -9,6 +11,7 @@ use mainframe_types::chat::Chat;
 #[derive(Clone)]
 pub struct ActiveChat {
     pub chat: Chat,
+    pub(crate) expected_exit: Option<(String, bool)>,
     pub session: Option<Arc<dyn AdapterSession>>,
     /// Wall-clock ms at the moment the current turn was dispatched to the CLI;
     /// read back in `on_result` to compute `turnDurationMs`.
@@ -48,6 +51,7 @@ impl ActiveChat {
         Self {
             chat,
             session,
+            expected_exit: None,
             turn_started_at: None,
             real_run_generation: None,
             running_since_ms: None,
@@ -59,3 +63,20 @@ impl ActiveChat {
 }
 
 use mainframe_types::time::now_ms;
+
+pub(crate) async fn kill_expected(
+    cell: &Mutex<ActiveChat>,
+    session: &dyn AdapterSession,
+    continues_turn: bool,
+) -> Result<(), mainframe_adapter_api::AdapterError> {
+    let expected = (session.id().to_owned(), continues_turn);
+    cell.lock_recover().expected_exit = Some(expected.clone());
+    let result = session.kill().await;
+    if result.is_err() {
+        let mut active = cell.lock_recover();
+        if active.expected_exit.as_ref() == Some(&expected) {
+            active.expected_exit = None;
+        }
+    }
+    result
+}

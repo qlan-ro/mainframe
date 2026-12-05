@@ -5,7 +5,7 @@ use mainframe_types::content::LeafContent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EventDirection {
     In,
@@ -24,7 +24,7 @@ pub struct RecordedFile {
 #[serde(rename_all = "camelCase")]
 pub struct RecordedEvent {
     pub dir: EventDirection,
-    pub method: crate::recorded_method::RecordedMethod,
+    pub method: RecordedMethod,
     pub args: Vec<Value>,
     pub delay_ms: i64,
     #[serde(default)]
@@ -47,12 +47,12 @@ pub(crate) enum RecordedEventError {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ReplayState {
-    pub events: Vec<RecordedEvent>,
-    pub cursor: usize,
+    pub(crate) events: Vec<RecordedEvent>,
+    pub(crate) cursor: usize,
 }
 
 impl ReplayState {
-    pub fn new(events: Vec<RecordedEvent>) -> Self {
+    pub(crate) fn new(events: Vec<RecordedEvent>) -> Self {
         Self { events, cursor: 0 }
     }
 
@@ -90,8 +90,7 @@ impl ReplayState {
     pub(crate) fn peek_input(&self, method: &RecordedMethod) -> bool {
         self.events
             .get(self.cursor)
-            .map(|event| event.dir == EventDirection::In && &event.method == method)
-            .unwrap_or(false)
+            .is_some_and(|event| event.dir == EventDirection::In && &event.method == method)
     }
 }
 
@@ -115,16 +114,16 @@ pub(crate) fn messages_from_events(events: &[RecordedEvent], chat_id: &str) -> V
 }
 
 fn event_message(event: &RecordedEvent, index: usize, chat_id: &str) -> Option<ChatMessage> {
-    let (r#type, content) = match (event.dir.clone(), &event.method) {
-        (EventDirection::Out, crate::recorded_method::RecordedMethod::OnMessage) => {
+    let (r#type, content) = match (event.dir, &event.method) {
+        (EventDirection::Out, RecordedMethod::OnMessage) => {
             (ChatMessageType::Assistant, event_content(event)?)
         }
-        (EventDirection::Out, crate::recorded_method::RecordedMethod::OnToolResult) => {
+        (EventDirection::Out, RecordedMethod::OnToolResult) => {
             (ChatMessageType::ToolResult, event_content(event)?)
         }
         // A recorded prompt is a user turn, as in a real CLI's transcript —
         // a from-message fork resolves its cut against these.
-        (EventDirection::In, crate::recorded_method::RecordedMethod::SendMessage) => {
+        (EventDirection::In, RecordedMethod::SendMessage) => {
             (ChatMessageType::User, prompt_content(event)?)
         }
         _ => return None,

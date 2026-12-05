@@ -50,6 +50,14 @@ jobs:
       - name: Type check
         run: pnpm --filter @qlan-ro/mainframe-ui typecheck
 
+      - name: Check client core
+        run: |
+          pnpm --filter @qlan-ro/mainframe-client-core typecheck
+          pnpm --filter @qlan-ro/mainframe-client-core lint
+
+      - name: Check mobile
+        run: pnpm --filter @qlan-ro/mainframe-mobile typecheck
+
       - name: Security audit
         run: pnpm audit --audit-level=high
         continue-on-error: true
@@ -65,6 +73,8 @@ jobs:
             command: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4
           - name: types
             command: pnpm --filter @qlan-ro/mainframe-types exec vitest run --maxWorkers=4
+          - name: mobile
+            command: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4
           - name: e2e-tools
             command: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
 
@@ -92,8 +102,6 @@ jobs:
       - run: git fetch origin main
 
       - uses: pnpm/action-setup@v6
-        with:
-          version: 10
 
       - uses: actions/setup-node@v7
         with:

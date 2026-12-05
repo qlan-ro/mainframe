@@ -1,6 +1,6 @@
-import { isHeldHistoryItem } from './acp-history-items';
+import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import type { HistoryWindowHost } from './acp-history';
-import type { AcpTranscriptStore } from './acp-transcript-store';
+import type { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
 
 /**
  * The window half of the history host: what the plane does to its transcript store when the history

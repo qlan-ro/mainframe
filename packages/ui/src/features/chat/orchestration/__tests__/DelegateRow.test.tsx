@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
-import type { TaskResultMarker } from '../../markers/agent-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { auiState, entry, setSessions, switchToThread } from './fixtures';
 
@@ -25,19 +26,50 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 vi.mock('../use-task-result', () => ({ useTaskResult: () => result.current }));
 vi.mock('../../messages/turn/AgentSteps', () => ({
-  AgentSteps: (props: { prompt?: string; result?: string; outcome: string }) => (
+  AgentSteps: (props: { prompt?: string; result?: string; outcome: string; messages?: TranscriptMessage[] }) => (
     <div data-testid="stub-steps" data-outcome={props.outcome}>
       {props.prompt}|{props.result}
+      {props.messages?.flatMap((message) => message.content.map((part) => (part.type === 'text' ? part.text : '')))}
     </div>
   ),
 }));
-vi.mock('../TaskChatSteps', () => ({
-  TaskChatSteps: (props: { chatId: string; taskId: string; result?: string }) => (
-    <div data-testid="stub-task-chat">{`${props.chatId}:${props.taskId}:${props.result ?? ''}`}</div>
-  ),
+vi.mock('../TaskChatSteps', async (original) => {
+  const { TaskChatSteps } = await original<typeof import('../TaskChatSteps')>();
+  return {
+    TaskChatSteps: (props: React.ComponentProps<typeof TaskChatSteps>) =>
+      props.fullTranscript ? (
+        <TaskChatSteps {...props} />
+      ) : (
+        <div data-testid="stub-task-chat">{`${props.chatId}:${props.taskId}:${props.result ?? ''}`}</div>
+      ),
+  };
+});
+vi.mock('../use-task-chat', async () => {
+  const { createChatThreadState } = await import('@qlan-ro/mainframe-client-core/controller/chat-thread-state');
+  return {
+    useTaskChat: (chatId: string, expanded: boolean) => ({
+      messages: chatId === 'kid' && expanded ? [{ content: [{ type: 'text', text: 'Child transcript loaded.' }] }] : [],
+      hiddenCount: 0,
+      loadState: { type: 'ready' },
+      pendingToolIds: new Set(),
+      state: createChatThreadState(chatId),
+      world: { runs: false, tasks: null, live: false },
+    }),
+  };
+});
+
+vi.mock('@/features/chat/thread/ChatThread', () => ({ ChatThread: () => null }));
+vi.mock('@/features/workspace-chat/use-conversation-thread', () => ({ useConversationThread: () => ({}) }));
+vi.mock('@/features/workspace-chat/DraftKeeper', () => ({ DraftKeeper: () => null }));
+vi.mock('@/features/workspace-chat/OwnFiles', () => ({
+  OwnFiles: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock('@/features/side-chat/SideChatToggle', () => ({ SideChatToggle: () => null }));
+vi.mock('@/features/chat/thread/ChatHeaderParentLink', () => ({ ChatHeaderParentLink: () => null }));
+vi.mock('@/features/side-chat/use-side-chat-tab', () => ({ useSideChatTab: () => undefined }));
 
 import { useLayoutStore } from '@/store/layout';
+import { ChatTabBody } from '@/features/workspace-chat/ChatTabBody';
 import { DelegateRow } from '../DelegateRow';
 
 const ARGS = { task: 'Review the diff for races', role: 'review' };
@@ -185,12 +217,25 @@ describe('the row', () => {
     expect(workspaceTabs().map((tab) => tab.chatId)).toEqual(['kid']);
   });
 
-  it('falls back to the call’s result while the child is not in the list', () => {
+  it('opens the child by ID when it is absent from the session list', async () => {
     setSessions(entry('parent'));
     render(row({ result: RESULT }));
     expect(screen.getByTestId('chat-tool-delegate-task-card')).toHaveTextContent('Task: Review');
     expect(status()).toHaveAttribute('data-status', 'running');
-    expect(screen.queryByTestId('chat-tool-delegate-task-open-task_kid')).toBeNull();
+    await userEvent.click(screen.getByTestId('chat-tool-delegate-task-open-task_kid'));
+    expect(workspaceTabs()).toEqual([
+      { id: 'chat-kid', kind: 'chat', title: 'Task: Review', chatId: 'kid', role: 'task' },
+    ]);
+    const [tab] = workspaceTabs();
+    if (!tab) throw new Error('Expected the delegate workspace tab');
+    render(
+      <TooltipProvider>
+        <ChatTabBody tab={tab} chatId="kid" active />
+      </TooltipProvider>,
+    );
+    const transcript = await screen.findByTestId('chat-tool-delegate-task-transcript-kid');
+    expect(within(transcript).getByText(/Child transcript loaded/)).toBeInTheDocument();
+    expect(switchToThread).not.toHaveBeenCalled();
   });
 });
 

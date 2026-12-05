@@ -53,13 +53,6 @@ pub(crate) fn reasoning_text(summary: &[String], content: &[String]) -> String {
     if s.is_empty() { content.join("\n") } else { s }
 }
 
-/// A command failed when Codex says so or when it exited non-zero: one that
-/// fails before it runs (a spawn error, a sandbox denial) reports `failed`
-/// with no exit code.
-pub(crate) fn command_failed(command: &crate::item_types::CommandExecutionItem) -> bool {
-    command.status == "failed" || command.exit_code.is_some_and(|code| code != 0)
-}
-
 pub(crate) fn bash_input(command: &str) -> HashMap<String, Value> {
     let mut m = HashMap::new();
     m.insert("command".to_string(), json!(command));
@@ -162,6 +155,7 @@ pub(crate) fn tool_result_block(
 ) -> MessageContent {
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
@@ -250,6 +244,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             content,
             is_error,
             denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,
@@ -260,6 +255,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             content,
             is_error,
             denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,

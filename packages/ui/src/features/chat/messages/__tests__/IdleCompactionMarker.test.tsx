@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SystemMessage } from '../SystemMessage';
 

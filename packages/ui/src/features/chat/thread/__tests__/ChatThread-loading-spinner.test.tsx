@@ -190,14 +190,14 @@ describe('ChatThread — cold-reload loading spinner', () => {
     expect(screen.queryByTestId('chat-thread-loading')).toBeNull();
   });
 
-  it('hides the spinner on a __LOCALID_* draft (a new chat is never a cold reload)', () => {
+  it('shows the spinner while a committed local-slot chat reloads', () => {
     testState.extrasState.loadState = { type: 'loading' };
     testState.threadListItemId = '__LOCALID_abc';
 
     render(<ChatThread />);
-    settle(1000);
+    settle(LOADING_DELAY_MS);
 
-    expect(screen.queryByTestId('chat-thread-loading')).toBeNull();
+    expect(screen.getByTestId('chat-thread-loading')).toBeInTheDocument();
   });
 
   it('places the spinner inside the viewport, not the sticky footer', () => {

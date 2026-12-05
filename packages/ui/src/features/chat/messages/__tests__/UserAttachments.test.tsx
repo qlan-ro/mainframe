@@ -35,7 +35,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 // ---------------------------------------------------------------------------
 // Mock @assistant-ui/react

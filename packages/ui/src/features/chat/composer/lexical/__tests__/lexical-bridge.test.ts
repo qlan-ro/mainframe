@@ -8,22 +8,24 @@ describe('createLexicalComposerBridge', () => {
     expect(createLexicalComposerBridge().insertPick(REQUEST)).toBe(false);
   });
 
-  it('routes picks and the mention button to the attached field', () => {
+  it('routes picks, mentions and focus to the attached field', () => {
     const bridge = createLexicalComposerBridge();
-    const field = { insertPick: vi.fn(() => true), openMention: vi.fn() };
+    const field = { insertPick: vi.fn(() => true), focus: vi.fn(), openMention: vi.fn() };
     bridge.attach(field);
 
     expect(bridge.insertPick(REQUEST)).toBe(true);
     bridge.openMention();
+    bridge.focus();
 
     expect(field.insertPick).toHaveBeenCalledWith(REQUEST);
+    expect(field.focus).toHaveBeenCalledOnce();
     expect(field.openMention).toHaveBeenCalledTimes(1);
   });
 
   it('a stale detach leaves the newer field attached', () => {
     const bridge = createLexicalComposerBridge();
-    const detachOld = bridge.attach({ insertPick: () => false, openMention: () => {} });
-    bridge.attach({ insertPick: () => true, openMention: () => {} });
+    const detachOld = bridge.attach({ insertPick: () => false, focus: () => {}, openMention: () => {} });
+    bridge.attach({ insertPick: () => true, focus: () => {}, openMention: () => {} });
 
     detachOld();
 

@@ -6,7 +6,7 @@ import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
-import { QUIET_MS, THINKING, statusAnchorId, type TurnPhase } from '../../thread/turn-phase';
+import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { useTailStep } from './use-slice-steps';
 
@@ -19,13 +19,14 @@ function useTurnLive(): boolean {
 }
 
 const TailPhase = createContext<TurnPhase | null>(null);
+const TakeoverCandidate = createContext<string | undefined>(undefined);
 const ThinkingOwner = createContext<string | undefined>(undefined);
 
 export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const live = useTurnLive();
   const step = useTailStep();
   const turn = useTurnSelector(({ model }) => model.runningKey, undefined);
-  const anchor = useThreadMessagesSelector(statusAnchorId);
+  const anchor = useThreadMessagesSelector(visibleTailId);
   const last = step?.type === 'group' ? step.units[step.units.length - 1] : step?.unit;
   const candidate = last?.messageId === anchor ? step : undefined;
   const row = candidate && (candidate.type === 'group' ? `group:${candidate.key}` : candidate.key);
@@ -37,15 +38,19 @@ export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const owner = source && phase.kind === 'label' && phase.identity === 'Thinking' ? row : undefined;
   return (
     <TailPhase.Provider value={live && !owner ? phase : null}>
-      <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
+      <TakeoverCandidate.Provider value={source ? row : undefined}>
+        <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
+      </TakeoverCandidate.Provider>
     </TailPhase.Provider>
   );
 }
 
 export function useStepThinking(stepKey: string) {
+  const thinkingCandidate = useContext(TakeoverCandidate) === stepKey;
   const thinking = useContext(ThinkingOwner) === stepKey;
   return {
     thinking,
+    thinkingCandidate,
     announcement: thinking ? 'Thinking' : '',
     statusLine: thinking ? <ProgressLine phase={THINKING} inline /> : undefined,
   };
@@ -53,7 +58,7 @@ export function useStepThinking(stepKey: string) {
 
 export function TurnProgress() {
   const phase = useContext(TailPhase);
-  return phase ? <ProgressLine phase={phase} /> : null;
+  return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 
 /**
@@ -64,17 +69,19 @@ export function ProgressLine({
   phase,
   testId = 'chat-turn-progress',
   inline = false,
+  className,
 }: {
   phase: TurnPhase;
   testId?: string;
   inline?: boolean;
+  className?: string;
 }) {
   const Container = inline ? 'span' : 'div';
   if (phase.kind !== 'label' && phase.kind !== 'needs-you')
     return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
   const needsYou = phase.kind === 'needs-you';
   return (
-    <Container data-testid={testId} data-phase={phase.kind} className={inline ? undefined : 'pt-2'}>
+    <Container data-testid={testId} data-phase={phase.kind} className={className}>
       <TraceLine
         role={inline ? undefined : 'status'}
         status={needsYou ? 'warn' : 'running'}

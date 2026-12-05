@@ -46,6 +46,28 @@ mod parse_update_args_tests {
     }
 
     #[test]
+    fn rejects_a_value_flag_without_its_value() {
+        assert_eq!(
+            parse_update_args(&["--version".to_string()])
+                .unwrap_err()
+                .to_string(),
+            "--version needs a value"
+        );
+    }
+
+    #[test]
+    fn does_not_take_the_next_flag_as_a_value() {
+        for flag in ["--dir", "--version"] {
+            assert_eq!(
+                parse_update_args(&[flag.to_string(), "--force".to_string()])
+                    .unwrap_err()
+                    .to_string(),
+                format!("{flag} needs a value")
+            );
+        }
+    }
+
+    #[test]
     fn rejects_unknown_arguments() {
         let err = parse_update_args(&["--nope".to_string()]).unwrap_err();
         assert!(err.to_string().contains("Unknown argument"));

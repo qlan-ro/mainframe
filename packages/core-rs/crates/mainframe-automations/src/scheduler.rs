@@ -1,6 +1,5 @@
 //! Pure schedule computation. A plain-language `SchedulePattern` compiles
-//! to a cron string evaluated in the caller's timezone (contract §1: all
-//! schedules run in local time — cron never crosses the API); croner does
+//! to a cron string evaluated in the caller's timezone (cron never crosses the API); croner does
 //! the occurrence math. The 30 s sweep lives in `triggers::sweep`.
 
 use std::str::FromStr;
@@ -114,7 +113,7 @@ pub(crate) fn next_occurrence<Tz: TimeZone>(
 /// The latest occurrence at or before `now` — the sweep's derived-state
 /// primitive (locked decision: no trigger_state table; each sweep recomputes
 /// the current slot and lets the dedup index reject re-fires). `None` when
-/// no occurrence exists within croner's backward search horizon (~1 year).
+/// no occurrence exists within croner's backward search limits.
 pub(crate) fn latest_occurrence_at_or_before<Tz: TimeZone>(
     pattern: &SchedulePattern,
     now: &DateTime<Tz>,

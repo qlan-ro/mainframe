@@ -92,6 +92,16 @@ describe('listChats — includeTemporary (todo #346)', () => {
     expect(url.searchParams.has('includeTemporary')).toBe(false);
   });
 
+  it('preserves canonical URLs and encodes each filter as one parameter', async () => {
+    const spy = vi.spyOn(http, 'request').mockResolvedValue([]);
+    vi.spyOn(http, 'apiBase').mockReturnValue('https://DAEMON.example:443');
+    await listChats(0, { project: '', tags: ['a b', 'c'], synthetic: ['x', 'y'], includeTemporary: true });
+    expect(spy).toHaveBeenCalledWith(
+      'GET',
+      'https://daemon.example/api/chats?project=&tags=a+b%2Cc&synthetic=x%2Cy&includeTemporary=true',
+    );
+  });
+
   it('sets includeTemporary=true when requested', async () => {
     const spy = vi.spyOn(http, 'request').mockResolvedValue([]);
     vi.spyOn(http, 'apiBase').mockReturnValue('http://d');

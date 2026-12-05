@@ -1,5 +1,3 @@
-use crate::recorded_method::RecordedMethod;
-use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -11,9 +9,11 @@ use mainframe_types::adapter::{AdapterProcess, ControlResponse, SessionSpawnOpti
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::settings::ExecutionMode;
+use mainframe_types::sync::LockExt as _;
 
 use crate::fixture::messages_from_events;
 use crate::history::remap_history_paths;
+use crate::recorded_method::RecordedMethod;
 use crate::session::ReplaySession;
 
 impl AdapterSession for ReplaySession {
@@ -22,7 +22,7 @@ impl AdapterSession for ReplaySession {
     }
 
     fn adapter_id(&self) -> &str {
-        "mock-cli"
+        &self.adapter_id
     }
 
     fn project_path(&self) -> &str {
@@ -50,16 +50,8 @@ impl AdapterSession for ReplaySession {
             *self.sink.lock_recover() = sink;
             // `mcp_call` steps reach the daemon with this spawn's credential.
             *self.orchestration.lock_recover() = options.and_then(|o| o.orchestration_mcp);
-            let (batch, base) = {
-                let mut state = self.state.lock_recover();
-                let base = state.last_delay;
-                let batch = state.replay.drain_outputs();
-                if let Some(last) = batch.last() {
-                    state.last_delay = last.delay_ms;
-                }
-                (batch, base)
-            };
-            self.emit(batch, base).await;
+            let turn = self.state.lock_recover().take_outputs();
+            self.emit(turn).await;
             Ok(self.process_info())
         })
     }
@@ -67,7 +59,7 @@ impl AdapterSession for ReplaySession {
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async move {
             self.spawned.store(false, Ordering::SeqCst);
-            self.forget_queue();
+            self.cancel_replay();
             // A killed CLI reports its exit, and that report is what runs the
             // daemon's sweep: queued refs dropped, process state back to idle.
             // Claude gets it from the dying child's waiter; a replay session has

@@ -5,7 +5,10 @@ import { MarkerPill } from '../tools/markers/MarkerPill';
 import { Prose } from './turn/Prose';
 import { ReadMoreBubble } from './ReadMoreBubble';
 import { UserBubble } from './UserBubble';
-import type { ParsedAgentText, TaskResultMarker } from '../markers/agent-message';
+import type {
+  ParsedAgentText,
+  TaskResultMarker,
+} from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 
 function CardShell({ testId, children }: { testId: string; children: ReactNode }) {
   return (

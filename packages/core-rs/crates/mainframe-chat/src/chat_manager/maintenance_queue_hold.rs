@@ -177,13 +177,14 @@ impl ChatManager {
                 }
                 #[cfg(test)]
                 manager.shared.hold_rechecks.fetch_add(1, Ordering::SeqCst);
-                let at_head = manager
-                    .shared
-                    .deps
-                    .idle_queue_list(&chat_id)
-                    .ok()
-                    .and_then(|queue| queue.into_iter().next())
-                    .is_some_and(|head| head.uuid == uuid);
+                let queue = match manager.shared.deps.idle_queue_list(&chat_id) {
+                    Ok(queue) => queue,
+                    Err(error) => {
+                        tracing::warn!(chat_id, error = %error, "failed to read held queue");
+                        continue;
+                    }
+                };
+                let at_head = queue.first().is_some_and(|head| head.uuid == uuid);
                 if !at_head {
                     let removed = holds.remove_if(&chat_id, |_, hold| current(hold));
                     if removed.is_some_and(|(_, hold)| hold.surfaced) {

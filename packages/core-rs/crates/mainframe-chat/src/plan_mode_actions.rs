@@ -57,10 +57,16 @@ impl PlanModeContext for ChatPlanModeCtx {
     ) -> Option<Arc<dyn PlanModeActionHandler>> {
         self.shared.deps.create_plan_mode_handler(adapter_id)
     }
-    fn action_context(&self, chat_id: &str, request_id: &str) -> Arc<dyn PlanActionContext> {
+    fn action_context(
+        &self,
+        chat_id: &str,
+        request_id: &str,
+        continues_turn: bool,
+    ) -> Arc<dyn PlanActionContext> {
         Arc::new(ChatPlanActionCtx {
             chat_id: chat_id.to_string(),
             request_id: request_id.to_string(),
+            continues_turn,
             shared: self.shared.clone(),
             host: self.host.clone(),
         })
@@ -72,6 +78,7 @@ struct ChatPlanActionCtx {
     shared: Arc<ChatShared>,
     chat_id: String,
     request_id: String,
+    continues_turn: bool,
     host: Arc<dyn PlanHost>,
 }
 
@@ -164,10 +171,16 @@ impl PlanActionContext for ChatPlanActionCtx {
     }
 
     fn session_kill(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let session = self.session();
         Box::pin(async move {
+            let Some(active) = self.active() else {
+                return Ok(());
+            };
+            let session = active.lock_recover().session.clone();
             match session {
-                Some(session) => session.kill().await,
+                Some(session) => {
+                    crate::types::kill_expected(&active, session.as_ref(), self.continues_turn)
+                        .await
+                }
                 None => Ok(()),
             }
         })
@@ -216,7 +229,9 @@ impl PlanActionContext for ChatPlanActionCtx {
 
     fn start_chat(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin(async move {
-            self.host.start_chat(&self.chat_id).await;
+            if !self.continues_turn {
+                self.host.start_chat(&self.chat_id).await;
+            }
             Ok(())
         })
     }

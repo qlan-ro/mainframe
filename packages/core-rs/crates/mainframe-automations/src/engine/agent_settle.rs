@@ -1,7 +1,7 @@
 //! Agent settle path: a finished chat is judged against the step's output
 //! contract, then settled through `Interpreter::settle_out_of_band`, which
-//! writes the outcome and re-advances. All writes ride the A8-guarded
-//! RunStore, so a cancel that raced always wins.
+//! writes the outcome and re-advances. Every write goes through the
+//! terminal-run guard in `RunStore`, so a cancel that raced always wins.
 
 use serde_json::{Map, Value};
 
@@ -16,7 +16,7 @@ use super::{OutOfBandOutcome, SettleError};
 enum Verdict {
     Succeed(Map<String, Value>),
     Fail(String),
-    /// A2 mismatch with retry budget left: send ONE corrective message into
+    /// Structured output mismatch with retry budget left: send ONE corrective message into
     /// the same session and judge its outcome.
     Retry(ExpectedOutputError),
 }
@@ -27,7 +27,7 @@ impl AgentVerb {
         chat_id: &str,
         outcome: Result<AgentOutcome, AgentPortError>,
     ) {
-        // Registration gone = cancel already cleared this wait (A8): the
+        // Registration gone = cancel already cleared this wait: the
         // outcome is dropped, never written.
         let Some(key) = self.wait_key(chat_id) else {
             return;
@@ -66,7 +66,7 @@ impl AgentVerb {
     }
 
     /// The run must be live and the entry still `waiting`, else the wait is
-    /// stale: clear it and drop the outcome. Returns the step's A2 output
+    /// stale: clear it and drop the outcome. Returns the step's structured output
     /// contract; the failure policy is resolved when the outcome is written.
     async fn load_waiting_expects(
         &self,
@@ -132,9 +132,6 @@ impl AgentVerb {
             }
             SettleError::Advance(err) => {
                 tracing::error!(run_id, error = %err, "advance failed");
-            }
-            SettleError::Finalize(err) => {
-                tracing::error!(run_id, error = %err, "run finalize failed");
             }
         }
     }

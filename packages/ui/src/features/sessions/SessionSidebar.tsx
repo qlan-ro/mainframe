@@ -12,8 +12,7 @@
 import { useMemo } from 'react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { Plus, SearchIcon, SquarePen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Plus, SquarePen } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import {
   SidebarHeader,
@@ -22,8 +21,6 @@ import {
   SidebarMenuItem,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { chordHint } from '@/features/shortcuts/chord-hint';
-import { emitSurfaceIntent } from '@/store/surface-intents';
 import { useStartNewSession } from '@/features/sessions/new-thread/use-start-new-session';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
@@ -113,7 +110,6 @@ export function SessionSidebar() {
 
   const tagNames = useMemo(() => tagsInUse(allItems, filterProjectIds), [allItems, filterProjectIds]);
   const syntheticTags = useMemo(() => SYNTHETIC_TAGS.filter((kind) => hasSynthetic(allItems, kind)), [allItems]);
-  const searchChord = chordHint('app.search-palette');
 
   return (
     <>
@@ -121,25 +117,10 @@ export function SessionSidebar() {
           documents the header as the home for a workspace switcher, and it is
           the one thing a long session list must not scroll away. */}
       <SidebarHeader className="gap-0 pt-0 pb-1">
-        <div className="-mr-0.5 flex h-11 items-center justify-between pl-1">
-          <span className="text-headline font-semibold">Chats</span>
-          <span className="flex items-center text-muted-foreground">
-            <Hint label={searchChord == null ? 'Search' : `Search (${searchChord})`}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-8 rounded-md"
-                data-testid="sidebar-search"
-                aria-label="Search"
-                onClick={() => emitSurfaceIntent({ type: 'open-search-palette' })}
-              >
-                <SearchIcon />
-              </Button>
-            </Hint>
-            <Hint label="Hide sidebar">
-              <SidebarTrigger className="size-8 rounded-md" data-testid="sidebar-collapse" />
-            </Hint>
-          </span>
+        <div className="flex justify-end">
+          <Hint label="Hide sidebar">
+            <SidebarTrigger className="size-8 rounded-md" data-testid="sidebar-collapse" />
+          </Hint>
         </div>
         <NewSessionRow />
         <SidebarScopeStrip />

@@ -3,18 +3,20 @@
 //! Pure logic only — no I/O — so it can be unit-tested against hardcoded
 //! expectations without a network or filesystem.
 
+use std::cmp::Ordering;
+
 use serde::Deserialize;
 
 use super::UpdateError;
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct GhAsset {
+pub(super) struct GhAsset {
     pub name: String,
     pub browser_download_url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct GhRelease {
+pub(super) struct GhRelease {
     pub tag_name: String,
     #[serde(default)]
     pub prerelease: bool,
@@ -24,9 +26,26 @@ pub struct GhRelease {
     pub assets: Vec<GhAsset>,
 }
 
-/// Maps the running platform to the release
-/// artifact filename it should install.
-pub(crate) fn standalone_artifact_name(platform: &str, arch: &str) -> Result<String, UpdateError> {
+/// The release tag for a `--version` value: tags carry a leading `v`, which
+/// the user may leave out. `None` when the value cannot be a tag, so it is
+/// never interpolated into a GitHub API path.
+pub(super) fn release_tag(version: &str) -> Option<String> {
+    let valid = !version.is_empty()
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'));
+    if !valid {
+        return None;
+    }
+    Some(if version.starts_with(|c: char| c.is_ascii_digit()) {
+        format!("v{version}")
+    } else {
+        version.to_string()
+    })
+}
+
+/// Maps the running platform to the release artifact filename it installs.
+pub(super) fn standalone_artifact_name(platform: &str, arch: &str) -> Result<String, UpdateError> {
     let os = match platform {
         "darwin" => Some("darwin"),
         "linux" => Some("linux"),
@@ -46,10 +65,10 @@ pub(crate) fn standalone_artifact_name(platform: &str, arch: &str) -> Result<Str
     }
 }
 
-/// Picks the release to install from a GitHub `/releases`
-/// list (newest first), honoring an explicit `version` or the newest
-/// stable/pre-release per `include_prerelease`.
-pub(crate) fn pick_release(
+/// Picks the release to install from a GitHub `/releases` list (newest
+/// first): the one tagged `version`, else the newest stable release, or the
+/// newest release of any kind with `include_prerelease`.
+pub(super) fn pick_release(
     releases: &[GhRelease],
     version: Option<&str>,
     include_prerelease: bool,
@@ -57,10 +76,10 @@ pub(crate) fn pick_release(
     let published: Vec<&GhRelease> = releases.iter().filter(|r| !r.draft).collect();
 
     if let Some(version) = version {
-        let norm = |t: &str| t.trim_start_matches('v').to_string();
+        let norm = |t: &str| t.trim_start_matches('v').to_owned();
         return published
             .iter()
-            .find(|r| r.tag_name == version || norm(&r.tag_name) == norm(version))
+            .find(|r| norm(&r.tag_name) == norm(version))
             .map(|r| (*r).clone())
             .ok_or_else(|| UpdateError::NoSuchVersion(version.to_string()));
     }
@@ -77,8 +96,8 @@ pub(crate) fn pick_release(
     })
 }
 
-/// `assetUrl()` — resolves the download URL of `artifact` within a release.
-pub(crate) fn asset_url(release: &GhRelease, artifact: &str) -> Result<String, UpdateError> {
+/// The download URL of `artifact` within a release.
+pub(super) fn asset_url(release: &GhRelease, artifact: &str) -> Result<String, UpdateError> {
     release
         .assets
         .iter()
@@ -90,89 +109,74 @@ pub(crate) fn asset_url(release: &GhRelease, artifact: &str) -> Result<String, U
         })
 }
 
-#[derive(Debug, Default)]
-struct SemVer {
-    major: i64,
-    minor: i64,
-    patch: i64,
-    prerelease: Vec<String>,
+struct SemVer<'a> {
+    core: [u64; 3],
+    prerelease: Vec<&'a str>,
 }
 
-/// Parse semver with an optional leading `v`; non-numeric core segments become
-/// 0.
-fn parse_semver(version: &str) -> SemVer {
+/// Parses semver with an optional leading `v`, ignoring build metadata
+/// (`+...`). A missing or non-numeric core segment reads as 0.
+fn parse_semver(version: &str) -> SemVer<'_> {
     let version = version.trim_start_matches('v');
-    let mut segments = version.split('-');
-    let core = segments.next().unwrap_or("");
-    let prerelease_str = segments.collect::<Vec<_>>().join("-");
-
-    let mut nums = core.split('.').map(|n| n.parse::<i64>().unwrap_or(0));
+    let version = version
+        .split_once('+')
+        .map_or(version, |(version, _)| version);
+    let (core, prerelease) = version.split_once('-').unwrap_or((version, ""));
+    let mut nums = core.split('.').map(|n| n.parse::<u64>().unwrap_or(0));
+    let mut next = || nums.next().unwrap_or(0);
     SemVer {
-        major: nums.next().unwrap_or(0),
-        minor: nums.next().unwrap_or(0),
-        patch: nums.next().unwrap_or(0),
-        prerelease: if prerelease_str.is_empty() {
+        core: [next(), next(), next()],
+        prerelease: if prerelease.is_empty() {
             Vec::new()
         } else {
-            prerelease_str.split('.').map(String::from).collect()
+            prerelease.split('.').collect()
         },
     }
 }
 
-/// `compareSemver()` — negative if `a` < `b`, 0 if equal, positive if `a` > `b`.
-pub(crate) fn compare_semver(a: &str, b: &str) -> i64 {
-    let va = parse_semver(a);
-    let vb = parse_semver(b);
-    if va.major != vb.major {
-        return va.major - vb.major;
-    }
-    if va.minor != vb.minor {
-        return va.minor - vb.minor;
-    }
-    if va.patch != vb.patch {
-        return va.patch - vb.patch;
-    }
-    // A release with no prerelease suffix outranks one with the same core version.
-    if va.prerelease.is_empty() && !vb.prerelease.is_empty() {
-        return 1;
-    }
-    if !va.prerelease.is_empty() && vb.prerelease.is_empty() {
-        return -1;
-    }
-    compare_prerelease(&va.prerelease, &vb.prerelease)
+/// Semver precedence of `a` against `b`.
+pub(super) fn compare_semver(a: &str, b: &str) -> Ordering {
+    let (a, b) = (parse_semver(a), parse_semver(b));
+    a.core.cmp(&b.core).then_with(
+        || match (a.prerelease.is_empty(), b.prerelease.is_empty()) {
+            (true, true) => Ordering::Equal,
+            // A release outranks a prerelease of the same core version.
+            (true, false) => Ordering::Greater,
+            (false, true) => Ordering::Less,
+            (false, false) => compare_prerelease(&a.prerelease, &b.prerelease),
+        },
+    )
 }
 
-fn compare_prerelease(pa: &[String], pb: &[String]) -> i64 {
-    let len = pa.len().max(pb.len());
-    for i in 0..len {
-        let (a, b) = (pa.get(i), pb.get(i));
-        let (a, b) = match (a, b) {
-            (None, _) => return -1,
-            (_, None) => return 1,
-            (Some(a), Some(b)) => (a, b),
-        };
-        let na = a.parse::<i64>().ok().filter(|_| !a.is_empty());
-        let nb = b.parse::<i64>().ok().filter(|_| !b.is_empty());
-        match (na, nb) {
-            (Some(na), Some(nb)) if na != nb => return na - nb,
-            (Some(_), Some(_)) => continue,
-            (Some(_), None) => return -1, // numeric identifiers rank below alphanumeric (semver 11.4.4)
-            (None, Some(_)) => return 1,
-            (None, None) if a != b => return if a < b { -1 } else { 1 },
-            (None, None) => continue,
-        }
-    }
-    0
+/// Semver 11.4: identifiers compare pairwise, numeric ones numerically and
+/// below alphanumeric ones; a shorter list of equal identifiers ranks lower.
+fn compare_prerelease(a: &[&str], b: &[&str]) -> Ordering {
+    let numeric = |id: &str| {
+        id.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| id.parse::<u64>().ok())
+            .flatten()
+    };
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| match (numeric(a), numeric(b)) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => a.cmp(b),
+        })
+        .find(|ordering| ordering.is_ne())
+        .unwrap_or_else(|| a.len().cmp(&b.len()))
 }
 
-/// Refuses to install a release that isn't newer
-/// than `current_version`, unless `force` is set.
-pub(crate) fn assert_not_downgrade(
+/// Refuses to install a release that isn't newer than `current_version`,
+/// unless `force` is set.
+pub(super) fn assert_not_downgrade(
     release: &GhRelease,
     current_version: &str,
     force: bool,
 ) -> Result<(), UpdateError> {
-    if force || compare_semver(&release.tag_name, current_version) > 0 {
+    if force || compare_semver(&release.tag_name, current_version).is_gt() {
         return Ok(());
     }
     Err(UpdateError::NotNewer {

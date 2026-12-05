@@ -3,7 +3,7 @@ import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { retryStatusLabel } from '../../thread/retry-status';
 import { HIDDEN, QUIET, QUIET_MS, THINKING, turnPhase, type TurnPhase } from '../../thread/turn-phase';
 import { useStableLabel } from '../../thread/use-stable-label';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
 import { NO_CHILDREN, runningRows, type LiveChildren } from './live-children';
 import { useTranscriptScope } from './transcript-scope';

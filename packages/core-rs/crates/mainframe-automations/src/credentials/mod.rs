@@ -9,9 +9,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use mainframe_types::BoxFuture;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
@@ -77,6 +78,8 @@ impl fmt::Debug for Credentials {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialError {
+    #[error("credential file recovery failed; restore the file and reload before writing")]
+    RecoveryRequired,
     #[error("credential store write failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("credential store serialization failed: {0}")]
@@ -105,44 +108,27 @@ pub trait CredentialStore: Send + Sync {
 
 pub struct FileCredentialStore {
     path: PathBuf,
+    recovery_required: bool,
     cache: RwLock<BTreeMap<String, Credentials>>,
 }
 
 impl FileCredentialStore {
-    /// Reads the file once at construction; a missing file is a fresh store,
-    /// an unreadable/malformed one logs and starts empty (the next persist
-    /// repairs it).
+    /// Reads the file once at construction (see `load_json_file`).
     pub async fn load(path: PathBuf) -> Self {
-        let cache = match tokio::fs::read(&path).await {
-            Ok(bytes) => match serde_json::from_slice(&bytes) {
-                Ok(map) => map,
-                Err(err) => {
-                    tracing::error!(
-                        error = %err,
-                        file_path = %path.display(),
-                        "credential store unreadable; treating as empty"
-                    );
-                    BTreeMap::new()
-                }
-            },
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
-            Err(err) => {
-                tracing::error!(
-                    error = %err,
-                    file_path = %path.display(),
-                    "credential store unreadable; treating as empty"
-                );
-                BTreeMap::new()
-            }
-        };
+        let cache = load_json_file(&path).await;
         Self {
             path,
-            cache: RwLock::new(cache),
+            recovery_required: cache.is_none(),
+            cache: RwLock::new(cache.unwrap_or_default()),
         }
     }
 
-    /// The caller holds the write lock so persisted updates remain ordered.
+    /// The caller holds the write lock so persisted updates remain ordered, and
+    /// publishes `cache` to readers only once it is on disk.
     async fn persist(&self, cache: &BTreeMap<String, Credentials>) -> Result<(), CredentialError> {
+        if self.recovery_required {
+            return Err(CredentialError::RecoveryRequired);
+        }
         let json = serde_json::to_string_pretty(cache)?;
         if let Some(parent) = self.path.parent() {
             tokio::fs::create_dir_all(parent).await?;
@@ -166,20 +152,72 @@ impl CredentialStore for FileCredentialStore {
     ) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
             let mut cache = self.cache.write().await;
-            cache.insert(label.to_string(), creds);
-            self.persist(&cache).await
+            let mut next = cache.clone();
+            next.insert(label.to_string(), creds);
+            self.persist(&next).await?;
+            *cache = next;
+            Ok(())
         })
     }
 
     fn delete<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
             let mut cache = self.cache.write().await;
-            cache.remove(label);
-            self.persist(&cache).await
+            let mut next = cache.clone();
+            next.remove(label);
+            self.persist(&next).await?;
+            *cache = next;
+            Ok(())
         })
     }
 
     fn labels(&self) -> BoxFuture<'_, Vec<String>> {
         Box::pin(async move { self.cache.read().await.keys().cloned().collect() })
     }
+}
+
+/// Reads a JSON file this module owns. A missing file is a fresh, empty
+/// value. A file that cannot be read or parsed is moved aside to
+/// `<name>.invalid.<epoch-ms>` before starting empty, because the next write
+/// would otherwise replace what may be the only copy of a stored credential.
+async fn load_json_file<T: DeserializeOwned + Default>(path: &Path) -> Option<T> {
+    let error = match tokio::fs::read(path).await {
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(value) => return Some(value),
+            Err(err) => redacted_json_error(&err),
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Some(T::default()),
+        Err(err) => err.to_string(),
+    };
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(format!(".invalid.{}", mainframe_types::time::now_ms()));
+    match tokio::fs::rename(path, &aside).await {
+        Ok(()) => tracing::error!(
+            error,
+            file_path = %path.display(),
+            moved_to = %Path::new(&aside).display(),
+            "credential file unreadable; moved aside and starting empty"
+        ),
+        Err(rename_error) => {
+            tracing::error!(
+            error,
+            rename_error = %rename_error,
+            file_path = %path.display(),
+            "credential file unreadable and could not be moved aside; writes disabled"
+            );
+            return None;
+        }
+    }
+    Some(T::default())
+}
+
+/// A serde error without its message: serde quotes the offending value, and
+/// in these files that value can be a token.
+pub(crate) fn redacted_json_error(err: &serde_json::Error) -> String {
+    format!(
+        "{:?} error at line {} column {}",
+        err.classify(),
+        err.line(),
+        err.column()
+    )
 }

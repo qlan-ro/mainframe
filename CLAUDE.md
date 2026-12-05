@@ -6,7 +6,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 - `packages/ui`: shared React/Tailwind UI.
 - `packages/types`: shared TypeScript contracts.
 - `packages/app-tauri/src-tauri`: Tauri desktop shell; `packages/e2e`: Playwright tests.
-- `packages/mobile`: mobile app in a separate repository, mounted as a git submodule.
+- `packages/mobile`: Expo mobile app in the pnpm workspace.
 
 ## Working in this repository
 

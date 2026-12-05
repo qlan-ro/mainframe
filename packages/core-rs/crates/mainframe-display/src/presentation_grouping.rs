@@ -1,6 +1,7 @@
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 use mainframe_types::transcript_presentation::*;
+use serde::Deserialize as _;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -15,7 +16,7 @@ pub(super) fn initialize(message: &mut ChatMessage) {
     let Some(value) = meta.get(PRESENTATION_CONTEXT_KEY) else {
         return;
     };
-    let Ok(presentation) = serde_json::from_value::<TranscriptPresentation>(value.clone()) else {
+    let Ok(presentation) = TranscriptPresentation::deserialize(value) else {
         return;
     };
     if !presentation.is_valid() {

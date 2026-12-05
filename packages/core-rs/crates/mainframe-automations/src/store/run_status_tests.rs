@@ -1,5 +1,5 @@
-//! Run status: A5 derivation (waiting from wakeAt OR any waiting
-//! step), A8 terminal immutability, finalize semantics, and the 4 MB
+//! Run status: checkpoint derivation (waiting from wakeAt OR any waiting
+//! step), terminal immutability, finalize semantics, and the 4 MB
 //! per-step outputs cap.
 
 use serde_json::Value;
@@ -32,7 +32,7 @@ async fn save_checkpoint_derives_waiting_from_wake_at() {
 
 #[tokio::test]
 async fn save_checkpoint_derives_waiting_from_a_waiting_step_with_null_wake_at() {
-    // A5 — ask_me parks carry wakeAt null but the run must report waiting.
+    // Ask_me parks carry wakeAt null but the run must report waiting.
     let h = harness().await;
     let a = seed_automation(&h, "form park").await;
     let run = h
@@ -82,7 +82,7 @@ async fn save_checkpoint_derives_running_when_nothing_waits() {
 
 #[tokio::test]
 async fn terminal_runs_are_immutable() {
-    // A8 — save_checkpoint and a second finalize both refuse a terminal run.
+    // Save_checkpoint and a second finalize both refuse a terminal run.
     let h = harness().await;
     let a = seed_automation(&h, "terminal").await;
     let run = h

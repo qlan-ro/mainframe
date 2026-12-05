@@ -8,7 +8,7 @@
  * trips stay here, where the pair they pin lives.
  */
 import { describe, it, expect } from 'vitest';
-import { stripReferenceLines } from '../../markers/message-markers';
+import { stripReferenceLines } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import {
   composeReferenceLines,
   parseReferenceLine,

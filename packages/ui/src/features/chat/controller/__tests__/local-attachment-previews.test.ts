@@ -23,8 +23,12 @@ vi.mock('@/lib/toast', () => ({
 }));
 
 import { uploadAttachments } from '../../../../lib/api/attachments';
-import { buildPendingMessage } from '../chat-reconcile';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
+import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 import { makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 

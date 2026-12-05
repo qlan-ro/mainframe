@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { describe, expect, it } from 'vitest';
-import type { ToolPart, ToolStatus } from '../../../view-model/turn/types';
+import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ToolBody } from '../ToolBody';
 
 const part = (toolName: string, args: object, result?: unknown) =>

@@ -106,7 +106,7 @@ pub(super) fn item(kind: ItemKind, turn: u32, provider: &str, text: String) -> H
     }
 }
 
-fn is_subagent_block(content: &MessageContent) -> bool {
+pub(crate) fn is_subagent_block(content: &MessageContent) -> bool {
     let parent = match content {
         MessageContent::Leaf(
             LeafContent::Text {

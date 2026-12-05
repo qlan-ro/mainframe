@@ -1,22 +1,21 @@
-use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterSession, BoxFuture, ForkPinError, ForkPinRequest,
-    PlanModeActionHandler,
+    PlanModeActionHandler, SkillsProvider,
 };
+use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, EffortLevel, ForkSource, SessionOptions,
 };
 use mainframe_types::display::ToolCategories;
-
-use crate::task_bridge::WorkflowSink;
-use mainframe_background_tasks::tracker::BackgroundTaskTracker;
+use mainframe_types::sync::LockExt as _;
 
 use crate::plan_mode_handler::MockPlanModeHandler;
 use crate::session::{ReplayCache, ReplaySession};
-use crate::task_bridge::TaskBridge;
+use crate::skills_provider::ProjectSkills;
+use crate::task_bridge::{TaskBridge, WorkflowSink};
 
 #[derive(Default)]
 pub struct MockCliAdapter {
@@ -42,7 +41,7 @@ pub struct MockCliAdapter {
     identity: Option<(String, String)>,
 }
 
-const DEFAULT_ID: &str = "mock-cli";
+pub(crate) const DEFAULT_ID: &str = "mock-cli";
 const DEFAULT_NAME: &str = "Mock CLI";
 
 impl MockCliAdapter {
@@ -112,9 +111,20 @@ impl MockCliAdapter {
             self.workflows.clone(),
         )))
     }
+
+    /// Finish a session under this registration: its id, and the task bridge.
+    fn own(&self, session: ReplaySession) -> Arc<dyn AdapterSession> {
+        Arc::new(
+            session
+                .with_adapter_id(self.id())
+                .with_bridge(self.bridge()),
+        )
+    }
 }
 
-pub fn sanitize_key(key: &str) -> String {
+/// A recording key as a fixture file-name stem: runs of other characters
+/// collapse to one `-`.
+fn sanitize_key(key: &str) -> String {
     let mut sanitized = String::new();
     let mut last_dash = false;
     for character in key.chars() {
@@ -184,8 +194,8 @@ fn model(
 }
 
 impl Adapter for MockCliAdapter {
-    fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
-        Some(Arc::new(crate::skills_provider::Provider))
+    fn skills(&self) -> Option<Arc<dyn SkillsProvider>> {
+        Some(Arc::new(ProjectSkills::new(self.id())))
     }
 
     fn display_decoders(&self) -> Arc<dyn mainframe_display::ToolResultDecoders> {
@@ -229,30 +239,29 @@ impl Adapter for MockCliAdapter {
         if let Some(session_id) = replay_id.as_deref()
             && let Some(events) = self.cache.lookup(session_id)
         {
-            return Arc::new(ReplaySession::new(options, events).with_bridge(self.bridge()));
+            return self.own(ReplaySession::new(options, events));
         }
-        let recordings_dir = match std::env::var("E2E_RECORDINGS_DIR") {
-            Ok(dir) => dir,
-            Err(_) => {
-                return Arc::new(ReplaySession::failed(
-                    options,
-                    "mock-cli requires E2E_RECORDINGS_DIR".to_string(),
-                ));
-            }
+        let Ok(recordings_dir) = std::env::var("E2E_RECORDINGS_DIR") else {
+            return self.own(ReplaySession::failed(
+                options,
+                "mock-cli requires E2E_RECORDINGS_DIR".to_string(),
+            ));
         };
         let key = self.recording_key();
         let index = {
             let mut indexes = self.indexes.lock_recover();
-            let index = *indexes.get(&key).unwrap_or(&0);
-            indexes.insert(key.clone(), index + 1);
+            let next = indexes.entry(key.clone()).or_default();
+            let index = *next;
+            *next += 1;
             index
         };
         let path = std::path::Path::new(&recordings_dir)
             .join(format!("{}.{index}.ndjson", sanitize_key(&key)));
-        Arc::new(
-            ReplaySession::from_fixture(options, path, self.cache.clone())
-                .with_bridge(self.bridge()),
-        )
+        self.own(ReplaySession::from_fixture(
+            options,
+            path,
+            Arc::clone(&self.cache),
+        ))
     }
 
     fn kill_all(&self) {}

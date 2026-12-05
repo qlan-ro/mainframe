@@ -196,3 +196,7 @@ mod storage_failures;
 
 #[path = "config_manager_tests_guard.rs"]
 mod guard;
+
+#[cfg(test)]
+#[path = "detach_failure_tests.rs"]
+mod detach_failure_tests;

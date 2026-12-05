@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from 'react';
-import type { Turn, TurnModel, TurnUnit } from '../../view-model/turn/types';
+import type { Turn, TurnModel, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { disclosureStore } from './disclosure-store';
 import { workState, type LiveChildren } from './live-children';
 import { useTranscriptScope } from './transcript-scope';

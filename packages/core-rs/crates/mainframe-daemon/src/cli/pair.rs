@@ -2,63 +2,103 @@
 //!
 //! Requests a pairing code from the running daemon, prints it (with a QR code when
 //! a tunnel is active), then polls `/api/auth/pair-status` until the device pairs
-//! or the 5-minute code window elapses.
+//! or the code's 5-minute window elapses.
 
 use std::time::Duration;
 
 use qrcode::QrCode;
 use qrcode::render::unicode;
-use serde_json::{Value, json};
+use serde::Deserialize;
+use serde_json::json;
 
-use super::connect_failure_message;
+use super::CliError;
+use super::daemon_client::DaemonClient;
 
-/// `runPair()`.
-pub(crate) async fn run_pair() {
-    let port = match mainframe_runtime::config::get_config() {
-        Ok(config) => config.port,
-        Err(err) => {
-            eprintln!("Cannot read config: {err}");
-            std::process::exit(1);
-        }
-    };
-    let base_url = format!("http://127.0.0.1:{port}");
-    let client = match mainframe_runtime::http::client() {
-        Ok(client) => client,
-        Err(_) => {
-            eprintln!("{}", connect_failure_message(&base_url));
-            std::process::exit(1);
-        }
-    };
+/// How long the daemon keeps a pairing code (`PAIRING_EXPIRY_MS` on the server).
+const PAIRING_WINDOW: Duration = Duration::from_secs(5 * 60);
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-    // Check the daemon is running + read the tunnel URL from /health.
-    let health: Value = match client.get(format!("{base_url}/health")).send().await {
-        Ok(res) => res.json().await.unwrap_or(Value::Null),
-        Err(_) => {
-            eprintln!("{}", connect_failure_message(&base_url));
-            std::process::exit(1);
-        }
-    };
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PairingCode {
+    pairing_code: String,
+}
 
-    let pairing_code = request_pairing_code(&client, &base_url).await;
-    let tunnel_url = health
-        .get("tunnelUrl")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PairStatus {
+    paired: bool,
+    device_id: Option<String>,
+    device_name: Option<String>,
+}
 
-    println!("{}", format_pairing_header(&pairing_code));
+/// The device that used the pairing code.
+#[derive(Debug, PartialEq, Eq)]
+struct PairedDevice {
+    id: String,
+    name: String,
+}
 
+pub(super) async fn run() -> Result<(), CliError> {
+    let config = mainframe_runtime::config::get_config()?;
+    let client = DaemonClient::new(config.port)?;
+    let tunnel_url = client.health().await?.tunnel_url;
+    let code = request_pairing_code(&client).await?;
+
+    println!("{}", format_pairing_header(&code));
     if let Some(tunnel_url) = &tunnel_url {
         println!("  Enter this code in the Mainframe mobile app, or scan the QR code:\n");
-        println!("{}", render_qr(&qr_payload_json(tunnel_url, &pairing_code)));
+        println!("{}", render_qr(&qr_payload_json(tunnel_url, &code)));
         println!("\n  Tunnel URL: {tunnel_url}");
     } else {
         println!("  Enter this code in the Mainframe mobile app.");
         println!("  No tunnel active — start daemon with TUNNEL=true for remote pairing.\n");
     }
-
     println!("  Waiting for device to pair...");
 
-    wait_for_pairing(&client, &base_url, &pairing_code).await;
+    let device = wait_for_pairing(&client, &code, POLL_INTERVAL, PAIRING_WINDOW).await?;
+    println!("{}", format_device_paired(&device));
+    Ok(())
+}
+
+async fn request_pairing_code(client: &DaemonClient) -> Result<String, CliError> {
+    let request = client
+        .post("/api/auth/pair")
+        .json(&json!({ "deviceName": "CLI pairing" }));
+    let response: PairingCode = client.api("Pairing", request).await?;
+    Ok(response.pairing_code)
+}
+
+/// Polls until a device uses `code` or `window` elapses. A poll the daemon
+/// does not answer is retried; a poll it rejects ends the wait.
+async fn wait_for_pairing(
+    client: &DaemonClient,
+    code: &str,
+    interval: Duration,
+    window: Duration,
+) -> Result<PairedDevice, CliError> {
+    let deadline = tokio::time::Instant::now() + window;
+    loop {
+        tokio::time::sleep(interval).await;
+        if tokio::time::Instant::now() >= deadline {
+            return Err(CliError::PairingExpired);
+        }
+        let request = client.get("/api/auth/pair-status").query(&[("code", code)]);
+        match client.api::<PairStatus>("Pairing", request).await {
+            Ok(PairStatus {
+                paired: true,
+                device_id,
+                device_name,
+            }) => {
+                return Ok(PairedDevice {
+                    id: device_id.unwrap_or_else(|| "?".to_string()),
+                    name: device_name.unwrap_or_else(|| "device".to_string()),
+                });
+            }
+            Ok(_) | Err(CliError::Unreachable { .. }) => {}
+            Err(err) => return Err(err),
+        }
+    }
 }
 
 /// The pairing-code banner printed as soon as the daemon issues a code.
@@ -72,12 +112,12 @@ fn qr_payload_json(tunnel_url: &str, code: &str) -> String {
     json!({ "url": tunnel_url, "code": code }).to_string()
 }
 
-/// The success message printed once `/api/auth/pair-status` reports `paired`.
-fn format_device_paired(name: &str, id: &str) -> String {
-    format!("\n  Device paired: {name} ({id})\n")
+/// The success message printed once the device pairs.
+fn format_device_paired(device: &PairedDevice) -> String {
+    format!("\n  Device paired: {} ({})\n", device.name, device.id)
 }
 
-/// Render `payload` as a compact terminal QR code (qrcode-terminal `small` mode).
+/// Renders `payload` as a compact terminal QR code, two module rows per line.
 fn render_qr(payload: &str) -> String {
     match QrCode::new(payload.as_bytes()) {
         Ok(code) => code.render::<unicode::Dense1x2>().quiet_zone(true).build(),
@@ -85,94 +125,6 @@ fn render_qr(payload: &str) -> String {
     }
 }
 
-/// Minimal `encodeURIComponent` for the pairing code (alphanumerics survive; the
-/// rest are percent-encoded). Pairing codes are short alphanumerics in practice.
-fn urlencode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
-            }
-            other => out.push_str(&format!("%{other:02X}")),
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 #[path = "pair_tests.rs"]
 mod tests;
-
-async fn request_pairing_code(client: &reqwest::Client, base_url: &str) -> String {
-    // Request a pairing code.
-    let pair_res = match client
-        .post(format!("{base_url}/api/auth/pair"))
-        .json(&json!({ "deviceName": "CLI pairing" }))
-        .send()
-        .await
-    {
-        Ok(res) => res,
-        Err(err) => {
-            eprintln!("Pairing failed: {err}");
-            std::process::exit(1);
-        }
-    };
-    if !pair_res.status().is_success() {
-        let body: Value = pair_res.json().await.unwrap_or(Value::Null);
-        let error = body
-            .get("error")
-            .and_then(Value::as_str)
-            .unwrap_or("request failed");
-        eprintln!("Pairing failed: {error}");
-        std::process::exit(1);
-    }
-    let pair_body: Value = pair_res.json().await.unwrap_or(Value::Null);
-    let Some(pairing_code) = pair_body
-        .get("data")
-        .and_then(|d| d.get("pairingCode"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-    else {
-        eprintln!("Pairing failed: malformed response");
-        std::process::exit(1);
-    };
-    pairing_code
-}
-
-async fn wait_for_pairing(client: &reqwest::Client, base_url: &str, pairing_code: &str) {
-    // Poll every 2s until paired, up to the 5-minute code window.
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5 * 60);
-    loop {
-        if tokio::time::Instant::now() >= deadline {
-            println!("\n  Pairing code expired. Run `mainframe pair` to try again.\n");
-            std::process::exit(1);
-        }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        let url = format!(
-            "{base_url}/api/auth/pair-status?code={}",
-            urlencode(pairing_code)
-        );
-        let Ok(res) = client.get(url).send().await else {
-            continue; // transient network error — keep polling
-        };
-        let body: Value = res.json().await.unwrap_or(Value::Null);
-        let data = body.get("data");
-        if data
-            .and_then(|d| d.get("paired"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-        {
-            let name = data
-                .and_then(|d| d.get("deviceName"))
-                .and_then(Value::as_str)
-                .unwrap_or("device");
-            let id = data
-                .and_then(|d| d.get("deviceId"))
-                .and_then(Value::as_str)
-                .unwrap_or("?");
-            println!("{}", format_device_paired(name, id));
-            std::process::exit(0);
-        }
-    }
-}

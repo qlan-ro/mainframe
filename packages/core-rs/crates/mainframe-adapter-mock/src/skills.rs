@@ -3,9 +3,7 @@ use std::path::Path;
 
 use mainframe_types::skill::{AgentConfig, AgentScope, Skill, SkillScope};
 
-const ADAPTER_ID: &str = "mock-cli";
-
-pub async fn list_skills(project_path: &str) -> Vec<Skill> {
+pub(crate) async fn list_skills(adapter_id: &str, project_path: &str) -> Vec<Skill> {
     let root = Path::new(project_path).join(".claude/skills");
     let mut names = directory_names(&root).await;
     names.sort();
@@ -17,8 +15,8 @@ pub async fn list_skills(project_path: &str) -> Vec<Skill> {
         };
         let attrs = frontmatter_attrs(&content);
         skills.push(Skill {
-            id: format!("{ADAPTER_ID}:project:{name}"),
-            adapter_id: ADAPTER_ID.to_string(),
+            id: format!("{adapter_id}:project:{name}"),
+            adapter_id: adapter_id.to_string(),
             display_name: attrs.get("name").cloned().unwrap_or_else(|| name.clone()),
             description: attrs.get("description").cloned().unwrap_or_default(),
             name: name.clone(),
@@ -32,7 +30,7 @@ pub async fn list_skills(project_path: &str) -> Vec<Skill> {
     skills
 }
 
-pub async fn list_agents(project_path: &str) -> Vec<AgentConfig> {
+pub(crate) async fn list_agents(adapter_id: &str, project_path: &str) -> Vec<AgentConfig> {
     let root = Path::new(project_path).join(".claude/agents");
     let mut entries = directory_names(&root).await;
     entries.sort();
@@ -51,8 +49,8 @@ pub async fn list_agents(project_path: &str) -> Vec<AgentConfig> {
             .trim()
             .to_string();
         agents.push(AgentConfig {
-            id: format!("{ADAPTER_ID}:project:agent:{name}"),
-            adapter_id: ADAPTER_ID.to_string(),
+            id: format!("{adapter_id}:project:agent:{name}"),
+            adapter_id: adapter_id.to_string(),
             name,
             description,
             scope: AgentScope::Project,
@@ -111,12 +109,13 @@ mod tests {
             .await
             .unwrap();
 
-        let skills = list_skills(temp.path().to_str().unwrap()).await;
-        let agents = list_agents(temp.path().to_str().unwrap()).await;
+        let skills = list_skills("mock-cli", temp.path().to_str().unwrap()).await;
+        let agents = list_agents("mock-cli-b", temp.path().to_str().unwrap()).await;
 
         assert_eq!(skills[0].id, "mock-cli:project:review");
         assert_eq!(skills[0].display_name, "Review carefully");
-        assert_eq!(agents[0].id, "mock-cli:project:agent:planner");
+        assert_eq!(agents[0].id, "mock-cli-b:project:agent:planner");
+        assert_eq!(agents[0].adapter_id, "mock-cli-b");
         assert_eq!(agents[0].description, "Plans changes");
     }
 }

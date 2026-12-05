@@ -20,6 +20,9 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let deps = FakeDeps::with_chats(vec![test_chat("chat-1")]);
+        deps.set_project_path("/tmp");
+        deps.set_spawn_ok(true);
+        deps.set_history(Vec::new());
         let shared = ChatShared::new(deps);
         let collab = Collaborators::build(&shared, &Arc::new(OnceLock::new()));
         Self {
@@ -181,3 +184,6 @@ async fn an_answer_arriving_after_the_queue_was_cleared_is_still_dropped() {
     assert!(result.is_ok());
     assert!(!h.chat_started());
 }
+
+#[path = "restart_failure_tests.rs"]
+mod restart_failure_tests;

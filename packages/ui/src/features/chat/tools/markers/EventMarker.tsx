@@ -11,16 +11,20 @@ import {
   ApprovedPlanIcon,
 } from '../../messages/turn/transcript-glyphs';
 import { useOwnChatState } from '../../runtime/own-chat-state';
-import { EXECUTION_MODE_LABELS } from '../../messages/execution-mode-labels';
+import { EXECUTION_MODE_LABELS } from '@qlan-ro/mainframe-client-core/transcript/messages/execution-mode-labels';
 import { useStepDuration } from '../../messages/turn/StepClock';
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { useTranscriptScope } from '../../messages/turn/transcript-scope';
 import { NestedSkills, useTurnSelector } from '../../messages/turn/turn-context';
-import { markerFacts, type MarkerFacts, type MarkerIcon } from '../../view-model/turn/marker-facts';
-import { wasCancelled } from '../../view-model/turn/tool-status';
-import { isQuestionTool } from '../../view-model/turn/tool-kind';
-import { toolRowFacts } from '../../view-model/turn/tool-row';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import {
+  markerFacts,
+  type MarkerFacts,
+  type MarkerIcon,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/marker-facts';
+import { wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { isQuestionTool } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { MarkerBodyView } from './MarkerBodyView';
 import { MarkerPill } from './MarkerPill';
 import { QuestionCard } from './QuestionCard';

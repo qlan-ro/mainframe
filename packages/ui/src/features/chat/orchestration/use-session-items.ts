@@ -14,13 +14,7 @@ export function useSessionItems(): SessionItem[] {
   return useMemo(() => threadItemsToSessionItems(threadItems), [threadItems]);
 }
 
-/**
- * A thread by its daemon chat id. A thread created this app-run keeps a local
- * `__LOCALID_*` item carrying the chat id as `remoteId`, and the next list
- * reload adds the canonical item (`id` = chat id) beside it. Only the
- * canonical item picks up later list data such as the daemon's auto-title,
- * so it wins; the local item is the fallback until that reload lands.
- */
+/** A thread by daemon id, including items that retain their local slot id. */
 export function findByChatId<T extends { id: string; remoteId?: string | undefined }>(
   items: readonly T[],
   chatId: string,

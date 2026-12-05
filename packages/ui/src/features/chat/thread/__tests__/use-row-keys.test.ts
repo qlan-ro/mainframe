@@ -43,3 +43,15 @@ it('gives a bubble that comes back its own key again', () => {
   const next = carryRowKeys([user('u1'), user('u2')], keys, [user('u1'), user('u2'), user('local:c1')]);
   expect(entries(next)).toEqual({});
 });
+
+it('carries a pending reply item through prompt confirmation, history prepend and the first live batch', () => {
+  const assistant = (id: string, standIn = false) => ({ id, user: false, assistant: true, standIn });
+  const initial = [user('prior'), user('local:1'), assistant('placeholder-1', true)];
+  const confirmed = [user('older'), user('prior'), user('prompt'), assistant('placeholder-2', true)];
+  const pending = carryRowKeys(initial, NONE, confirmed, true);
+  const live = [user('older'), user('prior'), user('prompt'), assistant('first'), assistant('second')];
+  expect(entries(carryRowKeys(confirmed, pending, live, true))).toEqual({
+    prompt: 'local:1',
+    first: 'placeholder-1',
+  });
+});

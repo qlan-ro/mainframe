@@ -1,5 +1,5 @@
-//! The automation definition (contract §1) and the create-input shape the
-//! fixtures under `packages/types/fixtures/automations/` use (contract §8).
+//! The automation definition and the create-input shape the
+//! fixtures under `packages/types/fixtures/automations/` use.
 //! Name/description/scope/projectId/enabled are DB columns, not part of the
 //! definition itself.
 

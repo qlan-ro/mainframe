@@ -95,6 +95,32 @@ fn retains_structured_question_answers_from_claude_sidecar() {
     ));
 }
 
+#[test]
+fn live_interruption_metadata_applies_only_to_the_named_result() {
+    let event = json!({
+        "message": { "content": [
+            {"type": "tool_result", "tool_use_id": "stopped", "is_error": true, "content": "Aborted"},
+            {"type": "tool_result", "tool_use_id": "failed", "is_error": true, "content": "Exit code 1"}
+        ]},
+        "tool_result_meta": [{"id": "stopped", "non_execution_kind": "interrupted"}]
+    });
+    let results = build_tool_result_blocks(&event, &event["message"], None);
+    assert!(matches!(
+        results.as_slice(),
+        [
+            MessageContent::Node(MessageContentNode::ToolResult {
+                interrupted: true,
+                denied: false,
+                ..
+            }),
+            MessageContent::Node(MessageContentNode::ToolResult {
+                interrupted: false,
+                ..
+            }),
+        ]
+    ));
+}
+
 fn denied_flags(record: &Value) -> Vec<(String, bool, bool)> {
     let message = &record["message"];
     build_tool_result_blocks(record, message, None)
@@ -186,4 +212,31 @@ fn legacy_saved_answer_does_not_establish_origin() {
         serde_json::from_str::<Value>(&reply).unwrap(),
         json!({"questionReplyOrigin": "unverified"})
     );
+}
+
+#[test]
+fn stopped_bash_with_partial_output_uses_structured_result() {
+    for key in ["toolUseResult", "tool_use_result"] {
+        let mut record = json!({
+            "message": {"content": [{
+                "type": "tool_result", "tool_use_id": "bash", "is_error": true,
+                "content": "ready\n<error>Command was aborted before completion</error>"
+            }]}
+        });
+        record[key] = json!({"stdout": "ready", "stderr": "", "interrupted": true});
+        for multiple_results in [false, true] {
+            let blocks = build_tool_result_blocks(&record, &record["message"], record.get(key));
+            assert_eq!(blocks.len(), if multiple_results { 2 } else { 1 });
+            for block in blocks {
+                assert!(matches!(
+                    block,
+                    MessageContent::Node(MessageContentNode::ToolResult { interrupted, .. })
+                        if interrupted != multiple_results
+                ));
+            }
+            record["message"]["content"].as_array_mut().unwrap().push(json!({
+                "type": "tool_result", "tool_use_id": "other", "is_error": true, "content": "Exit code 1"
+            }));
+        }
+    }
 }

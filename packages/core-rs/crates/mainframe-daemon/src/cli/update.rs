@@ -1,35 +1,47 @@
 //! The `mainframe update` command.
 //!
 //! Self-updates a standalone install in place: picks a GitHub release, refuses
-//! a downgrade unless `--force`, downloads the matching platform tarball, and
-//! extracts it over the install root with a `tar` shell-out. Release-picking/semver logic lives in
+//! a downgrade unless `--force`, downloads the matching platform tarball,
+//! checks that it unpacks to a standalone layout, and extracts it over the
+//! install root with the system `tar`. Release selection and semver live in
 //! `release` (pure, unit-tested); this module owns argv parsing, install-root
-//! resolution, and the network/process orchestration.
+//! resolution, and the network and process orchestration.
 
 mod error;
+mod install;
 mod release;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub(crate) use error::UpdateError;
-use release::{assert_not_downgrade, asset_url, pick_release, standalone_artifact_name};
+use install::install_release;
+use release::{
+    GhRelease, assert_not_downgrade, asset_url, pick_release, release_tag, standalone_artifact_name,
+};
+use reqwest::StatusCode;
 use serde::Deserialize;
 
 const REPO: &str = "qlan-ro/mainframe";
+const USER_AGENT: &str = "mainframe-updater";
+/// The release listing is a small JSON document; a stalled API call should
+/// fail rather than hang the command.
+const API_TIMEOUT: Duration = Duration::from_secs(30);
+/// The file whose presence marks a standalone install root.
+const STANDALONE_MARKER: &str = "bin/mainframe-daemon";
 
 /// Parsed `mainframe update` flags.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct UpdateOptions {
-    pub version: Option<String>,
-    pub include_prerelease: bool,
-    pub force: bool,
-    pub help: bool,
-    pub dir: Option<String>,
+struct UpdateOptions {
+    version: Option<String>,
+    include_prerelease: bool,
+    force: bool,
+    help: bool,
+    dir: Option<String>,
 }
 
-/// `parseUpdateArgs()`.
-pub(crate) fn parse_update_args(argv: &[String]) -> Result<UpdateOptions, UpdateError> {
+fn parse_update_args(argv: &[String]) -> Result<UpdateOptions, UpdateError> {
     let mut opts = UpdateOptions::default();
     let mut i = 0;
     while i < argv.len() {
@@ -37,13 +49,18 @@ pub(crate) fn parse_update_args(argv: &[String]) -> Result<UpdateOptions, Update
             "--pre" | "--prerelease" => opts.include_prerelease = true,
             "--force" => opts.force = true,
             "-h" | "--help" => opts.help = true,
-            "--version" => {
+            flag @ ("--version" | "--dir") => {
                 i += 1;
-                opts.version = argv.get(i).cloned();
-            }
-            "--dir" => {
-                i += 1;
-                opts.dir = argv.get(i).cloned();
+                let value = argv
+                    .get(i)
+                    .filter(|value| !value.starts_with('-'))
+                    .cloned()
+                    .ok_or_else(|| UpdateError::MissingValue(flag.to_string()))?;
+                if flag == "--version" {
+                    opts.version = Some(value);
+                } else {
+                    opts.dir = Some(value);
+                }
             }
             other => return Err(UpdateError::UnknownArgument(other.to_string())),
         }
@@ -52,10 +69,9 @@ pub(crate) fn parse_update_args(argv: &[String]) -> Result<UpdateOptions, Update
     Ok(opts)
 }
 
-/// Resolve the install root. The standalone layout uses the daemon binary as
-/// its marker:
-/// `bin/mainframe-daemon` beside the `mainframe` wrapper.
-pub(crate) fn resolve_install_root(
+/// Resolves the install root: `MAINFRAME_STANDALONE_ROOT` when it holds a
+/// standalone layout, else the directory above the running binary's `bin/`.
+fn resolve_install_root(
     env: &HashMap<String, String>,
     exe_path: &Path,
 ) -> Result<PathBuf, UpdateError> {
@@ -76,7 +92,7 @@ pub(crate) fn resolve_install_root(
 }
 
 fn is_standalone_root(root: &Path) -> bool {
-    root.join("bin").join("mainframe-daemon").is_file()
+    root.join(STANDALONE_MARKER).is_file()
 }
 
 fn platform_name() -> &'static str {
@@ -94,9 +110,8 @@ fn arch_name() -> &'static str {
     }
 }
 
-/// `runUpdate()`.
-pub(crate) async fn run_update(argv: Vec<String>) -> Result<(), UpdateError> {
-    let opts = parse_update_args(&argv).inspect_err(|_| print_usage())?;
+pub(super) async fn run(argv: &[String]) -> Result<(), UpdateError> {
+    let opts = parse_update_args(argv).inspect_err(|_| print_usage())?;
     if opts.help {
         print_usage();
         return Ok(());
@@ -133,112 +148,50 @@ fn resolve_root(opts: &UpdateOptions) -> Result<PathBuf, UpdateError> {
 }
 
 // GitHub returns an array from `/releases` but a single object from
-// `/releases/tags/<tag>` — untagged covers both response shapes.
+// `/releases/tags/<tag>`; untagged covers both response shapes.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum ReleasesPayload {
-    List(Vec<release::GhRelease>),
-    Single(Box<release::GhRelease>),
+    List(Vec<GhRelease>),
+    Single(Box<GhRelease>),
 }
 
-async fn fetch_releases(version: Option<&str>) -> Result<Vec<release::GhRelease>, UpdateError> {
+async fn fetch_releases(version: Option<&str>) -> Result<Vec<GhRelease>, UpdateError> {
     let url = match version {
-        Some(v) => format!("https://api.github.com/repos/{REPO}/releases/tags/{v}"),
+        Some(version) => {
+            let tag = release_tag(version)
+                .ok_or_else(|| UpdateError::NoSuchVersion(version.to_string()))?;
+            format!("https://api.github.com/repos/{REPO}/releases/tags/{tag}")
+        }
         None => format!("https://api.github.com/repos/{REPO}/releases?per_page=30"),
     };
     let request_failed = |source| UpdateError::GitHubRequest {
         url: url.clone(),
         source,
     };
-    let mut req = mainframe_runtime::http::client()
-        .map_err(request_failed)?
-        .get(&url)
-        .header("User-Agent", "mainframe-updater");
+    let client = mainframe_runtime::http::builder()
+        .timeout(API_TIMEOUT)
+        .build()
+        .map_err(request_failed)?;
+    let mut req = client.get(&url).header("User-Agent", USER_AGENT);
     if let Ok(token) = std::env::var("GITHUB_TOKEN") {
         req = req.header("Authorization", format!("Bearer {token}"));
     }
     let res = req.send().await.map_err(request_failed)?;
-    if !res.status().is_success() {
-        return Err(UpdateError::GitHubStatus {
-            status: res.status(),
-            url,
-        });
+    match (res.status(), version) {
+        (StatusCode::NOT_FOUND, Some(version)) => {
+            return Err(UpdateError::NoSuchVersion(version.to_string()));
+        }
+        (status, _) if !status.is_success() => {
+            return Err(UpdateError::GitHubStatus { status, url });
+        }
+        _ => {}
     }
     let payload: ReleasesPayload = res.json().await.map_err(UpdateError::GitHubDecode)?;
     Ok(match payload {
         ReleasesPayload::List(list) => list,
         ReleasesPayload::Single(release) => vec![*release],
     })
-}
-
-async fn install_release(url: &str, artifact: &str, root: &Path) -> Result<(), UpdateError> {
-    let tmp_dir = std::env::temp_dir().join(format!("mainframe-update-{}", nanoid::nanoid!(8)));
-    tokio::fs::create_dir_all(&tmp_dir)
-        .await
-        .map_err(UpdateError::TempDir)?;
-    let tarball = tmp_dir.join(artifact);
-
-    let result = match download_tarball(url, &tarball).await {
-        Ok(()) => extract_over(&tarball, root).await,
-        Err(err) => Err(err),
-    };
-
-    if let Err(error) = tokio::fs::remove_dir_all(&tmp_dir).await {
-        tracing::warn!(%error, path = %tmp_dir.display(), "failed to remove update staging directory");
-    }
-    result
-}
-
-async fn download_tarball(url: &str, dest: &Path) -> Result<(), UpdateError> {
-    let failed = |source| UpdateError::Download {
-        url: url.to_string(),
-        source,
-    };
-    let res = mainframe_runtime::http::client()
-        .map_err(failed)?
-        .get(url)
-        .header("User-Agent", "mainframe-updater")
-        .send()
-        .await
-        .map_err(failed)?;
-    if !res.status().is_success() {
-        return Err(UpdateError::DownloadStatus {
-            status: res.status(),
-            url: url.to_string(),
-        });
-    }
-    let bytes = res
-        .bytes()
-        .await
-        .map_err(|source| UpdateError::DownloadRead {
-            url: url.to_string(),
-            source,
-        })?;
-    tokio::fs::write(dest, &bytes)
-        .await
-        .map_err(|source| UpdateError::WriteTarball {
-            path: dest.display().to_string(),
-            source,
-        })?;
-    Ok(())
-}
-
-// Extraction shells out to the system `tar` rather than pulling in a Rust
-// tar/gzip crate.
-async fn extract_over(tarball: &Path, root: &Path) -> Result<(), UpdateError> {
-    let status = tokio::process::Command::new("tar")
-        .arg("-xzf")
-        .arg(tarball)
-        .arg("-C")
-        .arg(root)
-        .arg("--strip-components=1")
-        .status()
-        .await
-        .map_err(UpdateError::TarSpawn)?;
-    if !status.success() {
-        return Err(UpdateError::TarStatus(status));
-    }
-    Ok(())
 }
 
 fn print_usage() {

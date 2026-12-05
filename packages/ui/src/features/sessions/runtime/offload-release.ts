@@ -8,12 +8,8 @@
  * (`process.started`). Mirrors SessionListRouter's DI'd-class shape so the class
  * is testable with no React or assistant-ui runtime.
  *
- * Alias resolution (plan "Renderer" section): a chat created this app session
- * has TWO live thread items — the orphaned `__LOCALID_*` draft (`remoteId` =
- * chatId) and the canonical remote item (`id` = chatId) — both mapped to one
- * controller by `chatControllerRegistry.adopt`. Checking only one item is
- * wrong in both directions (see the plan's Established facts), so every
- * resolution step below operates on ALL items matching `id` or `remoteId`.
+ * A thread created this run keeps its local item id and gains the daemon id
+ * as remoteId. Offload events carry the daemon id, so resolve by either field.
  *
  * Release order matters: every resolved item is detached (each stops its own
  * runtime and unmounts its subtree) BEFORE the controller is disposed once.

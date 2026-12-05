@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
-use mainframe_types::task_progress::extract_task_id;
+use mainframe_types::task_progress::task_id_in;
 use mainframe_types::task_result::is_task_result;
 use serde_json::Value;
 
@@ -138,7 +138,8 @@ fn task_call_unresolved(
         "TaskCreate" => {
             let created = results
                 .get(id)
-                .and_then(|content| extract_task_id(&Value::String((*content).to_owned())));
+                .and_then(|content| task_id_in(content))
+                .map(str::to_owned);
             created.is_none_or(|task| {
                 known.insert(task);
                 false

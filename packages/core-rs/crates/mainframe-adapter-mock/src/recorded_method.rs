@@ -1,117 +1,80 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecordedMethod {
-    OnInit,
-    OnMessage,
-    OnToolResult,
-    OnPermission,
-    OnPermissionCancelled,
-    OnResult,
-    OnExit,
-    OnError,
-    OnCompact,
-    OnCompactStart,
-    OnContextUsage,
-    OnPlanFile,
-    OnSkillFile,
-    OnQueuedProcessed,
-    OnTodoUpdate,
-    OnPrDetected,
-    OnCliMessage,
-    OnSkillLoaded,
-    OnSubagentChild,
-    OnTrustRequired,
-    OnProviderQuota,
-    OnApiRetry,
-    OnMessagePartial,
-    OnWorkflowRun,
-    SendMessage,
-    Interrupt,
-    RespondToPermission,
-    McpCall,
-    Unknown(String),
-}
-impl RecordedMethod {
-    pub fn as_str(&self) -> &str {
-        match self {
-            Self::OnInit => "onInit",
-            Self::OnMessage => "onMessage",
-            Self::OnToolResult => "onToolResult",
-            Self::OnPermission => "onPermission",
-            Self::OnPermissionCancelled => "onPermissionCancelled",
-            Self::OnResult => "onResult",
-            Self::OnExit => "onExit",
-            Self::OnError => "onError",
-            Self::OnCompact => "onCompact",
-            Self::OnCompactStart => "onCompactStart",
-            Self::OnContextUsage => "onContextUsage",
-            Self::OnPlanFile => "onPlanFile",
-            Self::OnSkillFile => "onSkillFile",
-            Self::OnQueuedProcessed => "onQueuedProcessed",
-            Self::OnTodoUpdate => "onTodoUpdate",
-            Self::OnPrDetected => "onPrDetected",
-            Self::OnCliMessage => "onCliMessage",
-            Self::OnSkillLoaded => "onSkillLoaded",
-            Self::OnSubagentChild => "onSubagentChild",
-            Self::OnTrustRequired => "onTrustRequired",
-            Self::OnProviderQuota => "onProviderQuota",
-            Self::OnApiRetry => "onApiRetry",
-            Self::OnMessagePartial => "onMessagePartial",
-            Self::OnWorkflowRun => "onWorkflowRun",
-            Self::SendMessage => "sendMessage",
-            Self::Interrupt => "interrupt",
-            Self::RespondToPermission => "respondToPermission",
-            Self::McpCall => "mcp_call",
-            Self::Unknown(value) => value,
+/// Declares `RecordedMethod` and its wire names from one table, so the enum,
+/// `as_str` and the parser cannot drift apart.
+macro_rules! recorded_methods {
+    ($($variant:ident => $wire:literal),+ $(,)?) => {
+        /// A fixture line's `method`: a `SessionSink` callback (`on*`), an input
+        /// marker, or a fixture-only step. Unknown names survive a round trip.
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub enum RecordedMethod {
+            $($variant,)+
+            Unknown(String),
         }
-    }
-}
-impl From<&str> for RecordedMethod {
-    fn from(value: &str) -> Self {
-        match value {
-            "onInit" => Self::OnInit,
-            "onMessage" => Self::OnMessage,
-            "onToolResult" => Self::OnToolResult,
-            "onPermission" => Self::OnPermission,
-            "onPermissionCancelled" => Self::OnPermissionCancelled,
-            "onResult" => Self::OnResult,
-            "onExit" => Self::OnExit,
-            "onError" => Self::OnError,
-            "onCompact" => Self::OnCompact,
-            "onCompactStart" => Self::OnCompactStart,
-            "onContextUsage" => Self::OnContextUsage,
-            "onPlanFile" => Self::OnPlanFile,
-            "onSkillFile" => Self::OnSkillFile,
-            "onQueuedProcessed" => Self::OnQueuedProcessed,
-            "onTodoUpdate" => Self::OnTodoUpdate,
-            "onPrDetected" => Self::OnPrDetected,
-            "onCliMessage" => Self::OnCliMessage,
-            "onSkillLoaded" => Self::OnSkillLoaded,
-            "onSubagentChild" => Self::OnSubagentChild,
-            "onTrustRequired" => Self::OnTrustRequired,
-            "onProviderQuota" => Self::OnProviderQuota,
-            "onApiRetry" => Self::OnApiRetry,
-            "onMessagePartial" => Self::OnMessagePartial,
-            "onWorkflowRun" => Self::OnWorkflowRun,
-            "sendMessage" => Self::SendMessage,
-            "interrupt" => Self::Interrupt,
-            "respondToPermission" => Self::RespondToPermission,
-            "mcp_call" => Self::McpCall,
-            value => Self::Unknown(value.to_string()),
+
+        impl RecordedMethod {
+            pub fn as_str(&self) -> &str {
+                match self {
+                    $(Self::$variant => $wire,)+
+                    Self::Unknown(value) => value,
+                }
+            }
         }
-    }
+
+        impl From<&str> for RecordedMethod {
+            fn from(value: &str) -> Self {
+                match value {
+                    $($wire => Self::$variant,)+
+                    value => Self::Unknown(value.to_string()),
+                }
+            }
+        }
+    };
 }
+
+recorded_methods! {
+    OnInit => "onInit",
+    OnMessage => "onMessage",
+    OnToolResult => "onToolResult",
+    OnPermission => "onPermission",
+    OnPermissionCancelled => "onPermissionCancelled",
+    OnResult => "onResult",
+    OnExit => "onExit",
+    OnError => "onError",
+    OnCompact => "onCompact",
+    OnCompactStart => "onCompactStart",
+    OnContextUsage => "onContextUsage",
+    OnPlanFile => "onPlanFile",
+    OnSkillFile => "onSkillFile",
+    OnQueuedProcessed => "onQueuedProcessed",
+    OnTodoUpdate => "onTodoUpdate",
+    OnPrDetected => "onPrDetected",
+    OnCliMessage => "onCliMessage",
+    OnSkillLoaded => "onSkillLoaded",
+    OnSubagentChild => "onSubagentChild",
+    OnTrustRequired => "onTrustRequired",
+    OnProviderQuota => "onProviderQuota",
+    OnApiRetry => "onApiRetry",
+    OnMessagePartial => "onMessagePartial",
+    OnWorkflowRun => "onWorkflowRun",
+    SendMessage => "sendMessage",
+    Interrupt => "interrupt",
+    RespondToPermission => "respondToPermission",
+    McpCall => "mcp_call",
+}
+
 impl std::fmt::Display for RecordedMethod {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
+
 impl Serialize for RecordedMethod {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(self.as_str())
     }
 }
+
 impl<'de> Deserialize<'de> for RecordedMethod {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(String::deserialize(deserializer)?.as_str().into())
@@ -128,5 +91,18 @@ mod tests {
             let method: RecordedMethod = serde_json::from_str(&encoded).unwrap();
             assert_eq!(serde_json::to_string(&method).unwrap(), encoded);
         }
+    }
+
+    #[test]
+    fn wire_names_parse_to_their_variants() {
+        assert_eq!(RecordedMethod::from("mcp_call"), RecordedMethod::McpCall);
+        assert_eq!(
+            RecordedMethod::from("onWorkflowRun"),
+            RecordedMethod::OnWorkflowRun
+        );
+        assert_eq!(
+            RecordedMethod::from("onwhatever"),
+            RecordedMethod::Unknown("onwhatever".to_string())
+        );
     }
 }

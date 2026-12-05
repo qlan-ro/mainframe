@@ -28,7 +28,7 @@ pub fn github_request(request: RequestBuilder) -> RequestBuilder {
 
 /// Client builder with the user agent GitHub requires.
 pub(crate) fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder().user_agent(USER_AGENT)
+    mainframe_runtime::http::builder().user_agent(USER_AGENT)
 }
 
 pub(crate) fn snippet(body: &str) -> String {

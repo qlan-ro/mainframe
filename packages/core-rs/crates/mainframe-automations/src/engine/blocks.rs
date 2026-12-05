@@ -84,11 +84,12 @@ pub(crate) async fn run_repeat(
 /// Retry: re-walk the body from the top until it succeeds or the attempts run
 /// out.
 ///
-/// Attempts cannot be inferred by replaying the walk: `walk_frame` treats an
-/// already-`failed` entry as settled and continues past it, so a replayed
-/// failed attempt would report `Done`. Each attempt therefore gets its own
-/// frame AND a marker entry recording its outcome, which is also what lets a
-/// restart mid-retry resume on the right attempt instead of starting over.
+/// Each attempt gets its own frame AND a marker entry recording its outcome.
+/// A failed body does not always leave a failed leaf behind (a loop that ran
+/// out of passes fails on its own, and a keepGoing failure replays as
+/// settled), so the marker, not a replay of the body, is the attempt's
+/// verdict. It is also what lets a restart mid-retry resume on the right
+/// attempt instead of starting over.
 pub(crate) async fn run_retry(
     block: &RetryBlock,
     checkpoint: AutomationCheckpoint,

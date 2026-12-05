@@ -44,6 +44,7 @@ fn ctx_with(
     ChatPlanActionCtx {
         chat_id: chat_id.to_string(),
         request_id: request_id.to_string(),
+        continues_turn: false,
         shared,
         host: Arc::new(FakeHost::default()),
     }

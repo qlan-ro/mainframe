@@ -9,10 +9,12 @@
 //! Menu structure:
 //!   Mainframe  — About · Check for Updates… · sep · Services · sep · Hide · Hide Others · sep · Quit
 //!   Edit       — Undo · Redo · sep · Cut · Copy · Paste · Select All
-//!   Window     — Minimize · Maximize · Close Window
+//!   Window     — Minimize · Maximize · Close Tab
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Wry};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Wry};
+
+const CLOSE_TAB_ID: &str = "close-tab";
 
 pub const CHECK_FOR_UPDATES_ID: &str = "check-for-updates";
 pub const CHECK_FOR_UPDATES_LABEL: &str = "Check for Updates\u{2026}"; // …
@@ -71,7 +73,7 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<Wry>, tauri::Error> {
         &[
             &PredefinedMenuItem::minimize(app, None)?,
             &PredefinedMenuItem::maximize(app, None)?,
-            &PredefinedMenuItem::close_window(app, None)?,
+            &MenuItem::with_id(app, CLOSE_TAB_ID, "Close Tab", true, Some("CmdOrCtrl+W"))?,
         ],
     )?;
 
@@ -83,6 +85,18 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<Wry>, tauri::Error> {
 pub fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
     if id == CHECK_FOR_UPDATES_ID {
         crate::updater::check_for_update_manual(app);
+        return true;
+    }
+    if id == CLOSE_TAB_ID {
+        if let Some(window) = app.get_focused_window() {
+            if let Err(error) = app.emit_to(
+                EventTarget::webview_window(window.label()),
+                "menu:close-tab",
+                (),
+            ) {
+                tracing::warn!(%error, "Failed to dispatch Close Tab");
+            }
+        }
         return true;
     }
     false

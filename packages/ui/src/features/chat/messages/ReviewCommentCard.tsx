@@ -16,7 +16,10 @@ import { Hint } from '@/components/ui/hint';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { markdownComponents } from '../parts/markdown-text';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
-import type { ReviewComment, ReviewCommentItem } from '../view-model/parse-review-comment';
+import type {
+  ReviewComment,
+  ReviewCommentItem,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-review-comment';
 import { rangeLabel, SnippetBlock } from './code-snippet';
 
 const REMARK_PLUGINS = [remarkGfm, remarkAppLinks, remarkBreaks];

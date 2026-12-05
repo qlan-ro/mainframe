@@ -1,12 +1,13 @@
+import { MessageScroller } from '@shadcn/react/message-scroller';
 import { memo, useEffect, useMemo, type ComponentProps } from 'react';
 import { ThreadPrimitive } from '@assistant-ui/react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
-import { isPlaceholder } from '../view-model/placeholder';
-import type { TranscriptMessage } from '../view-model/transcript-message';
-import { messageMeta } from '../view-model/transcript-message';
+import { isPlaceholder } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { TurnProgress } from '../messages/turn/TurnProgress';
 import { DisclosureStateProvider } from '@/components/ui/disclosure-state';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
+import { ShadcnTranscriptContent } from './ShadcnTranscriptContent';
 import { TimeMarker } from './TimeMarker';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { useFoldedAwayRows } from './use-folded-away-rows';
@@ -19,10 +20,9 @@ interface Row {
   id: string;
   index: number;
   user: boolean;
+  assistant: boolean;
   /** assistant-ui's stand-in for a reply that has not begun: its id changes whenever the message before it does. */
   standIn: boolean;
-  /** A prompt queued behind the running turn, not sent yet. */
-  queued: boolean;
 }
 
 /**
@@ -33,8 +33,8 @@ const STAND_IN_KEY = 'reply-stand-in';
 const PROGRESS_KEY = 'turn-progress';
 function rowMark(message: TranscriptMessage): string {
   if (isPlaceholder(message)) return 'p';
-  if (message.role !== 'user') return 'x';
-  return messageMeta(message)?.queued === true ? 'q' : 'u';
+  if (message.role === 'assistant') return 'a';
+  return message.role === 'user' ? 'u' : 'x';
 }
 
 /** One message. Its index comes from the list, once, not from a search per row. */
@@ -58,25 +58,41 @@ function useRows(): Row[] {
         ? serialized.split('\0').map((row, index) => ({
             id: row.slice(1),
             index,
-            user: row[0] === 'u' || row[0] === 'q',
+            user: row[0] === 'u',
             standIn: row[0] === 'p',
-            queued: row[0] === 'q',
+            assistant: row[0] === 'p' || row[0] === 'a',
           }))
         : [],
     [serialized],
   );
 }
 
-/**
- * Where the running turn's progress indicator goes among `rows`: after the newest sent message (`statusAnchorId`'s
- * rule: queued prompts and the stand-in come after it), or after the last row before it that is drawn.
- */
-function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
-  let anchor = loaded.length - 1;
-  while (anchor >= 0 && (loaded[anchor]!.queued || loaded[anchor]!.standIn)) anchor--;
-  let at = rows.length - 1;
-  while (at >= 0 && rows[at]!.index > anchor) at--;
-  return at;
+function messageItems(rows: Row[], keys: ReadonlyMap<string, string>, shadcn: boolean, components: MessageComponents) {
+  const children = rows.map(({ id, index, standIn, user }) => {
+    const key = keys.get(id) ?? id;
+    const messageKey = user ? key : id;
+    const message = <MessageRow key={standIn ? STAND_IN_KEY : messageKey} index={index} components={components} />;
+    return shadcn ? (
+      <MessageScroller.Item key={key} messageId={id} scrollAnchor={user}>
+        {message}
+      </MessageScroller.Item>
+    ) : (
+      message
+    );
+  });
+  if (shadcn) {
+    if (rows.length)
+      children.push(
+        <MessageScroller.Item key={PROGRESS_KEY}>
+          <TurnProgress />
+        </MessageScroller.Item>,
+      );
+  } else {
+    let tail = rows.length;
+    while (tail > 0 && rows[tail - 1]!.standIn) tail--;
+    children.splice(tail, 0, <TurnProgress key={PROGRESS_KEY} />);
+  }
+  return children;
 }
 
 /**
@@ -85,15 +101,16 @@ function progressAt(rows: readonly Row[], loaded: readonly Row[]): number {
  * The newest rows mount first and the rest follows in slices (`use-tail-first-rows.ts`). A folded
  * turn's messages that draw nothing get no row (`use-folded-away-rows.ts`).
  *
- * The running turn's progress indicator (`TurnProgress`) is one keyed element among the rows, after the newest sent
+ * The running turn's progress indicator (`TurnProgress`) is one keyed element among the rows, after the newest displayed
  * message: a message appended under it goes in before it, so the indicator is never taken out and built again (a row
  * rebuilt under the newest message came back short of the bottom by its height for a frame or two). The composer's
  * strip lists the tasks.
  */
 export function PlainMessages({ components }: { components: MessageComponents }) {
   const loaded = useRows();
-  // A sent message keeps the row of the pending bubble it replaces.
-  const keys = useRowKeys(loaded);
+  const scroll = useTranscriptScroll();
+  const shadcn = scroll?.shadcn === true;
+  const keys = useRowKeys(loaded, shadcn);
   const foldedAway = useFoldedAwayRows();
   const all = useMemo(
     () => (foldedAway.size ? loaded.filter((row) => !foldedAway.has(row.id)) : loaded),
@@ -103,22 +120,18 @@ export function PlainMessages({ components }: { components: MessageComponents })
     const order = new Map(loaded.map((row) => [row.id, row.index]));
     return (id: string) => order.get(id);
   }, [loaded]);
-  const scroll = useTranscriptScroll();
   const rows = useTailFirstRows(all, scroll, orderOf);
   const userCount = loaded.filter((row) => row.user).length;
-  // One flat list of keyed siblings, so the indicator keeps its element while rows are added around it.
-  const children = rows.map(({ id, index, standIn }) => (
-    <MessageRow key={standIn ? STAND_IN_KEY : (keys.get(id) ?? id)} index={index} components={components} />
-  ));
-  children.splice(progressAt(rows, loaded) + 1, 0, <TurnProgress key={PROGRESS_KEY} />);
+  const Content = shadcn ? ShadcnTranscriptContent : 'div';
   const shown = rows.length > 0;
   useEffect(() => {
     if (shown) markFirstTranscriptShown();
   }, [shown]);
   return (
     <DisclosureStateProvider>
-      <div
+      <Content
         data-testid="chat-message-list"
+        className={shadcn ? 'pb-4' : undefined}
         data-loaded-count={loaded.length}
         data-loaded-user-count={userCount}
         data-virtualized={false}
@@ -128,8 +141,8 @@ export function PlainMessages({ components }: { components: MessageComponents })
         // to come.
         data-rows-empty={all.length === 0 ? '' : undefined}
       >
-        {children}
-      </div>
+        {messageItems(rows, keys, shadcn, components)}
+      </Content>
     </DisclosureStateProvider>
   );
 }

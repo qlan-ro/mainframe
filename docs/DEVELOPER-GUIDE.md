@@ -187,21 +187,13 @@ Desktop-app dev/build/package commands now live in `packages/app-tauri` (Tauri C
 
 ## Releasing
 
-Bump the version across all workspace packages and create a git tag:
+The npm package uses the existing GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` and `publish-types.yml`. If recreating the registration, leave Environment blank and explicitly allow `npm publish`.
 
-```bash
-npm version patch   # 0.2.1 → 0.2.2
-npm version minor   # 0.2.2 → 0.3.0
-npm version major   # 0.3.0 → 1.0.0
-```
+1. Merge the changesets version PR once it passes review and CI. The version-merge workflow pushes the release tag.
+2. The Release workflow dispatches the npm publisher after publishing on GitHub. Publishing a draft from GitHub starts the same npm workflow through the release event.
+3. Verify the exact package version with `npm view @qlan-ro/mainframe-types@<version> version`. Prereleases use `next`. Stable versions older than `latest` get a version-specific `backfill-<version>` tag.
 
-This runs `pnpm -r version --no-git-tag-version <version>` to update all `package.json` files, stages them, creates a commit, and tags it (`v<version>`). Push the tag to trigger the release workflow:
-
-```bash
-git push origin <branch> --follow-tags
-```
-
-Do **not** manually edit version strings in `package.json` files — `npm version` keeps all packages in sync.
+For recovery or backfills, run `publish-types.yml` from the default branch and pass the release tag as its `ref` input.
 
 ## Development Workflow
 
@@ -338,7 +330,7 @@ The daemon (`@qlan-ro/mainframe-core`) is bundled into a single `daemon.cjs` via
 
 1. **esbuild externals** — `packages/desktop/scripts/bundle-daemon.mjs` marks the package as external so `require('<pkg>')` is emitted as-is in the bundle.
 2. **electron-builder extraResources** — the `build.extraResources` array in `packages/desktop/package.json` copies the package from `node_modules` into `Contents/Resources/node_modules/<pkg>/` (outside the `.asar` archive).
-3. **pnpm build allowlist** — if the package has a postinstall/install script (native compilation or binary download), add it to `pnpm.onlyBuiltDependencies` in the root `package.json`.
+3. **pnpm build allowlist** — if the package has a postinstall/install script (native compilation or binary download), approve it under `allowBuilds` in `pnpm-workspace.yaml`.
 
 ### Adding a New Native/Binary Dependency
 
@@ -350,9 +342,9 @@ pnpm --filter @qlan-ro/mainframe-core add <package-name>
 ```
 
 **Step 2 — Allow its build script** (if it has a postinstall/install hook):
-```jsonc
-// root package.json → pnpm.onlyBuiltDependencies
-["better-sqlite3", "electron", "esbuild", "<package-name>"]
+```yaml
+allowBuilds:
+  "<package-name>": true
 ```
 
 **Step 3 — Mark it external in esbuild:**

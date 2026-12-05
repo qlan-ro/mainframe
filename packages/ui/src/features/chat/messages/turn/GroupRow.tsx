@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { ListChecks } from 'lucide-react';
-import { groupSummary, RUNNING_VERBS } from '../../view-model/turn/group-summary';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import { resolveToolStatus } from '../../view-model/turn/tool-status';
-import { toolTarget } from '../../view-model/turn/tool-values';
-import type { GroupStep } from '../../view-model/turn/group-steps';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { groupSummary, RUNNING_VERBS } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-summary';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { GroupStep } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
-import { ToolRow, useRowTarget, useToolFacts } from './ToolRow';
+import { ToolRow, useRowTarget, useToolFacts, useToolRowPresentation } from './ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowIcon } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useRunFailedOpen } from './use-failed-open';
@@ -71,6 +71,8 @@ function liveCounts(failed: number, denied: number): string | undefined {
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
   const { thinking, ...thinkingProps } = useStepThinking(rowKey);
+  const last = step.units[step.units.length - 1]!;
+  const { facts, presentation: settled } = useToolRowPresentation({ unit: last, part: last.part as ToolPart });
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
@@ -83,6 +85,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   const going = running >= 0;
   const leadKind = going ? toolKind(parts[running]!.toolName) : summary.kind;
+  const showSettled = thinkingProps.thinkingCandidate && !going && facts.status !== 'running';
+  const counts = liveCounts(failed, denied);
   const label = going ? live.verb : summary.label;
   return (
     <RowDisclosure
@@ -90,7 +94,7 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       // A page of older messages can put an earlier call in front of the run: it was keyed by a later one then.
       earlierKeys={step.units.slice(1).map((unit) => `group:${unit.key}`)}
       testId={`chat-step-group-${parts[0]!.toolCallId}`}
-      name={thinking ? 'Thinking' : going ? `${label} ${live.target}`.trim() : label}
+      name={going ? `${label} ${live.target}`.trim() : label}
       // Spoken once where the live verb says it already ("Running pnpm test").
       statusWord={STATUS_WORDS[going ? 'running' : 'success']}
       status={going ? 'running' : undefined}
@@ -98,7 +102,9 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       verb={label}
       target={going ? live.target : undefined}
       // The settled label counts its failures and denials; the live one keeps them beside it.
-      receipt={going ? liveCounts(failed, denied) : undefined}
+      receipt={going ? counts : undefined}
+      {...(showSettled && { ...settled, receipt: counts ?? settled.receipt })}
+      {...(thinking && { name: 'Thinking' })}
       defaultOpen={failedOpen}
       {...thinkingProps}
       anchor={{ 'data-activity-group': parts.map((part) => part.toolCallId).join(' ') }}
