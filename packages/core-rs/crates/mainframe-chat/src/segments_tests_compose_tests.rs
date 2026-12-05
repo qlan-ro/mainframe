@@ -171,3 +171,66 @@ fn a_context_reset_divider_says_the_context_was_cleared() {
         "New Claude session · earlier context cleared"
     );
 }
+
+#[test]
+fn legacy_compacted_fork_places_new_turns_after_the_last_copied_divider() {
+    let mut layout = c_x_c();
+    layout.segments.clear();
+    for ordinal in 3..=7 {
+        let native = if ordinal % 2 == 1 { "ns_c" } else { "ns_x" };
+        let mut copied = segment(
+            &format!("fork-{ordinal}"),
+            ordinal,
+            native,
+            SegmentKind::ProviderSwitch,
+        );
+        copied.start_marker = Some(format!("parent-{ordinal}"));
+        layout.segments.push(copied);
+    }
+    layout.segments.last_mut().unwrap().closed_at = None;
+    let loaded = HashMap::from([(
+        "ns_c".into(),
+        vec![
+            assistant("summary", "We planned a garden."),
+            user("new", "Plant some basil."),
+            assistant("reply", "Basil is planted."),
+        ],
+    )]);
+    let messages = assemble("chat_1", &layout, loaded, &name_of).messages;
+    assert!(messages.ends_with(&[
+        assistant("summary", "We planned a garden."),
+        user("new", "Plant some basil."),
+        assistant("reply", "Basil is planted."),
+    ]));
+    assert_eq!(messages[messages.len() - 4].id, divider_id("fork-7"));
+}
+
+#[test]
+fn full_copy_fork_removes_the_prefix_before_the_copied_marker() {
+    let mut layout = c_x_c();
+    layout
+        .natives
+        .iter_mut()
+        .find(|row| row.id == "ns_c")
+        .unwrap()
+        .borrowed_from_chat_id = Some("parent-chat".into());
+    layout.segments[0].end_bound_message_id = Some("c-a1".into());
+    layout.segments[2].id = "fork-target".into();
+    layout.segments[2].native_session_ref = "fork-native".into();
+    layout
+        .natives
+        .push(native("fork-native", "claude", Some("fork-session")));
+    let mut transcripts = loaded();
+    transcripts.insert("fork-native".into(), transcripts["ns_c"].clone());
+    let composed = assemble("chat_1", &layout, transcripts, &name_of);
+    let active = &composed.messages[composed.active_from..];
+    assert_eq!(active.len(), 2);
+    assert_eq!(active[0].id, "c-u2");
+    assert_eq!(text_of(&active[0]), "back again");
+    let occurrences = composed
+        .messages
+        .iter()
+        .filter(|message| message.id == "c-u2")
+        .count();
+    assert_eq!(occurrences, 1);
+}
