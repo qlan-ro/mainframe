@@ -1,3 +1,4 @@
+import { runtime } from './runtime';
 /**
  * Decode-plus-validate timing for a large history response, text form (base64
  * batches, JS inflate, plain-union validation, as before binary frames) against
@@ -10,15 +11,18 @@ import { describe, it } from 'vitest';
 import { z } from 'zod';
 import { strFromU8, unzlibSync } from 'fflate';
 import { HistoryPageResultSchema, SessionUpdateSchema } from '@qlan-ro/mainframe-types';
-import { inflateBinaryFrames, parseBinaryFrame } from '../acp-binary-frame';
-import { validateBatchUpdates } from '../acp-replay-batch';
+import {
+  inflateBinaryFrames as inflateBinaryFramesCore,
+  parseBinaryFrame as parseBinaryFrameCore,
+} from '../src/acp-binary-frame';
+import { validateBatchUpdates as validateBatchUpdatesCore } from '../src/acp-replay-batch';
 import {
   binaryFramesFor,
   binaryResponseFrame,
   chunked,
   legacyResponseFrame,
   syntheticUpdates,
-} from './support/synthetic-history';
+} from './synthetic-history';
 
 const RUNS = Number(process.env.MF_BENCH_RUNS ?? 9);
 const SIZES_MB = (process.env.MF_BENCH_MB ?? '1,6,13').split(',').map(Number);
@@ -97,3 +101,21 @@ describe.skipIf(!process.env.MF_BENCH)('history decode bench', () => {
     }
   }
 });
+
+function parseBinaryFrame(
+  ...args: Parameters<typeof parseBinaryFrameCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return parseBinaryFrameCore(...args, runtime.binary!);
+}
+
+function inflateBinaryFrames(
+  ...args: Parameters<typeof inflateBinaryFramesCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return inflateBinaryFramesCore(...args, runtime.binary!);
+}
+
+function validateBatchUpdates(
+  ...args: Parameters<typeof validateBatchUpdatesCore> extends [...infer Inputs, unknown] ? Inputs : never
+) {
+  return validateBatchUpdatesCore(...args, runtime);
+}

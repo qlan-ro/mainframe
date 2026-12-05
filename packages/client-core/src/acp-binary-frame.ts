@@ -1,15 +1,5 @@
-/**
- * The binary WebSocket frame that carries one compressed batch of a history
- * response (`binaryHistoryFrames`, see docs/API-REFERENCE.md). Layout, in
- * bytes: version (1), encoding (1 = zlib-deflated JSON array of
- * `session/update` payloads), index (2), total (2), update count (2), id
- * length (2), then the request id (UTF-8) and the compressed payload; all
- * numbers big-endian. Mirrors `mainframe-acp/src/binary_frame.rs`.
- *
- * Inflating uses the platform's `DecompressionStream`, so the bytes never pass
- * through a JavaScript inflater or base64, and `Response.text()` decodes the
- * UTF-8 natively.
- */
+// Header layout mirrors mainframe-acp/src/binary_frame.rs and uses big-endian integers.
+import type { AcpBinaryRuntime } from './acp-runtime';
 import type { InflatedBatch } from '@qlan-ro/mainframe-types';
 
 export const BINARY_FRAME_VERSION = 1;
@@ -26,13 +16,11 @@ export interface BinaryFrame {
   payload: Uint8Array;
 }
 
-/** Whether this runtime can inflate a frame; a client without it must not opt in. */
-export function canInflateBinaryFrames(): boolean {
-  return typeof DecompressionStream !== 'undefined' && typeof Response !== 'undefined' && typeof Blob !== 'undefined';
-}
-
 /** The frame in `data`, or `undefined` for one too short, of an unknown version or encoding, or with a lying id length. */
-export function parseBinaryFrame(data: ArrayBuffer | ArrayBufferView): BinaryFrame | undefined {
+export function parseBinaryFrame(
+  data: ArrayBuffer | ArrayBufferView,
+  runtime: AcpBinaryRuntime,
+): BinaryFrame | undefined {
   const bytes = ArrayBuffer.isView(data)
     ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
     : new Uint8Array(data);
@@ -43,7 +31,7 @@ export function parseBinaryFrame(data: ArrayBuffer | ArrayBufferView): BinaryFra
   if (idEnd > bytes.length) return undefined;
   let id: string;
   try {
-    id = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(FIXED_HEADER_BYTES, idEnd));
+    id = runtime.decodeId(bytes.subarray(FIXED_HEADER_BYTES, idEnd));
   } catch {
     return undefined;
   }
@@ -57,14 +45,13 @@ export function parseBinaryFrame(data: ArrayBuffer | ArrayBufferView): BinaryFra
 }
 
 /** One frame's updates, parsed but not yet validated. Rejects on a bad stream or a payload that is not a JSON array. */
-export async function inflateBinaryFrame(frame: BinaryFrame): Promise<InflatedBatch> {
-  const inflated = new Blob([frame.payload as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const updates: unknown = JSON.parse(await new Response(inflated).text());
+export async function inflateBinaryFrame(frame: BinaryFrame, runtime: AcpBinaryRuntime): Promise<InflatedBatch> {
+  const updates: unknown = JSON.parse(await runtime.inflate(frame.payload));
   if (!Array.isArray(updates)) throw new Error('binary history frame did not inflate to an array');
   return { count: frame.count, updates };
 }
 
 /** Inflate a response's frames, which run in parallel off the main thread, back in index order. */
-export function inflateBinaryFrames(frames: BinaryFrame[]): Promise<InflatedBatch[]> {
-  return Promise.all(frames.map(inflateBinaryFrame));
+export function inflateBinaryFrames(frames: BinaryFrame[], runtime: AcpBinaryRuntime): Promise<InflatedBatch[]> {
+  return Promise.all(frames.map((frame) => inflateBinaryFrame(frame, runtime)));
 }

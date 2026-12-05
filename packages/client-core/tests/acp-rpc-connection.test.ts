@@ -1,16 +1,18 @@
+import { runtime } from './runtime';
+import type { ClientSocket } from '../src/endpoint';
 /**
  * RpcConnection — deadline + close-rejects-pending behavior tests
  * (todo #350 plan review fixes, T29, R3.8).
  */
-import { NotSentError } from '../not-sent-error';
+import { NotSentError } from '../src/not-sent-error';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { RpcConnection, type AcpSocketLike } from '../acp-rpc-connection';
+import { RpcConnection } from '../src/acp-rpc-connection';
 
-class FakeSocket implements AcpSocketLike {
+class FakeSocket implements ClientSocket {
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
   onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
+  onerror: ClientSocket['onerror'] | null = null;
   sent: unknown[] = [];
 
   send(data: string): void {
@@ -23,7 +25,7 @@ class FakeSocket implements AcpSocketLike {
 
 async function openConnection(): Promise<{ conn: RpcConnection; socket: FakeSocket }> {
   const socket = new FakeSocket();
-  const conn = new RpcConnection('ws://test', () => socket);
+  const conn = new RpcConnection('ws://test', () => socket, runtime);
   const openPromise = conn.open();
   socket.onopen?.();
   await openPromise;
@@ -80,4 +82,12 @@ describe('RpcConnection — request deadline', () => {
 
     await expect(req).resolves.toEqual({ ok: true });
   });
+});
+
+it('uses the socket error message when opening fails', async () => {
+  const socket = new FakeSocket();
+  const connection = new RpcConnection('ws://test', () => socket, runtime);
+  const opening = connection.open();
+  socket.onerror?.({ message: 'connection refused' });
+  await expect(opening).rejects.toThrow('connection refused');
 });

@@ -8,7 +8,7 @@
  * acp-session-attachment-replay.test.ts.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { AcpSessionAttachment, type AcpSessionClientPort } from '../acp-session-attachment';
 import { CHAT_ID, makeFakeAcpClient } from './acp-test-kit';
 import { makeHost, tick, type ResumeResult } from './acp-attachment-support';
