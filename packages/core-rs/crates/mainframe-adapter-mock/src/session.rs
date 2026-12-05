@@ -1,6 +1,4 @@
-use crate::recorded_method::RecordedMethod;
-use mainframe_types::sync::LockExt as _;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -8,25 +6,19 @@ use std::sync::{Arc, Mutex};
 use mainframe_adapter_api::{AdapterError, SessionSink};
 use mainframe_types::adapter::{AdapterProcess, AdapterProcessStatus, SessionOptions};
 use mainframe_types::orchestration::OrchestrationMcpLaunch;
+use mainframe_types::sync::LockExt as _;
 
+use crate::adapter::DEFAULT_ID;
 use crate::fixture::{RecordedEvent, ReplayState};
 use crate::history::recorded_session_id;
 use crate::pump::{self, Pump};
+use crate::recorded_method::RecordedMethod;
 use crate::task_bridge::TaskBridge;
+use crate::turn::{SessionState, Turn};
 
 /// Recordings bake the absolute project root they were captured against; fixtures
 /// write this token instead so replayed paths point at the live project.
 const PROJECT_PATH_PLACEHOLDER: &str = "{{PROJECT_PATH}}";
-
-pub(crate) struct SessionState {
-    pub replay: ReplayState,
-    pub last_delay: i64,
-    /// A recorded turn is mid-replay: its batch carries an `onResult` the pump
-    /// has not dispatched yet. Prompts that arrive in that window are queued.
-    pub turn_in_flight: bool,
-    /// Uuids of prompts the daemon queued behind the running turn, oldest first.
-    pub queued: VecDeque<String>,
-}
 
 #[derive(Default)]
 struct ReplayCacheState {
@@ -40,7 +32,7 @@ pub(crate) struct ReplayCache {
 }
 
 impl ReplayCache {
-    pub fn lookup(&self, session_id: &str) -> Option<Vec<RecordedEvent>> {
+    pub(crate) fn lookup(&self, session_id: &str) -> Option<Vec<RecordedEvent>> {
         let state = self.state.lock_recover();
         state
             .by_session_id
@@ -69,6 +61,9 @@ enum ReplaySource {
 
 pub struct ReplaySession {
     pub(crate) id: String,
+    /// The registration this session belongs to (`mock-cli` unless the adapter
+    /// was given another identity).
+    pub(crate) adapter_id: String,
     /// Reports replayed subagent / background-bash work to the daemon's tracker.
     /// `None` outside the daemon (unit tests, and any caller that wires no tracker).
     pub(crate) task_bridge: Option<Arc<TaskBridge>>,
@@ -97,17 +92,13 @@ impl ReplaySession {
         Self {
             fork_cut,
             id: options.mainframe_chat_id,
+            adapter_id: DEFAULT_ID.to_string(),
             task_bridge: None,
             project_path: options.project_path,
             spawned: AtomicBool::new(false),
             sink: Arc::new(Mutex::new(None)),
             orchestration: Mutex::new(None),
-            state: Arc::new(Mutex::new(SessionState {
-                replay: ReplayState::new(events),
-                last_delay: 0,
-                turn_in_flight: false,
-                queued: VecDeque::new(),
-            })),
+            state: Arc::new(Mutex::new(SessionState::new(events))),
             source: tokio::sync::Mutex::new(ReplaySource::Ready),
         }
     }
@@ -116,6 +107,11 @@ impl ReplaySession {
     /// keep their signatures.
     pub(crate) fn with_bridge(mut self, bridge: Option<Arc<TaskBridge>>) -> Self {
         self.task_bridge = bridge;
+        self
+    }
+
+    pub(crate) fn with_adapter_id(mut self, adapter_id: &str) -> Self {
+        adapter_id.clone_into(&mut self.adapter_id);
         self
     }
 
@@ -137,16 +133,11 @@ impl ReplaySession {
 
     pub(crate) async fn ensure_loaded(&self) -> Result<(), AdapterError> {
         let mut source = self.source.lock().await;
-        match &*source {
+        let (path, cache) = match &*source {
             ReplaySource::Ready => return Ok(()),
             ReplaySource::Failed(message) => return Err(AdapterError::Message(message.clone())),
-            ReplaySource::Fixture { .. } => {}
-        }
-        let ReplaySource::Fixture { path, cache } = &*source else {
-            return Ok(());
+            ReplaySource::Fixture { path, cache } => (path.clone(), Arc::clone(cache)),
         };
-        let path = path.clone();
-        let cache = cache.clone();
         let text = tokio::fs::read_to_string(&path).await.map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 AdapterError::Message(format!(
@@ -168,7 +159,7 @@ impl ReplaySession {
     pub(crate) fn process_info(&self) -> AdapterProcess {
         AdapterProcess {
             id: self.id.clone(),
-            adapter_id: "mock-cli".to_string(),
+            adapter_id: self.adapter_id.clone(),
             chat_id: self.id.clone(),
             pid: -1,
             status: AdapterProcessStatus::Ready,
@@ -177,48 +168,47 @@ impl ReplaySession {
         }
     }
 
+    /// Replay the outputs the `expected` input marker releases; a desync is
+    /// reported to the sink as an error.
     pub(crate) async fn advance(&self, expected: RecordedMethod) {
-        let (batch, base, error) = self.take_interaction(expected);
-        if let Some(message) = error {
-            if let Some(sink) = self.sink() {
-                sink.on_error(AdapterError::Message(message));
+        let turn = self.state.lock_recover().take_interaction(expected);
+        match turn {
+            Ok(turn) => self.emit(turn).await,
+            Err(error) => {
+                if let Some(sink) = self.sink() {
+                    sink.on_error(error);
+                }
             }
-            return;
         }
-        self.emit(batch, base).await;
     }
 
-    fn take_interaction(
-        &self,
-        expected: RecordedMethod,
-    ) -> (Vec<RecordedEvent>, i64, Option<String>) {
-        let mut state = self.state.lock_recover();
-        pump::take_interaction(&mut state, expected)
-    }
-
-    pub(crate) async fn emit(&self, batch: Vec<RecordedEvent>, base: i64) {
-        let outputs = pump::apply_effects(&self.project_path, batch).await;
+    /// Apply the turn's file effects, then replay its sink events on a pump.
+    /// A turn whose session was killed meanwhile is dropped.
+    pub(crate) async fn emit(&self, turn: Turn) {
+        let batch = pump::apply_effects(&self.project_path, turn.batch).await;
         let Some(sink) = self.sink() else {
             return;
         };
-        self.arm_turn(&outputs);
+        {
+            let mut state = self.state.lock_recover();
+            if state.epoch != turn.epoch {
+                return;
+            }
+            // A batch carrying the turn's `onResult` marks the session busy until
+            // the pump dispatches it — the window in which a prompt is queued.
+            if batch.iter().any(pump::is_result) {
+                state.turn_in_flight = true;
+            }
+        }
         Pump {
             chat_id: self.id.clone(),
             project_path: self.project_path.clone(),
-            state: self.state.clone(),
+            state: Arc::clone(&self.state),
             sink,
             bridge: self.task_bridge.clone(),
             orchestration: self.orchestration.lock_recover().clone(),
         }
-        .spawn(outputs, base);
-    }
-
-    /// A batch carrying the turn's `onResult` marks the session busy until the
-    /// pump dispatches it — the window in which a prompt is queued, not replayed.
-    fn arm_turn(&self, batch: &[RecordedEvent]) {
-        if batch.iter().any(pump::is_result) {
-            self.state.lock_recover().turn_in_flight = true;
-        }
+        .spawn(Turn { batch, ..turn });
     }
 
     /// `true` when the prompt was parked behind the running turn instead of
@@ -234,10 +224,12 @@ impl ReplaySession {
         true
     }
 
-    /// Forget the turn and anything parked behind it: a killed session replays
-    /// nothing further, so a later spawn must not ack a uuid from the dead one.
-    pub(crate) fn forget_queue(&self) {
+    /// Stop the running replay and forget anything parked behind it: a killed
+    /// session replays nothing further, so a later spawn must not ack a uuid
+    /// from the dead one.
+    pub(crate) fn cancel_replay(&self) {
         let mut state = self.state.lock_recover();
+        state.epoch += 1;
         state.turn_in_flight = false;
         state.queued.clear();
     }

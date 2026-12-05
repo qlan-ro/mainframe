@@ -173,7 +173,7 @@ async fn replay_emits_the_tool_use_then_the_server_answer() {
     let sink = Captured::default();
     let event = step(json!({ "toolUseId": "tu", "tool": "capabilities" }));
 
-    replay(&sink, Some(&launch(url)), &event).await;
+    assert!(replay(&sink, Some(&launch(url)), &event, || true).await);
 
     let messages = sink.messages.lock().unwrap().clone();
     assert!(matches!(
@@ -196,6 +196,7 @@ async fn replay_without_a_credential_reports_an_error_result() {
         &sink,
         None,
         &step(json!({ "toolUseId": "tu", "tool": "capabilities" })),
+        || true,
     )
     .await;
     let results = sink.results.lock().unwrap().clone();
@@ -203,4 +204,22 @@ async fn replay_without_a_credential_reports_an_error_result() {
         &results[0][0],
         MessageContent::Node(MessageContentNode::ToolResult { is_error: true, .. })
     ));
+}
+
+/// A session killed while the call was in flight emits the tool use it already
+/// sent, but not the answer that arrives after its exit.
+#[tokio::test]
+async fn replay_drops_the_result_when_the_session_died_during_the_call() {
+    let sink = Captured::default();
+    let replayed = replay(
+        &sink,
+        None,
+        &step(json!({ "toolUseId": "tu", "tool": "capabilities" })),
+        || false,
+    )
+    .await;
+
+    assert!(!replayed);
+    assert_eq!(sink.messages.lock().unwrap().len(), 1);
+    assert!(sink.results.lock().unwrap().is_empty());
 }

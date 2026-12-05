@@ -4,83 +4,14 @@
     reason = "Test assertions and scenarios"
 )]
 
-use mainframe_types::sync::LockExt as _;
-use std::sync::{Arc, Mutex};
+mod support;
+
+use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_adapter_api::{AdapterError, AdapterSession, SessionSink};
+use mainframe_adapter_api::AdapterSession;
 use mainframe_adapter_mock::{ReplaySession, parse_fixture};
-use mainframe_types::adapter::{MessageMetadata, SessionOptions, SessionResult};
-use mainframe_types::chat::MessageContent;
-
-#[derive(Default)]
-struct RecordingSink {
-    calls: Mutex<Vec<String>>,
-    changed: tokio::sync::Notify,
-}
-
-impl RecordingSink {
-    async fn wait_for_calls(&self, count: usize) {
-        tokio::time::timeout(Duration::from_secs(10), async {
-            loop {
-                let changed = self.changed.notified();
-                tokio::pin!(changed);
-                changed.as_mut().enable();
-                if self.calls().len() >= count {
-                    return;
-                }
-                changed.await;
-            }
-        })
-        .await
-        .expect("recorded callbacks");
-    }
-
-    fn calls(&self) -> Vec<String> {
-        self.calls.lock_recover().clone()
-    }
-
-    fn push(&self, call: impl Into<String>) {
-        self.calls.lock_recover().push(call.into());
-        self.changed.notify_waiters();
-    }
-}
-
-impl SessionSink for RecordingSink {
-    mainframe_adapter_api::forward_session_sink!(
-        on_tool_result,
-        on_permission,
-        on_compact,
-        on_compact_start,
-        on_context_usage,
-        on_plan_file,
-        on_skill_file,
-        on_todo_update,
-        on_pr_detected,
-        on_cli_message,
-        on_skill_loaded,
-        on_subagent_child
-    );
-
-    fn on_init(&self, session_id: &str) {
-        self.push(format!("init:{session_id}"));
-    }
-    fn on_message(&self, _content: Vec<MessageContent>, _metadata: Option<MessageMetadata>) {
-        self.push("message");
-    }
-    fn on_result(&self, _data: SessionResult) {
-        self.push("result");
-    }
-    fn on_exit(&self, code: Option<i32>) {
-        self.push(format!("exit:{code:?}"));
-    }
-    fn on_error(&self, error: AdapterError) {
-        self.push(format!("error:{error}"));
-    }
-    fn on_queued_processed(&self, uuid: &str) {
-        self.push(format!("queued:{uuid}"));
-    }
-}
+use support::{RecordingSink, options};
 
 /// Two recorded turns: the first parks 100ms on its `onResult`, which is the
 /// window a second prompt has to arrive mid-turn.
@@ -100,16 +31,7 @@ fn two_turn_fixture() -> Vec<mainframe_adapter_mock::RecordedEvent> {
 }
 
 async fn spawned_session(sink: Arc<RecordingSink>) -> ReplaySession {
-    let session = ReplaySession::new(
-        SessionOptions {
-            project_path: "/tmp/project".to_string(),
-            chat_id: None,
-            mainframe_chat_id: "chat-1".to_string(),
-            session_file_path: None,
-            fork_source: None,
-        },
-        two_turn_fixture(),
-    );
+    let session = ReplaySession::new(options("/tmp/project"), two_turn_fixture());
     session.spawn(None, Some(sink)).await.unwrap();
     session
 }
@@ -222,4 +144,27 @@ async fn killing_the_session_reports_the_exit_the_daemon_sweeps_on() {
     session.kill().await.unwrap();
 
     assert!(sink.calls().contains(&"exit:None".to_string()));
+}
+
+/// A killed CLI stops talking: the rest of the running turn must not replay
+/// into the sink after the exit the daemon sweeps on.
+#[tokio::test(start_paused = true)]
+async fn killing_the_session_mid_turn_drops_the_rest_of_its_replay() {
+    let sink = Arc::new(RecordingSink::default());
+    let session = spawned_session(sink.clone()).await;
+    session
+        .send_message("first".to_string(), Vec::new(), None)
+        .await
+        .unwrap();
+    sink.wait_for_calls(2).await;
+
+    session.kill().await.unwrap();
+    for _ in 0..4 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+
+    assert_eq!(
+        sink.calls(),
+        ["init:recorded-session", "message", "exit:None"]
+    );
 }
