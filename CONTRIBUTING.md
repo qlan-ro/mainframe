@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- Node.js 20+ (22 recommended)
-- pnpm (`npm install -g pnpm`)
+- Node.js 24.15 or later in the 24.x line (recommended)
+- pnpm (`npm install -g pnpm@12`)
 - Rust toolchain (`rustup`) — builds the daemon and the Tauri shell
 - Xcode Command Line Tools (macOS) or the platform build tools Tauri requires ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/))
 
