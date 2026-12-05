@@ -56,7 +56,7 @@
     "@radix-ui/react-tooltip": "^1.4.2",
     "@shadcn/react": "0.3.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-notification": "^2.8.1",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@xterm/addon-fit": "^0.11.0",
