@@ -203,3 +203,23 @@ fn rejection_abort_is_reported_as_interrupted() {
         Some("error_during_execution")
     );
 }
+
+#[test]
+fn compact_stdout_echo_is_hidden_live() {
+    let s = session();
+    let sink = RecordingSink::default();
+    let stdout = "<local-command-stdout>Compacted </local-command-stdout>";
+    let prompt = format!("Explain {stdout} in the transcript.");
+    for content in [
+        serde_json::json!(stdout),
+        serde_json::json!([{"type": "text", "text": stdout}]),
+        serde_json::json!(prompt),
+    ] {
+        feed(
+            &s,
+            &sink,
+            serde_json::json!({"type": "user", "message": {"role": "user", "content": content}}),
+        );
+    }
+    assert_eq!(sink.r().cli_messages, vec![prompt]);
+}
