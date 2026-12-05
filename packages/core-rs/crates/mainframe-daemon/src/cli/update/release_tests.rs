@@ -214,6 +214,13 @@ mod release_tag_tests {
     use super::*;
 
     #[test]
+    fn preserves_build_metadata() {
+        for version in ["2.11.1+build.5", "v2.11.1+build.5"] {
+            assert_eq!(release_tag(version).as_deref(), Some("v2.11.1+build.5"));
+        }
+    }
+
+    #[test]
     fn adds_the_v_prefix_tags_carry() {
         assert_eq!(release_tag("2.11.1").as_deref(), Some("v2.11.1"));
         assert_eq!(release_tag("v2.0.0-rc.1").as_deref(), Some("v2.0.0-rc.1"));

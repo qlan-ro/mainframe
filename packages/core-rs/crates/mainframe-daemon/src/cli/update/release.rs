@@ -33,7 +33,7 @@ pub(super) fn release_tag(version: &str) -> Option<String> {
     let valid = !version.is_empty()
         && version
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'));
     if !valid {
         return None;
     }
