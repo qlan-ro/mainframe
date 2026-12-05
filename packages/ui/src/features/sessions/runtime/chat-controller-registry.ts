@@ -7,13 +7,9 @@ import { releaseTranscriptViewModels } from '@/features/chat/messages/turn/use-t
  * an explicit dispose() (delete/detach), never on plain switchToThread.
  *
  * Keyed by the thread id, with the adopted daemon id as a second key for the
- * same controller (`adopt`). aui's own `__LOCALID_*` entry keeps its id for
- * life, but the chat.created reload adds the canonical remote item and the
- * session router switches onto it — a distinct thread id. Without the second
- * key that switch mounts a BLANK controller: the optimistic pending stays
- * stranded on the draft controller and the fresh one can only re-seed from a
- * REST read the daemon answers before it has stored the user message (it stores
- * it after spawning the CLI), so the first message vanishes (#275).
+ * same controller. Newly created items keep their local id when assistant-ui
+ * merges list results. The daemon key lets callers resolve the controller by
+ * chat id, including offload events.
  *
  * StrictMode-safe: getOrCreate is idempotent per id, so a double-invoke mount
  * returns the same controller rather than spawning a duplicate.
@@ -35,9 +31,15 @@ class ChatControllerRegistry {
     return this.controllers.get(chatId);
   }
 
-  getOrCreate(chatId: string, port: number): AcpChatController {
+  getOrCreate(chatId: string, port: number, remoteId?: string): AcpChatController {
     const existing = this.controllers.get(chatId);
     if (existing) return existing;
+
+    const remote = remoteId == null ? undefined : this.controllers.get(remoteId);
+    if (remote) {
+      this.controllers.set(chatId, remote);
+      return remote;
+    }
 
     const controller = new AcpChatController(chatId, port, daemonWs);
     this.controllers.set(chatId, controller);
@@ -47,8 +49,7 @@ class ChatControllerRegistry {
   /**
    * Adopt the daemon chat id for a thread created this session: the controller
    * keeps its draft key AND becomes reachable under the remote id, so the
-   * first-send handoff onto the canonical remote item reuses it — pending
-   * message, WS subscription and transcript intact.
+   * daemon events and workspace callers can find the same controller.
    */
   adopt(controller: AcpChatController, remoteId: string): void {
     const stale = this.controllers.get(remoteId);

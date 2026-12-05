@@ -20,7 +20,8 @@ export function SessionDropLayer() {
   const [hovered, setHovered] = useState(false);
   const draggingId = useTabDragStore((s) => s.draggingId);
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
-  if (draggingId == null || !canOpenBeside(mainThreadId, draggingId)) return null;
+  const items = useAuiState((s) => s.threads.threadItems);
+  if (draggingId == null || !canOpenBeside(mainThreadId, draggingId, items)) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex justify-end p-0.5">

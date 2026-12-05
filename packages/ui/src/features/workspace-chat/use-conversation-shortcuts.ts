@@ -45,7 +45,7 @@ export function useConversationShortcuts(aui: AssistantClient): void {
     const activeId = canonicalTabId(mainThreadId, threadItems);
     const { run } = useLayoutStore.getState();
     const opened = (id: string) => findChatTab(run, findByChatId(threadItems, id)?.remoteId ?? id) != null;
-    const partner = nextBesideId(displayedTabIds(useSessionTabsStore.getState()), activeId, opened);
+    const partner = nextBesideId(displayedTabIds(useSessionTabsStore.getState()), activeId, opened, threadItems);
     if (partner != null) openSessionBeside(aui.threads, partner);
   });
 }

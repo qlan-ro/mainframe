@@ -70,9 +70,9 @@ function Harness({ chatVisible = true }: { chatVisible?: boolean }) {
 const render = () => rtlRender(<Harness />, { wrapper: TooltipProvider });
 
 const SESSIONS = [
-  { id: 'chat-a', status: 'regular', custom: { projectId: 'proj-1' }, title: 'A' },
-  { id: 'chat-b', status: 'regular', custom: { projectId: 'proj-1' }, title: 'B' },
-  { id: 'chat-c', status: 'regular', custom: { projectId: 'proj-1' }, title: 'C' },
+  { id: 'chat-a', remoteId: 'chat-a', status: 'regular', custom: { projectId: 'proj-1' }, title: 'A' },
+  { id: 'chat-b', remoteId: 'chat-b', status: 'regular', custom: { projectId: 'proj-1' }, title: 'B' },
+  { id: 'chat-c', remoteId: 'chat-c', status: 'regular', custom: { projectId: 'proj-1' }, title: 'C' },
 ];
 
 /** Three tabs pinned in strip order (a, b, c), the given one active. */
