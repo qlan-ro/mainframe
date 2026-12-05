@@ -109,7 +109,7 @@ fn daily_in_the_spring_forward_gap_snaps_to_the_first_valid_time() {
 }
 
 #[test]
-fn latest_occurrence_after_the_spring_forward_gap_returns_the_snapped_slot() {
+fn latest_occurrence_in_named_zone_returns_snapped_spring_forward_slot() {
     let latest = latest_occurrence_at_or_before(&daily("02:30"), &ny(2026, 3, 8, 3, 15))
         .unwrap()
         .unwrap();
