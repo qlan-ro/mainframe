@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ---------------------------------------------------------------------------
 
 const SENTINEL_RUNTIME = Symbol('sentinel-runtime');
-const FAKE_CONTROLLER = Symbol('fake-controller');
+const FAKE_CONTROLLER = { hasRemoteId: () => true };
 
 // ---------------------------------------------------------------------------
 // Mocks — hoisted so vi.mock calls run before imports

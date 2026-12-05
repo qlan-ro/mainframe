@@ -26,6 +26,8 @@
  *   composer still holds the draft, and stashing it there made a later offload
  *   overwrite the real draft with an emptied one (#178).
  */
+import { useLayoutEffect } from 'react';
+import { chatControllerRegistry } from './chat-controller-registry';
 import { useAuiState } from '@assistant-ui/react';
 import type { AssistantRuntime } from '@assistant-ui/react';
 import { useChatController } from './use-chat-controller';
@@ -45,9 +47,15 @@ export function useChatRuntimeHook(): AssistantRuntime {
   const isActive = useAuiState(
     (s) => s.threads.mainThreadId === s.threadListItem.id && s.threadListItem.remoteId != null,
   );
+  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const port = useDaemonPort();
 
   const controller = useChatController(chatId, port);
+  useLayoutEffect(() => {
+    if (remoteId != null && !controller.hasRemoteId()) {
+      chatControllerRegistry.adopt(controller, remoteId);
+    }
+  }, [controller, remoteId]);
 
   // A boolean about THIS chat only, for the same reason as `isActive`.
   const shownInTab = useMountedConversations((s) => s.composing.has(chatId));
