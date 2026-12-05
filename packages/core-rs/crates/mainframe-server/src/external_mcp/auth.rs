@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 use axum::http::{HeaderMap, StatusCode};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mainframe_types::external_mcp::ExternalMcpClient;
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 
 use crate::ctx::AppCtx;
@@ -38,7 +38,7 @@ pub fn token_hash(token: &str) -> [u8; 32] {
 
 pub fn new_token() -> String {
     let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     format!("mf_ext_{}", URL_SAFE_NO_PAD.encode(bytes))
 }
 

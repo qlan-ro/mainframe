@@ -27,9 +27,9 @@ use crate::service::OrchestrationService;
 /// replay or transcript entry names.
 fn new_input_id() -> String {
     use base64::Engine as _;
-    use rand::RngCore as _;
+    use rand::Rng as _;
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
     format!("mf-steer-{id}")
 }
