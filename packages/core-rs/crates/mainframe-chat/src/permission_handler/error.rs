@@ -13,6 +13,8 @@ pub enum PermissionError {
     /// The ACP facade was built without a chat manager to route answers to.
     #[error("chat manager unavailable")]
     ManagerUnavailable,
+    #[error("Could not restart chat: {0}")]
+    Restart(#[source] crate::lifecycle_manager::LifecycleError),
     #[error(transparent)]
     Adapter(#[from] AdapterError),
 }

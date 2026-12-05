@@ -3,7 +3,7 @@
  * land on the empty new-thread picker. Prefers the last session open before the
  * app closed (persisted by daemon chat id), falling back to the most-recent one
  * when it's gone or archived. One-shot — consumed on the first non-empty list —
- * and only while on the boot draft (mainThreadId null/`__LOCALID_*`), so it
+ * and only while on the boot draft (no active daemon chat), so it
  * never overrides a thread the user opened or a new chat they started sending.
  *
  * A create in flight for the draft means the user already chose it by sending.
@@ -48,7 +48,7 @@ export function useBootAutoSelect(
     didAutoSelectRef.current = true;
 
     const opened = (id: string | null) => items.find((item) => item.id === id)?.remoteId ?? null;
-    const onBootDraft = mainThreadId == null || mainThreadId.startsWith('__LOCALID_');
+    const onBootDraft = opened(mainThreadId) == null;
     // The one-shot is consumed above regardless — a New switch pending (todo
     // #375) means the user already chose it, same as isCreateInFlight.
     if (

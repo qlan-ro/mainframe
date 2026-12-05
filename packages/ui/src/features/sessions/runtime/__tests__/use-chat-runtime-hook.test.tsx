@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ---------------------------------------------------------------------------
 
 const SENTINEL_RUNTIME = Symbol('sentinel-runtime');
-const FAKE_CONTROLLER = Symbol('fake-controller');
+const FAKE_CONTROLLER = { hasRemoteId: () => true };
 
 // ---------------------------------------------------------------------------
 // Mocks — hoisted so vi.mock calls run before imports
@@ -87,7 +87,7 @@ describe('use-chat-runtime-hook — chatId is item.id (stable), not remoteId', (
 
     renderHook(() => useChatRuntimeHook());
 
-    expect(mockGetOrCreate).toHaveBeenCalledWith('__LOCALID_x', 31415);
+    expect(mockGetOrCreate).toHaveBeenCalledWith('__LOCALID_x', 31415, 'chat-5');
     expect(mockGetOrCreate).not.toHaveBeenCalledWith('chat-5', expect.anything());
   });
 });

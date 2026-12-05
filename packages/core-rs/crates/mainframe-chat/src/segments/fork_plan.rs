@@ -26,7 +26,7 @@ pub fn fork_plan(parent: &SegmentLayout, point: &ForkPoint, can_pin: bool) -> Op
         .position(|s| s.id == point.segment_id)?;
     let target = &parent.segments[k];
     let whole_chat_pending = point.message_id.is_none() && is_pending_empty(parent, target);
-    let pinned_native = (!whole_chat_pending && can_pin).then(|| target.native_session_ref.clone());
+    let pin_target = !whole_chat_pending && can_pin;
     let kept = if whole_chat_pending {
         &parent.segments[..k]
     } else {
@@ -35,7 +35,7 @@ pub fn fork_plan(parent: &SegmentLayout, point: &ForkPoint, can_pin: bool) -> Op
     let segments = kept
         .iter()
         .map(|s| {
-            let role = if pinned_native.as_deref() == Some(s.native_session_ref.as_str()) {
+            let role = if pin_target && s.id == target.id {
                 ForkSegmentRole::Pinned
             } else if s.id == target.id {
                 ForkSegmentRole::Borrowed {
@@ -63,7 +63,7 @@ pub fn fork_plan(parent: &SegmentLayout, point: &ForkPoint, can_pin: bool) -> Op
         .collect();
     Some(ForkPlan {
         segments,
-        pending_active: pinned_native.is_none(),
+        pending_active: !pin_target,
     })
 }
 

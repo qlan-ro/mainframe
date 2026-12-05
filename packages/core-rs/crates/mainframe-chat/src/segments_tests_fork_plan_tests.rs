@@ -19,8 +19,13 @@ fn a_cut_in_the_latest_segment_pins_its_native_and_borrows_the_rest() {
     layout.segments[1].last_message_id = Some("x-a1".into());
     let plan = fork_plan(&layout, &point("s2", Some("c-u2")), true).unwrap();
     let roles: Vec<&ForkSegmentRole> = plan.segments.iter().map(|s| &s.role).collect();
-    // s0 and s2 share ns_c: both ride the pinned fork; s1 (Codex) is borrowed.
-    assert_eq!(roles[0], &ForkSegmentRole::Pinned);
+    assert_eq!(
+        roles[0],
+        &ForkSegmentRole::Borrowed {
+            end_message_id: None,
+            end_at: layout.segments[0].closed_at.clone(),
+        }
+    );
     assert_eq!(
         roles[1],
         &ForkSegmentRole::Borrowed {

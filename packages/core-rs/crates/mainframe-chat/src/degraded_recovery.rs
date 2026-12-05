@@ -32,6 +32,9 @@ pub enum DegradedRecoveryError {
     ProjectNotFound(String),
     #[error("Branch \"{0}\" no longer exists — continue in the project root instead")]
     BranchGone(String),
+    /// Git failed to recreate the worktree after branch validation, so recovery returns 500.
+    #[error("Could not recreate worktree: {0}")]
+    WorktreeRecreateFailed(#[source] mainframe_types::seam_error::SeamError),
 }
 
 impl HttpStatus for DegradedRecoveryError {
@@ -39,7 +42,7 @@ impl HttpStatus for DegradedRecoveryError {
     /// chat with no worktree to act on is a bad request.
     fn status_kind(&self) -> StatusKind {
         match self {
-            Self::Store(_) => StatusKind::Internal,
+            Self::Store(_) | Self::WorktreeRecreateFailed(_) => StatusKind::Internal,
             Self::ChatNotFound(_) | Self::ProjectNotFound(_) => StatusKind::NotFound,
             Self::BranchGone(_) => StatusKind::Conflict,
             Self::NoWorktree | Self::NoWorktreeToRecreate => StatusKind::BadRequest,
@@ -132,7 +135,8 @@ pub(crate) async fn recreate_chat_worktree(
     shared
         .deps
         .add_worktree(&project_path, &worktree_path, &branch_name)
-        .await;
+        .await
+        .map_err(DegradedRecoveryError::WorktreeRecreateFailed)?;
     // enrichChat recomputes worktreeMissing from disk on read, so a plain re-emit clears the flag.
     emit_updated(shared, chat_id);
     Ok(())
