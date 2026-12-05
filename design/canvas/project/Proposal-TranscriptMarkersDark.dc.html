@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transcript markers · dark</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.marker-board {
+  --background: #171717;
+  --foreground: #ececec;
+  --sidebar: #1d1d1d;
+  --muted-foreground: #aeaeb4;
+  --border: #333336;
+  --chrome-chip: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  --focus: #3d9bff;
+  --bubble-tinted: #262626;
+  --success: #4cc38a;
+  --fail: #e48aa3;
+  --primary: #0a84ff;
+  --warning: #f0b35a;
+}
+body { margin: 0 }
+.marker-board { box-sizing: border-box; width: 1160px; min-height: 1120px; padding: 28px;
+  background: var(--sidebar); color: var(--foreground); font: 14px/1.45 system-ui, sans-serif }
+.marker-board * { box-sizing: border-box }
+.marker-board h1 { margin: 0; font-size: 24px }
+.marker-board p { margin: 6px 0 }
+.marker-board h2 { margin: 0 0 8px; font-size: 14px }
+.marker-board small { display: block; color: var(--muted-foreground); margin: 10px 0 4px }
+.columns { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 20px; margin-top: 20px; align-items: start }
+.sample { background: var(--background); border: 1px solid var(--border); border-radius: 12px; padding: 14px }
+.sample + .sample { margin-top: 12px }
+.spine { width: min(100%, 520px); margin-inline: auto }
+.row { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 6px;
+  color: var(--muted-foreground); font-size: 13px; border-radius: 6px }
+.row strong { font-weight: 500; color: var(--foreground); min-width: 0; overflow-wrap: anywhere }
+.row svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
+.row .receipt { min-width: 0; overflow-wrap: anywhere }
+.row .completed { color: var(--success) }
+.row .failed { color: var(--fail) }
+.row .running { color: var(--primary) }
+.row .stalled { color: var(--warning) }
+.row .stopped { color: var(--muted-foreground) }
+.row code { font-size: inherit; overflow-wrap: anywhere }
+.spinner { animation: marker-spin 1s linear infinite }
+@keyframes marker-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none } }
+summary.row { list-style: none; cursor: pointer }
+summary::-webkit-details-marker { display: none }
+summary.row:hover { background: var(--chrome-chip) }
+summary.row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px }
+.arrow { margin-left: auto }
+details[open] > summary .arrow { transform: rotate(90deg) }
+.result-body { margin: 2px 6px 6px 27px; padding: 8px 10px; background: var(--chrome-chip);
+  border-radius: 8px; font-size: 13px }
+.group { margin-left: 12px; padding-left: 8px; border-left: 1px solid var(--border) }
+.prompt { width: fit-content; margin-left: auto; padding: 5px 10px; background: var(--bubble-tinted); border-radius: 8px }
+.composer { border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; color: var(--muted-foreground) }
+</style>
+</helmet>
+<main class="marker-board">
+<h1>Transcript markers · dark</h1>
+<p>Tool receipts and task results share the transcript spine. Rows with details have a disclosure control.</p>
+<div class="columns">
+<section>
+<h2>MarkerPill</h2>
+<div class="sample spine">
+<details open><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg><strong>Used skill</strong><code>/release-check</code><span class="receipt">· 4 lines</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Compare the draft release notes with the current CLI.</div></details>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg><strong>Updated plan</strong><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Review the release notes, then check packaging.</div></details>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><strong>Plan approved</strong><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Review the release notes and verify packaging.</div></details>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/></svg><strong>Scheduled a wakeup</strong><span class="receipt">· in 15m</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Check packaging status.</div></details>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5M16 2v4M8 2v4M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg><strong>Scheduled</strong><span class="receipt">· every Monday · recurring</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Check the release checklist.</div></details>
+<div class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M10 14l4 4M14 14l-4 4"/></svg><strong>Removed schedule</strong><code>weekly-digest</code></div>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><strong>Listed schedules</strong><span class="receipt">· 2 jobs</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Release check · every Monday<br>Docs audit · every Friday</div></details>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg><strong>Monitoring</strong><code>Build status</code><span class="receipt">· 12s</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Waiting for the build to finish.</div></details>
+<div class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.82-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z M12 10v4m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4 0h-4"/></svg><strong>Entered worktree</strong><code>release-check</code></div>
+<div class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.82-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z M12 10v4m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4 0h-4"/></svg><strong>Left worktree</strong><code>release-check</code><span class="receipt">· kept</span></div>
+<div class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9l-.82-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z M12 10v4m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm4 0h-4"/></svg><strong>Removed worktree</strong><code>release-check</code></div>
+<details><summary class="row"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg><strong>Notified</strong><span>Release check complete</span><span class="receipt">· sent</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Release check complete.</div></details>
+</div>
+<div class="sample spine">
+<h2>Marker states</h2>
+<div class="row"><svg class="running spinner" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg><strong>Using skill</strong><code>/release-check</code><span class="receipt">· 2s</span></div>
+<details open><summary class="row"><svg class="failed" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6"/></svg><strong>Scheduling</strong><span class="receipt">· <span class="failed">failed</span></span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">The schedule could not be saved.</div></details>
+<div class="row"><svg class="stopped" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg><strong>Entering worktree</strong><code>release-check</code><span class="receipt">· stopped</span></div>
+<div class="row"><svg class="stopped" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg><strong>Removing schedule</strong><code>weekly-digest</code><span class="receipt">· denied</span></div>
+<div class="row"><svg class="" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01"/></svg><strong>Listing schedules</strong><span class="receipt">· no result</span></div>
+</div>
+<small>Tool details open independently of delegated task results.</small>
+<div class="sample spine">
+<h2>Other turn openers</h2>
+<div class="row"><svg class="" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4z M7 9l3 3-3 3m6 0h4"/></svg><strong>Command finished:</strong><code>Check build status</code></div>
+<div class="row"><svg class="" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v3 M5 7h14v12H5z M9 12h.01m6 0h.01 M2 11v4m20-4v4"/></svg><strong>Agent finished</strong></div>
+</div>
+<small>Commands, subagents and workflows keep their current opener wording.</small>
+</section>
+<section>
+<h2>Delivered task results</h2>
+<div class="sample spine">
+<small>Idle delivery · task row outside the loaded transcript</small>
+<details open><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review release notes</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Checked the release notes against the draft.</div></details>
+<p>I’ll fold the review into the release checklist.</p>
+<small>Mid-turn delivery · task row loaded</small>
+<div class="prompt">Check the release before packaging.</div>
+<p>I’m waiting for the release notes review.</p>
+<div class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review release notes</strong><span class="receipt">· completed</span></div>
+<small>Show the result body only when it exists and the launching task row is outside the loaded transcript.</small>
+</div>
+<div class="sample spine">
+<h2>Five consecutive task results</h2>
+<small>Group adjacent results across deliveries within a turn. Any intervening transcript content ends the group.</small>
+<small>Collapsed</small>
+<details><summary class="row"><svg class="" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><strong>5 tasks finished</strong><span class="receipt">· 3 completed · <span class="failed">1 failed</span> · 1 stopped</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="group"><details open><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review release notes</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Checked the release notes against the draft. The migration steps match the current CLI.</div></details><details><summary class="row"><svg class="failed" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6"/></svg><strong>Check packaging</strong><span class="receipt">· failed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">The macOS package is missing its signing certificate.</div></details><details><summary class="row"><svg class="stopped" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg><strong>Verify translations</strong><span class="receipt">· stopped</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">The task stopped before checking the remaining locales.</div></details><details><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review keyboard shortcuts</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Checked the shortcuts against the reference.</div></details><details><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Check docs links</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">All links resolved.</div></details></div></details>
+<small>Expanded · first result open</small>
+<details open><summary class="row"><svg class="" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg><strong>5 tasks finished</strong><span class="receipt">· 3 completed · <span class="failed">1 failed</span> · 1 stopped</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="group"><details open><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review release notes</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Checked the release notes against the draft. The migration steps match the current CLI.</div></details><details><summary class="row"><svg class="failed" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6"/></svg><strong>Check packaging</strong><span class="receipt">· failed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">The macOS package is missing its signing certificate.</div></details><details><summary class="row"><svg class="stopped" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/></svg><strong>Verify translations</strong><span class="receipt">· stopped</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">The task stopped before checking the remaining locales.</div></details><details><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Review keyboard shortcuts</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">Checked the shortcuts against the reference.</div></details><details><summary class="row"><svg class="completed" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg><strong>Check docs links</strong><span class="receipt">· completed</span><svg class="arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></summary><div class="result-body">All links resolved.</div></details></div></details>
+</div>
+<div class="sample spine">
+<h2>AgentOutboxChip · turn running</h2>
+<div class="row"><svg class="running" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg><strong>Check docs links</strong><span class="receipt">· Waiting for this turn to end</span></div>
+<div class="row"><svg class="running spinner" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg><strong>Check packaging</strong><span class="receipt">· Delivering</span></div>
+<div class="row"><svg class="stalled" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M9 9l6 6m0-6-6 6"/></svg><strong>Verify translations</strong><span class="receipt">· <span class="stalled">Delivery stalled</span></span></div>
+<div class="composer">Message…</div>
+</div>
+</section>
+</div>
+</main>
+</x-dc>
+</body>
+</html>

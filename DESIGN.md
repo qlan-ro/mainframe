@@ -283,6 +283,7 @@ components:
   queued-row-failed:
     textColor: "{colors.fail}"
   attachment-chip:
+    description: "Draft files show Reading file… with a shimmer during local reads. Failed reads use a failure border and show the reason in the secondary line and tooltip."
     backgroundColor: "{colors.q}"
     rounded: "{rounded.tab}"
     height: "40px"
