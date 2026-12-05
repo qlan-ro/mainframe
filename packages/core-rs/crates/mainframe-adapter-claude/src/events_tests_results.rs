@@ -223,3 +223,37 @@ fn compact_stdout_echo_is_hidden_live() {
     }
     assert_eq!(sink.r().cli_messages, vec![prompt]);
 }
+
+#[test]
+fn a_synthetic_task_result_replay_still_resolves_its_queued_message() {
+    let session = session();
+    let sink = RecordingSink::default();
+    feed(
+        &session,
+        &sink,
+        serde_json::json!({
+            "type": "user", "isReplay": true, "isSynthetic": true,
+            "uuid": "mid-turn", "origin": {"kind": "unclassified"},
+            "message": {"role": "user", "content": "<mainframe-task-result task=\"orchard\" chat=\"child\" status=\"completed\">Done.</mainframe-task-result>"}
+        }),
+    );
+    assert_eq!(sink.r().queued, vec!["mid-turn"]);
+    assert!(sink.r().cli_messages.is_empty());
+}
+
+#[test]
+fn a_result_acknowledges_every_input_uuid_with_any_origin() {
+    let session = session();
+    let sink = RecordingSink::default();
+    feed(
+        &session,
+        &sink,
+        serde_json::json!({
+            "type": "result", "subtype": "success",
+            "origin": {"kind": "task-notification"},
+            "user_message_uuid": "between-turn",
+            "user_message_uuids": ["between-turn", "batched"]
+        }),
+    );
+    assert_eq!(sink.r().queued, vec!["between-turn", "batched"]);
+}
