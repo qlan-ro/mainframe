@@ -182,7 +182,7 @@ enum ResolvedCursor {
     Start,
     Found(usize),
     /// Cursor absent from the current item sequence — either never seen or
-    /// pre-compaction (spec edge cases 9 treats both the same way).
+    /// pre-compaction; both full-replay.
     Unknown,
 }
 

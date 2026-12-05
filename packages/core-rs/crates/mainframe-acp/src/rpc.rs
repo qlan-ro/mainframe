@@ -15,6 +15,7 @@ use mainframe_types::acp::jsonrpc::{
     JsonRpcErrorObject, JsonRpcNotification, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse,
     RequestId, error_codes,
 };
+use serde::Serialize;
 use serde_json::Value;
 
 /// One inbound WS text frame, classified per JSON-RPC 2.0 framing.
@@ -111,6 +112,22 @@ pub fn error_response(id: Option<RequestId>, error: JsonRpcErrorObject) -> JsonR
         jsonrpc: "2.0".into(),
         id,
         outcome: JsonRpcOutcome::Error { error },
+    }
+}
+
+/// A daemon-initiated notification carrying `params`, one of the vendored
+/// param structs. Those always serialize; should one ever fail, the
+/// notification goes out without params and the failure is logged.
+pub(crate) fn notification(method: &str, params: impl Serialize) -> JsonRpcNotification {
+    let params = serde_json::to_value(params)
+        .inspect_err(
+            |error| tracing::error!(%error, method, "notification params did not serialize"),
+        )
+        .ok();
+    JsonRpcNotification {
+        jsonrpc: "2.0".into(),
+        method: method.into(),
+        params,
     }
 }
 

@@ -140,8 +140,8 @@ fn last_update_mut(merged: &mut [ThrottledFrame]) -> Option<&mut SessionUpdate> 
 
 /// If `last` and `update` are same-id chunks of the same message kind,
 /// concatenate `update`'s delta onto `last` in place and report the merge.
-/// The merged chunk takes `update`'s `_meta` whenever it is `Some` (finding
-/// 7): the earlier chunk's meta would otherwise win by default (it merges
+/// The merged chunk takes `update`'s `_meta` whenever it is `Some`: the
+/// earlier chunk's meta would otherwise win by default (it merges
 /// INTO that chunk), and if that earlier meta carried `streaming: true` while
 /// the committing update's meta dropped it, the flag would never clear on
 /// the client.
@@ -192,6 +192,7 @@ fn same_chunk_kind(a: &SessionUpdate, b: &SessionUpdate) -> bool {
 /// concatenation has no meaning for it (and an image sitting between two
 /// text chunks correctly blocks their merge, since merging is
 /// adjacent-only).
+///
 /// The chunk's id, text delta, and its OWN `_meta` (`ContentChunk.meta` —
 /// where `content_revision` rides the item's changed `ItemMeta`, per
 /// `session_state.rs`'s chunk-extension arm; `ContentBlock::Text`'s inner
