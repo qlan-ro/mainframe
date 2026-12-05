@@ -87,21 +87,10 @@ async fn check_https_origin(port: u16) -> Result<(), String> {
     }
 }
 
-/// A client that trusts the operating system's roots, as cloudflared does,
-/// besides the built-in public ones. No redirects: the first answer decides.
-fn origin_client() -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
-    let native = rustls_native_certs::load_native_certs();
-    for error in &native.errors {
-        tracing::debug!(%error, "skipping an unreadable OS root certificate");
-    }
-    for cert in native.certs {
-        match reqwest::Certificate::from_der(cert.as_ref()) {
-            Ok(cert) => builder = builder.add_root_certificate(cert),
-            Err(error) => tracing::debug!(%error, "skipping an unusable OS root certificate"),
-        }
-    }
-    builder.build().map_err(|error| error.to_string())
+fn origin_client() -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
 }
 
 fn is_refused(error: &reqwest::Error) -> bool {
