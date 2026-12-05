@@ -5,7 +5,7 @@
 //! marker belongs to the earliest. A missing marker (a handoff never
 //! delivered) leaves that segment empty, its messages staying with the
 //! previous one. Markers naming segments on other sessions (a pasted marker)
-//! split nothing.
+//! split nothing. A copied fork opens at its inherited marker if present.
 
 use std::collections::HashMap;
 
@@ -53,10 +53,47 @@ pub(crate) fn strip_message_marker(message: &mut ChatMessage) {
     }
 }
 
+fn has_copied_marker(segment: &SegmentRecord) -> bool {
+    // Forks copy the parent marker verbatim but assign a fresh segment ID.
+    segment
+        .start_marker
+        .as_deref()
+        .is_some_and(|marker| marker != segment.id)
+}
+
+pub(super) fn copied_start(messages: &[ChatMessage], segment: &SegmentRecord) -> Option<usize> {
+    has_copied_marker(segment).then_some(())?;
+    messages
+        .iter()
+        .position(|message| opened_segment(message, &[segment]).is_some())
+}
+
+fn initial_segment<'a>(
+    messages: &[ChatMessage],
+    ordered: &[&'a SegmentRecord],
+    first: &'a SegmentRecord,
+) -> &'a SegmentRecord {
+    let copied: Vec<_> = ordered
+        .iter()
+        .copied()
+        .filter(|s| has_copied_marker(s))
+        .collect();
+    // Legacy pins shared one row across copied segments, even after compaction removed their markers.
+    if let Some(last) = copied.last()
+        && !messages
+            .iter()
+            .any(|message| opened_segment(message, &copied).is_some())
+    {
+        return last;
+    }
+    first
+}
+
 /// `segments` are the segments backed by this native session, in any order.
 pub fn partition(
     messages: Vec<ChatMessage>,
     segments: &[&SegmentRecord],
+    owned: bool,
 ) -> HashMap<String, Vec<ChatMessage>> {
     let mut ordered: Vec<&SegmentRecord> = segments.to_vec();
     ordered.sort_by_key(|s| s.ordinal);
@@ -64,8 +101,14 @@ pub fn partition(
     let Some(first) = ordered.first() else {
         return out;
     };
-    let mut current = first.id.clone();
-    for mut message in messages {
+    let start = copied_start(&messages, first).unwrap_or(0);
+    let initial = if owned && ordered.len() > 1 {
+        initial_segment(&messages, &ordered, first)
+    } else {
+        first
+    };
+    let mut current = initial.id.clone();
+    for mut message in messages.into_iter().skip(start) {
         if let Some(opened) = opened_segment(&message, &ordered) {
             current = opened.to_string();
             strip_message_marker(&mut message);

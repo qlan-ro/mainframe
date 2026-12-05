@@ -1,0 +1,47 @@
+use super::*;
+
+#[test]
+fn migration_repairs_old_forks_that_pinned_multiple_segments() {
+    let (dir, db, pid) = open();
+    let (parent, _) = claude_then_codex(&db, &pid);
+    let mut resume = switch(&db, &parent.id, "claude", "seg_return");
+    let layout = db.segments.layout(&parent.id).unwrap();
+    resume.open_segment.as_mut().unwrap().native =
+        OpenNative::Existing(layout.segments[0].native_session_ref.clone());
+    db.segments.commit_switch(&resume).unwrap();
+    let layout = db.segments.layout(&parent.id).unwrap();
+    let mut legacy = plan_for(&layout);
+    legacy.segments[0].role = ForkSegmentRole::Pinned;
+    legacy.segments[1].role = ForkSegmentRole::Borrowed {
+        end_message_id: None,
+        end_at: layout.segments[1].closed_at.clone(),
+    };
+    legacy.segments.push(ForkSegmentPlan {
+        source_segment_id: "seg_return".into(),
+        ordinal: 2,
+        kind: SegmentKind::ProviderSwitch,
+        role: ForkSegmentRole::Pinned,
+    });
+    let fork = fork_of(&db, &parent, Some(&legacy));
+    set_session(&db, &fork.id, "fork-session");
+    db.connection()
+        .pragma_update(None, "user_version", 41)
+        .unwrap();
+    drop(db);
+    let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();
+    let repaired = db.segments.layout(&fork.id).unwrap();
+    let earlier = &repaired.segments[0];
+    let borrowed = repaired.native(&earlier.native_session_ref).unwrap();
+    assert_eq!(
+        borrowed.borrowed_from_chat_id.as_deref(),
+        Some(parent.id.as_str())
+    );
+    assert_eq!(borrowed.native_session_id.as_deref(), Some("c-sess"));
+    assert_eq!(earlier.end_bound_message_id.as_deref(), Some("c-a1"));
+    assert_eq!(earlier.end_bound_at, layout.segments[0].closed_at);
+    let active = repaired
+        .native(&repaired.active().unwrap().native_session_ref)
+        .unwrap();
+    assert_eq!(active.native_session_id.as_deref(), Some("fork-session"));
+    assert_eq!(active.borrowed_from_chat_id, None);
+}
