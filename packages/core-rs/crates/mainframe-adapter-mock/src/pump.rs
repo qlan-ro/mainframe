@@ -66,7 +66,10 @@ impl Pump {
                 None => return,
                 Some(Ok(next)) => {
                     turn = Turn {
-                        batch: apply_effects(&self.project_path, next.batch).await,
+                        batch: apply_effects(&self.project_path, next.batch, || {
+                            self.is_current(epoch)
+                        })
+                        .await,
                         ..next
                     };
                 }
@@ -153,11 +156,12 @@ impl Pump {
 pub(crate) async fn apply_effects(
     project_path: &str,
     batch: Vec<RecordedEvent>,
+    is_current: impl Fn() -> bool,
 ) -> Vec<RecordedEvent> {
     let mut outputs = Vec::new();
     for event in batch {
         if event.dir == EventDirection::Fx {
-            if let Err(error) = apply_file_effects(project_path, &event).await {
+            if let Err(error) = apply_file_effects(project_path, &event, &is_current).await {
                 tracing::warn!(?error, "mock-cli failed to apply recorded file effect");
             }
             continue;
@@ -167,16 +171,29 @@ pub(crate) async fn apply_effects(
     outputs
 }
 
-async fn apply_file_effects(project_path: &str, event: &RecordedEvent) -> std::io::Result<()> {
+async fn apply_file_effects(
+    project_path: &str,
+    event: &RecordedEvent,
+    is_current: &impl Fn() -> bool,
+) -> std::io::Result<()> {
     for file in &event.files {
         let path = Path::new(project_path).join(&file.path);
         if let Some(parent) = path.parent() {
+            if !is_current() {
+                return Ok(());
+            }
             tokio::fs::create_dir_all(parent).await?;
+        }
+        if !is_current() {
+            return Ok(());
         }
         tokio::fs::write(path, &file.content).await?;
     }
     for deleted in &event.deleted {
         let path = Path::new(project_path).join(deleted);
+        if !is_current() {
+            return Ok(());
+        }
         match tokio::fs::remove_file(path).await {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}

@@ -185,7 +185,10 @@ impl ReplaySession {
     /// Apply the turn's file effects, then replay its sink events on a pump.
     /// A turn whose session was killed meanwhile is dropped.
     pub(crate) async fn emit(&self, turn: Turn) {
-        let batch = pump::apply_effects(&self.project_path, turn.batch).await;
+        let batch = pump::apply_effects(&self.project_path, turn.batch, || {
+            self.state.lock_recover().epoch == turn.epoch
+        })
+        .await;
         let Some(sink) = self.sink() else {
             return;
         };
