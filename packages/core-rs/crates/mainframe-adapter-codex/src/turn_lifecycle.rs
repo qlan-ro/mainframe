@@ -71,12 +71,9 @@ pub(crate) fn handle_plan_delta(params: PlanDeltaParams, state: &mut CodexSessio
         delta,
     } = params;
     if !matches!(resolve_owner(thread_id.as_deref(), state), Owner::Parent)
-        || turn_id.is_some_and(|turn| {
-            state
-                .current_turn_id
-                .as_ref()
-                .is_some_and(|current| current != &turn)
-        })
+        || turn_id
+            .as_ref()
+            .is_some_and(|turn| state.current_turn_id.as_ref() != Some(turn))
     {
         return;
     }

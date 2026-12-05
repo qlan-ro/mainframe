@@ -3,6 +3,17 @@ use super::*;
 use mainframe_runtime::process::{TailBuffer, finish_pumps, spawn_line_pump};
 use tokio::task::JoinHandle;
 
+fn nonnumeric_id_type(id: &Value) -> Option<&'static str> {
+    match id {
+        Value::Number(_) => None,
+        Value::String(_) => Some("string"),
+        Value::Array(_) => Some("array"),
+        Value::Object(_) => Some("object"),
+        Value::Bool(_) => Some("boolean"),
+        Value::Null => Some("null"),
+    }
+}
+
 struct ProcessWatch {
     pending: Arc<Mutex<HashMap<RequestId, PendingTx>>>,
     closed: Arc<AtomicBool>,
@@ -79,7 +90,11 @@ impl ProcessWatch {
                     tracing::trace!(
                         bytes = line.len(),
                         method = message.get("method").and_then(serde_json::Value::as_str),
-                        id = ?message.get("id"),
+                        id = message
+                            .get("id")
+                            .and_then(serde_json::Value::as_number)
+                            .map(tracing::field::display),
+                        id_type = message.get("id").and_then(nonnumeric_id_type),
                         "jsonrpc recv"
                     );
                     dispatch(&message, &self.pending, &self.handlers);
