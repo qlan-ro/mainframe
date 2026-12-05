@@ -63,3 +63,5 @@ pub mod worktree;
 pub mod worktree_offer;
 
 pub(crate) mod body;
+
+pub(crate) mod turn_bookmarks;

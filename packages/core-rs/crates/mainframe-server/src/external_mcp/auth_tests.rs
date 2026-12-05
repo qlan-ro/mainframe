@@ -208,3 +208,51 @@ async fn notification_calls_are_acknowledged_without_invoking_tools() {
         202
     );
 }
+
+#[tokio::test]
+async fn external_mcp_keeps_project_grants_for_automation_delegates() {
+    let s = Server::start().await;
+    let (root, child) = automation_pair(&s, &s.project).await;
+    let (_, foreign_child) = automation_pair(&s, &s.other_project).await;
+    let grant = s.grant("read", "default").await;
+    let token = grant["token"].as_str().unwrap();
+    for (id, fails) in [(&child, false), (&root, true), (&foreign_child, true)] {
+        let reply = s.call(token, "chat_read", json!({"chatId":id})).await;
+        assert_eq!(reply["result"]["isError"], fails);
+    }
+    let reply = s
+        .call(token, "chat_list", json!({"projectId":s.project}))
+        .await;
+    let chats = reply["result"]["structuredContent"]["chats"]
+        .as_array()
+        .unwrap();
+    assert!(chats.iter().any(|chat| chat["id"] == child));
+    assert!(
+        !chats
+            .iter()
+            .any(|chat| chat["id"] == root || chat["id"] == foreign_child)
+    );
+}
+
+async fn automation_pair(s: &Server, project_id: &str) -> (String, String) {
+    use mainframe_types::chat::NewChat;
+
+    let manager = &s.ctx.chat.chat_manager;
+    let new_chat = || NewChat {
+        project_id: project_id.into(),
+        adapter_id: "claude".into(),
+        automation_run_id: Some("run-578".into()),
+        ..Default::default()
+    };
+    let root = manager.create_chat(new_chat()).await.unwrap().id;
+    let child = manager.create_chat(new_chat()).await.unwrap().id;
+    let (parent, id) = (root.clone(), child.clone());
+    s.ctx
+        .core
+        .db
+        .call(move |db| db.chats.set_agent_lineage(&id, &parent, Some(&parent)))
+        .await
+        .unwrap();
+    manager.refresh_agent_lineage(&child);
+    (root, child)
+}

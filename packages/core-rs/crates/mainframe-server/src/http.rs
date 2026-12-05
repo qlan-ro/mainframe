@@ -150,6 +150,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::device::router())
         .merge(routes::projects::router())
         .merge(routes::tags::router())
+        .merge(routes::turn_bookmarks::router())
         .merge(routes::settings::router())
         .merge(crate::external_mcp::clients::router())
         .merge(routes::commands::router())

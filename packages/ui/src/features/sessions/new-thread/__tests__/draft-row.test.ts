@@ -37,7 +37,7 @@ describe('draftRowVisible — a "No project" draft (todo #346)', () => {
     expect(draftRowVisible(noProjectModel, new Set())).toBe(true);
   });
 
-  it('is false under ANY active project pill — a no-project draft never matches one', () => {
-    expect(draftRowVisible(noProjectModel, new Set(['proj-a']))).toBe(false);
+  it('stays visible under an active project filter', () => {
+    expect(draftRowVisible(noProjectModel, new Set(['proj-a']))).toBe(true);
   });
 });

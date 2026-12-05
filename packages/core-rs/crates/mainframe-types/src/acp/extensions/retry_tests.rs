@@ -25,6 +25,16 @@ fn skips_slashes_that_are_not_fractions() {
 }
 
 #[test]
+fn skips_dates_and_path_segments() {
+    assert_eq!(
+        attempt_fraction("since 2026/12/04 at /v2/3: retrying 2/5"),
+        Some((2, 5))
+    );
+    assert_eq!(attempt_fraction("api/v1/2"), None);
+    assert_eq!(attempt_fraction("(3/4)."), Some((3, 4)));
+}
+
+#[test]
 fn no_fraction_yields_none() {
     assert_eq!(
         attempt_fraction("Reconnecting... waiting for network"),

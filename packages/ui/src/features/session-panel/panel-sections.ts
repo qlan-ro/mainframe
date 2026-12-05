@@ -4,6 +4,7 @@ export const SECTION_LABEL: Record<SessionPanelSectionKey, string> = {
   prs: 'Pull requests',
   plan: 'Plan',
   activity: 'Activity',
+  bookmarks: 'Bookmarks',
   launch: 'Launch',
   memory: 'Memory files',
   mentions: 'Mentioned files',

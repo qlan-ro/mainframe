@@ -99,6 +99,11 @@ export async function openExternal(url: string): Promise<void> {
   await openUrl(url);
 }
 
+export function onCloseTabMenu(callback: () => void): Promise<UnlistenFn> {
+  if (!IS_TAURI) return Promise.resolve(() => {});
+  return listen('menu:close-tab', callback, { target: getCurrentWebview().label });
+}
+
 export function onDaemonStatus(callback: (status: string) => void): Promise<UnlistenFn> {
   if (!IS_TAURI) {
     callback('ready');

@@ -6,11 +6,12 @@
  * Two-tier, mirroring boot (`pickInitialSession`): the last-used session if it is
  * still live and non-archived, else the most-recently-updated non-archived
  * session — preferring the active project filter, widening to all sessions only
- * when the filtered project has none left. Returns null when nothing remains to
+ * when the project scope has no live chats left. Returns null when nothing remains to
  * open (the caller then leaves the empty new-thread surface up).
  *
  * Pure.
  */
+import { matchesProjectScope } from '../filter/apply-session-filters';
 import type { SessionItem } from './chat-to-thread-custom';
 import { pickInitialSession } from './initial-session';
 
@@ -19,6 +20,6 @@ export function pickArchiveFallback(
   projectIds: ReadonlySet<string>,
   preferredRemoteId?: string | null,
 ): string | null {
-  const inProject = projectIds.size > 0 ? items.filter((i) => projectIds.has(i.custom.projectId)) : items;
+  const inProject = projectIds.size > 0 ? items.filter((i) => matchesProjectScope(i, projectIds)) : items;
   return pickInitialSession(inProject, preferredRemoteId) ?? pickInitialSession(items, preferredRemoteId);
 }
