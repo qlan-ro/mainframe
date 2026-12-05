@@ -21,7 +21,7 @@ const BASE_KEY = 'mf:filterProjectIds';
 const LEGACY_BASE_KEY = 'mf:filterProjectId';
 
 /** The scoped project when exactly one is selected, else null. Consumers with
- *  single-project semantics (new-session target, draft seeding, modal scope)
+ *  single-project semantics (draft seeding, modal scope)
  *  share this one definition so they can never disagree about "the" project. */
 export function soleProjectId(ids: ReadonlySet<string>): string | null {
   if (ids.size !== 1) return null;

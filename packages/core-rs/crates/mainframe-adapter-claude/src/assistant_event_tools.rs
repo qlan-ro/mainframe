@@ -25,6 +25,8 @@ pub(super) fn scan_tools(
                 .filter_map(|t| serde_json::from_value::<TodoItem>(t.clone()).ok())
                 .collect();
             if !valid.is_empty() {
+                // The card now shows this list; a later empty task list must not clear it.
+                st.task_v2_list_shown = false;
                 sink.on_todo_update(valid);
             }
         }
@@ -51,9 +53,11 @@ fn handle_task_v2_event(
         "toolName": tool_name,
         "args": input,
     }));
-    let payload = Value::Array(st.task_v2_events.clone());
-    let todos = normalize_todos(TodoSource::TaskV2, &payload);
-    if !todos.is_empty() {
+    let todos = normalize_task_events(&st.task_v2_events);
+    // Publish an emptied list once, so the last deleted task leaves the card;
+    // a session that never had tasks keeps whatever list it shows.
+    if !todos.is_empty() || st.task_v2_list_shown {
+        st.task_v2_list_shown = !todos.is_empty();
         sink.on_todo_update(todos);
     }
 }

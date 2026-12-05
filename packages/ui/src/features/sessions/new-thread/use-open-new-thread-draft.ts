@@ -1,7 +1,6 @@
 /**
  * useOpenNewThreadDraft — binds openNewThreadDraft's dependencies to the real
- * aui client and stores. Both the sidebar "New" button and the selection
- * toolbar's "New session" action call the returned function.
+ * aui client and stores.
  */
 import { useAui } from '@assistant-ui/react';
 import { openNewThreadDraft, type OpenNewThreadDraftArgs } from './open-new-thread-draft';

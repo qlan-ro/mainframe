@@ -1,63 +1,145 @@
+//! Folds Claude's V2 task-tool calls (`TaskCreate`, `TaskUpdate`, `TaskStop`)
+//! into the chat's todo list.
+
 use std::collections::HashMap;
 
-use crate::chat::{TodoItem, TodoStatus};
 use serde_json::Value;
 
-/// The three sources that can produce a TodoItem list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TodoSource {
-    TaskV2,
-}
+use crate::chat::{TodoItem, TodoStatus};
+use crate::task_progress::extract_task_id;
 
-/// Internal mutable task state used while accumulating V2 events.
-struct TaskState {
-    subject: String,
-    status: String,
-    active_form: String,
-}
-
-/// Normalize raw payload from a given source into a canonical `TodoItem` list.
-pub fn normalize_todos(source: TodoSource, payload: &Value) -> Vec<TodoItem> {
-    match source {
-        TodoSource::TaskV2 => normalize_task_v2(payload),
-    }
-}
-
-fn normalize_task_v2(payload: &Value) -> Vec<TodoItem> {
-    let Some(events) = payload.as_array() else {
-        return Vec::new();
-    };
-
-    let mut list: Vec<TaskState> = Vec::new();
-    let mut map: HashMap<String, usize> = HashMap::new();
-
+/// The todo list after replaying `events` in order. Each event is
+/// `{ toolName, args, result? }`; anything else is ignored.
+pub fn normalize_task_events(events: &[Value]) -> Vec<TodoItem> {
+    let mut list = TaskList::default();
     for event in events {
-        let tool_name = event.get("toolName").and_then(Value::as_str);
         let args = event.get("args");
-        match tool_name {
-            Some("TaskCreate") => create_task(event, args, &mut list, &mut map),
-            Some("TaskUpdate") => update_task(args, &mut list, &mut map),
-            Some("TaskStop") => {
-                let task_id = arg_str(args, "taskId").unwrap_or("");
-                if let Some(&idx) = map.get(task_id) {
-                    list[idx].status = "deleted".to_string();
-                }
-            }
+        match event.get("toolName").and_then(Value::as_str) {
+            Some("TaskCreate") => list.create(event.get("result"), args),
+            Some("TaskUpdate") => list.update(args),
+            Some("TaskStop") => list.stop(args),
             _ => {}
         }
     }
-
-    list.into_iter()
-        .filter(|t| t.status != "deleted")
-        .map(|t| TodoItem {
-            content: t.subject,
-            status: task_status_to_todo_status(&t.status),
-            active_form: t.active_form,
-        })
-        .collect()
+    list.into_todos()
 }
 
-/// `(event.args.<key> as string) || fallback` — a present, non-empty string.
+struct Task {
+    subject: String,
+    active_form: String,
+    /// `None` while the task is deleted; a later status update brings it back.
+    status: Option<TodoStatus>,
+}
+
+#[derive(Default)]
+struct TaskList {
+    tasks: Vec<Task>,
+    by_id: HashMap<String, usize>,
+    /// The highest numeric id in `by_id`, 0 when there is none.
+    highest_id: u64,
+}
+
+impl TaskList {
+    fn create(&mut self, result: Option<&Value>, args: Option<&Value>) {
+        let id = result
+            .and_then(extract_task_id)
+            .unwrap_or_else(|| self.next_id());
+        let subject = arg_str(args, "subject").map_or_else(|| format!("Task #{id}"), str::to_owned);
+        let active_form =
+            arg_str(args, "activeForm").map_or_else(|| subject.clone(), str::to_owned);
+        if let Some(task) = self.get_mut(&id) {
+            // An update for this id arrived first (a partial history): keep its status.
+            task.subject = subject;
+            task.active_form = active_form;
+            return;
+        }
+        self.insert(id, subject, active_form);
+    }
+
+    fn update(&mut self, args: Option<&Value>) {
+        let Some(id) = arg_str(args, "taskId") else {
+            return;
+        };
+        let status = arg_str(args, "status");
+        let subject = arg_str(args, "subject");
+        let active_form = arg_str(args, "activeForm");
+        if let Some(task) = self.get_mut(id) {
+            if let Some(status) = status {
+                task.set_status(status);
+            }
+            if let Some(subject) = subject {
+                task.subject = subject.to_owned();
+            }
+            if let Some(active_form) = active_form {
+                task.active_form = active_form.to_owned();
+            }
+            return;
+        }
+        let subject = subject.map_or_else(|| format!("Task #{id}"), str::to_owned);
+        let active_form = active_form.map_or_else(|| subject.clone(), str::to_owned);
+        self.insert(id.to_owned(), subject, active_form);
+        if let (Some(status), Some(task)) = (status, self.tasks.last_mut()) {
+            task.set_status(status);
+        }
+    }
+
+    fn stop(&mut self, args: Option<&Value>) {
+        if let Some(task) = arg_str(args, "taskId").and_then(|id| self.get_mut(id)) {
+            task.status = None;
+        }
+    }
+
+    /// The id the CLI gives a `TaskCreate` whose result is not known yet: ids
+    /// count up from 1, so it is one past the highest numeric id seen.
+    fn next_id(&self) -> String {
+        self.highest_id.saturating_add(1).to_string()
+    }
+
+    fn get_mut(&mut self, id: &str) -> Option<&mut Task> {
+        let idx = *self.by_id.get(id)?;
+        self.tasks.get_mut(idx)
+    }
+
+    fn insert(&mut self, id: String, subject: String, active_form: String) {
+        if let Ok(numeric) = id.parse::<u64>() {
+            self.highest_id = self.highest_id.max(numeric);
+        }
+        self.by_id.insert(id, self.tasks.len());
+        self.tasks.push(Task {
+            subject,
+            active_form,
+            status: Some(TodoStatus::Pending),
+        });
+    }
+
+    fn into_todos(self) -> Vec<TodoItem> {
+        self.tasks
+            .into_iter()
+            .filter_map(|task| {
+                Some(TodoItem {
+                    status: task.status?,
+                    content: task.subject,
+                    active_form: task.active_form,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Task {
+    /// Applies a `TaskUpdate` status: `deleted` hides the task, and any other
+    /// unknown value reads as pending.
+    fn set_status(&mut self, status: &str) {
+        self.status = match status {
+            "deleted" => None,
+            "completed" => Some(TodoStatus::Completed),
+            "in_progress" => Some(TodoStatus::InProgress),
+            _ => Some(TodoStatus::Pending),
+        };
+    }
+}
+
+/// `args.<key>` when it is a non-empty string.
 fn arg_str<'a>(args: Option<&'a Value>, key: &str) -> Option<&'a str> {
     args?
         .get(key)
@@ -65,80 +147,6 @@ fn arg_str<'a>(args: Option<&'a Value>, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn extract_task_number(s: &str) -> Option<String> {
-    let idx = s.find("Task #")?;
-    let rest = &s[idx + "Task #".len()..];
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-    if digits.is_empty() {
-        None
-    } else {
-        Some(digits)
-    }
-}
-
-fn task_status_to_todo_status(status: &str) -> TodoStatus {
-    match status {
-        "completed" => TodoStatus::Completed,
-        "in_progress" => TodoStatus::InProgress,
-        _ => TodoStatus::Pending,
-    }
-}
-
 #[cfg(test)]
 #[path = "todo_normalize_tests.rs"]
 mod tests;
-
-fn create_task(
-    event: &Value,
-    args: Option<&Value>,
-    list: &mut Vec<TaskState>,
-    map: &mut HashMap<String, usize>,
-) {
-    let result_str = event.get("result").and_then(Value::as_str).unwrap_or("");
-    let id = extract_task_number(result_str).unwrap_or_else(|| (map.len() + 1).to_string());
-    let subject = arg_str(args, "subject")
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("Task #{id}"));
-    let active_form = arg_str(args, "activeForm")
-        .map(str::to_string)
-        .unwrap_or_else(|| subject.clone());
-    let idx = list.len();
-    list.push(TaskState {
-        subject,
-        status: "pending".to_string(),
-        active_form,
-    });
-    map.insert(id, idx);
-}
-
-fn update_task(args: Option<&Value>, list: &mut Vec<TaskState>, map: &mut HashMap<String, usize>) {
-    let task_id = arg_str(args, "taskId").unwrap_or("");
-    let new_status = arg_str(args, "status").unwrap_or("");
-    if let Some(&idx) = map.get(task_id) {
-        if !new_status.is_empty() {
-            list[idx].status = new_status.to_string();
-        }
-        if let Some(subject) = arg_str(args, "subject") {
-            list[idx].subject = subject.to_string();
-        }
-        if let Some(active_form) = arg_str(args, "activeForm") {
-            list[idx].active_form = active_form.to_string();
-        }
-    } else if !task_id.is_empty() {
-        let subject = arg_str(args, "subject")
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("Task #{task_id}"));
-        let status = if new_status.is_empty() {
-            "pending".to_string()
-        } else {
-            new_status.to_string()
-        };
-        let idx = list.len();
-        list.push(TaskState {
-            subject: subject.clone(),
-            status,
-            active_form: subject,
-        });
-        map.insert(task_id.to_string(), idx);
-    }
-}
