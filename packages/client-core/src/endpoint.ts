@@ -4,7 +4,7 @@ export interface ClientSocket {
   onopen: (() => void) | null;
   onmessage: ((event: { data: string | ArrayBuffer }) => void) | null;
   onclose: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event?: { message?: string }) => void) | null;
   send(data: string): void;
   close(): void;
 }

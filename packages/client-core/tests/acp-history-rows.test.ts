@@ -1,9 +1,10 @@
+import { runtime } from './runtime';
 /** History answers as turn rows (todo #467): every encoding flattens into `updates`, with each row's info in `turnRows`. */
 import { describe, expect, it, vi } from 'vitest';
 import { strToU8, zlibSync } from 'fflate';
-import { requestHistoryAround, requestHistoryPage } from '../acp-history-client';
-import { initializeRequest } from '../acp-capability-state';
-import type { RpcConnection } from '../acp-rpc-connection';
+import { requestHistoryAround, requestHistoryPage } from '../src/acp-history-client';
+import { initializeRequest } from '../src/acp-capability-state';
+import type { RpcConnection } from '../src/acp-rpc-connection';
 
 const ENDED = { phase: 'ended', needsYou: false };
 const item = (id: string) => ({ sessionUpdate: 'agent_message', messageId: id, content: [{ type: 'text', text: id }] });
@@ -31,7 +32,7 @@ function connectionReturning(result: unknown) {
     }
     return Promise.resolve(result);
   });
-  return { sendRequest } as unknown as RpcConnection;
+  return { sendRequest, runtime } as unknown as RpcConnection;
 }
 
 async function page(result: Record<string, unknown>) {
@@ -76,7 +77,9 @@ describe('history as turn rows', () => {
   });
 
   it('the desktop opts into turn rows', () => {
-    const meta = initializeRequest({ name: 'x', version: '1' })._meta!['_mainframe.dev'] as Record<string, unknown>;
+    const meta = initializeRequest({ name: 'x', version: '1' }, runtime.binary !== undefined)._meta![
+      '_mainframe.dev'
+    ] as Record<string, unknown>;
     expect(meta.turnRows).toBe(true);
   });
 });

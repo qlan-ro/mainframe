@@ -1,3 +1,4 @@
+import type { AcpBinaryRuntime } from './acp-runtime';
 /**
  * Completes JSON-RPC responses that announce their batches as binary frames
  * (`batchFrames: N`): holds each such response until its N frames are in,
@@ -25,7 +26,10 @@ export class BinaryResponses<Entry> {
   private readonly frames = new BinaryFrameAssembler();
   private readonly parked = new Map<string, Parked<Entry>>();
 
-  constructor(private readonly host: BinaryResponseHost<Entry>) {}
+  constructor(
+    private readonly host: BinaryResponseHost<Entry>,
+    private readonly runtime?: AcpBinaryRuntime,
+  ) {}
 
   /**
    * The response for `key` arrived: wait for (or take) its frames. Resolves
@@ -57,11 +61,12 @@ export class BinaryResponses<Entry> {
   }
 
   private complete(key: string, parked: Parked<Entry>): Promise<void> | undefined {
+    if (!this.runtime) throw new Error('binary history is unavailable');
     const frames = this.frames.take(key, parked.expected);
     if (!frames) return undefined;
     this.parked.delete(key);
     const { entry, result } = parked;
-    return inflateBinaryFrames(frames).then(
+    return inflateBinaryFrames(frames, this.runtime).then(
       (inflatedBatches) => {
         if (!this.host.isWaiting(key, entry)) return;
         const settled: Record<string, unknown> = { ...result, inflatedBatches };

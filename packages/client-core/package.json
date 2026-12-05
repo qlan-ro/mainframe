@@ -6,6 +6,14 @@
   "exports": "./src/index.ts",
   "scripts": {
     "lint": "eslint src",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@qlan-ro/mainframe-types": "workspace:*",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

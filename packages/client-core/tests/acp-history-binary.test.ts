@@ -1,8 +1,9 @@
+import { runtime } from './runtime';
 /** History results carrying `inflatedBatches` (binary frames) fold into `updates` with the same safety as base64 batches. */
 import { describe, expect, it, vi } from 'vitest';
-import { requestHistoryAround, requestHistoryPage } from '../acp-history-client';
-import { initializeRequest } from '../acp-capability-state';
-import type { RpcConnection } from '../acp-rpc-connection';
+import { requestHistoryAround, requestHistoryPage } from '../src/acp-history-client';
+import { initializeRequest } from '../src/acp-capability-state';
+import type { RpcConnection } from '../src/acp-rpc-connection';
 
 const update = (n: number) => ({ sessionUpdate: 'usage_update', used: n, size: 10 });
 
@@ -15,7 +16,7 @@ function connectionReturning(result: unknown) {
     }
     return Promise.resolve(result);
   });
-  return { sendRequest } as unknown as RpcConnection;
+  return { sendRequest, runtime } as unknown as RpcConnection;
 }
 
 describe('inflated batches', () => {
@@ -67,15 +68,19 @@ describe('inflated batches', () => {
 
 describe('initializeRequest', () => {
   it('opts into binary history frames where the platform can inflate them', () => {
-    const meta = initializeRequest({ name: 'x', version: '1' })._meta!['_mainframe.dev'] as Record<string, unknown>;
+    const meta = initializeRequest({ name: 'x', version: '1' }, true)._meta!['_mainframe.dev'] as Record<
+      string,
+      unknown
+    >;
     expect(meta.binaryHistoryFrames).toBe(true);
     expect(meta.compressedReplay).toBe(true);
   });
 
-  it('does not opt in without DecompressionStream', () => {
-    vi.stubGlobal('DecompressionStream', undefined);
-    const meta = initializeRequest({ name: 'x', version: '1' })._meta!['_mainframe.dev'] as Record<string, unknown>;
-    vi.unstubAllGlobals();
+  it('does not opt in without a binary inflater', () => {
+    const meta = initializeRequest({ name: 'x', version: '1' }, false)._meta!['_mainframe.dev'] as Record<
+      string,
+      unknown
+    >;
     expect('binaryHistoryFrames' in meta).toBe(false);
   });
 });

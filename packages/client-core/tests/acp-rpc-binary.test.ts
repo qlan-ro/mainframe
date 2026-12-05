@@ -1,19 +1,15 @@
+import { runtime } from './runtime';
+import type { ClientSocket } from '../src/endpoint';
 /**
  * Binary history responses on `RpcConnection`: frames tied to a response by
  * request id, in any order and interleaved with other traffic, a corrupt or
  * inconsistent frame, and the old text form untouched.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { RpcConnection, type AcpSocketLike } from '../acp-rpc-connection';
-import {
-  binaryFrame,
-  binaryFramesFor,
-  binaryResponseFrame,
-  deflateBatch,
-  syntheticUpdates,
-} from './support/synthetic-history';
+import { RpcConnection } from '../src/acp-rpc-connection';
+import { binaryFrame, binaryFramesFor, binaryResponseFrame, deflateBatch, syntheticUpdates } from './synthetic-history';
 
-class FakeSocket implements AcpSocketLike {
+class FakeSocket implements ClientSocket {
   binaryType = 'blob';
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
@@ -30,7 +26,7 @@ class FakeSocket implements AcpSocketLike {
 
 async function open() {
   const socket = new FakeSocket();
-  const conn = new RpcConnection('ws://test', () => socket);
+  const conn = new RpcConnection('ws://test', () => socket, runtime);
   const opening = conn.open();
   socket.onopen?.();
   await opening;

@@ -1,3 +1,4 @@
+import type { AcpReplayRuntime } from './acp-runtime';
 /**
  * Turn rows (todo #467) as this client consumes them: a row's items are the
  * item stream's own create frames, so they go to the `session/update`
@@ -34,16 +35,16 @@ export interface SplitRows {
  * malformed extra entry cannot pass beside the advertised count. The log names
  * the row and the failing paths, never the row's content.
  */
-export function validateRows(raw: unknown[], count: number): TurnRow[] | undefined {
+export function validateRows(raw: unknown[], count: number, runtime: AcpReplayRuntime): TurnRow[] | undefined {
   if (raw.length !== count) {
-    console.warn(`[acp-client] row batch carried ${raw.length} entries, expected ${count}`);
+    runtime.warn(`[acp-client] row batch carried ${raw.length} entries, expected ${count}`);
     return undefined;
   }
   const rows: TurnRow[] = [];
   for (const [index, entry] of raw.entries()) {
     const parsed = TurnRowSchema.safeParse(entry);
     if (!parsed.success) {
-      console.warn(`[acp-client] rejected malformed turn row ${index} at ${issuePaths(parsed.error.issues)}`);
+      runtime.warn(`[acp-client] rejected malformed turn row ${index} at ${issuePaths(parsed.error.issues)}`);
       return undefined;
     }
     rows.push(parsed.data);
@@ -52,11 +53,15 @@ export function validateRows(raw: unknown[], count: number): TurnRow[] | undefin
 }
 
 /** The rows of base64 row batches, in order; `undefined` when a batch is unusable. */
-export function decodeRowBatches(batches: readonly ReplayBatchParams[], sessionId: string): TurnRow[] | undefined {
+export function decodeRowBatches(
+  batches: readonly ReplayBatchParams[],
+  sessionId: string,
+  runtime: AcpReplayRuntime,
+): TurnRow[] | undefined {
   const rows: TurnRow[] = [];
   for (const batch of batches) {
-    const raw = batch.sessionId === sessionId ? inflateReplayBatch(batch) : undefined;
-    const decoded = raw && validateRows(raw, batch.count);
+    const raw = batch.sessionId === sessionId ? inflateReplayBatch(batch, runtime) : undefined;
+    const decoded = raw && validateRows(raw, batch.count, runtime);
     if (!decoded) return undefined;
     rows.push(...decoded);
   }
@@ -70,15 +75,16 @@ export function decodeRowBatches(batches: readonly ReplayBatchParams[], sessionI
  */
 export function readTurnRows(
   params: unknown,
+  runtime: AcpReplayRuntime,
 ): { sessionId: string; rows: readonly TurnRow[] } | { sessionId?: string; rows?: undefined } {
   const parsed = TurnRowsParamsSchema.safeParse(params);
   if (!parsed.success) {
-    console.warn(`[acp-client] dropped malformed turn_rows at ${issuePaths(parsed.error.issues)}`);
+    runtime.warn(`[acp-client] dropped malformed turn_rows at ${issuePaths(parsed.error.issues)}`);
     const named = (params as { sessionId?: unknown } | null | undefined)?.sessionId;
     return typeof named === 'string' ? { sessionId: named } : {};
   }
   const { sessionId, batches, rows } = parsed.data;
-  const read = batches ? decodeRowBatches(batches, sessionId) : (rows ?? []);
+  const read = batches ? decodeRowBatches(batches, sessionId, runtime) : (rows ?? []);
   return read ? { sessionId, rows: read } : { sessionId };
 }
 

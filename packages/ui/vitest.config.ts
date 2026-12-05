@@ -15,7 +15,6 @@ export default defineConfig({
     globals: true,
     env: { NODE_ENV: 'development' },
     exclude: ['node_modules/**', 'dist/**', 'src-tauri/**'],
-    setupFiles: ['src/__tests__/setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
@@ -29,14 +28,17 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'dom',
+          setupFiles: ['src/__tests__/setup.ts'],
           environment: 'jsdom',
           include: ['src/**/*.test.tsx'],
         },
       },
+      '../client-core/vitest.config.ts',
       {
         extends: true,
         test: {
           name: 'node',
+          setupFiles: ['src/__tests__/setup.ts'],
           environment: 'node',
           include: ['src/**/*.test.ts'],
         },

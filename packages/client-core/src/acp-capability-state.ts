@@ -1,4 +1,3 @@
-import { canInflateBinaryFrames } from './acp-binary-frame';
 import {
   MAINFRAME_META_NAMESPACE,
   PINNED_PROTOCOL_VERSION,
@@ -13,8 +12,12 @@ export type CapabilitiesListener = (capabilities: MainframeCapabilities | null) 
 export function parseCapabilities(response: InitializeResponse): MainframeCapabilities | null {
   const raw = response._meta?.[MAINFRAME_META_NAMESPACE];
   if (raw === undefined) return null;
-  const parsed = MainframeCapabilitiesSchema.safeParse(raw);
-  return parsed.success ? parsed.data : null;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const capabilities = { ...raw } as Record<string, unknown>;
+  for (const [key, schema] of Object.entries(MainframeCapabilitiesSchema.shape)) {
+    if (!schema.safeParse(capabilities[key]).success) delete capabilities[key];
+  }
+  return MainframeCapabilitiesSchema.parse(capabilities);
 }
 export class AcpCapabilityState {
   private snapshot: MainframeCapabilities | null = null;
@@ -34,7 +37,10 @@ export class AcpCapabilityState {
   }
 }
 
-export function initializeRequest(info: { name: string; version: string }): InitializeRequest {
+export function initializeRequest(
+  info: { name: string; version: string },
+  binaryHistoryFrames: boolean,
+): InitializeRequest {
   return {
     protocolVersion: PINNED_PROTOCOL_VERSION,
     info,
@@ -48,7 +54,7 @@ export function initializeRequest(info: { name: string; version: string }): Init
         // Replays and history as turn rows, each turn's state stamped by the daemon (todo #467).
         [TURN_ROWS_OPT_IN_KEY]: true,
         // Large history responses as binary frames, only where the platform can inflate them.
-        ...(canInflateBinaryFrames() && { binaryHistoryFrames: true }),
+        ...(binaryHistoryFrames && { binaryHistoryFrames: true }),
       },
     },
   };

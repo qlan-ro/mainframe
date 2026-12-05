@@ -1,14 +1,7 @@
 import { AcpFacadeClient } from '../acp-client';
-import type { AcpSocketLike } from '../acp-rpc-connection';
+import type { ClientSocket } from '@qlan-ro/mainframe-client-core';
 
-// ---------------------------------------------------------------------------
-// FakeSocket — constructor-injected stand-in for the WS transport. Unlike
-// ws-client.test.ts's global `vi.stubGlobal('WebSocket', ...)`, AcpFacadeClient
-// takes its socket factory as a constructor dep (advisor guidance: injectable,
-// not global monkey-patching) — so tests just pass one in.
-// ---------------------------------------------------------------------------
-
-export class FakeSocket implements AcpSocketLike {
+export class FakeSocket implements ClientSocket {
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
   onclose: (() => void) | null = null;
