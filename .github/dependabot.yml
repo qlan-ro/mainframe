@@ -19,13 +19,6 @@ updates:
       # refresh, PR #929). Unblocks when tracker todo #436 lands the upgrade;
       # that PR deletes this entry.
       - dependency-name: '@assistant-ui/*'
-      # Changesets 3 needs changesets/action v2, which renames the inputs
-      # version.yml passes. Unblocks when one PR upgrades both, together with
-      # the changesets/action entry below.
-      - dependency-name: '@changesets/cli'
-        versions: ['>=3.0.0']
-      - dependency-name: '@changesets/changelog-github'
-        versions: ['>=1.0.0']
       # The Tauri CLI rejects a build whose JS packages and Rust crates differ
       # in major or minor version, and no PR check compiles the shell. Bump
       # these by hand in the same PR as packages/app-tauri/src-tauri's crates.
@@ -51,7 +44,3 @@ updates:
     schedule:
       interval: 'weekly'
     rebase-strategy: 'disabled'
-    ignore:
-      # v2 pairs with Changesets 3; see the npm entries above.
-      - dependency-name: 'changesets/action'
-        versions: ['>=2.0.0']
