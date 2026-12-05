@@ -8,7 +8,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { TranscriptViewModels } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/transcript-view-models';

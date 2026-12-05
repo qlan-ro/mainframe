@@ -5,8 +5,11 @@
  * forwards straight to the host, `fullReplay`, or `replay` the attachment
  * already owns: this module holds no state of its own.
  */
-import { clearsRetryStatus } from './retry-status-events';
-import type { AcpSessionAttachmentHost, AcpSessionClientPort } from './acp-session-attachment-types';
+import { clearsRetryStatus } from '@qlan-ro/mainframe-client-core/controller/retry-status-events';
+import type {
+  AcpSessionAttachmentHost,
+  AcpSessionClientPort,
+} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 import type { FullReplayRetry } from './acp-full-replay';
 import type { ReplayWindowCoordinator } from './acp-replay-coordinator';
 

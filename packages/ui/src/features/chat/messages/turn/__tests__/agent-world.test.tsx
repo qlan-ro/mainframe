@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useLayoutStore } from '@/store/layout';
 import { onSurfaceIntent } from '@/store/surface-intents';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { OwnChatStateProvider } from '../../../runtime/own-chat-state';
 import { ChatFileBasesContext } from '../../../tools/chat-file-bases';
 import { useWorkflowRun } from '../../../workflow/use-workflow-run';

@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
-import type { ChatThreadState } from '../../../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { assistant, bash, scope, text, user } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 import type { TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { releaseTranscriptViewModels, transcriptViewModels, useTranscriptTurns } from '../use-transcript-turns';

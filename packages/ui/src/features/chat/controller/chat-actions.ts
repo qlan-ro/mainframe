@@ -16,9 +16,10 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { buildPendingMessage, parseSendInput } from './chat-reconcile';
+import { parseSendInput } from './parse-send-input';
+import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
-import { previewsById } from './local-attachments';
+import { previewsById } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
 import { wantsSteer } from './steer';
 import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
@@ -32,7 +33,11 @@ import {
 } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { heldTimestamp, matchQueued, noteQueued } from '../composer/queue/sent-order';
-import type { ChatStateEvent, ChatThreadState, PendingUserMessage } from './chat-thread-state';
+import type {
+  ChatStateEvent,
+  ChatThreadState,
+  PendingUserMessage,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatActionHost {
   getPort(): number;

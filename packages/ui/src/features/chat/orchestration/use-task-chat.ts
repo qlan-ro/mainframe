@@ -16,7 +16,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
-import type { ChatThreadState, LoadState } from '../controller/chat-thread-state';
+import type { ChatThreadState, LoadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AgentWorld } from '../messages/turn/agent-world';
 import { chatTurns, overCalls } from '../messages/turn/chat-turns';
 import { useAgentWorld } from '../messages/turn/use-live-children';

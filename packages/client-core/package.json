@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",
     "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
     "./test/synthetic-history": "./tests/synthetic-history.ts"

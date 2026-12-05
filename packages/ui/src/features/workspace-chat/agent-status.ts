@@ -10,7 +10,7 @@ import {
   type AgentCallFacts,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/agent-call-facts';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { resumedAgentId, subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import type { AgentStatus } from './ConversationHeader';

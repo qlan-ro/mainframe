@@ -16,8 +16,11 @@ import type {
   TranscriptMessageStatus,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { describeSendError, sendRemedyOf } from './describe-send-error';
-import type { ChatThreadState, PendingUserMessage } from './chat-thread-state';
-import { projectLocalAttachments, type LocalAttachmentPreview } from './local-attachments';
+import type { ChatThreadState, PendingUserMessage } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import {
+  projectLocalAttachments,
+  type LocalAttachmentPreview,
+} from '@qlan-ro/mainframe-client-core/controller/local-attachments';
 
 // ---------------------------------------------------------------------------
 // Pending message projection

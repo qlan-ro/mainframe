@@ -21,7 +21,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { ControlRequest, ControlUpdate, PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
-import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   buildPermissionResponse,
   buildAskUserQuestionResponse,

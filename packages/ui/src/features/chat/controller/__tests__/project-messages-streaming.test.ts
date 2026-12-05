@@ -14,7 +14,10 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';
 
 const asst = (id: string, extra: Partial<TranscriptMessageLike> = {}): TranscriptMessageLike => ({

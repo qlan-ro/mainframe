@@ -20,7 +20,7 @@ import {
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { buildChatExtras, isRunningFromState } from '../../../runtime/chat-extras';
 import { TranscriptScrollProvider } from '../../../thread/transcript-scroll-context';

@@ -10,7 +10,7 @@ import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { TurnFixture, assistant, bash, prompt, running, stamp, text, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';

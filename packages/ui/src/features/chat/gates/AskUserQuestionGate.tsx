@@ -23,7 +23,7 @@ import {
   QuestionnaireSubmit,
 } from '@/components/ui/questionnaire';
 import { cn } from '@/lib/utils';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import {
   GateCardShell,
   GATE_BODY_INSET,
