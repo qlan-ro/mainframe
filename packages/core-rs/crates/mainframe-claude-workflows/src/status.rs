@@ -47,7 +47,7 @@ pub enum TaskUpdateAction {
 /// the tracker task, and an unknown status ends it as `Stopped` with a warning.
 pub fn task_update_action(status: &str) -> TaskUpdateAction {
     let Some(parsed) = CliTaskStatus::parse(status) else {
-        tracing::warn!(status, "unknown claude workflow task status");
+        tracing::warn!("unknown claude workflow task status");
         return TaskUpdateAction::End(BackgroundTaskStatus::Stopped);
     };
     match parsed {

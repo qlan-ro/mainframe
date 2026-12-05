@@ -4,6 +4,7 @@
 //! a shard lock across a broadcast send.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use dashmap::DashMap;
 use mainframe_types::claude_workflow::{
@@ -32,9 +33,15 @@ pub struct ProgressUsage {
     pub duration_ms: i64,
 }
 
+#[derive(Debug, Default)]
+struct ChatRuns {
+    generation: Arc<()>,
+    tasks: HashMap<String, ClaudeWorkflowRun>,
+}
+
 #[derive(Debug)]
 pub struct ClaudeWorkflowStore {
-    runs: DashMap<String, HashMap<String, ClaudeWorkflowRun>>,
+    runs: DashMap<String, ChatRuns>,
     sender: broadcast::Sender<RunEvent>,
 }
 
@@ -55,11 +62,11 @@ impl ClaudeWorkflowStore {
     /// already held for the chat is left untouched.
     pub fn seed(&self, chat_id: &str, task_id: &str, workflow_name: Option<String>) {
         let mut chat = self.runs.entry(chat_id.to_string()).or_default();
-        if chat.contains_key(task_id) {
+        if chat.tasks.contains_key(task_id) {
             return;
         }
         let run = ClaudeWorkflowRun::new_seed(task_id, workflow_name);
-        chat.insert(task_id.to_string(), run.clone());
+        chat.tasks.insert(task_id.to_string(), run.clone());
         drop(chat);
         self.emit(chat_id, run);
     }
@@ -76,7 +83,7 @@ impl ClaudeWorkflowStore {
         let Some(mut chat) = self.runs.get_mut(chat_id) else {
             return;
         };
-        let Some(run) = chat.get_mut(task_id) else {
+        let Some(run) = chat.tasks.get_mut(task_id) else {
             return;
         };
         if run.run_id.is_some() {
@@ -106,7 +113,7 @@ impl ClaudeWorkflowStore {
         let Some(mut chat) = self.runs.get_mut(chat_id) else {
             return;
         };
-        let Some(run) = chat.get_mut(task_id) else {
+        let Some(run) = chat.tasks.get_mut(task_id) else {
             return;
         };
 
@@ -138,7 +145,7 @@ impl ClaudeWorkflowStore {
         let Some(mut chat) = self.runs.get_mut(chat_id) else {
             return;
         };
-        let Some(run) = chat.get_mut(task_id) else {
+        let Some(run) = chat.tasks.get_mut(task_id) else {
             return;
         };
         if run.status.is_terminal() {
@@ -161,22 +168,35 @@ impl ClaudeWorkflowStore {
     /// `merge::merge_runs`.
     pub fn apply_record(&self, chat_id: &str, incoming: ClaudeWorkflowRun) {
         let mut chat = self.runs.entry(chat_id.to_string()).or_default();
-        let task_id = incoming.task_id.clone();
+        if let Some(resolved) = update_record(&mut chat.tasks, incoming) {
+            drop(chat);
+            self.emit(chat_id, resolved);
+        }
+    }
 
-        let resolved = match chat.get(&task_id) {
-            Some(retained) => {
-                let resolved = resolve_record(retained, &incoming);
-                if &resolved == retained {
-                    return;
-                }
-                resolved
-            }
-            None => incoming,
+    pub(crate) fn begin_reconcile(&self, chat_id: &str) -> Arc<()> {
+        self.runs
+            .entry(chat_id.to_owned())
+            .or_default()
+            .generation
+            .clone()
+    }
+
+    pub(crate) fn finish_reconcile(
+        &self,
+        chat_id: &str,
+        generation: &Arc<()>,
+        record: ClaudeWorkflowRun,
+    ) {
+        let Some(mut chat) = self.runs.get_mut(chat_id) else {
+            return;
         };
-
-        chat.insert(task_id, resolved.clone());
-        drop(chat);
-        self.emit(chat_id, resolved);
+        if Arc::ptr_eq(generation, &chat.generation)
+            && let Some(resolved) = update_record(&mut chat.tasks, record)
+        {
+            drop(chat);
+            self.emit(chat_id, resolved);
+        }
     }
 
     /// The CLI-exit sweep's workflow counterpart. Only running runs are
@@ -186,7 +206,7 @@ impl ClaudeWorkflowStore {
             return;
         };
         let mut updated = Vec::new();
-        for run in chat.values_mut() {
+        for run in chat.tasks.values_mut() {
             if run.status == ClaudeWorkflowRunStatus::Running {
                 run.status = ClaudeWorkflowRunStatus::Stopped;
                 run.terminal_at = Some(now_ms());
@@ -204,7 +224,7 @@ impl ClaudeWorkflowStore {
         let mut runs: Vec<ClaudeWorkflowRun> = self
             .runs
             .get(chat_id)
-            .map(|chat| chat.values().cloned().collect())
+            .map(|chat| chat.tasks.values().cloned().collect())
             .unwrap_or_default();
         sort_runs(&mut runs);
         runs
@@ -227,5 +247,47 @@ impl ClaudeWorkflowStore {
 impl Default for ClaudeWorkflowStore {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn update_record(
+    tasks: &mut HashMap<String, ClaudeWorkflowRun>,
+    incoming: ClaudeWorkflowRun,
+) -> Option<ClaudeWorkflowRun> {
+    let resolved = match tasks.get(&incoming.task_id) {
+        Some(retained) => {
+            let resolved = resolve_record(retained, &incoming);
+            if &resolved == retained {
+                return None;
+            }
+            resolved
+        }
+        None => incoming,
+    };
+    tasks.insert(resolved.task_id.clone(), resolved.clone());
+    Some(resolved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleted_chat_invalidates_pending_reconcile() {
+        let store = ClaudeWorkflowStore::new();
+        let pending = store.begin_reconcile("chat");
+        store.remove_chat("chat");
+        let mut events = store.subscribe();
+        let record = ClaudeWorkflowRun::new_seed("old-task", None);
+        store.finish_reconcile("chat", &pending, record.clone());
+        assert!(store.runs_for_chat("chat").is_empty());
+        store.seed("chat", "new-task", None);
+        assert!(events.try_recv().is_ok());
+        store.finish_reconcile("chat", &pending, record);
+        assert_eq!(store.runs_for_chat("chat").len(), 1);
+        assert!(matches!(
+            events.try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        ));
     }
 }
