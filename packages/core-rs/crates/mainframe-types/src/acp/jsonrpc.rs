@@ -100,12 +100,14 @@ struct RawOutcome {
     /// `Some(Value::Null)` for `"result": null`, `None` when the key is absent.
     #[serde(default, deserialize_with = "present")]
     result: Option<Value>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present")]
     error: Option<JsonRpcErrorObject>,
 }
 
-fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Value>, D::Error> {
-    Value::deserialize(deserializer).map(Some)
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
 }
 
 impl TryFrom<RawOutcome> for JsonRpcOutcome {

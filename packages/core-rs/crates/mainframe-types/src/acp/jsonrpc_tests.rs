@@ -45,6 +45,8 @@ fn response_with_both_or_neither_outcome_fails_to_decode() {
         "jsonrpc": "2.0", "id": 1, "result": {}, "error": { "code": 1, "message": "x" }
     });
     assert!(serde_json::from_value::<JsonRpcResponse>(both).is_err());
+    let null_error = json!({ "jsonrpc": "2.0", "id": 1, "result": 42, "error": null });
+    assert!(serde_json::from_value::<JsonRpcResponse>(null_error).is_err());
     let neither = json!({ "jsonrpc": "2.0", "id": 1 });
     assert!(serde_json::from_value::<JsonRpcResponse>(neither).is_err());
 }
