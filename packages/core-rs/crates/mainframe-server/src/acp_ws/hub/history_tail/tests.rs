@@ -163,6 +163,8 @@ async fn restart_replays_the_tail_without_canonical_restoration_then_pages_full_
         completed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         redelivered_gate: None,
         preview_ids: &cached.preview_ids,
+        subagent_preview: false,
+        partial_list: false,
     };
     hub.reset_session(&conn, &fixture.chat_id, seed, |_| {});
     let snapshot = ManagerPorts::new(Some(manager.clone()))

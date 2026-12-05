@@ -17,12 +17,17 @@ it('uses the prototype inks in both themes', () => {
 
 it('matches the frame, work header, and marker geometry', () => {
   const header = chat('messages/turn/WorkHeader.tsx');
-  expect(header.match(/rounded-\[7px\]/g)).toHaveLength(2);
+  // The record is Trace's turn level (T1h, #471): a 28 px line around Trace's trigger, with no frame of its own.
+  expect(header).toMatch(/<div className="flex min-h-7 [^"]*">\s*<TraceCollapsibleTrigger/);
+  expect(header).not.toMatch(/rounded-\[7px\]/);
   const table = chat('parts/markdown-table.tsx');
   expect(table).toContain('mf-tr-table');
   expect(table).toContain('text-sm/5');
   expect(table.match(/px-3 py-\[7px\]/g)).toHaveLength(2);
-  expect(chat('tools/markers/MarkerPill.tsx')).toMatch(/h-6\.5 .*rounded-\[13px\].*px-\[11px\] mf-tr-marker-label/);
+  // On Trace (#471) the pill keeps its geometry and its words are the TraceLine inside it.
+  const pill = chat('tools/markers/MarkerPill.tsx');
+  expect(pill).toMatch(/h-6\.5 .*rounded-\[13px\].*px-\[11px\]/);
+  expect(pill).toMatch(/<TraceLine[^>]*className="mf-tr-marker-label /);
 });
 
 it('records the prototype markdown choices in T1b', () => {

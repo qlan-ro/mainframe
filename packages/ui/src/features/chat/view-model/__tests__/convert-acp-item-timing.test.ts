@@ -1,7 +1,10 @@
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { MAINFRAME_META_NAMESPACE, type SessionUpdate } from '@qlan-ro/mainframe-types';
 import { describe, expect, it } from 'vitest';
-import { AcpItemAccumulator, type AccumulatedItem } from '../acp-item-accumulator';
+import {
+  AcpItemAccumulator,
+  type AccumulatedItem,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 
 const startedAt = 1790899200123;
@@ -19,7 +22,7 @@ function call(id: string, meta: Record<string, unknown> = {}): AccumulatedItem {
   };
 }
 
-function toolParts(messages: readonly ThreadMessageLike[]) {
+function toolParts(messages: readonly TranscriptMessageLike[]) {
   return messages
     .flatMap((message) => (typeof message.content === 'string' ? [] : message.content))
     .filter((part) => part.type === 'tool-call');

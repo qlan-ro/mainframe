@@ -175,7 +175,7 @@ async fn detect_package_json(real_root: &Path, fp: &mut ProjectFingerprint) {
 /// Collects dependency names from both pyproject layouts: PEP 621
 /// (`[project].dependencies`, a list of requirement strings) and poetry
 /// (`[tool.poetry...dependencies]`, tables keyed by name).
-fn pyproject_dependencies(parsed: &toml::Value) -> Vec<String> {
+fn pyproject_dependencies(parsed: &toml::Table) -> Vec<String> {
     let mut names = Vec::new();
     if let Some(project) = parsed.get("project") {
         let lists = std::iter::once(project.get("dependencies")).chain(
@@ -231,7 +231,7 @@ async fn detect_pyproject(real_root: &Path, fp: &mut ProjectFingerprint) {
     let Some(raw) = read_contained_root_file(real_root, "pyproject.toml").await else {
         return;
     };
-    let Ok(parsed) = raw.parse::<toml::Value>() else {
+    let Ok(parsed) = raw.parse::<toml::Table>() else {
         tracing::warn!("pyproject.toml is not valid TOML; skipping it");
         return;
     };

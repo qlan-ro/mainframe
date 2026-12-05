@@ -321,6 +321,8 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `PATCH /api/chats/{id}/effort` | Set effort level | `{ effort }` | `ok_empty` |
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
+| `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
+| `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
 
@@ -332,7 +334,8 @@ before the facade is touched.
 |---|---|---|---|
 | `POST /api/chats` | Create a chat | `{ projectId?, adapterId?, model?, permissionMode?, worktreePath?, branchName? }` | `Chat` |
 | `PATCH /api/chats/{id}/config` | Update adapter/model/permission-mode/plan-mode | `{ adapterId?, model?, permissionMode?, planMode? }` | `ok_empty` |
-| `POST /api/chats/{id}/interrupt` | Interrupt the running turn | — | `ok_empty` |
+| `POST /api/chats/{id}/interrupt` | Interrupt the running turn. Codex confirms the outcome before returning. | — | `{ outcome: "stopped" \| "forceStopped" \| "nothingToStop" }`, or 500 if termination cannot be confirmed (Codex). Other adapters return `ok_empty`. |
+| `GET /api/chats/{id}/turn-health` | Check whether a running Codex turn has gone quiet without a known running command, child turn, background task, or permission prompt | — | `{ stalled: boolean }` |
 | `POST /api/chats/{id}/resume` | Resume a paused/ended session | — | `ok_empty` |
 | `POST /api/chats/{id}/trust-workspace` | Mark the chat's workspace as trusted | — | `ok_empty` |
 | `PATCH /api/chats/{id}/queue/{messageId}` | Edit a queued (not-yet-sent) message | `{ content }` | `ok_empty` |
@@ -420,7 +423,7 @@ panel (long-running bash/agent work started from a session).
 |---|---|---|---|
 | `GET /api/chats/{chatId}/background-tasks` | List a chat's background tasks | — | Task list |
 | `GET /api/chats/{chatId}/background-tasks/{taskId}/output` | Tail a task's output file | `?bytes=` (default reads from the end) | Output text; `X-Output-Truncated` when the start is left out |
-| `POST /api/chats/{chatId}/background-tasks/{taskId}/kill` | Kill a running task | — | `ok_empty` |
+| `POST /api/chats/{chatId}/background-tasks/{taskId}/kill` | Kill a running task. Returns HTTP 409 for recovered tasks. | — | `ok_empty` or `data: { warning: string }` when the root stopped but descendant cleanup could not be verified or completed |
 
 ### External Sessions
 
@@ -552,11 +555,13 @@ tunnel, kept in its own file).
 |---|---|---|---|
 | `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified }` |
 | `GET /api/tunnel/config` | Whether a tunnel token is configured, and the last known URL | — | `{ hasToken, url }` |
-| `POST /api/tunnel/start` | Start the daemon tunnel | Optional config overrides | `ok_empty` |
-| `POST /api/tunnel/stop` | Stop the daemon tunnel | — | `ok_empty` |
-| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | Port tunnel list |
-| `POST /api/tunnel/ports/start` | Start a quick tunnel for a local port | `{ port, chatId }` | Tunnel info |
-| `POST /api/tunnel/ports/stop` | Stop a quick tunnel | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url }` | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
+| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig }` | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
+| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | `{ tunnels: [{ port, url, state, scheme, dnsVerified }], daemonPort, httpsOrigins: true }`; `dnsVerified` is `false` after a timed-out DNS check, `null` while starting |
+| `POST /api/tunnel/ports/start` | Start (or join) a quick tunnel for a local port | `{ port, chatId, consumerId?, scheme? }`: `scheme` is `http` (default) or `https`; a `consumerId` holds the tunnel until released, none pins it until a stop | `{ url, port, scheme }`; 409 when the port is already tunnelled over the other scheme; 422 when an `https` dev server's certificate is not trusted by the daemon's machine (checked before launch; cloudflared keeps verifying it); 429 when the tunnel already has 256 holders |
+| `POST /api/tunnel/ports/stop` | Stop a quick tunnel for every consumer | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/ports/release` | One consumer stops showing the tunnel; it stops when no consumer or pin is left | `{ port, consumerId }` | `{ released, stopped }` |
+| `POST /api/tunnel/ports/verify` | Re-check a ready tunnel's DNS and broadcast the outcome | `{ port }` | `{ dnsVerified, url }`: `url` is the tunnel the check was about, so a reply for a replaced tunnel can be discarded; 404 without a ready tunnel |
 
 ### Automations v2
 
@@ -643,6 +648,11 @@ Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `task_status`, `task_cancel`. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
+
+Codex Stop gives the target turn up to five seconds to finish before closing its
+app-server. For Codex, orchestration `chat_interrupt` also returns an `outcome`
+of `stopped`, `forceStopped`, or `nothingToStop`. The next send on a saved
+Codex thread resumes that thread.
 
 Every `Chat` (REST reads and `chat.updated` / `chat.created`) carries the
 orchestration state, each field absent when it does not apply:
@@ -756,7 +766,7 @@ adapter/provider/automation-level events) also reaches everyone.
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |
 | `worktree.offer.snapshot` | `offers: WorktreeSwitchOffer[]` |
 | `chat.trustRequired` | `projectPath` |
-| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?` |
+| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A `dns_verified` event names the tunnel it checked in `url`, and goes out before that tunnel can be stopped or replaced; a client discards one whose `url` differs from the port's current tunnel. A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
 | `file:changed` (no `chatId`; legacy colon) | `path` |
 | `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` |
 | `subscribe:ack` | — |
@@ -774,6 +784,11 @@ adapter/provider/automation-level events) also reaches everyone.
 | `automation.interaction.resolved` (no `chatId`) | `interactionId`, `runId` |
 | `automation.completed` (no `chatId`) | `automationId`, `automationName`, `runId`, `status`, `result` — serves both the `automation.finished` and `automation.failed` chaining triggers, filtered by `status`; they are not separate wire events |
 | `automation.notification` (no `chatId`, connection-global) | `runId`, `automationId`, `title`, `body`, `links` |
+
+On `chat.updated`, the optional `chat.effectivePermissionMode` field reports the
+runtime mode, including `plan` when the CLI reports Planning. The saved request
+remains in `chat.permissionMode` and `chat.planMode`. If a snapshot omits
+`effectivePermissionMode`, clear the previous runtime report.
 
 `workflow.*` events describe **Automations v2** run state (`AutomationsEngine`),
 distinct from `claude_workflow.run.updated`, which describes a Claude CLI
@@ -915,12 +930,141 @@ ignores the opt-in and answers with `batches`, so a client reads both forms.
 Request ids that do not fit the header (over 65535 bytes) get an error reply.
 Mobile keeps working unchanged: it never sets the key.
 
+**Turn rows (todo #467).** A client opts in with its `initialize` request
+`_meta["_mainframe.dev"]`: `{turnRows: true}`. The daemon answers that
+`initialize` with `turnRows: true` and never advertises it to a client that did
+not ask, so every other client's reply is unchanged. A turn is the span from one visible user prompt to the next
+(the windowed-history rule below); content before the first prompt is a leading
+turn. A delivered task result starts a new part within its current turn. A row groups the item stream's own create frames by the turn their
+`_meta["_mainframe.dev"].turn = {id, part, role}` names; it is not a second item
+grammar. `TurnRow` is `{turnId, origin: "prompt" | "leading", items, itemsBefore?,
+itemsAfter?, continued?, state: {phase: "running" | "ended", end?: "finished" | "stopped" |
+"error", needsYou}, facts?}`.
+
+**Turn facts.** The `turn` stamp also carries what the daemon reads of the item
+in its whole turn, so a client formats facts instead of deriving them:
+`outcome: "failed" | "retried"` on a failed step of the turn's own (retried when a
+later step with the same tool and arguments succeeded; a command or agent that only
+started in the background proves nothing, and `description`, `timeout` and
+`run_in_background` do not count for a command or an agent); `child: "agent" |
+"task" | "workflow"` on a call that starts lasting work; `absorbedBy: [callId]` on
+every item of a container another element shows (a skill's loaded text, claimed by
+the latest earlier unclaimed `Skill` call of the same bare name in the turn; a
+message made only of `<mainframe-task-result>` blocks, when every task has a
+`delegate_task` card in the history encoded, the last card for a task winning; a
+first window from adapter pages sends a result whose card is older unlinked, and
+an item update links it once the full history loads);
+`liveRole` where an item's role differs while its turn runs (`role` is the role once
+the turn has ended: a part's last run of prose is its answer; while a row's `state`
+is running or `needsYou`, its last part's answer is the prose after its last step,
+so prose a later step left behind reads `liveRole: "work"`); and, on the turn's first item
+only, `facts: {durationMs?, costUsd?, end?}` (the provider turns' verified timings
+summed when each has one, else the messages' stream times; a part's presentation
+counts only when its sources cover its text completely, as the desktop requires; the
+cost summed; and
+how the turn's own items say its last provider turn ended, absent while a step
+with no provider turn has no outcome). These are computed over the whole turn, so
+they are the same live, replayed and from history, and a revision that changes
+them re-sends the containers whose stamp moved (a turn's end re-sends its first
+container). Every client receives them on the item stream; a row carries the
+first item's `facts` as `facts`, and a row whose first item a window cut gets
+them from the cut. **A sub-agent's own items** (those naming a card by
+`parentToolCallId`) keep their turn's `id`; their `part`, `role`, `liveRole`,
+`outcome`, `child`, `absorbedBy` and `facts` are read over the card's own items by
+the same rules, as if its steps were a transcript of their own (they match what
+`subagent_history_page` stamps on that transcript): each round the sub-agent was
+given input begins one of its turns (`part` from 0 again), at a prompt record
+(Claude's resumed round) or at a provider turn of its own (a Codex card reopened
+by `sendInput` or `resumeAgent`; items group by the provider turn they name, in
+the order the turns first appear); `facts` rides the first item of each,
+its task results link to the cards its own items show, and a nested card is a
+scope of its own. Every such item also carries `round`, the round's number in the
+agent's own transcript: its ordinal on the card, from 0 on a launch card. Claude
+shows each round a `SendMessage` resumed on that call's own card, whose
+`subagentFacts` entry carries the round's `round` (the launch is 0, each resume
+the next), and the card's steps count from it. A Codex card reopened inside one
+parent turn keeps that turn's `id` on every round, so a client tells the rounds
+apart by `round`. `subagent_history_page`
+stamps the agent's own items with the same numbering (its first turn and anything
+before it are round 0, each later turn the next), so a page and the card's steps
+agree. A client that ignores `round` reads the card's rounds as one turn. A window's 1 MB limit is measured without these fields, and
+with each `role` by the rule before them, so it picks the turns it did before. `turnId` is `turn:` plus the id of the turn's first container,
+the same live, replayed and from history. Rows differ from the item stream in two
+ways only: a sub-agent card carries its last 3 steps (the card is marked
+`subagentEarlierSteps: true` when it held more; the full steps come from
+`history_around` with `includeDescendants` or the sub-agent pages), and the daemon
+stamps each row's `state`. The cut applies on every row path: the snapshot, a
+reconnect's changed items, live revisions and history, so a later revision never
+re-creates a step the client was not sent (a step that leaves the last 3 live stays
+with the client; the card's flag says it holds earlier steps). Only the
+transcript's last turn can be running or need the user; `needsYou` means a
+permission request, question or plan approval of that turn (or of a sub-agent it
+started) is open. `end` is present when the daemon saw the turn end, on the last
+turn and on recent earlier ones; older rows are `ended` with no `end`. The daemon
+records each end against the turn the chat's display shows last when the run ends,
+attached or not; an end it cannot place stays absent rather than going to a later
+turn. The hub
+computes and sends each state change under one per-chat lock, so changes reach
+every connection in order.
+
+For an opted-in connection:
+
+- **Resume snapshot.** A full replay (a start resume, an unknown cursor, or a
+  revision fallback) sends `_mainframe.dev/turn_rows {sessionId, replace, rows}` in
+  place of the per-item frames (or `replay_batch`), stamped, in bounded messages
+  (at most 256 items and about 1 MB of item JSON each): the first has
+  `replace: true`, each later one `replace: false` and appends its rows. A row that
+  does not fit is split between items: the next message opens with the rest of it,
+  marked `continued: true`, which the client appends to the row before it
+  (`itemsBefore` rides only the first piece, `itemsAfter` only the last). One item
+  larger than the byte budget travels alone. With `compressedReplay` each message
+  carries one batch in `batches` (a zlib-deflated JSON array of rows, base64,
+  `count` rows). The client stages these messages and commits the snapshot together
+  with its cursor on `replay_complete`; it discards a partial snapshot if the
+  connection drops before then. Previews and lazy image references apply to the items as
+  before. The reply's `itemCount` counts the items this client is sent, cards cut.
+  The closing `state_update`, the redelivered gate, `queue_state` and
+  `replay_complete` follow as before. A windowed first window whose oldest turn
+  starts above it marks that row with `itemsBefore`; the row keeps its turn's
+  `origin` (`leading` for the span before the first prompt).
+- **Reconnect.** An incremental replay (a revision cursor in range, or an item
+  cursor the daemon still holds) sends only the changed items, as an item client
+  receives them but with cards cut (a card holding more steps than it shows comes
+  whole and flagged when anything under it changed), then one
+  `_mainframe.dev/turn_update` for every turn from the one before the oldest
+  changed turn through the last turn. That covers a turn the client last saw
+  running or waiting that ended without changing an item. Whole turns are not
+  resent.
+- **Live.** Items keep streaming as `session/update` chunks and patches, each
+  create frame carrying its `turn` stamp, so the client appends it to its row.
+  `_mainframe.dev/turn_update {sessionId, turnId, state}` goes through the same
+  per-session FIFO when the last turn starts, finishes, gains or clears its last
+  open gate, or when a new turn takes over while the previous one still showed
+  running (the previous one is closed first).
+- **History.** `history_page` and `history_around` answer with `rows` in place of
+  `updates`, `rowBatches` in place of `batches`, or `batchFrames` with
+  `rowFrames: true` (each binary frame then holds a JSON array of rows). Batches and
+  frames are cut like the snapshot's messages, so a row may continue from one batch
+  into the next (`continued: true`); plain `rows` are never split. A page's
+  oldest row has `itemsBefore` when the page starts inside a turn, and its newest
+  row `itemsAfter` when it ends inside one (an older page usually ends inside the
+  turn the client's window begins with); both count the ids the page rendered.
+  `history_around` without `includeDescendants` cuts cards like the snapshot, unless
+  its target is a step its card does not show: the window then keeps every step, so
+  the target and the first and last ids it reports are present.
+  `history_search` matches carry `turnId`. `subagent_history_page` keeps the item
+  form.
+
+A connection that does not opt in (mobile today) gets exactly the item stream it
+got before: no `turnRows` capability, no `turn_rows`, no `turn_update`, no row
+fields, no `turnId` on matches, and every sub-agent step.
+
 **Methods and notifications (shipped grammar):**
 
 | Method / notification | Direction | Purpose |
 |---|---|---|
 | `initialize` | client → daemon | Version negotiation + capability advertisement. |
-| `session/prompt` | client → daemon | Send a turn; the request's `_meta["_mainframe.dev"]` may carry `PromptSendMeta` (`attachmentIds` from the upload REST route, plus the slash-`command` invocation); response is acceptance (immediate or queued via `_meta`), never turn completion — no `queue.*` frame family. |
+| `session/prompt` | client → daemon | Send a turn; the request's `_meta["_mainframe.dev"]` may carry `PromptSendMeta` (`attachmentIds` from the upload REST route, the slash-`command` invocation, or `steer: true` with optional `attachmentIds` to join an active turn); response is acceptance (immediate or queued via `_meta`), never turn completion — no `queue.*` frame family. |
 | `session/cancel` | client → daemon (notification) | End the turn with a cancelled stop reason; cancels open gates. |
 | `session/resume` | client → daemon | Replay from an opaque `replayFrom` cursor (`{type:"start"}`, `{type:"item",itemId}`, or — for an opted-in connection, todo #377 — `{type:"revision",epoch,revision}`); the response's `_meta["_mainframe.dev"].itemCount` is the size of the server's full snapshot (a client holding items refuses an `itemCount: 0` blanking re-seed — the "no history session yet" degenerate read); an unknown/pre-compaction cursor, an unknown epoch, or a revision outside the retained range falls back to a full replay adding `fullReplay: true`. An opted-in connection's reply also carries `_meta["_mainframe.dev"].cursor: {epoch, revision}` regardless of which cursor shape the request used — the boundary the reply's updates converge the client to. |
 | `_mainframe.dev/cursor` | daemon → client (notification) | `{sessionId, epoch, revision}` (todo #377) — sent only to a connection that opted into revision cursors, after the `session/update` frames of the display revision it describes (same per-session throttle FIFO, coalesced to the last cursor per flushed batch). Receiving it means the client now holds every change through `revision`; the client advances its durable cursor only then, never ahead of applied data. |
@@ -930,7 +1074,7 @@ Mobile keeps working unchanged: it never sets the key.
 | `_mainframe.dev/subagent_history_page` | client → daemon | `{sessionId, agentId, before?, containers?, untilItemId?}` returns the same shape as `history_page`. `agentId` accepts the Claude agent ID or the parent Agent/Task tool-use ID. Omit `before` to open the latest page. Use the returned `floorItemId` as `before` for earlier pages. The child cursor is independent of the parent connection's history floor. |
 | `_mainframe.dev/subagent_history_search` | client → daemon | `{sessionId, agentId, query}` returns the same shape as `history_search`, scoped to the selected child. |
 | `_mainframe.dev/subagent_history_export` | client → daemon | `{sessionId, agentId}` returns `{markdown}` with the selected child's conversation prose. |
-| `_mainframe.dev/history_search` | client → daemon | `{sessionId, query}` returns `{total, matches:[{containerId,itemId,occurrence}], truncated?}`. Case-insensitive substring search over top-level user/assistant text, with overlapping occurrences and capture/reference blocks removed. Excludes reasoning, tools, subagents, system/error notices and provider dividers. Counts the whole transcript, retaining the newest 2,000 matches in transcript order. Available without windowing; loads cold history first. Scans a copy of the cached display list off the cache lock. |
+| `_mainframe.dev/history_search` | client → daemon | `{sessionId, query}` returns `{total, matches:[{containerId,itemId,occurrence,turnId?}], truncated?}` (`turnId` only for a `turnRows` connection). Case-insensitive substring search over top-level user/assistant text, with overlapping occurrences and capture/reference blocks removed. Excludes reasoning, tools, subagents, system/error notices and provider dividers. Counts the whole transcript, retaining the newest 2,000 matches in transcript order. Available without windowing; loads cold history first. Scans a copy of the cached display list off the cache lock. |
 | `_mainframe.dev/session_detach` | client → daemon (notification) | `{sessionId}` — a connection that follows the active thread (D2) drops the session's stream and any pending gates on itself when the client navigates away; a no-op if the connection was never attached. Switching back re-attaches through the normal `session/prompt`/`session/resume` attach-on-send path. |
 | `session/request_permission` | daemon → client | Mid-turn blocking gate with an adapter-supplied ordered option list (`allow-once`/`allow-always`/`reject-once`); the request's `_meta["_mainframe.dev"].controlRequest` carries the raw `ControlRequest` (input, suggestions, decision reason) the rich desktop gate cards render. A plain `{outcome:"selected", optionId}` answer is always valid; a rich `_meta["_mainframe.dev"].controlResponse` answer carries today's `ControlResponse` semantics (input mutation, execution mode, clear-context) and is validated against the request it claims to resolve before being trusted. |
 | `session/update` | daemon → client (notification) | Item chunks/upserts/patches — `AgentMessage(Chunk)`, `UserMessage(Chunk)`, `AgentThought(Chunk)`, `ToolCallUpdate`, `ToolCallContentChunk`, `StateUpdate`, `UsageUpdate`. Diffed per session (`SessionState`) so no frame after an item's first repeats its full accumulated content. |
@@ -942,6 +1086,17 @@ Mobile keeps working unchanged: it never sets the key.
 | `_mainframe.dev/resync` | daemon → client (notification) | `{sessionId}` — the daemon's view of the chat diverged from what an attached client may hold: `do_load_chat` rebuilt the chat's cache from the transcript and the result changed (a #178 idle-offload reload), or a resume delivery failed after its reply. Cache retention alone never raises it — there is no per-chat cap (spec Decision 36). The client treats it as a staged full replay with no reducer wipe (spec Decision 38), rather than trusting the next delta. |
 | `_mainframe.dev/replay_complete` | daemon → client (notification) | `{sessionId, aborted?: true}` — closes exactly one `session/resume` replay (spec Decision 38), sent after `queue_state` and before any buffered live catch-up, in every arm that sent a successful reply (seeded, session-gone, and a delivery failure after the reply). `aborted` is present only on the failure arm; a normal close omits the key. Replies and markers for a session pair up in FIFO order, so a client can build a full replay off-screen and publish it on a marker with no `aborted`, discarding it otherwise. Advertised as `replayComplete`. |
 | `_mainframe.dev/replay_batch` | daemon → client (notification) | `{sessionId, encoding: "deflate+base64", count, data}` (spec Decision 42) — sent only to a connection that opted into `compressedReplay`, in place of a resume replay's per-update `session/update` frames: `data` is the standard base64 of a zlib-deflated JSON array of up to 256 `session/update` payloads in replay order, `count` their number. Batches for one reply arrive in order and all precede that reply's gate, `queue_state` and `replay_complete`. A client inflates synchronously and applies each update as if it had arrived alone; a batch it cannot decode is dropped whole, never applied in part. |
+| `_mainframe.dev/turn_rows` | daemon → client (notification) | `{sessionId, replace, rows?, batches?}` (todo #467) — sent only to a connection that opted into `turnRows`, as a full resume replay's snapshot in place of its per-item frames: bounded messages of rows (a row too large for one message continues in the next, marked `continued`), the first `replace: true`, the rest `replace: false` (append); staged until `replay_complete`. See **Turn rows** above. |
+| `_mainframe.dev/turn_update` | daemon → client (notification) | `{sessionId, turnId, state}` (todo #467) — a turn row's new state, sent only to a connection that opted into `turnRows`, through the same per-session FIFO as the items, and after an incremental resume replay for every turn from the one before the oldest changed turn through the last. |
+
+If history fails to load, `session/resume` returns JSON-RPC error `-32603` with the load message.
+That request sends no `_mainframe.dev/replay_complete` marker. A user retry sends a new
+`session/resume` with `_meta["_mainframe.dev"].historyRetry` set to `true` to bypass the
+transcript read backoff, or to the ID of a failed segment to reload just that segment.
+
+A steer that falls back to the ordinary queue returns a queued `messageId`.
+A successful Claude steer awaiting its replay acknowledgement may return a
+queue position without a `messageId`.
 
 Historical Claude Agent/Task rows can read `messageMeta.subagentFacts[toolUseId]` from the parent ACP item. The fact carries `status` and, when available, `source`, `summary`, `durationMs`, `tokens`, and `toolUseCount`. An unresolved historical row has `status: "unknown"`. Running agents continue to use live background-task state.
 

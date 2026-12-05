@@ -1,8 +1,8 @@
 // Transcript: rows, markers, times and every state of a turn. The turns are the recording `transcript-rows`.
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
-import { createTauriChat } from '../../../../packages/e2e/helpers/tauri/setup.js';
-import { parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
+import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, CaptureContext, Crop } from '../types.mts';
+import { liveGroups } from './groups/transcript-live.mts';
 import type { Locator, Page } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
 const TURNS = [
@@ -24,9 +24,29 @@ async function seedTurns({ page }: CaptureContext): Promise<void> {
   await parkPointer(page);
 }
 
-const header = (page: Page, index: number) => page.locator('[data-testid^="chat-work-toggle-"]').nth(index);
+/**
+ * Sends into a chat that was just created. Its composer can still be the one of the chat shown before, which is
+ * replaced with what was typed into it: type again until the field keeps the text.
+ */
+async function sendWhenReady(page: Page, text: string): Promise<void> {
+  const send = page.getByTestId('chat-composer-send');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.getByTestId('chat-composer-input').first().fill(text);
+    await page.waitForTimeout(400);
+    if (await send.isEnabled()) break;
+  }
+  await send.click();
+}
 
-/** The last turn is off screen, so the virtualized list has no row for it, until the thread is scrolled to it. */
+const header = (page: Page, index: number) => page.locator('[data-testid^="chat-work-toggle-"]').nth(index);
+/** The toggle of a run of calls (a folded group row), in page order. */
+const run = (page: Page, index: number) =>
+  page.locator('[data-testid^="chat-step-group-"][data-testid$="-toggle"]').nth(index);
+
+/**
+ * The plain list. `showRunningSteps` is Settings › Chat › "Show steps while a turn runs", on by default: a running
+ * turn's calls are a row each; off, a run of them folds into one live row.
+ */
 async function scrollBottom(page: Page): Promise<void> {
   await page.getByTestId('chat-thread-viewport').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.waitForTimeout(300);
@@ -65,6 +85,12 @@ const area: CaptureArea = {
       subtitle: 'Failed steps are muted rose (`fail`, S6). Red stays inside terminal text.',
       width: 1900,
     },
+    {
+      file: 'Chat-States-Live',
+      title: 'Chat — a turn at work',
+      subtitle: 'The plain list: the work row says what the turn is doing, and a run of calls is one row (T1h).',
+      width: 1900,
+    },
   ],
   groups: [
     {
@@ -82,15 +108,27 @@ const area: CaptureArea = {
         },
         {
           id: 'rows',
-          caption: '**The work, open.** Each row has a glyph, verb, target and receipt. Only the last failure can open by itself, if no later step succeeded.',
+          caption:
+            '**The work, open.** Calls in a row are one row that says what they did and counts its steps and failures (T1h). Prose between them stays a line.',
           crop: COLUMN,
           setup: async ({ page }) => openTurn(page, header(page, 1)),
+        },
+        {
+          id: 'run',
+          caption:
+            '**A run, open.** Each call has a glyph, verb, target and receipt; a command that says what it is for is named by that.',
+          crop: COLUMN,
+          setup: async ({ page }) => {
+            await run(page, 1).click();
+            await parkPointer(page);
+          },
         },
         {
           id: 'markers',
           caption: '**Markers.** Skills, schedules, monitors, worktrees and notifications stay outside the fold.',
           crop: COLUMN,
           setup: async ({ page }) => {
+            await run(page, 1).click();
             await page.getByTestId('chat-marker-skill').scrollIntoViewIfNeeded();
             await parkPointer(page);
           },
@@ -111,8 +149,8 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         const { atlas } = await seedWorkbench(page);
-        const parent = await createTauriChat(page, atlas, 'acceptEdits');
-        await sendMessage(page, 'Delegate a race review of the diff to a child chat');
+        const parent = await createCaptureChat(page, atlas, 'chat-window', 'acceptEdits');
+        await sendWhenReady(page, 'Delegate a race review of the diff to a child chat');
         await page.getByText('The child chat found no data races in the diff.').waitFor({ timeout: 60_000 });
         await waitForIdle(page, 60_000);
         await renameChat(page, parent, 'Race review of the diff');
@@ -133,11 +171,15 @@ const area: CaptureArea = {
           crop: COLUMN,
           setup: async ({ page }) => {
             await openTurn(page, header(page, 1));
+            // The two edits are one run: open it, then the edits in it.
+            await run(page, 0).click();
             await page
               .locator('[data-testid^="chat-row-"] > [data-file-path$="codex.ts"] [aria-expanded]')
               .first()
               .click();
-            await page.locator('[data-testid^="chat-row-"] > [data-file-path$="codex.test.ts"] [aria-expanded]').click();
+            await page
+              .locator('[data-testid^="chat-row-"] > [data-file-path$="codex.test.ts"] [aria-expanded]')
+              .click();
             await parkPointer(page);
           },
         },
@@ -153,7 +195,8 @@ const area: CaptureArea = {
         },
         {
           id: 'agent-open',
-          caption: '**A sub-agent, open.** Prompt, steps and result; the turn names its agents.',
+          caption:
+            '**A sub-agent, open.** Prompt, steps and Result. A resumed agent’s card shows its own round’s report.',
           crop: COLUMN,
           setup: async ({ page }) => {
             await scrollBottom(page);
@@ -184,19 +227,25 @@ const area: CaptureArea = {
         await parkPointer(page);
       },
       states: [
-        { id: 'failed-tool', caption: '**A failed step.** The header counts it in rose.', crop: [317, 48, 824, 852] },
+        {
+          id: 'failed-tool',
+          caption: '**A failed step.** The record can be opened to inspect its steps.',
+          crop: [317, 48, 824, 852],
+        },
         {
           id: 'failed-tool-open',
-          caption: '**Opened on it.** The last failure opens when the turn ends with no later success. The terminal keeps its own red.',
+          caption:
+            '**Opened on it.** The last failure opens when the turn ends with no later success. The terminal keeps its own red.',
           crop: [317, 48, 824, 852],
           setup: async ({ page }) => {
-            await page.locator('[data-testid^="chat-work-failed-"]').first().click();
+            await openTurn(page, header(page, 0));
             await page.waitForTimeout(2400);
             await parkPointer(page);
           },
         },
       ],
     },
+    ...liveGroups,
   ],
 };
 

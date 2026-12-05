@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
-import type { BackgroundActivityTask, BackgroundTask } from '@qlan-ro/mainframe-types';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { isTerminalTaskStatus, type BackgroundActivityTask, type BackgroundTask } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';
 import { useSessionItems } from '@/features/chat/orchestration/use-session-items';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
-import { listBackgroundTasks } from '@/lib/api/background-tasks';
-import { errorMessage } from '@/lib/error-message';
+import { type ActivityTaskSnapshot, subscribeActivityTasks, updateActivityTasks } from './activity-task-poll';
 import {
   agentsAwaiting,
   anchorEntries,
@@ -18,35 +17,44 @@ import {
 } from './activity-model';
 import { useNow } from './background-activity-view';
 
-function mergedTasks(
-  listed: BackgroundTask[],
-  liveTasks?: Readonly<Record<string, BackgroundActivityTask>>,
-): BackgroundTask[] {
-  const byId = new Map(listed.map((task) => [task.id, task]));
-  for (const live of Object.values(liveTasks ?? {})) {
-    if (byId.has(live.id)) continue;
-    byId.set(live.id, {
-      id: live.id,
-      kind: live.kind,
-      toolName: 'Bash',
-      toolUseId: '',
-      command: '',
-      description: live.description,
-      outputPath: null,
-      startedAt: live.startedAt,
-      endedAt: null,
-      status: 'running',
-      lastOutputLine: null,
-      summary: null,
-      usage: null,
-      workflowName: live.workflowName,
-      runId: live.runId,
-    });
-  }
-  return [...byId.values()];
+function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {
+  return Object.values(liveTasks ?? {}).map((live) => ({
+    id: live.id,
+    kind: live.kind,
+    toolName: 'Bash',
+    toolUseId: '',
+    command: '',
+    description: live.description,
+    outputPath: null,
+    startedAt: live.startedAt,
+    endedAt: null,
+    status: 'running',
+    lastOutputLine: null,
+    summary: null,
+    usage: null,
+    workflowName: live.workflowName,
+    runId: live.runId,
+  }));
 }
 
-const identity = (messages: readonly ThreadMessage[]) => messages;
+function reconcileTasks(snapshot: ActivityTaskSnapshot | undefined, liveTasks: Parameters<typeof fallbackTasks>[0]) {
+  if (!snapshot?.tasks) return fallbackTasks(liveTasks);
+  if (snapshot.liveTasks === liveTasks) return snapshot.tasks;
+
+  const tasks = new Map(snapshot.tasks.map((task) => [task.id, task]));
+  for (const id of Object.keys(snapshot.liveTasks ?? {})) {
+    if (!liveTasks?.[id] && tasks.get(id)?.status === 'running') tasks.delete(id);
+  }
+  for (const task of fallbackTasks(liveTasks)) {
+    if (liveTasks?.[task.id] !== snapshot.liveTasks?.[task.id]) {
+      const listed = tasks.get(task.id);
+      if (listed?.status !== 'running') tasks.set(task.id, task);
+    }
+  }
+  return [...tasks.values()];
+}
+
+const identity = (messages: readonly TranscriptMessage[]) => messages;
 
 export function useActivityEntries() {
   const messages = useLiveMessages(identity);
@@ -56,50 +64,40 @@ export function useActivityEntries() {
   const permissions = extras?.permissions;
   const liveTasks = extras?.state.backgroundTasks;
   const hasMore = extras?.state.historyWindow?.hasMore;
-  const [loaded, setLoaded] = useState<{ chatId: string; tasks: BackgroundTask[] } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<ActivityTaskSnapshot>();
+  const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
+  const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
   const now = useNow(true);
 
   useEffect(() => {
     if (!chatId || chatId.startsWith('__LOCALID_')) return;
-    let active = true;
-    listBackgroundTasks(chatId).then(
-      (tasks) => {
-        if (active) {
-          setLoaded({ chatId, tasks });
-          setLoadError(null);
-        }
-      },
-      (error: unknown) => {
-        if (active) setLoadError(errorMessage(error));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [chatId, liveTasks]);
+    return subscribeActivityTasks(chatId, setLoaded);
+  }, [chatId]);
+
+  useEffect(() => {
+    if (chatId) updateActivityTasks(chatId, liveTasks, hasActiveDelegated);
+  }, [chatId, liveTasks, hasActiveDelegated]);
 
   const entries = useMemo(() => {
     const tools = transcriptTools(messages);
-    const listed = loaded?.chatId === chatId ? (loaded?.tasks ?? []) : [];
-    const delegated = chatId ? delegatedTasksOf(sessionItems, chatId) : [];
+    const tasks = reconcileTasks(loaded?.chatId === chatId ? loaded : undefined, liveTasks);
     const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
     return anchorEntries(
       [
-        ...markNeedsYou(taskEntries(mergedTasks(listed, liveTasks), tools), agentsAwaiting(messages, pending)),
+        ...markNeedsYou(taskEntries(tasks, tools), agentsAwaiting(messages, pending)),
         ...delegatedEntries(delegated, tools),
         ...scheduledEntries(tools),
       ],
       messages,
       hasMore,
     ).sort((a, b) => b.startedAt - a.startedAt);
-  }, [messages, loaded, chatId, liveTasks, sessionItems, permissions, hasMore]);
+  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore]);
 
   return {
     entries,
     chatId,
     adapterId: extras?.state.chatConfig?.adapterId,
-    loadError,
+    loadError: loaded?.chatId === chatId ? (loaded?.error ?? null) : null,
     now,
   };
 }

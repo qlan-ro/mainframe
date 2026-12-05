@@ -22,4 +22,6 @@ pub(super) struct Guards {
     /// (`flight_claims.rs`) — single-flights a read that would otherwise race
     /// (two concurrent misses both hit disk).
     pub(super) history: SingleFlight,
+    pub(super) history_results:
+        HashMap<String, std::sync::Weak<super::flight_claims::HistoryResult>>,
 }

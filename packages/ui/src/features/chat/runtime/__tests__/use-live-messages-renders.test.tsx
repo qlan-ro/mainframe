@@ -7,15 +7,16 @@ import {
   useAuiState,
   useExternalStoreRuntime,
   type ThreadMessage,
-  type ThreadMessageLike,
 } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { toAuiMessages } from '../../view-model/aui-bridge';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
 import {
   createChatThreadState,
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../../controller/transcript-projector';
 import { buildChatExtras } from '../chat-extras';
 
@@ -47,7 +48,7 @@ function createStore() {
 let chat: ReturnType<typeof createStore>;
 const counts = { task: 0, gate: 0, probe: 0, reader: 0, shape: 0 };
 
-const text = (id: string, body: string): ThreadMessageLike => ({
+const text = (id: string, body: string): TranscriptMessageLike => ({
   id,
   role: 'assistant',
   content: [{ type: 'text', text: body }],
@@ -58,8 +59,8 @@ const noController = new Proxy({}, { get: () => async () => undefined }) as unkn
 function Runtime({ children }: { children: ReactNode }) {
   const state = useSyncExternalStore(chat.subscribeState, chat.getState);
   const projector = useMemo(() => new TranscriptProjector(), []);
-  const messages = useMemo<ThreadMessage[]>(
-    () => projector.projectMessages(state, state.windowMessages ?? state.messages),
+  const messages = useMemo<readonly ThreadMessage[]>(
+    () => toAuiMessages(projector.projectMessages(state, state.windowMessages ?? state.messages)),
     // Only the transcript decides the thread's messages.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projector, state.messages, state.windowMessages],

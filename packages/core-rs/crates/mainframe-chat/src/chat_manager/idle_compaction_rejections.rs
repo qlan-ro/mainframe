@@ -255,7 +255,7 @@ async fn idle_compaction_disable_after_claim_prevents_provider_io() {
     assert!(deps.idle_run_get("c").unwrap().unwrap().claim.is_some());
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn idle_compaction_history_reload_waits_for_terminal_release() {
     let (manager, _, session) = fixture(IdleTestSession::new()).await;
     let worker = {

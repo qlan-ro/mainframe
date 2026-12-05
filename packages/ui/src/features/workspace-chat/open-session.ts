@@ -14,9 +14,11 @@ import { openChatTab, type OpenOptions } from './conversation-tabs';
 
 type Threads = Pick<AssistantClient['threads'], 'getState' | 'item'>;
 
-/** A local draft has no chat to show. */
-function isDraftId(id: string): boolean {
-  return id.startsWith('__LOCALID_');
+type ThreadItems = ReturnType<Threads['getState']>['threadItems'];
+
+export function isDraftThread(items: ThreadItems, id: string): boolean {
+  const item = findByChatId(items, id);
+  return item ? item.remoteId == null : id.startsWith('__LOCALID_');
 }
 
 /**
@@ -24,9 +26,12 @@ function isDraftId(id: string): boolean {
  * answers by returning false, asked WITHOUT performing it. A menu offering the
  * action reads its disabled state from here, so the two can never disagree.
  */
-export function canOpenBeside(activeId: string | null | undefined, id: string): boolean {
+export function canOpenBeside(activeId: string | null | undefined, id: string, items: ThreadItems = []): boolean {
   if (activeId == null || id === activeId) return false;
-  return !isDraftId(id) && !isDraftId(activeId) && !isRegisteredSideChatId(id);
+  if (isDraftThread(items, id) || isDraftThread(items, activeId)) return false;
+  const target = findByChatId(items, id)?.remoteId ?? id;
+  const active = findByChatId(items, activeId)?.remoteId ?? activeId;
+  return target !== active && !isRegisteredSideChatId(target);
 }
 
 export function roleOf(custom: SessionCustom | undefined): ChatTabRole {
@@ -37,7 +42,7 @@ export function roleOf(custom: SessionCustom | undefined): ChatTabRole {
 /** False when there is nothing to open beside: the caller then just switches to the session. */
 export function openSessionBeside(threads: Threads, id: string, options?: OpenOptions): boolean {
   const { mainThreadId, threadItems } = threads.getState();
-  if (!canOpenBeside(mainThreadId, id)) return false;
+  if (!canOpenBeside(mainThreadId, id, threadItems)) return false;
   const item = findByChatId(threadItems, id);
   const target = {
     chatId: item?.remoteId ?? id,

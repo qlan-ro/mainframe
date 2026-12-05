@@ -1,8 +1,10 @@
+import { MessageScroller } from '@shadcn/react/message-scroller';
 import { EarlierMessages } from './EarlierMessages';
 import { LaterMessages } from './LaterMessages';
 import { useTrimAtTail } from './use-trim-at-tail';
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
+import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { TurnTranscript } from '../messages/turn/TurnTranscript';
@@ -43,7 +45,6 @@ export function OwnedChatThreadViewport({
   emptyState?: ReactNode;
   variant: ChatThreadVariant;
 }) {
-  const readOnly = useAuiState((s) => (s.threadListItem?.custom as SessionCustom | undefined)?.delegation != null);
   const threadId = useSideAwareThreadId();
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
@@ -51,11 +52,28 @@ export function OwnedChatThreadViewport({
   // Find searches the focused main chat only; the plain list reveals every row for it (use-tail-first-rows.ts).
   const focused = useAuiState((s) => s.threads?.mainThreadId === s.threadListItem?.id);
   const owner = useScrollOwner(threadId, chatId, { findOwner: focused && variant === 'main', away });
+  return <TranscriptFrame owner={owner} emptyState={emptyState} variant={variant} />;
+}
+
+export type TranscriptFrameProps = { emptyState?: ReactNode; variant: ChatThreadVariant };
+type FrameOwner = Omit<ReturnType<typeof useScrollOwner>, 'setFooter'> & {
+  setFooter: (node: HTMLDivElement | null) => void;
+};
+
+export function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & { owner: FrameOwner }) {
+  const shadcn = owner.controller.shadcn === true;
+  const Root = shadcn ? MessageScroller.Root : 'div';
+  const Viewport = shadcn ? MessageScroller.Viewport : 'div';
+  const threadId = useSideAwareThreadId();
+  const readOnly = useAuiState((s) => (s.threadListItem?.custom as SessionCustom | undefined)?.delegation != null);
+  const extras = useChatExtras();
+  const chatId = extras?.state.chatId;
+  const away = useAwayFromTail();
   useTrimAtTail(owner, extras?.trimToNewestPage, away);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);
-  const messageCount = useAuiState((s) => s.thread.messages.length);
+  const messageCount = useThreadMessagesSelector((messages) => messages.length);
   const rootRef = useRef<HTMLDivElement>(null);
   const transcriptWidth = useUiPrefs((s) => s.transcriptWidth);
   const { setFooter } = owner;
@@ -74,9 +92,10 @@ export function OwnedChatThreadViewport({
         style={{ [TRANSCRIPT_WIDTH_VAR]: `${transcriptWidth}px` } as CSSProperties}
         className="relative flex min-h-0 flex-1 flex-col [container-type:size]"
       >
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
+        <Root className="relative flex min-h-0 flex-1 flex-col">
+          <Viewport
             ref={owner.setViewport}
+            data-transcript-scroller={shadcn ? 'shadcn' : 'plain'}
             data-testid="chat-thread-viewport"
             data-mf-chat-thread
             data-mf-chat-id={chatId}
@@ -87,7 +106,7 @@ export function OwnedChatThreadViewport({
             <ChatThreadLoadingSpinner />
             <div
               ref={owner.setContent}
-              className="relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 py-4"
+              className={`relative mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) flex-1 px-5 pt-4 ${shadcn ? '' : 'pb-4'}`}
             >
               <TranscriptWidthHandle side="left" rootRef={rootRef} />
               <TranscriptWidthHandle side="right" rootRef={rootRef} />
@@ -98,9 +117,9 @@ export function OwnedChatThreadViewport({
               <TurnTranscript key={threadId ?? ''} />
               <LaterMessages />
             </div>
-          </div>
+          </Viewport>
           <TranscriptEdgeFades />
-        </div>
+        </Root>
         <ThreadFooter variant={variant} readOnly={readOnly} footerRef={footerRef} sticky={false} />
         <div ref={setOverlayHost} className="pointer-events-none absolute inset-0" />
         <TranscriptScrollToBottom

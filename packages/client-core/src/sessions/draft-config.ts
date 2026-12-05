@@ -1,0 +1,33 @@
+import type { EffortLevel, PermissionMode } from '@qlan-ro/mainframe-types';
+
+export interface DraftCfg {
+  /** null means "No project" — an explicit, equally-valid choice (todo #346). */
+  projectId: string | null;
+  adapterId: string;
+  /**
+   * Initialization resolves model, permission, plan, effort, and feature values
+   * explicitly. They remain optional for partial patches and legacy/retry state.
+   */
+  model?: string;
+  cliModel?: string;
+  permissionMode?: PermissionMode;
+  planMode?: boolean;
+  effort?: EffortLevel | null;
+  fast?: boolean | null;
+  ultracode?: boolean | null;
+  adaptiveThinking?: boolean | null;
+  worktreePath?: string;
+  branchName?: string;
+  /**
+   * A "New" worktree chosen pre-send. It cannot be created yet (enable-worktree
+   * is chat-scoped and no daemon chat exists), so the coordinator runs
+   * enable-worktree right after createChat on first send.
+   */
+  pendingWorktree?: { baseBranch: string; branchName: string };
+  /**
+   * Create-time only — toggled in the composer before the first send. Sent as
+   * `temporary: true` on createChat; there is no live path once the chat
+   * exists (todo #346).
+   */
+  temporary?: boolean;
+}

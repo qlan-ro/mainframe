@@ -1,5 +1,7 @@
-use std::sync::Mutex;
+use crate::identity::{InspectProcess, Inspection, InspectionError, ProcessIdentity};
+use mainframe_types::sync::LockExt;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use mainframe_runtime::ResolvedPath;
 
@@ -9,16 +11,35 @@ pub(crate) struct ProcessDeps {
     /// Set after the first "lsof not installed" warning, so liveness ticks
     /// don't repeat it every minute.
     pub(crate) lsof_missing_warned: AtomicBool,
+    pub(crate) inspect: Mutex<InspectProcess>,
     pub(crate) kill: Mutex<crate::kill::KillSeam>,
 }
 
 impl ProcessDeps {
     pub(crate) fn new(path: ResolvedPath) -> Self {
+        let inspect_path = path.clone();
         Self {
+            inspect: Mutex::new(Arc::new(move |pid| {
+                Box::pin(crate::identity::inspect(pid, inspect_path.clone()))
+            })),
             lsof: Mutex::new(crate::lsof::real_lsof(path.clone())),
             lsof_missing_warned: AtomicBool::new(false),
             kill: crate::kill::new_seam(path),
         }
+    }
+    pub(crate) async fn matches(
+        &self,
+        identity: &ProcessIdentity,
+    ) -> Result<bool, InspectionError> {
+        match self.inspect(identity.pid).await? {
+            Some(info) => identity.verify(&info.identity),
+            None => Ok(false),
+        }
+    }
+
+    pub(crate) async fn inspect(&self, pid: u32) -> Inspection {
+        let inspect = self.inspect.lock_recover().clone();
+        inspect(pid).await
     }
 }
 

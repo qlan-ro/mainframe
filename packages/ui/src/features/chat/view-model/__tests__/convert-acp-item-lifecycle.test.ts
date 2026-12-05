@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { AcpItemAccumulator, type AccumulatedToolCallItem } from '../acp-item-accumulator';
+import {
+  AcpItemAccumulator,
+  type AccumulatedToolCallItem,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
-import type { ContentPart } from '../content';
+import type { ContentPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/content';
 
 type ToolPart = Extract<ContentPart, { type: 'tool-call' }>;
 const stamp = () => new Date('2026-10-02T00:00:00Z');

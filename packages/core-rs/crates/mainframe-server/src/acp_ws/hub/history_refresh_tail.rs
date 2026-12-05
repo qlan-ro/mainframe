@@ -1,7 +1,7 @@
 //! Builds and stores the first-window tail from a refreshed history.
 use mainframe_acp::ResumeOptions;
 use mainframe_acp::resume::persisted::PreparedHistoryTail;
-use mainframe_acp::resume::{BoxFuture, ResumePort, ResumeSnapshot, SnapshotReader};
+use mainframe_acp::resume::{BoxFuture, ResumePort, ResumeSnapshot, SnapshotReader, SnapshotReply};
 use mainframe_chat::chat_manager::{ChatManager, RefreshedHistory};
 use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
 use mainframe_types::acp::jsonrpc::{JsonRpcRequest, JsonRpcResponse};
@@ -101,8 +101,8 @@ impl ResumePort for StoredHistory {
         &'a self,
         _session_id: &'a str,
         read: SnapshotReader<'a>,
-    ) -> BoxFuture<'a, (JsonRpcResponse, mainframe_acp::ResumeReplay)> {
-        Box::pin(async move { read(&self.0, None, None) })
+    ) -> BoxFuture<'a, SnapshotReply> {
+        Box::pin(async move { Ok(read(&self.0, None, None)) })
     }
 
     fn is_running(&self, _session_id: &str) -> bool {

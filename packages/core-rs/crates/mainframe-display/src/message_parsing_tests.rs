@@ -40,15 +40,6 @@ fn parse_command_message_uses_args_over_body() {
 }
 
 #[test]
-fn format_turn_duration_buckets() {
-    assert_eq!(format_turn_duration(f64::NAN), "");
-    assert_eq!(format_turn_duration(-5.0), "");
-    assert_eq!(format_turn_duration(250.4), "250ms");
-    assert_eq!(format_turn_duration(2500.0), "2.5s");
-    assert_eq!(format_turn_duration(42_000.0), "42s");
-}
-
-#[test]
 fn decode_xml_attr_unescapes() {
     assert_eq!(
         decode_xml_attr("a &amp; &lt;b&gt; &quot;c&quot;"),
@@ -61,7 +52,7 @@ fn attached_file_path_extracts_names_and_strips_tags() {
     let text = "before <attached_file_path name=\"a &amp; b.txt\" /> after";
     let out = parse_attached_file_path_tags(text);
     assert_eq!(out.files.len(), 1);
-    assert_eq!(out.files[0].name, "a & b.txt");
+    assert_eq!(out.files[0]["name"], "a & b.txt");
     assert_eq!(out.clean_text, "before  after");
 }
 

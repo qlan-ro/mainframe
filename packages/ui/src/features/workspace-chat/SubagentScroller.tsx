@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { TranscriptScrollProvider } from '@/features/chat/thread/transcript-scroll-context';
 import { useScrollOwner } from '@/features/chat/thread/use-scroll-owner';
 
@@ -17,7 +17,7 @@ interface Props {
  * the reader, at offset 0 as well, where the browser does not anchor.
  */
 export function SubagentScroller({ label, children }: Props) {
-  const plain = useUiPrefs((s) => s.plainTranscript);
+  const plain = useUiPrefs(usesMountedTranscript);
   if (plain) return <OwnedScroller label={label}>{children}</OwnedScroller>;
   return (
     <div data-conversation-scroller role="region" aria-label={label} tabIndex={-1} className={SCROLLER}>

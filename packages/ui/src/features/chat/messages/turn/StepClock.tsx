@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { ToolCallTiming } from '@assistant-ui/react';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { formatElapsedSeconds } from '../../format-duration';
 import { formatStepDuration } from '../../format-step';
 import { stepElapsedMs, stepElapsedTicks } from './step-timing';
 
 export interface StepTiming {
-  timing?: ToolCallTiming;
+  timing?: ToolTiming;
   running: boolean;
   reportedDurationMs?: number;
 }

@@ -1,5 +1,5 @@
 import type { AdapterInfo, Chat, ProviderConfig } from '@qlan-ro/mainframe-types';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { resolveModel, selectedModel, withCliModel } from '@/lib/cli-model';
 import { useCliModel } from '@/lib/use-cli-model';
 

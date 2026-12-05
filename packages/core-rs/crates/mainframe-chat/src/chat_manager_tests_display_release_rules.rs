@@ -64,8 +64,10 @@ async fn a_queued_message_keeps_the_display() {
         .lock()
         .unwrap()
         .push(QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
+            held_by_work: None,
             message_id: "q1".to_string(),
             chat_id: "c1".to_string(),
             uuid: "u1".to_string(),
@@ -129,6 +131,8 @@ impl crate::orchestration_hooks::OrchestrationHooks for Outbox {
         _chat_id: &str,
     ) -> Vec<mainframe_types::orchestration::AgentOutboxEntry> {
         vec![mainframe_types::orchestration::AgentOutboxEntry {
+            system_originated: false,
+            delivery: None,
             entry_id: "ob1".into(),
             from_chat_id: "sender".into(),
             preview: "synthetic".into(),

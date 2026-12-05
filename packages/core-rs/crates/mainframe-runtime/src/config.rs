@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 mod persist;
 
 use persist::restrict_config_file;
-pub use persist::{clear_tunnel_credentials, save_config};
+pub use persist::{disable_tunnel, save_config};
 
 const CONFIG_FILE: &str = "config.json";
 
@@ -242,6 +242,9 @@ pub fn ensure_auth_secret() -> Result<String, ConfigError> {
     Ok(secret)
 }
 
+#[cfg(test)]
+#[path = "config_disable_tests.rs"]
+mod disable_tests;
 #[cfg(test)]
 #[path = "config_tests.rs"]
 mod tests;

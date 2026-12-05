@@ -29,6 +29,13 @@ pub struct PageOptions {
     /// Send the compressed batches as binary frames (`batch_frames`) rather
     /// than base64 `batches`; takes precedence over `compressed`.
     pub binary: bool,
+    /// Group the page into turn rows (`rows`) instead of `updates`, for a
+    /// connection that opted into `turnRows`. The caller stamps and packs
+    /// them (`turn_rows::pack`).
+    pub turn_rows: bool,
+    /// Keep every sub-agent step in rows (`history_around` with
+    /// `includeDescendants`); otherwise a card carries its last steps.
+    pub full_steps: bool,
 }
 
 /// Serve a page from the chat's list in place. `inspect` sees the same
@@ -172,10 +179,56 @@ fn prepare_content(
     agent: Option<&str>,
     page: &mut PreparedPage,
 ) {
+    let options = PageOptions {
+        turn_rows: options.turn_rows && agent.is_none(),
+        ..options
+    };
+    if agent.is_some() {
+        crate::encoder::turns::stamp_agent_rounds(messages, page.start, &mut page.containers);
+    }
     render(messages.len(), &params.session_id, options, agent, page);
     if params.items.is_none() || params.turns.is_some() {
         page.result.history = history_window::state(page.start, &page.containers);
     }
+    mark_row_edges(messages, options.turn_rows && !options.full_steps, page);
+}
+
+/// Mark the edge rows of a rendered page with the items it left out of their
+/// turns, counted on the ids the page rendered (`cut_cards`: with sub-agent
+/// cards cut). An older page ends where the client's window begins, often
+/// inside a turn.
+pub(crate) fn mark_row_edges(
+    messages: &[DisplayMessage],
+    cut_cards: bool,
+    page: &mut PreparedPage,
+) {
+    if page.result.rows.is_none() {
+        return;
+    }
+    let edges = crate::turn_rows::edges(
+        messages,
+        page_edge(page, false),
+        Some(page_edge(page, true)),
+        cut_cards,
+    );
+    if let Some(rows) = page.result.rows.as_mut() {
+        crate::turn_rows::mark_edges(rows, edges);
+    }
+}
+
+/// The container index and id of a rendered page's first (or last) item.
+pub(crate) fn page_edge(page: &PreparedPage, last: bool) -> (usize, &str) {
+    let containers = page.containers.iter().enumerate();
+    let found = if last {
+        containers
+            .rev()
+            .find_map(|(offset, items)| Some((page.start + offset, items.last()?.id())))
+    } else {
+        containers
+            .clone()
+            .find_map(|(offset, items)| Some((page.start + offset, items.first()?.id())))
+    };
+    found.unwrap_or((usize::MAX, ""))
 }
 
 /// Turn `page.containers` into `page.result`'s updates or batches. `total` is
@@ -188,6 +241,9 @@ pub(crate) fn render(
     agent: Option<&str>,
     page: &mut PreparedPage,
 ) {
+    if options.turn_rows && !options.full_steps {
+        crate::turn_rows::trim(&mut page.containers);
+    }
     if options.previews {
         let old = total.saturating_sub(replay_previews::FULL_RESULT_CONTAINERS);
         let count = old.saturating_sub(page.start).min(page.containers.len());
@@ -209,7 +265,10 @@ pub(crate) fn render(
             }
         }
     }
-    if options.binary {
+    if options.turn_rows {
+        let (rows, _) = crate::turn_rows::group(updates);
+        page.result.rows = Some(rows);
+    } else if options.binary {
         page.result.frames = crate::replay_batch::replay_batch_frames(session_id, &updates);
         page.result.batch_frames = Some(page.result.frames.len());
     } else if options.compressed {
@@ -365,13 +424,8 @@ mod tests {
                 .unwrap(),
             );
         }
-        let request = SubagentHistoryPageParams {
-            session_id: "chat".into(),
-            agent_id: "worker".into(),
-            before: None,
-            containers: None,
-            until_item_id: None,
-        };
+        let request: SubagentHistoryPageParams =
+            serde_json::from_value(json!({"sessionId":"chat","agentId":"worker"})).unwrap();
         let options = PageOptions {
             previews: true,
             lazy_tool_images: true,

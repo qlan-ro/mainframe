@@ -6,8 +6,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { wireAcpSessionListeners } from '../acp-session-listeners';
-import type { AcpSessionAttachmentHost, AcpSessionClientPort } from '../acp-session-attachment-types';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type {
+  AcpSessionAttachmentHost,
+  AcpSessionClientPort,
+} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 type RetryListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
 type UpdateListener = (sessionId: string, update: SessionUpdate) => void;
@@ -38,6 +41,7 @@ function setup() {
     replay: {} as never,
     syncConnectionGeneration: vi.fn(),
     isResumeOrReplayPending: () => false,
+    recoverReplay: vi.fn(),
   });
   return {
     log,

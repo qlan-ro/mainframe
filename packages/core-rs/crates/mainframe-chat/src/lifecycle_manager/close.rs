@@ -1,0 +1,144 @@
+use super::*;
+
+impl ChatLifecycleManager {
+    /// Stops the chat's work and marks it archived. The in-memory per-chat
+    /// state is dropped afterwards by the facade's `ChatTeardown`.
+    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
+        let cell = self.get_active(chat_id);
+        let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
+        let chat = self.chat_or_db(chat_id);
+
+        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
+        self.shared
+            .deps
+            .kill_tasks_for_chat(
+                chat_id,
+                if delete_worktree {
+                    worktree_path.clone()
+                } else {
+                    None
+                },
+                session.clone(),
+            )
+            .await;
+
+        if let Some(session) = &session
+            && let Err(err) = session.kill().await
+        {
+            warn!(error = ?err, chat_id, "session.kill failed on archive");
+        }
+        self.shared.orchestration.revoke(chat_id);
+
+        let project_path = chat
+            .as_ref()
+            .and_then(|c| self.shared.deps.projects_get_path(&c.project_id));
+        let effective_path = worktree_path.clone().or_else(|| project_path.clone());
+
+        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+            .await;
+
+        if delete_worktree
+            && let (Some(chat), Some(project_path)) = (&chat, &project_path)
+            && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
+        {
+            self.shared
+                .remove_archived_worktree(chat_id, project_path, wt, branch)
+                .await;
+        }
+
+        self.finish_archive(chat_id).await;
+    }
+
+    /// Stop a running session without ending the chat.
+    pub(crate) async fn stop_chat(&self, chat_id: &str) {
+        let Some(cell) = self.get_active(chat_id) else {
+            return;
+        };
+        let session = cell.lock_recover().session.clone();
+        let Some(session) = session else {
+            return;
+        };
+        if session.is_spawned()
+            && let Err(err) = crate::types::kill_expected(&cell, session.as_ref(), false).await
+        {
+            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
+        }
+        self.shared.orchestration.revoke(chat_id);
+        cell.lock_recover().session = None;
+    }
+
+    /// Stops the chat's session and marks it ended. The in-memory per-chat
+    /// state is dropped afterwards by the facade's `ChatTeardown`.
+    pub async fn end_chat(&self, chat_id: &str) {
+        let Some(cell) = self.get_active(chat_id) else {
+            return;
+        };
+        let session = cell.lock_recover().session.clone();
+
+        self.shared
+            .deps
+            .kill_tasks_for_chat(chat_id, None, session.clone())
+            .await;
+
+        if let Some(session) = &session
+            && let Err(err) = session.kill().await
+        {
+            warn!(error = ?err, chat_id, "session.kill failed on endChat");
+        }
+        self.shared.orchestration.revoke(chat_id);
+
+        self.shared.best_effort(
+            chat_id,
+            self.shared.deps.chats_update(
+                chat_id,
+                &ChatPatch {
+                    status: Some(ChatStatus::Ended),
+                    ..Default::default()
+                },
+            ),
+            (),
+        );
+        self.shared.emit(DaemonEvent::ChatEnded {
+            chat_id: chat_id.to_string(),
+        });
+    }
+
+    async fn release_archived_scope(
+        &self,
+        chat_id: &str,
+        chat: &Option<Chat>,
+        project_path: &Option<String>,
+        effective_path: &Option<String>,
+    ) {
+        if let (Some(chat), Some(project_path), Some(effective_path)) =
+            (chat, project_path, effective_path)
+        {
+            let chats = storage_event!(
+                self.shared, Some(chat_id);
+                self.shared.deps.chats_list(&chat.project_id)
+            );
+            let last_user =
+                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id);
+            if last_user {
+                if let Some(fut) = self
+                    .shared
+                    .deps
+                    .stop_launch_processes(&chat.project_id, effective_path)
+                {
+                    fut.await;
+                }
+                if let Some(fut) = self
+                    .shared
+                    .deps
+                    .stop_scope_tunnels(&chat.project_id, effective_path)
+                {
+                    fut.await;
+                }
+                self.shared.emit(DaemonEvent::LaunchScopeReleased {
+                    project_id: chat.project_id.clone(),
+                    effective_path: effective_path.clone(),
+                });
+            }
+        }
+    }
+}

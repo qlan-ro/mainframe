@@ -4,20 +4,24 @@
  * so its fold does not take away what they read and move them. The rig recorded the move in WKWebView
  * (`R-read-tail-still`: the turn's work folded under the reader and the browser clamped them by 39 px).
  */
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { TranscriptScrollController } from '../../../thread/transcript-scroll-context';
 import { createFlag } from '../../../thread/scroll-owner-state';
-import { TurnFixture, assistant, bash, running, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, running, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 
+/** Each turn with work, in order: open or folded. The running turn has no record and its steps are open. */
 const opened = () =>
-  screen.queryAllByTestId(/^chat-work-toggle-/).map((header) => header.getAttribute('aria-expanded') === 'true');
+  Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="chat-work-toggle-"], [data-running-turn]')).map(
+    (header) => header.dataset.runningTurn !== undefined || header.getAttribute('aria-expanded') === 'true',
+  );
 
-const live = [user('Go', 'u1'), assistant([bash('b1', 'ls', running)], 'a1', { running: true })];
-const done = [user('Go', 'u1'), assistant([bash('b1', 'ls'), text('Done.')], 'a1')];
+const prompt = user('Go', 'u1');
+const live = [prompt, assistant([bash('b1', 'ls', running)], 'a1', { running: true })];
+const done = [prompt, assistant([bash('b1', 'ls'), text('Done.')], 'a1')];
 
 function controller(owned: boolean) {
   const pinned = createFlag();
@@ -34,7 +38,7 @@ function controller(owned: boolean) {
 
 let roots = 0;
 beforeEach(() => {
-  useUiPrefs.setState({ finishedWork: 'fold' });
+  useUiPrefs.setState({ finishedWork: 'fold', showRunningSteps: true });
   roots++;
 });
 
@@ -48,6 +52,27 @@ describe('a turn that ends while the reader is above the tail', () => {
     expect(opened()).toEqual([true]);
     act(() => pinned.set(true));
     expect(opened()).toEqual([false]);
+  });
+
+  it('keeps individual reads in place until the reader returns to the tail', () => {
+    const { scroll, pinned } = controller(true);
+    const rootId = `reads-${roots}`;
+    const reads = Array.from({ length: 4 }, (_, index) => tool({ toolCallId: `read-${index}` }));
+    const messages = [prompt, assistant([...reads, text('Files checked.')], 'a1', { running: true })];
+    const view = render(<TurnFixture rootId={rootId} messages={messages} scroll={scroll} />);
+    const firstRead = screen.getByTestId('chat-row-read-0');
+
+    act(() => pinned.set(false));
+    view.rerender(<TurnFixture rootId={rootId} messages={messages} scroll={scroll} isRunning={false} />);
+    expect(opened()).toEqual([true]);
+    expect(screen.getByTestId('chat-row-read-0')).toBe(firstRead);
+    expect(screen.queryByTestId('chat-step-group-read-0')).toBeNull();
+
+    act(() => pinned.set(true));
+    expect(opened()).toEqual([false]);
+    expect(firstRead).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+    expect(screen.getByTestId('chat-step-group-read-0-toggle')).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('folds at once when the reader is at the tail', () => {
@@ -80,6 +105,53 @@ describe('a turn that ends while the reader is above the tail', () => {
     render(<TurnFixture rootId={`seen-${roots}`} messages={done} scroll={scroll} isRunning={false} />);
     expect(opened()).toEqual([false]);
     act(() => pinned.set(false));
+    expect(opened()).toEqual([false]);
+  });
+});
+
+describe('running steps on the plain list', () => {
+  it.each([true, false])(
+    'keeps the section open with preference %s as prose and a background reply arrive',
+    (enabled) => {
+      useUiPrefs.setState({ showRunningSteps: enabled });
+      const { scroll } = controller(true);
+      const rootId = `preference-${roots}`;
+      const reads = Array.from({ length: 4 }, (_, index) => tool({ toolCallId: `read-${index}` }));
+      const steps = assistant(reads, 'a1', { running: true });
+      const view = render(<TurnFixture rootId={rootId} messages={[prompt, steps]} scroll={scroll} />);
+      if (enabled) expect(screen.getByTestId('chat-row-read-0')).toBeInTheDocument();
+      expect(opened()).toEqual([true]);
+
+      const prose = assistant([...reads, text('Files checked.')], 'a1', { running: true });
+      view.rerender(<TurnFixture rootId={rootId} messages={[prompt, prose]} scroll={scroll} />);
+      expect(opened()).toEqual([true]);
+      expect(Boolean(screen.queryByTestId('chat-row-read-0'))).toBe(enabled);
+
+      const reply = assistant([bash('b2', 'pwd'), text('Verified.')], 'a2', {
+        custom: { hiddenPromptEvent: 'Task finished' },
+        running: true,
+      });
+      view.rerender(<TurnFixture rootId={rootId} messages={[prompt, prose, reply]} scroll={scroll} />);
+      expect(opened()).toEqual([true]);
+      expect(Boolean(screen.queryByTestId('chat-row-read-0'))).toBe(enabled);
+
+      view.rerender(
+        <TurnFixture rootId={rootId} messages={[prompt, prose, reply]} scroll={scroll} isRunning={false} />,
+      );
+      expect(opened()).toEqual([false]);
+    },
+  );
+
+  it('gives the running turn nothing to fold: its steps show as they arrive', () => {
+    useUiPrefs.setState({ showRunningSteps: true });
+    const { scroll } = controller(true);
+    const rootId = `manual-${roots}`;
+    const view = render(<TurnFixture rootId={rootId} messages={live} scroll={scroll} />);
+    expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
+    const more = [prompt, assistant([bash('b1', 'ls'), bash('b2', 'pwd', running)], 'a1', { running: true })];
+    view.rerender(<TurnFixture rootId={rootId} messages={more} scroll={scroll} />);
+    expect(screen.getByTestId('chat-row-b2')).toBeVisible();
+    view.rerender(<TurnFixture rootId={rootId} messages={done} scroll={scroll} isRunning={false} />);
     expect(opened()).toEqual([false]);
   });
 });

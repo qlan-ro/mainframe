@@ -83,6 +83,9 @@ impl SessionSink for PresentationSink {
     fn on_queued_processed(&self, uuid: &str) {
         self.inner.on_queued_processed(uuid);
     }
+    fn on_quiescent(&self) {
+        self.inner.on_quiescent();
+    }
     fn on_todo_update(&self, todos: Vec<TodoItem>) {
         self.inner.on_todo_update(todos);
     }
@@ -97,6 +100,9 @@ impl SessionSink for PresentationSink {
     }
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>) {
         self.inner.on_subagent_child(parent_tool_use_id, blocks);
+    }
+    fn on_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        self.inner.on_subagent_facts(tool_use_id, facts);
     }
     fn on_trust_required(&self, project_path: &str) {
         self.inner.on_trust_required(project_path);

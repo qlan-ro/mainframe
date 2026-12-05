@@ -32,8 +32,7 @@ impl ChatManager {
         delivery: &Delivery<'_>,
     ) -> (HashMap<String, serde_json::Value>, String, bool) {
         let adapter_acks_replay = session.supports_replay_ack();
-        let is_queued = (!holds_turn_queue(session.adapter_id())
-            || matches!(delivery, Delivery::Steer))
+        let is_queued = (!holds_turn_queue(session.adapter_id()) || delivery.is_steer())
             && adapter_acks_replay
             && post.lock_recover().chat.process_state == Some(Some(ProcessState::Working));
         let mut transient_metadata: HashMap<String, serde_json::Value> = HashMap::new();
@@ -43,10 +42,12 @@ impl ChatManager {
                 serde_json::Value::Array(attachment_previews.to_vec()),
             );
         }
-        if matches!(delivery, Delivery::Steer) {
+        if delivery.is_steer() {
             transient_metadata.insert("steered".to_string(), serde_json::json!(true));
         }
-        let message_uuid = nanoid::nanoid!();
+        let message_uuid = delivery
+            .input_id()
+            .map_or_else(|| nanoid::nanoid!(), str::to_owned);
         if is_queued {
             transient_metadata.insert("queued".to_string(), serde_json::json!(true));
             transient_metadata.insert("uuid".to_string(), serde_json::json!(message_uuid));
@@ -63,8 +64,10 @@ impl ChatManager {
         attachment_ids: Option<&[String]>,
     ) {
         let r = QueuedMessageRef {
+            attempt: None,
             delivery: None,
             pause_reason: None,
+            held_by_work: None,
             message_id: message.id.clone(),
             chat_id: chat_id.to_string(),
             uuid: uuid.clone(),
@@ -95,7 +98,7 @@ impl ChatManager {
         self.shared
             .queued_refs
             .lock_recover()
-            .retain(|q| q.uuid != uuid);
+            .retain(|q| q.chat_id != chat_id || q.uuid != uuid);
         self.notify_queue_changed(chat_id);
     }
 }

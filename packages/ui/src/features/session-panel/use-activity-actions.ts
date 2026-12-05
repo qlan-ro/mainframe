@@ -6,6 +6,8 @@ import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
+import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
+import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import {
   cancelDelegatedTask,
   readBackgroundTaskOutput,
@@ -34,7 +36,7 @@ export function stopRequest(row: ActivityEntry, chatId: string, adapterId: strin
   const { task, delegated } = row;
   // A resumed child is a chat of its own again; its finished task can't be cancelled.
   if (delegated) return delegated.resumedState ? undefined : () => cancelDelegatedTask(chatId, delegated.taskId);
-  return task && adapterId === 'claude' ? () => stopBackgroundTask(chatId, task.id) : undefined;
+  return task && !task.recovered && adapterId === 'claude' ? () => stopBackgroundTask(chatId, task.id) : undefined;
 }
 
 export const stopKeyOf = ({ delegated, task }: ActivityEntry, chatId: string): string =>
@@ -46,6 +48,65 @@ function useReadOutput(row: ActivityEntry, chatId: string) {
   return taskId === undefined ? undefined : read;
 }
 
+export function useActivateActivity(chatId: string) {
+  const { threads } = useAui();
+  return (
+    row: ActivityEntry,
+    {
+      cancel,
+      jump,
+      reveal,
+      focusRequest,
+    }: {
+      cancel: () => void;
+      jump?: () => void;
+      reveal?: () => void;
+      focusRequest?: () => boolean;
+    },
+  ) => {
+    const childId = row.delegated?.itemId;
+    const request = row.state === 'needs-you' ? focusRequest : undefined;
+    const source = row.kind === 'subagent' ? row.source : undefined;
+    const toolCallId = source?.toolCallId;
+    if (!childId && !request && !toolCallId && !jump) return undefined;
+
+    return () => {
+      // A pending jump could move the transcript under the tab being opened.
+      cancel();
+      if (childId) {
+        reveal?.();
+        openTaskTab(threads, childId, { focus: true });
+        return;
+      }
+      if (request) {
+        reveal?.();
+        if (request()) return;
+      }
+      if (toolCallId) {
+        reveal?.();
+        openSubagentTab({ chatId, toolCallId, messageId: source.messageId, title: row.title }, { focus: true });
+        return;
+      }
+      jump?.();
+    };
+  };
+}
+
+/** A workflow agent row (R13): its own Agent tab, with the keyboard handed to it as Activity hands it to a sub-agent's. */
+export function useOpenWorkflowAgent(chatId: string, columnId: PanelColumnId) {
+  const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
+  return useCallback(
+    (run: ClaudeWorkflowRun, agent: ClaudeWorkflowAgent) => {
+      setOverlayOpen(columnId, false);
+      openWorkflowAgentTab(
+        { chatId, taskId: run.taskId, agentIndex: agent.index, title: agent.label || 'Workflow agent' },
+        { focus: true },
+      );
+    },
+    [chatId, columnId, setOverlayOpen],
+  );
+}
+
 export function useActivityActions(
   row: ActivityEntry,
   {
@@ -55,42 +116,21 @@ export function useActivityActions(
     jumps,
   }: { chatId: string; adapterId?: string; columnId: PanelColumnId; jumps: ActivityJumps },
 ): ActivityActions {
-  const aui = useAui();
+  const activate = useActivateActivity(chatId);
   const setOverlayOpen = usePanelControl((s) => s.setOverlayOpen);
-  const { source } = row;
-  const childId = row.delegated?.itemId;
   const { onStop, stopping } = useStop(row.title, stopRequest(row, chatId, adapterId), stopKeyOf(row, chatId));
   const readOutput = useReadOutput(row, chatId);
-
-  /** The floating panel covers what the action is about to show, and takes the focused row with it. */
-  const reveal = () => setOverlayOpen(columnId, false);
-
   const jump = () => jumps.jump(row);
 
-  const activate = () => {
-    // A jump still on its way would move the transcript under what this opens.
-    jumps.cancel();
-    if (childId) {
-      reveal();
-      openTaskTab(aui.threads, childId, { focus: true });
-      return;
-    }
-    if (row.state === 'needs-you') {
-      reveal();
-      if (focusPendingRequest(chatId)) return;
-    }
-    if (row.kind === 'subagent' && source?.toolCallId) {
-      reveal();
-      const { toolCallId, messageId } = source;
-      openSubagentTab({ chatId, toolCallId, messageId, title: row.title }, { focus: true });
-      return;
-    }
-    jump();
-  };
-
   return {
-    onActivate: activate,
-    onJump: source ? jump : undefined,
+    onActivate: () =>
+      activate(row, {
+        cancel: jumps.cancel,
+        jump,
+        reveal: () => setOverlayOpen(columnId, false),
+        focusRequest: () => focusPendingRequest(chatId),
+      })?.(),
+    onJump: row.source ? jump : undefined,
     readOutput,
     onStop,
     stopping,

@@ -51,12 +51,7 @@ pub(crate) fn replay_batch_params(
     updates
         .chunks(REPLAY_BATCH_MAX_UPDATES)
         .filter_map(|chunk| match encode_batch(chunk) {
-            Ok(data) => Some(ReplayBatchParams {
-                session_id: session_id.to_string(),
-                encoding: REPLAY_BATCH_ENCODING.to_string(),
-                count: chunk.len(),
-                data,
-            }),
+            Ok(data) => Some(batch_params(session_id, chunk.len(), data)),
             Err(err) => {
                 tracing::warn!(error = %err, session_id, count = chunk.len(), "dropped a replay batch");
                 None
@@ -67,7 +62,7 @@ pub(crate) fn replay_batch_params(
 
 /// Why one replay batch could not be encoded (it is logged and dropped).
 #[derive(Debug, thiserror::Error)]
-enum EncodeBatchError {
+pub(crate) enum EncodeBatchError {
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
@@ -76,7 +71,9 @@ enum EncodeBatchError {
 
 /// The zlib-deflated JSON array of one batch, the bytes both the base64 text
 /// form and a binary frame carry.
-fn deflate_batch(updates: &[SessionUpdate]) -> Result<Vec<u8>, EncodeBatchError> {
+pub(crate) fn deflate_batch<T: serde::Serialize>(
+    updates: &[T],
+) -> Result<Vec<u8>, EncodeBatchError> {
     let json = serde_json::to_vec(updates)?;
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(&json)?;
@@ -84,7 +81,7 @@ fn deflate_batch(updates: &[SessionUpdate]) -> Result<Vec<u8>, EncodeBatchError>
 }
 
 /// The payload for one batch: base64 of the zlib-deflated JSON array.
-fn encode_batch(updates: &[SessionUpdate]) -> Result<String, EncodeBatchError> {
+pub(crate) fn encode_batch<T: serde::Serialize>(updates: &[T]) -> Result<String, EncodeBatchError> {
     Ok(STANDARD.encode(deflate_batch(updates)?))
 }
 
@@ -105,6 +102,15 @@ pub(crate) fn replay_batch_frames(session_id: &str, updates: &[SessionUpdate]) -
             }
         })
         .collect()
+}
+
+pub(crate) fn batch_params(session_id: &str, count: usize, data: String) -> ReplayBatchParams {
+    ReplayBatchParams {
+        session_id: session_id.to_string(),
+        encoding: REPLAY_BATCH_ENCODING.to_string(),
+        count,
+        data,
+    }
 }
 
 #[cfg(test)]

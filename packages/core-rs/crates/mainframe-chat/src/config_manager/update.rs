@@ -121,7 +121,12 @@ impl ChatConfigManager {
             .as_ref()
             .is_some_and(|a| *a != current.adapter_id);
         let model_changed = model_changed(current.model.as_deref(), model.as_deref());
-        let mode_changed = permission_mode.is_some_and(|pm| current.permission_mode != Some(pm));
+        let mode_changed = permission_mode.is_some_and(|pm| {
+            current.permission_mode != Some(pm)
+                || (pm == ExecutionMode::Auto
+                    && current.adapter_id == "claude"
+                    && session.as_ref().is_some_and(|session| session.is_spawned()))
+        });
         let plan_mode_changed =
             plan_mode.is_some_and(|pm| pm != current.plan_mode.unwrap_or(false));
         if !adapter_changed && !model_changed && !mode_changed && !plan_mode_changed {

@@ -259,6 +259,8 @@ fn nonempty_legacy_message_metadata_survives_presentation_transport() {
         Some(mainframe_types::adapter::MessageMetadata {
             vendor_id: Some("legacy".into()),
             hidden_prompt_event: None,
+            ended_tasks: Vec::new(),
+            turn_group: None,
             model: Some("keep-model".into()),
             usage: None,
         }),

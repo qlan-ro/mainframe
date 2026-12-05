@@ -30,6 +30,7 @@ pub enum ErrorCode {
     DepthLimitExceeded,
     TaskLimitExceeded,
     RateLimited,
+    PreviewLimitExceeded,
     OrchestrationError,
 }
 
@@ -54,6 +55,7 @@ impl ErrorCode {
             Self::DepthLimitExceeded => "depth_limit_exceeded",
             Self::TaskLimitExceeded => "task_limit_exceeded",
             Self::RateLimited => "rate_limited",
+            Self::PreviewLimitExceeded => "preview_limit_exceeded",
             Self::OrchestrationError => "orchestration_error",
         }
     }

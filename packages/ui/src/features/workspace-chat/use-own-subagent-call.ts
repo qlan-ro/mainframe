@@ -19,14 +19,17 @@
  * current. A context call has lost its steps above the floor, so those come from here.
  */
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
-import { AcpItemAccumulator } from '@/features/chat/view-model/acp-item-accumulator';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '@/features/chat/view-model/convert-acp-item';
-import { normalizeNativeMessage } from '@/features/chat/view-model/normalize-native-messages';
+import { normalizeMessage } from '@/features/chat/view-model/aui-bridge';
 import { sessionRuns } from './agent-status';
-import { findSubagentCall, type SubagentCall } from './find-subagent-call';
+import {
+  findSubagentCall,
+  type SubagentCall,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
 export type OwnCall =
   | { kind: 'pending' }
@@ -34,7 +37,7 @@ export type OwnCall =
   | { kind: 'unsupported' }
   | { kind: 'missing' }
   | { kind: 'error'; message: string }
-  | { kind: 'call'; call: SubagentCall; messages: readonly ThreadMessage[]; omitted: boolean };
+  | { kind: 'call'; call: SubagentCall; messages: readonly TranscriptMessage[]; omitted: boolean };
 
 const PENDING: OwnCall = { kind: 'pending' };
 
@@ -94,7 +97,7 @@ export function useOwnSubagentCall(options: {
         accumulator.prepend(result.updates ?? []);
         const messages = new TranscriptConverter()
           .convert(accumulator.itemsInOrder, () => new Date(0))
-          .map(normalizeNativeMessage);
+          .map(normalizeMessage);
         const call = result.stale ? null : findSubagentCall(messages, toolCallId);
         setHeld(
           call ? { kind: 'call', call, messages, omitted: result.hasMoreDescendants === true } : { kind: 'missing' },

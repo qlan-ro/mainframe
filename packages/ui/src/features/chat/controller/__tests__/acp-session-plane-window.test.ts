@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryAroundResult, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { HistoryLoadState } from '../acp-history';
 import { AcpSessionPlane } from '../acp-session-plane';
 import { makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
@@ -145,11 +145,11 @@ async function harness(options: Options = {}): Promise<Harness> {
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
-  useUiPrefs.setState({ plainTranscript: true, historyTurns: 2 });
+  useUiPrefs.setState({ transcriptScroller: 'plain', historyTurns: 2 });
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
 });
 
 describe('trim when the reader returns to the tail', () => {
@@ -378,7 +378,7 @@ describe('a jump to an unloaded item', () => {
   });
 
   it('keeps paging the whole way on the virtualized list', async () => {
-    useUiPrefs.setState({ plainTranscript: false });
+    useUiPrefs.setState({ transcriptScroller: 'virtualized' });
     const h = await harness();
     await h.plane.history.load('a3');
     expect(h.historyAround).not.toHaveBeenCalled();

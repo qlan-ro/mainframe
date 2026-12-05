@@ -75,8 +75,19 @@ fn category_to_kind(category: ToolCategory) -> ToolKind {
     }
 }
 
-fn status_for(result: &Option<ToolCallResult>) -> ToolCallStatus {
+/// ACP has no refused status: a refused call is `failed`, with `toolDenied`
+/// saying it never ran (#563).
+fn denied(result: &Option<ToolCallResult>) -> Option<bool> {
+    result.as_ref().is_some_and(|r| r.denied).then_some(true)
+}
+
+fn status_for(result: &Option<ToolCallResult>, container: &Container<'_>) -> ToolCallStatus {
+    let cancelled = presentation::source(container).is_some_and(|source| {
+        source.presentation.state
+            == mainframe_types::transcript_presentation::PresentationState::Cancelled
+    });
     match result {
+        Some(r) if cancelled && r.interrupted => ToolCallStatus::Cancelled,
         None => ToolCallStatus::InProgress,
         Some(r) if r.is_error => ToolCallStatus::Failed,
         Some(_) => ToolCallStatus::Completed,
@@ -112,11 +123,12 @@ pub(super) fn tool_call_item(
         id: format!("tool:{id}"),
         title: name.to_string(),
         kind: category_to_kind(category),
-        status: status_for(result),
+        status: status_for(result, container),
         raw_input: json!(input),
         content: result_content(name, input, result),
         meta: wrap_meta(ItemMeta {
             source_tool_call_id: Some(id.to_string()),
+            tool_denied: denied(result),
             group_id: group_id.map(str::to_string),
             tool_call_timing: timing,
             command_execution: command_execution.as_deref().cloned(),
@@ -146,11 +158,12 @@ pub(super) fn task_group_item(
         id: format!("tool:{agent_id}"),
         title,
         kind: ToolKind::Think,
-        status: status_for(result),
+        status: status_for(result, container),
         raw_input: json!(task_args),
         content: result_content("Task", task_args, result),
         meta: wrap_meta(ItemMeta {
             source_tool_call_id: Some(agent_id.to_string()),
+            tool_denied: denied(result),
             subagent: Some(true),
             tool_call_timing: timing,
             presentation_sources: presentation::whole(container),

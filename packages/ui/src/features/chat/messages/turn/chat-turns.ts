@@ -1,26 +1,32 @@
 /** A chat's turns, for what shows a part of it where no turn transcript is drawn. Pure. */
-import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
+import type {
+  TranscriptMessage,
+  TranscriptToolCallPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
-import { buildTurns } from '../../view-model/turn/build-turns';
-import type { TurnCache } from '../../view-model/turn/turn-cache';
-import type { ToolPart, TurnModel, TurnScope } from '../../view-model/turn/types';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import type { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import type { ToolPart, TurnModel, TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { readAgentWork, type AgentWorld } from './agent-world';
 
 /** The scope the chat's own transcript builds its turns in. */
-export function chatTurnScope(state: Pick<ChatThreadState, 'interactions' | 'runState' | 'run'>): TurnScope {
+export function chatTurnScope(
+  state: Pick<ChatThreadState, 'interactions' | 'runState' | 'run' | 'turnRows'>,
+): TurnScope {
   return {
     rootThreadId: '',
     ancestors: [],
     pendingToolIds: pendingCalls(state),
     isRunning: sessionRuns(state),
     runAfter: state.run?.after,
+    rows: state.turnRows,
   };
 }
 
 /** A call's copy from outside the chat's own window: `window` is the chat's messages, `messageId` the copy's container. */
 export interface DetachedCopy {
-  window: readonly ThreadMessage[];
+  window: readonly TranscriptMessage[];
   messageId: string;
 }
 
@@ -30,7 +36,7 @@ export interface DetachedCopy {
  * (`null`) the whole chat is the run. Otherwise the copy's own time says, against when the turn
  * began; with either unknown it is taken as not running.
  */
-function inCurrentRun(copy: readonly ThreadMessage[], state: ChatThreadState, from: DetachedCopy): boolean {
+function inCurrentRun(copy: readonly TranscriptMessage[], state: ChatThreadState, from: DetachedCopy): boolean {
   const after = state.run?.after;
   if (after === null) return true;
   if (typeof after === 'string' && from.window.some(({ id }) => id === after)) return false;
@@ -45,7 +51,7 @@ function inCurrentRun(copy: readonly ThreadMessage[], state: ChatThreadState, fr
  * pending request or a task, which do not depend on the run.
  */
 export function chatTurns(
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   state: ChatThreadState,
   cache: TurnCache,
   detached: DetachedCopy | null = null,
@@ -64,7 +70,7 @@ export function overCalls({ slices, turns }: TurnModel): ReadonlySet<string> {
 }
 
 /** A call's part outside a message's rendering: what its status says is in the call itself. */
-export const asToolPart = (part: ToolCallMessagePart): ToolPart =>
+export const asToolPart = (part: TranscriptToolCallPart): ToolPart =>
   ({ status: { type: 'complete' }, ...part }) as ToolPart;
 
 /**
@@ -73,7 +79,7 @@ export const asToolPart = (part: ToolCallMessagePart): ToolPart =>
  */
 export function holderLive(
   { turns, slices }: TurnModel,
-  call: { messageId: string; ancestors?: readonly ToolCallMessagePart[] },
+  call: { messageId: string; ancestors?: readonly TranscriptToolCallPart[] },
   pending: ReadonlySet<string>,
   world: AgentWorld,
 ): boolean {

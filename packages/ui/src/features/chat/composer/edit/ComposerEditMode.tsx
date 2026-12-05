@@ -20,7 +20,7 @@ import { ApiRequestError } from '@/lib/api/http';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { splitHiddenPrefix } from '../../markers/message-markers';
+import { splitHiddenPrefix } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { ComposerToolbar } from '../config-toolbar/ComposerToolbar';
 import { StopControl } from '../send/SendControls';

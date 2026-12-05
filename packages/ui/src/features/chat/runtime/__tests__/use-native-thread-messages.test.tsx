@@ -1,18 +1,22 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { ExportedMessageRepository, type ThreadMessageLike } from '@assistant-ui/react';
-import { normalizeNativeRepository } from '../../view-model/normalize-native-messages';
-import { createChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import { ExportedMessageRepository } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { normalizeRepository, toAuiLikes } from '../../view-model/aui-bridge';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadRepository } from '../../controller/project-messages';
 import { useNativeThreadMessages } from '../use-native-thread-messages';
 
-function assistant(id = 'answer'): ThreadMessageLike {
+function assistant(id = 'answer'): TranscriptMessageLike {
   return { id, role: 'assistant', createdAt: new Date(0), content: [{ type: 'text', text: id }] };
 }
-function stateFor(messages: ThreadMessageLike[], authoritativeItemStreaming = false): ChatThreadState {
+function stateFor(messages: TranscriptMessageLike[], authoritativeItemStreaming = false): ChatThreadState {
   return { ...createChatThreadState('chat'), messages, authoritativeItemStreaming };
 }
-const ack: ThreadMessageLike = { id: 'ack', role: 'user', createdAt: new Date(1), content: 'next' };
+const ack: TranscriptMessageLike = { id: 'ack', role: 'user', createdAt: new Date(1), content: 'next' };
 it('normalizes legal idle messages exactly like the main repository without mutating source values', () => {
   const source = assistant();
   const state = stateFor([source, ack, { id: 'notice', role: 'system', createdAt: new Date(2), content: 'notice' }]);
@@ -51,7 +55,7 @@ it.each([
 ])('retains explicit authoritative status %j and native source metadata', (status) => {
   const partStatus = { type: 'complete' as const };
   const mainframe = { partSources: { 0: [{ sourceMessageId: 'source', startUtf16: 0, endUtf16: 6 }] } };
-  const message: ThreadMessageLike = {
+  const message: TranscriptMessageLike = {
     ...assistant(),
     status,
     content: [{ type: 'text', text: 'answer', status: partStatus }],
@@ -121,8 +125,8 @@ it('keeps pending and steered user messages in canonical order without assistant
   }
 });
 
-function mappedMessage(): Omit<ThreadMessageLike, 'content'> & {
-  content: Exclude<ThreadMessageLike['content'], string>;
+function mappedMessage(): Omit<TranscriptMessageLike, 'content'> & {
+  content: Exclude<TranscriptMessageLike['content'], string>;
 } {
   const sources = Object.fromEntries(
     [0, 1, 2, 3].map((index) => [index, Object.freeze([{ sourceMessageId: `source-${index}` }])]),
@@ -153,8 +157,8 @@ it('remaps retained tool/final sources using canonical filtering without mutatin
     const source = mappedMessage();
     const before = JSON.stringify(source);
     const sourceMeta = source.metadata!.custom!.mainframe as { partSources: Record<number, unknown> };
-    const result = normalizeNativeRepository([source, ack]);
-    const native = ExportedMessageRepository.fromArray([source, ack]);
+    const result = normalizeRepository([source, ack]);
+    const native = ExportedMessageRepository.fromArray(toAuiLikes([source, ack]));
     const message = result.messages[0]!.message;
     expect(result.messages.map(({ parentId }) => parentId)).toEqual(native.messages.map(({ parentId }) => parentId));
     expect(result.headId).toBe(native.headId);

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New session project overview</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/mainframe/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0 }
+.overview-board { width: 1560px; height: 2420px; box-sizing: border-box; padding: 36px; background: #ededf0; color: #242428; font: 14px/1.5 system-ui, sans-serif }
+.overview-board h1 { margin: 0; font-size: 30px; letter-spacing: -.025em }
+.overview-board h2 { margin: 0 0 8px; font-size: 14px }
+.overview-board p { margin: 0 }
+.overview-frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 24px }
+.overview-window { overflow: hidden; background: var(--background); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px; height: 454px; display: grid; grid-template-columns: 152px minmax(0,1fr) }
+.overview-sidebar { padding: 14px 12px; background: var(--sidebar); color: var(--sidebar-foreground); border-right: 1px solid var(--border); font-size: 12px }
+.overview-sidebar b { display: block; padding: 4px 8px; border-radius: 6px; background: var(--sidebar-accent); margin: 14px 0 }
+.overview-sidebar p { margin: 9px 8px }
+.overview-main { container-type: inline-size; min-width: 0; display: flex; flex-direction: column }
+.overview-bar { border-bottom: 1px solid var(--border); padding: 10px 16px; font-weight: 600 }
+.overview-content { min-height: 0; overflow: auto; margin: auto auto 0; width: calc(100% - 48px); padding: 12px 0 }
+.overview-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px }
+.overview-tile { flex: 0 0 36px; height: 36px; display: grid; place-items: center; background: var(--sidebar); border: 1px solid var(--border); border-radius: 10px; font-weight: 650 }
+.overview-head h3 { font-size: 19px; line-height: 1.35; margin: 0; letter-spacing: -.02em }
+.overview-muted { color: var(--muted-foreground); font-size: 12px }
+.overview-lists { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+@container (max-width: 430px) { .overview-lists { grid-template-columns: minmax(0, 1fr) } }
+.overview-list { min-width: 0; background: var(--background); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px }
+.overview-list h4 { display: flex; justify-content: space-between; gap: 6px; margin: 0 0 4px; font-size: 12px }
+.overview-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 0; color: inherit; background: transparent; border: 0; font: inherit; font-size: 12px; text-align: left }
+.overview-row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.overview-pr { grid-column: 1 / -1 }
+.overview-composer { margin: 0 24px 20px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; box-shadow: 0 0 0 1px color-mix(in srgb,var(--foreground) 7%,transparent) }
+.overview-composer textarea { display: block; width: 100%; resize: none; background: transparent; color: inherit; font: inherit; border: 0; height: 40px }
+.overview-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 7px }
+.overview-strip button { border: 0; border-radius: 6px; padding: 4px 8px; background: var(--sidebar-accent); color: inherit; font: inherit; font-size: 11px }
+.overview-strip .overview-send { margin-left: auto; background: var(--primary); color: var(--primary-foreground); font-size: 15px; line-height: 1 }
+.overview-strip .overview-send:disabled { opacity: .48 }
+.overview-note { display: flex; align-items: center; gap: 8px; min-height: 32px }
+.overview-note button { border: 0; border-radius: 4px; background: var(--sidebar-accent); padding: 3px 6px; color: var(--foreground); font: inherit }
+.overview-spinner { width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: overview-spin 1s linear infinite }
+@keyframes overview-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .overview-spinner { animation: none } }
+.overview-running { color: var(--primary) }
+.overview-attention { color: var(--warning) }
+.overview-row svg { width: 12px; height: 12px; flex: none; color: var(--muted-foreground) }
+.overview-task-hint { opacity: 0 }
+.overview-row:hover, .overview-row:focus-visible { background: var(--sidebar-accent) }
+.overview-row:hover .overview-task-hint, .overview-row:focus-visible .overview-task-hint { opacity: 1 }
+.overview-notes { margin-top: 26px; border-top: 1px solid #c9c9ce; padding-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px }
+.overview-notes h2 { grid-column: 1 / -1 }
+</style>
+</helmet>
+<main class="overview-board">
+<h1>New session project overview</h1>
+<p>Pick up a session, start from a task, or write a new prompt.</p>
+<div class="overview-frames">
+<section>
+<h2>Project selected · light</h2>
+<div class="overview-window ">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list "><h4>Start from a project task<span class="overview-muted">8 open</span></h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Add offline drafts</span><small class="overview-muted">#42</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Review import copy</span><small class="overview-muted">#39</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Test sync recovery</span><small class="overview-muted">#37</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button></section><section class="overview-list "><h4>Continue in Fieldnotes</h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Offline draft flow</span><i class="overview-spinner overview-running" role="img" aria-label="Running" title="Running"></i></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Import edge cases</span><small class="overview-attention">needs you</small></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Map sync errors</span><small class="overview-muted">1d</small></button></section><section class="overview-list overview-pr"><h4>PRs seen in sessions</h4><button type="button" class="overview-row"><span>fieldnotes/app#108</span><small class="overview-muted">↗</small></button><button type="button" class="overview-row"><span>fieldnotes/app#102</span><small class="overview-muted">↗</small></button></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Project selected · dark</h2>
+<div class="overview-window dark">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list "><h4>Start from a project task<span class="overview-muted">8 open</span></h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Add offline drafts</span><small class="overview-muted">#42</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Review import copy</span><small class="overview-muted">#39</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 3-4m-5 9 2 2 3-4m3-4h10m-10 7h10"/></svg><span>Test sync recovery</span><small class="overview-muted">#37</small><svg class="overview-task-hint" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v8a4 4 0 0 1-4 4H4m5-5-5 5 5 5"/></svg></button></section><section class="overview-list "><h4>Continue in Fieldnotes</h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Offline draft flow</span><i class="overview-spinner overview-running" role="img" aria-label="Running" title="Running"></i></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Import edge cases</span><small class="overview-attention">needs you</small></button><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Map sync errors</span><small class="overview-muted">1d</small></button></section><section class="overview-list overview-pr"><h4>PRs seen in sessions</h4><button type="button" class="overview-row"><span>fieldnotes/app#108</span><small class="overview-muted">↗</small></button><button type="button" class="overview-row"><span>fieldnotes/app#102</span><small class="overview-muted">↗</small></button></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>No project · current behavior</h2>
+<div class="overview-window ">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">–</div><div><h3>What’s next?</h3><p class="overview-muted">No project: the agent works without a repository</p></div></div>
+<p class="overview-muted">Pick a project below to see its recent sessions and open tasks.</p>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Choose project ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>No open tasks or GitHub links · dark</h2>
+<div class="overview-window dark">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list "><h4>Continue in Fieldnotes</h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Set up the local checkout</span><small class="overview-muted">1d</small></button></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Loading · light</h2>
+<div class="overview-window ">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list"><h4>Start from a project task</h4><div class="overview-note overview-muted" role="status"><i class="overview-spinner" aria-hidden="true"></i>Loading project tasks…</div></section><section class="overview-list"><h4>Continue in Fieldnotes</h4><div class="overview-note overview-muted" role="status"><i class="overview-spinner" aria-hidden="true"></i>Loading recent sessions…</div></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Loading · dark</h2>
+<div class="overview-window dark">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list"><h4>Start from a project task</h4><div class="overview-note overview-muted" role="status"><i class="overview-spinner" aria-hidden="true"></i>Loading project tasks…</div></section><section class="overview-list"><h4>Continue in Fieldnotes</h4><div class="overview-note overview-muted" role="status"><i class="overview-spinner" aria-hidden="true"></i>Loading recent sessions…</div></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+<section>
+<h2>Task list failed · dark</h2>
+<div class="overview-window dark">
+<aside class="overview-sidebar">● ● ● &nbsp; Chat<b>＋ New session</b><p>⌄ Projects</p><p>Fieldnotes</p><p>Papertrail</p></aside>
+<div class="overview-main">
+<header class="overview-bar">New session</header>
+<div class="overview-content">
+<div class="overview-head"><div class="overview-tile" aria-hidden="true">F</div><div><h3>What’s next for Fieldnotes?</h3><p class="overview-muted">Local checkout on <code>main</code></p></div></div>
+<div class="overview-lists"><section class="overview-list"><h4>Start from a project task</h4><div class="overview-note overview-muted" role="status">Couldn’t load project tasks. <button type="button">Try again</button></div></section><section class="overview-list "><h4>Continue in Fieldnotes</h4><button type="button" class="overview-row"><svg class="" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span>Set up the local checkout</span><small class="overview-muted">1d</small></button></section></div>
+</div>
+<div class="overview-composer">
+<textarea aria-label="Message" placeholder="How can I help?"></textarea>
+<div class="overview-strip"><button type="button">Fieldnotes ⌄</button><button type="button">⑂ main ⌄</button><button type="button">Codex ⌄</button><button type="button">Default ⌄</button><button class="overview-send" type="button" aria-label="Send" disabled>↑</button></div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<section class="overview-notes">
+<h2>Data and behavior</h2>
+<p><strong>Tasks · available today.</strong> Count <code>open</code> from the project’s todos list. Show the three newest open tasks as shortcuts that add a task to the draft and focus the composer. Hide the list when there are no open tasks.</p>
+<p><strong>Recent sessions · available today.</strong> Show up to three listed sessions for the selected project, newest by last update. A row reopens that session.</p>
+<p><strong>PR links · available today.</strong> Deduplicate PR URLs detected in listed project sessions. Open externally. Hide when there are no links. GitHub issue sync is independent of link detection.</p>
+<p><strong>Checkout · available today.</strong> Mirror the draft branch or worktree selection. Keep the picker in the composer.</p>
+<p><strong>Layout.</strong> Place task and session cards side by side when space allows. Stack them above the composer at narrow widths.</p>
+<p><strong>Repository-wide PR status · needs backend work.</strong> A full list and current review state need an authenticated repository query and a refresh policy.</p>
+<p><strong>Project token totals · need backend work.</strong> Per-message usage and session context exist. A project total needs a time window, provider normalization and a way to disclose missing usage.</p>
+<p><strong>Loading and errors.</strong> Keep typing and sending available. Clear old project rows on switch. Keep cached rows for the same project during refresh. Show each loading spinner after 200 ms and keep it visible for at least 300 ms. Offer a retry inside a failed list with no cached rows.</p>
+</section>
+</main>
+</x-dc>
+</body>
+</html>

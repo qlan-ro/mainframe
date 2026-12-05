@@ -177,6 +177,9 @@ fn run_live_pipeline() -> Vec<mainframe_types::chat::ChatMessage> {
             cache.lock().unwrap().append(CHAT_ID, message);
             continue;
         }
+        // As stream-json delivers it: the session id under `session_id`.
+        let mut entry = entry;
+        entry["session_id"] = entry["sessionId"].clone();
         let line = format!("{}\n", serde_json::to_string(&entry).unwrap());
         handle_stdout(&session, line.as_bytes(), sink.as_ref());
     }

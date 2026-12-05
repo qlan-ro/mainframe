@@ -5,7 +5,12 @@
 
 use mainframe_types::chat::{DiffHunk, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
+use mainframe_types::shared_slice::SharedSlice;
+use mainframe_types::shared_str::SharedStr;
+use serde::Deserialize;
 use serde_json::Value;
+
+use crate::tool_denial::{is_denied, is_interrupted};
 
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
 
@@ -20,16 +25,18 @@ pub(crate) fn js_truthy(v: Option<&Value>) -> bool {
     }
 }
 
+/// The file text after an Edit/Write, as the one shared allocation every
+/// later copy of the result points at.
 pub(crate) fn derive_modified_file(
     tur: Option<&Value>,
     original_file: Option<&str>,
-) -> Option<String> {
+) -> Option<SharedStr> {
     let tur = tur?;
     let tur_type = tur.get("type").and_then(Value::as_str);
     if let Some(Value::String(content)) = tur.get("content")
         && (tur_type == Some("create") || tur_type == Some("update"))
     {
-        return Some(content.clone());
+        return Some(content.as_str().into());
     }
     if let (Some(original), Some(Value::String(old_str))) = (original_file, tur.get("oldString")) {
         let new_str = tur
@@ -37,13 +44,14 @@ pub(crate) fn derive_modified_file(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        return Some(if js_truthy(tur.get("replaceAll")) {
+        let modified = if js_truthy(tur.get("replaceAll")) {
             // `.split(oldStr).join(newStr)` — replace ALL occurrences.
             original.replace(old_str, &new_str)
         } else {
             // `.replace(oldStr, newStr)` — replace the FIRST occurrence only.
             original.replacen(old_str, &new_str, 1)
-        });
+        };
+        return Some(modified.into());
     }
     None
 }
@@ -114,41 +122,108 @@ pub(crate) fn extract_tool_result_images(content: Option<&Value>) -> Vec<ToolRes
         .collect()
 }
 
+pub(super) fn question_result(
+    content: String,
+    sidecar: Option<&Value>,
+    synthetic: bool,
+    saved_answers: impl FnOnce() -> Option<Value>,
+) -> String {
+    if ![
+        "The user answered: ",
+        "User has answered your questions: ",
+        "Your questions have been answered: ",
+    ]
+    .iter()
+    .any(|prefix| content.starts_with(prefix))
+    {
+        return content;
+    }
+    if synthetic {
+        return serde_json::json!({"questionReplyOrigin": "synthetic"}).to_string();
+    }
+    let provider = sidecar.and_then(|value| value.get("answers"));
+    let saved_record = saved_answers();
+    let mut saved = match saved_record {
+        Some(record) if record.get("source").and_then(Value::as_str) == Some("structuredReply") => {
+            record.get("answers").cloned()
+        }
+        Some(_) => return serde_json::json!({"questionReplyOrigin": "unverified"}).to_string(),
+        None => None,
+    };
+    if let Some(saved) = saved.as_mut().and_then(Value::as_object_mut) {
+        for (question, selection) in saved {
+            if let Some(selection) = selection.as_object_mut() {
+                let legacy = provider.and_then(|answers| answers.get(question));
+                if let Some(legacy) = legacy {
+                    selection.insert("legacy".into(), legacy.clone());
+                }
+            }
+        }
+    }
+    if let Some(answers) = saved.filter(Value::is_object) {
+        return serde_json::json!({ "answers": answers, "originalReply": content }).to_string();
+    }
+    match provider.filter(|value| value.is_object()) {
+        Some(answers) => serde_json::json!({ "answers": answers }).to_string(),
+        None => content,
+    }
+}
+
+/// The tool results of a user `record` (live event or transcript entry),
+/// each marked refused when the CLI says it never ran (`tool_denial.rs`).
 pub(crate) fn build_tool_result_blocks(
+    record: &Value,
     message: &Value,
     tur: Option<&Value>,
 ) -> Vec<MessageContent> {
-    let raw_content = match message.get("content") {
-        Some(Value::Array(arr)) => arr,
-        _ => return Vec::new(),
+    let Some(raw_content) = message["content"].as_array() else {
+        return Vec::new();
     };
 
-    let sp: Option<Vec<DiffHunk>> = tur
+    // The hunks and full file text are parsed once into shared allocations:
+    // every block below, and every later copy of each (display item, encoded
+    // item, revision log), clones the handle, not the text.
+    let sp: Option<SharedSlice<DiffHunk>> = tur
         .and_then(|t| t.get("structuredPatch"))
-        .and_then(Value::as_array)
-        .filter(|a| !a.is_empty())
-        .and_then(|a| serde_json::from_value::<Vec<DiffHunk>>(Value::Array(a.clone())).ok());
-    let original_file = tur
+        .filter(|value| value.as_array().is_some_and(|hunks| !hunks.is_empty()))
+        .and_then(|value| Vec::<DiffHunk>::deserialize(value).ok())
+        .map(SharedSlice::from);
+    let original_text = tur
         .and_then(|t| t.get("originalFile"))
         .and_then(Value::as_str);
-    let modified_file = derive_modified_file(tur, original_file);
+    let modified_file = derive_modified_file(tur, original_text);
+    let original_file = original_text.map(SharedStr::from);
 
+    let tool_results = raw_content
+        .iter()
+        .filter(|block| block["type"] == "tool_result");
+    let results = tool_results.clone().count();
+    let interrupted_result =
+        results == 1 && tur.is_some_and(|result| result["interrupted"].as_bool() == Some(true));
+    let synthetic = ["isSynthetic", "is_synthetic", "isMeta", "is_meta"]
+        .iter()
+        .any(|key| record.get(key).and_then(Value::as_bool) == Some(true));
     let mut blocks: Vec<MessageContent> = Vec::new();
-    for block in raw_content {
-        if block.get("type").and_then(Value::as_str) != Some("tool_result") {
-            continue;
-        }
+    for block in tool_results {
+        let tool_use_id = block
+            .get("tool_use_id")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let text = extract_tool_result_content(block.get("content"));
+        let is_error = js_truthy(block.get("is_error"));
+        let denied = is_denied(record, tool_use_id, results, is_error, &text);
+        let interrupted = interrupted_result
+            || is_interrupted(record, tool_use_id, results, is_error, &block["content"]);
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
-            tool_use_id: block
-                .get("tool_use_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("")
-                .to_string(),
-            content: extract_tool_result_content(block.get("content")),
-            is_error: js_truthy(block.get("is_error")),
+            tool_use_id: tool_use_id.to_string(),
+            content: question_result(text, tur, synthetic, || {
+                crate::question_answers::load(tool_use_id)
+            }),
+            is_error,
+            denied,
+            interrupted,
             structured_patch: sp.clone(),
-            original_file: original_file.map(str::to_string),
+            original_file: original_file.clone(),
             modified_file: modified_file.clone(),
             images: extract_tool_result_images(block.get("content")),
             parent_tool_use_id: None,

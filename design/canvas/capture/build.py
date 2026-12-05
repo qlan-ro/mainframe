@@ -26,6 +26,7 @@ FRAME_CSS = """
 
 def frame_css(css):
     """Moves the app's page-level rules onto .dcb-frame and lets a frozen frame keep its hover and focus."""
+    css = re.sub(r"\bhtml(?=(?:\.dark)?\[data-graphite\])", ".dcb-frame", css)
     css = css.replace(":root:not(.dark)", ".dcb-frame:not(.dark)")
     css = re.sub(r"(?<![\w-]):root\b", ".dcb-frame", css)
     css = re.sub(r"(?<=[{},])\s*(?:html|body)(?=[,{])", ".dcb-frame", css)
@@ -36,7 +37,7 @@ def frame_css(css):
     css = re.sub(r"(?<!\\):focus-visible\b", ":is(:focus-visible,[data-dcb-focus-visible])", css)
     css = re.sub(r"(?<!\\):focus-within\b", ":is(:focus-within,[data-dcb-focus-within])", css)
     css = re.sub(r"(?<!\\):focus(?![\w-])", ":is(:focus,[data-dcb-focus])", css)
-    return css.replace("{{", "{ {")
+    return "\n".join(line.rstrip() for line in css.replace("{{", "{ {").splitlines())
 
 
 def app_css(runtime):
@@ -56,10 +57,13 @@ def frame(f, x, y, bare):
     cx, cy, cw, ch = f["crop"]
     vw, vh = f["viewport"]["width"], f["viewport"]["height"]
     theme = f["theme"] or "{{mode}}"
+    backing = f.get("graphiteBacking")
+    material = ' data-graphite' if backing else ''
+    ground = f'background-color:{html.escape(backing)};' if backing else ''
     return (
         f'<div class="dcb-crop"{" data-bare" if bare else ""} data-state="{f["id"]}" '
         f'style="left:{x}px;top:{y}px;width:{cw}px;height:{ch}px">'
-        f'<div class="dcb-frame {theme}" style="--dcb-vw:{vw}px;--dcb-vh:{vh}px;left:{-cx}px;top:{-cy}px;'
+        f'<div class="dcb-frame {theme}"{material} style="{ground}--dcb-vw:{vw}px;--dcb-vh:{vh}px;left:{-cx}px;top:{-cy}px;'
         f'width:{vw}px;height:{vh}px">{escape_holes(viewport_units(f["html"]))}</div></div>'
     )
 
@@ -117,8 +121,11 @@ def main():
         body, w, h = layout(board, frames)
         body = f'<div class="dcb-board" data-mode="{{{{mode}}}}" style="width:{w}px;height:{h}px">\n{body}\n</div>'
         text = page(board["title"], css, body, w, h)
-        write_board(board["file"], text)
-        place_board(board["file"], board["title"], w, h, page_id)
+        if len(sys.argv) > 2:
+            write_board(board["file"], text, sys.argv[2])
+        else:
+            write_board(board["file"], text)
+            place_board(board["file"], board["title"], w, h, page_id)
         print(f'{board["file"]}: {len(frames)} state(s), {w}x{h}, {len(text) / 1e6:.2f} MB')
 
 

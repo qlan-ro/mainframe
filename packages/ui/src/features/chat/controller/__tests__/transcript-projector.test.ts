@@ -6,21 +6,25 @@
  * queued/pending turns still follow the transcript in a linear parent chain.
  */
 import { describe, expect, it } from 'vitest';
-import type { ThreadMessageLike } from '@assistant-ui/react';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadRepository } from '../project-messages';
 import { TranscriptProjector } from '../transcript-projector';
 import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
 
 const stampFor = () => new Date('2026-10-01T00:00:00.000Z');
 
-function withMessages(state: ChatThreadState, messages: ThreadMessageLike[]): ChatThreadState {
+function withMessages(state: ChatThreadState, messages: TranscriptMessageLike[]): ChatThreadState {
   return reduceChatThreadState(state, { type: 'transcript.updated', messages });
 }
 
-function assistant(id: string, text: string, extra: Partial<ThreadMessageLike> = {}): ThreadMessageLike {
+function assistant(id: string, text: string, extra: Partial<TranscriptMessageLike> = {}): TranscriptMessageLike {
   return { id, role: 'assistant', content: [{ type: 'text', text }], ...extra };
 }
 

@@ -14,13 +14,18 @@ import {
   MessagePrimitive,
   useExternalStoreRuntime,
   ExportedMessageRepository,
-  type ThreadMessageLike,
   type ThreadMessage,
 } from '@assistant-ui/react';
+import { toAuiLikes } from '../../view-model/aui-bridge';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { MarkdownText } from '../markdown-text';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';
 
 export { render };
@@ -39,10 +44,10 @@ function Assistant() {
   );
 }
 
-export function Harness({ messages, isRunning }: { messages: ThreadMessageLike[]; isRunning: boolean }) {
+export function Harness({ messages, isRunning }: { messages: TranscriptMessageLike[]; isRunning: boolean }) {
   const runtime = useExternalStoreRuntime<ThreadMessage>({
     isRunning,
-    messageRepository: ExportedMessageRepository.fromArray(messages),
+    messageRepository: ExportedMessageRepository.fromArray(toAuiLikes(messages)),
     onNew: async () => {},
   });
   return (
@@ -85,7 +90,7 @@ function stateFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): Ch
   return state;
 }
 
-export function messagesFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): ThreadMessageLike[] {
+export function messagesFromItems(items: AccumulatedItem[], phase: 'running' | 'idle'): TranscriptMessageLike[] {
   return projectChatThreadMessages(stateFromItems(items, phase));
 }
 

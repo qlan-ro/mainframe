@@ -18,6 +18,11 @@ use mainframe_types::display::ToolCategories;
 use mainframe_types::segment::{SegmentKind, SegmentLayout};
 use serde_json::{Value, json};
 
+#[path = "chat_manager_tests_display_release_tasks.rs"]
+mod tasks;
+
+use tasks::{create_task, task_item, update_subject};
+
 fn blocks(value: Value) -> Vec<MessageContent> {
     serde_json::from_value(value).unwrap()
 }
@@ -59,7 +64,7 @@ fn divider() -> ChatMessage {
     crate::segments::divider::divider_for("c1", &layout, "s1", &|id: &str| id.to_string()).unwrap()
 }
 
-/// "c1" after two live turns separated by a provider switch, idle since.
+/// "c1" after three live turns separated by a provider switch, idle since.
 async fn live_chat() -> (ChatManager, Arc<Surface>) {
     let mut chat = test_chat("c1");
     chat.vendor_session_id = Some("sess-1".into());
@@ -70,7 +75,7 @@ async fn live_chat() -> (ChatManager, Arc<Surface>) {
         subagent: HashSet::from(["Task".to_string()]),
         hidden: Default::default(),
         explore: Default::default(),
-        progress: Default::default(),
+        progress: HashSet::from(["TaskCreate".into(), "TaskUpdate".into()]),
     });
     *deps.workspace.attachments.lock().unwrap() = Some(ProcessedAttachments {
         message_content: blocks(
@@ -90,6 +95,7 @@ async fn live_chat() -> (ChatManager, Arc<Surface>) {
     mgr.shared.messages.lock().unwrap().set("c1", Vec::new());
     let sink = mgr.event_handler.build_sink("c1", Some("sess-1".into()));
     first_turn_and_switch(&mgr, sink.as_ref()).await;
+    create_task(&mgr, sink.as_ref()).await;
     images_and_a_subagent(&mgr, sink.as_ref()).await;
     (mgr, surface)
 }
@@ -141,6 +147,22 @@ async fn images_and_a_subagent(mgr: &ChatManager, sink: &dyn SessionSink) {
             "content": "the helper is done", "isError": false }])),
         None,
     );
+    screenshot(sink);
+    task_item(
+        sink,
+        "update",
+        "TaskUpdate",
+        json!({"taskId": "1", "status": "completed"}),
+        "Updated task #1 status",
+    );
+    sink.on_message(
+        blocks(json!([{ "type": "text", "text": "Both frames match." }])),
+        None,
+    );
+    sink.on_result(ok_result());
+}
+
+fn screenshot(sink: &dyn SessionSink) {
     sink.on_message(
         blocks(json!([{ "type": "tool_use", "id": "toolu_shot", "name": "mcp__browser__screenshot", "input": {} }])),
         None,
@@ -152,11 +174,6 @@ async fn images_and_a_subagent(mgr: &ChatManager, sink: &dyn SessionSink) {
         ),
         None,
     );
-    sink.on_message(
-        blocks(json!([{ "type": "text", "text": "Both frames match." }])),
-        None,
-    );
-    sink.on_result(ok_result());
 }
 
 fn wire(display: &[DisplayMessage]) -> (Value, Value) {
@@ -197,6 +214,8 @@ async fn the_rebuilt_display_and_its_encoding_match_the_incremental_ones() {
     assert!(!projected(&mgr));
     let rebuilt = mgr.get_resume_snapshot("c1").await.messages;
 
+    assert_eq!(update_subject(&incremental), Some("Check screenshots"));
+    assert_eq!(update_subject(&rebuilt), update_subject(&incremental));
     assert_eq!(rebuilt, incremental);
     assert_eq!(wire(&rebuilt), wire(&incremental));
 }

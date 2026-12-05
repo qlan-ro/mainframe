@@ -72,7 +72,7 @@
  * if the daemon later fixes itself), where the cooldown reuses a single
  * per-trigger timer this class already owns.
  */
-import { ReplayCancelledError } from './acp-replay-window';
+import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 
 const BASE_DELAY_MS = 1_000;
 const MAX_DELAY_MS = 30_000;
@@ -243,7 +243,7 @@ export class FullReplayRetry {
         // Superseded, not failed — a detach/dispose/rebind or a newer
         // resync already took over. No backoff, no noise.
       } else {
-        console.warn('[acp-session] full re-replay failed', error);
+        console.warn('[acp-session] full re-replay failed', this.chatId());
         this.scheduleRetry();
       }
     } finally {

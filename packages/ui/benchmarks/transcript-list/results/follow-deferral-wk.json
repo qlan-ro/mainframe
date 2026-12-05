@@ -1,0 +1,3274 @@
+{
+ "note": "#519 follow deferral: app@fix (deferral on) is one pass of R-read, R-send (including R-send-queued), B-short and P1 to P5, plus three repetitions of R-send-queued-shift; app@base is the same build with the deferral branch removed (the owner as on main at 1dc6f053, plus the rig change), three repetitions of R-send-queued-shift. WKWebView, no load gating.",
+ "runs": [
+  {
+   "part": "fix",
+   "load": [
+    9.927734375,
+    14.552734375,
+    14.26806640625
+   ]
+  },
+  {
+   "part": "fix-shift",
+   "load": [
+    14.3486328125,
+    10.1748046875,
+    10.71044921875
+   ]
+  },
+  {
+   "part": "base-shift",
+   "load": [
+    8.28564453125,
+    11.24169921875,
+    11.2255859375
+   ]
+  }
+ ],
+ "results": [
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "maxDrift": 0.19,
+    "heightChange": 17238,
+    "scrollTopChange": 17238,
+    "frames": 102,
+    "anchorLost": false,
+    "at": "middle",
+    "pageMessages": 51,
+    "parkedScrollTop": 23882,
+    "parkedGap": 43743
+   },
+   "engine": "wk",
+   "case": "P1-middle",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 110,
+    "firstVisibleMs": 110,
+    "mountMs": 110,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "maxDrift": 0.81,
+    "heightChange": 17238,
+    "scrollTopChange": 17237,
+    "frames": 101,
+    "anchorLost": false,
+    "at": "top",
+    "pageMessages": 51,
+    "parkedScrollTop": 0,
+    "parkedGap": 67625
+   },
+   "engine": "wk",
+   "case": "P1-top",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 60,
+    "firstVisibleMs": 60,
+    "mountMs": 60,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "prepend": false,
+    "travelled": 2000,
+    "againstWheel": 0,
+    "finalTop": 2066.72
+   },
+   "engine": "wk",
+   "case": "P2-control",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 67,
+    "firstVisibleMs": 67,
+    "mountMs": 67,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "prepend": true,
+    "travelled": 1999.81,
+    "againstWheel": 0,
+    "finalTop": 2066.53
+   },
+   "engine": "wk",
+   "case": "P2-page",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 62,
+    "firstVisibleMs": 62,
+    "mountMs": 62,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "image",
+    "dir": "up",
+    "above": 249,
+    "maxDrift": 0,
+    "heightChange": 0,
+    "scrollTopChange": 0,
+    "frames": 111,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-image-up",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 54,
+    "firstVisibleMs": 54,
+    "mountMs": 54,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "code",
+    "dir": "up",
+    "above": 248,
+    "maxDrift": 0,
+    "heightChange": 228,
+    "scrollTopChange": 228,
+    "frames": 123,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-code-up",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 64,
+    "firstVisibleMs": 64,
+    "mountMs": 64,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "fold",
+    "dir": "up",
+    "above": 150,
+    "maxDrift": 0,
+    "heightChange": -28,
+    "scrollTopChange": 0,
+    "frames": 123,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-fold-up",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 58,
+    "firstVisibleMs": 58,
+    "mountMs": 58,
+    "firstFrameScrollTop": 2328,
+    "firstFrameGap": 0,
+    "newestMoved": 0.95
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "image",
+    "dir": "down",
+    "above": 249,
+    "maxDrift": 0,
+    "heightChange": 0,
+    "scrollTopChange": 0,
+    "frames": 113,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-image-down",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 56,
+    "firstVisibleMs": 56,
+    "mountMs": 56,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "code",
+    "dir": "down",
+    "above": 248,
+    "maxDrift": 0,
+    "heightChange": 228,
+    "scrollTopChange": 228,
+    "frames": 123,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-code-down",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 61,
+    "firstVisibleMs": 61,
+    "mountMs": 61,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "change": "fold",
+    "dir": "down",
+    "above": 150,
+    "maxDrift": 0,
+    "heightChange": -28,
+    "scrollTopChange": 0,
+    "frames": 123,
+    "anchorLost": false
+   },
+   "engine": "wk",
+   "case": "P3-fold-down",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 55,
+    "firstVisibleMs": 55,
+    "mountMs": 55,
+    "firstFrameScrollTop": 2328,
+    "firstFrameGap": 0,
+    "newestMoved": 0.95
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "framesToLiveEdge": 0,
+    "reachedLiveEdge": true,
+    "worstGapStreaming": 0,
+    "worstGapAfterFold": 0,
+    "foldHeight": 3868,
+    "renderP95": 8,
+    "renderP50": 4,
+    "writeToDomP95": 27,
+    "chunks": 237,
+    "frameP95": 31
+   },
+   "engine": "wk",
+   "case": "P4-follow",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 54,
+    "firstVisibleMs": 54,
+    "mountMs": 54,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "dy": -120,
+    "stayedReleased": true,
+    "stayedFollowing": false,
+    "jumpFrames": 1,
+    "worstGapAfterJump": 0
+   },
+   "engine": "wk",
+   "case": "P4-wheel-up",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 72,
+    "firstVisibleMs": 72,
+    "mountMs": 72,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "dy": 120,
+    "stayedReleased": false,
+    "stayedFollowing": true,
+    "jumpFrames": 1,
+    "worstGapAfterJump": 0
+   },
+   "engine": "wk",
+   "case": "P4-wheel-down",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 61,
+    "firstVisibleMs": 61,
+    "mountMs": 61,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "P5-open",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 74,
+    "firstVisibleMs": 74,
+    "mountMs": 74,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "P5-open",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 67,
+    "firstVisibleMs": 67,
+    "mountMs": 67,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "P5-open",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 64,
+    "firstVisibleMs": 64,
+    "mountMs": 64,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "P5-open",
+   "rep": 3,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 64,
+    "firstVisibleMs": 64,
+    "mountMs": 64,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "P5-open",
+   "rep": 4,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 65,
+    "firstVisibleMs": 65,
+    "mountMs": 65,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "B-short",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 52,
+    "firstVisibleMs": 52,
+    "mountMs": 52,
+    "firstFrameScrollTop": 708,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "B-short",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 66,
+    "firstVisibleMs": 66,
+    "mountMs": 66,
+    "firstFrameScrollTop": 708,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "B-short",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 53,
+    "firstVisibleMs": 53,
+    "mountMs": 53,
+    "firstFrameScrollTop": 708,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "B-short",
+   "rep": 3,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 50,
+    "firstVisibleMs": 50,
+    "mountMs": 50,
+    "firstFrameScrollTop": 708,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "engine": "wk",
+   "variant": "app@fix",
+   "case": "B-short",
+   "rep": 4,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 79,
+    "firstVisibleMs": 79,
+    "mountMs": 79,
+    "firstFrameScrollTop": 708,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 734,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-near",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 62,
+    "firstVisibleMs": 62,
+    "mountMs": 62,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 724,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-far",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 81,
+    "firstVisibleMs": 81,
+    "mountMs": 81,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 19,
+    "frames": 739,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-nudge",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 63,
+    "firstVisibleMs": 63,
+    "mountMs": 63,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 17,
+    "frames": 710,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-tail",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 64,
+    "firstVisibleMs": 64,
+    "mountMs": 64,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 14,
+    "frames": 362,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-drag",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 94,
+    "firstVisibleMs": 94,
+    "mountMs": 94,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 730,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-tail-still",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 71,
+    "firstVisibleMs": 71,
+    "mountMs": 71,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 14,
+    "frames": 446,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-page",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 61,
+    "firstVisibleMs": 61,
+    "mountMs": 61,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 14,
+    "frames": 459,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-page-mid",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 85,
+    "firstVisibleMs": 85,
+    "mountMs": 85,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 744,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-near-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 1,
+    "firstVisibleFrame": 1,
+    "lastRowOnFirstFrame": false,
+    "hiddenFrames": 0,
+    "wrongFrames": 1,
+    "rowsInDomMs": 198,
+    "firstVisibleMs": 198,
+    "mountMs": 220,
+    "firstFrameScrollTop": 0,
+    "firstFrameGap": 184,
+    "newestMoved": 184
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 744,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-far-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 38,
+    "firstVisibleMs": 38,
+    "mountMs": 38,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 20,
+    "frames": 740,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-nudge-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 63,
+    "firstVisibleMs": 63,
+    "mountMs": 63,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 743,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-tail-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 54,
+    "firstVisibleMs": 54,
+    "mountMs": 54,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 16,
+    "frames": 387,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-drag-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 44,
+    "firstVisibleMs": 44,
+    "mountMs": 44,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 743,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-tail-still-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 42,
+    "firstVisibleMs": 42,
+    "mountMs": 42,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 620,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-page-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 40,
+    "firstVisibleMs": 40,
+    "mountMs": 40,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "followingAfterFirstUp": 0,
+    "backToBottom": 0,
+    "worst": 0,
+    "total": 0,
+    "jumps": 0,
+    "followingWhileReading": 0,
+    "anchorLost": false,
+    "stepsWritten": 18,
+    "frames": 621,
+    "events": []
+   },
+   "engine": "wk",
+   "case": "R-read-page-mid-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 38,
+    "firstVisibleMs": 38,
+    "mountMs": 38,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 88,
+    "firstVisibleMs": 88,
+    "mountMs": 88,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-prev",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 60,
+    "firstVisibleMs": 60,
+    "mountMs": 60,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 8,
+    "upEvents": [
+     {
+      "i": 12,
+      "step": -29,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68233,
+        "to": 68233,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 104,
+      "step": -52,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68359,
+        "to": 68359,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 106,
+      "step": -7,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 137,
+      "step": -103,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 170,
+      "step": -155,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 190,
+      "step": -35,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68317,
+        "to": 68317,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-prev-after",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 68,
+    "firstVisibleMs": 68,
+    "mountMs": 68,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-composer",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 67,
+    "firstVisibleMs": 67,
+    "mountMs": 67,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-composer-prev",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 61,
+    "firstVisibleMs": 61,
+    "mountMs": 61,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-layout",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 65,
+    "firstVisibleMs": 65,
+    "mountMs": 65,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 8,
+    "upEvents": [
+     {
+      "i": 12,
+      "step": -29,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68233,
+        "to": 68233,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 74,
+      "step": -52,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68359,
+        "to": 68359,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 75,
+      "step": -7,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 105,
+      "step": -103,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 136,
+      "step": -155,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68352,
+        "to": 68352,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 154,
+      "step": -35,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68317,
+        "to": 68317,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-layout-prev",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 85,
+    "firstVisibleMs": 85,
+    "mountMs": 85,
+    "firstFrameScrollTop": 2816,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 92,
+    "firstVisibleMs": 92,
+    "mountMs": 92,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-prev-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 40,
+    "firstVisibleMs": 40,
+    "mountMs": 40,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 8,
+    "upEvents": [
+     {
+      "i": 12,
+      "step": -29,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 792,
+        "to": 792,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 102,
+      "step": -52,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 918,
+        "to": 918,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 104,
+      "step": -7,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 134,
+      "step": -103,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 166,
+      "step": -155,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 186,
+      "step": -35,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 876,
+        "to": 876,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-prev-after-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 71,
+    "firstVisibleMs": 71,
+    "mountMs": 71,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-composer-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 67,
+    "firstVisibleMs": 67,
+    "mountMs": 67,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-composer-prev-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 64,
+    "firstVisibleMs": 64,
+    "mountMs": 64,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-layout-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 57,
+    "firstVisibleMs": 57,
+    "mountMs": 57,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 8,
+    "upEvents": [
+     {
+      "i": 12,
+      "step": -29,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 792,
+        "to": 792,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 102,
+      "step": -52,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 918,
+        "to": 918,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 104,
+      "step": -7,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 134,
+      "step": -103,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 166,
+      "step": -155,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 911,
+        "to": 911,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     },
+     {
+      "i": 186,
+      "step": -35,
+      "gap": 0,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 876,
+        "to": 876,
+        "caller": "pot@assets/index-DRLx_0vk.js:374:29826 < set@assets/index-DRLx_0vk.js:375:885 < @assets/index-DRLx_0vk.js:374:19607"
+       }
+      ],
+      "marks": []
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-layout-prev-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 40,
+    "firstVisibleMs": 40,
+    "mountMs": 40,
+    "firstFrameScrollTop": 184,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 145,
+    "firstVisibleMs": 145,
+    "mountMs": 145,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 70,
+    "firstVisibleMs": 70,
+    "mountMs": 70,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 1,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-line",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 74,
+    "firstVisibleMs": 74,
+    "mountMs": 74,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-line-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 51,
+    "firstVisibleMs": 51,
+    "mountMs": 51,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 1,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-tasks-end",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 72,
+    "firstVisibleMs": 72,
+    "mountMs": 72,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-tasks-end-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 60,
+    "firstVisibleMs": 60,
+    "mountMs": 60,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 2,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-rtt40",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 59,
+    "firstVisibleMs": 59,
+    "mountMs": 59,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 2,
+    "sentWorstBelow": 0,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-rtt40-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 58,
+    "firstVisibleMs": 58,
+    "mountMs": 58,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": -44.61,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-idle",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 85,
+    "firstVisibleMs": 85,
+    "mountMs": 85,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 0,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 0,
+    "sentShownAt": 0,
+    "sentWorstBelow": -45,
+    "upEvents": []
+   },
+   "engine": "wk",
+   "case": "R-send-queued-idle-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 61,
+    "firstVisibleMs": 61,
+    "mountMs": 61,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 1,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 17,
+      "step": -56,
+      "gap": 62,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 56,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68147,
+        "to": 68091,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 68091 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 107,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68225,
+        "to": 68169,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 68169 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 142,
+    "firstVisibleMs": 142,
+    "mountMs": 142,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 16,
+      "step": -56,
+      "gap": 62,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 55,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68147,
+        "to": 68091,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 68091 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 107,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68225,
+        "to": 68169,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 68169 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 84,
+    "firstVisibleMs": 84,
+    "mountMs": 84,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 1,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 17,
+      "step": -56,
+      "gap": 62,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 57,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68147,
+        "to": 68091,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 68091 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 109,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68225,
+        "to": 68169,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 68169 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 102,
+    "firstVisibleMs": 102,
+    "mountMs": 102,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 1,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 22,
+      "step": -56,
+      "gap": 72,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 69,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 758,
+        "to": 702,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 702 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 128,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 810,
+        "to": 754,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 754 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 44,
+    "firstVisibleMs": 44,
+    "mountMs": 44,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 21,
+      "step": -56,
+      "gap": 72,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 68,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 758,
+        "to": 702,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 702 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 127,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 810,
+        "to": 754,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 754 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 38,
+    "firstVisibleMs": 38,
+    "mountMs": 38,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@fix",
+   "result": {
+    "worstGap": 82,
+    "finalGap": 0,
+    "notFollowing": 0,
+    "firstNotFollowing": -1,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 21,
+      "step": -56,
+      "gap": 72,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 68,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 758,
+        "to": 702,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 702 ch=530 f=true"
+      ]
+     },
+     {
+      "i": 127,
+      "step": -56,
+      "gap": 82,
+      "following": true,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 810,
+        "to": 754,
+        "caller": "pot@assets/index-CKmvbdQO.js:374:29826 < set@assets/index-CKmvbdQO.js:375:885 < @assets/index-CKmvbdQO.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 754 ch=530 f=true"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 40,
+    "firstVisibleMs": 40,
+    "mountMs": 40,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 480,
+    "finalGap": 480,
+    "notFollowing": 242,
+    "firstNotFollowing": 10,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 10,
+      "step": -56,
+      "gap": 62,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 66,
+      "step": -56,
+      "gap": 216,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68039,
+        "to": 67983,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 67983 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 141,
+      "step": -56,
+      "gap": 350,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 67983,
+        "to": 67927,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 67927 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 139,
+    "firstVisibleMs": 139,
+    "mountMs": 139,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 480,
+    "finalGap": 480,
+    "notFollowing": 241,
+    "firstNotFollowing": 11,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 11,
+      "step": -56,
+      "gap": 62,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 67,
+      "step": -56,
+      "gap": 216,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68039,
+        "to": 67983,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 67983 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 142,
+      "step": -56,
+      "gap": 350,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 67983,
+        "to": 67927,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 67927 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 65,
+    "firstVisibleMs": 65,
+    "mountMs": 65,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 480,
+    "finalGap": 480,
+    "notFollowing": 241,
+    "firstNotFollowing": 11,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 11,
+      "step": -56,
+      "gap": 62,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68095,
+        "to": 68039,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 68039 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 67,
+      "step": -56,
+      "gap": 216,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 68039,
+        "to": 67983,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 67983 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 142,
+      "step": -56,
+      "gap": 350,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 67983,
+        "to": 67927,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 67927 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 55,
+    "firstVisibleMs": 55,
+    "mountMs": 55,
+    "firstFrameScrollTop": 2806,
+    "firstFrameGap": 0,
+    "newestMoved": 0.92
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 470,
+    "finalGap": 470,
+    "notFollowing": 231,
+    "firstNotFollowing": 21,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 21,
+      "step": -56,
+      "gap": 72,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 68,
+      "step": -56,
+      "gap": 206,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 634,
+        "to": 578,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 578 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 126,
+      "step": -56,
+      "gap": 314,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 578,
+        "to": 522,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 522 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 0,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 35,
+    "firstVisibleMs": 35,
+    "mountMs": 35,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 470,
+    "finalGap": 470,
+    "notFollowing": 231,
+    "firstNotFollowing": 21,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 21,
+      "step": -56,
+      "gap": 72,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 68,
+      "step": -56,
+      "gap": 206,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 634,
+        "to": 578,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 578 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 127,
+      "step": -56,
+      "gap": 314,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 578,
+        "to": 522,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 522 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 1,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 33,
+    "firstVisibleMs": 33,
+    "mountMs": 33,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  },
+  {
+   "ok": true,
+   "variant": "app@base",
+   "result": {
+    "worstGap": 470,
+    "finalGap": 470,
+    "notFollowing": 231,
+    "firstNotFollowing": 21,
+    "upMoves": 3,
+    "sentShownAt": 0,
+    "sentWorstBelow": 0,
+    "upEvents": [
+     {
+      "i": 21,
+      "step": -56,
+      "gap": 72,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 690,
+        "to": 634,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 120",
+       "scroll 634 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 68,
+      "step": -56,
+      "gap": 206,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 634,
+        "to": 578,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 900",
+       "scroll 578 ch=530 f=false"
+      ]
+     },
+     {
+      "i": 127,
+      "step": -56,
+      "gap": 314,
+      "following": false,
+      "writes": [
+       {
+        "via": "scrollTop",
+        "from": 578,
+        "to": 522,
+        "caller": "dot@assets/index-CUu-NKDN.js:374:29480 < set@assets/index-CUu-NKDN.js:375:885 < @assets/index-CUu-NKDN.js:377:878"
+       }
+      ],
+      "marks": [
+       "shift 1800",
+       "scroll 522 ch=530 f=false"
+      ]
+     }
+    ]
+   },
+   "engine": "wk",
+   "case": "R-send-queued-shift-real",
+   "rep": 2,
+   "react": "profiling",
+   "boot": {
+    "firstRowsFrame": 2,
+    "firstVisibleFrame": 2,
+    "lastRowOnFirstFrame": true,
+    "hiddenFrames": 0,
+    "wrongFrames": 0,
+    "rowsInDomMs": 33,
+    "firstVisibleMs": 33,
+    "mountMs": 33,
+    "firstFrameScrollTop": 174,
+    "firstFrameGap": 0,
+    "newestMoved": 0
+   }
+  }
+ ]
+}

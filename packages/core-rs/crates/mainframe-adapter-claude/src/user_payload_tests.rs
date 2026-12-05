@@ -1,10 +1,13 @@
 #[test]
 fn a_steer_payload_asks_for_the_next_boundary_never_now() {
-    let payload = super::build_steer_payload("chat-1", "also run the tests", Some("u1"));
+    let images = [image_with_path("image/png", "AAA", "/tmp/a.png")];
+    let payload =
+        super::build_steer_payload("chat-1", "also run the tests", &images, Some("u1"), false);
+    assert_eq!(payload["message"]["content"][0]["source"]["data"], "AAA");
     assert_eq!(payload["priority"], "next");
     assert_eq!(payload["uuid"], "u1");
     assert_eq!(
-        payload["message"]["content"][0]["text"],
+        payload["message"]["content"][1]["text"],
         "also run the tests"
     );
 }
@@ -79,4 +82,13 @@ fn envelope_keeps_type_session_id_and_null_parent_tool_use_id() {
     assert_eq!(payload["session_id"], serde_json::json!("chat-1"));
     assert_eq!(payload["message"]["role"], serde_json::json!("user"));
     assert_eq!(payload["parent_tool_use_id"], serde_json::json!(null));
+}
+
+#[test]
+fn a_task_result_steer_is_marked_synthetic() {
+    let result = r#"<mainframe-task-result task="orchard" chat="child" status="completed">Done.</mainframe-task-result>"#;
+    let payload = super::build_steer_payload("chat-1", result, &[], Some("u1"), true);
+    assert_eq!(payload["isSynthetic"], true);
+    let typed = super::build_steer_payload("chat-1", result, &[], Some("u2"), false);
+    assert!(typed.get("isSynthetic").is_none());
 }

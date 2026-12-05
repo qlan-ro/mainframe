@@ -60,7 +60,10 @@ export function useTailFirstRows<T extends Row>(
   /** A row's place in the full list, including rows `rows` leaves out (a folded turn's empty messages). */
   orderOf: (id: string) => number | undefined,
 ): T[] {
-  const [state, setState] = useState<{ startId: string | null; done: boolean }>({ startId: null, done: false });
+  const [state, setState] = useState<{ startId: string | null; done: boolean }>({
+    startId: null,
+    done: scroll?.shadcn === true,
+  });
   if (!state.done && state.startId === null && rows.length > 0) {
     const start = Math.max(0, rows.length - FIRST_ROWS);
     setState({ startId: rows[start]!.id, done: start === 0 });

@@ -35,85 +35,6 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
   useAui: () => ({ threadListItem: () => ({ initialize: vi.fn() }) }),
 }));
 
-// ---------------------------------------------------------------------------
-// Mock for shiki to avoid loading WASM in jsdom.
-// Returns fake colored tokens so we can assert the highlighted output.
-// ---------------------------------------------------------------------------
-
-vi.mock('@/lib/shiki-highlighter', () => {
-  type FakeToken = { color?: string; content: string };
-  type FakeResult = { tokens: FakeToken[][] };
-
-  const SUPPORTED = new Set([
-    'typescript',
-    'javascript',
-    'jsx',
-    'tsx',
-    'python',
-    'rust',
-    'go',
-    'java',
-    'json',
-    'yaml',
-    'toml',
-    'xml',
-    'bash',
-    'css',
-    'html',
-    'sql',
-    'markdown',
-    'diff',
-  ]);
-
-  const ALIASES: Record<string, string> = {
-    ts: 'typescript',
-    js: 'javascript',
-    py: 'python',
-    sh: 'bash',
-    shell: 'bash',
-    zsh: 'bash',
-    yml: 'yaml',
-    md: 'markdown',
-    rs: 'rust',
-  };
-
-  function resolveLanguage(raw: string | undefined): string | null {
-    if (!raw) return null;
-    const lower = raw.toLowerCase();
-    const mapped = ALIASES[lower] ?? lower;
-    return SUPPORTED.has(mapped) ? mapped : null;
-  }
-
-  const fakeHighlighter = {
-    codeToTokens: (code: string, { lang }: { lang: string }): FakeResult => {
-      if (lang === 'javascript') {
-        return {
-          tokens: [[{ color: '#c792ea', content: 'const' }, { content: ' x = 1' }]],
-        };
-      }
-      // Other languages: single plain line (no color)
-      return { tokens: [[{ content: code }]] };
-    },
-  };
-
-  const listeners = new Set<() => void>();
-
-  return {
-    resolveLanguage,
-    getShikiHighlighter: () => Promise.resolve({ highlighter: fakeHighlighter, theme: 'mf-warm-chrome-0' }),
-    invalidateShikiTheme: () => {
-      listeners.forEach((l) => l());
-    },
-    getShikiThemeVersion: () => 0,
-    subscribeShikiTheme: (cb: () => void) => {
-      listeners.add(cb);
-      return () => {
-        listeners.delete(cb);
-      };
-    },
-  };
-});
-
 // Capture props passed to CmEditor to assert readOnly forwarding.
 type CmEditorProps = ComponentProps<typeof import('../CmEditor').CmEditor>;
 const capturedCmEditorProps: CmEditorProps[] = [];
@@ -146,12 +67,12 @@ describe('MarkdownPreview', () => {
   it('renders a fenced JS code block as a plain pre initially', () => {
     const md = '```javascript\nconst x = 1\n```';
     render(<MarkdownPreview value={md} />);
-    // Before shiki resolves, the code block is a plain pre with the raw code.
+    // Before the highlighter resolves, the code block holds the raw code.
     const pre = screen.getByRole('code');
     expect(pre).toBeInTheDocument();
   });
 
-  it('swaps in shiki-highlighted spans after the highlighter resolves', async () => {
+  it('swaps in highlighted spans after the highlighter resolves', async () => {
     const md = '```javascript\nconst x = 1\n```';
     render(<MarkdownPreview value={md} />);
     // After the async highlighter resolves, colored spans appear inside the pre.

@@ -32,6 +32,7 @@ export function TranscriptScrollToBottom({
     <Button
       type="button"
       data-testid="chat-scroll-to-bottom"
+      data-preview-overlay
       aria-label="Scroll to bottom"
       variant="outline"
       size="icon-sm"

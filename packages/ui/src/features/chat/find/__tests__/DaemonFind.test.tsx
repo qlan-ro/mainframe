@@ -20,6 +20,13 @@ vi.mock('@/features/session-panel/activity-source', () => ({ ACTIVITY_JUMP_EVENT
 import { DaemonFind } from '../DaemonFind';
 import { FindBar } from '../FindBar';
 
+function mountInColumn(viewport: HTMLElement) {
+  const column = document.createElement('div');
+  column.dataset.chatColumn = '';
+  column.append(viewport);
+  document.body.append(column);
+}
+
 function result(id: string, total = 1): HistorySearchResult {
   return { total, matches: [{ containerId: id, itemId: id, occurrence: 0 }] };
 }
@@ -41,9 +48,9 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   f.canSearch = true;
-  document.querySelector('[data-mf-chat-thread]')?.remove();
+  document.querySelector('[data-chat-column]')?.remove();
 });
 
 describe('whole-transcript find', () => {
@@ -63,7 +70,7 @@ describe('whole-transcript find', () => {
       thread.dataset.mfChatId = 'chat';
       thread.innerHTML = '<div data-message-id="old" data-search-item-id="old"><div data-text-part>needle</div></div>';
       thread.querySelector('div')!.scrollIntoView = vi.fn();
-      document.body.append(thread);
+      mountInColumn(thread);
       return true;
     });
     fireEvent.click(view.getByTestId('thread-find-next'));
@@ -113,7 +120,7 @@ it('loads a missing item even when its partial container is already visible', as
   thread.dataset.mfChatId = 'chat';
   thread.innerHTML = '<div data-message-id="partial"><div data-text-part>tail</div></div>';
   thread.querySelector('div')!.scrollIntoView = vi.fn();
-  document.body.append(thread);
+  mountInColumn(thread);
   f.load.mockResolvedValue(true);
   const view = render(
     <>
@@ -128,7 +135,7 @@ it('loads a missing item even when its partial container is already visible', as
 
 describe('on the plain list', () => {
   it('loads a window around an unloaded match and asks for the jump once', async () => {
-    useUiPrefs.setState({ plainTranscript: true });
+    useUiPrefs.setState({ transcriptScroller: 'plain' });
     const jumps = vi.fn();
     window.addEventListener('jump', jumps);
     const view = render(
@@ -144,7 +151,7 @@ describe('on the plain list', () => {
       thread.dataset.mfChatId = 'chat';
       thread.innerHTML = '<div data-message-id="old" data-search-item-id="old"><div data-text-part>needle</div></div>';
       thread.querySelector('div')!.scrollIntoView = vi.fn();
-      document.body.append(thread);
+      mountInColumn(thread);
       return true;
     });
     fireEvent.click(view.getByTestId('thread-find-next'));
@@ -155,7 +162,7 @@ describe('on the plain list', () => {
   });
 
   it('has no in-page find to fall back on: a daemon without search says so', async () => {
-    useUiPrefs.setState({ plainTranscript: true });
+    useUiPrefs.setState({ transcriptScroller: 'plain' });
     f.canSearch = false;
     const view = render(
       <>

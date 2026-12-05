@@ -11,19 +11,7 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
-/** A finished step shows what it was; any other state shows itself. */
 export function RowGlyph({ icon: Icon, status }: { icon: RowIcon; status: RowStatus }) {
-  if (status === 'running') return <Spinner />;
-  const Shown = status === 'success' ? Icon : STATUS_ICONS[status];
-  return (
-    <Shown
-      aria-hidden
-      className={cn(
-        'size-3.5 shrink-0',
-        status === 'failed' && 'text-fail',
-        (status === 'awaiting-approval' || status === 'needs-you') && 'text-warning',
-        status !== 'failed' && status !== 'awaiting-approval' && status !== 'needs-you' && 'text-muted-foreground',
-      )}
-    />
-  );
+  const Shown = status === 'running' || status === 'success' || status === 'denied' ? Icon : STATUS_ICONS[status];
+  return <Shown aria-hidden className="shrink-0" />;
 }

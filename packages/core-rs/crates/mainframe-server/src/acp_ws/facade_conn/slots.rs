@@ -57,6 +57,10 @@ pub(crate) enum StreamOp {
         payload: String,
         gate_rpc_id: Option<String>,
     },
+    /// A serialized `_mainframe.dev/turn_update`: delivered only to a
+    /// connection that opted into turn rows, through the same FIFO as the
+    /// items, so a turn's end never overtakes its last chunk.
+    TurnRow(String),
     /// `started_at_ms` is the start the chat recorded when it announced the
     /// turn, so a buffered op replays the exact value the live frame carried.
     TurnStarted {
@@ -65,6 +69,12 @@ pub(crate) enum StreamOp {
     TurnFinished(mainframe_types::acp::update::StopReason),
     Usage(mainframe_types::acp::update::UsageUpdate),
     Retry(mainframe_types::acp::extensions::RetryMarker),
+    /// The full history's encoding, once it loads behind a first window read
+    /// from adapter pages: the stream is rebased onto its ordinals and held
+    /// items whose turn stamp differs are re-sent
+    /// (`SessionStream::restamp_held`). Queued, never merged, while a resume's
+    /// snapshot or a page is in flight.
+    Restamp(Arc<Vec<Vec<EncodedItem>>>),
 }
 
 /// A claim on a session's lock, taken on the socket loop and awaited from

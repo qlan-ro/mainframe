@@ -53,12 +53,15 @@ impl SessionStream {
         }
     }
 
-    /// The tool-call ids the replay that seeds this stream sent as result
-    /// previews (`ResumeReplay.preview_ids`) — set before seeding, so every
-    /// later revision of those items is trimmed the same way and never restores
-    /// a result the client only holds a preview of.
+    /// The tool-call ids the seeding replay sent as result previews: set before
+    /// seeding, so later revisions never restore a result the client only previews.
     pub fn set_previews(&mut self, ids: HashSet<String>) {
         self.state.set_previews(ids);
+    }
+
+    /// Cut sub-agent cards to their last steps (turn rows, #467); set before seeding.
+    pub fn set_subagent_preview(&mut self, on: bool) {
+        self.state.set_subagent_preview(on);
     }
 
     /// Mark `items` as already known without emitting anything — the resume

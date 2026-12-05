@@ -7,22 +7,27 @@ pub(super) fn convert_user_entry(
     if crate::history::history_prompt_groups::notification_summary(entry).is_some() {
         return None;
     }
+    let skip_local_command_wrappers =
+        entry.get("promptSource").is_none() && entry.get("origin").is_none();
     let raw_content = message.get("content");
     let mut content_blocks: Vec<MessageContent> = Vec::new();
     let tool_use_result = entry.get("toolUseResult");
     match raw_content {
         Some(Value::String(s)) => {
-            if s.starts_with("<task-notification>") {
+            if s.starts_with("<task-notification>")
+                || (skip_local_command_wrappers && crate::user_event::is_local_command_wrapper(s))
+            {
                 return None;
             }
             content_blocks.push(text_block(s.clone()));
         }
         Some(Value::Array(arr)) => {
-            content_blocks.extend(build_tool_result_blocks(message, tool_use_result));
+            content_blocks.extend(build_tool_result_blocks(entry, message, tool_use_result));
             content_blocks.extend(extract_user_content_blocks(
                 arr,
                 &ExtractOpts {
                     skip_interrupted: true,
+                    skip_local_command_wrappers,
                 },
             ));
         }
@@ -70,6 +75,7 @@ pub(super) fn convert_queued_command_entry(entry: &Value, chat_id: &str) -> Opti
                 arr,
                 &ExtractOpts {
                     skip_interrupted: false,
+                    skip_local_command_wrappers: false,
                 },
             ));
         }

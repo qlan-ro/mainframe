@@ -1,0 +1,52 @@
+html[data-graphite], html[data-graphite] body {
+  background: transparent;
+}
+
+html[data-graphite] {
+  --sidebar: transparent;
+  --tab-fill: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --chrome-chip: var(--tab-fill);
+}
+
+html.dark[data-graphite] {
+  --tab-fill: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+
+[data-graphite] [data-window-sidebar] {
+  background: rgba(226,228,233,.82);
+  --muted-foreground: #38383e;
+  --warning: #5c3000;
+  --sidebar-foreground: #090909;
+  --ink-secondary: #39393e;
+  --live: #003977;
+  --focus: #003977;
+  --accent-ink: #003977;
+  --primary: #003977;
+  --warning-dot: #5c3000;
+  --destructive: #732035;
+  --fail: #66223d;
+  --chrome-selected: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --sidebar-accent: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --chrome-chip: color-mix(in srgb, var(--foreground) 9%, transparent);
+  --rail-border: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --column-header: linear-gradient(to bottom, color-mix(in srgb, var(--background) 45%, transparent), transparent);
+}
+
+.dark[data-graphite] [data-window-sidebar] {
+  background: rgba(40,42,46,.82);
+  --muted-foreground: #e2e2e8;
+  --warning: #ffe0ad;
+  --sidebar-foreground: #ffffff;
+  --ink-secondary: #e2e2e8;
+  --live: #d3e7ff;
+  --focus: #d3e7ff;
+  --accent-ink: #d3e7ff;
+  --primary: #d3e7ff;
+  --warning-dot: #ffe0ad;
+  --destructive: #ffd5dd;
+  --fail: #ffd5dd;
+  --chrome-selected: color-mix(in srgb, var(--foreground) 12%, transparent);
+  --sidebar-accent: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
+}

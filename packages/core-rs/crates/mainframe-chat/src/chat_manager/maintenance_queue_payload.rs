@@ -1,9 +1,48 @@
 use super::send_outgoing::Outgoing;
 use super::*;
-use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedCommand, QueuedImage, QueuedInput};
+use mainframe_db::idle_compaction_queue::{QueuedCommand, QueuedImage, QueuedInput};
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
+    pub async fn enqueue_task_result(
+        &self,
+        chat_id: &str,
+        content: &str,
+        title: &str,
+        task_ids: &[String],
+    ) -> Result<(), SendError> {
+        let _send = self.lifecycle.begin_send(chat_id).await;
+        let _input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
+        self.shared.restore_queue_pause(chat_id)?;
+        let outgoing = self.prepare_outgoing(chat_id, content, None).await;
+        let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing);
+        input
+            .message
+            .metadata
+            .get_or_insert_default()
+            .insert("taskResultTitle".to_owned(), serde_json::json!(title));
+        if !self
+            .shared
+            .deps
+            .enqueue_task_result(chat_id, &input, task_ids)?
+        {
+            return Ok(());
+        }
+        self.shared
+            .messages
+            .lock_recover()
+            .append(chat_id, input.message);
+        if !self.shared.maintenance.active(chat_id) && !self.session_is_spawned(chat_id) {
+            self.lifecycle.start_chat(chat_id).await;
+        }
+        self.refresh_agent_lineage(chat_id);
+        self.shared.schedule_maintenance_drain(chat_id);
+        Ok(())
+    }
+
     pub(super) fn build_maintenance_input(
         &self,
         chat_id: &str,
@@ -56,85 +95,8 @@ impl ChatManager {
                 source: c.source,
                 args: c.args,
             }),
+            attempt: None,
         }
-    }
-}
-
-impl ChatManager {
-    pub(super) fn guard_queue_write(
-        &self,
-        chat_id: &str,
-        post: &Arc<Mutex<ActiveChat>>,
-        session: &dyn AdapterSession,
-        input: &QueuedInput,
-    ) -> bool {
-        let manager = self.shared.manager.get().cloned();
-        let chat_id = chat_id.to_owned();
-        let uuid = input.uuid.clone();
-        let post = Arc::downgrade(post);
-        session.guard_queued_write(
-            input.uuid.clone(),
-            Box::new(move || {
-                let Some(manager) = manager.and_then(|weak| weak.upgrade()) else {
-                    return false;
-                };
-                let Ok(inputs) = manager.shared.deps.idle_queue_list(&chat_id) else {
-                    return false;
-                };
-                let Some(input) = inputs.into_iter().find(|input| {
-                    input.uuid == uuid && input.delivery == DeliveryState::Unconfirmed
-                }) else {
-                    return false;
-                };
-                if manager.shared.queue_pauses.contains_key(&chat_id) {
-                    manager.retain_paused_write(&chat_id, input);
-                    return false;
-                }
-                let Some(post) = post.upgrade() else {
-                    return false;
-                };
-                manager.set_working(&post, &now_iso8601());
-                true
-            }),
-        )
-    }
-    pub(super) fn queued_write_was_paused(
-        &self,
-        chat_id: &str,
-        uuid: &str,
-    ) -> Result<bool, SendError> {
-        Ok(self.shared.queue_pauses.contains_key(chat_id)
-            && self
-                .shared
-                .deps
-                .idle_queue_list(chat_id)?
-                .iter()
-                .any(|row| row.uuid == uuid && row.delivery == DeliveryState::Pending))
-    }
-
-    fn retain_paused_write(&self, chat_id: &str, mut input: QueuedInput) {
-        let uuid = input.uuid.clone();
-        self.shared
-            .active_queue_echoes
-            .remove_if(chat_id, |_, expected| expected == &uuid);
-        input.set_delivery(DeliveryState::Pending);
-        if !self
-            .shared
-            .deps
-            .idle_queue_replace(chat_id, &uuid, &input)
-            .is_ok_and(|updated| updated)
-        {
-            self.shared.expose_uncertain_delivery(chat_id, Some(&uuid));
-        } else if let Some(row) = self
-            .shared
-            .queued_refs
-            .lock_recover()
-            .iter_mut()
-            .find(|row| row.uuid == uuid)
-        {
-            row.delivery = None;
-        }
-        self.notify_queue_changed(chat_id);
     }
 }
 
@@ -153,6 +115,19 @@ pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
 ) -> Result<(), AdapterError> {
+    let result = write(session, input).await;
+    info!(
+        chat_id = input.message.chat_id,
+        uuid = input.uuid,
+        message_id = input.message.id,
+        adapter = session.adapter_id(),
+        ok = result.is_ok(),
+        "queued message written to provider"
+    );
+    result
+}
+
+async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result<(), AdapterError> {
     let images = input
         .images
         .iter()
@@ -193,3 +168,7 @@ pub(super) async fn dispatch(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "task_result_queue_tests.rs"]
+mod tests;

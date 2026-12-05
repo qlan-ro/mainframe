@@ -5,13 +5,19 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery};
 
 use crate::calls::CallCtx;
 use crate::errors::{PortError, ToolError};
-use crate::outbox::{OutboxEntry, OutboxKind};
+use crate::outbox::{OutboxEntry, OutboxKind, SteerAttempt};
 use crate::service::OrchestrationService;
 use crate::tasks::now;
 use crate::turn_flags::Hold;
 
 impl OrchestrationService {
     pub(crate) fn queue_delivery(&self, task: &DelegatedTask) {
+        self.queue_delivery_as(task, None);
+    }
+
+    /// Queues `task`'s result, still settling the steer `steer` names when
+    /// the previous daemon sent one.
+    fn queue_delivery_as(&self, task: &DelegatedTask, steer: Option<SteerAttempt>) {
         let text = task
             .error
             .as_deref()
@@ -28,13 +34,30 @@ impl OrchestrationService {
         let kind = OutboxKind::TaskResult {
             task_id: task.id.clone(),
         };
-        self.outbox
-            .push(&task.parent_chat_id, &task.child_chat_id, kind, body, &text);
+        self.outbox.push_as(
+            &task.parent_chat_id,
+            &task.child_chat_id,
+            kind,
+            body,
+            task.title.as_deref().unwrap_or("Delegated task"),
+            steer,
+        );
     }
 
     /// The parent read the terminal result through a tool, so the message
     /// delivery is no longer owed.
     pub(crate) async fn acknowledge(
+        &self,
+        ctx: &CallCtx,
+        task: DelegatedTask,
+    ) -> Result<DelegatedTask, ToolError> {
+        let _flush = self.flush_lock.lock().await;
+        let _task = self.task_lock.lock().await;
+        let task = self.find_task(&task.id).await?;
+        self.acknowledge_locked(ctx, task).await
+    }
+
+    pub(crate) async fn acknowledge_locked(
         &self,
         ctx: &CallCtx,
         mut task: DelegatedTask,
@@ -46,10 +69,10 @@ impl OrchestrationService {
         if !task.status.is_terminal() || task.delivery != TaskDelivery::Owed {
             return Ok(task);
         }
-        self.outbox.drop_task(&task.id);
         task.delivery = TaskDelivery::Acknowledged;
         task.updated_at = now();
         self.save(&task).await?;
+        self.outbox.drop_task(&task.id);
         Ok(task)
     }
 
@@ -77,7 +100,10 @@ impl OrchestrationService {
     }
 
     /// Boot: interrupt what died with the previous daemon, and hold owed
-    /// deliveries until each parent spawns again.
+    /// deliveries until each parent spawns again. A result the previous
+    /// daemon steered without a receipt keeps its input id, so the parent's
+    /// provider transcript decides it (`steer_delivery.rs`) instead of a
+    /// second send.
     pub async fn reconcile_boot(&self) {
         match self.reconcile_tasks().await {
             Ok((interrupted, owed)) => {
@@ -97,9 +123,17 @@ impl OrchestrationService {
             self.port.chat_changed(&task.child_chat_id);
         }
         let owed = self.tasks.owed().await?;
+        let attempts = self.tasks.owed_steer_attempts().await?;
         for task in &owed {
             self.hold(&task.parent_chat_id, Hold::Boot);
-            self.queue_delivery(task);
+            let steer = attempts
+                .iter()
+                .find(|(task_id, _)| *task_id == task.id)
+                .map(|(_, input_id)| SteerAttempt {
+                    input_id: input_id.clone(),
+                    awaiting: false,
+                });
+            self.queue_delivery_as(task, steer);
         }
         Ok((interrupted, owed.len()))
     }

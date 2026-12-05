@@ -4,7 +4,6 @@
 //! `meta_tests.rs`, text/thought segmentation cases to `segment_tests.rs`, and
 //! no-split marker cases (compaction, skill-loaded, error) to `marker_tests.rs`
 //! — all five share this file's fixture builders via `use super::*`.
-
 #[path = "encoder_tests_command_metadata_tests.rs"]
 mod command_metadata_tests;
 #[path = "encoder_tests_container_tests.rs"]
@@ -26,12 +25,12 @@ mod streaming_tests;
 #[path = "encoder_tests_tool_call_tests.rs"]
 mod tool_call_tests;
 
-use std::collections::HashMap;
-
 use mainframe_types::display::{
     DisplayContent, DisplayMessageType, DisplayNode, ToolCallResult, ToolCategory,
 };
+use std::collections::HashMap;
 
+use super::unstamped::{encode, encode_containers, encode_revision};
 use super::*;
 
 fn dmsg(id: &str, r#type: DisplayMessageType, content: Vec<DisplayContent>) -> DisplayMessage {
@@ -67,8 +66,7 @@ fn image(data: &str, media_type: &str) -> DisplayContent {
     })
 }
 
-/// The uniform per-item meta every encoder item carries: timestamp + container
-/// id under the namespace, plus any extras.
+/// Every encoder item's meta: timestamp and container id, plus any extras.
 fn base_meta(container: &str) -> Value {
     json!({ MAINFRAME_META_NAMESPACE: {
         "timestamp": "2026-08-28T00:00:00.000Z",
@@ -101,6 +99,8 @@ fn tool_call(id: &str, name: &str, category: ToolCategory, result: Option<&str>)
         input: HashMap::new(),
         category,
         result: result.map(|content| ToolCallResult {
+            denied: false,
+            interrupted: false,
             content: content.to_string(),
             is_error: false,
             structured_patch: None,

@@ -11,6 +11,8 @@ use super::*;
 
 fn image_result(images: Vec<mainframe_types::content::ToolResultImage>) -> ToolCallResult {
     ToolCallResult {
+        denied: false,
+        interrupted: false,
         content: String::new(),
         is_error: false,
         structured_patch: None,

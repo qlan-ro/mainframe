@@ -170,3 +170,17 @@ fn cancelled_ids_are_bounded() {
     assert!(!manager.was_cancelled("chat-1", "id-0"));
     assert!(manager.was_cancelled("chat-1", "id-39"));
 }
+
+#[test]
+fn a_question_from_history_does_not_restore_an_unanswerable_permission() {
+    let mut manager = PermissionManager::new();
+    let message = serde_json::from_value(serde_json::json!({
+        "id": "m1", "chatId": "chat-1", "type": "assistant", "timestamp": "",
+        "content": [{"type": "tool_use", "id": "q1", "name": "AskUserQuestion",
+            "input": {"questions": [{"question": "Which window?"}]}}]
+    }))
+    .unwrap();
+
+    manager.restore_pending_permission("chat-1", &[message]);
+    assert!(!manager.has_pending("chat-1"));
+}

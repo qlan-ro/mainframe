@@ -273,6 +273,7 @@ async fn a_refresh_leaves_the_held_prompt_queue_alone() {
             message.id = id.into();
             message
         },
+        attempt: None,
     };
     // "m2" was delivered (the turn wrote it); "q9" is still waiting.
     deps.idle_queue_put("c1", &held("m2")).unwrap();

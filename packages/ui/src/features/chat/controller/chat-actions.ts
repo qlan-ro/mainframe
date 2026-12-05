@@ -16,9 +16,10 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { buildPendingMessage, parseSendInput } from './chat-reconcile';
+import { parseSendInput } from './parse-send-input';
+import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
-import { previewsById } from './local-attachments';
+import { previewsById } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
 import { wantsSteer } from './steer';
 import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
@@ -32,7 +33,11 @@ import {
 } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { heldTimestamp, matchQueued, noteQueued } from '../composer/queue/sent-order';
-import type { ChatStateEvent, ChatThreadState, PendingUserMessage } from './chat-thread-state';
+import type {
+  ChatStateEvent,
+  ChatThreadState,
+  PendingUserMessage,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatActionHost {
   getPort(): number;
@@ -81,7 +86,7 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
   const command = matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
   const running = host.getState().runState.type === 'running';
-  if (running && wantsSteer(message) && !command && uploadItems.length === 0) sendMeta.steer = true;
+  if (running && wantsSteer(message) && !command) sendMeta.steer = true;
   const pending: PendingUserMessage = {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
     ...(running && !command && !sendMeta.steer ? { queueing: true } : {}),
@@ -98,8 +103,11 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     await host.load();
     attachmentIds =
       uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
+    if (sendMeta.steer && attachmentIds?.length) {
+      host.dispatch({ type: 'local.steer.uploaded', clientId: pending.clientId, attachmentIds });
+    }
     markPrompted(unsentId);
-    const { queued } = await host.sendPrompt(text, {
+    const { queued, queuedMessageId } = await host.sendPrompt(text, {
       ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
       ...sendMeta,
     });
@@ -107,6 +115,12 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     // (D1, project-messages.ts) — reconcile the optimistic pending right
     // away, or the same send would render twice, side by side. The queue ref
     // carries attachment ids only, so its previews move to an id-keyed map.
+    // A Claude steer awaiting replay can have a queue position without a queued message ID.
+    if (sendMeta.steer && attachmentIds?.length && queuedMessageId) {
+      mfToast.info('Message queued', {
+        description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+      });
+    }
     if (queued) {
       if (attachmentIds) {
         host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
@@ -189,9 +203,9 @@ export async function holdQueuedMessages(host: ChatActionHost): Promise<void> {
   matchQueued(chatId, refs);
   const cancels = refs.map((ref) =>
     cancelQueuedMessage(host.getPort(), chatId, ref.messageId).then(
-      (takenBack) => {
-        // The agent already had it: it is in the conversation, not held.
-        if (!takenBack) return;
+      (outcome) => {
+        // Not taken back: the agent had it, or it is out of reach. Not held.
+        if (outcome !== 'cancelled') return;
         const timestamp = heldTimestamp(chatId, ref.messageId);
         useHeldQueue
           .getState()

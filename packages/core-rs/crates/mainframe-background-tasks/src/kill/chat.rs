@@ -26,6 +26,7 @@ pub struct KillTasksForChatArgs<'a> {
 pub struct KilledEntry {
     pub task_id: String,
     pub via: Via,
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +39,7 @@ pub struct FailedEntry {
 pub struct SweptEntry {
     pub pid: u32,
     pub command: String,
+    pub warning: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -59,7 +61,9 @@ pub(super) async fn kill_tasks_for_chat_under(
 ) -> KillTasksForChatResult {
     let mut result = KillTasksForChatResult::default();
     for task in args.tracker.list_live(args.chat_id) {
-        kill_task(&args, &task, &mut result).await;
+        if task.recovered != Some(true) {
+            kill_task(&args, &task, &mut result).await;
+        }
     }
     if let Some(worktree_path) = args.worktree_path {
         sweep_worktree(&args, worktree_path, spool_root, &mut result).await;
@@ -80,7 +84,7 @@ async fn kill_task(
     result: &mut KillTasksForChatResult,
 ) {
     match stop_task(args.tracker, args.chat_id, task, args.session).await {
-        Ok(via) => {
+        Ok(super::KillOutcome { via, warning }) => {
             // The chat is going away, so don't wait for the CLI's notification.
             if via == Via::StopTask {
                 mark_stopped(args.tracker, args.chat_id, &task.id, "killed via stop_task");
@@ -88,6 +92,7 @@ async fn kill_task(
             result.killed.push(KilledEntry {
                 task_id: task.id.clone(),
                 via,
+                warning,
             });
         }
         Err(error) => result.failed.push(FailedEntry {
@@ -112,6 +117,9 @@ async fn sweep_worktree(
     };
     let cwd_seg = encode_cwd_segment(&real_worktree.to_string_lossy());
     for entry in walk_spool_tasks(spool_root, Some(&cwd_seg)).await {
+        if args.tracker.is_recovered_output(&entry.fp) {
+            continue;
+        }
         let Some(output) = SweepOutput::open(spool_root, &entry) else {
             continue;
         };
@@ -131,22 +139,26 @@ async fn sweep_writers(
     writers: Vec<u32>,
     result: &mut KillTasksForChatResult,
 ) {
-    for pid in writers {
-        if pid == std::process::id() {
-            continue;
-        }
+    for (pid, identity) in os::writer_identities(&tracker.process, writers, None).await {
+        let identity = match identity {
+            Ok(identity) => identity,
+            Err(error) => {
+                tracing::warn!(pid, file, %error, "worktree sweep skipped unverified writer");
+                continue;
+            }
+        };
         let command = os::command_for_pid(&tracker.process, pid).await;
-        match os::sigterm_then_kill(&tracker.process, pid).await {
-            Err(error) if error.root_failed => {
-                tracing::error!(pid, command = %command, %error, "worktree sweep kill failed");
-            }
-            outcome => {
-                tracing::info!(pid, command = %command, file, "worktree sweep killed pid");
-                if let Err(error) = outcome {
-                    tracing::warn!(pid, command = %command, %error, "worktree sweep left descendants unsignalled");
-                }
-                result.swept.push(SweptEntry { pid, command });
-            }
+        let outcome = os::sigterm_then_kill(&tracker.process, &identity).await;
+        if outcome.ok {
+            tracing::info!(pid, %command, file, "worktree sweep killed pid");
+            result.swept.push(SweptEntry {
+                pid,
+                command,
+                warning: outcome.error.clone(),
+            });
+        }
+        if let Some(error) = outcome.error {
+            tracing::warn!(pid, file, %error, "worktree sweep could not signal entire tree");
         }
     }
 }

@@ -440,6 +440,40 @@ the v2.1.85 findings above:
   the live set `task_started` ids minus `task_notification` ids. Neither `result`
   nor `session_state_changed` can be trusted for it.
 
+## Turn-Over and Follow-Up Turns (live-probed v2.1.318, 2026-11-28)
+
+Three metadata-only stream-json probes (event types, subtypes, task ids and
+timings; no content) against 2.1.318, plus the binary. They settle what a
+queued prompt must wait for (todo #527, `mainframe-adapter-claude/src/quiescence.rs`):
+
+- **`session_state_changed` is opt-in.** It is emitted only when
+  `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS` is set (the binary's
+  `notifyStateChanged`; `CLAUDE_CODE_SDK_READS_SESSION_STATE` is a host-only
+  variant). That is why the 2.1.202 probe above never saw it. The schema text
+  calls `idle` the "authoritative turn-over signal".
+- **`idle` does not wait for background bash.** Turn with a
+  `run_in_background` `sleep`: `result` and `idle` arrive together while the
+  task still runs. Later: `task_updated`, `task_notification`,
+  `background_tasks_changed {tasks: []}`, then `running` about 80 ms later,
+  `init`, the follow-up turn, `result`, `idle`.
+- **A notification during a turn suppresses `idle`.** A user turn running when
+  a background task finished: that turn's `result` had no `idle`; the CLI
+  started the follow-up turn 10 ms later and emitted `idle` only after it.
+  So `idle` does mean "nothing queued, including notifications".
+- **A notification consumed inside its turn starts nothing.** A long foreground
+  bash also emits `task_started`/`task_notification`; no follow-up turn came.
+- **New default events:** `command_lifecycle` (`command_uuid`,
+  `state: queued|started|completed`; none for notification turns) and
+  `system:background_tasks_changed` (`tasks[].{task_id, run_id, task_type}`,
+  the complete live list).
+- **A user message written during a turn** got `command_lifecycle queued`,
+  then `started` after the running turn's `result`, as its own turn (no tool
+  boundary was left to fold it into). It is folded in when one is.
+
+Consequence: "no live task and the last state was `idle`" is briefly true in
+the gap between `task_notification` and the follow-up `running`; treat a
+notification newer than the last `idle` as pending.
+
 ## Command / Skill / Agent Enumeration (v2.1.198)
 
 Full method + the post-leak inventory it produced live in the (git-excluded) doc

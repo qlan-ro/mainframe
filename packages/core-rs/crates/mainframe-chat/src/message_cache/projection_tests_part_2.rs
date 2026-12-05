@@ -154,3 +154,22 @@ fn an_unknown_chat_leaves_no_journal_entry() {
     assert!(!cache.strip_queued_and_move_to_end("ghost", "x"));
     assert!(!cache.strip_queued_except("ghost", &Default::default()));
 }
+
+/// A snapshot read between a live append and its emission runs ahead of the
+/// revisions delivered so far: the appended ordinal (and any the projector
+/// rewrote with it) stays unemitted until the next emission carries it.
+#[test]
+fn a_snapshot_read_before_the_emission_leaves_its_ordinals_unemitted() {
+    use mainframe_display::incremental::IncrementalProjector;
+    let mut cache = MessageCache::new();
+    cache.set("c1", vec![msg("a")]);
+    cache.project_display("c1", None, None, || Box::new(IncrementalProjector::new()));
+    assert!(cache.unemitted_ordinals("c1").is_empty());
+
+    cache.append_live("c1", "session-1", msg("b"));
+    cache.read_cached_display_snapshot("c1", None, None, || unreachable!(), |_| ());
+    assert!(cache.unemitted_ordinals("c1").contains(&1));
+
+    cache.project_display("c1", None, None, || unreachable!());
+    assert!(cache.unemitted_ordinals("c1").is_empty());
+}

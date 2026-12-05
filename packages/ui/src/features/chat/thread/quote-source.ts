@@ -1,5 +1,5 @@
 /** Where a quote is from, as its block in the composer says it (C14). */
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 function when(date: Date, now: Date): string {
   const clock = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -13,7 +13,7 @@ function when(date: Date, now: Date): string {
   return `, ${day} at ${clock}`;
 }
 
-type QuotedMessage = Pick<ThreadMessage, 'role'> & { createdAt?: Date };
+type QuotedMessage = Pick<TranscriptMessage, 'role'> & { createdAt?: Date };
 
 export function quoteSource({ role, createdAt }: QuotedMessage, now: Date = new Date()): string {
   const from = role === 'user' ? 'From your message' : 'From the reply';

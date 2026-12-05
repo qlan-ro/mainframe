@@ -41,7 +41,7 @@ export async function readStream({
   forceLayout?: boolean;
   /** After the wheel up, one wheel back down by this much (a reader settling on a line). */
   down?: number;
-  /** Scroll up with no wheel input, a step per frame, as a text selection dragged above the viewport does. */
+  /** Scroll up with no wheel input, a step per frame and the button held, as a selection dragged above the viewport does. */
   drag?: boolean;
   verbose?: boolean;
 }) {
@@ -52,6 +52,9 @@ export async function readStream({
   log.mark('send');
   await sleep(lead * 1000);
   log.mark('wheel-up');
+  // A selection drag starts with the primary button down on a row and ends with it up.
+  const pressed = drag ? log.el.querySelector('[data-message-id]') : null;
+  pressed?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
   for (let moved = 0; moved < up; moved += Math.abs(step)) {
     if (drag) {
       log.el.scrollBy({ top: step, behavior: 'instant' });
@@ -61,6 +64,7 @@ export async function readStream({
       await sleep(16);
     }
   }
+  if (pressed) window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
   if (parkAt >= 0) log.el.scrollTop = parkAt;
   if (down > 0) {
     await sleep(200);

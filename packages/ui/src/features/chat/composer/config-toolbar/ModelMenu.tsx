@@ -100,8 +100,10 @@ function CollapsibleModelSection({ label, testId, containsCurrent, children }: M
         data-testid={testId}
         className="flex w-full items-center gap-1 rounded-sm px-2.5 py-1.5 text-meta/[1.45] font-medium text-muted-foreground hover:text-foreground focus-visible:focus-line-inset"
       >
-        {expanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-        {label}
+        {expanded ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
+        <span className="min-w-0 truncate" title={label}>
+          {label}
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>
@@ -197,16 +199,14 @@ function ModelMenuBody(props: ModelMenuProps) {
         </>
       )}
       {(showCurrentModel || runningModel) && runningModel?.id !== model?.id && (
-        <DropdownMenuLabel data-testid="composer-model-current">
+        <DropdownMenuLabel data-testid="composer-model-current" className="wrap-anywhere">
           Current: {runningModel?.label ?? 'unavailable'}
           <br />
           Selected: {model?.label ?? 'Use CLI setting'}
         </DropdownMenuLabel>
       )}
 
-      {/* A capped scroll region, so a long catalog scrolls instead of growing the
-          bottom-anchored menu. */}
-      <div className="max-h-64 overflow-y-auto">
+      <div>
         <DropdownMenuLabel>{shown?.name ?? 'Models'} models</DropdownMenuLabel>
         {catalog.current.map(renderRow)}
         {catalog.older.length > 0 && (

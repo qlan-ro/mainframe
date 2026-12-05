@@ -9,8 +9,8 @@ use std::collections::HashMap;
 /// `/<mainframe-command[\s>]/` — an internal user message marker.
 const INTERNAL_USER_TAG: &str = "<mainframe-command";
 
-/// Returns `Some(id)` when `id` is a non-empty string, `None` otherwise (the TS
-/// `withParentId` truthy check: `undefined` and `""` both collapse to nothing).
+/// A parent tool-use id counts only when non-empty: `None` and `Some("")`
+/// both become `None`.
 pub(crate) fn with_parent_id(id: &Option<String>) -> Option<String> {
     id.as_ref().filter(|s| !s.is_empty()).cloned()
 }
@@ -58,16 +58,6 @@ pub(crate) fn categorize_tool_call(
     }
 }
 
-pub(super) fn category_str(c: ToolCategory) -> &'static str {
-    match c {
-        ToolCategory::Default => "default",
-        ToolCategory::Explore => "explore",
-        ToolCategory::Hidden => "hidden",
-        ToolCategory::Progress => "progress",
-        ToolCategory::Subagent => "subagent",
-    }
-}
-
 pub(crate) fn extract_known_questions(
     tool_input: Option<&HashMap<String, Value>>,
 ) -> Option<Vec<KnownQuestion>> {
@@ -90,6 +80,11 @@ pub(crate) fn extract_known_questions(
                         .collect()
                 });
                 Some(KnownQuestion {
+                    id: item
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned),
                     question,
                     multi_select,
                     options,
@@ -100,21 +95,7 @@ pub(crate) fn extract_known_questions(
 }
 
 /// Build a `ToolCallResult` from a tool_result content block. Returns `None` if
-/// `block` is not a tool_result node (the TS type narrows to a tool_result).
-#[cfg(test)]
-pub(crate) fn to_tool_call_result(
-    block: &MessageContent,
-    tool_name: Option<&str>,
-    tool_input: Option<&HashMap<String, Value>>,
-) -> Option<ToolCallResult> {
-    to_tool_call_result_with_decoders(
-        block,
-        tool_name,
-        tool_input,
-        &crate::decoders::MainframeDecoders,
-    )
-}
-
+/// `block` is not a tool_result node.
 pub(crate) fn to_tool_call_result_with_decoders(
     block: &MessageContent,
     tool_name: Option<&str>,
@@ -124,6 +105,8 @@ pub(crate) fn to_tool_call_result_with_decoders(
     let MessageContent::Node(MessageContentNode::ToolResult {
         content,
         is_error,
+        denied,
+        interrupted,
         structured_patch,
         original_file,
         modified_file,
@@ -133,28 +116,35 @@ pub(crate) fn to_tool_call_result_with_decoders(
     else {
         return None;
     };
-    let t = truncate_tool_content(content);
+    let (answers, reply) = if tool_name == Some("AskUserQuestion") {
+        let envelope = serde_json::from_str::<Value>(content).ok();
+        let answers = decoders.ask_user_question(content, tool_input, envelope.as_ref());
+        let reply = envelope.as_ref().and_then(|envelope| {
+            crate::parse_ask_user_question::render_question_reply(envelope, answers.as_deref())
+        });
+        (answers, reply)
+    } else {
+        (None, None)
+    };
+    let t = truncate_tool_content(reply.as_deref().unwrap_or(content));
     Some(ToolCallResult {
         content: t.content,
         is_error: *is_error,
+        denied: *denied,
+        interrupted: *interrupted,
         // `block.structuredPatch && {…}` — present when Some (an empty array is truthy).
         structured_patch: structured_patch.clone(),
-        // `block.originalFile && {…}` — an empty string is falsy → omitted.
+        // An empty file body is omitted.
         original_file: original_file.clone().filter(|s| !s.is_empty()),
         modified_file: modified_file.clone().filter(|s| !s.is_empty()),
         truncated: if t.truncated { Some(true) } else { None },
         full_bytes: if t.truncated { t.full_bytes } else { None },
-        ask_user_question: if tool_name == Some("AskUserQuestion") {
-            decoders.ask_user_question(content, tool_input)
-        } else {
-            None
-        },
+        ask_user_question: answers,
         // Never truncated — copied verbatim from the transcript node.
         images: images.clone(),
     })
 }
 
-/// Convert a grouped assistant message to `DisplayContent[]`.
 pub use super::display_assistant::convert_assistant_content;
 pub use super::display_tool_groups::apply_tool_grouping;
 pub(crate) use super::display_user::convert_user_content;

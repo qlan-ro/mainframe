@@ -1,8 +1,3 @@
-/**
- * TitleBarActions — the app-level controls at the title bar's far right: Search,
- * then the Chat and Workspace toggles. Per-chat controls live in each chat
- * column's header.
- */
 import { Search } from 'lucide-react';
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { emitSurfaceIntent } from '@/store/surface-intents';
@@ -13,7 +8,8 @@ export function TitleBarActions() {
   const searchChord = chordHint('app.search-palette');
 
   return (
-    <div data-testid="title-bar-actions" className="flex shrink-0 items-center gap-3 @max-[23rem]/trailing:gap-1">
+    <div data-testid="title-bar-actions" className="flex items-center justify-between gap-1">
+      <SurfaceRail />
       <TitleBarButton
         testId="main-toolbar-search"
         data-tut="search"
@@ -23,7 +19,6 @@ export function TitleBarActions() {
       >
         <Search className="size-4" />
       </TitleBarButton>
-      <SurfaceRail />
     </div>
   );
 }

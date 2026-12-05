@@ -9,3 +9,12 @@ mod deferred_seed;
 
 #[path = "resume_tests_loaded_tail.rs"]
 mod loaded_tail;
+
+#[path = "resume_tests_turn_rows.rs"]
+mod turn_rows;
+
+#[path = "resume_tests_window_restamp.rs"]
+mod window_restamp;
+
+#[path = "resume_tests_window_rebase.rs"]
+mod window_rebase;

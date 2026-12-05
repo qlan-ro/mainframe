@@ -4,7 +4,7 @@ import type { SessionMention } from './context.js';
 import type { BackgroundActivity } from './background-task.js';
 import type { DetectedPr, ControlRequest, EffortLevel } from './adapter.js';
 import type { ProviderSwitchMarker } from './segment.js';
-import type { ExecutionMode } from './settings.js';
+import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 
@@ -48,6 +48,7 @@ export interface Chat {
   sessionFilePath?: string;
   model?: string;
   permissionMode?: ExecutionMode;
+  effectivePermissionMode?: PermissionMode;
   planMode?: boolean;
   status: 'active' | 'paused' | 'ended' | 'archived';
   createdAt: string;
@@ -220,6 +221,7 @@ export type MessageContent =
       toolUseId: string;
       content: string;
       isError: boolean;
+      interrupted?: boolean;
       structuredPatch?: DiffHunk[];
       originalFile?: string;
       modifiedFile?: string;
@@ -233,9 +235,24 @@ export type MessageContent =
 
 export type ToolResultMessageContent = Extract<MessageContent, { type: 'tool_result' }>;
 
+/**
+ * Why `DELETE /api/chats/{id}/queue/{messageId}` could not take a queued message back. Only `sent` means it
+ * reached the provider; `unknown` means the daemon cannot tell; `not_found` means no queued message has that id.
+ */
+export type QueueCancelReason = 'sent' | 'unknown' | 'not_found';
+
+/** The body of `DELETE /api/chats/{id}/queue/{messageId}`. */
+export interface QueueCancelResponse {
+  cancelled: boolean;
+  /** Set when `cancelled` is false. A daemon from before this field sends none. */
+  reason?: QueueCancelReason;
+}
+
 /** Tracks a message that was sent to stdin while the CLI was busy. */
 export interface QueuedMessageRef {
   pauseReason?: string;
+  /** The pause is the provider's work outlasting the queue's wait: the row offers Send now, not Resume. */
+  heldByWork?: boolean;
   delivery?: string;
   /** The display message ID (from MessageCache) */
   messageId: string;

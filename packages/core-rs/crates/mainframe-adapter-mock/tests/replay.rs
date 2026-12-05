@@ -149,6 +149,7 @@ async fn replays_sink_calls_and_ignores_a_late_permission_response() {
             tool_name: None,
             behavior: mainframe_types::adapter::ControlBehavior::Deny,
             updated_input: None,
+            question_answers: None,
             updated_permissions: None,
             message: None,
             execution_mode: None,

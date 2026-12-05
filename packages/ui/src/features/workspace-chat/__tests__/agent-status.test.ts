@@ -2,7 +2,7 @@
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { describe, expect, it } from 'vitest';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { describeAgent, stoppableTask, type AgentTasks } from '../agent-status';
 
 type Status = BackgroundTask['status'];
@@ -375,4 +375,15 @@ describe('text', () => {
   ])('is no final answer when it is %s', (_, piece) => {
     expect(reports({ children: [said({ text: 'Not it.', thread: 'a', ...piece })] })).toEqual([]);
   });
+});
+
+it('keeps a resume acknowledgement out of the result while the agent runs', () => {
+  const agent = describeWorld({
+    result: JSON.stringify({ success: true, resumedAgentId: 'agent-fixture' }),
+    list: tasks('running'),
+    session: 'running',
+  });
+  expect(agent.status?.status).toBe('running');
+  expect(agent.result).toBe('');
+  expect(agent.reports).toEqual([]);
 });

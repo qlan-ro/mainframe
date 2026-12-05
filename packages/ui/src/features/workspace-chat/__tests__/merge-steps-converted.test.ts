@@ -1,9 +1,9 @@
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { expect, it } from 'vitest';
-import { AcpItemAccumulator } from '@/features/chat/view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '@/features/chat/view-model/convert-acp-item';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
-import { normalizeNativeMessage } from '@/features/chat/view-model/normalize-native-messages';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { normalizeMessage } from '@/features/chat/view-model/aui-bridge';
 import { mergeSteps } from '../merge-steps';
 
 const META = '_mainframe.dev';
@@ -30,7 +30,7 @@ const message = (id: string, text: string) => ({
 });
 
 /** A copy of the agent's steps, built the way both copies are: through the converter. */
-function stepsOf(children: unknown[]): ThreadMessage {
+function stepsOf(children: unknown[]): TranscriptMessage {
   const accumulator = new AcpItemAccumulator();
   accumulator.prepend([
     {
@@ -43,15 +43,13 @@ function stepsOf(children: unknown[]): ThreadMessage {
     },
     ...children,
   ] as never);
-  const [top] = new TranscriptConverter()
-    .convert(accumulator.itemsInOrder, () => new Date(0))
-    .map(normalizeNativeMessage);
-  const part = top!.content.find((p) => p.type === 'tool-call') as unknown as { messages: ThreadMessage[] };
+  const [top] = new TranscriptConverter().convert(accumulator.itemsInOrder, () => new Date(0)).map(normalizeMessage);
+  const part = top!.content.find((p) => p.type === 'tool-call') as unknown as { messages: TranscriptMessage[] };
   return part.messages.find((m) => m.id === 'task:transcript')!;
 }
 
-const keys = (m: ThreadMessage) => (m.metadata.custom.mainframe as MainframeMessageMeta).partKeys;
-const types = (m: ThreadMessage) => m.content.map((p) => (p as { type: string }).type);
+const keys = (m: TranscriptMessage) => (m.metadata.custom.mainframe as MainframeMessageMeta).partKeys;
+const types = (m: TranscriptMessage) => m.content.map((p) => (p as { type: string }).type);
 
 it('keeps the steps above the floor when either copy holds a blank thought or a whitespace-only text', () => {
   // The fetched copy: an empty thought and a whitespace block between its steps.

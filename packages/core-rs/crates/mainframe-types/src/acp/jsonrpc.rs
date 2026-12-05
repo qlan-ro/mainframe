@@ -4,8 +4,26 @@
 //! the facade connection dispatches on
 //! `method` before typing the payload.
 
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, Unexpected};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
+
+/// The `jsonrpc` member every frame carries.
+pub const JSONRPC_VERSION: &str = "2.0";
+
+/// Accepts only [`JSONRPC_VERSION`], so a frame from another protocol version
+/// fails to decode instead of being handled as 2.0.
+fn version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let version = String::deserialize(deserializer)?;
+    if version == JSONRPC_VERSION {
+        Ok(version)
+    } else {
+        Err(D::Error::invalid_value(
+            Unexpected::Str(&version),
+            &JSONRPC_VERSION,
+        ))
+    }
+}
 
 /// JSON-RPC request id: a number, a string, or (discouraged but legal) `null`.
 /// `null` is represented by `Option<RequestId>::None`, which serializes to the
@@ -19,6 +37,7 @@ pub enum RequestId {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
+    #[serde(deserialize_with = "version")]
     pub jsonrpc: String,
     pub id: Option<RequestId>,
     pub method: String,
@@ -28,6 +47,7 @@ pub struct JsonRpcRequest {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcNotification {
+    #[serde(deserialize_with = "version")]
     pub jsonrpc: String,
     pub method: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -66,19 +86,52 @@ pub struct JsonRpcErrorObject {
     pub data: Option<Value>,
 }
 
-/// The response body: exactly one of `result`/`error`, distinguished by which
-/// key is present — the untagged variants try each shape in turn.
+/// The response body: exactly one of `result`/`error`. A response carrying
+/// both fails to decode rather than dropping the error.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, try_from = "RawOutcome")]
 pub enum JsonRpcOutcome {
     Result { result: Value },
     Error { error: JsonRpcErrorObject },
 }
 
+#[derive(Deserialize)]
+struct RawOutcome {
+    /// `Some(Value::Null)` for `"result": null`, `None` when the key is absent.
+    #[serde(default, deserialize_with = "present")]
+    result: Option<Value>,
+    #[serde(default, deserialize_with = "present")]
+    error: Option<JsonRpcErrorObject>,
+}
+
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+impl TryFrom<RawOutcome> for JsonRpcOutcome {
+    type Error = &'static str;
+
+    fn try_from(raw: RawOutcome) -> Result<Self, &'static str> {
+        match (raw.result, raw.error) {
+            (Some(result), None) => Ok(Self::Result { result }),
+            (None, Some(error)) => Ok(JsonRpcOutcome::Error { error }),
+            (Some(_), Some(_)) => Err("a JSON-RPC response carries both `result` and `error`"),
+            (None, None) => Err("a JSON-RPC response carries neither `result` nor `error`"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcResponse {
+    #[serde(deserialize_with = "version")]
     pub jsonrpc: String,
     pub id: Option<RequestId>,
     #[serde(flatten)]
     pub outcome: JsonRpcOutcome,
 }
+
+#[cfg(test)]
+#[path = "jsonrpc_tests.rs"]
+mod tests;

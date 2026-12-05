@@ -62,6 +62,12 @@ pub(crate) async fn stored_chat(ctx: &AppCtx, id: &str) -> Chat {
 
 #[tokio::test]
 async fn orchestration_launch_persists_the_creation_base() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "orchestration_launch_persists_the_creation_base",
+    ) {
+        return;
+    }
     let (ctx, project_id, _repo) = project().await;
     let port = DaemonOrchestrationPort::new(
         ctx.chat.chat_manager.clone(),
@@ -93,6 +99,12 @@ async fn orchestration_launch_persists_the_creation_base() {
 
 #[tokio::test]
 async fn automation_records_the_creation_base_and_omits_it_on_reuse() {
+    if crate::test_support::git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "automation_records_the_creation_base_and_omits_it_on_reuse",
+    ) {
+        return;
+    }
     let (ctx, project_id, _repo) = project().await;
     let port = ChatManagerPort::new(ctx.chat.chat_manager.clone());
     for (run_id, expected_base) in [("run-1", Some("release")), ("run-2", None)] {

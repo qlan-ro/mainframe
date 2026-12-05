@@ -5,13 +5,13 @@
  * its sub-agents' (they arrive in the same queue) and its delegated tasks'.
  */
 import { useMemo } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { useAdapters } from '@/store/adapters';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useLiveMessages } from '../runtime/use-live-messages';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useDelegatedGates } from './delegated-gates-store';
 import type { ReplyFn } from './gate-types';
 import { subagentOf } from './subagent-of';
@@ -45,7 +45,7 @@ export interface GateQueue {
   waitingCalls: ReadonlySet<string>;
 }
 
-const NO_MESSAGES: readonly ThreadMessage[] = [];
+const NO_MESSAGES: readonly TranscriptMessage[] = [];
 
 export function useGateQueue(): GateQueue {
   const extras = useChatExtras();

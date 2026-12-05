@@ -38,8 +38,16 @@ export async function sendQueued({
   tasksAfter = tasks,
   strip = 60,
   stripDrop = 12,
+  shifts = [],
+  shiftBy = 56,
   verbose = false,
 }: {
+  /**
+   * Times (ms from the send) after which the next streamed chunk moves the position up by `shiftBy` with no input,
+   * after React's commit and before the frame: WebKit did this during growth in the app, 56 px on 68 px (#519).
+   */
+  shifts?: number[];
+  shiftBy?: number;
   /** No turn running at the send: the prompt is sent (a row in the transcript), not queued. */
   idle?: boolean;
   lines?: number;
@@ -97,6 +105,7 @@ export async function sendQueued({
     log.mark('strip');
   };
   const from = log.records.length;
+  const stopShifts = shiftOnGrowth(viewport, shifts, shiftBy, (at) => log.mark(`shift ${at}`));
   log.mark('send');
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   if (idle) {
@@ -108,12 +117,40 @@ export async function sendQueued({
   }
   await sleep(watch * 1000);
   turn?.pause();
+  stopShifts();
   await sleep(200);
   controls.jump = jump;
   controls.onSend = null;
   viewport.removeEventListener('scroll', onScroll);
   const records = log.stop();
   return { ...score(records.slice(from), verbose), before: verbose ? brief(records.slice(from - 3, from)) : undefined };
+}
+
+/**
+ * After each time in `shifts`, the first DOM change in the transcript that leaves the content taller than it was at
+ * the last frame is followed (in the mutation observer's microtask, before the next frame) by a move up nothing on
+ * the page made.
+ */
+function shiftOnGrowth(viewport: HTMLElement, shifts: number[], by: number, mark: (at: number) => void) {
+  if (!shifts.length) return () => undefined;
+  const start = performance.now();
+  const due = [...shifts].sort((a, b) => a - b);
+  let framed = viewport.scrollHeight;
+  let frame = requestAnimationFrame(function tick() {
+    framed = viewport.scrollHeight;
+    frame = requestAnimationFrame(tick);
+  });
+  const changes = new MutationObserver(() => {
+    if (!due.length || performance.now() - start < due[0]! || viewport.scrollHeight <= framed) return;
+    const at = due.shift()!;
+    viewport.scrollTop -= by;
+    mark(at);
+  });
+  changes.observe(viewport, { childList: true, subtree: true, characterData: true });
+  return () => {
+    cancelAnimationFrame(frame);
+    changes.disconnect();
+  };
 }
 
 const brief = (records: FrameRecord[]) =>

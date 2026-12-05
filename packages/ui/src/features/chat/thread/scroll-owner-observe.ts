@@ -4,12 +4,21 @@
  */
 import { AT_BOTTOM_PX, isAtBottom } from './bottom-pin';
 import { listenForScrollInput } from './scroll-owner-input';
-import { layoutExplains, sampleLayout, seen, wantsDown, type OwnerState } from './scroll-owner-state';
+import {
+  cancelRecovery,
+  layoutChanged,
+  layoutExplains,
+  sampleLayout,
+  seen,
+  wantsDown,
+  type OwnerState,
+} from './scroll-owner-state';
+import { registerTraceOwner, type PinReason, type ReleaseReason } from './scroll-owner-trace';
 
 interface Actions {
   publish: () => void;
-  release: () => void;
-  pinToBottom: () => void;
+  release: (reason: ReleaseReason) => void;
+  pinToBottom: (reason: PinReason) => void;
 }
 
 function resizeHandler(viewport: HTMLElement, content: HTMLElement, current: OwnerState, { publish }: Actions) {
@@ -28,26 +37,53 @@ function resizeHandler(viewport: HTMLElement, content: HTMLElement, current: Own
       viewport.scrollTop +=
         pending.row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - pending.offset;
     }
-    if (current.following) viewport.scrollTop = viewport.scrollHeight;
+    // While a recovery is pending the owner does not write: an absolute write would drop wheel input in flight.
+    if (current.following && !current.recovery) viewport.scrollTop = viewport.scrollHeight;
+    current.trace?.note(current.recovery ? 'held' : 'resize');
     seen(current, viewport);
     publish();
   };
 }
 
-function scrollHandler(viewport: HTMLElement, current: OwnerState, { publish, release, pinToBottom }: Actions) {
+/**
+ * A move up nothing explains, made while the content grew, may be WebKit's: it moves the position during growth in
+ * ways the sampled layouts cannot account for (#519, 56 px on 68 px of growth with no input). It may also be the
+ * reader's threaded scroll, whose wheel event comes later. So wait until the next frame has passed (the first frame
+ * callback can run in the frame this scroll event came in), holding follow writes; reader input, a jump, a pin or
+ * teardown cancels it. If nothing did, pin again once.
+ */
+function deferRelease(current: OwnerState, { release, pinToBottom }: Actions) {
+  if (current.recovery) return;
+  current.trace?.note('defer');
+  current.recovery = requestAnimationFrame(() => {
+    current.recovery = requestAnimationFrame(() => {
+      current.recovery = 0;
+      if (!current.following) return;
+      if (current.pressing) release('drag');
+      else pinToBottom('recover');
+    });
+  });
+}
+
+function scrollHandler(viewport: HTMLElement, current: OwnerState, actions: Actions) {
+  const { publish, release, pinToBottom } = actions;
   return () => {
     const top = viewport.scrollTop;
     const bottom = viewport.scrollHeight - viewport.clientHeight - top;
+    current.trace?.note('scroll');
     if (current.following && top < current.lastTop - 1 && bottom > AT_BOTTOM_PX) {
       // A layout the resize callback has not seen moved it (the browser clamped or anchored the position between
-      // frames, #519): the reader is still at the tail. Any other move up (the reader's scroll before its wheel
-      // event, a selection drag, Find, a jump to a row) is not the owner's write: the reader left the tail.
-      if (layoutExplains(current, viewport, top)) viewport.scrollTop = viewport.scrollHeight;
-      else release();
+      // frames, #519): the reader is still at the tail. A move up with no layout change behind it, or with a pointer
+      // held down (a selection drag), is not the browser's: the reader left the tail. Find and jumps release first.
+      if (layoutExplains(current, viewport, top)) {
+        current.trace?.note('clamp');
+        viewport.scrollTop = viewport.scrollHeight;
+      } else if (!current.pressing && layoutChanged(current, viewport)) deferRelease(current, actions);
+      else release(current.pressing ? 'drag' : 'scroll');
     } else if (!current.following && bottom <= AT_BOTTOM_PX && top > current.lastTop && wantsDown(current)) {
       // Only the reader's own recent downward scroll into the bottom: content shrinking below clamps the position
       // there too, moving it up, and that asks for nothing (#521).
-      pinToBottom();
+      pinToBottom('down');
     }
     seen(current, viewport);
     publish();
@@ -89,15 +125,25 @@ export function observeScrollOwner(
   footer: HTMLElement | null = null,
 ) {
   seen(current, viewport);
+  const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
+    ? registerTraceOwner(viewport, content, current, footer)
+    : undefined;
   const onScroll = scrollHandler(viewport, current, actions);
   const stale = staleHandler(current);
-  const mutations = new MutationObserver(() => {
-    sampleLayout(current, viewport);
+  const left = (records: MutationRecord[]) => records.some((record) => record.removedNodes.length > 0);
+  const sample = (where: 'sample' | 'footer', removed: boolean) => {
+    sampleLayout(current, viewport, removed);
+    current.trace?.note(removed ? `${where}:left` : where);
+  };
+  const mutations = new MutationObserver((records) => {
+    sample('sample', left(records));
     stale();
   });
   mutations.observe(content, { childList: true, subtree: true });
-  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519).
-  const footerMutations = new MutationObserver(() => sampleLayout(current, viewport));
+  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519). Nodes leaving
+  // it count as rows leaving the content do: while a strip's rows are out and their replacements not in yet, the
+  // footer is shorter, the viewport taller, and the position is clamped by what left.
+  const footerMutations = new MutationObserver((records) => sample('footer', left(records)));
   if (footer) footerMutations.observe(footer, FOOTER_CHANGES);
   const observer = new ResizeObserver(resizeHandler(viewport, content, current, actions));
   observer.observe(content);
@@ -105,13 +151,21 @@ export function observeScrollOwner(
   viewport.addEventListener('scroll', onScroll, { passive: true });
   const stopInput = listenForScrollInput(viewport, {
     release: actions.release,
-    end: actions.pinToBottom,
+    end: () => actions.pinToBottom('end'),
     down: () => {
       current.downAt = performance.now();
-      if (isAtBottom(viewport)) actions.pinToBottom();
+      if (isAtBottom(viewport)) actions.pinToBottom('down');
+    },
+    press: (down) => {
+      current.pressing = down;
+      current.trace?.note(down ? 'press' : 'lift');
+      if (down && current.recovery) actions.release('drag');
     },
   });
   return () => {
+    cancelRecovery(current);
+    current.pressing = false;
+    unregisterTrace?.();
     observer.disconnect();
     mutations.disconnect();
     footerMutations.disconnect();

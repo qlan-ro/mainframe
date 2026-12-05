@@ -56,7 +56,11 @@ vi.mock('@/features/chat/messages/turn/AgentSteps', () => ({
   ),
 }));
 vi.mock('@/features/chat/messages/turn/HistoricalAgentSteps', () => ({
-  HistoricalAgentSteps: () => <div data-testid="steps">history</div>,
+  HistoricalAgentSteps: ({ livePreview, liveResume }: { livePreview?: boolean; liveResume?: boolean }) => (
+    <div data-testid="steps" data-live-preview={String(livePreview)} data-live-resume={String(liveResume)}>
+      history
+    </div>
+  ),
 }));
 
 import { SubagentTabBody } from '../SubagentTabBody';
@@ -84,6 +88,8 @@ interface Shape {
   /** The steps under the call, as the daemon returns them with `includeDescendants`. */
   steps?: string[];
   facts?: boolean;
+  /** The card's row left earlier steps out (#467). */
+  earlier?: boolean;
   title?: string;
   /** The daemon cut the oldest steps short. */
   more?: boolean;
@@ -97,6 +103,7 @@ function around({
   title = 'Agent',
   more = false,
   at,
+  earlier = false,
 }: Shape = {}): HistoryAroundResult {
   const subagentFacts = facts
     ? { 'call-1': { status: 'completed', summary: 'Found two races.', nativeAgentId: 'a1', title: 'Review the diff' } }
@@ -114,6 +121,7 @@ function around({
         subagent: true,
         ...(at && { timestamp: at }),
         sourceToolCallId: 'call-1',
+        ...(earlier && { subagentEarlierSteps: true }),
         ...(subagentFacts && { messageMeta: { subagentFacts } }),
       },
     },
@@ -137,7 +145,7 @@ function around({
 
 const tab = (active = true) => (
   <TooltipProvider>
-    <SubagentTabBody chatId="parent" toolCallId="call-1" title="reviewer" active={active} />
+    <SubagentTabBody tabId="agent-tab" chatId="parent" toolCallId="call-1" title="reviewer" active={active} />
   </TooltipProvider>
 );
 
@@ -299,6 +307,16 @@ describe('the steps under the call, which the window never holds', () => {
     expect(screen.getByTestId('workspace-agent-header-call-1')).toHaveTextContent('Sub-agent · Codex agent');
     expect(steps()).toBe('c1');
     expect(screen.getByTestId('workspace-agent-result-call-1')).toHaveTextContent('Found two races.');
+  });
+
+  it('reads every step of a running agent whose row brought only its last steps from its pages (#467)', async () => {
+    controller.subagentHistory.around.mockResolvedValue(around({ earlier: true, steps: ['s3', 's4', 's5'] }));
+    render(tab());
+    await settle();
+    expect(steps()).toBe('history');
+    // The card row's inputs: its live steps join the pages on the default list too, after a page landed.
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-live-preview', 'true');
+    expect(screen.getByTestId('steps')).toHaveAttribute('data-live-resume', 'false');
   });
 
   it('keeps a finished agent with facts on its own pages', async () => {

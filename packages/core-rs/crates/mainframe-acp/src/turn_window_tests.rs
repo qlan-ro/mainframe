@@ -12,7 +12,7 @@ fn system_msg(id: &str, content: Value) -> DisplayMessage {
     .unwrap()
 }
 
-fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
+pub(super) fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
     serde_json::from_value(json!({
         "id": id, "chatId": "chat", "type": kind, "timestamp": "now",
         "content": text(id), "metadata": meta,
@@ -20,11 +20,11 @@ fn msg(id: &str, kind: &str, meta: Value) -> DisplayMessage {
     .unwrap()
 }
 
-fn user(id: &str) -> DisplayMessage {
+pub(super) fn user(id: &str) -> DisplayMessage {
     msg(id, "user", json!({}))
 }
 
-fn reply(id: &str) -> DisplayMessage {
+pub(super) fn reply(id: &str) -> DisplayMessage {
     msg(id, "assistant", json!({}))
 }
 
@@ -92,7 +92,7 @@ fn a_queued_prompt_is_not_a_turn_and_a_running_turn_is() {
 }
 
 #[test]
-fn a_hidden_prompt_reply_split_by_system_error_or_steered_containers_stays_in_its_turn() {
+fn a_hidden_prompt_reply_opens_a_turn_that_system_error_or_steered_containers_do_not_split() {
     let messages = vec![
         user("u1"),
         msg("a1", "assistant", json!({"turnGroup": "g1"})),
@@ -105,8 +105,9 @@ fn a_hidden_prompt_reply_split_by_system_error_or_steered_containers_stays_in_it
         hidden("h4", "g2"),
     ];
     let index = TurnIndex::new(&messages);
-    assert_eq!(index.count(), 1);
-    assert_eq!(index.start_before(messages.len(), 1), 0);
+    assert_eq!(index.count(), 2);
+    assert_eq!(index.start_before(messages.len(), 1), 2);
+    assert_eq!(index.start_before(messages.len(), 2), 0);
 }
 
 #[test]
@@ -256,18 +257,18 @@ fn the_size_guard_measures_what_is_sent_not_the_full_images_and_results() {
 }
 
 #[test]
-fn a_single_oversized_turn_is_sent_whole_even_with_hidden_replies_inside() {
+fn a_single_oversized_turn_is_sent_whole_with_the_containers_its_hidden_prompt_reply_holds() {
     let messages = vec![
         user("u1"),
         big("a1", "assistant", 5_000),
         hidden("h1", "g2"),
         big("h2", "assistant", 5_000),
-        hidden("h3", "g3"),
     ];
     let mut containers = encoded(&messages);
     let index = TurnIndex::new(&messages);
-    assert_eq!(index.fit(0, &mut containers, &wire(&messages), 100), 0);
-    assert_eq!(containers.len(), 5);
+    // The reply to the hidden prompt is the newest turn: it is kept whole, the turn before it drops.
+    assert_eq!(index.fit(0, &mut containers, &wire(&messages), 100), 2);
+    assert_eq!(containers.len(), 2);
 }
 
 #[path = "turn_window_tests_more.rs"]

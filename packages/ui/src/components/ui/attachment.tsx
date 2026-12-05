@@ -35,12 +35,13 @@ function Attachment({
   }) {
   return (
     <div
+      // TooltipTrigger asChild passes its own data-state.
+      {...props}
       data-slot="attachment"
       data-state={state}
       data-size={size}
       data-orientation={orientation}
       className={cn(attachmentVariants({ size, orientation }), className)}
-      {...props}
     />
   );
 }
@@ -51,8 +52,7 @@ const attachmentMediaVariants = cva(
     variants: {
       variant: {
         icon: '',
-        image:
-          'opacity-60 group-data-[state=done]/attachment:opacity-100 group-data-[state=idle]/attachment:opacity-100 *:[img]:aspect-square *:[img]:w-full *:[img]:object-cover',
+        image: '*:[img]:aspect-square *:[img]:w-full *:[img]:object-cover',
       },
     },
     defaultVariants: {
@@ -93,7 +93,10 @@ function AttachmentTitle({ className, ...props }: React.ComponentProps<'span'>) 
   return (
     <span
       data-slot="attachment-title"
-      className={cn('block max-w-full min-w-0 truncate font-medium', className)}
+      className={cn(
+        'block max-w-full min-w-0 truncate font-medium group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer',
+        className,
+      )}
       {...props}
     />
   );
@@ -157,7 +160,7 @@ function AttachmentGroup({ className, ...props }: React.ComponentProps<'div'>) {
       data-slot="attachment-group"
       data-scrollbar="none"
       className={cn(
-        'flex min-w-0 snap-x snap-mandatory scroll-px-1 gap-3 overflow-x-auto overscroll-x-contain py-1 scroll-fade-x *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start',
+        'flex min-w-0 snap-x snap-mandatory scroll-px-1 gap-3 scrollbar-none overflow-x-auto overscroll-x-contain py-1 scroll-fade-x *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start',
         className,
       )}
       {...props}

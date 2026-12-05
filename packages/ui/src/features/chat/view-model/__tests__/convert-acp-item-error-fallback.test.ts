@@ -5,10 +5,10 @@
  * cap (it was already at 589 before this file existed).
  */
 import { describe, expect, it } from 'vitest';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
-import type { MainframeMessageMeta } from '../message-meta';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 const stampFor = () => new Date('2026-08-28T00:00:00.000Z');
 
@@ -20,7 +20,7 @@ function itemMeta(fields: Record<string, unknown>) {
   return { '_mainframe.dev': fields };
 }
 
-function mainframeMeta(container: ThreadMessageLike): MainframeMessageMeta | undefined {
+function mainframeMeta(container: TranscriptMessageLike): MainframeMessageMeta | undefined {
   return (container.metadata?.custom as { mainframe?: MainframeMessageMeta } | undefined)?.mainframe;
 }
 

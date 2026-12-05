@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use mainframe_adapter_api::AdapterError;
 use mainframe_runtime::sync::{FlightClaim, FlightWaiter, SingleFlight};
-use mainframe_services::settings::{normalize_saved_default_model, read_setting};
 use mainframe_types::adapter::{SessionOptions, SessionSpawnOptions};
 use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NewChat, ProcessState};
 use mainframe_types::chat_patch::ChatPatch;
@@ -21,15 +20,17 @@ use crate::chat_surface::{self, ChatSurface, ChatSurfaceEvent};
 use crate::event_handler::EventHandler;
 use crate::no_persistence;
 use crate::orchestration_hooks::OrchestrationSlot;
-use crate::title_generator::resolve_title_binary;
 use crate::types::ActiveChat;
 use crate::worktree_offer::WorktreeOfferRegistry;
 
+mod close;
+mod create;
 mod history;
 mod interrupt;
 mod load_history;
 mod release;
 mod spawn_prep;
+mod title;
 mod transcript_ready;
 
 /// True when no chat OTHER than `exclude_chat_id` is still active (non-archived)
@@ -155,91 +156,6 @@ impl ChatLifecycleManager {
             .or_else(|| storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None))
     }
 
-    pub async fn create_chat(
-        &self,
-        new_chat: NewChat,
-        worktree_path: Option<&str>,
-        branch_name: Option<&str>,
-    ) -> Result<Chat, LifecycleError> {
-        let project_id = new_chat.project_id.clone();
-        let adapter_id = new_chat.adapter_id.clone();
-        let mut chat = self.shared.deps.chats_create(&new_chat)?;
-        if let (Some(wt), Some(branch)) = (worktree_path, branch_name) {
-            self.shared.deps.chats_update(
-                &chat.id,
-                &ChatPatch {
-                    worktree_path: Some(Some(wt.to_string())),
-                    branch_name: Some(Some(branch.to_string())),
-                    ..Default::default()
-                },
-            )?;
-            chat.worktree_path = Some(wt.to_string());
-            chat.branch_name = Some(branch.to_string());
-        }
-        info!(
-            chat_id = chat.id,
-            project_id = project_id.as_str(),
-            adapter_id = adapter_id.as_str(),
-            worktree_path,
-            "chat created"
-        );
-        self.shared.active_chats.insert(
-            chat.id.clone(),
-            Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None))),
-        );
-        self.shared.messages.lock_recover().pin(&chat.id);
-        self.shared.emit(DaemonEvent::ChatCreated {
-            chat: chat.clone(),
-            source: None,
-        });
-        Ok(chat)
-    }
-
-    pub async fn create_chat_with_defaults(
-        &self,
-        mut new_chat: NewChat,
-        worktree_path: Option<&str>,
-        branch_name: Option<&str>,
-    ) -> Result<Chat, LifecycleError> {
-        let adapter_id = new_chat.adapter_id.clone();
-        let mut effective_plan_mode = false;
-
-        if new_chat.model.is_none() || new_chat.permission_mode.is_none() || !effective_plan_mode {
-            let default_model = self.provider_setting(&adapter_id, "defaultModel").await;
-            let default_mode = self.provider_setting(&adapter_id, "defaultMode").await;
-            let default_plan_mode = self.provider_setting(&adapter_id, "defaultPlanMode").await;
-
-            if new_chat.model.is_none()
-                && let Some(m) = default_model
-            {
-                new_chat.model = normalize_saved_default_model(Some(&m));
-            }
-            if new_chat.permission_mode.is_none()
-                && let Some(m) = default_mode
-            {
-                new_chat.permission_mode = Some(m);
-            }
-            if default_plan_mode.as_deref() == Some("true") {
-                effective_plan_mode = true;
-            }
-        }
-
-        let mut chat = self
-            .create_chat(new_chat, worktree_path, branch_name)
-            .await?;
-        if effective_plan_mode {
-            chat.plan_mode = Some(true);
-            self.shared.deps.chats_update(
-                &chat.id,
-                &ChatPatch {
-                    plan_mode: Some(true),
-                    ..Default::default()
-                },
-            )?;
-        }
-        Ok(chat)
-    }
-
     pub async fn resume_chat(&self, chat_id: &str) {
         self.load_chat(chat_id).await;
 
@@ -249,13 +165,12 @@ impl ChatLifecycleManager {
 
         if chat.process_state == Some(Some(ProcessState::Working)) {
             let is_yolo = chat.permission_mode == Some(ExecutionMode::Yolo);
-            // TS: `if yolo → start; else if !hasPending → start`. Both branches call
-            // startChat, so the identical arms collapse to one guard (hasPending is
-            // still short-circuited when yolo, matching the original evaluation).
             let no_pending = || !self.shared.permissions.lock_recover().has_pending(chat_id);
             if is_yolo || no_pending() {
                 self.start_chat(chat_id).await;
             }
+        } else {
+            self.resume_idle_codex_on_open(chat_id).await;
         }
 
         self.publish_resume_state(chat_id);
@@ -272,152 +187,12 @@ impl ChatLifecycleManager {
         }
     }
 
-    pub async fn start_chat(&self, chat_id: &str) {
-        // See `load_chat`'s matching wait: a start racing an offload must not
-        // read the registry mid-teardown.
-        self.await_offload(chat_id).await;
-        // A start is a use, whether or not it ends up spawning.
-        self.touch(chat_id);
-        if let Some(cell) = self.get_active(chat_id) {
-            let (spawned, process) = {
-                let guard = cell.lock_recover();
-                let spawned = guard.session.as_ref().is_some_and(|s| s.is_spawned());
-                let process = guard.session.as_ref().and_then(|s| s.get_process_info());
-                (spawned, process)
-            };
-            if spawned {
-                if let Some(process) = process {
-                    self.shared.emit(DaemonEvent::ProcessStarted {
-                        chat_id: chat_id.to_string(),
-                        process,
-                    });
-                }
-                return;
-            }
-        }
-
-        let Some(notify) = self.claim_start(chat_id).await else {
-            return;
-        };
-        let result = self.do_start_chat(chat_id).await;
-        drop(notify);
-        if let Err(err) = result {
-            warn!(error = ?err, chat_id, "startChat failed");
-            self.shared.emit(DaemonEvent::Error {
-                chat_id: Some(chat_id.to_string()),
-                error: err.to_string(),
-            });
-        }
-    }
-
     /// Wait for any in-flight interrupt to finish (process exit).
     pub(crate) async fn wait_for_interrupt(&self, chat_id: &str) {
         let n = self.guards.lock_recover().interrupting.get(chat_id);
         if let Some(n) = n {
             n.wait().await;
         }
-    }
-
-    /// Stops the chat's work and marks it archived. The in-memory per-chat
-    /// state is dropped afterwards by the facade's `ChatTeardown`.
-    pub async fn archive_chat(&self, chat_id: &str, delete_worktree: bool) {
-        let cell = self.get_active(chat_id);
-        let session = cell.as_ref().and_then(|c| c.lock_recover().session.clone());
-        let chat = self.chat_or_db(chat_id);
-
-        let worktree_path = chat.as_ref().and_then(|c| c.worktree_path.clone());
-        self.shared
-            .deps
-            .kill_tasks_for_chat(
-                chat_id,
-                if delete_worktree {
-                    worktree_path.clone()
-                } else {
-                    None
-                },
-                session.clone(),
-            )
-            .await;
-
-        if let Some(session) = &session
-            && let Err(err) = session.kill().await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on archive");
-        }
-        self.shared.orchestration.revoke(chat_id);
-
-        let project_path = chat
-            .as_ref()
-            .and_then(|c| self.shared.deps.projects_get_path(&c.project_id));
-        let effective_path = worktree_path.clone().or_else(|| project_path.clone());
-
-        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
-            .await;
-
-        if delete_worktree
-            && let (Some(chat), Some(project_path)) = (&chat, &project_path)
-            && let (Some(wt), Some(branch)) = (&chat.worktree_path, &chat.branch_name)
-        {
-            self.shared
-                .remove_archived_worktree(chat_id, project_path, wt, branch)
-                .await;
-        }
-
-        self.finish_archive(chat_id).await;
-    }
-
-    /// Stop a running session without ending the chat.
-    pub(crate) async fn stop_chat(&self, chat_id: &str) {
-        let Some(cell) = self.get_active(chat_id) else {
-            return;
-        };
-        let session = cell.lock_recover().session.clone();
-        let Some(session) = session else {
-            return;
-        };
-        if session.is_spawned()
-            && let Err(err) = session.kill().await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on stopChat");
-        }
-        self.shared.orchestration.revoke(chat_id);
-        cell.lock_recover().session = None;
-    }
-
-    /// Stops the chat's session and marks it ended. The in-memory per-chat
-    /// state is dropped afterwards by the facade's `ChatTeardown`.
-    pub async fn end_chat(&self, chat_id: &str) {
-        let Some(cell) = self.get_active(chat_id) else {
-            return;
-        };
-        let session = cell.lock_recover().session.clone();
-
-        self.shared
-            .deps
-            .kill_tasks_for_chat(chat_id, None, session.clone())
-            .await;
-
-        if let Some(session) = &session
-            && let Err(err) = session.kill().await
-        {
-            warn!(error = ?err, chat_id, "session.kill failed on endChat");
-        }
-        self.shared.orchestration.revoke(chat_id);
-
-        self.shared.best_effort(
-            chat_id,
-            self.shared.deps.chats_update(
-                chat_id,
-                &ChatPatch {
-                    status: Some(ChatStatus::Ended),
-                    ..Default::default()
-                },
-            ),
-            (),
-        );
-        self.shared.emit(DaemonEvent::ChatEnded {
-            chat_id: chat_id.to_string(),
-        });
     }
 
     pub async fn fork_to_worktree(
@@ -462,84 +237,6 @@ impl ChatLifecycleManager {
         Ok(new_chat.id)
     }
 
-    /// A multi-segment chat's composed history and the index its active
-    /// segment starts at; `None` for a single-segment chat, loaded from its
-    /// one session as before segments existed.
-    async fn compose_history(&self, chat_id: &str) -> Option<(Vec<ChatMessage>, usize)> {
-        let composed =
-            crate::chat_manager::compose_if_multi(self.shared.deps.as_ref(), chat_id).await?;
-        Some((composed.messages, composed.active_from))
-    }
-
-    pub(crate) async fn do_generate_title(&self, chat_id: &str, content: &str) {
-        // The title task is spawned, so it can outlive the chat it was
-        // spawned for (#287): a bare unlogged return here was indistinguishable
-        // from every other silent title-generation outcome.
-        let Some(cell) = self.get_active(chat_id) else {
-            debug!(
-                chat_id,
-                reason = "chat_not_active",
-                "title generation skipped"
-            );
-            return;
-        };
-        let adapter_id = cell.lock_recover().chat.adapter_id.clone();
-        if read_setting(
-            self.shared.deps.settings(),
-            "general",
-            "titleGeneration.disabled",
-        )
-        .await
-        .as_deref()
-            == Some("true")
-        {
-            debug!(
-                chat_id,
-                adapter_id = %adapter_id,
-                reason = "disabled_by_setting",
-                "title generation skipped"
-            );
-            return;
-        }
-        let binary = resolve_title_binary(
-            self.provider_setting(&adapter_id, "titleBinary").await,
-            &adapter_id,
-        );
-
-        if let Some(title) = self
-            .shared
-            .deps
-            .generate_title(&adapter_id, content, &binary)
-            .await
-        {
-            self.apply_generated_title(&cell, title);
-        } else {
-            debug!(
-                chat_id,
-                adapter_id = %adapter_id,
-                reason = "no_title",
-                "title generation produced no title"
-            );
-        }
-    }
-
-    fn apply_generated_title(&self, cell: &Arc<Mutex<ActiveChat>>, title: String) {
-        let chat = {
-            let mut guard = cell.lock_recover();
-            guard.chat.title = Some(title.clone());
-            guard.chat.clone()
-        };
-        self.shared
-            .prepare_live_update(
-                &chat.id,
-                &ChatPatch {
-                    title: Some(title),
-                    ..Default::default()
-                },
-            )
-            .emit(chat, None);
-    }
-
     /// The no-persistence context-loss transition. No-op unless
     /// `no_persistence::context_was_lost` is true for `chat`'s current fields;
     /// otherwise persists the loss, clears the dead resume target on both the
@@ -563,161 +260,6 @@ impl ChatLifecycleManager {
             chat: chat.clone(),
             reason: None,
         });
-    }
-
-    /// One `provider.<adapter>.<field>` setting; `None` when unset or unreadable.
-    async fn provider_setting(&self, adapter_id: &str, field: &str) -> Option<String> {
-        read_setting(
-            self.shared.deps.settings(),
-            "provider",
-            &format!("{adapter_id}.{field}"),
-        )
-        .await
-    }
-
-    async fn default_model_for(&self, adapter_id: &str) -> Option<String> {
-        let saved = self.provider_setting(adapter_id, "defaultModel").await;
-        normalize_saved_default_model(saved.as_deref()).filter(|model| model != "default")
-    }
-
-    async fn do_start_chat(&self, chat_id: &str) -> Result<(), LifecycleError> {
-        self.load_chat_for_start(chat_id).await?;
-
-        let cell = self
-            .get_active(chat_id)
-            .ok_or_else(|| LifecycleError::NotLoaded(chat_id.to_string()))?;
-
-        let (spawned, process, mut chat) = {
-            let guard = cell.lock_recover();
-            (
-                guard.session.as_ref().is_some_and(|s| s.is_spawned()),
-                guard.session.as_ref().and_then(|s| s.get_process_info()),
-                guard.chat.clone(),
-            )
-        };
-        if spawned {
-            if let Some(process) = process {
-                self.shared.emit(DaemonEvent::ProcessStarted {
-                    chat_id: chat_id.to_string(),
-                    process,
-                });
-            }
-            return Ok(());
-        }
-
-        if let Some(wt) = &chat.worktree_path
-            && !self.shared.deps.path_exists(wt)
-        {
-            return Err(LifecycleError::WorktreeMissing(wt.clone()));
-        }
-
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
-        // Clear a dead resume target (and stamp the loss) before it is read
-        // into `SessionOptions.chat_id` below.
-        self.mark_context_lost_if_needed(chat_id, &mut chat);
-        // The effective cwd (ensuring a non-project chat's scratch directory
-        // along the way) and the no-persistence decision.
-        let plan = self.resolve_spawn_plan(&chat, project_path).await?;
-
-        let session = self.create_start_session(chat_id, &chat, plan.cwd)?;
-        cell.lock_recover().session = Some(session.clone());
-
-        let sink = self
-            .event_handler
-            .build_sink(chat_id, Some(session.id().to_string()));
-
-        let mut options = self
-            .session_spawn_options(chat_id, &chat, plan.no_persistence)
-            .await;
-
-        // The no-persistence flag write: persisted and mirrored into the active
-        // chat before the spawn, so `on_init`'s stored provider id lands with
-        // the right ephemeral flag already in place.
-        self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
-
-        options.orchestration_mcp = self.shared.orchestration.issue(chat_id, session.id());
-        let process = session.spawn(Some(options), Some(sink)).await?;
-        info!(chat_id, "chat session started");
-        self.shared.emit(DaemonEvent::ProcessStarted {
-            chat_id: chat_id.to_string(),
-            process,
-        });
-        Ok(())
-    }
-    async fn release_archived_scope(
-        &self,
-        chat_id: &str,
-        chat: &Option<Chat>,
-        project_path: &Option<String>,
-        effective_path: &Option<String>,
-    ) {
-        if let (Some(chat), Some(project_path), Some(effective_path)) =
-            (chat, project_path, effective_path)
-        {
-            let last_user = is_last_active_chat_for_scope(
-                &self.shared.best_effort(
-                    chat_id,
-                    self.shared.deps.chats_list(&chat.project_id),
-                    Vec::new(),
-                ),
-                project_path,
-                effective_path,
-                chat_id,
-            );
-            if last_user {
-                if let Some(fut) = self
-                    .shared
-                    .deps
-                    .stop_launch_processes(&chat.project_id, effective_path)
-                {
-                    fut.await;
-                }
-                if let Some(fut) = self
-                    .shared
-                    .deps
-                    .stop_scope_tunnels(&chat.project_id, effective_path)
-                {
-                    fut.await;
-                }
-                self.shared.emit(DaemonEvent::LaunchScopeReleased {
-                    project_id: chat.project_id.clone(),
-                    effective_path: effective_path.clone(),
-                });
-            }
-        }
-    }
-
-    async fn prepare_load(&self, chat_id: &str) -> Option<(Chat, String)> {
-        let Some(mut chat) =
-            storage_event!(self.shared, Some(chat_id); self.shared.deps.chats_get(chat_id), None)
-        else {
-            warn!(chat_id, "chat not found");
-            return None;
-        };
-        self.shared.active_chats.insert(
-            chat_id.to_string(),
-            Arc::new(Mutex::new(ActiveChat::new(chat.clone(), None))),
-        );
-        self.shared.messages.lock_recover().pin(chat_id);
-
-        // Before any resume target is read below, a dead ephemeral session's
-        // context loss must be marked (clears `vendor_session_id`, so the early
-        // return just past it fires and no session is created).
-        self.mark_context_lost_if_needed(chat_id, &mut chat);
-
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
-        let effective_path = chat_cwd(
-            chat.worktree_path.as_deref(),
-            chat.scratch_path.as_deref(),
-            project_path.clone(),
-        )?;
-        if let Some(wt) = &chat.worktree_path
-            && !self.shared.deps.path_exists(wt)
-        {
-            return None;
-        }
-
-        Some((chat, effective_path))
     }
 }
 

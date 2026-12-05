@@ -148,7 +148,18 @@ pub async fn interrupt(
     input: ChatInput,
 ) -> Result<Value, ToolError> {
     let chat = writable(ctx, client, &input.chat_id).await?;
-    ctx.chat.chat_manager.interrupt_chat(&chat.id).await;
+    let outcome = ctx
+        .chat
+        .chat_manager
+        .stop_chat(&chat.id)
+        .await
+        .map_err(ToolError::internal)?;
     tracing::info!(external_client_id = %client.id, chat_id = %chat.id, "external client interrupted chat");
-    Ok(json!({"chatId":chat.id,"interrupted":true}))
+    if chat.adapter_id == "codex" {
+        Ok(
+            json!({"chatId":chat.id,"interrupted":outcome != mainframe_types::adapter::InterruptOutcome::NothingToStop,"outcome":outcome}),
+        )
+    } else {
+        Ok(json!({"chatId":chat.id,"interrupted":true}))
+    }
 }

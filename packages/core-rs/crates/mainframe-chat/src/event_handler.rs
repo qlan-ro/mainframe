@@ -1,5 +1,6 @@
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
@@ -122,9 +123,16 @@ impl EventHandler {
         chat_id: &str,
         built_for_session_id: Option<String>,
     ) -> Arc<dyn SessionSink> {
-        let inner: Arc<dyn SessionSink> = Arc::new(SessionSinkImpl {
+        Arc::new(PrDetectionSink::new(Arc::new(
+            self.session_sink(chat_id, built_for_session_id),
+        )))
+    }
+
+    fn session_sink(&self, chat_id: &str, built_for_session_id: Option<String>) -> SessionSinkImpl {
+        SessionSinkImpl {
             chat_id: chat_id.to_string(),
             built_for_session_id,
+            force_stopping: AtomicBool::new(false),
             messages: self.messages.clone(),
             permissions: self.permissions.clone(),
             partial_overlays: self.partial_overlays.clone(),
@@ -136,11 +144,7 @@ impl EventHandler {
             pending_transcript_moves: Mutex::new(HashSet::new()),
             attention_dedupe: self.attention_dedupe.clone(),
             chat_surface: self.chat_surface.clone(),
-        });
-        // PR detection is adapter-neutral: wrapping here, the one construction
-        // point every session's sink comes from, is what makes every adapter
-        // inherit it — none needs its own scanning code.
-        Arc::new(PrDetectionSink::new(inner))
+        }
     }
 
     /// Emit a display revision for a chat (code paths outside the session sink).
@@ -171,6 +175,7 @@ impl EventHandler {
 }
 
 struct SessionSinkImpl {
+    force_stopping: AtomicBool,
     chat_id: String,
     built_for_session_id: Option<String>,
     messages: Arc<Mutex<MessageCache>>,

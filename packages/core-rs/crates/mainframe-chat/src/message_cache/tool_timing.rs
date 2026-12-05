@@ -49,6 +49,7 @@ impl MessageCache {
         session: &str,
         parent: &str,
         blocks: Vec<MessageContent>,
+        record: Option<(&str, bool)>,
     ) -> bool {
         let Some(messages) = self.cache.get_mut(chat_id) else {
             return false;
@@ -58,10 +59,22 @@ impl MessageCache {
                 matches!(b, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == parent)
             })
         }) else { return false; };
+        let message = &mut messages[index];
+        if let Some((uuid, is_user)) = record
+            && !mainframe_types::transcript_presentation::record_child_sources(
+                message,
+                parent,
+                uuid,
+                is_user,
+                blocks.len(),
+            )
+        {
+            return true;
+        }
         let now = (self.now_epoch_ms)().min(MAX_EPOCH_MS);
         let store = self.tool_timings.entry(chat_id.to_owned()).or_default();
         store.observe(session, &blocks, now);
-        messages[index].content.extend(blocks);
+        message.content.extend(blocks);
         let changed = store.apply(messages);
         self.record_change(chat_id, mainframe_display::RawChange::Nested(index));
         for (id, timing) in changed {

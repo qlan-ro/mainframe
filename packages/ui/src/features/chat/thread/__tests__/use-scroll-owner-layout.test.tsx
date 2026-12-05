@@ -4,17 +4,21 @@
  * frame (#519), and content shrinking below a reader who once scrolled down (#521). The sequences are the ones
  * the transcript list rig recorded in WKWebView (`R-send` with a forced layout, `R-read-tail`).
  */
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { TurnFixture, assistant, bash, running, text, user } from '../../messages/turn/__tests__/fixtures';
 import { DOWN_INTENT_MS, useScrollOwner } from '../use-scroll-owner';
 
-let resize: () => void = () => undefined;
+const resizeObservers = new Set<() => void>();
 class FakeResizeObserver {
-  constructor(callback: () => void) {
-    resize = callback;
+  constructor(private readonly callback: () => void) {
+    resizeObservers.add(callback);
   }
   observe() {}
-  disconnect() {}
+  disconnect() {
+    resizeObservers.delete(this.callback);
+  }
 }
 
 /** A viewport `client` high over content `height` high; the browser clamps the position to the content. */
@@ -24,13 +28,28 @@ const clamp = () => {
 };
 let owner: ReturnType<typeof useScrollOwner>;
 let viewport: HTMLElement;
+let view: ReturnType<typeof render>;
 
-function Harness() {
+vi.mock('../../messages/AssistantForkAction', () => ({ AssistantForkAction: () => null }));
+
+const prompt = user('Go', 'fold-user');
+const finished = assistant([bash('fold-step', 'ls'), text('Done.')], 'fold-answer');
+const active = assistant([bash('fold-step', 'ls', running)], 'fold-answer', { running: true });
+
+function Harness({ turn }: { turn?: 'running' | 'done' }) {
   owner = useScrollOwner('thread', 'chat');
   return (
     <div ref={owner.setViewport} data-testid="viewport" tabIndex={-1}>
       <div ref={owner.setContent} data-testid="content">
         <p>Read</p>
+        {turn && (
+          <TurnFixture
+            rootId="scroll-fold"
+            messages={[prompt, turn === 'running' ? active : finished]}
+            scroll={owner.controller}
+            isRunning={turn === 'running'}
+          />
+        )}
       </div>
       <div ref={owner.setFooter} data-testid="footer">
         <div data-testid="footer-field" />
@@ -55,7 +74,7 @@ const DRIVEN = {
 
 const following = () => owner.controller.isFollowing();
 const bottomGap = () => layout.height - layout.client - layout.top;
-const resized = () => act(() => resize());
+const resized = () => act(() => resizeObservers.forEach((callback) => callback()));
 /** Rows change to `height` (the owner's mutation observer samples the content height in a microtask). */
 async function rowsChange(height: number) {
   layout.height = height;
@@ -93,7 +112,8 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   Object.assign(layout, { height: 2000, client: 500, top: 0 });
   now = 1000;
-  viewport = render(<Harness />).getByTestId('viewport');
+  view = render(<Harness />);
+  viewport = view.getByTestId('viewport');
 });
 afterEach(() => {
   Object.defineProperties(Element.prototype, originals);
@@ -114,6 +134,42 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
     expect(bottomGap()).toBe(0);
     layout.height += 50;
     resized();
+    expect(bottomGap()).toBe(0);
+  });
+
+  it('stays at the tail as the progress indicator collapses under streaming text and comes back', async () => {
+    view.rerender(<Harness turn="running" />);
+    resized();
+    expect(bottomGap()).toBe(0);
+    // Text streams: the indicator's line (36 px) leaves the bottom of the content and the browser clamps.
+    layout.height -= 36;
+    clamp();
+    await rowsChange(layout.height);
+    fireEvent.scroll(viewport);
+    expect(following()).toBe(true);
+    expect(bottomGap()).toBe(0);
+    // A step comes: the line is back and the tail is followed down to it.
+    layout.height += 36;
+    resized();
+    expect(following()).toBe(true);
+    expect(bottomGap()).toBe(0);
+  });
+
+  it('follows expanded steps as they grow and stays at the tail when the turn folds', () => {
+    useUiPrefs.setState({ showRunningSteps: true, finishedWork: 'fold' });
+    view.rerender(<Harness turn="running" />);
+    // The running turn has no record: its steps show as they come.
+    expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
+    layout.height = 2300;
+    resized();
+    expect(bottomGap()).toBe(0);
+
+    layout.height = 1800;
+    view.rerender(<Harness turn="done" />);
+    expect(screen.getByTestId(/^chat-work-toggle-/)).toHaveAttribute('aria-expanded', 'false');
+    clamp();
+    fireEvent.scroll(viewport);
+    expect(following()).toBe(true);
     expect(bottomGap()).toBe(0);
   });
 
@@ -192,16 +248,19 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
 
   it('lets go when the reader scrolls up further than a streamed chunk grew the content', () => {
     // A chunk adds 40 px before the frame; the reader's threaded scroll moved 100 px up and its wheel event comes after.
+    // The move comes with growth, so the owner waits for the frame and does not write over the reader's scroll.
     layout.height += 40;
     layout.top = 1400;
     fireEvent.scroll(viewport);
-    expect(following()).toBe(false);
     resized();
+    expect(layout.top).toBe(1400);
     fireEvent.wheel(viewport, { deltaY: -40 });
+    expect(following()).toBe(false);
     expect(layout.top).toBe(1400);
   });
 
-  it('lets go for a selection drag up while a reply streams (no scroll input at all)', () => {
+  it('lets go for a selection drag up while a reply streams (no scroll input, a pointer held down)', () => {
+    fireEvent.pointerDown(viewport.querySelector('p')!);
     for (let frame = 0; frame < 5; frame++) {
       layout.height += 30;
       layout.top -= 60;
@@ -210,6 +269,7 @@ describe('a layout the resize callback has not seen yet (#519)', () => {
     }
     expect(following()).toBe(false);
     expect(layout.top).toBe(1200);
+    fireEvent.pointerUp(window);
   });
 
   it('still lets go when something scrolls up with no layout behind it (Find, a jump)', () => {

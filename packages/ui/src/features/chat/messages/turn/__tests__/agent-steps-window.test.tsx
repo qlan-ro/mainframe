@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { TurnFixture, assistant, bash, text, user } from './fixtures';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { TurnFixture, assistant, bash, stamps, text, user } from './fixtures';
 import { AgentSteps, type AgentStepsProps } from '../AgentSteps';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -13,7 +14,11 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 let roots = 0;
-beforeEach(() => roots++);
+// A window's rows across a landing page: its finished turns stay open (`nested-turns.test.tsx` covers their records).
+beforeEach(() => {
+  roots++;
+  useUiPrefs.setState({ finishedWork: 'open' });
+});
 
 function steps(messages: readonly ThreadMessage[], props: Partial<AgentStepsProps> = {}) {
   return (
@@ -41,11 +46,31 @@ it('keeps the element of every row when an older page lands above', () => {
 });
 
 it('claims no answer from a window whose newest pages were dropped', () => {
-  const cut = [...older, assistant([text('Halfway there.')], 'a2')];
+  const cut = [...older, assistant([text('Halfway there.')], 'a2', { stamps: stamps('go', ['answer']) })];
   // Its last held words are a step in the middle of its work, not what it ended with.
   const view = render(steps(cut, { bare: false, prompt: 'Go', endsEarly: true }));
   expect(agent().queryByTestId('chat-agent-result')).toBeNull();
   expect(agent().getByText('Halfway there.')).toBeVisible();
   view.rerender(steps(cut, { bare: false, prompt: 'Go' }));
   expect(agent().getByTestId('chat-agent-result')).toHaveTextContent('ResultHalfway there.');
+});
+
+it('hides user and system rows that precede the live preview', () => {
+  const system: ThreadMessage = {
+    id: 'old-system',
+    role: 'system',
+    createdAt: new Date(0),
+    content: [text('Old system note')],
+    metadata: { custom: {} },
+  };
+  render(
+    steps([user('Old instruction', 'old-user'), system, ...older, ...newer], {
+      outcome: 'going',
+      previewSteps: 3,
+    }),
+  );
+  expect(agent().getByTestId('chat-row-b1')).toBeVisible();
+  expect(agent().queryByTestId('chat-row-b0')).toBeNull();
+  expect(agent().queryByText('Old instruction')).toBeNull();
+  expect(agent().queryByText('Old system note')).toBeNull();
 });

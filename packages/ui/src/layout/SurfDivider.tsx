@@ -31,9 +31,7 @@ function clampFrac(frac: number, width: number, { minLeft, minRight }: Pick<Prop
  * thumb share those pixels; it is also the keyboard's handle. On hover a 2px accent line appears. Dragging, or
  * an arrow key, calls onFrac with a share both panels' minimums allow.
  */
-export function SurfDivider({ containerRef, frac, minLeft, minRight, onGrab, onFrac }: Props) {
-  const [hot, setHot] = useState(false);
-
+function useDividerDrag({ containerRef, frac, minLeft, minRight, onGrab, onFrac }: Props) {
   // Holds the teardown for an in-flight drag so it can run on unmount too —
   // pointerup alone can't clean up if the divider unmounts mid-drag.
   const dragCleanup = useRef<(() => void) | null>(null);
@@ -77,15 +75,22 @@ export function SurfDivider({ containerRef, frac, minLeft, minRight, onGrab, onF
     commit(frac + (e.key === 'ArrowLeft' ? -KEY_STEP : KEY_STEP));
   };
 
+  return { onDown, onKeyDown };
+}
+
+export function SurfDivider(props: Props) {
+  const { onDown, onKeyDown } = useDividerDrag(props);
+  const { frac } = props;
+  const [hot, setHot] = useState(false);
   return (
     <div
       data-testid="surf-divider-x"
       onPointerDown={onDown}
       onMouseEnter={() => setHot(true)}
       onMouseLeave={() => setHot(false)}
-      className="relative z-[6] flex w-px shrink-0 cursor-col-resize items-center justify-center self-stretch"
+      className="pointer-events-none relative z-[6] flex w-px shrink-0 cursor-col-resize items-center justify-center self-stretch"
     >
-      <div className="h-full w-px bg-border" />
+      <div className="h-full w-px bg-(--pane-line)" />
       <div
         role="separator"
         aria-orientation="vertical"
@@ -94,8 +99,8 @@ export function SurfDivider({ containerRef, frac, minLeft, minRight, onGrab, onF
         tabIndex={0}
         data-edge-handle=""
         onKeyDown={onKeyDown}
-        style={{ top: 0, bottom: 0, right: 0, width: HIT_SIZE }}
-        className="absolute focus-visible:focus-line-inset"
+        style={{ bottom: 0, right: 0, width: HIT_SIZE }}
+        className="pointer-events-auto absolute top-12 focus-visible:focus-line-inset"
       />
       <div
         aria-hidden

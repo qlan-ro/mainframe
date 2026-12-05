@@ -1,5 +1,6 @@
 /** The scroll owner's record (`use-scroll-owner.ts`) and the small pieces that read or write it. */
 import { AT_BOTTOM_PX } from './bottom-pin';
+import type { ScrollTrace } from './scroll-owner-trace';
 
 const BLOCKS = 'p, pre, table, li, h2, h3, img, [data-message-id], [data-history-item-id]';
 /** How long the reader's downward input may take to bring the position to the bottom (a flick's momentum sends wheel events throughout). */
@@ -49,6 +50,15 @@ export interface OwnerState {
   /** The frame that clears a record no resize used (a page that changed nothing's height). */
   staleFrame: number;
   away: boolean;
+  /**
+   * The frame that settles a move up nothing explains, made while the content grew (0: none pending). Until it runs
+   * the owner holds its follow writes, so late reader input can release first; then it pins again (#519).
+   */
+  recovery: number;
+  /** A pointer is down in the viewport: a move up now is a selection drag (or a finger), never the browser. */
+  pressing: boolean;
+  /** The opt-in diagnostic (`scroll-owner-trace.ts`); null when off. */
+  trace: ScrollTrace | null;
 }
 
 export function createOwnerState(following: boolean, away: boolean): OwnerState {
@@ -66,6 +76,9 @@ export function createOwnerState(following: boolean, away: boolean): OwnerState 
     near: null,
     staleFrame: 0,
     away,
+    recovery: 0,
+    pressing: false,
+    trace: null,
   };
 }
 
@@ -81,11 +94,18 @@ export function seen(current: OwnerState, el: HTMLElement) {
 /**
  * Rows or the footer changed: while following, remember how low the content and the bottom position went before
  * the next scroll or resize.
+ *
+ * `removed`: nodes left the content or the footer in this change. WebKit can lay out while they are gone and what
+ * replaces them is not in yet, which clamps the position by their height, and no sample sees that layout: by now the
+ * content is as high as before, or higher (a run of steps folding into one row, a turn ending, #519), and the footer
+ * as high as before (the task strip's rows being swapped). So the position found now is one a layout could have made,
+ * unless a held pointer moved it.
  */
-export function sampleLayout(current: OwnerState, el: HTMLElement) {
+export function sampleLayout(current: OwnerState, el: HTMLElement, removed = false) {
   if (!current.following) return;
   current.minHeight = Math.min(current.minHeight, el.scrollHeight);
   current.lowest = Math.min(current.lowest, el.scrollHeight - el.clientHeight);
+  if (removed && !current.pressing) current.lowest = Math.min(current.lowest, el.scrollTop);
 }
 
 /**
@@ -102,6 +122,22 @@ export function layoutExplains(current: OwnerState, el: HTMLElement, top: number
   const client = el.clientHeight - current.seenClient;
   if (shrink === 0 && client === 0) return false;
   return current.lastTop - top <= shrink + Math.abs(client) + 1;
+}
+
+/**
+ * The content or the viewport changed since the owner last acted: the browser had a layout to move the position
+ * against, even if the samples cannot say how far (WebKit moves it during growth by more than any sample, #519).
+ */
+export const layoutChanged = (current: OwnerState, el: HTMLElement) =>
+  el.scrollHeight !== current.seenHeight ||
+  el.clientHeight !== current.seenClient ||
+  current.minHeight !== current.seenHeight;
+
+/** Drops a pending recovery: reader input, a jump, a pin or teardown decided first. */
+export function cancelRecovery(current: OwnerState) {
+  if (!current.recovery) return;
+  cancelAnimationFrame(current.recovery);
+  current.recovery = 0;
 }
 
 /** The reader's downward input is recent enough to explain reaching the bottom. */

@@ -12,7 +12,7 @@
  */
 import { MAINFRAME_META_NAMESPACE, PromptFailureSchema } from '@qlan-ro/mainframe-types';
 import type { PromptFailure, PromptRemedy } from '@qlan-ro/mainframe-types';
-import { NotSentError } from '@/lib/daemon/not-sent-error';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
@@ -50,7 +50,8 @@ const REFUSALS: readonly (readonly [RegExp, string])[] = [
   [/^Session \S+ stdin queue is full$/, 'the agent has too many messages waiting.'],
   [/^Project directory does not exist or is not accessible/, 'the session’s folder is unavailable.'],
 ];
-const WRITTEN_FOR_THE_USER = /^This message is too large to send with /;
+const WRITTEN_FOR_THE_USER =
+  /^(?:This message is too large to send with |Mainframe could not open another file or pipe\. )/;
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
   if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
