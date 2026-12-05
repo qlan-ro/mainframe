@@ -229,8 +229,9 @@ pub(super) fn slices_of(
     messages: Vec<ChatMessage>,
 ) -> HashMap<String, Vec<ChatMessage>> {
     let on_native = segments_on(layout, native);
-    let mut slices = partition(messages, &on_native);
-    if native.borrowed_from_chat_id.is_some() {
+    let owned = native.borrowed_from_chat_id.is_none();
+    let mut slices = partition(messages, &on_native, owned);
+    if !owned {
         for (segment_id, slice) in slices.iter_mut() {
             if let Some(s) = on_native.iter().find(|s| s.id == *segment_id) {
                 *slice = bound(
