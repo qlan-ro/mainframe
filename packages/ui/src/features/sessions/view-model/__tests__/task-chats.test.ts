@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { ChatDelegation } from '@qlan-ro/mainframe-types';
 import type { SessionCustom, SessionItem, ThreadListEntry } from '../chat-to-thread-custom';
+import { pickInitialSession } from '../initial-session';
 import { isNestedTaskChat, listedThreadItemsToSessionItems, loadedChatIds, withoutTaskChats } from '../task-chats';
 
 const CUSTOM: SessionCustom = {
@@ -58,5 +59,13 @@ describe('task chats', () => {
       item('solo'),
     ].map(entry);
     expect(listedThreadItemsToSessionItems(entries).map((it) => it.id)).toEqual(['solo']);
+  });
+
+  it('omits a directly opened automation chat from listings and boot selection', () => {
+    const ordinary = item('regular');
+    const automation = item('automation', { updatedAt: 2, hiddenAutomationChat: true });
+    const items = [ordinary, automation];
+    expect(pickInitialSession(items, 'automation')).toBe('regular');
+    expect(withoutTaskChats(items)).toEqual([ordinary]);
   });
 });

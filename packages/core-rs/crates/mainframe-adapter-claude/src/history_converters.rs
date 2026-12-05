@@ -159,6 +159,7 @@ pub(crate) fn synthesize_skill_loaded_from_user_entry(
 
 pub struct ExtractOpts {
     pub skip_interrupted: bool,
+    pub skip_local_command_wrappers: bool,
 }
 pub(crate) fn extract_user_content_blocks(
     blocks: &[Value],
@@ -171,7 +172,10 @@ pub(crate) fn extract_user_content_blocks(
             let text = block.get("text").and_then(Value::as_str);
             if opts.skip_interrupted {
                 let t = text.unwrap_or("");
-                if !t.starts_with("[Request interrupted") {
+                if !t.starts_with("[Request interrupted")
+                    && !(opts.skip_local_command_wrappers
+                        && crate::user_event::is_local_command_wrapper(t))
+                {
                     result.push(text_block(t.to_string()));
                 }
             } else if let Some(t) = text

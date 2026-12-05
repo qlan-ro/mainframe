@@ -249,6 +249,16 @@
 .mf-tr-footer:has([data-state='open'], [data-copied='true']) {
   opacity: 1;
 }
+@media (hover: hover) {
+  [data-tr-message]:not(:hover):not(:focus-within)
+    > .mf-tr-footer:has([data-testid='chat-turn-bookmark'][aria-pressed='true']):not(:has([data-state='open'])) {
+    opacity: 1;
+    & > :not(:has([aria-pressed='true'])),
+    & [data-slot='button']:not([aria-pressed='true']) {
+      opacity: 0;
+    }
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .mf-tr-footer {
     transition: none;

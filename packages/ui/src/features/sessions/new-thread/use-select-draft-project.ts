@@ -38,8 +38,7 @@ export function useSelectDraftProject(): (projectId: string | null) => Promise<v
     if (localId == null) return;
     const before = getDraftConfig(localId);
     const wasTemporary = before?.temporary === true;
-    // "No project" never matches an active pill — clear it unconditionally,
-    // the same way a mismatching project pick does.
+    // Clear the filter so the newly scoped draft row can appear.
     if (filterProjectIds.size > 0 && (projectId == null || !filterProjectIds.has(projectId))) clearProjectFilter();
     moveDraft(localId, before, { projectId }, () => rescopeNewThreadDraft(threads.newThreadId));
     try {

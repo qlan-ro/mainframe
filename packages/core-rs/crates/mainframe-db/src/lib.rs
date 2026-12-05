@@ -51,6 +51,7 @@ mod settings_kv;
 mod side_chats;
 mod tag_color;
 pub mod tags;
+pub mod turn_bookmarks;
 mod validate_tag_name;
 
 pub use chat_handoffs::HandoffsRepository;

@@ -109,10 +109,6 @@ export const SHORTCUTS = [
   },
   {
     id: 'workspace.toggle-workspace',
-    // ⌘⇧W is free: the app menu registers ⌘W (Close Window) and, apart from
-    // ⇧⌘Z, no shifted accelerator at all — so nothing intercepts this before
-    // the webview. Worth knowing it sits one dropped Shift away from that
-    // ⌘W, which closes the window.
     chord: { code: 'KeyW', mod: true, shift: true },
     label: 'Toggle Workspace surface',
     group: 'Workspace',

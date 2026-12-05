@@ -41,7 +41,7 @@ export function isNestedTaskChat(
 /** `items` minus nested task chats; `loaded` is the full loaded set the parents are looked up in. */
 export function withoutTaskChats(items: readonly SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] {
   const loadedIds = loadedChatIds(loaded);
-  return items.filter((it) => !isNestedTaskChat(it.custom, loadedIds));
+  return items.filter((it) => !it.custom.hiddenAutomationChat && !isNestedTaskChat(it.custom, loadedIds));
 }
 
 /**
