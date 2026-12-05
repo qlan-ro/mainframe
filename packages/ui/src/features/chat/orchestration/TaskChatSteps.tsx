@@ -11,12 +11,14 @@ import { OwnFiles } from '@/features/workspace-chat/OwnFiles';
 import { AgentWorldProvider } from '../messages/turn/agent-world';
 import { AgentSteps, type AgentStepsProps } from '../messages/turn/AgentSteps';
 import { BodyNote } from '../tools/bodies/Surface';
+import { isRunningFromState } from '../runtime/chat-extras';
 import { OwnChatStateProvider } from '../runtime/own-chat-state';
 import { useTaskChat, type TaskChatView } from './use-task-chat';
 
 export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
   taskId: string;
+  fullTranscript?: boolean;
   /** Missing when the delegate result cannot be parsed. */
   onOpen?: () => void;
 }
@@ -87,9 +89,9 @@ function EarlierSteps({
   );
 }
 
-export function TaskChatSteps({ chatId, taskId, onOpen, ...steps }: TaskChatStepsProps) {
+export function TaskChatSteps({ chatId, taskId, onOpen, fullTranscript = false, ...steps }: TaskChatStepsProps) {
   const [expanded, setExpanded] = useState(false);
-  const view = useTaskChat(chatId, expanded);
+  const view = useTaskChat(chatId, expanded || fullTranscript);
   const earlier = (
     <EarlierSteps
       taskId={taskId}
@@ -103,14 +105,15 @@ export function TaskChatSteps({ chatId, taskId, onOpen, ...steps }: TaskChatStep
     <div data-testid={`chat-tool-delegate-task-transcript-${taskId}`} className="min-w-0">
       <AgentWorldProvider value={view.world}>
         <OwnChatStateProvider value={view.state}>
-          <OwnFiles chatId={chatId}>
+          <OwnFiles chatId={chatId} chat={view.state.chatConfig}>
             <AgentSteps
               {...steps}
+              outcome={fullTranscript && isRunningFromState(view.state) ? 'going' : steps.outcome}
               messages={view.messages}
               startsLate={view.hiddenCount > 0}
               chatId={chatId}
               pendingToolIds={view.pendingToolIds}
-              previewSteps={steps.outcome === 'going' && !expanded ? 3 : undefined}
+              previewSteps={steps.outcome === 'going' && !expanded && !fullTranscript ? 3 : undefined}
               earlierSteps={!showEarlier && earlier}
               before={
                 <>

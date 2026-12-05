@@ -1,3 +1,7 @@
+use mainframe_orchestration::{Caller, OrchestrationService, RpcReply};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
 use super::{LaunchWorkspace, NewChat, OrchestrationPort, request, setup};
 
 #[tokio::test]
@@ -38,9 +42,6 @@ async fn automation_delegates_stay_out_of_the_default_list() {
 
 #[tokio::test]
 async fn automation_mcp_can_reach_delegates_but_roots_stay_protected() {
-    use mainframe_orchestration::RpcReply;
-    use serde_json::json;
-
     let (ctx, port, project_id, regular) = setup().await;
     let root = ctx
         .chat
@@ -70,14 +71,7 @@ async fn automation_mcp_can_reach_delegates_but_roots_stay_protected() {
         ("chat_read", json!({"chatId":root.id}), true),
         ("chat_list", json!({}), false),
     ] {
-        let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
-            "params":{"name":name,"arguments":args}});
-        let RpcReply::Response(reply) = svc
-            .handle(&caller, &serde_json::to_vec(&body).unwrap())
-            .await
-        else {
-            panic!("expected an MCP reply")
-        };
+        let reply = call_tool(svc, &caller, name, args).await;
         assert!(reply.get("error").is_none(), "{name}");
         assert_eq!(reply["result"]["isError"] == true, fails, "{name}");
         if name == "chat_list" {
@@ -89,4 +83,21 @@ async fn automation_mcp_can_reach_delegates_but_roots_stay_protected() {
             assert!(!chats.iter().any(|chat| chat["chatId"] == root.id));
         }
     }
+}
+
+async fn call_tool(
+    svc: &Arc<OrchestrationService>,
+    caller: &Caller,
+    name: &str,
+    args: Value,
+) -> Value {
+    let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+        "params":{"name":name,"arguments":args}});
+    let RpcReply::Response(reply) = svc
+        .handle(caller, &serde_json::to_vec(&body).unwrap())
+        .await
+    else {
+        panic!("expected an MCP reply")
+    };
+    reply
 }
