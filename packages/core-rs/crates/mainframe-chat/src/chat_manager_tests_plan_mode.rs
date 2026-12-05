@@ -106,6 +106,9 @@ fn exit_plan_response(
 
 fn no_session_chat(chat_id: &str) -> (Arc<FakeDeps>, ChatManager) {
     let deps = FakeDeps::arc();
+    deps.set_project_path("/tmp");
+    deps.set_spawn_ok(true);
+    deps.set_history(Vec::new());
     let mgr = ChatManager::new(deps.clone());
     let mut chat = test_chat(chat_id);
     chat.plan_mode = Some(true);

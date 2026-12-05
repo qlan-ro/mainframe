@@ -175,7 +175,7 @@ impl SessionSinkImpl {
             .clear_interrupted(&self.chat_id)
             || force_stopping
             || data.subtype.as_deref() == Some("interrupted");
-        self.permissions.lock_recover().clear(&self.chat_id);
+        self.resolve_pending_gates();
 
         let is_error = data.is_error == Some(true)
             || (data.subtype.as_deref() == Some("error_during_execution")

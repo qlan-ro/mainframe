@@ -141,3 +141,6 @@ async fn a_pause_drops_an_unused_send_now_so_resume_still_waits() {
     wait_until_sent(&session, 1).await;
     assert_eq!(sent(&session), ["held"]);
 }
+
+#[path = "hold_read_failure_tests.rs"]
+mod hold_read_failure_tests;
