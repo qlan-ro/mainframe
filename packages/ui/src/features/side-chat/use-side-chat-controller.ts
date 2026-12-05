@@ -10,7 +10,7 @@
  */
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { isRunningFromState } from '@/features/chat/runtime/chat-extras';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';

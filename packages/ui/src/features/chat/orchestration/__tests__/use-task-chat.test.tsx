@@ -2,7 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 /** The slice of `AcpChatController` the hook drives. */

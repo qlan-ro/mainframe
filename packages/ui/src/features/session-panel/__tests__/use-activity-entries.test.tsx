@@ -2,7 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import { createChatThreadState, type ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const data = vi.hoisted(() => ({
   state: undefined as ChatThreadState | undefined,

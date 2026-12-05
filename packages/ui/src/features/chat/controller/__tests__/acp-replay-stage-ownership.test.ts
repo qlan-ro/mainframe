@@ -11,9 +11,9 @@
  * threshold (see its own module doc).
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
-import { AcpTranscriptStore } from '../acp-transcript-store';
+import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 import { deferred, tick, type ResumeResult } from './acp-attachment-support';
 

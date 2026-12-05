@@ -21,7 +21,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '@/features/chat/view-model/convert-acp-item';
 import { normalizeMessage } from '@/features/chat/view-model/aui-bridge';

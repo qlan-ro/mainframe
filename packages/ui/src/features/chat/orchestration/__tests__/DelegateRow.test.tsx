@@ -45,7 +45,7 @@ vi.mock('../TaskChatSteps', async (original) => {
   };
 });
 vi.mock('../use-task-chat', async () => {
-  const { createChatThreadState } = await import('../../controller/chat-thread-state');
+  const { createChatThreadState } = await import('@qlan-ro/mainframe-client-core/controller/chat-thread-state');
   return {
     useTaskChat: (chatId: string, expanded: boolean) => ({
       messages: chatId === 'kid' && expanded ? [{ content: [{ type: 'text', text: 'Child transcript loaded.' }] }] : [],

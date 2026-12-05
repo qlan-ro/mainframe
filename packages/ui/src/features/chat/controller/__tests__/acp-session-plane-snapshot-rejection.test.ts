@@ -7,9 +7,12 @@
  * or replay in flight.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
-import { SNAPSHOT_RETRY_BACKOFF_MS, SNAPSHOT_RETRY_LIMIT } from '../acp-snapshot-rejection';
+import {
+  SNAPSHOT_RETRY_BACKOFF_MS,
+  SNAPSHOT_RETRY_LIMIT,
+} from '@qlan-ro/mainframe-client-core/controller/acp-snapshot-rejection';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 
 const STAGED = { itemCreationMarkers: true, replayComplete: true, turnRows: true, revisionCursors: true };

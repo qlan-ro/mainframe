@@ -6,7 +6,7 @@ import remarkBreaks from 'remark-breaks';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
 import { cn } from '@/lib/utils';
 import { UnattendedConfirmDialog } from '../composer/config-toolbar/UnattendedConfirmDialog';

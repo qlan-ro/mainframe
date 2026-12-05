@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { cancelDelegatedTask, listBackgroundTasks, stopBackgroundTask } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';

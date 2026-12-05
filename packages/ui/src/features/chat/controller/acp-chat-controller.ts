@@ -11,9 +11,9 @@ import {
   reduceChatThreadState,
   type ChatThreadState,
   type ChatStateEvent,
-} from './chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane } from './acp-session-plane';
-import { reconcilePendings } from './chat-reconcile';
+import { reconcilePendings } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import {
   acceptWorktreeOffer,
   dismissWorktreeOffer,

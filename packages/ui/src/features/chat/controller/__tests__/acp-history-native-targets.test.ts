@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { AcpHistory } from '../acp-history';
-import { isHeldHistoryItem } from '../acp-history-items';
+import { isHeldHistoryItem } from '@qlan-ro/mainframe-client-core/controller/acp-history-items';
 import { makeFakeAcpClient } from './acp-test-kit';
 import { noWindowHost } from './history-host-kit';
 

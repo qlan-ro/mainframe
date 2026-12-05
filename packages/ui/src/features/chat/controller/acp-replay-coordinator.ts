@@ -7,9 +7,14 @@
  * structures themselves live in `acp-replay-window.ts`.
  */
 import type { RevisionCursor } from '@qlan-ro/mainframe-types';
-import { ReplayCancelledError, ReplayWindow, ReplayWindowFifo, type ReplayWindowKind } from './acp-replay-window';
-import type { ReplayStage } from './acp-replay-stage';
-import type { ChatStateEvent } from './chat-thread-state';
+import {
+  ReplayCancelledError,
+  ReplayWindow,
+  ReplayWindowFifo,
+  type ReplayWindowKind,
+} from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
+import type { ReplayStage } from '@qlan-ro/mainframe-client-core/controller/acp-replay-stage';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 /** What `ReplayWindowCoordinator` needs from `AcpSessionAttachmentHost` — a view, not the whole interface, so the coordinator stays independent of the attachment's own state. */
 /** The two generations a window is tagged with at open time — the attachment's own subscription generation, and the client's connection generation (finding 1 of the independent review). */

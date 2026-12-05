@@ -1,4 +1,4 @@
-import type { ChatThreadState } from '../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export function deriveContextPct(state: ChatThreadState, precision?: 'raw'): number | null {
   const percent = state.contextUsage?.percentage;

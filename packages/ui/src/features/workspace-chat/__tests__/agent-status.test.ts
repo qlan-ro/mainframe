@@ -2,7 +2,7 @@
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { describe, expect, it } from 'vitest';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { describeAgent, stoppableTask, type AgentTasks } from '../agent-status';
 
 type Status = BackgroundTask['status'];

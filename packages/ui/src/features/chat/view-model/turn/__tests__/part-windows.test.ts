@@ -14,8 +14,8 @@ import {
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
-import type { TurnRows } from '../../../controller/turn-row-book';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { TurnRows } from '@qlan-ro/mainframe-client-core/controller/turn-row-book';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { chatTurnScope } from '../../../messages/turn/chat-turns';
 import { buildTurns, partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';

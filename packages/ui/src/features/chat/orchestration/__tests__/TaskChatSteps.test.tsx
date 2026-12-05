@@ -41,7 +41,7 @@ vi.mock('@/features/workspace-chat/OwnFiles', () => ({
   ),
 }));
 
-import { createChatThreadState } from '../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TaskChatSteps } from '../TaskChatSteps';
 
 function show(

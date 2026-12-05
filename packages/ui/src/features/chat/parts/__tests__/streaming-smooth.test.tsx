@@ -33,7 +33,11 @@ import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/trans
 import { MarkdownText } from '../markdown-text';
 import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';
 
 function Assistant() {

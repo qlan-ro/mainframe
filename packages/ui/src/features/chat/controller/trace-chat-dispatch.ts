@@ -1,5 +1,5 @@
 import { hasTraceEvents, noteScrollTrace } from '../thread/scroll-trace-events';
-import type { ChatStateEvent, ChatThreadState } from './chat-thread-state';
+import type { ChatStateEvent, ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export function traceChatDispatch(
   chatId: string,
