@@ -175,9 +175,7 @@ impl HistoryLoad {
 }
 
 fn is_relayed_task_result(entry: &Value) -> bool {
-    if entry["type"] != "user"
-        || entry.pointer("/origin/kind").and_then(Value::as_str) != Some("unclassified")
-    {
+    if entry["type"] != "user" {
         return false;
     }
     let content = &entry["message"]["content"];

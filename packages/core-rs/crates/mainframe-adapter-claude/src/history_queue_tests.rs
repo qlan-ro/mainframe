@@ -65,7 +65,7 @@ async fn synthetic_task_result_remains_available_for_receipt_recovery() {
     let entry = |uuid, text| {
         json!({
             "type": "user", "uuid": uuid, "isMeta": true,
-            "origin": {"kind": "unclassified"},
+            "origin": {"kind": "agent"},
             "message": {"role": "user", "content": [{"type": "text", "text": text}]}
         })
     };
