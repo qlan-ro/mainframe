@@ -6,7 +6,7 @@ use mainframe_types::adapter::{MessageMetadata, MessageUsage};
 use mainframe_types::chat::{MessageContent, TodoItem};
 use mainframe_types::context::SkillFileEntry;
 use mainframe_types::html_preview::strip_html_render_inputs;
-use mainframe_types::todo_normalize::{TodoSource, normalize_todos};
+use mainframe_types::todo_normalize::normalize_task_events;
 
 use crate::session::{ClaudeSession, ClaudeSessionState};
 use crate::skill_path::resolve_skill_path;

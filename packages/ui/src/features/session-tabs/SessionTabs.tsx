@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { useAuiState } from '@assistant-ui/react';
 import { useThreadItems } from '@/features/sessions/runtime/use-thread-items';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { onCloseTabMenu, log } from '@/lib/tauri/bridge';
 import { useAdaptersStore } from '@/store/adapters';
 import { useStartNewSession } from '@/features/sessions/new-thread/use-start-new-session';
 import { useProjects } from '@/features/sessions/use-projects';
@@ -38,6 +39,20 @@ export function SessionTabs() {
     toTabEntry(id, items, projectNames, activeTabId, id === previewId, adaptersById);
 
   const actions = useSessionTabHandlers(activeTabId, ordered);
+  const closeActive = useEffectEvent(() => {
+    if (document.querySelector('[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]')) return;
+    if (activeTabId != null && ordered.includes(activeTabId)) actions.onClose(activeTabId);
+  });
+  useEffect(() => {
+    let disposed = false;
+    const subscription = onCloseTabMenu(() => {
+      if (!disposed) closeActive();
+    }).catch((error: unknown) => log('warn', 'session-tabs', 'Could not listen for Close Tab', String(error)));
+    return () => {
+      disposed = true;
+      void subscription.then((unlisten) => unlisten?.());
+    };
+  }, []);
 
   // Holding the chord's modifier paints each pill with the number that reaches
   // it — read off the same `ordered` the chord resolves against.

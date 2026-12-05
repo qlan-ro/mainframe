@@ -1,5 +1,21 @@
 use super::*;
 impl ClaudeSession {
+    pub(super) async fn read_effective_model(&self) -> Option<String> {
+        if !self.is_spawned() {
+            return None;
+        }
+        let response = self
+            .await_terminal(json!({"subtype": "get_settings"}), "get_settings")
+            .await?;
+        crate::effective_model::applied_model(&response).map(|model| {
+            if self.is_endpoint_session() {
+                format!("{}/{model}", cliproxy::ENDPOINT_ID)
+            } else {
+                model
+            }
+        })
+    }
+
     pub(crate) fn reset_permission_report(&self, base_mode: &str, planning: bool) {
         *self.permission_report.lock_recover() = PermissionReport {
             effective: None,

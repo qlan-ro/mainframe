@@ -9,7 +9,6 @@ export const state = {
     ['__LOCALID_1', { projectId: 'proj-a', adapterId: 'claude' }],
   ]),
   filterProjectIds: new Set() as Set<string>,
-  pendingProjectId: null as string | null,
   initialization: {
     status: 'ready',
   } as { status: 'idle' | 'initializing' | 'ready' | 'error'; retry?: () => Promise<unknown> },
@@ -52,10 +51,6 @@ vi.mock('@/store/session-filters', () => ({
   useSessionFilters: (sel: (s: { filterProjectIds: Set<string> }) => unknown) =>
     sel({ filterProjectIds: state.filterProjectIds }),
   soleProjectId: (ids: ReadonlySet<string>) => (ids.size === 1 ? [...ids][0]! : null),
-}));
-vi.mock('../pending-draft-project', () => ({
-  usePendingDraftProject: (sel: (s: { projectId: string | null }) => unknown) =>
-    sel({ projectId: state.pendingProjectId }),
 }));
 vi.mock('../use-new-thread-auto-config', () => ({ useNewThreadAutoConfig: () => undefined }));
 vi.mock('../../../chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
@@ -113,7 +108,6 @@ beforeEach(() => {
   state.projects = [{ id: 'proj-a' }];
   state.listed = true;
   state.filterProjectIds = new Set();
-  state.pendingProjectId = null;
   state.draftMap = new Map([['__LOCALID_1', { projectId: 'proj-a', adapterId: 'claude' }]]);
   state.initialization = { status: 'ready' };
 });

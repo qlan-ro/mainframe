@@ -22,12 +22,29 @@ fn sink(session: &IdleTestSession) -> Arc<dyn mainframe_adapter_api::SessionSink
 }
 
 #[tokio::test]
+async fn task_and_typed_steers_use_distinct_adapter_methods() {
+    let (manager, _, session) = fixture(claude_steering()).await;
+    working(&manager);
+    manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
+    assert!(session.steered.lock_recover().is_empty());
+    manager.steer_message("c", RESULT).await.unwrap();
+    assert_eq!(session.steered.lock_recover().as_slice(), [RESULT]);
+    assert_eq!(
+        session.task_results_steered.lock_recover().as_slice(),
+        [RESULT]
+    );
+}
+
+#[tokio::test]
 async fn claude_task_steer_settles_on_the_replay_of_its_input() {
     let (manager, _, session) = fixture(claude_steering()).await;
     working(&manager);
     let handoff = manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
     assert_eq!(handoff, SteerHandoff::AwaitingReceipt);
-    assert_eq!(session.steered.lock_recover().as_slice(), [RESULT]);
+    assert_eq!(
+        session.task_results_steered.lock_recover().as_slice(),
+        [RESULT]
+    );
     // Stdin took the line; the CLI has not read it.
     assert_eq!(manager.steer_receipt("c", "in-1"), InputReceipt::Pending);
 
@@ -57,7 +74,10 @@ async fn codex_task_steer_settles_on_the_providers_answer() {
     working(&manager);
     let handoff = manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
     assert_eq!(handoff, SteerHandoff::Consumed);
-    assert_eq!(session.steered.lock_recover().as_slice(), [RESULT]);
+    assert_eq!(
+        session.task_results_steered.lock_recover().as_slice(),
+        [RESULT]
+    );
     assert!(manager.shared.input_receipts.is_empty());
 }
 
