@@ -3,7 +3,10 @@ import { AcpFacadeClient } from '../acp-client';
 import { FakeSocket, initializeResult, flushMicrotasks } from './acp-client-test-kit';
 import { AcpSessionAttachment } from '../../../features/chat/controller/acp-session-attachment';
 import { makeHost } from '../../../features/chat/controller/__tests__/acp-attachment-support';
-import { createChatThreadState, reduceChatThreadState } from '../../../features/chat/controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const clients: AcpFacadeClient[] = [];
 beforeEach(() => vi.useFakeTimers());

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { isTerminalTaskStatus, type BackgroundActivityTask, type BackgroundTask } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useLiveMessages } from '@/features/chat/runtime/use-live-messages';

@@ -9,16 +9,21 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { toAuiMessages } from '../../view-model/aui-bridge';
 import { useMessageId, useMessageSelector } from '../../view-model/message-data';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
-import { buildTurns } from '../../view-model/turn/build-turns';
-import { draftKey } from '../../view-model/turn/turn-drafts';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { draftKey } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-drafts';
 import { NestedFailedOpen } from './use-failed-open';
 import { useNestedLiveChildren } from './use-live-children';
-import { taskResultsIn } from '../../markers/task-results';
-import { messageMeta, messageUnits } from '../../view-model/turn/turn-units';
-import type { LoadedSkill, TurnModel, TurnScope, TurnUnit } from '../../view-model/turn/types';
-import { visibleMessageText } from '../../markers/message-markers';
-import { parseAgentMessage } from '../../markers/agent-message';
+import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
+import { messageMeta, messageUnits } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units';
+import type {
+  LoadedSkill,
+  TurnModel,
+  TurnScope,
+  TurnUnit,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { parseAgentMessage } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AgentMessageCard } from '../AgentMessageCard';
@@ -33,7 +38,6 @@ import { NestedSkills } from './turn-context';
 import { NestedProgress, NestedTurnsProvider, useNestedSlice } from './nested-turns';
 import { roundEnd } from './subagent-result-round';
 import { bareView, normal, resultView } from './agent-result-view';
-
 export function Block({
   label,
   tone,
@@ -58,7 +62,6 @@ export function Block({
     </div>
   );
 }
-
 export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'> {
   messages: readonly TranscriptMessage[];
   outcome: AgentOutcome;
@@ -81,16 +84,13 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   earlierSteps?: ReactNode;
   resultRound?: 'initial' | 'resume';
 }
-
 function rawUserText(message: TranscriptMessage): string {
   return visibleMessageText(message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
 }
-
 function userText(message: TranscriptMessage): string {
   const text = rawUserText(message);
   return parseAgentMessage(text)?.body ?? text;
 }
-
 /** A user message that says nothing but its text: no image, attachment or card is lost with it. */
 function onlyText(message: TranscriptMessage): boolean {
   const meta = messageMeta(message);

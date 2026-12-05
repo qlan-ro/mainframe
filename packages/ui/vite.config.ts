@@ -31,7 +31,8 @@ function stubStreamdownHtmlPlugins(): Plugin {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
+  publicDir: mode === 'transcript-embed' ? false : undefined,
   base: './',
   // React Compiler (infer mode) memoizes every component and hook it can prove
   // safe; opt one out with a `'use no memo'` directive plus a one-line reason.
@@ -56,6 +57,10 @@ export default defineConfig(() => ({
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
     target: 'es2020',
+    ...(mode === 'transcript-embed' && {
+      outDir: 'dist/transcript-embed',
+      rolldownOptions: { input: resolve(import.meta.dirname, 'transcript.html') },
+    }),
     // Don't minify for debug builds
     minify: !process.env.TAURI_ENV_DEBUG ? ('oxc' as const) : false,
     // Produce sourcemaps for debug builds

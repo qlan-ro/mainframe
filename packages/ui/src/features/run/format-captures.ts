@@ -5,7 +5,10 @@
  *
  * Ported verbatim from `packages/app-electron/src/renderer/lib/format-captures.ts`.
  */
-import { CAPTURE_HEADER_LINE, SANDBOX_CAPTURE_SENTINEL } from '@/features/chat/markers/message-markers';
+import {
+  CAPTURE_HEADER_LINE,
+  SANDBOX_CAPTURE_SENTINEL,
+} from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import type { UploadAttachmentItem } from '@/lib/api/attachments';
 
 export interface CaptureLike {

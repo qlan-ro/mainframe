@@ -5,7 +5,7 @@
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { QuestionCard } from '../QuestionCard';
 
 const questions = [

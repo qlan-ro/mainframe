@@ -11,7 +11,7 @@ import { formatElapsedSeconds } from '../../format-duration';
 import { MarkdownText } from '../../parts/markdown-text';
 import { ReasoningText } from '../../parts/ReasoningText';
 import { ZoomableImage } from '../../parts/ZoomableImage';
-import type { TurnUnit } from '../../view-model/turn/types';
+import type { TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { useReasoningDuration } from './use-reasoning-duration';

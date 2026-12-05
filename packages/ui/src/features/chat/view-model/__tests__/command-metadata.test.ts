@@ -31,7 +31,8 @@ it.each([0, 1234])('preserves Codex actions and exact duration %i on the native 
 });
 
 it('keeps metadata through whole-meta updates, grouping, and subagent projection', async () => {
-  const { AcpItemAccumulator } = await import('../acp-item-accumulator');
+  const { AcpItemAccumulator } =
+    await import('@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator');
   const acc = new AcpItemAccumulator();
   const commandActions = [
     { type: 'search', command: 'rg x', query: null, path: null },

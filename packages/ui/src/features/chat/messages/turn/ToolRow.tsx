@@ -6,11 +6,15 @@ import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
-import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
-import { argText } from '../../view-model/turn/tool-values';
-import { rowName, toolRowFacts, type ToolRowFacts } from '../../view-model/turn/tool-row';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { settledStatus, wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import {
+  rowName,
+  toolRowFacts,
+  type ToolRowFacts,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryAroundResult, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { HistoryLoadState } from '../acp-history';
 import { AcpSessionPlane } from '../acp-session-plane';
 import { makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';

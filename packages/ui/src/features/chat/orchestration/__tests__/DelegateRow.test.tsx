@@ -3,9 +3,9 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
-import type { TaskResultMarker } from '../../markers/agent-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { auiState, entry, setSessions, switchToThread } from './fixtures';
 
@@ -45,7 +45,7 @@ vi.mock('../TaskChatSteps', async (original) => {
   };
 });
 vi.mock('../use-task-chat', async () => {
-  const { createChatThreadState } = await import('../../controller/chat-thread-state');
+  const { createChatThreadState } = await import('@qlan-ro/mainframe-client-core/controller/chat-thread-state');
   return {
     useTaskChat: (chatId: string, expanded: boolean) => ({
       messages: chatId === 'kid' && expanded ? [{ content: [{ type: 'text', text: 'Child transcript loaded.' }] }] : [],

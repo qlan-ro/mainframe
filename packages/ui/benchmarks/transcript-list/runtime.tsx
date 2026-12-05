@@ -4,7 +4,7 @@ import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage }
 import type { BackgroundActivityTask } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { createChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { buildChatExtras } from '@/features/chat/runtime/chat-extras';
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
 import { CHAT_ID, store } from './store';

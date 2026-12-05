@@ -24,7 +24,7 @@ vi.mock('../../messages/turn/turn-context', async (original) => ({
 
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { WorkflowRow } from '../WorkflowRow';
-import type { ToolPart } from '../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 function agent(overrides: Partial<ClaudeWorkflowAgent> = {}): ClaudeWorkflowAgent {
   return {

@@ -18,10 +18,14 @@ import { useTurnSelector } from '../messages/turn/turn-context';
 import { ResultBlock } from '../tools/bodies/ResultText';
 import { KeyValue, Surface } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
-import type { ToolPart } from '../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
 import { neutralizedRun, type ViewAgent } from './workflow-agent-view';
-import { parseWorkflowLaunch, runMetaString, unavailableRun } from './workflow-progress';
+import {
+  parseWorkflowLaunch,
+  runMetaString,
+  unavailableRun,
+} from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { useWorkflowRun } from './use-workflow-run';
 import { WorkflowRunPanel } from './WorkflowRunPanel';
 

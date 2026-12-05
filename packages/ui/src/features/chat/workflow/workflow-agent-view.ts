@@ -9,7 +9,7 @@
  * (D14, AC 16, AC 18, A9). Their observed tokens and duration survive verbatim.
  */
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
-import { isTerminalRunStatus } from './workflow-progress';
+import { isTerminalRunStatus } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 
 export interface ViewAgent extends ClaudeWorkflowAgent {
   /** Set only on a neutralized agent — the row's first-precedence detail line. */

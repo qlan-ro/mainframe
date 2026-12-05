@@ -3,7 +3,17 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./embed/bridge": "./src/embed/bridge.ts",
+    "./controller/*": "./src/controller/*.ts",
+    "./transcript/*": "./src/transcript/*.ts",
+    "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
+    "./test/synthetic-history": "./tests/synthetic-history.ts",
+    "./sessions/*": "./src/sessions/*.ts",
+    "./api/*": "./src/api/*.ts",
+    "./side-band/*": "./src/side-band/*.ts"
+  },
   "scripts": {
     "lint": "eslint src",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
@@ -11,7 +21,9 @@
   },
   "dependencies": {
     "@qlan-ro/mainframe-types": "workspace:*",
-    "fflate": "^0.8.3"
+    "diff": "^9.0.0",
+    "fflate": "^0.8.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "vitest": "^5.1.2"

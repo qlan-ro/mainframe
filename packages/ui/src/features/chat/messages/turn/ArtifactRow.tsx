@@ -2,11 +2,11 @@
 import { AppWindow, ExternalLink } from 'lucide-react';
 import { useOpenArtifact } from '@/features/artifacts/use-open-artifact';
 import { useOpenExternal } from '../../links/use-open-link';
-import { describeArtifactCall } from '../../tools/cards/artifact-call';
+import { describeArtifactCall } from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { resolveResultText } from '../../tools/shared';
-import { record } from '../../view-model/turn/values';
+import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
 import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
 import { RowGlyph, Spinner } from './RowGlyph';

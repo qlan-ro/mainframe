@@ -1,4 +1,5 @@
 export interface ClientSocket {
+  readonly readyState?: number;
   /** Set to 'arraybuffer' on open when supported so binary history arrives as ArrayBuffer. */
   binaryType?: string;
   onopen: (() => void) | null;

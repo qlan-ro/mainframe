@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useThreadMessages } from '../view-model/message-data';
-import type { TranscriptMessage } from '../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';

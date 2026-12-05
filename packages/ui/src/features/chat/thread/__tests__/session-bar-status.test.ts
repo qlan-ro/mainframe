@@ -7,8 +7,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import { createChatThreadState, reduceChatThreadState } from '../../controller/chat-thread-state';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { deriveContextPct } from '../session-bar-status';
 
 // ---------------------------------------------------------------------------

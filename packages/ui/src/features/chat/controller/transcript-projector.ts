@@ -28,8 +28,8 @@ import type {
   TranscriptMessage,
   TranscriptMessageLike,
   TranscriptToolCallPart,
-} from '../view-model/transcript-message';
-import type { ChatThreadState } from './chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { StatusStampCache, projectTrailingMessages, stampServerStatuses } from './project-messages';
 
 interface Projected {

@@ -3,13 +3,18 @@
  * (T1c). It repeats what the transcript and the daemon's task list state, and is
  * silent otherwise: there is no label for an agent that finished.
  */
+import {
+  callFacts,
+  isBackgroundLaunch,
+  isFailed,
+  type AgentCallFacts,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/agent-call-facts';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
-import { isErrorResult } from '@/features/chat/tools/shared';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
-import { resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { resumedAgentId, subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import type { AgentStatus } from './ConversationHeader';
-import { toolCallIdsOf, type SubagentCall } from './find-subagent-call';
+import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
 /** The tasks the daemon lists for a call, which can be several. Null until it has listed them. */
 export type AgentTasks = readonly BackgroundTask[] | null;
@@ -27,17 +32,6 @@ interface Facts {
   tasks: AgentTasks;
   /** The part of the turn that holds the call can be going, and so can every agent around it. */
   partLive: boolean;
-}
-
-/** What the transcript says of a call, as it stands. */
-export interface AgentCallFacts {
-  /** A request of it, or of anything it started, waits for the viewer. */
-  readonly pending: boolean;
-  /** It has no result, and nothing says it ended. */
-  readonly open: boolean;
-  readonly failed: boolean;
-  readonly cancelled: boolean;
-  readonly historical?: ReturnType<typeof subagentFact>;
 }
 
 export interface AgentEvidence {
@@ -73,12 +67,6 @@ export function stoppableTask(tasks: AgentTasks, live: boolean, adapterId: strin
 
 export const isCodexAgent = (call: SubagentCall): boolean => call.part.toolName === 'CollabAgent';
 
-/** Also before the result arrives. */
-export const isFailed = ({ part }: SubagentCall) => isErrorResult(part.result, part.isError);
-
-export const isBackgroundLaunch = ({ part }: SubagentCall): boolean =>
-  (part.args as Record<string, unknown>)['run_in_background'] === true;
-
 /** The text an envelope holds; an empty one holds none. */
 function unwrap(result: unknown): string {
   if (typeof result === 'string') return result;
@@ -97,29 +85,6 @@ function resultText(call: SubagentCall): string {
   const text = unwrap(call.part.result);
   const tagged = isFailed(call) ? ERROR_TAGS.exec(text) : null;
   return tagged ? tagged[2]!.trim() : text;
-}
-
-const lifecycleOf = ({ part }: SubagentCall) =>
-  (part.providerMetadata?.mainframe as { acpStatus?: string } | undefined)?.acpStatus;
-
-/** A request waits for the viewer, or the call's own steps hold one. */
-function isPending({ part }: SubagentCall, pending: ReadonlySet<string>): boolean {
-  return pending.size > 0 && [part.toolCallId, ...toolCallIdsOf(part.messages ?? [])].some((id) => pending.has(id));
-}
-
-export function callFacts(call: SubagentCall, pending: ReadonlySet<string>): AgentCallFacts {
-  const lifecycle = lifecycleOf(call) ?? '';
-  const historical = subagentFact(call.part);
-  const failed = historical ? historical.status === 'failed' : isFailed(call);
-  const resumed = resumedAgentId(call.part.result);
-  const settled = failed || ['completed', 'failed', 'cancelled'].includes(lifecycle);
-  return {
-    pending: isPending(call, pending),
-    open: historical === undefined && (Boolean(resumed) || (call.part.result === undefined && !settled)),
-    failed,
-    cancelled: historical ? historical.status === 'stopped' : lifecycle === 'cancelled',
-    ...(historical && { historical }),
-  };
 }
 
 export const sessionRuns = ({ runState }: Pick<ChatThreadState, 'runState'>): boolean =>
@@ -207,3 +172,10 @@ export function describeAgent(facts: Facts, live: boolean): AgentPresentation {
     reports: reports.filter(({ text }) => text !== ''),
   };
 }
+
+export {
+  callFacts,
+  isBackgroundLaunch,
+  isFailed,
+  type AgentCallFacts,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/agent-call-facts';

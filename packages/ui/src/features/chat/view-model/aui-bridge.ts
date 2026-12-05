@@ -26,9 +26,9 @@
  */
 import { ExportedMessageRepository, type ThreadMessage, type ThreadMessageLike } from '@assistant-ui/react';
 import { toMessagePartStatus } from '@assistant-ui/core/internal';
-import type { MainframeMessageMeta } from './message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
-import type { PartSources } from './transcript-presentation';
+import type { PartSources } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-presentation';
 import type {
   MessageTiming,
   TranscriptFilePart,
@@ -41,7 +41,7 @@ import type {
   TranscriptReasoningPart,
   TranscriptTextPart,
   TranscriptToolCallPart,
-} from './transcript-message';
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 /** The message type assistant-ui's store holds: the generic `useExternalStoreRuntime` is instantiated with. */
 export type StoreMessage = ThreadMessage;

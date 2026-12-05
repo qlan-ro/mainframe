@@ -2,7 +2,7 @@ import { BookmarkIcon } from 'lucide-react';
 import { ActionBarMorePrimitive } from '@assistant-ui/react';
 import { useBookmarks } from '@/features/turn-bookmarks/use-bookmarks';
 import { useMessageSelector, useThreadMessagesReader } from '../view-model/message-data';
-import { messageMeta } from '../view-model/transcript-message';
+import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { ActionIconButton } from './action-icon-button';
 import { useTranscriptScope } from './turn/transcript-scope';
 

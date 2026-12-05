@@ -72,7 +72,7 @@
  * if the daemon later fixes itself), where the cooldown reuses a single
  * per-trigger timer this class already owns.
  */
-import { ReplayCancelledError } from './acp-replay-window';
+import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 
 const BASE_DELAY_MS = 1_000;
 const MAX_DELAY_MS = 30_000;

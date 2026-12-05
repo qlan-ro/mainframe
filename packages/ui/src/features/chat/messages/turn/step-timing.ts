@@ -1,4 +1,4 @@
-import type { ToolTiming } from '@/features/chat/view-model/transcript-message';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 

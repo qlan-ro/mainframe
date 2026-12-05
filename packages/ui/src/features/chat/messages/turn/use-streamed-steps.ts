@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { savedCovers } from './merge-resumed-records';
 
 /**

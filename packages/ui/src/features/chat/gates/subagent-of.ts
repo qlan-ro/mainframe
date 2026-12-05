@@ -2,7 +2,7 @@
  * Which sub-agent a request came from. A request carries only its tool call,
  * so the sub-agent is the top-level Agent call whose own transcript holds it.
  */
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 export interface RequestingSubagent {
   toolCallId: string;

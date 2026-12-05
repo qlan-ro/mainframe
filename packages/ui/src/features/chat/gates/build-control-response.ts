@@ -1,7 +1,7 @@
 import type { QuestionSelection } from './answers';
 import type { ControlResponse, ExecutionMode, PermissionOption } from '@qlan-ro/mainframe-types';
 import { grantedUpdates } from './permission-grants';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 type Base = Pick<ControlResponse, 'requestId' | 'toolUseId' | 'toolName'>;
 const base = (e: ChatPermissionEntry): Base => ({

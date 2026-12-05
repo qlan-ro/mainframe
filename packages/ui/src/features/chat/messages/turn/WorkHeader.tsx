@@ -7,9 +7,9 @@ import {
   type TraceStatus,
 } from '@/components/ui/trace';
 import { formatTurnDuration } from '../../format-step';
-import { failureText } from '../../view-model/turn/failure-text';
-import type { ToolKind } from '../../view-model/turn/tool-kind';
-import type { PartState, Turn } from '../../view-model/turn/types';
+import { failureText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/failure-text';
+import type { ToolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { PartState, Turn } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { NO_CHILDREN, childCounts, turnState, type LiveChildren } from './live-children';
 import { useRevealStep } from './reveal-step';
 import { useTurnActions, useTurnSelector } from './turn-context';

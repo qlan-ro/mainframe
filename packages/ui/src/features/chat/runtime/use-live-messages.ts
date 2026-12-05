@@ -1,6 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { useThreadMessagesSelector } from '../view-model/message-data';
-import type { TranscriptMessage } from '../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import { projectionInputs } from '../controller/project-messages';
 import { TranscriptProjector } from '../controller/transcript-projector';

@@ -11,7 +11,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
@@ -20,7 +20,7 @@ import {
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { buildChatExtras, isRunningFromState } from '../../../runtime/chat-extras';
 import { TranscriptScrollProvider } from '../../../thread/transcript-scroll-context';

@@ -1,20 +1,9 @@
 import { Terminal, type ITheme } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { clearTerminalFocus } from './terminal-focus';
+import { cache, watchTerminalTheme, type CachedTerminal } from './terminal-cache-lifecycle';
 
-export interface CachedTerminal {
-  wrapper: HTMLDivElement;
-  term: Terminal;
-  fitAddon: FitAddon;
-  /** Disposables to run on disposeCachedTerminal — xterm listeners + PTY handle teardown. */
-  disposers: Array<() => void>;
-}
-
-// Module-level cache: xterm instances survive component unmount so output is
-// preserved across tab/session switches. Entries are removed only by
-// disposeCachedTerminal() (tab close / pane close / Run toggle-off).
-const cache = new Map<string, CachedTerminal>();
+export { disposeCachedTerminal, getCachedTerminal, type CachedTerminal } from './terminal-cache-lifecycle';
 
 const lightAnsi = {
   black: '#252529',
@@ -78,21 +67,6 @@ function readTerminalTheme(root: HTMLElement): ITheme {
   };
 }
 
-let themeObserver: MutationObserver | undefined;
-
-function watchTerminalTheme(root: HTMLElement): void {
-  if (themeObserver) return;
-  let dark = root.classList.contains('dark');
-  themeObserver = new MutationObserver(() => {
-    const nextDark = root.classList.contains('dark');
-    if (nextDark === dark) return;
-    dark = nextDark;
-    const theme = readTerminalTheme(root);
-    for (const { term } of cache.values()) term.options.theme = theme;
-  });
-  themeObserver.observe(root, { attributes: true, attributeFilter: ['class'] });
-}
-
 const FONT_SIZE = 12;
 const FONT_FAMILY = "ui-monospace, 'SF Mono', Menlo, monospace";
 
@@ -131,32 +105,6 @@ export function getOrCreate(id: string): CachedTerminal {
 
   const entry: CachedTerminal = { wrapper, term, fitAddon, disposers: [] };
   cache.set(id, entry);
-  watchTerminalTheme(root);
+  watchTerminalTheme(root, readTerminalTheme);
   return entry;
-}
-
-/** Read-only accessor (used by create-terminal + tests). */
-export function getCachedTerminal(id: string): CachedTerminal | undefined {
-  return cache.get(id);
-}
-
-/** Permanently destroy a cached terminal. Call on tab close — never on unmount. */
-export function disposeCachedTerminal(id: string): void {
-  const entry = cache.get(id);
-  if (!entry) return;
-  for (const d of entry.disposers) {
-    try {
-      d();
-    } catch (err) {
-      console.warn('[terminal-cache] disposer failed', err);
-    }
-  }
-  entry.term.dispose();
-  entry.wrapper.remove();
-  cache.delete(id);
-  if (!cache.size) {
-    themeObserver?.disconnect();
-    themeObserver = undefined;
-  }
-  clearTerminalFocus(id);
 }

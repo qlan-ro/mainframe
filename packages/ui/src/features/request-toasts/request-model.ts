@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
   tool: 'Tool Request',
