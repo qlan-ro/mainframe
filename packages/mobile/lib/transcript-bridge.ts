@@ -1,0 +1,51 @@
+import { EMBED_VERSION, httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
+
+export const transcriptEmbedEnabled = process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1';
+
+export function embedNavigationAllowed(document: string, url: string) {
+  return url === document;
+}
+
+export function embedExternalLink(value: string, document: string, endpoint: string) {
+  try {
+    const url = httpUrl(value);
+    if (!url) return;
+    if ([new URL(document).origin, endpoint].includes(url.origin)) return;
+    return url.href;
+  } catch {
+    return;
+  }
+}
+
+type BridgeEvent =
+  | { type: 'ready' | 'error' }
+  | { type: 'result'; requestId: string; ok: boolean }
+  | { type: 'open-link'; url: string }
+  | { type: 'chat-state'; chatId: string; canSend: boolean; load: string; runState: string; queuedCount: number };
+
+export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
+  try {
+    const event = JSON.parse(data);
+    if (event?.version !== EMBED_VERSION) return;
+    switch (event.type) {
+      case 'ready':
+      case 'error':
+        return event;
+      case 'open-link':
+        return typeof event.url === 'string' ? event : undefined;
+      case 'result':
+        return typeof event.requestId === 'string' && typeof event.ok === 'boolean' ? event : undefined;
+      case 'chat-state':
+        return typeof event.chatId === 'string' &&
+          typeof event.canSend === 'boolean' &&
+          ['idle', 'loading', 'ready', 'error'].includes(event.load) &&
+          ['idle', 'running', 'cancelling', 'error'].includes(event.runState) &&
+          Number.isSafeInteger(event.queuedCount) &&
+          event.queuedCount >= 0
+          ? event
+          : undefined;
+    }
+  } catch {
+    return;
+  }
+}
