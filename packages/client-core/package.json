@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./embed/bridge": "./src/embed/bridge.ts",
     "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",
     "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
