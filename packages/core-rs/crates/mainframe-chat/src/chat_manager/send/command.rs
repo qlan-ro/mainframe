@@ -44,12 +44,15 @@ impl ChatManager {
                 .await
         };
         if let Err(error) = result {
-            self.shared
-                .messages
-                .lock_recover()
-                .remove_by_id(chat_id, &message.id);
-            self.event_handler.emit_display(chat_id);
-            return Err(error.into());
+            let error = SendError::from(error);
+            if error.never_delivered() {
+                self.shared
+                    .messages
+                    .lock_recover()
+                    .remove_by_id(chat_id, &message.id);
+                self.event_handler.emit_display(chat_id);
+            }
+            return Err(error);
         }
         let now = now_iso8601();
         self.set_working(post, &now);

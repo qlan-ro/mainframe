@@ -82,9 +82,7 @@ struct RecSession {
     /// When set, `steer` fails with this message instead of recording the
     /// call (a Codex `turn/steer` rejected because the turn already ended).
     steer_err: Mutex<Option<String>>,
-    /// When set, `send_message` fails with this message instead of recording
-    /// the call (Codex refusing `thread/resume` for an archived thread).
-    send_err: Mutex<Option<String>>,
+    send_err: Mutex<Option<AdapterError>>,
     ack_sink: Mutex<Option<Arc<dyn SessionSink>>>,
     /// Set once the CLI has exited (an interrupt lands).
     exited: std::sync::atomic::AtomicBool,
@@ -177,8 +175,8 @@ impl AdapterSession for RecSession {
         images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        if let Some(msg) = self.send_err.lock().unwrap().clone() {
-            return Box::pin(async move { Err(AdapterError::Message(msg)) });
+        if let Some(error) = self.send_err.lock().unwrap().take() {
+            return Box::pin(async move { Err(error) });
         }
         if let (Some(sink), Some(uuid)) = (&*self.ack_sink.lock().unwrap(), &uuid) {
             sink.on_queued_processed(uuid);

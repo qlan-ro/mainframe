@@ -19,11 +19,10 @@ async fn inline_queue_ack_removes_the_ref() {
     drop(session.ack_sink.lock().unwrap().take());
 }
 
-#[tokio::test]
-async fn refused_command_is_removed_from_history() {
+async fn command_history_after_error(error: AdapterError) -> (SendError, Vec<ChatMessage>) {
     let manager = ChatManager::new(FakeDeps::arc());
     let session = RecSession::new("c1", false, true);
-    *session.send_err.lock().unwrap() = Some("refused".into());
+    *session.send_err.lock().unwrap() = Some(error);
     seed_active(
         &manager,
         "c1",
@@ -42,6 +41,24 @@ async fn refused_command_is_removed_from_history() {
             }),
         )
         .await;
-    assert_eq!(response.unwrap_err().to_string(), "refused");
-    assert!(manager.get_messages("c1").await.is_empty());
+    (response.unwrap_err(), manager.get_messages("c1").await)
+}
+
+#[tokio::test]
+async fn refused_command_is_removed_from_history() {
+    let (error, history) =
+        command_history_after_error(AdapterError::DeliveryRejected("refused".into())).await;
+    assert!(error.never_delivered());
+    assert!(history.is_empty());
+}
+
+#[tokio::test]
+async fn unconfirmed_command_stays_in_history() {
+    let (error, history) =
+        command_history_after_error(AdapterError::Message("ack lost".into())).await;
+    assert!(!error.never_delivered());
+    assert_eq!(history.len(), 1);
+    assert!(
+        matches!(&history[0].content[..], [MessageContent::Leaf(LeafContent::Text { text, .. })] if text == "/test")
+    );
 }
