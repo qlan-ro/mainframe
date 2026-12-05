@@ -72,12 +72,10 @@ pub trait AdapterSession: Send + Sync {
     ) -> BoxFuture<'_, Result<crate::idle_compaction::CompactionMetadata, AdapterError>> {
         Box::pin(async { Err(AdapterError::Unsupported("native compaction")) })
     }
-
     fn id(&self) -> &str;
     fn adapter_id(&self) -> &str;
     fn project_path(&self) -> &str;
     fn is_spawned(&self) -> bool;
-
     fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
         None
     }
@@ -85,7 +83,6 @@ pub trait AdapterSession: Send + Sync {
     fn is_closing(&self) -> bool {
         false
     }
-
     /// `supportsReplayAck?` — default `false` (adapter consumes the message
     /// synchronously, so the chat-manager never enrolls it in `queuedRefs`).
     fn supports_replay_ack(&self) -> bool {
@@ -100,7 +97,6 @@ pub trait AdapterSession: Send + Sync {
     fn try_reserve_idle_close(&self, _idle_before: i64) -> bool {
         true
     }
-
     fn turn_is_stalled(&self, _now_ms: i64) -> bool {
         false
     }
@@ -124,7 +120,14 @@ pub trait AdapterSession: Send + Sync {
         let _ = (message, images, uuid);
         Box::pin(async { Err(AdapterError::Unsupported("steer a running turn")) })
     }
-
+    fn steer_task_result(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.steer(message, images, uuid)
+    }
     fn spawn(
         &self,
         options: Option<SessionSpawnOptions>,
@@ -258,7 +261,6 @@ pub trait AdapterSession: Send + Sync {
     }
     fn extract_plan_files(&self) -> BoxFuture<'_, Result<Vec<String>, AdapterError>>;
     fn extract_skill_files(&self) -> BoxFuture<'_, Result<Vec<SkillFileEntry>, AdapterError>>;
-
     /// The transcript file(s) whose `(path, byte length, mtime)` define this
     /// session's history-cache freshness (`mainframe_chat`'s persistent
     /// snapshot cache, built around `load_history`'s cost on a large
@@ -283,14 +285,12 @@ pub trait AdapterSession: Send + Sync {
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
         Box::pin(async move { state.is_null() })
     }
-
     /// Stop a running background task by id. Adapters without bg-task support
     /// resolve `{ ok: false, error: "unsupported" }`.
     fn stop_background_task(
         &self,
         task_id: String,
     ) -> BoxFuture<'_, Result<StopBackgroundTaskResult, AdapterError>>;
-
     /// Apply a fully-resolved tuning to a live session. Optional; the default is
     /// a no-op.
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {

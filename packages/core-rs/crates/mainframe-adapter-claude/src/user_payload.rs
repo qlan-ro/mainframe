@@ -42,8 +42,12 @@ pub(crate) fn build_steer_payload(
     message: &str,
     images: &[ImageInput],
     uuid: Option<&str>,
+    synthetic: bool,
 ) -> Value {
     let mut payload = build_user_payload(chat_id, message, images, uuid);
+    if synthetic {
+        payload["isSynthetic"] = Value::Bool(true);
+    }
     payload["priority"] = Value::String("next".to_string());
     payload
 }

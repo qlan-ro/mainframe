@@ -10,6 +10,7 @@ pub(super) fn handle_result_event(
         .lock_recover()
         .presentation
         .finish(event, sink);
+    acknowledge_synthetic_prompt(event, sink);
     surface_command_error(event, sink);
     let last_usage = {
         let mut st = session.state.lock_recover();
@@ -51,6 +52,17 @@ pub(super) fn handle_result_event(
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();
+}
+
+fn acknowledge_synthetic_prompt(event: &Value, sink: &dyn SessionSink) {
+    // Claude omits the user replay when a synthetic prompt starts its own turn.
+    if event.pointer("/origin/kind").and_then(Value::as_str) == Some("unclassified")
+        && let Some(uuid) = event["user_message_uuid"]
+            .as_str()
+            .filter(|uuid| !uuid.is_empty())
+    {
+        sink.on_queued_processed(uuid);
+    }
 }
 
 fn result_usage(
