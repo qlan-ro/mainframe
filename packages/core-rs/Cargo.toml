@@ -60,13 +60,11 @@ brotli = "9"
 # The ACP facade's compressed replay batches: zlib-deflated
 # JSON carried as base64 text frames, so no WebSocket extension is needed.
 base64 = "0.23"
-# Pure-Rust search (PR 1): pinned to the exact versions ripgrep 14.1.1 itself
-# vendors, so regex syntax and gitignore semantics match the search parity
-# oracle (search_with_ripgrep tests) that used to run against the real `rg`.
-ignore = "=0.4.23"
-grep-searcher = "=0.1.14"
-grep-regex = "=0.1.13"
-grep-matcher = "=0.1.7"
+# Keep the search crates on the versions shipped together in ripgrep 16.0.0.
+ignore = "=0.4.35"
+grep-searcher = "=0.1.18"
+grep-regex = "=0.1.15"
+grep-matcher = "=0.1.10"
 
 mainframe-types = { path = "crates/mainframe-types" }
 mainframe-runtime = { path = "crates/mainframe-runtime" }

@@ -39,6 +39,13 @@ updates:
         patterns:
           - '*'
 
+    ignore:
+      # Update these exact pins together to match a single ripgrep release.
+      - dependency-name: 'ignore'
+      - dependency-name: 'grep-searcher'
+      - dependency-name: 'grep-regex'
+      - dependency-name: 'grep-matcher'
+
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
