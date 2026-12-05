@@ -1,4 +1,4 @@
-//! §12 PR auto-review: a webhook delivery whose payload's ⟨PR URL⟩ renders
+//! PR auto-review: a webhook delivery whose payload's ⟨PR URL⟩ renders
 //! into the agent prompt. Exercises the real signature-verify → payload-token
 //! → prompt-render path end-to-end.
 

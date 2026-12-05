@@ -1,5 +1,5 @@
-//! If-block conditions (contract §1/A3): ten comparators, `match: all|any`,
-//! and the loosely-typed authored `value` (string, number, or array).
+//! If-block conditions: ten comparators, `match: all|any`, and the loosely-typed authored `value`
+//! (string, number, or array).
 
 use serde::{Deserialize, Serialize};
 

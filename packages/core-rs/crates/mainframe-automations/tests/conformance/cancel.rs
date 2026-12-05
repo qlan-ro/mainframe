@@ -1,6 +1,6 @@
 //! Cancel matrix: cancelling during an agent wait, mid-Repeat, and
 //! before finalize (mid-`running`) all finalize the run `cancelled`, and a
-//! late agent completion for a cancelled run is a NO-OP (A8 — no resurrection).
+//! late agent completion for a cancelled run is a NO-OP.
 //! Single-engine (no boot sweep), so the only run is the one under test.
 
 use serde_json::json;
@@ -92,7 +92,7 @@ async fn cancel_before_finalize_aborts_a_running_action() {
     rig.wait(&run_id, RunStatus::Cancelled).await;
 
     // Releasing the gate cannot resurrect the run: the aborted walk future was
-    // dropped, and the A8 store guard rejects any straggler commit.
+    // dropped, and the terminal-run guard rejects any straggler commit.
     rig.actions.gate("files.append").release();
     responding.await.unwrap().unwrap();
     let run = rig.engine.get_run(&run_id).await.unwrap().unwrap();

@@ -28,7 +28,7 @@ pub struct WaitStep {
     pub seconds: u32,
 }
 
-/// A2: a declared key parsed from the agent's final JSON message, becoming a
+/// A declared key parsed from the agent's final JSON message, becoming a
 /// named output alongside `result`/`chatId`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -80,7 +80,7 @@ pub struct AskAgentStep {
     pub timeout_minutes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expects: Option<Vec<ExpectedOutput>>,
-    /// A9: image/file paths handed to the agent session alongside the prompt.
+    /// Image/file paths handed to the agent session alongside the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<String>>,
     /// The variable-name ordinal the editor minted for this step (M1). Stored

@@ -102,7 +102,7 @@ async fn a_late_agent_completion_cannot_resurrect_a_cancelled_run() {
     assert_eq!(*waits.cleared.lock().unwrap(), vec![run.id.clone()]);
 
     // A waker that somehow still tried anyway: the checkpoint write is
-    // rejected (A8) and a re-advance is a no-op.
+    // rejected and a re-advance is a no-op.
     let write = h
         .store
         .patch_checkpoint(&run.id, |cp| {

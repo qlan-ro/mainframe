@@ -47,7 +47,7 @@ pub enum EngineError {
 }
 
 pub struct AutomationsConfig {
-    /// `<dataDir>/automations.db` (contract §3 — its own file).
+    /// `<dataDir>/automations.db`.
     pub db_path: PathBuf,
     /// Built by the caller — production boots via
     /// `credentials::build_credential_store` (keychain, falling back to the
@@ -152,7 +152,7 @@ impl AutomationsEngine {
         Ok(summary::to_summary(&record))
     }
 
-    /// A4 — disabling disarms triggers (derived state: the sweep/router skip
+    /// Disabling disarms triggers (derived state: the sweep/router skip
     /// disabled rows); manual runs stay allowed.
     pub async fn set_enabled(
         &self,
@@ -163,8 +163,10 @@ impl AutomationsEngine {
         Ok(summary::to_summary(&record))
     }
 
-    /// A8 — cancels every active run BEFORE the rows drop, so an in-flight
-    /// advance can't keep executing against a deleted automation.
+    /// Cancels every live run BEFORE the rows drop, so an in-flight advance
+    /// can't keep executing against a deleted automation. Live runs come from
+    /// their own query, not the newest-first runs page, which would miss a
+    /// run parked behind a page of newer ones.
     pub async fn delete(&self, id: &str) -> Result<(), EngineError> {
         if self.automations.get(id).await?.is_none() {
             return Err(EngineError::Store(StoreError::NotFound {
@@ -172,8 +174,8 @@ impl AutomationsEngine {
                 id: id.to_string(),
             }));
         }
-        for run in self.runs.list_runs(id, runs::RUNS_PAGE).await? {
-            if !run.status.is_terminal() {
+        for run in self.runs.list_live_runs().await? {
+            if run.automation_id == id {
                 self.interpreter.cancel_run(&run.id).await?;
             }
         }
@@ -291,6 +293,8 @@ fn validated(input: &AutomationCreateInput) -> Result<(), EngineError> {
 
 #[cfg(test)]
 mod credentials_accessor_tests;
+#[cfg(test)]
+mod delete_tests;
 #[cfg(test)]
 mod registration_tests;
 #[cfg(test)]

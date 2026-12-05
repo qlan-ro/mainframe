@@ -107,6 +107,10 @@ pub(crate) fn match_event_triggers(
     bindings
         .iter()
         .filter(|binding| binding.event == wanted)
+        // The chaining selectors read "another automation finishes/fails": an
+        // automation matching its own completion would re-fire forever, each
+        // run with a fresh dedup source.
+        .filter(|binding| source_automation != Some(binding.automation_id.as_str()))
         .filter(
             |binding| match (&binding.automation_filter, source_automation) {
                 (Some(filter), Some(source)) => filter == source,

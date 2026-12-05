@@ -1,5 +1,5 @@
 //! Facade tests: construction over a tempfile DB with fake ports,
-//! CRUD + validation, manual runs, and A8 delete-cancels-active-runs.
+//! CRUD + validation and manual runs.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -167,7 +167,7 @@ fn notify_input(name: &str) -> AutomationCreateInput {
     }
 }
 
-fn ask_me_input(name: &str) -> AutomationCreateInput {
+pub(super) fn ask_me_input(name: &str) -> AutomationCreateInput {
     AutomationCreateInput {
         name: name.to_string(),
         description: None,
@@ -190,7 +190,7 @@ fn ask_me_input(name: &str) -> AutomationCreateInput {
     }
 }
 
-async fn wait_for_status(
+pub(super) async fn wait_for_status(
     engine: &AutomationsEngine,
     run_id: &str,
     wanted: RunStatus,
@@ -281,37 +281,6 @@ async fn manual_run_advances_to_succeeded_and_streams_updates() {
     assert!(updates.iter().any(|u| u.id == run.id));
     let summaries = engine.list_runs(&created.id).await.unwrap();
     assert_eq!(summaries[0].status, RunStatus::Succeeded);
-}
-
-#[tokio::test]
-async fn delete_cancels_active_runs_and_pending_interactions_first() {
-    let (engine, sink, _dir) = engine().await;
-    let created = engine.create(ask_me_input("Form")).await.unwrap();
-    let run = engine.run_manually(&created.id).await.unwrap();
-    wait_for_status(&engine, &run.id, RunStatus::Waiting).await;
-    assert_eq!(engine.list_pending_interactions().await.unwrap().len(), 1);
-
-    engine.delete(&created.id).await.unwrap();
-
-    assert!(engine.get(&created.id).await.unwrap().is_none());
-    // Rows cascade away with the automation; the cancel is observable on the
-    // event stream (A8: cancel BEFORE dropping rows).
-    let cancelled = sink
-        .run_updates()
-        .into_iter()
-        .any(|u| u.id == run.id && u.status == RunStatus::Cancelled);
-    assert!(cancelled, "delete must cancel the active run first");
-    assert!(engine.list_pending_interactions().await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn delete_missing_automation_is_not_found() {
-    let (engine, _sink, _dir) = engine().await;
-    let err = engine.delete("ghost").await.unwrap_err();
-    assert!(matches!(
-        err,
-        EngineError::Store(StoreError::NotFound { .. })
-    ));
 }
 
 #[tokio::test]

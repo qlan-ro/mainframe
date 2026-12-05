@@ -37,7 +37,7 @@ pub(crate) fn require(conn: &Connection, id: &str) -> Result<RunRecord, StoreErr
     })
 }
 
-/// A8 guard — returns the run so callers reuse the read.
+/// Terminal-run guard — returns the run so callers reuse the read.
 pub(crate) fn assert_not_terminal(
     tx: &Transaction<'_>,
     run_id: &str,

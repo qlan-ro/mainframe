@@ -15,8 +15,8 @@ use crate::harness::{
 use mainframe_automations::domain::AutomationCreateInput;
 use mainframe_automations::store::{RunStatus, StepStatus};
 
-/// notify → wait 5 min → notify. Inline rather than a canonical fixture: the
-/// seven §12 fixtures are contract artifacts and are never re-authored.
+/// Notify → wait 5 min → notify. Inline rather than a canonical fixture: the
+/// seven fixtures are contract artifacts and are never re-authored.
 fn definition() -> AutomationCreateInput {
     serde_json::from_value(json!({
         "name": "wait scenario",
