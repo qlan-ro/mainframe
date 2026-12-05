@@ -8,7 +8,10 @@
     "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",
     "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
-    "./test/synthetic-history": "./tests/synthetic-history.ts"
+    "./test/synthetic-history": "./tests/synthetic-history.ts",
+    "./sessions/*": "./src/sessions/*.ts",
+    "./api/*": "./src/api/*.ts",
+    "./side-band/*": "./src/side-band/*.ts"
   },
   "scripts": {
     "lint": "eslint src",
