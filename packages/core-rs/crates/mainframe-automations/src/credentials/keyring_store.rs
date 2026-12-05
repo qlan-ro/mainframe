@@ -65,6 +65,7 @@ impl KeyringBackend for SystemKeyringBackend {
 pub(crate) struct KeyringCredentialStore<B: KeyringBackend> {
     backend: B,
     index_path: PathBuf,
+    recovery_required: bool,
     labels: RwLock<BTreeSet<String>>,
 }
 
@@ -76,7 +77,8 @@ impl<B: KeyringBackend> KeyringCredentialStore<B> {
         Self {
             backend,
             index_path,
-            labels: RwLock::new(labels),
+            recovery_required: labels.is_none(),
+            labels: RwLock::new(labels.unwrap_or_default()),
         }
     }
 
@@ -131,6 +133,9 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
             let json = serde_json::to_string(&creds)?;
             // Held across the keychain write too, so concurrent mutations of
             // one label reach the keychain and the index in the same order.
+            if self.recovery_required {
+                return Err(CredentialError::RecoveryRequired);
+            }
             let mut labels = self.labels.write().await;
             self.backend.set(label, &json)?;
             let mut next = labels.clone();
@@ -143,6 +148,9 @@ impl<B: KeyringBackend + 'static> CredentialStore for KeyringCredentialStore<B> 
 
     fn delete<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
+            if self.recovery_required {
+                return Err(CredentialError::RecoveryRequired);
+            }
             let mut labels = self.labels.write().await;
             self.backend.delete(label)?;
             let mut next = labels.clone();

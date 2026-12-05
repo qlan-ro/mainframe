@@ -78,6 +78,8 @@ impl fmt::Debug for Credentials {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CredentialError {
+    #[error("credential file recovery failed; restore the file and reload before writing")]
+    RecoveryRequired,
     #[error("credential store write failed: {0}")]
     Io(#[from] std::io::Error),
     #[error("credential store serialization failed: {0}")]
@@ -106,6 +108,7 @@ pub trait CredentialStore: Send + Sync {
 
 pub struct FileCredentialStore {
     path: PathBuf,
+    recovery_required: bool,
     cache: RwLock<BTreeMap<String, Credentials>>,
 }
 
@@ -115,13 +118,17 @@ impl FileCredentialStore {
         let cache = load_json_file(&path).await;
         Self {
             path,
-            cache: RwLock::new(cache),
+            recovery_required: cache.is_none(),
+            cache: RwLock::new(cache.unwrap_or_default()),
         }
     }
 
     /// The caller holds the write lock so persisted updates remain ordered, and
     /// publishes `cache` to readers only once it is on disk.
     async fn persist(&self, cache: &BTreeMap<String, Credentials>) -> Result<(), CredentialError> {
+        if self.recovery_required {
+            return Err(CredentialError::RecoveryRequired);
+        }
         let json = serde_json::to_string_pretty(cache)?;
         if let Some(parent) = self.path.parent() {
             tokio::fs::create_dir_all(parent).await?;
@@ -173,13 +180,13 @@ impl CredentialStore for FileCredentialStore {
 /// value. A file that cannot be read or parsed is moved aside to
 /// `<name>.invalid.<epoch-ms>` before starting empty, because the next write
 /// would otherwise replace what may be the only copy of a stored credential.
-async fn load_json_file<T: DeserializeOwned + Default>(path: &Path) -> T {
+async fn load_json_file<T: DeserializeOwned + Default>(path: &Path) -> Option<T> {
     let error = match tokio::fs::read(path).await {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
-            Ok(value) => return value,
+            Ok(value) => return Some(value),
             Err(err) => redacted_json_error(&err),
         },
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return T::default(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Some(T::default()),
         Err(err) => err.to_string(),
     };
     let mut aside = path.as_os_str().to_owned();
@@ -191,14 +198,17 @@ async fn load_json_file<T: DeserializeOwned + Default>(path: &Path) -> T {
             moved_to = %Path::new(&aside).display(),
             "credential file unreadable; moved aside and starting empty"
         ),
-        Err(rename_error) => tracing::error!(
+        Err(rename_error) => {
+            tracing::error!(
             error,
             rename_error = %rename_error,
             file_path = %path.display(),
-            "credential file unreadable and could not be moved aside; starting empty"
-        ),
+            "credential file unreadable and could not be moved aside; writes disabled"
+            );
+            return None;
+        }
     }
-    T::default()
+    Some(T::default())
 }
 
 /// A serde error without its message: serde quotes the offending value, and

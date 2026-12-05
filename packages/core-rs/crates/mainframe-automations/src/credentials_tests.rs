@@ -191,3 +191,26 @@ fn a_logged_parse_error_never_quotes_the_rejected_value() {
     let logged = crate::credentials::redacted_json_error(&err);
     assert!(!logged.contains("ghp_supersecret"), "leaked: {logged}");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn failed_recovery_preserves_original_after_write_access_returns() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().unwrap();
+    // The recovery suffix exceeds NAME_MAX even when root bypasses directory permissions.
+    let path = dir.path().join("c".repeat(250));
+    let original = b"{broken";
+    std::fs::write(&path, original).unwrap();
+    let permissions = dir.path().metadata().unwrap().permissions();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let store = FileCredentialStore::load(path.clone()).await;
+    std::fs::set_permissions(dir.path(), permissions).unwrap();
+
+    assert!(matches!(
+        store.set("github", token_creds("fixture")).await,
+        Err(crate::credentials::CredentialError::RecoveryRequired)
+    ));
+    assert!(store.delete("github").await.is_err());
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
