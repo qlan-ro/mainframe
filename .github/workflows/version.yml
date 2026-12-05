@@ -14,15 +14,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      # token: changesets/action pushes the version branch with the CHECKOUT's
-      # credentials and only uses its env GITHUB_TOKEN for the API. With the
-      # default token the push is authored by github-actions[bot], so the
-      # version PR's CI runs end `action_required` (approval needed) and its
-      # required checks never report. GH_PAT here makes the push, and so the
-      # PR's `synchronize` events, come from the PAT owner.
       - uses: actions/checkout@v7
-        with:
-          token: ${{ secrets.GH_PAT }}
 
       - uses: pnpm/action-setup@v6
         with:
@@ -47,10 +39,10 @@ jobs:
       # checks never reported and every merge needed an admin bypass. With a PAT
       # the PR is authored by the token owner and CI (incl. the e2e gate) runs.
       - name: Create or update version PR
-        uses: changesets/action@v1
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          title: 'chore: version packages'
-          commit: 'chore: version packages'
-          version: pnpm version-packages
-        env:
-          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+          pr-title: 'chore: version packages'
+          commit-message: 'chore: version packages'
+          version-script: pnpm version-packages
+          github-token: ${{ secrets.GH_PAT }}
+          push-with-git-cli: true
