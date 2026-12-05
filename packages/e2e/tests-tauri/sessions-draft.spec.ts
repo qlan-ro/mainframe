@@ -1,7 +1,7 @@
 /**
  * §sessions-draft — the new-session Welcome flow (app-tauri browser mode).
  *
- * New Session and ⌘N open a sendable No project draft and reset the sidebar scope.
+ * New Session and ⌘N open a sendable No project draft and preserve the sidebar scope.
  * The welcome project picker can assign a project before the first send.
  *
  * The rest of the surface is unchanged: DraftSessionRow (sidebar synthetic row)
@@ -391,7 +391,7 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
   // project filter was active. `use-draft-row.ts`'s `onDiscard` now marks
   // the draft in a discarded-drafts suppression set before resetting, so the
   // row clears reliably under an active project filter.
-  test('New resets a selected project scope and opens No project', async () => {
+  test('New preserves a selected project scope and opens No project', async () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
@@ -404,7 +404,7 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(sidebar.scopeLabel()).toHaveText('All projects');
+    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('welcome-project')).toContainText('No project');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
     await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
@@ -412,7 +412,7 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(sidebar.scopeLabel()).toHaveText('All projects');
+    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
@@ -508,7 +508,7 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     await waitForCreatedChat(project.projectId, chatsBefore);
   });
 
-  test('⌘N resets a selected project scope and opens No project', async () => {
+  test('⌘N preserves a selected project scope and opens No project', async () => {
     const { page } = app;
 
     await scopeAvatar(page, project.projectId).click();
@@ -520,13 +520,13 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
+    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('welcome-project')).toContainText('No project');
 
     await draftRow.hover();
     await page.getByTestId('sessions-draft-row-discard').click();
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
+    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
   });
 });
 

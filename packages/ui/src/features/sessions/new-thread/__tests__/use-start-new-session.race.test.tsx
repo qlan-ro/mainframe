@@ -2,6 +2,7 @@
  * Exercises double New triggers through the real draft initialization and stores.
  * Daemon settings/model reads and the assistant-ui threads scope are controlled.
  */
+import { draftRowVisible } from '../draft-row';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
@@ -175,7 +176,7 @@ it('replaces a pending filtered boot draft with No project', async () => {
   }
 
   expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
-  expect(clearProjectFilter).toHaveBeenCalledOnce();
+  expect(filterProjectIds).toEqual(new Set([SOURCE_PROJECT_ID]));
 });
 
 describe.each([
@@ -213,7 +214,7 @@ describe.each([
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
-  it('starts with No project even with a sole pill', async () => {
+  it('keeps the filtered sidebar scope and shows the No project draft', async () => {
     filterProjectIds = new Set(['proj-pill']);
     const request = deferred<Record<string, unknown>>();
     getProviderSettings.mockReturnValue(request.promise);
@@ -229,8 +230,13 @@ describe.each([
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
 
-    expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
-    expect(clearProjectFilter).toHaveBeenCalled();
+    const draft = getDraftConfig(DRAFT_ID);
+    expect(draft?.projectId).toBeNull();
+    expect(filterProjectIds).toEqual(new Set(['proj-pill']));
+    expect(
+      draftRowVisible(draft ? { newThreadId: DRAFT_ID, projectId: draft.projectId } : null, filterProjectIds),
+    ).toBe(true);
+    expect(getProviderSettings).toHaveBeenCalledOnce();
     expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
   });
 

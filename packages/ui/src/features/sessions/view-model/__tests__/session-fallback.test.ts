@@ -56,6 +56,14 @@ describe('pickArchiveFallback', () => {
     expect(pickArchiveFallback(items, new Set(['p4', 'p5']), null)).toBe('other');
   });
 
+  it('prefers a visible No project chat over a newer chat outside the selected projects', () => {
+    const noProject = item('unassigned', 1000, 'mainframe-no-project');
+    noProject.custom.noProject = true;
+    const items = [item('archived', 4000, 'orchard', 'archived'), noProject, item('other', 9000, 'other')];
+
+    expect(pickArchiveFallback(items, new Set(['orchard']), null)).toBe('unassigned');
+  });
+
   it('returns null when nothing non-archived remains', () => {
     const items = [item('a', 4000, 'p1', 'archived')];
     expect(pickArchiveFallback(items, new Set(), null)).toBeNull();

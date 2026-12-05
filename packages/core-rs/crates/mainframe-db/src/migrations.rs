@@ -9,6 +9,7 @@ pub(crate) mod v31_segments;
 mod v33_idle_compaction;
 mod v34_external_mcp;
 mod v39_html_previews;
+mod v40_turn_bookmarks;
 
 macro_rules! column {
     ($version:expr, $table:literal, $column:literal, $ddl:literal) => {
@@ -240,6 +241,10 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 39,
         up: v39_html_previews::up,
+    },
+    Migration {
+        version: 40,
+        up: v40_turn_bookmarks::up,
     },
 ];
 

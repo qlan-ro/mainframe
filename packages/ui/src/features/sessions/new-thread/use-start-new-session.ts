@@ -1,4 +1,3 @@
-import { useSessionFilters } from '@/store/session-filters';
 import { useAui } from '@assistant-ui/react';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { isNewThreadSwitchPending } from './new-thread-switch-pending';
@@ -13,11 +12,7 @@ export function useStartNewSession(): () => void {
     const { mainThreadId, newThreadId } = threads.getState();
     if (newThreadId != null && mainThreadId === newThreadId) {
       const initialization = useNewThreadReady.getState().getInitialization(newThreadId);
-      if (
-        initialization.status === 'initializing' &&
-        initialization.projectId === null &&
-        useSessionFilters.getState().filterProjectIds.size === 0
-      ) {
+      if (initialization.status === 'initializing' && initialization.projectId === null) {
         return;
       }
     }

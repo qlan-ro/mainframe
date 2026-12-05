@@ -2,7 +2,7 @@
  * Pure helpers for computing the tag filter bar options.
  *
  * tagsInUse: union of custom.tags for items in scope, sorted and deduped.
- *   Real tags are project-scoped (or all when the project scope is empty).
+ *   Real tags follow the sidebar project scope, including No project.
  *
  * hasSynthetic: presence of 'has-pr' / 'has-worktree' ACROSS ALL items
  *   (synthetic chips are global, not project-scoped — matches desktop
@@ -13,11 +13,12 @@
  */
 import type { SyntheticTag } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
+import { matchesProjectScope } from './apply-session-filters';
 
 export function tagsInUse(items: SessionItem[], projectIds: ReadonlySet<string>): string[] {
-  const scoped = projectIds.size === 0 ? items : items.filter((i) => projectIds.has(i.custom.projectId));
   const seen = new Set<string>();
-  for (const item of scoped) {
+  for (const item of items) {
+    if (!matchesProjectScope(item, projectIds)) continue;
     for (const tag of item.custom.tags) {
       seen.add(tag);
     }

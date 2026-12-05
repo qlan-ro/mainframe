@@ -74,7 +74,7 @@ export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: Ope
     mfToastError,
   } = deps;
 
-  if (filterProjectIds.size > 0 && (projectId == null || !filterProjectIds.has(projectId))) {
+  if (projectId != null && filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
     clearProjectFilter();
   }
 
