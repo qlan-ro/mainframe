@@ -187,11 +187,13 @@ Desktop-app dev/build/package commands now live in `packages/app-tauri` (Tauri C
 
 ## Releasing
 
-The npm package needs a GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` with workflow filename `release.yml`. Keep `publish-types.yml` registered for manual recovery runs.
+The npm package uses the existing GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` and `publish-types.yml`. If recreating the registration, leave Environment blank and explicitly allow `npm publish`.
 
 1. Merge the changesets version PR once it passes review and CI. The version-merge workflow pushes the release tag.
-2. Check that the Release workflow publishes the GitHub release and then publishes `@qlan-ro/mainframe-types` from the same tag. Stable packages use npm's `latest` tag and prereleases use `next`.
-3. Verify the exact package version on npm with `npm view @qlan-ro/mainframe-types@<version> version`.
+2. The Release workflow dispatches the npm publisher after publishing on GitHub. Publishing a draft from GitHub starts the same npm workflow through the release event.
+3. Verify the exact package version with `npm view @qlan-ro/mainframe-types@<version> version`. Prereleases use `next`. Stable versions older than `latest` get a version-specific `backfill-<version>` tag.
+
+For recovery or backfills, run `publish-types.yml` from the default branch and pass the release tag as its `ref` input.
 
 ## Development Workflow
 
