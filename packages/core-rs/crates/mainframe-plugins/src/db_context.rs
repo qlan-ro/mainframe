@@ -116,7 +116,7 @@ impl PluginDatabase for PluginDatabaseContext {
     ) -> BoxFuture<'_, Result<Vec<Row>, PluginError>> {
         Box::pin(self.call(move |conn| {
             let mut stmt = conn.prepare(&sql)?;
-            let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+            let cols: Vec<String> = stmt.column_names().map(str::to_owned).collect();
             let rows = stmt.query_map(rusqlite::params_from_iter(params.iter()), move |row| {
                 Ok(row_to_json(row, &cols))
             })?;
@@ -136,7 +136,7 @@ impl PluginDatabase for PluginDatabaseContext {
     ) -> BoxFuture<'_, Result<Option<Row>, PluginError>> {
         Box::pin(self.call(move |conn| {
             let mut stmt = conn.prepare(&sql)?;
-            let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_string()).collect();
+            let cols: Vec<String> = stmt.column_names().map(str::to_owned).collect();
             let mut rows = stmt.query(rusqlite::params_from_iter(params.iter()))?;
             match rows.next()? {
                 Some(row) => Ok(Some(row_to_json(row, &cols))),
