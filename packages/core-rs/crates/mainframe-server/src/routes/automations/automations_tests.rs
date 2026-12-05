@@ -67,10 +67,7 @@ async fn wait_status(h: &AutomationsHarness, run_id: &str, wanted: AutomationRun
         std::time::Duration::from_millis(5),
         async || {
             let run = h.engine.get_run(run_id).await.unwrap();
-            if run.as_ref().map(|r| r.status) == Some(wanted) {
-                return true;
-            }
-            false
+            run.as_ref().map(|r| r.status) == Some(wanted)
         },
     )
     .await
