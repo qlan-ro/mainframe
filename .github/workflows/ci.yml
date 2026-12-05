@@ -102,8 +102,6 @@ jobs:
       - run: git fetch origin main
 
       - uses: pnpm/action-setup@v6
-        with:
-          version: 10
 
       - uses: actions/setup-node@v7
         with:
