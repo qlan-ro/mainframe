@@ -14,6 +14,7 @@
 import { useEffect, useRef } from 'react';
 import { AttachmentPrimitive, ComposerPrimitive, useAui, useAuiState } from '@assistant-ui/react';
 import { AttachmentPreviewDialog, useAttachmentSrc } from '@/components/ui/assistant-ui/attachment';
+import { AttachmentTrigger } from '@/components/ui/attachment';
 import { formatBytes } from '@/features/viewers/viewer-status';
 import { fileExtMeta } from '../../messages/file-ext-colors';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
@@ -44,12 +45,12 @@ function ComposerPastedTextPreview({ file, insertAsText }: { file: File; insertA
         })
       }
     >
-      <button
+      <AttachmentTrigger
         type="button"
         ref={trigger}
         data-testid="composer-attachment-preview"
         aria-label={`Preview ${file.name}`}
-        className="absolute inset-0 z-10 rounded-[9px] focus-visible:focus-line-inset"
+        className="rounded-[9px] focus-visible:focus-line-inset"
       />
     </PastedTextPreview>
   );
@@ -59,19 +60,28 @@ function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAs
   const type = useAuiState((s) => s.attachment.type);
   const name = useAuiState((s) => s.attachment.name);
   const file = useAuiState((s) => s.attachment.file);
+  const status = useAuiState((s) => s.attachment.status);
+  const state = status?.type === 'running' ? 'processing' : status?.type === 'incomplete' ? 'error' : 'done';
   const bytes = file?.size;
   const src = useAttachmentSrc();
   const isImage = type === 'image';
   const dimensions = useImageSize(isImage ? src : undefined);
   const size = bytes == null ? undefined : formatBytes(bytes);
   const kind = isImage ? dimensions : undefined;
-  const detail = [kind, size].filter(Boolean).join(' · ') || (isImage ? 'Image' : fileExtMeta(name).label);
+  const metadata = [kind, size].filter(Boolean).join(' · ') || (isImage ? 'Image' : fileExtMeta(name).label);
+  const detail =
+    state === 'processing'
+      ? 'Reading file…'
+      : status?.type === 'incomplete'
+        ? status.message || 'Read failed'
+        : metadata;
 
   return (
     <DraftTile
       testId="composer-attachment-tile"
       lead={isImage ? <ThumbLead src={src} /> : <ExtensionLead name={name} />}
       title={name}
+      state={state}
       detail={detail}
       full={`${name} · ${detail}`}
       remove={
@@ -80,14 +90,16 @@ function ComposerAttachmentTile({ insertAsText }: { insertAsText?: InsertPasteAs
         </AttachmentPrimitive.Remove>
       }
     >
-      {file?.type === PASTED_TEXT_MEDIA_TYPE && <ComposerPastedTextPreview file={file} insertAsText={insertAsText} />}
-      {isImage && (
+      {state === 'done' && file?.type === PASTED_TEXT_MEDIA_TYPE && (
+        <ComposerPastedTextPreview file={file} insertAsText={insertAsText} />
+      )}
+      {state === 'done' && isImage && (
         <AttachmentPreviewDialog>
-          <button
+          <AttachmentTrigger
             type="button"
             data-testid="composer-attachment-preview"
             aria-label={`Preview ${name}`}
-            className="absolute inset-0 z-10 rounded-[9px] focus-visible:focus-line-inset"
+            className="rounded-[9px] focus-visible:focus-line-inset"
           />
         </AttachmentPreviewDialog>
       )}
