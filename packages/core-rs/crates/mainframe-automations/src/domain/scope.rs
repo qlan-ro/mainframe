@@ -45,9 +45,8 @@ pub(crate) struct TokenInfo {
     /// Stamped by whoever produced the info; `info` defaults to `Builtin`
     /// because builtins are the only family with no stamping step.
     pub source_kind: TokenSourceKind,
-    /// The producing step's stored collision ordinal, so
-    /// `build_variable_namespace` can name this without consulting position.
-    /// `None` on a step saved before `outputName` existed.
+    /// The producing step's stored collision ordinal, so `build_variable_namespace` can name this
+    /// without consulting position. `None` on a step saved before `outputName` existed.
     pub name_ordinal: Option<u32>,
 }
 
@@ -77,7 +76,7 @@ fn stamp(kind: TokenSourceKind, mut infos: Vec<TokenInfo>) -> Vec<TokenInfo> {
 }
 
 /// The Repeat block's `Current item`, synthesized by every scope walk and
-/// never produced by a step (contract §5).
+/// never produced by a step.
 pub(crate) fn current_item_info() -> TokenInfo {
     TokenInfo {
         source_kind: TokenSourceKind::Item,

@@ -142,6 +142,19 @@ impl AutomationCheckpoint {
         self.recompute_wake_at();
         true
     }
+
+    /// The failure twin of `succeed_waiting_step`, with the same guard.
+    pub(crate) fn fail_waiting_step(&mut self, step_ref: &str, error: &str) -> bool {
+        let waiting = self
+            .steps
+            .get(step_ref)
+            .is_some_and(|entry| entry.status == StepStatus::Waiting);
+        if waiting {
+            self.fail_step_entry(step_ref, error);
+            self.recompute_wake_at();
+        }
+        waiting
+    }
 }
 
 #[cfg(test)]

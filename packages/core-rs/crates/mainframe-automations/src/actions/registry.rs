@@ -13,11 +13,9 @@ use super::manifest::ActionOutputType;
 use super::manifest::{ActionAuth, ActionField, ActionGroup, ActionManifest, ActionOutput};
 use super::{Action, ActionAvailability, ActionError};
 
-/// Wire projection of a manifest (types `ActionCatalogEntry`, the
-/// `GET /api/automation-actions` body). Owns dynamic `mcp:<server>:<tool>`
-/// ids the static manifest's `&'static str` cannot carry — that is the whole
-/// MCP seam at launch (contract §9: no client, no discovery, no
-/// `actions/mcp.rs`).
+/// Wire projection of a manifest (types `ActionCatalogEntry`, the `GET /api/automation-actions`
+/// body). Owns dynamic `mcp:<server>:<tool>` ids the static manifest's `&'static str` cannot carry
+/// — that is the whole MCP seam at launch (no client, no discovery, no `actions/mcp.rs`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionCatalogEntry {
@@ -77,7 +75,7 @@ impl ActionCatalogEntry {
     }
 
     /// The reserved shape a live MCP tool would occupy post-launch (R5):
-    /// `mcp:<server>:<tool>`, output `{result: text}` (contract §5). No field
+    /// `mcp:<server>:<tool>`, output `{result: text}`. No field
     /// schema — MCP tool schemas aren't known until discovery ships.
     #[cfg(test)]
     pub(crate) fn mcp_seam(server: &str, tool: &str) -> Self {

@@ -1,7 +1,6 @@
-//! Retry. The load-bearing detail is that attempts cannot be inferred by
-//! replaying the walk — `walk_frame` skips an already-`failed` entry — so each
-//! attempt gets its own frame plus a marker recording its outcome. These tests
-//! pin both halves.
+//! Retry. Each attempt gets its own frame plus a marker recording its
+//! outcome, so a replay resumes on the right attempt. These tests pin both
+//! halves.
 
 use std::sync::{Arc, Mutex};
 
@@ -114,10 +113,8 @@ async fn one_attempt_means_no_retry() {
 
 #[tokio::test]
 async fn re_advancing_does_not_re_run_a_settled_retry() {
-    // The replay hazard this block exists to survive: `walk_frame` treats an
-    // already-`failed` entry as settled, so without the attempt markers a
-    // second advance would walk the failed attempt, skip its failed step, and
-    // report the retry as a success.
+    // A second advance must read the attempt markers back rather than run
+    // the body again.
     let h = harness().await;
     let calls = Arc::new(Mutex::new(0));
     let engine = h.interpreter(flaky(1, calls.clone()));

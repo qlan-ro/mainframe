@@ -1,10 +1,9 @@
 //! Domain model for Automations v2 — serde shapes are the ratified wire
-//! contract (§1).
+//! contract.
 
 pub(crate) mod automation;
 pub(crate) mod catalog;
 pub(crate) mod comparators;
-pub(crate) mod concurrent_branch;
 pub(crate) mod condition;
 pub(crate) mod form;
 pub(crate) mod scope;
@@ -20,7 +19,6 @@ pub(crate) mod validate_concurrency;
 pub(crate) mod validate_variables;
 
 pub use automation::{AutomationCreateInput, AutomationDefinition, AutomationScope};
-pub(crate) use concurrent_branch::enclosing_concurrent_branch;
 pub use condition::{Comparator, ConditionMatch, ConditionRow, ConditionValue, ScalarValue};
 pub use form::{AutomationFormField, FormFieldType, ShowWhen};
 pub use step::{
@@ -64,7 +62,7 @@ mod validate_tests;
 #[cfg(test)]
 mod validate_variable_tests;
 
-/// The canonical fixtures (contract §8) must deserialize, and re-serialize to
+/// The canonical fixtures must deserialize, and re-serialize to
 /// the exact same JSON. These tests load them by relative path and never
 /// author their own.
 #[cfg(test)]

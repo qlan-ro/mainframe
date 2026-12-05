@@ -16,9 +16,9 @@ use std::time::Duration;
 use crate::error::StoreError;
 use crate::store::{AutomationCheckpoint, RunRecord, StepKind, StepStatus, epoch_ms_now};
 
+use super::OutOfBandOutcome;
 use super::advance::Interpreter;
 use super::out_of_band::patch_if_changed;
-use super::{OutOfBandOutcome, SettleError};
 
 const AGENT_DEADLINE_ERROR: &str = "agent step deadline exceeded";
 
@@ -29,7 +29,7 @@ pub const DUE_SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 impl Interpreter {
     /// Driven by the 30 s sweep: resolve every live run whose wakeAt
     /// has passed. ask_me waits carry `wakeAt: null` by design and are never
-    /// swept (no expiry — contract §9).
+    /// swept (no expiry).
     ///
     /// The sweep interval is also the resolution of a `wait`: a wait resumes
     /// on the first sweep at or after its wakeAt, so short waits round up.
@@ -75,9 +75,9 @@ impl Interpreter {
             match kind {
                 StepKind::AskAgent => {
                     let error = OutOfBandOutcome::Failed(AGENT_DEADLINE_ERROR.to_string());
-                    self.settle_out_of_band(&run.id, &step_ref, error)
-                        .await
-                        .map_err(SettleError::into_store_error)?
+                    if self.commit_out_of_band(&run.id, &step_ref, error).await? {
+                        self.spawn_advance(&run.id);
+                    }
                 }
                 StepKind::Wait => self.resume_wait(&run.id, &step_ref).await?,
                 _ => {}
@@ -100,15 +100,19 @@ impl Interpreter {
             return Ok(());
         }
 
-        // No emit here: A6 is already satisfied downstream. `advance` emits the
-        // whole run record on every park and terminal, and that payload carries
-        // the checkpoint this resume just settled — so the run view sees the
-        // transition on the next park without a second, identical event.
-        //
-        // Detached: `advance` runs to the next park or terminal, which can be a
-        // multi-minute step. Awaiting it here would stall every other due run
-        // behind this one and push out the sweep's own tick. `run_manually`
-        // spawns its advance for the same reason.
+        // No emit here: `advance` emits the whole run record on every park and
+        // terminal, and that payload carries the checkpoint this resume just
+        // settled, so the run view sees the transition without a second,
+        // identical event.
+        self.spawn_advance(run_id);
+        Ok(())
+    }
+
+    /// Detached: `advance` runs to the next park or terminal, which can be a
+    /// multi-minute step. Awaiting it in the sweep would stall every other
+    /// due run behind this one and push out the sweep's own tick.
+    /// `run_manually` spawns its advance for the same reason.
+    fn spawn_advance(self: &Arc<Self>, run_id: &str) {
         let interpreter = Arc::clone(self);
         let run_id = run_id.to_string();
         tokio::spawn(async move {
@@ -116,7 +120,6 @@ impl Interpreter {
                 tracing::error!(run_id, error = %err, "advance failed");
             }
         });
-        Ok(())
     }
 }
 

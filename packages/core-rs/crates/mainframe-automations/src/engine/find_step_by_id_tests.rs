@@ -34,7 +34,7 @@ fn expecting(step: Step) -> Step {
 
 /// `agent_settle.rs::load_waiting_expects` looks up `expects` via
 /// `find_step_by_id` — nested inside a `retry`, a miss silently drops the
-/// A2 output contract instead of failing loudly.
+/// structured output contract instead of failing loudly.
 #[tokio::test]
 async fn expects_inside_a_retry_still_parses_the_structured_output() {
     let rig = agent_rig(FakePorts::default()).await;
@@ -69,10 +69,9 @@ async fn expects_inside_a_retry_still_parses_the_structured_output() {
     );
 }
 
-/// The deadline sweep's out-of-band failure looks up `keepGoing` via
-/// `find_step_by_id` —
-/// nested inside a `retry`, a miss reads `false` and finalizes the run even
-/// when the step itself declared `keepGoing: true`.
+/// The deadline sweep's out-of-band failure looks up `keepGoing` via `find_step_by_id` — nested
+/// inside a `retry`, a miss reads `false` and finalizes the run even when the step itself declared
+/// `keepGoing: true`.
 #[tokio::test]
 async fn keep_going_inside_a_retry_is_honored_by_the_deadline_sweep() {
     let rig = agent_rig(FakePorts::default()).await;

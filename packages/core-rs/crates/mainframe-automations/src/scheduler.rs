@@ -1,6 +1,5 @@
 //! Pure schedule computation. A plain-language `SchedulePattern` compiles
-//! to a cron string evaluated in the caller's timezone (contract §1: all
-//! schedules run in local time — cron never crosses the API); croner does
+//! to a cron string evaluated in the caller's timezone (cron never crosses the API); croner does
 //! the occurrence math. The 30 s sweep lives in `triggers::sweep`.
 
 use std::str::FromStr;

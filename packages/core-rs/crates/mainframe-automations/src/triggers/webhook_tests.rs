@@ -1,6 +1,6 @@
 //! Webhook primitives: `sha256=<lowercase-hex>` HMAC verification
 //! (timing-safe, uppercase rejected), preset predicates, delivery ids, the
-//! A7 staleness window, and one-time secret provisioning.
+//! 10-minute staleness window, and one-time secret provisioning.
 
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::json;
@@ -142,6 +142,10 @@ fn staleness_is_a_ten_minute_window() {
     assert!(
         !is_stale_delivery(now + 60_000, now),
         "future skew tolerated"
+    );
+    assert!(
+        is_stale_delivery(i64::MIN, now),
+        "an absurd sender timestamp is stale, not an overflow"
     );
 }
 

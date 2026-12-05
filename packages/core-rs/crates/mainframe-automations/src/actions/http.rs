@@ -1,6 +1,8 @@
 //! Shared HTTP plumbing for the actions that call out: one client policy, one
 //! connector request/response path, one error-body rendering.
 
+use std::time::Duration;
+
 use serde::de::DeserializeOwned;
 
 use super::{ActionCtx, ActionError};
@@ -8,12 +10,22 @@ use super::{ActionCtx, ActionError};
 /// How much of a failed response body an error message quotes.
 const ERROR_BODY_SNIPPET_CHARS: usize = 500;
 
+/// Total deadline for a connector call or a token refresh. The runtime's
+/// builder sets none, and a step has no other bound: a server that accepts
+/// the connection and never answers would park the run until someone cancels
+/// it. `http.request` overrides this per request with its own `timeoutMs`.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
 /// The client every action that calls out uses: the runtime's defaults plus
-/// this crate's `User-Agent`. A build failure is kept and surfaces as the
-/// first request's error instead of silently falling back to a bare client.
+/// this crate's `User-Agent` and deadlines. A build failure is kept and
+/// surfaces as the first request's error instead of silently falling back to
+/// a bare client.
 pub(crate) fn client() -> Result<reqwest::Client, reqwest::Error> {
     mainframe_runtime::http::builder()
         .user_agent(crate::USER_AGENT)
+        .timeout(REQUEST_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
         .build()
 }
 

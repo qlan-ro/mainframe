@@ -1,7 +1,6 @@
-//! `http.request`. Contract §5: outputs are `{status: number, body: text}` ONLY
-//! — `headers` is dropped and `body` is always raw response text (no
-//! content-type-based JSON parsing). Non-2xx (>= 400; redirects are followed)
-//! fails the step, like run_command's non-zero-exit convention.
+//! `http.request` returns `{status: number, body: text}`. The body is raw response text regardless
+//! of content type. Non-2xx (>= 400; redirects are followed) fails the step, like run_command's
+//! non-zero-exit convention.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

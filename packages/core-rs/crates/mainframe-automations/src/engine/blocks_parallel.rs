@@ -14,10 +14,7 @@ use super::walk::{StepsResult, WalkCtx};
 
 /// Each branch gets `frame.pass(index)` — the same `#<i>`-suffix scheme a
 /// condition loop's pass uses, not `frame.iteration`: a `parallel` branch has
-/// no per-branch item, so nothing should push onto `current_items`. Reusing
-/// the same suffix shape is what lets `domain::concurrent_branch`'s
-/// ancestor-preserving lookup treat a `parallel` boundary exactly like a
-/// concurrent Repeat's.
+/// no per-branch item, so nothing should push onto `current_items`.
 pub(crate) async fn run_parallel(
     block: &ParallelBlock,
     checkpoint: AutomationCheckpoint,
