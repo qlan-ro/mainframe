@@ -60,7 +60,7 @@ brotli = "9"
 # The ACP facade's compressed replay batches: zlib-deflated
 # JSON carried as base64 text frames, so no WebSocket extension is needed.
 base64 = "0.23"
-# Keep the search crates on the versions shipped together in ripgrep 16.0.0.
+# Exact pins match the ripgrep 16.0.0 lockfile to preserve regex and gitignore parity with rg.
 ignore = "=0.4.35"
 grep-searcher = "=0.1.18"
 grep-regex = "=0.1.15"
