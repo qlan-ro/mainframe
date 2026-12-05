@@ -28,7 +28,7 @@ import {
   stamped,
   system,
   text,
-} from '../../../../../../../client-core/tests/transcript/view-model/turn/__tests__/fixtures';
+} from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 
 const open = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } };
 type Reply = [id: string, parts: Parameters<typeof assistant>[1], custom?: object];

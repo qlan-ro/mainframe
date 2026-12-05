@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./transcript/*": "./src/transcript/*.ts"
+    "./transcript/*": "./src/transcript/*.ts",
+    "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
+    "./test/synthetic-history": "./tests/synthetic-history.ts"
   },
   "scripts": {
     "lint": "eslint src",
@@ -14,8 +16,8 @@
   },
   "dependencies": {
     "@qlan-ro/mainframe-types": "workspace:*",
-    "fflate": "^0.8.3",
     "diff": "^9.0.0",
+    "fflate": "^0.8.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

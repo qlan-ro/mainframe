@@ -19,12 +19,10 @@ import { TerminalBody } from './TerminalBody';
 import { WebBody } from './WebBody';
 import { parseRead, plainLines } from './code-lines';
 import { useOpenEdit } from '../use-open-edit';
-
 export interface ToolBodyProps {
   part: ToolPart;
   status: ToolStatus;
 }
-
 /** Whether there is content for the tool-specific renderer. */
 export function hasToolBody(part: ToolPart, status: ToolStatus, background = false): boolean {
   const { text } = resolveResultText(part.result);
@@ -43,7 +41,6 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
       return false;
   }
 }
-
 /** The change a call made, or tried to make. */
 function ChangeBody({ part }: { part: ToolPart }) {
   const kind = toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write';
@@ -70,7 +67,6 @@ function ChangeBody({ part }: { part: ToolPart }) {
     />
   );
 }
-
 function EditBody({ part, status }: ToolBodyProps) {
   const { text } = resolveResultText(part.result);
   const { hunks } = resolveToolDiff(toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write', part.args, part.result);

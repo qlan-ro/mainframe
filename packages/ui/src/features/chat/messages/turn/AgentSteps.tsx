@@ -38,7 +38,6 @@ import { NestedSkills } from './turn-context';
 import { NestedProgress, NestedTurnsProvider, useNestedSlice } from './nested-turns';
 import { roundEnd } from './subagent-result-round';
 import { bareView, normal, resultView } from './agent-result-view';
-
 export function Block({
   label,
   tone,
@@ -63,7 +62,6 @@ export function Block({
     </div>
   );
 }
-
 export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'> {
   messages: readonly TranscriptMessage[];
   outcome: AgentOutcome;
@@ -86,16 +84,13 @@ export interface AgentStepsProps extends Omit<NestedScope, 'live' | 'cancelled'>
   earlierSteps?: ReactNode;
   resultRound?: 'initial' | 'resume';
 }
-
 function rawUserText(message: TranscriptMessage): string {
   return visibleMessageText(message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n'));
 }
-
 function userText(message: TranscriptMessage): string {
   const text = rawUserText(message);
   return parseAgentMessage(text)?.body ?? text;
 }
-
 /** A user message that says nothing but its text: no image, attachment or card is lost with it. */
 function onlyText(message: TranscriptMessage): boolean {
   const meta = messageMeta(message);

@@ -6,13 +6,7 @@ import { PanelColumnContext } from '@/features/session-panel/panel-control-store
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import type { ChatThreadState } from '../../../controller/chat-thread-state';
-import {
-  assistant,
-  bash,
-  scope,
-  text,
-  user,
-} from '../../../../../../../client-core/tests/transcript/view-model/turn/__tests__/fixtures';
+import { assistant, bash, scope, text, user } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 import type { TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { releaseTranscriptViewModels, transcriptViewModels, useTranscriptTurns } from '../use-transcript-turns';
 

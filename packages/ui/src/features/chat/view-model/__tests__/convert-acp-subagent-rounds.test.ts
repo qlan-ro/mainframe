@@ -11,7 +11,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { groupSteps } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 import { messageUnits } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units';
-import { scope } from '../../../../../../client-core/tests/transcript/view-model/turn/__tests__/fixtures';
+import { scope } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 
 const meta = (fields: Record<string, unknown>) => ({ '_mainframe.dev': fields });
 const turn = (role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({

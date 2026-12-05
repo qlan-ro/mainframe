@@ -56,7 +56,6 @@ interface Place {
   partLive: boolean;
   work: AgentWork;
 }
-
 function usePlace(
   call: SubagentCall | null,
   messages: readonly TranscriptMessage[],
@@ -77,7 +76,6 @@ function usePlace(
     return { pending, partLive, work: readAgentWork(asToolPart(call.part), pending, partLive, world) };
   }, [call, turns, pending, world]);
 }
-
 function Steps({
   call,
   work,
@@ -135,7 +133,6 @@ function Steps({
     </>
   );
 }
-
 interface ParentScopeProps {
   chatId: string;
   state: ChatThreadState;
