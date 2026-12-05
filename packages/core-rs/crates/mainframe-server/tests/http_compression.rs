@@ -9,6 +9,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[path = "http_compression/negotiation.rs"]
+mod negotiation;
 mod support;
 
 use std::io::Read;

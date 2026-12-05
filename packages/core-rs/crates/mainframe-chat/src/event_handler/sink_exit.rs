@@ -52,7 +52,7 @@ impl SessionSinkImpl {
         self.shared.deps.workflow_runs_stop_all(&self.chat_id);
 
         if !detached || expected.is_some() {
-            self.resolve_exit_gates();
+            self.resolve_pending_gates();
         }
         let interrupted = self.force_stopping.swap(false, Ordering::Relaxed);
         if expected != Some(true) {
@@ -124,7 +124,7 @@ impl SessionSinkImpl {
             });
         }
     }
-    fn resolve_exit_gates(&self) {
+    pub(super) fn resolve_pending_gates(&self) {
         let requests = self.permissions.lock_recover().end_session(&self.chat_id);
         for request_id in requests {
             self.notify_surface(ChatSurfaceEvent::GateResolved {
