@@ -38,6 +38,7 @@ pub(super) async fn link_project(ctx: &PluginContext, project_id: &str) {
     store::insert_link(
         ctx,
         &Link {
+            instance_id: nanoid::nanoid!(),
             project_id: project_id.to_string(),
             owner: OWNER.to_string(),
             repo: REPO.to_string(),

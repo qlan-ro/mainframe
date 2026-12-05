@@ -86,10 +86,7 @@ impl FsAttachmentContext {
         entity_id: &str,
         id: &str,
     ) -> Result<Option<AttachmentData>, PluginError> {
-        let Some(dir) = self
-            .entity_dir(entity_id)
-            .filter(|_| is_safe_identifier(id))
-        else {
+        let Some(dir) = self.entity_dir(entity_id).filter(|_| is_attachment_id(id)) else {
             return Ok(None);
         };
         let Some(meta_raw) = read_if_exists(&dir.join(format!("{id}.json"))).await? else {
@@ -98,7 +95,7 @@ impl FsAttachmentContext {
         let meta: PluginAttachmentMeta = match serde_json::from_slice(&meta_raw) {
             Ok(meta) => meta,
             Err(error) => {
-                tracing::warn!(entity_id, id, %error, "unreadable plugin attachment metadata");
+                tracing::warn!(id, category = ?error.classify(), "unreadable plugin attachment metadata");
                 return Ok(None);
             }
         };
@@ -122,16 +119,21 @@ impl FsAttachmentContext {
         };
         let mut metas = Vec::new();
         while let Some(entry) = entries.next_entry().await? {
-            if !entry.file_name().to_string_lossy().ends_with(".json") {
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|n| n.strip_suffix(".json"))
+                .filter(|id| is_attachment_id(id))
+            else {
                 continue;
-            }
+            };
             let Some(bytes) = read_if_exists(&entry.path()).await? else {
                 continue;
             };
             match serde_json::from_slice::<PluginAttachmentMeta>(&bytes) {
                 Ok(meta) => metas.push(meta),
                 Err(error) => tracing::warn!(
-                    path = %entry.path().display(), %error,
+                    id, category = ?error.classify(),
                     "skipping unreadable plugin attachment metadata"
                 ),
             }
@@ -141,10 +143,7 @@ impl FsAttachmentContext {
     }
 
     pub async fn delete(&self, entity_id: &str, id: &str) -> Result<(), PluginError> {
-        let Some(dir) = self
-            .entity_dir(entity_id)
-            .filter(|_| is_safe_identifier(id))
-        else {
+        let Some(dir) = self.entity_dir(entity_id).filter(|_| is_attachment_id(id)) else {
             return Ok(());
         };
         let Some(mut entries) = read_dir_if_exists(&dir).await? else {
@@ -158,11 +157,18 @@ impl FsAttachmentContext {
             if (name == json_name || name.starts_with(&data_prefix))
                 && let Err(error) = tokio::fs::remove_file(entry.path()).await
             {
-                tracing::warn!(%error, path = %entry.path().display(), "failed to remove attachment context file");
+                tracing::warn!(id, category = ?error.kind(), "failed to remove attachment context file");
             }
         }
         Ok(())
     }
+}
+
+fn is_attachment_id(id: &str) -> bool {
+    id.len() == 21
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 async fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, PluginError> {
@@ -191,7 +197,7 @@ async fn find_data_file(dir: &Path, id: &str) -> Result<Option<PathBuf>, PluginE
     while let Some(entry) = entries.next_entry().await? {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with(&prefix) && !name.ends_with(".json") {
+        if name.starts_with(&prefix) {
             return Ok(Some(entry.path()));
         }
     }

@@ -12,7 +12,7 @@ use crate::PluginError;
 use crate::context::PluginContext;
 use crate::todos_github::schema::apply_github_schema;
 
-const TARGET_VERSION: i64 = 1;
+const TARGET_VERSION: i64 = 2;
 
 const BASE_DDL: &str = "
 CREATE TABLE IF NOT EXISTS todos (
@@ -45,10 +45,24 @@ const COLUMN_ADDS: &[(&str, &str)] = &[
     ),
 ];
 
-const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    up: initial_schema,
-}];
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        up: initial_schema,
+    },
+    Migration {
+        version: 2,
+        up: link_identity,
+    },
+];
+
+fn link_identity(db: &Connection) -> Result<(), DbError> {
+    db.execute_batch(
+        "ALTER TABLE github_links ADD COLUMN instance_id TEXT NOT NULL DEFAULT '';
+        UPDATE github_links SET instance_id = lower(hex(randomblob(16)))",
+    )?;
+    Ok(())
+}
 
 pub(crate) async fn run(ctx: &PluginContext) -> Result<(), PluginError> {
     ctx.db()?

@@ -69,6 +69,7 @@ pub(crate) async fn put_link(
     };
 
     let link = store::Link {
+        instance_id: nanoid::nanoid!(),
         project_id,
         owner,
         repo,

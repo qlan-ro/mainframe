@@ -87,17 +87,19 @@ impl FromRow for ReportRow {
 /// unlinked repo comes back, and this returns `false`.
 pub(crate) async fn finish_run(
     ctx: &PluginContext,
+    instance_id: &str,
     run: &Run,
     report_rows: &[ReportRow],
     keep: i64,
 ) -> Result<bool, PluginError> {
+    let instance_id = instance_id.to_owned();
     let (run, report_rows) = (run.clone(), report_rows.to_vec());
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
             let linked = transaction.execute(
-                "UPDATE github_links SET last_synced_at = ? WHERE project_id = ?",
-                params![run.finished_at, run.project_id],
+                "UPDATE github_links SET last_synced_at = ? WHERE project_id = ? AND instance_id = ?",
+                params![run.finished_at, run.project_id, instance_id],
             )?;
             if linked == 0 {
                 return Ok(false);

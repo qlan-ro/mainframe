@@ -10,6 +10,7 @@ use super::prune_runs_in;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Link {
+    pub instance_id: String,
     pub project_id: String,
     pub owner: String,
     pub repo: String,
@@ -24,6 +25,7 @@ impl FromRow for Link {
 
     fn from_row(row: &rusqlite::Row<'_>) -> Result<Self, PluginError> {
         Ok(Self {
+            instance_id: row.get("instance_id")?,
             project_id: row.get("project_id")?,
             owner: row.get("owner")?,
             repo: row.get("repo")?,
@@ -43,10 +45,11 @@ pub(crate) async fn insert_link(ctx: &PluginContext, link: &Link) -> Result<bool
         .call(move |db| {
             let inserted = db.execute(
                 "INSERT INTO github_links
-                   (project_id, owner, repo, remote_name, credential_label, last_synced_at, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                   (instance_id, project_id, owner, repo, remote_name, credential_label, last_synced_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(project_id) DO NOTHING",
                 params![
+                    link.instance_id,
                     link.project_id,
                     link.owner,
                     link.repo,

@@ -23,6 +23,7 @@ async fn setup() -> todos::tests::Harness {
 
 fn sample_link(project_id: &str) -> Link {
     Link {
+        instance_id: nanoid::nanoid!(),
         project_id: project_id.to_string(),
         owner: "acme".to_string(),
         repo: "widgets".to_string(),

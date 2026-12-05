@@ -141,7 +141,7 @@ async fn run_sync_inner(ctx: &PluginContext, project_id: &str) -> Result<store::
         failure_kind: stop.as_ref().map(|reason| reason.kind.to_string()),
         failure_message: stop.map(|reason| reason.message),
     };
-    store::finish_run(ctx, &run, &report_rows, KEEP_RUNS).await?;
+    store::finish_run(ctx, &link.instance_id, &run, &report_rows, KEEP_RUNS).await?;
     Ok(run)
 }
 

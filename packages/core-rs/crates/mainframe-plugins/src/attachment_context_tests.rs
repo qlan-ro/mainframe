@@ -92,7 +92,10 @@ async fn list_returns_attachments_oldest_first() {
     let ctx = FsAttachmentContext::new(dir.path().join("attachments"));
     let entity = dir.path().join("attachments").join("todo-1");
     std::fs::create_dir_all(&entity).unwrap();
-    for (id, created_at) in [("b", "2026-01-02T00:00:00Z"), ("a", "2026-01-01T00:00:00Z")] {
+    for (id, created_at) in [
+        ("bbbbbbbbbbbbbbbbbbbbb", "2026-01-02T00:00:00Z"),
+        ("aaaaaaaaaaaaaaaaaaaaa", "2026-01-01T00:00:00Z"),
+    ] {
         let meta = PluginAttachmentMeta {
             id: id.into(),
             filename: format!("{id}.txt"),
@@ -113,5 +116,21 @@ async fn list_returns_attachments_oldest_first() {
         .into_iter()
         .map(|meta| meta.id)
         .collect();
-    assert_eq!(ids, ["a", "b"]);
+    assert_eq!(ids, ["aaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbb"]);
+}
+
+#[tokio::test]
+async fn json_payload_lists_once_and_downloads_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = FsAttachmentContext::new(dir.path());
+    let payload = br#"{"id":"fake","filename":"fake","mimeType":"text/plain","sizeBytes":0,"createdAt":"today"}"#;
+    let meta = ctx
+        .save("todo", upload("report.json", payload))
+        .await
+        .unwrap();
+    let listed = ctx.list("todo").await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, meta.id);
+    let data = ctx.get("todo", &meta.id).await.unwrap().unwrap();
+    assert_eq!(base64_data::decode_lenient(&data.data), payload);
 }

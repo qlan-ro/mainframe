@@ -33,9 +33,8 @@ async fn link_insert_read_delete() {
 #[tokio::test]
 async fn a_run_finishing_after_its_link_was_deleted_writes_nothing() {
     let h = setup().await;
-    store::insert_link(&h.ctx, &sample_link("p1"))
-        .await
-        .unwrap();
+    let original = sample_link("p1");
+    store::insert_link(&h.ctx, &original).await.unwrap();
     let run = store::Run {
         id: "run-1".to_string(),
         project_id: "p1".to_string(),
@@ -47,7 +46,11 @@ async fn a_run_finishing_after_its_link_was_deleted_writes_nothing() {
         failure_kind: None,
         failure_message: None,
     };
-    assert!(store::finish_run(&h.ctx, &run, &[], 10).await.unwrap());
+    assert!(
+        store::finish_run(&h.ctx, &original.instance_id, &run, &[], 10)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         store::read_link(&h.ctx, "p1")
             .await
@@ -63,8 +66,23 @@ async fn a_run_finishing_after_its_link_was_deleted_writes_nothing() {
         id: "run-2".to_string(),
         ..run
     };
-    assert!(!store::finish_run(&h.ctx, &late, &[], 10).await.unwrap());
+    assert!(
+        !store::finish_run(&h.ctx, &original.instance_id, &late, &[], 10)
+            .await
+            .unwrap()
+    );
     assert!(store::read_link(&h.ctx, "p1").await.unwrap().is_none());
+    let replacement = sample_link("p1");
+    store::insert_link(&h.ctx, &replacement).await.unwrap();
+    assert!(
+        !store::finish_run(&h.ctx, &original.instance_id, &late, &[], 10)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store::read_link(&h.ctx, "p1").await.unwrap(),
+        Some(replacement)
+    );
     assert!(store::latest_run(&h.ctx, "p1").await.unwrap().is_none());
 }
 
