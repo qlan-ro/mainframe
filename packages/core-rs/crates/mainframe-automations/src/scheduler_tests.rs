@@ -109,6 +109,14 @@ fn daily_in_the_spring_forward_gap_snaps_to_the_first_valid_time() {
 }
 
 #[test]
+fn latest_occurrence_after_the_spring_forward_gap_returns_the_snapped_slot() {
+    let latest = latest_occurrence_at_or_before(&daily("02:30"), &ny(2026, 3, 8, 3, 15))
+        .unwrap()
+        .unwrap();
+    assert_eq!(latest, ny(2026, 3, 8, 3, 0));
+}
+
+#[test]
 fn daily_next_occurrence_crosses_the_fall_back_edge_on_wall_clock() {
     // 2026-11-01 02:00 EDT → 01:00 EST: the day is 25h long.
     let before = ny(2026, 10, 31, 21, 0);
