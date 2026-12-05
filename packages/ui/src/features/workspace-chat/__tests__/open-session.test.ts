@@ -58,7 +58,13 @@ describe('openSessionBeside', () => {
   });
 
   it('is keyed by the daemon’s id for a session created this run', () => {
-    openSessionBeside(threads('main', [{ id: '__LOCALID_5x', remoteId: 'chat-5', title: 'New' }]), 'chat-5');
+    openSessionBeside(
+      threads('__LOCALID_main', [
+        { id: '__LOCALID_main', remoteId: 'main' },
+        { id: '__LOCALID_5x', remoteId: 'chat-5', title: 'New' },
+      ]),
+      '__LOCALID_5x',
+    );
     expect(tabs().map((t) => t.chatId)).toEqual(['chat-5']);
   });
 });
