@@ -2,7 +2,7 @@
 //! (timing-safe, uppercase rejected), preset predicates, delivery ids, the
 //! A7 staleness window, and one-time secret provisioning.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::json;
 use sha2::Sha256;
 
