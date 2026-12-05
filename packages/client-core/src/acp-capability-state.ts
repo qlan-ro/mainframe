@@ -44,6 +44,7 @@ export function initializeRequest(
   return {
     protocolVersion: PINNED_PROTOCOL_VERSION,
     info,
+    // The daemon echoes supported extensions before the client relies on them.
     _meta: {
       [MAINFRAME_META_NAMESPACE]: {
         revisionCursors: true,

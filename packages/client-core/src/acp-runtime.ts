@@ -13,7 +13,7 @@ export interface AcpBinaryRuntime {
 }
 
 export interface AcpRuntime extends AcpClock, AcpReplayRuntime {
-  reportListenerFailure(message: string): void;
+  reportListenerFailure(message: string, error: unknown): void;
   socketErrorMessage?(event?: { message?: string }): string | undefined;
   binary?: AcpBinaryRuntime;
   formatRpcError?(error: { code: number; message: string; data?: unknown }): unknown;

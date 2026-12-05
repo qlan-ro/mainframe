@@ -35,13 +35,17 @@ export type SessionUpdateListener = (sessionId: string, update: SessionUpdate) =
 export type PermissionRequestListener = (id: JsonRpcRequestId, request: RequestPermissionRequest) => void;
 export type GateResolvedListener = (sessionId: string, requestId: string) => void;
 export type CompactionListener = (sessionId: string, phase: 'started' | 'done') => void;
+/** The provider may omit the maximum attempt count. */
 export type RetryStatusListener = (sessionId: string, status: { attempt: number; maxAttempts?: number }) => void;
 export type TranscriptClearedListener = (sessionId: string) => void;
 export type QueueStateListener = (sessionId: string, refs: QueuedMessageRef[]) => void;
 export type ResyncListener = (sessionId: string) => void;
+/** Closes one resume replay. An absent aborted flag is a normal close. */
 export type ReplayCompleteListener = (sessionId: string, aborted: boolean) => void;
+/** Advances the durable revision cursor outside a resume round trip. */
 export type CursorListener = (sessionId: string, cursor: RevisionCursor) => void;
 export type TurnRowListener = (sessionId: string, row: TurnRowInfo) => void;
+/** A rejected snapshot must not publish. The session ID can be absent on malformed input. */
 export type SnapshotRejectedListener = (sessionId: string | undefined) => void;
 export type HeartbeatListener = (sequence: number) => void;
 
@@ -247,6 +251,7 @@ export class AcpNotificationRouter {
     }
   }
 
+  /** Permission events are requests because the daemon expects an error reply if validation fails. */
   handleRequest(request: JsonRpcRequest): void {
     if (request.method !== 'session/request_permission' || request.id == null) return;
     const parsed = parseOrWarn(

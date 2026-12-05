@@ -8,6 +8,7 @@
     "verbatimModuleSyntax": true,
     "strict": true,
     "noEmit": true,
+    // The types barrel includes DOM host declarations, and thread-stream uses an older Node type.
     "skipLibCheck": true
   },
   "include": ["src/**/*.ts"]

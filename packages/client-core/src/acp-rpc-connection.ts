@@ -167,14 +167,15 @@ export class RpcConnection {
       while (!this.blocked && this.backlog.length > 0) {
         try {
           this.receive(this.backlog.shift()!);
-        } catch {
+        } catch (error) {
           // A throwing listener loses only its own message, as before binary frames.
-          this.runtime.reportListenerFailure('[acp-client] a held message failed while draining the backlog');
+          this.runtime.reportListenerFailure('[acp-client] a held message failed while draining the backlog', error);
         }
       }
     });
   }
 
+  // RPC classification follows daemon key presence, including a request whose id is null.
   private handleMessage(raw: string): Promise<void> | undefined {
     let value: unknown;
     try {

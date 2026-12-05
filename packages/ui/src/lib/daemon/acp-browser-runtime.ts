@@ -18,7 +18,7 @@ export function browserAcpRuntime(): AcpRuntime {
       return bytes;
     },
     warn: (message) => console.warn(message),
-    reportListenerFailure: (message) => console.error(message),
+    reportListenerFailure: (message, error) => console.error(message, error),
     socketErrorMessage: () => undefined,
     formatRpcError: (error) => error,
     binary: supportsBinary

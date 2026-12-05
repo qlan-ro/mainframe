@@ -5,7 +5,7 @@ export class FakeSocket implements ClientSocket {
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
   onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
+  onerror: ClientSocket['onerror'] = null;
   sent: unknown[] = [];
   closed = false;
 

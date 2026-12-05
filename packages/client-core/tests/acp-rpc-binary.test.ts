@@ -14,7 +14,7 @@ class FakeSocket implements ClientSocket {
   onopen: (() => void) | null = null;
   onmessage: ((ev: { data: string | ArrayBuffer }) => void) | null = null;
   onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
+  onerror: ClientSocket['onerror'] = null;
   send(): void {}
   close(): void {
     this.onclose?.();
@@ -120,9 +120,10 @@ describe('binary history responses', () => {
   it('delivers held messages in order even when an earlier listener throws', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { conn, socket } = await open();
+    const failure = new Error('listener failed');
     const seen: string[] = [];
     conn.onNotification((n) => {
-      if (n.method === 'a') throw new Error('listener failed');
+      if (n.method === 'a') throw failure;
       seen.push(n.method);
     });
     const frames = binaryFramesFor('1', many(300_000));
@@ -134,7 +135,7 @@ describe('binary history responses', () => {
     await request;
     await settle();
     expect(seen).toEqual(['b']);
-    expect(error).toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('draining the backlog'), failure);
     error.mockRestore();
   });
 

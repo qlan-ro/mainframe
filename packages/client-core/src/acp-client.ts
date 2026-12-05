@@ -59,11 +59,11 @@ export type { ReplayCursor };
 export type GapListener = () => void;
 
 export interface AcpFacadeClientDeps {
+  /** Resolved on every connection attempt so reconnects can follow a changed daemon target. */
   url: () => string;
   createSocket: ClientSocketFactory;
   clientInfo: { name: string; version: string };
 }
-
 export class AcpFacadeClient {
   private connection: RpcConnection | null = null;
   private watchdog: HeartbeatWatchdog | null = null;
@@ -92,13 +92,13 @@ export class AcpFacadeClient {
   onCapabilitiesChanged(listener: CapabilitiesListener): () => void {
     return this.capabilities.subscribe(listener);
   }
+  /** Distinguishes a live-socket gap from a reconnect that already installed a new socket. */
   get connectionGeneration(): number {
     return this.generation;
   }
   get connected(): boolean {
     return this.connection !== null;
   }
-
   ensureConnected(): Promise<InitializeResponse> {
     this.manuallyClosed = false;
     if (this.connectPromise) return this.connectPromise;
@@ -135,7 +135,6 @@ export class AcpFacadeClient {
       throw error;
     }
   }
-
   disconnect(): void {
     this.connectAttempt += 1;
     this.manuallyClosed = true;
@@ -154,12 +153,11 @@ export class AcpFacadeClient {
     const result = await this.requireConnection().sendRequest('session/prompt', request);
     return PromptResponseSchema.parse(result);
   }
-
   cancel(sessionId: string): void {
     const notification: CancelSessionNotification = { sessionId };
     this.requireConnection().sendNotification('session/cancel', notification);
   }
-
+  /** Best effort after disconnect, since dropping the socket already detached its streams. */
   detach(sessionId: string): void {
     if (!this.connected) return;
     this.requireConnection().sendNotification('_mainframe.dev/session_detach', { sessionId });
@@ -197,18 +195,15 @@ export class AcpFacadeClient {
   historyAround(params: HistoryAroundParams) {
     return requestHistoryAround(this.requireConnection(), params);
   }
-
   subagentHistoryPage(params: SubagentPageParams, apply: (page: HistoryPageResult) => void) {
     return requestHistoryPage(this.requireConnection(), params, apply);
   }
   historySearch(sessionId: string, query: string) {
     return requestHistorySearch(this.requireConnection(), sessionId, query);
   }
-
   subagentHistoryExport(sessionId: string, agentId: string, workflowRunId?: string) {
     return requestSubagentExport(this.requireConnection(), { sessionId, agentId, workflowRunId });
   }
-
   respondPermission(id: JsonRpcRequestId, response: RequestPermissionResponse): void {
     this.requireConnection().respond(id, response);
   }
@@ -224,6 +219,7 @@ export class AcpFacadeClient {
   onCompaction(listener: CompactionListener): () => void {
     return this.router.onCompaction(listener);
   }
+  /** Retry status is transient and never replayed. */
   onRetryStatus(listener: RetryStatusListener): () => void {
     return this.router.onRetryStatus(listener);
   }
@@ -233,6 +229,7 @@ export class AcpFacadeClient {
   onQueueState(listener: QueueStateListener): () => void {
     return this.router.onQueueState(listener);
   }
+  /** Front eviction requires replay while preserving the transcript already on screen. */
   onResync(listener: ResyncListener): () => void {
     return this.router.onResync(listener);
   }
@@ -245,6 +242,7 @@ export class AcpFacadeClient {
   onTurnRow(listener: TurnRowListener): () => void {
     return this.router.onTurnRow(listener);
   }
+  /** An unreadable turn-row snapshot requires the session to cancel replay and resume. */
   onSnapshotRejected(listener: SnapshotRejectedListener): () => void {
     return this.router.onSnapshotRejected(listener);
   }
@@ -252,6 +250,7 @@ export class AcpFacadeClient {
     this.gapListeners.add(listener);
     return () => this.gapListeners.delete(listener);
   }
+  /** Install negotiation in the reply handler before the next session frame can dispatch. */
   private acceptInitialize(connection: RpcConnection, result: unknown): InitializeResponse {
     const response = InitializeResponseSchema.parse(result);
     if (response.protocolVersion !== PINNED_PROTOCOL_VERSION) {

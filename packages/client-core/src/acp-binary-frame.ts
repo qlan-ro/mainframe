@@ -1,3 +1,4 @@
+// Header layout mirrors mainframe-acp/src/binary_frame.rs and uses big-endian integers.
 import type { AcpBinaryRuntime } from './acp-runtime';
 import type { InflatedBatch } from '@qlan-ro/mainframe-types';
 
