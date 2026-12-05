@@ -18,28 +18,7 @@ pub(crate) fn group_task_children(
     parts: &[PartEntry],
     categories: &ToolCategories,
 ) -> Vec<PartEntry> {
-    let mut groups: HashMap<String, TaskGroupEntry> = HashMap::new();
-    let parents: std::collections::HashSet<_> = parts
-        .iter()
-        .filter_map(PartEntry::parent_tool_use_id)
-        .collect();
-    for part in parts {
-        if let Some(tc) = part.as_tool_call()
-            && with_parent_id(tc.parent_tool_use_id).is_none()
-            && (is_subagent_tool(tc.tool_name, categories)
-                || (tc.tool_name == "SendMessage" && parents.contains(tc.tool_call_id)))
-        {
-            groups.insert(
-                tc.tool_call_id.to_string(),
-                TaskGroupEntry {
-                    tool_call_id: tc.tool_call_id.to_string(),
-                    task_args: tc.args.clone(),
-                    children: Vec::new(),
-                },
-            );
-        }
-    }
-
+    let mut groups = initial_groups(parts, categories);
     let mut slots: Vec<Slot> = Vec::new();
     for part in parts {
         if let Some(tc) = part.as_tool_call()
@@ -69,4 +48,32 @@ pub(crate) fn group_task_children(
             Slot::Group(id) => groups.remove(&id).map(PartEntry::TaskGroup),
         })
         .collect()
+}
+
+fn initial_groups(
+    parts: &[PartEntry],
+    categories: &ToolCategories,
+) -> HashMap<String, TaskGroupEntry> {
+    let mut groups: HashMap<String, TaskGroupEntry> = HashMap::new();
+    let parents: std::collections::HashSet<_> = parts
+        .iter()
+        .filter_map(PartEntry::parent_tool_use_id)
+        .collect();
+    for part in parts {
+        if let Some(tc) = part.as_tool_call()
+            && with_parent_id(tc.parent_tool_use_id).is_none()
+            && (is_subagent_tool(tc.tool_name, categories)
+                || (tc.tool_name == "SendMessage" && parents.contains(tc.tool_call_id)))
+        {
+            groups.insert(
+                tc.tool_call_id.to_string(),
+                TaskGroupEntry {
+                    tool_call_id: tc.tool_call_id.to_string(),
+                    task_args: tc.args.clone(),
+                    children: Vec::new(),
+                },
+            );
+        }
+    }
+    groups
 }
