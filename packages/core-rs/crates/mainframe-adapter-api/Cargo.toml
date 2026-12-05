@@ -12,6 +12,7 @@ workspace = true
 test-support = []
 
 [dependencies]
+url = "2"
 mainframe-display = { workspace = true }
 mainframe-runtime = { workspace = true }
 thiserror = { workspace = true }

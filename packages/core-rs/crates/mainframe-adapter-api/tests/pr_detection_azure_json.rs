@@ -60,3 +60,20 @@ fn azure_cli_json_without_a_repository_is_not_a_pr() {
     assert!(extract_pr_from_tool_result(r#"{"pullRequestId": 9}"#).is_none());
     assert!(extract_pr_from_tool_result(r#"{"pullRequestId": 9, "repository": "#).is_none());
 }
+
+#[test]
+fn rejects_an_extra_suffix_on_the_repository_host() {
+    let json = r#"{"pullRequestId":12,"repository":{"name":"api",
+        "webUrl":"https://sample.visualstudio.com.example.invalid/project/_git/api"}}"#;
+    assert!(extract_pr_from_tool_result(json).is_none());
+}
+
+#[test]
+fn prefers_the_created_pr_over_a_description_link() {
+    let json = r#"{"description":"See https://github.com/example/sample/pull/7",
+        "pullRequestId":12,"repository":{"name":"api","webUrl":"https://dev.azure.com/sample/project/_git/api"}}"#;
+    assert_eq!(
+        extract_pr_from_tool_result(json).unwrap().url,
+        "https://dev.azure.com/sample/project/_git/api/pullrequest/12"
+    );
+}

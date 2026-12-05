@@ -105,7 +105,7 @@ fn parse_azure_pr_json(text: &str) -> Option<DetectedPrCore> {
     };
     Some(DetectedPrCore {
         url: format!("{web_url}/pullrequest/{number}"),
-        owner: azure_org(&web_url)?.to_string(),
+        owner: azure_org(&web_url)?,
         repo: repo.to_string(),
         number,
     })
@@ -137,20 +137,22 @@ fn encode_path_segment(segment: &str) -> String {
 
 /// The organization in `https://dev.azure.com/{org}/…` or
 /// `https://{org}.visualstudio.com/…`.
-fn azure_org(url: &str) -> Option<&str> {
-    let rest = url.strip_prefix("https://")?;
-    let org = match rest.strip_prefix("dev.azure.com/") {
-        Some(path) => path.split('/').next()?,
-        None => rest.split_once(".visualstudio.com")?.0,
+fn azure_org(input: &str) -> Option<String> {
+    let url = url::Url::parse(input).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return None;
+    }
+    let org = match url.host_str()? {
+        "dev.azure.com" => url.path_segments()?.next()?,
+        host => host.strip_suffix(".visualstudio.com")?,
     };
-    (!org.is_empty() && !org.contains(['/', '@'])).then_some(org)
+    (!org.is_empty()).then(|| org.to_owned())
 }
 
-/// The first PR a tool result names: a GitHub, GitLab or Azure DevOps URL, then
-/// Azure CLI JSON.
+/// Prefer the Azure CLI record over links mentioned in its description.
 pub fn extract_pr_from_tool_result(text: &str) -> Option<DetectedPrCore> {
-    parse_pr_url(text)
+    parse_azure_pr_json(text)
+        .or_else(|| parse_pr_url(text))
         .or_else(|| parse_gitlab_mr_url(text))
         .or_else(|| parse_azure_pr_url(text))
-        .or_else(|| parse_azure_pr_json(text))
 }
