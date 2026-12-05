@@ -1649,8 +1649,8 @@ dependencies = [
  "mainframe-adapter-api",
  "mainframe-background-tasks",
  "mainframe-display",
+ "mainframe-runtime",
  "mainframe-types",
- "reqwest",
  "serde",
  "serde_json",
  "tempfile",
@@ -1824,6 +1824,7 @@ dependencies = [
 name = "mainframe-github"
 version = "0.0.0"
 dependencies = [
+ "mainframe-runtime",
  "mainframe-types",
  "reqwest",
  "serde",
@@ -1926,6 +1927,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "webpki-root-certs",
 ]
 
 [[package]]

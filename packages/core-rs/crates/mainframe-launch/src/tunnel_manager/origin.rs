@@ -88,7 +88,8 @@ async fn check_https_origin(port: u16) -> Result<(), String> {
 }
 
 fn origin_client() -> Result<reqwest::Client, reqwest::Error> {
-    reqwest::Client::builder()
+    // A redirect only proves that the original origin answered.
+    mainframe_runtime::http::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
 }
