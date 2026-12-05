@@ -78,6 +78,7 @@ function ComposerInputField({
     <ComposerPrimitive.Input
       ref={textareaRef}
       data-testid="chat-composer-input"
+      data-slot="input-group-control"
       data-mf-composer-input
       data-noring
       cancelOnEscape={false}
