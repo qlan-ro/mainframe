@@ -15,7 +15,7 @@ import type { Plugin } from 'vite';
  * changes, to re-verify this. Tests and the dev server use the real modules.
  */
 const STREAMDOWN_UNUSED = new Set(['rehype-raw', 'rehype-sanitize', 'rehype-harden']);
-const STREAMDOWN_STUB = resolve(__dirname, './build-stubs/streamdown-unused.js');
+const STREAMDOWN_STUB = resolve(import.meta.dirname, './build-stubs/streamdown-unused.js');
 const streamdownImporter = /[\\/]node_modules[\\/]streamdown[\\/]/;
 
 function stubStreamdownHtmlPlugins(): Plugin {
@@ -37,7 +37,7 @@ export default defineConfig(() => ({
   // safe; opt one out with a `'use no memo'` directive plus a one-line reason.
   plugins: [stubStreamdownHtmlPlugins(), tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] })],
   resolve: {
-    alias: { '@': resolve(__dirname, './src') },
+    alias: { '@': resolve(import.meta.dirname, './src') },
   },
   // Prevent vite from obscuring rust errors
   clearScreen: false,
