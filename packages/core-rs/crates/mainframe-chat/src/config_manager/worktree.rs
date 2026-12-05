@@ -98,9 +98,10 @@ impl ChatConfigManager {
             fut.await;
         }
 
+        self.apply_worktree_update(&cell, chat_id, None, None, None, None)?;
         self.remove_disabled_worktree(chat_id, &project_id, &worktree_path, branch_name.as_deref())
             .await;
-        self.apply_worktree_update(&cell, chat_id, None, None, None, None)
+        Ok(())
     }
 
     async fn remove_disabled_worktree(
