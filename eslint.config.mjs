@@ -13,6 +13,51 @@ export default defineConfig(
     },
   },
   {
+    files: ['packages/client-core/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'react',
+                'react/**',
+                'react-dom',
+                'react-dom/**',
+                'react-native',
+                'react-native/**',
+                'react-native-web',
+                'react-native-web/**',
+                '@react-native/**',
+                '@react-native-community/**',
+                'expo',
+                'expo/**',
+                'expo-*',
+                'expo-*/**',
+                '@expo/**',
+                '@assistant-ui/**',
+                '@tauri-apps/**',
+                '@radix-ui/**',
+                '@qlan-ro/mainframe-ui',
+                '@qlan-ro/mainframe-ui/**',
+                '@qlan-ro/mainframe-mobile',
+                '@qlan-ro/mainframe-mobile/**',
+                '@qlan-ro/mainframe-app-tauri',
+                '@qlan-ro/mainframe-app-tauri/**',
+                '@/**',
+                '**/ui/**',
+                '**/mobile/**',
+                '**/app-tauri/**',
+              ],
+              message: 'Keep platform adapters in the consuming app.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Rules of Hooks plus the React Compiler diagnostics.
     files: ['packages/ui/src/**/*.{ts,tsx}'],
     extends: [reactHooks.configs.flat.recommended],

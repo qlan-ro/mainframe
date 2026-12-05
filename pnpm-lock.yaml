@@ -58,6 +58,8 @@ importers:
         specifier: ^2.12.6
         version: 2.12.6
 
+  packages/client-core: {}
+
   packages/e2e:
     devDependencies:
       '@playwright/test':
