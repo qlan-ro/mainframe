@@ -42,6 +42,7 @@ import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
+import { matchesProjectScope } from '../filter/apply-session-filters';
 import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
@@ -65,8 +66,7 @@ function rememberActiveSession(active: SessionItem | undefined): void {
 /** Clear the project scope when the activated chat's project falls outside it. */
 function clearFilterOnCrossProject(active: SessionItem | undefined): void {
   const { filterProjectIds, clearProjectFilter } = useSessionFilters.getState();
-  const projectId = active?.custom?.projectId;
-  if (filterProjectIds.size > 0 && projectId != null && !filterProjectIds.has(projectId)) {
+  if (active?.custom?.projectId != null && !matchesProjectScope(active, filterProjectIds)) {
     clearProjectFilter();
   }
 }

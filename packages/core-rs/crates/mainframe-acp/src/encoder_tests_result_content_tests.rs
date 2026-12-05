@@ -24,6 +24,7 @@ fn edit_diff_content() -> mainframe_types::acp::tool_call::Diff {
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
                 denied: false,
+                interrupted: false,
                 content: "Applied 1 edit".to_string(),
                 is_error: false,
                 structured_patch: Some(
@@ -112,6 +113,7 @@ fn a_write_result_with_hunks_and_no_pre_image_encodes_an_add_diff() {
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
                 denied: false,
+                interrupted: false,
                 content: "OK".to_string(),
                 is_error: false,
                 structured_patch: Some(
@@ -169,6 +171,7 @@ fn a_truncated_result_marks_its_text_block_with_the_namespaced_marker() {
             category: ToolCategory::Default,
             result: Some(ToolCallResult {
                 denied: false,
+                interrupted: false,
                 content: "head\n…[truncated · 142 KB — expand]…\ntail".to_string(),
                 is_error: false,
                 structured_patch: None,

@@ -96,7 +96,7 @@ describe('Undo', () => {
   it('ends the other project’s setup, still loading', () => {
     useDraftContent.getState().add(ID, [CODE]);
     moveDraft(ID, ATLAS, BEACON, () => rescopeNewThreadDraft(ID));
-    useNewThreadReady.getState().beginInitialization(ID, vi.fn(), 'beacon');
+    useNewThreadReady.getState().beginInitialization(ID, vi.fn());
     const { attempt } = useNewThreadReady.getState().getInitialization(ID);
     undo();
     expect(useNewThreadReady.getState().completeInitialization(ID, attempt!)).toBe(false);

@@ -69,3 +69,100 @@ async fn refused_steer_falls_back_to_one_idle_delivery() {
         TaskDelivery::Delivered
     );
 }
+
+#[tokio::test]
+async fn failed_turn_ends_task_even_when_child_has_work_left() {
+    use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
+
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    f.port.update("parent", |parent| parent.working = false);
+    f.port.update(&task.child_chat_id, |child| {
+        child.working = false;
+        child.background_work = true;
+    });
+    f.svc
+        .on_event(&DaemonEvent::ChatUpdated {
+            chat: crate::test_support::wire_chat(&task.child_chat_id),
+            reason: Some(ChatUpdatedReason::Error),
+        })
+        .await;
+
+    let task = f.tasks.find(&task.id).unwrap();
+    assert_eq!(task.status, TaskStatus::Failed);
+    assert!(task.error.is_some());
+    assert_eq!(task.delivery, TaskDelivery::Delivered);
+    assert!(
+        f.port.lock().sent.iter().any(|(chat, result)| {
+            chat == "parent" && result.contains("The task's turn failed.")
+        })
+    );
+}
+
+#[tokio::test]
+async fn provider_exit_delivers_its_error_to_the_parent() {
+    use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+    use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
+
+    let f = fixture();
+    let task = crate::test_fixture::delegated(&f).await;
+    let child = &task.child_chat_id;
+    let detail = "The provider process exited before the turn finished.";
+    f.port.update("parent", |parent| parent.working = false);
+    f.port.update(child, |child| child.working = false);
+    f.port.lock().messages.insert(
+        child.clone(),
+        vec![ChatMessage {
+            id: "exit".into(),
+            chat_id: child.clone(),
+            r#type: ChatMessageType::Error,
+            content: vec![MessageContent::Node(MessageContentNode::Error {
+                message: detail.into(),
+                parent_tool_use_id: None,
+            })],
+            timestamp: "t".into(),
+            metadata: None,
+        }],
+    );
+
+    f.svc
+        .on_event(&DaemonEvent::ChatUpdated {
+            chat: crate::test_support::wire_chat(child),
+            reason: Some(ChatUpdatedReason::Error),
+        })
+        .await;
+
+    let saved = f.tasks.find(&task.id).unwrap();
+    assert_eq!(saved.status, TaskStatus::Failed);
+    assert_eq!(saved.delivery, TaskDelivery::Delivered);
+    assert!(
+        f.port
+            .lock()
+            .sent
+            .iter()
+            .any(|(chat, result)| { chat == "parent" && result.contains(detail) })
+    );
+}
+
+#[tokio::test]
+async fn stopping_a_child_delivers_its_partial_reply() {
+    let f = fixture();
+    f.port.lock().steer_fails = false;
+    let task = crate::test_fixture::delegated(&f).await;
+    let child = &task.child_chat_id;
+    f.port.update(child, |c| c.background_work = true);
+    crate::test_fixture::finish(&f, child, "partial reply").await;
+
+    f.svc
+        .on_event(&mainframe_types::events::DaemonEvent::ChatUpdated {
+            chat: crate::test_support::wire_chat(child),
+            reason: Some(mainframe_types::events::ChatUpdatedReason::Interrupted),
+        })
+        .await;
+
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().status,
+        TaskStatus::Interrupted
+    );
+    assert!(f.port.lock().steered[0].1.contains("partial reply"));
+}

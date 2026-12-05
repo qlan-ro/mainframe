@@ -159,6 +159,7 @@ pub(crate) fn tool_result_block(
 ) -> MessageContent {
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
@@ -247,6 +248,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             content,
             is_error,
             denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,
@@ -257,6 +259,7 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             content,
             is_error,
             denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,

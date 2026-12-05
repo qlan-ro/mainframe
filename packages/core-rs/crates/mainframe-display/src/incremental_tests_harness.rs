@@ -201,6 +201,7 @@ pub(super) fn tool_use_with_parent(id: &str, name: &str, parent: &str) -> Messag
 pub(super) fn tool_result(id: &str, content: &str) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
         denied: false,
+        interrupted: false,
         tool_use_id: id.to_string(),
         content: content.to_string(),
         is_error: false,

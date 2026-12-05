@@ -1,3 +1,5 @@
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { createChatThreadState, reduceChatThreadState } from '../../../controller/chat-thread-state';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { publishCommands } from '../../../commands/command-registry';
@@ -12,14 +14,28 @@ vi.mock('@assistant-ui/react', () => ({
 }));
 
 let mockPercent: number | null = null;
-vi.mock('@/features/session-panel/use-context-percent', () => ({
-  useContextPercent: (precision?: 'raw') =>
-    mockPercent == null || precision === 'raw' ? mockPercent : Math.round(mockPercent),
-}));
-
 let mockUsage: { totalTokens: number; maxTokens: number } | undefined;
+let savedTokens: Partial<Chat> | undefined;
 vi.mock('../../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ state: { contextUsage: mockUsage, chatId, chatConfig: hasChat ? { id: chatId } : null } }),
+  useChatExtras: () => {
+    let state = createChatThreadState(chatId);
+    if (hasChat) {
+      state = reduceChatThreadState(state, {
+        type: 'chat.config.updated',
+        chat: { id: chatId, ...savedTokens } as Chat,
+      });
+    }
+    if (mockPercent != null) {
+      state = reduceChatThreadState(state, {
+        type: 'context.usage',
+        totalTokens: 0,
+        maxTokens: 200_000,
+        ...mockUsage,
+        percentage: mockPercent,
+      });
+    }
+    return { state };
+  },
 }));
 
 import { ComposerContext } from '../ComposerContext';
@@ -33,6 +49,7 @@ beforeEach(() => {
   hasChat = true;
   mockPercent = 40;
   mockUsage = undefined;
+  savedTokens = undefined;
   publishCommands([{ name: 'compact', description: 'Compact', source: 'claude' }]);
 });
 
@@ -66,6 +83,21 @@ describe('ComposerContext (C2)', () => {
       expect(container).toBeEmptyDOMElement();
     },
   );
+
+  it('renders 95% for a reopened chat with 380000 / 400000 saved tokens', () => {
+    mockPercent = null;
+    savedTokens = { lastContextTokensInput: 380_000, lastContextTotalTokens: 380_000, lastContextMaxTokens: 400_000 };
+    renderContext();
+    expect(button()).toHaveAccessibleName('95% context');
+    act(() => button().focus());
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '95');
+  });
+
+  it('hides the gauge for saved input tokens without a reported window', () => {
+    mockPercent = null;
+    savedTokens = { lastContextTokensInput: 380_000 };
+    expect(renderContext().container).toBeEmptyDOMElement();
+  });
 
   it('shows the percentage in the button name', () => {
     mockPercent = 40;

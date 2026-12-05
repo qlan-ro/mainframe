@@ -32,8 +32,13 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
         if line.trim().is_empty() {
             continue;
         }
-        tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
         if let Ok(event) = serde_json::from_str::<Value>(line.trim()) {
+            if !matches!(
+                event["subtype"].as_str(),
+                Some("hook_started" | "hook_progress" | "hook_response")
+            ) {
+                tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
+            }
             if !session.maintenance.suppressing() && !session.is_retired_maintenance_event(&event) {
                 session.bump_last_activity();
             }
@@ -126,6 +131,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
         subtype = ?event.get("subtype"),
         "claude event"
     );
+    let rejected_stop = session.state.lock_recover().rejection_stop.observe(event);
     match ty {
         Some("system") => handle_system_event(session, event, sink),
         Some("assistant") => handle_assistant_event(session, event, sink),
@@ -150,7 +156,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
                 );
                 return;
             }
-            handle_result_event(session, event, sink);
+            handle_result_event(session, event, sink, rejected_stop);
         }
         _ => {
             tracing::debug!(

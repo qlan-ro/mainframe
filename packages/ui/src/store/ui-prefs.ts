@@ -60,6 +60,7 @@ export const SESSION_PANEL_SECTION_KEYS = [
   'prs',
   'plan',
   'activity',
+  'bookmarks',
   'launch',
   'memory',
   'mentions',

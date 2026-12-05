@@ -72,12 +72,13 @@ fn failed_exit_write_still_emits_updated_finished_and_stopped() {
             ..
         }
     )));
-    assert!(
-        h.deps
-            .events()
-            .iter()
-            .any(|e| matches!(e, DaemonEvent::ChatUpdated { .. }))
-    );
+    assert!(h.deps.events().iter().any(|e| matches!(
+        e,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
     assert!(
         h.deps
             .events()

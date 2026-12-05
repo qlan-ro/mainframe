@@ -8,7 +8,7 @@
       "title": "Chat — agent prompts",
       "w": 1328,
       "x": 0,
-      "y": 16005
+      "y": 16187
     },
     "Proposal-CheckpointFork.dc.html": {
       "h": 160,
@@ -19,7 +19,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 300,
+      "h": 348,
       "page": "transcript",
       "title": "Chat — transcript dividers",
       "w": 720,
@@ -108,7 +108,7 @@
       "y": 0
     },
     "Chat-ComposerFlow.dc.html": {
-      "h": 1104,
+      "h": 751,
       "page": "composer",
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
@@ -164,7 +164,7 @@
       "y": 0
     },
     "Chat-States.dc.html": {
-      "h": 4354,
+      "h": 3164,
       "page": "transcript",
       "title": "Chat — transcript states",
       "w": 1792,
@@ -180,7 +180,7 @@
       "y": 0
     },
     "Chat-Window.dc.html": {
-      "h": 1350,
+      "h": 900,
       "page": "transcript",
       "title": "Chat — populated window",
       "w": 1440,
@@ -196,10 +196,10 @@
       "y": 0
     },
     "Settings-Controls.dc.html": {
-      "h": 3464,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — control states",
-      "w": 4528,
+      "title": "Settings controls",
+      "w": 1440,
       "x": 0,
       "y": 5204
     },
@@ -229,33 +229,33 @@
       "y": 0
     },
     "Settings-Palette.dc.html": {
-      "h": 3944,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — command palette modes",
-      "w": 4528,
+      "title": "Search palette",
+      "w": 1440,
       "x": 4608,
       "y": 5204
     },
     "Settings-Panes.dc.html": {
-      "h": 5044,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — panes and keybinding states",
-      "w": 6032,
+      "title": "Settings panes",
+      "w": 1440,
       "x": 3040,
       "y": 0
     },
     "Settings-SetupAdvisor.dc.html": {
-      "h": 3944,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — setup advisor",
-      "w": 4528,
+      "title": "Setup Advisor",
+      "w": 1440,
       "x": 0,
       "y": 12432
     },
     "Settings-Surface.dc.html": {
       "h": 900,
       "page": "settings",
-      "title": "Settings — general pane",
+      "title": "Settings",
       "w": 1440,
       "x": 0,
       "y": 0
@@ -281,7 +281,7 @@
       "h": 536,
       "page": "sidebar",
       "title": "Shell — session rows and group headers",
-      "w": 1583,
+      "w": 1584,
       "x": 0,
       "y": 1200
     },
@@ -302,7 +302,7 @@
       "y": 0
     },
     "Shell-States.dc.html": {
-      "h": 3032,
+      "h": 3764,
       "page": "shell",
       "title": "Shell — window states",
       "w": 4512,
@@ -385,7 +385,7 @@
     "Workspace-Markdown.dc.html": {
       "h": 900,
       "page": "workspace",
-      "title": "Workspace — markdown notes",
+      "title": "Markdown preview",
       "w": 1440,
       "x": 1520,
       "y": 1168
@@ -408,9 +408,9 @@
       "y": 2140
     },
     "Workspace-Run.dc.html": {
-      "h": 1960,
+      "h": 1280,
       "page": "workspace",
-      "title": "Workspace — empty, process, URL entry and tunnel states",
+      "title": "Workspace — empty, process and URL entry",
       "w": 3024,
       "x": 0,
       "y": 4451
@@ -448,7 +448,7 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 2420,
+      "h": 1778,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
@@ -456,7 +456,7 @@
       "y": 7631
     },
     "Chat-States-Failures.dc.html": {
-      "h": 1968,
+      "h": 2150,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -512,7 +512,7 @@
       "y": 0
     },
     "Workspace-Tabs.dc.html": {
-      "h": 1902,
+      "h": 1452,
       "page": "workspace",
       "title": "Workspace — tabs in the title bar",
       "w": 2172,
@@ -536,7 +536,7 @@
       "y": 19388
     },
     "Workspace-Chats.dc.html": {
-      "h": 4932,
+      "h": 4022,
       "page": "workspace",
       "title": "Workspace — chats beside the conversation",
       "w": 3024,
@@ -544,7 +544,7 @@
       "y": 12813
     },
     "Workspace-Agent.dc.html": {
-      "h": 3032,
+      "h": 1088,
       "page": "workspace",
       "title": "Workspace — agent tab",
       "w": 2164,
@@ -565,7 +565,7 @@
       "title": "Chat — a turn at work",
       "w": 1792,
       "x": 0,
-      "y": 12033
+      "y": 12215
     },
     "Chat-RequestToasts.dc.html": {
       "h": 760,
@@ -607,29 +607,13 @@
       "x": 10900,
       "y": 0
     },
-    "Proposal-Window.dc.html": {
+    "Shell-Graphite.dc.html": {
       "h": 1088,
-      "page": "proposals",
-      "title": "Proposal — window fixes",
+      "page": "shell",
+      "title": "Shell — Graphite sidebar",
       "w": 3024,
-      "x": 640,
-      "y": 0
-    },
-    "Proposal-Translucent.dc.html": {
-      "x": 640,
-      "y": 1208,
-      "w": 1632,
-      "h": 1184,
-      "page": "proposals",
-      "title": "Proposal — translucent sidebar (Graphite)"
-    },
-    "Proposal-Changes.dc.html": {
-      "x": 2352,
-      "y": 1208,
-      "w": 1040,
-      "h": 2154,
-      "page": "proposals",
-      "title": "Proposal — changes to apply"
+      "x": 0,
+      "y": 8870
     }
   },
   "createdOnFiles": {
@@ -754,10 +738,8 @@
     "Tasks-Errors.dc.html",
     "Chat-RequestToasts.dc.html",
     "Chat-RequestToastsGrouped.dc.html",
-    "Settings-RequestToasts.dc.html",
-    "Proposal-Window.dc.html",
-    "Proposal-Translucent.dc.html",
-    "Proposal-Changes.dc.html"
+    "Shell-Graphite.dc.html",
+    "Settings-RequestToasts.dc.html"
   ],
   "pages": [
     {

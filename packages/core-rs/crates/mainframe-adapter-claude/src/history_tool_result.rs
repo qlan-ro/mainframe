@@ -10,6 +10,8 @@ use mainframe_types::shared_str::SharedStr;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::tool_denial::{is_denied, is_interrupted};
+
 // ── shared JSON compatibility helpers ─────────────────────────────────────────────
 
 /// JS truthiness for a possibly-absent JSON value (`!!v`).
@@ -174,9 +176,8 @@ pub(crate) fn build_tool_result_blocks(
     message: &Value,
     tur: Option<&Value>,
 ) -> Vec<MessageContent> {
-    let raw_content = match message.get("content") {
-        Some(Value::Array(arr)) => arr,
-        _ => return Vec::new(),
+    let Some(raw_content) = message["content"].as_array() else {
+        return Vec::new();
     };
 
     // The hunks and full file text are parsed once into shared allocations:
@@ -193,25 +194,26 @@ pub(crate) fn build_tool_result_blocks(
     let modified_file = derive_modified_file(tur, original_text);
     let original_file = original_text.map(SharedStr::from);
 
-    let results = raw_content
+    let tool_results = raw_content
         .iter()
-        .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_result"))
-        .count();
+        .filter(|block| block["type"] == "tool_result");
+    let results = tool_results.clone().count();
+    let interrupted_result =
+        results == 1 && tur.is_some_and(|result| result["interrupted"].as_bool() == Some(true));
     let synthetic = ["isSynthetic", "is_synthetic", "isMeta", "is_meta"]
         .iter()
         .any(|key| record.get(key).and_then(Value::as_bool) == Some(true));
     let mut blocks: Vec<MessageContent> = Vec::new();
-    for block in raw_content {
-        if block.get("type").and_then(Value::as_str) != Some("tool_result") {
-            continue;
-        }
+    for block in tool_results {
         let tool_use_id = block
             .get("tool_use_id")
             .and_then(Value::as_str)
             .unwrap_or("");
         let text = extract_tool_result_content(block.get("content"));
         let is_error = js_truthy(block.get("is_error"));
-        let denied = crate::tool_denial::is_denied(record, tool_use_id, results, is_error, &text);
+        let denied = is_denied(record, tool_use_id, results, is_error, &text);
+        let interrupted = interrupted_result
+            || is_interrupted(record, tool_use_id, results, is_error, &block["content"]);
         blocks.push(MessageContent::Node(MessageContentNode::ToolResult {
             tool_use_id: tool_use_id.to_string(),
             content: question_result(text, tur, synthetic, || {
@@ -219,6 +221,7 @@ pub(crate) fn build_tool_result_blocks(
             }),
             is_error,
             denied,
+            interrupted,
             structured_patch: sp.clone(),
             original_file: original_file.clone(),
             modified_file: modified_file.clone(),

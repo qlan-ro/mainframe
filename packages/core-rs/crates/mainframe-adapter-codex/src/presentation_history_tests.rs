@@ -251,3 +251,19 @@ fn only_later_user_items_in_the_same_turn_are_steered() {
         "queue-id"
     );
 }
+
+#[test]
+fn interrupted_history_keeps_an_unfinished_command_open() {
+    let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([{
+        "id":"turn","status":"interrupted","items":[
+            {"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"},
+            {"type":"agentMessage","id":"partial","text":"Partial answer"}
+        ]
+    }]))
+    .unwrap();
+    let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
+    assert_eq!(messages.len(), 2);
+    assert!(messages.iter().all(|m| {
+        m.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY]["state"] == "cancelled"
+    }));
+}
