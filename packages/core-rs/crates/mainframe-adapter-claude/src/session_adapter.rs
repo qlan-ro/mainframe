@@ -1,5 +1,4 @@
 use super::*;
-use mainframe_adapter_api::idle_compaction::{CompactionMetadata, NativeCompactionRequest};
 use tracing::Instrument as _;
 impl AdapterSession for ClaudeSession {
     fn supports_native_compaction(&self) -> bool {
@@ -14,19 +13,23 @@ impl AdapterSession for ClaudeSession {
     fn turn_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         self.quiescence.lock_recover().turn_quiescence()
     }
+
     fn input_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
-        self.quiescence
-            .lock_recover()
-            .status(std::time::Instant::now())
+        let now = std::time::Instant::now();
+        self.quiescence.lock_recover().status(now)
     }
+
     fn work_quiescence(&self) -> mainframe_adapter_api::adapter::InputQuiescence {
         let now = std::time::Instant::now();
         self.quiescence.lock_recover().work_status(now)
     }
     fn native_compact(
         &self,
-        request: NativeCompactionRequest,
-    ) -> BoxFuture<'_, Result<CompactionMetadata, AdapterError>> {
+        request: mainframe_adapter_api::idle_compaction::NativeCompactionRequest,
+    ) -> BoxFuture<
+        '_,
+        Result<mainframe_adapter_api::idle_compaction::CompactionMetadata, AdapterError>,
+    > {
         Box::pin(self.compact_idle(request))
     }
     fn id(&self) -> &str {
@@ -41,6 +44,7 @@ impl AdapterSession for ClaudeSession {
     fn effective_permission_mode(&self) -> Option<PermissionMode> {
         self.permission_report.lock_recover().effective
     }
+
     fn is_spawned(&self) -> bool {
         ClaudeSession::is_spawned(self)
     }
@@ -125,26 +129,11 @@ impl AdapterSession for ClaudeSession {
     fn model_requires_restart(&self, model: &str) -> bool {
         self.is_endpoint_session() != cliproxy::split_endpoint(model).0.is_some()
     }
+
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
-        Box::pin(
-            (async move {
-                if !self.is_spawned() {
-                    return None;
-                }
-                let response = self
-                    .await_terminal(json!({"subtype": "get_settings"}), "get_settings")
-                    .await?;
-                crate::effective_model::applied_model(&response).map(|model| {
-                    if self.is_endpoint_session() {
-                        format!("{}/{model}", cliproxy::ENDPOINT_ID)
-                    } else {
-                        model
-                    }
-                })
-            })
-            .instrument(self.span.clone()),
-        )
+        Box::pin(self.read_effective_model().instrument(self.span.clone()))
     }
+
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::set_model(self, model)).instrument(self.span.clone()))
     }

@@ -239,16 +239,21 @@ fn a_synthetic_task_result_replay_still_resolves_its_queued_message() {
     );
     assert_eq!(sink.r().queued, vec!["mid-turn"]);
     assert!(sink.r().cli_messages.is_empty());
+}
 
+#[test]
+fn a_result_acknowledges_every_input_uuid_with_any_origin() {
+    let session = session();
+    let sink = RecordingSink::default();
     feed(
         &session,
         &sink,
         serde_json::json!({
             "type": "result", "subtype": "success",
-            "origin": {"kind": "unclassified"},
+            "origin": {"kind": "task-notification"},
             "user_message_uuid": "between-turn",
-            "user_message_uuids": ["between-turn"]
+            "user_message_uuids": ["between-turn", "batched"]
         }),
     );
-    assert_eq!(sink.r().queued, vec!["mid-turn", "between-turn"]);
+    assert_eq!(sink.r().queued, vec!["between-turn", "batched"]);
 }
