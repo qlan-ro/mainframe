@@ -42,6 +42,14 @@
       "x": 10100,
       "y": 0
     },
+    "Proposal-ProjectOverview.dc.html": {
+      "h": 2420,
+      "page": "proposals",
+      "title": "New session project overview",
+      "w": 1560,
+      "x": 5560,
+      "y": 0
+    },
     "Proposal-TurnNavigator.dc.html": {
       "h": 1450,
       "page": "proposals",
@@ -680,6 +688,7 @@
     }
   },
   "order": [
+    "Proposal-ProjectOverview.dc.html",
     "Proposal-TranscriptMarkersLight.dc.html",
     "Proposal-TranscriptMarkersDark.dc.html",
     "Proposal-TurnNavigator.dc.html",
