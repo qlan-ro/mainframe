@@ -4,7 +4,7 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
 import { forgetSent, heldTimestamp } from '../../composer/queue/sent-order';
 import { sendHeldMessages, type ChatActionHost } from '../chat-actions';
-import { createChatThreadState } from '../chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 it('records an in-flight held send on its starting daemon and leaves the remaining row held', async () => {
   const original = getActiveDaemon();
@@ -26,6 +26,7 @@ it('records an in-flight held send on its starting daemon and leaves the remaini
     dispatch: vi.fn(),
     load: () => Promise.resolve(),
     sendPrompt,
+    announceUserSend: vi.fn(),
   };
 
   try {

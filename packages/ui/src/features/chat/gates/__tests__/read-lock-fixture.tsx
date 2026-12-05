@@ -7,7 +7,7 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ControlUpdate } from '@qlan-ro/mainframe-types';
-import type { ChatPermissionEntry } from '../../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 vi.mock('../use-gate-queue', () => ({ useGateQueue: vi.fn() }));
 vi.mock('../DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));

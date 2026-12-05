@@ -4,6 +4,9 @@
 //! to broadcast, which registry to update) and call in here for the mechanics.
 
 mod capture;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod fd_limit;
+mod gated_writer;
 pub mod inspect;
 mod managed;
 mod pumps;
@@ -12,12 +15,24 @@ mod signal;
 pub use capture::{
     ExecCode, ExecError, RetainedOutput, run_captured, run_captured_limited, run_captured_prefix,
 };
+pub use gated_writer::{FirstWrite, LineAdmission, WriteGate, spawn_gated_writer};
 pub use managed::{ExitLatch, ManagedProcess, TailBuffer};
 pub use pumps::{
     PUMP_DRAIN_GRACE, PumpTasks, STDIN_QUEUE_CAPACITY, StdinWriteError, StdinWriter, finish_pumps,
-    spawn_chunk_pump, spawn_line_pump, spawn_stdin_writer,
+    spawn_chunk_pump, spawn_filtered_stdin_writer, spawn_line_pump, spawn_stdin_writer,
 };
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use signal::child_exited_unreaped;
 pub use signal::{Signal, Target, Terminated, is_alive, signal, terminate, terminate_with};
+
+#[cfg(unix)]
+pub fn is_fd_exhaustion(error: &std::io::Error) -> bool {
+    use rustix::io::Errno;
+    matches!(
+        Errno::from_io_error(error),
+        Some(Errno::MFILE | Errno::NFILE)
+    )
+}
 
 #[cfg(unix)]
 pub fn parent_pid() -> Option<u32> {

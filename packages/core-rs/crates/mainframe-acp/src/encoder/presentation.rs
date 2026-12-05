@@ -46,19 +46,21 @@ pub(super) fn source(container: &Container<'_>) -> Option<PresentationSourceIden
 }
 
 pub(super) fn whole(container: &Container<'_>) -> Option<PresentationSources> {
-    source(container).map(|identity| PresentationSources {
-        version: 1,
-        sources: vec![PresentationSource {
-            identity,
-            target: PresentationTarget::Block {
-                content_block_index: 0,
-            },
-        }],
-    })
+    source(container)
+        .filter(|source| source.user_record.is_none())
+        .map(|identity| PresentationSources {
+            version: 1,
+            sources: vec![PresentationSource {
+                identity,
+                target: PresentationTarget::Block {
+                    content_block_index: 0,
+                },
+            }],
+        })
 }
 
 pub(super) fn push_leaf(accum: &mut accum::Accum, leaf: &LeafContent, container: &Container<'_>) {
-    let Some(identity) = source(container) else {
+    let Some(identity) = source(container).filter(|source| source.user_record.is_none()) else {
         return;
     };
     let target = match leaf {
@@ -81,4 +83,37 @@ pub(super) fn push_leaf(accum: &mut accum::Accum, leaf: &LeafContent, container:
     accum
         .presentation_sources
         .push(PresentationSource { identity, target });
+}
+
+pub(super) fn encode_child_records(
+    mut calls: &[DisplayContent],
+    child: &Container<'_>,
+    role: ItemRole,
+    out: &mut Vec<EncodedItem>,
+) {
+    let mut offset = 0;
+    while !calls.is_empty() {
+        let record_at = |index| {
+            let mut address = child.clone();
+            address.path.push(offset + index);
+            source(&address)
+                .and_then(|source| Some((source.source_message_id, source.user_record?)))
+        };
+        let record = record_at(0);
+        let len = (1..calls.len())
+            .find(|index| record_at(*index) != record)
+            .unwrap_or(calls.len());
+        let mut container = child.clone();
+        if let Some((id, _)) = &record {
+            container.id = id;
+        }
+        let role = if record.as_ref().is_some_and(|(_, user)| *user) {
+            ItemRole::User
+        } else {
+            role
+        };
+        super::content::encode_content_at(&calls[..len], &container, role, out, None, offset);
+        calls = &calls[len..];
+        offset += len;
+    }
 }

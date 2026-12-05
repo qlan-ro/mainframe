@@ -18,7 +18,10 @@ import {
 } from '../../composer/draft-content/draft-content-store';
 import { getUnsent, holdUnsent, unsentMetadata } from '../../composer/unsent/unsent-store';
 import { sendChatMessage, type ChatActionHost } from '../chat-actions';
-import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const CAPTURE: DraftCapture = {
   id: 'cap-1',
@@ -48,6 +51,7 @@ function makeHost(sendPrompt = vi.fn().mockResolvedValue({ queued: false }), cha
     },
     load: () => Promise.resolve(),
     sendPrompt,
+    announceUserSend: vi.fn(),
   };
   return { host, pending: () => Object.values(state.pendingUserMessages)[0] };
 }

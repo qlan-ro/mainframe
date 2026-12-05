@@ -13,13 +13,14 @@ use crate::credentials::CredentialRegistry;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
-use crate::ports::{ChatView, OrchestrationPort, TaskStore};
+use crate::ports::{ChatView, OrchestrationPort, PreviewStore, TaskStore};
 use crate::state::{ChatState, derive_state};
 use crate::turn_flags::Hold;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
     pub(crate) tasks: Arc<dyn TaskStore>,
+    pub(crate) previews: Arc<dyn PreviewStore>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -46,6 +47,8 @@ pub struct OrchestrationService {
     /// They have left the outbox while its turn has not started yet: without
     /// this it reads as idle, and a task run in it as finished.
     delivering: Mutex<Option<String>>,
+    /// Steers whose provider transcript failed to read, and when to retry.
+    pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
     version: String,
     endpoint_url: String,
 }
@@ -55,6 +58,7 @@ impl OrchestrationService {
     pub fn new(
         port: Arc<dyn OrchestrationPort>,
         tasks: Arc<dyn TaskStore>,
+        previews: Arc<dyn PreviewStore>,
         version: &str,
         daemon_port: u16,
     ) -> Self {
@@ -65,6 +69,7 @@ impl OrchestrationService {
         Self {
             port,
             tasks,
+            previews,
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -75,6 +80,7 @@ impl OrchestrationService {
             tree_locks: KeyedMutex::default(),
             held: Mutex::new(HashMap::new()),
             delivering: Mutex::new(None),
+            steer_backoff: crate::steer_backoff::SteerBackoff::default(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),
@@ -103,6 +109,39 @@ impl OrchestrationService {
 
     pub fn revoke(&self, chat_id: &str) {
         self.credentials.revoke_chat(chat_id);
+    }
+
+    pub async fn reserve_idle_close(&self, chat_id: &str) -> Option<Box<dyn Send>> {
+        match self.reserve_idle_tree(chat_id).await {
+            Ok(guard) => guard.map(|guard| Box::new(guard) as Box<dyn Send>),
+            Err(error) => {
+                tracing::warn!(chat_id, %error, "could not check delegated work before offload");
+                None
+            }
+        }
+    }
+
+    async fn reserve_idle_tree(
+        &self,
+        chat_id: &str,
+    ) -> Result<Option<tokio::sync::OwnedMutexGuard<()>>, PortError> {
+        let Some(chat) = self.port.chat(chat_id).await? else {
+            return Ok(None);
+        };
+        let Ok(guard) = self
+            .tree_locks
+            .get(&self.tree_key(&chat).await?)
+            .try_lock_owned()
+        else {
+            return Ok(None);
+        };
+        let busy = self
+            .tasks
+            .nonterminal()
+            .await?
+            .iter()
+            .any(|task| task.parent_chat_id == chat_id || task.child_chat_id == chat_id);
+        Ok((!busy).then_some(guard))
     }
 
     // ── checks shared by the tools ────────────────────────────────────────

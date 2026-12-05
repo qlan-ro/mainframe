@@ -4,10 +4,10 @@ impl CodexSession {
         &self,
         message: String,
         images: Vec<ImageInput>,
-        _uuid: Option<String>,
+        uuid: Option<String>,
     ) -> Result<(), AdapterError> {
         let client = self.client.lock_recover().clone();
-        let Some(client) = client else {
+        let Some(client) = client.filter(|client| !client.is_closing()) else {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         };
 
@@ -28,20 +28,51 @@ impl CodexSession {
         .await?;
 
         let (thread_id, resolved_model) = self.resolve_prompt_model(model.as_deref())?;
-        let p = self.prompt_params(input, model.as_deref(), &cfg, &thread_id, &resolved_model)?;
-        let _: TurnStartResult = de(client
-            .request_with_disposition("turn/start", Some(Value::Object(p)))
-            .await
-            .map_err(|failure| match failure {
-                crate::jsonrpc::RpcFailure::Rejected(error)
-                | crate::jsonrpc::RpcFailure::NotWritten(error) => {
-                    AdapterError::DeliveryRejected(error.0)
-                }
-                crate::jsonrpc::RpcFailure::Unconfirmed(error) => AdapterError::Message(error.0),
-            })?)?;
+        let mut p =
+            self.prompt_params(input, model.as_deref(), &cfg, &thread_id, &resolved_model)?;
+        if let Some(uuid) = &uuid {
+            p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
+        }
+        self.start_turn(&client, p, uuid.as_deref()).await?;
 
+        self.touch_activity();
         self.report_undeliverable(&undeliverable);
-        *self.status.lock_recover() = AdapterProcessStatus::Running;
+        let mut status = self.status.lock_recover();
+        if !client.is_closing() {
+            *status = AdapterProcessStatus::Running;
+        }
+        Ok(())
+    }
+
+    async fn start_turn(
+        &self,
+        client: &JsonRpcClient,
+        params: Map<String, Value>,
+        uuid: Option<&str>,
+    ) -> Result<(), AdapterError> {
+        let guard = uuid.and_then(|id| self.queued_write_guards.lock_recover().remove(id));
+        let before_write = Box::new(TurnStartGate {
+            state: self.state.clone(),
+            guard,
+        });
+        let result = client
+            .request_guarded(
+                "turn/start",
+                Some(Value::Object(params)),
+                Some(before_write),
+            )
+            .await;
+        let _: TurnStartResult = de(result.map_err(|failure| match failure {
+            crate::jsonrpc::RpcFailure::Rejected(error) => {
+                let mut state = self.state.lock_recover();
+                state.turn_start_pending = false;
+                AdapterError::DeliveryRejected(error.0)
+            }
+            crate::jsonrpc::RpcFailure::NotWritten(error) => {
+                AdapterError::DeliveryRejected(error.0)
+            }
+            crate::jsonrpc::RpcFailure::Unconfirmed(error) => AdapterError::Message(error.0),
+        })?)?;
         Ok(())
     }
 
@@ -119,6 +150,53 @@ impl CodexSession {
                 "images not delivered"
             );
             self.sink.lock_recover().clone().on_cli_message(&notice);
+        }
+    }
+}
+
+/// The `turn/start` line on its way to stdin. The final check and the line's
+/// first nonblocking write are one step under the state lock that child and
+/// turn notifications take. A turn the server started but has not reported
+/// yet is not seen, and the rest of a line the pipe took only in part goes
+/// out once the server reads again (`QueuedWriteGuard`).
+struct TurnStartGate {
+    state: Arc<Mutex<CodexSessionState>>,
+    guard: Option<mainframe_adapter_api::adapter::QueuedWriteCheck>,
+}
+
+impl mainframe_runtime::process::WriteGate for TurnStartGate {
+    fn admit(&mut self, write: &mut dyn FnMut() -> mainframe_runtime::process::FirstWrite) {
+        use mainframe_runtime::process::FirstWrite;
+        {
+            let mut state = self.state.lock_recover();
+            let quiescence = if self
+                .guard
+                .as_ref()
+                .is_some_and(|guard| guard.waits_only_for_turn())
+            {
+                state.turn_quiescence()
+            } else {
+                state.input_quiescence()
+            };
+            let mut outcome = None;
+            match self.guard.as_mut() {
+                Some(guard) => guard.admit(quiescence, &mut || *outcome.insert(write())),
+                None => outcome = Some(write()),
+            }
+            if outcome == Some(FirstWrite::Accepted) {
+                state.send_generation += 1;
+                state.last_provider_activity_ms = mainframe_types::time::now_ms();
+                state.turn_start_pending = true;
+            }
+        }
+        if let Some(guard) = self.guard.as_mut() {
+            guard.released();
+        }
+    }
+
+    fn committed(&mut self) {
+        if let Some(guard) = self.guard.as_mut() {
+            guard.committed();
         }
     }
 }

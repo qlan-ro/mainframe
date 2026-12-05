@@ -23,6 +23,7 @@ mod registry;
 pub mod resolve_executable;
 pub mod skills;
 pub mod title;
+pub mod transcript_lookup;
 pub mod version;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -30,8 +31,8 @@ pub mod test_support;
 
 pub use adapter::{
     Adapter, AdapterSession, CollectedHistoryFiles, ContextFiles, FORK_CUT_NOT_FOUND_REASON,
-    ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, ImageInput, LoadedSkill, SessionSink,
-    StopBackgroundTaskResult,
+    ForkCut, ForkPinError, ForkPinRequest, HistoryFiles, HistoryPage, HistoryPageFuture,
+    ImageInput, LoadedSkill, SessionSink, StopBackgroundTaskResult, WindowRequest,
 };
 pub use error::AdapterError;
 pub use external_sessions::ExternalSessions;

@@ -6,6 +6,7 @@ fn source(id: &str, index: usize, phase: PresentationPhase) -> DisplayPresentati
         path: vec![index],
         identity: PresentationSourceIdentity {
             source_message_id: id.into(),
+            user_record: None,
             source_block_index: 0,
             streaming: Some(false),
             presentation: TranscriptPresentation {

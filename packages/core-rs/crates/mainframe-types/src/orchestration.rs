@@ -221,13 +221,9 @@ pub struct ChatDelegation {
 
 /// One message Mainframe holds for a busy chat until it is idle: a
 /// `chat_send` in queue mode, or a task result owed to a parent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentOutboxEntry {
-    pub entry_id: String,
-    pub from_chat_id: String,
-    pub preview: String,
-}
+#[path = "orchestration_outbox.rs"]
+mod outbox;
+pub use outbox::{AgentOutboxEntry, OutboxDelivery};
 
 /// Agent provenance and delegation state on a `Chat`, flattened into its wire
 /// shape. Only `created_by_chat_id` is stored; the rest is derived per read.

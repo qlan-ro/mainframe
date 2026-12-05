@@ -4,7 +4,7 @@ import type { VariantProps } from 'class-variance-authority';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { PermissionOption, PermissionOptionKind } from '@qlan-ro/mainframe-types';
-import { GATE_BUTTON, GATE_DANGER, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import { GateActions, GATE_BUTTON, GATE_DANGER, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
 import type { GrantLine } from './permission-grants';
 import { PermissionReadDialog } from './PermissionReadDialog';
 import type { AllowedPart, ShownToEnd } from './use-shown-to-end';
@@ -145,11 +145,11 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
   return (
     // Stays in view while a long list scrolls behind it, unless the window is too short to spare
     // the room. `-bottom-1` reaches past the slot's own padding, so nothing shows under it.
-    <div
+    <GateActions
       ref={footer}
       data-testid="chat-permission-options"
       data-gate-answers
-      className="flex flex-wrap items-center gap-2 bg-card px-4 pt-1 pb-3 [@container_(min-height:26rem)]:sticky [@container_(min-height:26rem)]:-bottom-1"
+      className="[@container_(min-height:26rem)]:sticky [@container_(min-height:26rem)]:-bottom-1"
     >
       {rest && (
         <ShowRest
@@ -184,6 +184,6 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
           onSelect={onSelect}
         />
       ))}
-    </div>
+    </GateActions>
   );
 }

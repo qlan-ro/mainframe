@@ -13,16 +13,10 @@ import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
  * store — the controller's reducer state is the sole source.
  */
 import { useAuiState } from '@assistant-ui/react';
-import { useMemo, useRef } from 'react';
-import type {
-  Chat,
-  ControlResponse,
-  PromptRemedy,
-  QueuedMessageRef,
-  WorktreeSwitchOffer,
-} from '@qlan-ro/mainframe-types';
+import { useRef } from 'react';
+import type { Chat, ControlResponse, PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import type { ChatThreadState, ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatThreadState, ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const symbolMfExtras = Symbol('mainframe-chat-extras');
 
@@ -40,13 +34,21 @@ export interface ChatRuntimeExtras {
   readonly port: number;
   readonly reconcileModelResponse: (chatId: string, request: () => Promise<Chat | undefined>) => Promise<void>;
   readonly loadEarlier?: (untilItemId?: string) => Promise<boolean>;
+  /** Scrolling down from a window around a jump target. */
+  readonly loadLater?: () => Promise<boolean>;
+  readonly returnToTail?: () => void;
+  readonly trimToNewestPage?: () => void;
   readonly searchHistory?: (query: string) => Promise<HistorySearchResult>;
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
   readonly replyToPermission: (response: ControlResponse, selectedOptionId?: string) => Promise<void>;
-  readonly cancelQueued: (messageId: string) => Promise<void>;
+  readonly cancelQueued: (messageId: string) => Promise<boolean>;
   /** Send a message a Stop held back (C10). */
   readonly sendHeld: (messageId: string) => Promise<void>;
+  /** Resume a paused queue (C10). */
+  readonly resumeQueue: () => Promise<void>;
+  /** Send the clicked head of a queue held by the provider's work now (C10). */
+  readonly sendQueueNow: (messageId: string) => Promise<void>;
   readonly editQueued: (messageId: string, content: string) => Promise<void>;
   /** Re-send a failed optimistic user message (the "Failed to send" indicator),
    *  applying the failure's `remedy` (Unarchive) first when given. */
@@ -55,9 +57,7 @@ export interface ChatRuntimeExtras {
   readonly dropFailedMessage: (unsentId: string) => void;
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
-  readonly acceptWorktreeOffer: (worktreePath: string) => Promise<void>;
-  readonly dismissWorktreeOffer: (worktreePath: string) => Promise<void>;
-  readonly clearWorktreeSwitch: () => void;
+  readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
 }
 
 function isChatRuntimeExtras(extras: unknown): extras is ChatRuntimeExtras {
@@ -82,19 +82,22 @@ export function buildChatExtras(
     port,
     reconcileModelResponse: (chatId, request) => controller.reconcileModelResponse(chatId, request),
     loadEarlier: (target) => controller.loadEarlier(target),
+    loadLater: () => controller.loadLater(),
+    returnToTail: () => controller.returnToTail(),
+    trimToNewestPage: () => controller.trimToNewestPage(),
     searchHistory: (query) => controller.searchHistory(query),
     canSearchHistory: controller.canSearchHistory,
     cancel: () => controller.cancel(),
     replyToPermission: (response, selectedOptionId) => controller.replyToPermission(response, selectedOptionId),
     sendHeld: (messageId) => controller.sendHeld(messageId),
+    resumeQueue: () => controller.resumeQueue(),
+    sendQueueNow: (messageId) => controller.sendQueueNow(messageId),
     cancelQueued: (messageId) => controller.cancelQueued(messageId),
     editQueued: (messageId, content) => controller.editQueued(messageId, content),
     retryMessage: (clientId, remedy) => controller.retryMessage(clientId, remedy),
     dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
-    acceptWorktreeOffer: (worktreePath) => controller.acceptWorktreeOffer(worktreePath),
-    dismissWorktreeOffer: (worktreePath) => controller.dismissWorktreeOffer(worktreePath),
-    clearWorktreeSwitch: () => controller.clearWorktreeSwitch(),
+    retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
   };
 }
 
@@ -102,7 +105,7 @@ function sameExceptMessages(a: ChatThreadState, b: ChatThreadState): boolean {
   const keys = Object.keys(b) as Array<keyof ChatThreadState>;
   if (keys.length !== Object.keys(a).length) return false;
   for (const key of keys) {
-    if (key === 'messages') continue;
+    if (key === 'messages' || key === 'windowMessages') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
   return true;
@@ -161,43 +164,4 @@ export function useChatExtrasSelector<T>(select: (extras: ChatRuntimeExtras | un
   return useAuiState((s: { thread: { extras: unknown } }) =>
     select(isChatRuntimeExtras(s.thread.extras) ? s.thread.extras : undefined),
   );
-}
-
-/**
- * Worktree-switch offers for this chat, oldest first, plus the in-flight switch,
- * the chat's live binding, and the three actions. Stable ref via useMemo([extras]).
- *
- * `busy` mirrors the daemon's refusal to rebind mid-turn: accepting restarts the
- * CLI, which would cut the answer off. The offer keeps until the turn ends.
- */
-export function useWorktreeOffer(): {
-  offers: WorktreeSwitchOffer[];
-  switching: ChatThreadState['switching'];
-  current: { worktreePath: string | null; branchName: string | null };
-  busy: boolean;
-  accept: (worktreePath: string) => Promise<void>;
-  dismiss: (worktreePath: string) => Promise<void>;
-  clear: () => void;
-} {
-  const extras = useChatExtras();
-  return useMemo(() => {
-    const offers = Object.values(extras?.state.worktreeOffers ?? {}).sort((a, b) => a.detectedAt - b.detectedAt);
-    const chat = extras?.state.chatConfig ?? null;
-    return {
-      offers,
-      switching: extras?.state.switching ?? null,
-      busy: extras !== undefined && isRunningFromState(extras.state),
-      current: {
-        worktreePath: chat?.worktreePath ?? null,
-        branchName: chat?.branchName ?? null,
-      },
-      accept: extras?.acceptWorktreeOffer ?? notReady,
-      dismiss: extras?.dismissWorktreeOffer ?? notReady,
-      clear: extras?.clearWorktreeSwitch ?? (() => undefined),
-    };
-  }, [extras]);
-}
-
-async function notReady(): Promise<never> {
-  throw new Error('Chat runtime not ready');
 }

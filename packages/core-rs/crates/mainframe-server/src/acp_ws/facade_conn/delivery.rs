@@ -1,7 +1,132 @@
 use super::FacadeConnection;
+use mainframe_acp::binary_frame;
+use mainframe_acp::rpc;
+use mainframe_types::acp::extensions::BatchFrame;
+use mainframe_types::acp::jsonrpc::RequestId;
 use mainframe_types::acp::update::SessionUpdate;
+use tokio::sync::mpsc;
+
+/// How a turn-rows connection gets its resume replay (`send_row_replay`).
+pub(crate) struct RowReplay {
+    pub stamp: mainframe_acp::turn_rows::RowStamp,
+    /// Only the changed items were planned (`ResumeReplay::incremental`).
+    pub incremental: bool,
+    /// An incremental replay's turns to re-stamp (`turn_rows::restamped_turns`).
+    pub restamp: Vec<String>,
+    /// `ResumeReplay::oldest_cut`: where the oldest row starts in its turn.
+    pub oldest_cut: mainframe_acp::turn_rows::EdgeCut,
+}
 
 impl FacadeConnection {
+    /// The receiving end of the binary frame channel, for the socket loop
+    /// that owns this connection. Taken once; later calls get `None`.
+    pub(crate) fn take_binary_frames(&self) -> Option<mpsc::UnboundedReceiver<Vec<u8>>> {
+        use mainframe_types::sync::LockExt as _;
+        self.binary_rx.lock_recover().take()
+    }
+
+    /// A successful response; one whose `result` says `batchFrames` also
+    /// sends the frames, anything else carries no frames.
+    pub(crate) fn send_result(
+        &self,
+        id: Option<RequestId>,
+        result: serde_json::Value,
+        frames: Vec<BatchFrame>,
+    ) {
+        if result.get("batchFrames").is_some() {
+            self.send_result_with_frames(id, result, frames);
+        } else {
+            self.send_json(&rpc::success_response(id, result));
+        }
+    }
+
+    /// A successful response whose `result` says `batchFrames: N`, followed
+    /// by its N binary frames tied to `id`. The frames are queued first and
+    /// the socket loop drains the binary queue ahead of any text frame
+    /// (`handle_outbound`), so they reach the client before the response,
+    /// though other messages may sit between them; the client pairs them by
+    /// id and index and tolerates either order. A frame that cannot be framed turns the whole reply
+    /// into an error, so the client never waits for a batch that will not come.
+    pub(crate) fn send_result_with_frames(
+        &self,
+        id: Option<RequestId>,
+        result: serde_json::Value,
+        frames: Vec<BatchFrame>,
+    ) {
+        let Some(request_id) = id.as_ref().map(binary_frame::id_text) else {
+            self.send_json(&rpc::success_response(id, result));
+            return;
+        };
+        let total = frames.len();
+        let encoded: Option<Vec<Vec<u8>>> = frames
+            .iter()
+            .enumerate()
+            .map(|(index, frame)| binary_frame::encode_frame(&request_id, index, total, frame))
+            .collect();
+        let Some(encoded) = encoded else {
+            tracing::warn!(
+                request_id,
+                total,
+                "history frames did not fit the frame header"
+            );
+            self.send_json(&rpc::error_response(
+                id,
+                rpc::internal_error("history frames could not be encoded"),
+            ));
+            return;
+        };
+        for frame in encoded {
+            // A send error means the socket loop is gone, as for text frames.
+            let _ = self.binary_tx.send(frame);
+        }
+        self.send_json(&rpc::success_response(id, result));
+    }
+
+    /// A resume replay for a connection that opted into turn rows. A full
+    /// replay goes as `_mainframe.dev/turn_rows` snapshot messages (the first
+    /// `replace: true`), its rows stamped; the frames that are no item (the
+    /// closing `state_update`) follow as plain updates. An incremental replay
+    /// sends only the changed items, exactly as an item client gets them, then
+    /// a `turn_update` for each turn the client may hold stale
+    /// (`RowReplay::restamp`).
+    pub(crate) fn send_row_replay(
+        &self,
+        chat_id: &str,
+        mut updates: Vec<SessionUpdate>,
+        plan: RowReplay,
+    ) {
+        use mainframe_acp::turn_rows;
+        if plan.incremental {
+            self.send_replay(chat_id, updates);
+            for turn in &plan.restamp {
+                let state = plan.stamp.state_of(turn);
+                self.send_json(&turn_rows::turn_update_notification(chat_id, turn, state));
+            }
+            return;
+        }
+        if self.is_lazy_tool_images_opted_in() {
+            for update in &mut updates {
+                mainframe_acp::tool_images::reference_images(chat_id, update);
+            }
+        }
+        let (mut rows, rest) = turn_rows::group(updates);
+        turn_rows::stamp(&mut rows, &plan.stamp);
+        turn_rows::mark_edges(
+            &mut rows,
+            turn_rows::Edges {
+                before: plan.oldest_cut,
+                after: 0,
+            },
+        );
+        let compressed = self.is_compressed_replay_opted_in();
+        for note in turn_rows::turn_rows_notifications(chat_id, rows, compressed) {
+            self.send_json(&note);
+        }
+        for update in rest {
+            self.send_update(chat_id, update);
+        }
+    }
+
     pub(crate) fn send_replay(&self, chat_id: &str, mut updates: Vec<SessionUpdate>) {
         if self.is_lazy_tool_images_opted_in() {
             for update in &mut updates {

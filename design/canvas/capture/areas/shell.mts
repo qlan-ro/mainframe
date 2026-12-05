@@ -1,3 +1,4 @@
+import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
 // Shell & title bar: Shell-Window, Shell-States, Shell-TitleBar. Shell-Flow is interactive (README, Known limits).
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
@@ -62,6 +63,7 @@ function hover(id: string, caption: string, testId: string, crop: CaptureState['
 
 const area: CaptureArea = {
   boards: [
+    graphiteBoard,
     { file: 'Shell-Window', title: 'Shell — populated window', width: 1440, bare: true },
     {
       file: 'Shell-States',
@@ -72,11 +74,12 @@ const area: CaptureArea = {
     {
       file: 'Shell-TitleBar',
       title: 'Shell — title bar and navigation',
-      subtitle: 'Segments over the columns below, session and workspace tabs, the nav rail and what opens from them.',
+      subtitle: 'Headers above each column, session and workspace tabs, the nav rail and what opens from them.',
       width: 3100,
     },
   ],
   groups: [
+    graphiteGroup(workbench),
     {
       board: 'Shell-Window',
       launch: { recordingKey: 'tool-group' },
@@ -128,10 +131,10 @@ const area: CaptureArea = {
         },
         {
           id: 'workspace-open',
-          caption: '**Workspace open (W1–W3).** Three title-bar segments, each separator on the column edge below it.',
+          caption: '**Workspace open (W1–W3).** Search and the view controls stay in the sidebar title row.',
           setup: async ({ page }) => {
             await escape(page);
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
             await parkPointer(page);
           },
           wait: 800,
@@ -147,7 +150,7 @@ const area: CaptureArea = {
         },
         {
           id: 'sidebar-collapsed',
-          caption: '**Sidebar collapsed** to the rail (⌘B). The first separator follows the usage capsule.',
+          caption: '**Sidebar collapsed** to the rail (⌘B). Usage is hidden. Show sidebar leads the first pane.',
           setup: async ({ page }) => {
             await page.getByTestId('surface-rail-chat').click();
             await page.getByTestId('surface-rail-workspace').click();
@@ -169,6 +172,21 @@ const area: CaptureArea = {
       ],
     },
     {
+      board: 'Shell-States',
+      launch: { recordingKey: 'tool-group' },
+      before: stubUsage,
+      seed: workbench,
+      viewport: { width: 800, height: 660 },
+      states: [
+        { id: 'narrow-chat', caption: '**Narrow chat.** Search and the view controls stay in the sidebar title row.' },
+        {
+          id: 'narrow-dark',
+          theme: 'dark',
+          caption: '**Narrow chat in dark mode.** The session tabs keep their own header.',
+        },
+      ],
+    },
+    {
       board: 'Shell-TitleBar',
       launch: { recordingKey: 'tool-group' },
       before: stubUsage,
@@ -176,24 +194,23 @@ const area: CaptureArea = {
       states: [
         {
           id: 'title-bar',
-          caption:
-            '**Workspace closed (W1).** Usage capsule, session tabs, Search and the Chat / Workspace toggles. The separator is on the sidebar’s edge.',
+          caption: '**Workspace closed (W1).** Chat, Workspace and Search share the sidebar title row.',
           crop: [0, 0, 1440, 96],
         },
         {
           id: 'title-bar-workspace',
           caption:
-            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel; a third separator closes the segment. Both toggles are lit.',
+            '**Workspace open (W1–W3).** Its tabs, `+` and Files stand over the panel. Both sidebar toggles are pressed.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
-            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'UsageCapsule.tsx']);
+            await openWorkspaceFiles(page, ['use-quota.ts', 'quota.rs', 'SidebarUsage.tsx']);
             await page.getByTestId('workspace-files-open').click();
             await parkPointer(page);
           },
         },
         {
           id: 'title-bar-collapsed',
-          caption: '**Sidebar collapsed.** The first separator follows the usage capsule.',
+          caption: '**Sidebar collapsed.** Usage is hidden. Show sidebar leads the first pane.',
           crop: [0, 0, 1440, 96],
           setup: async ({ page }) => {
             await page.getByTestId('workspace-files-open').click();
@@ -213,23 +230,20 @@ const area: CaptureArea = {
         },
         {
           id: 'usage-open',
-          caption: '**Usage open.** Hover shows every limit at once; a click pins it.',
-          crop: [0, 0, 720, 420],
+          caption: '**Usage open.** Selecting a provider reveals all its windows.',
+          crop: [0, 480, 720, 420],
           setup: async ({ page }) => {
-            await page.getByTestId('usage-capsule').click();
-            await page.getByTestId('usage-capsule-popover').waitFor();
+            await page.getByTestId('usage-provider-claude').locator('summary').click();
             await page.mouse.move(1, 1);
           },
         },
         {
-          id: 'capsule-focus',
-          caption: '**Keyboard focus (C3).** One solid 2 px line in focus blue, no halo.',
-          crop: [0, 0, 720, 48],
+          id: 'usage-collapsed',
+          caption: '**Usage collapsed.** The footer shows only the disclosure.',
+          crop: [0, 852, 720, 48],
           setup: async ({ page }) => {
             await escape(page);
-            await page.getByTestId('usage-capsule').focus();
-            await page.keyboard.press('Shift+Tab');
-            await page.keyboard.press('Tab');
+            await page.getByTestId('sidebar-usage').locator(':scope > summary').click();
           },
         },
         {

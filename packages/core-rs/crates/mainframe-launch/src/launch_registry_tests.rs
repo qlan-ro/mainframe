@@ -1,4 +1,5 @@
 use super::*;
+use crate::launch_manager::preview_tunnel_label;
 use crate::test_support::{recorder, recording_signal, write_ready_term_ignoring_cloudflared};
 use crate::tunnel_manager::TunnelConfig;
 use mainframe_types::events::DaemonEvent;
@@ -119,7 +120,9 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
     )
     .await
     .expect("the preview tunnel should come up");
-    let pid = tunnels.pid_of("preview:web").unwrap();
+    let pid = tunnels
+        .pid_of(&preview_tunnel_label("p1", "/tmp", "web"))
+        .unwrap();
 
     shutdown_launches_and_tunnels(&registry, &tunnels).await;
 
@@ -131,5 +134,8 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
         ]
     );
     assert_eq!(tunnels.live_count(), 0);
-    assert_eq!(tunnels.get_url("preview:web"), None);
+    assert_eq!(
+        tunnels.get_url(&preview_tunnel_label("p1", "/tmp", "web")),
+        None
+    );
 }

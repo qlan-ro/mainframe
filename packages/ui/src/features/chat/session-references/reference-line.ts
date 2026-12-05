@@ -3,7 +3,7 @@
  * lines, and find `@session[label]` tokens inside a composition. The line syntax
  * and its stripper live in `features/chat/markers/message-markers.ts`.
  */
-import { SESSION_REFERENCE_LINE_RE } from '../markers/message-markers';
+import { SESSION_REFERENCE_LINE_RE } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 
 /** `@session[label]` token, only when preceded by whitespace or string start (the `MENTION_RE` bug pattern). */
 const SESSION_TOKEN_RE = /(?:^|(?<=\s))@session\[([^\]\n]*)\]/g;

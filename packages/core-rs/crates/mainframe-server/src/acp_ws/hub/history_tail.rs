@@ -10,9 +10,9 @@ use mainframe_types::acp::session::ResumeSessionRequest;
 use serde_json::Value;
 
 use super::FacadeHub;
-mod store;
-use store::Manifest;
-pub(super) use store::TailStore;
+pub(super) mod store;
+use super::history_refresh::TailWindow;
+pub(super) use store::{Manifest, TailStore};
 
 impl FacadeHub {
     pub(crate) fn with_history_tails(mut self, directory: PathBuf) -> Self {
@@ -41,6 +41,7 @@ impl FacadeHub {
         cursor: Option<&RevisionCursor>,
     ) -> Option<(JsonRpcResponse, ResumeReplay)> {
         let (chat_id, window) = first_window(request, options)?;
+        self.remember_window(&chat_id, &window, options);
         let store = self.history_tails.as_ref()?;
         let manifest = store.manifest(&chat_id).await?;
         if manifest.window != window
@@ -75,6 +76,7 @@ impl FacadeHub {
         let Some((chat_id, window)) = first_window(&request, options) else {
             return;
         };
+        self.remember_window(&chat_id, &window, options);
         let Some(store) = self.history_tails.clone() else {
             return;
         };
@@ -111,6 +113,53 @@ impl FacadeHub {
         });
     }
 
+    /// Stores the first window a cold resume would send, built from the
+    /// history the chat now holds in full. A reply answered from adapter pages
+    /// is never stored (its list was partial), so without this the restart
+    /// after a first-ever open would find no tail. Skipped when the chat holds
+    /// a pending permission or no current validation.
+    pub(crate) async fn persist_loaded_tail(
+        &self,
+        manager: Arc<ChatManager>,
+        request: JsonRpcRequest,
+        options: ResumeOptions,
+    ) {
+        let Some((chat_id, window)) = first_window(&request, options) else {
+            return;
+        };
+        let (Some(store), Some(validation)) =
+            (&self.history_tails, manager.history_validation(&chat_id))
+        else {
+            return;
+        };
+        // Encoded straight from the cached history, borrowed: only the window
+        // is copied. A pending gate or a stream leaves nothing to store.
+        let port = crate::acp_ws::ports::ManagerPorts::new(Some(Arc::clone(&manager)));
+        let options = ResumeOptions {
+            defer_log_seed: false,
+            ..options
+        };
+        let encoded = mainframe_acp::dispatch_resume_with(request, &port, None, options).await;
+        let window = TailWindow {
+            window,
+            previews: options.result_previews,
+        };
+        super::history_refresh::store_encoded(
+            &manager, store, &chat_id, window, validation, encoded,
+        )
+        .await;
+    }
+
+    fn remember_window(&self, chat_id: &str, window: &Value, options: ResumeOptions) {
+        self.remember_tail_window(
+            chat_id,
+            TailWindow {
+                window: window.clone(),
+                previews: options.result_previews,
+            },
+        );
+    }
+
     pub(crate) fn seed_history_snapshot(
         &self,
         chat_id: &str,
@@ -128,7 +177,10 @@ impl FacadeHub {
     }
 }
 
-fn first_window(request: &JsonRpcRequest, options: ResumeOptions) -> Option<(String, Value)> {
+pub(super) fn first_window(
+    request: &JsonRpcRequest,
+    options: ResumeOptions,
+) -> Option<(String, Value)> {
     if !options.windowed_history {
         return None;
     }

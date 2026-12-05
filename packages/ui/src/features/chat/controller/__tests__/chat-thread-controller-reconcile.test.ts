@@ -30,7 +30,10 @@ vi.mock('@/lib/toast', () => ({
   mfToast: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn(), permission: vi.fn() },
 }));
 
-import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { CHAT_ID, flushMicrotasks, makeCompleteAttachment, makeController, makeMsg } from './acp-test-kit';
 
 function pendingTexts(ctrl: ReturnType<typeof makeController>['ctrl']): string[] {

@@ -72,12 +72,13 @@ fn failed_exit_write_still_emits_updated_finished_and_stopped() {
             ..
         }
     )));
-    assert!(
-        h.deps
-            .events()
-            .iter()
-            .any(|e| matches!(e, DaemonEvent::ChatUpdated { .. }))
-    );
+    assert!(h.deps.events().iter().any(|e| matches!(
+        e,
+        DaemonEvent::ChatUpdated {
+            reason: Some(ChatUpdatedReason::Error),
+            ..
+        }
+    )));
     assert!(
         h.deps
             .events()
@@ -95,6 +96,7 @@ fn failed_metadata_writes_preserve_live_updates_and_rate_limit_errors() {
         percentage: 42.0,
         total_tokens: 420,
         max_tokens: 1000,
+        breakdown: None,
     });
     let chat = cell.lock().unwrap().chat.clone();
     assert_eq!(chat.vendor_session_id.as_deref(), Some("native-session"));

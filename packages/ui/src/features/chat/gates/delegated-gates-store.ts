@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import type { ReplyFn } from './gate-types';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface DelegatedGate {
   /** The chat showing it. Two zones can surface the same task: a parent and its own child. */

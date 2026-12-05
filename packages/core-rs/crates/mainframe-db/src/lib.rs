@@ -39,6 +39,7 @@ pub mod devices;
 pub mod external_mcp;
 #[cfg(test)]
 mod external_mcp_tests;
+pub mod html_previews;
 pub mod migrate;
 pub mod migrations;
 mod orchestration;
@@ -50,6 +51,7 @@ mod settings_kv;
 mod side_chats;
 mod tag_color;
 pub mod tags;
+pub mod turn_bookmarks;
 mod validate_tag_name;
 
 pub use chat_handoffs::HandoffsRepository;
@@ -58,6 +60,7 @@ pub use chat_tags::ChatTagsRepository;
 pub use chats::{ChatListFilters, ChatsRepository, ClearedWorktreeBase, ForkInsert, PendingFork};
 pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
+pub use html_previews::HtmlPreviewsRepository;
 pub use projects::ProjectsRepository;
 pub use settings::SettingsRepository;
 pub use tags::TagsRepository;
@@ -130,6 +133,7 @@ pub struct DatabaseManager {
     pub segments: SegmentsRepository,
     pub handoffs: HandoffsRepository,
     pub delegated_tasks: DelegatedTasksRepository,
+    pub html_previews: HtmlPreviewsRepository,
 }
 
 impl DatabaseManager {
@@ -162,6 +166,7 @@ impl DatabaseManager {
         let segments = SegmentsRepository::new(Rc::clone(&db));
         let handoffs = HandoffsRepository::new(Rc::clone(&db));
         let delegated_tasks = DelegatedTasksRepository::new(Rc::clone(&db));
+        let html_previews = HtmlPreviewsRepository::new(Rc::clone(&db));
 
         Ok(Self {
             db,
@@ -175,6 +180,7 @@ impl DatabaseManager {
             segments,
             handoffs,
             delegated_tasks,
+            html_previews,
         })
     }
 

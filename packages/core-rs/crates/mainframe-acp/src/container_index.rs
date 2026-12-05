@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::encoder::EncodedItem;
 use crate::encoder::delta::EncodedDelta;
@@ -20,6 +20,23 @@ impl ContainerIndex {
         self.0
             .iter()
             .position(|items| items.iter().any(|item| item == id))
+    }
+
+    /// `(container, index within it)` of an item: the order a floor moves in.
+    pub(crate) fn offset(&self, id: &str) -> Option<(usize, usize)> {
+        self.0
+            .iter()
+            .enumerate()
+            .find_map(|(pos, items)| items.iter().position(|item| item == id).map(|i| (pos, i)))
+    }
+
+    /// Empties every container before `pos` and returns the item ids that were in them.
+    pub(crate) fn forget_before(&mut self, pos: usize) -> Vec<String> {
+        self.0
+            .iter_mut()
+            .take(pos)
+            .flat_map(std::mem::take)
+            .collect()
     }
 
     pub(crate) fn ids_from(&self, floor: usize) -> HashSet<&str> {
@@ -78,6 +95,60 @@ impl ContainerIndex {
             self.0[*ordinal] = items.iter().map(|item| item.id().to_string()).collect();
         }
         self.0.truncate(delta.len);
+    }
+
+    /// Moves every held container to the ordinal its items have in `canonical`, a later encoding
+    /// of the whole transcript, and sizes the index to it: the stream was seeded from a partial
+    /// list, whose ordinals count from a later start. Returns the shift, or None with nothing
+    /// changed unless every held id sits one shift away from its held ordinal and nothing sits
+    /// after the held tail. `changed` names ordinals a revision rewrites along with the rebase:
+    /// their held ids may vanish and their containers may be new.
+    pub(crate) fn rebase(
+        &mut self,
+        canonical: &[Vec<EncodedItem>],
+        changed: impl Fn(usize) -> bool,
+    ) -> Option<isize> {
+        let held: HashMap<&str, usize> = self
+            .0
+            .iter()
+            .enumerate()
+            .flat_map(|(pos, ids)| ids.iter().map(move |id| (id.as_str(), pos)))
+            .collect();
+        let mut shift = None;
+        let mut found = HashSet::new();
+        let mut newest = None;
+        for (pos, items) in canonical.iter().enumerate() {
+            for item in items {
+                let Some(&from) = held.get(item.id()) else {
+                    continue;
+                };
+                let moved = pos as isize - from as isize;
+                if *shift.get_or_insert(moved) != moved || !found.insert(item.id()) {
+                    return None;
+                }
+                newest = Some(pos);
+            }
+        }
+        let shift = shift.unwrap_or(canonical.len() as isize - self.0.len() as isize);
+        let lands = |from: usize| from.checked_add_signed(shift);
+        let missing = held
+            .iter()
+            .any(|(id, from)| !found.contains(id) && !lands(*from).is_some_and(&changed));
+        let tail = newest.map_or(0, |pos| pos + 1);
+        let newer = (tail..canonical.len()).any(|pos| !canonical[pos].is_empty() && !changed(pos));
+        if missing || newer {
+            return None;
+        }
+        let mut rebased = vec![Vec::new(); canonical.len()];
+        for (from, ids) in std::mem::take(&mut self.0).into_iter().enumerate() {
+            if let Some(slot) = lands(from).and_then(|pos| rebased.get_mut(pos))
+                && !ids.is_empty()
+            {
+                *slot = ids;
+            }
+        }
+        self.0 = rebased;
+        Some(shift)
     }
 
     pub(crate) fn seed(&mut self, containers: &[Vec<EncodedItem>]) {

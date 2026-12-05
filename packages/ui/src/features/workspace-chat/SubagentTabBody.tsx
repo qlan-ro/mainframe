@@ -1,26 +1,21 @@
-/**
- * SubagentTabBody — a sub-agent in a workspace tab (W8): its title, kind and
- * status, Stop while it is live, the brief it was given, its steps as
- * transcript rows, and its result. Read-only: a sub-agent has no composer, and
- * its requests are answered above the parent's (G5).
- *
- * Everything is read from the parent chat's transcript, where the call and its
- * nested messages live. A call outside the loaded window loads the history that
- * holds it.
- */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
+import { ProseBlock, TextBlock } from './SubagentTextBlocks';
+import { ConversationExportButton } from './ConversationExportButton';
+import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import type {
+  TranscriptMessage,
+  TranscriptToolCallPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { Bot } from 'lucide-react';
-import Markdown from 'react-markdown';
-import remarkBreaks from 'remark-breaks';
-import remarkGfm from 'remark-gfm';
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
-import { markdownComponents } from '@/features/chat/parts/markdown-text';
-import { remarkAppLinks, urlTransform } from '@/features/chat/parts/markdown-url-transform';
-import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '@/features/chat/runtime/use-native-thread-messages';
+import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';
+import {
+  hasEarlierSteps,
+  resumedAgentId,
+  subagentFact,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import { AgentSteps } from '@/features/chat/messages/turn/AgentSteps';
 import {
   AgentWorldProvider,
@@ -30,10 +25,11 @@ import {
 } from '@/features/chat/messages/turn/agent-world';
 import { asToolPart, chatTurns, holderLive } from '@/features/chat/messages/turn/chat-turns';
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
-import { TurnCache } from '@/features/chat/view-model/turn/turn-cache';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { backgroundStopKey, useStop } from '@/features/session-panel/use-stop';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { stopBackgroundTask } from '@/lib/api/background-tasks';
 import {
   describeAgent,
@@ -45,120 +41,98 @@ import {
   stoppableTask,
 } from './agent-status';
 import { AgentStatusLabel, ConversationHeader, StopButton } from './ConversationHeader';
-import { findSubagentCall, type SubagentCall } from './find-subagent-call';
+import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { ownTasks, useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
-
-const REMARK_PLUGINS = [remarkGfm, remarkAppLinks, remarkBreaks];
-
+import { useSubagentCall } from './use-subagent-call';
+import { focusInTab } from './tab-focus';
+import { SubagentScroller } from './SubagentScroller';
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
-
-/** Pages history back until the call is loaded. The text to show when it is not there, or null. */
-function useLoadCall(
-  controller: AcpChatController,
-  state: ChatThreadState,
-  messages: readonly ThreadMessage[],
-  call: SubagentCall | null,
-  target: { toolCallId: string; messageId?: string },
-): string | null {
-  const [error, setError] = useState<string | null>(null);
-  const { toolCallId, messageId } = target;
-  const partial = controller.isHistoryContext(toolCallId);
-  const ready = state.loadState?.type === 'ready';
-  const hasMore = state.historyWindow?.hasMore ?? false;
-  useEffect(() => {
-    if (!ready || (call != null && !partial)) return undefined;
-    if (!hasMore || (!partial && messages.some((message) => message.id === messageId))) {
-      setError('Not in this transcript');
-      return undefined;
-    }
-    let cancelled = false;
-    void controller.loadEarlier(toolCallId).then(
-      (found) => {
-        if (!cancelled && !found) setError('Not in this transcript');
-      },
-      (cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load the transcript');
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [controller, partial, ready, hasMore, call, messages, messageId, toolCallId]);
-  return error;
-}
-
-function Block({ label, testId, children }: { label: string; testId: string; children: React.ReactNode }) {
-  return (
-    <section data-testid={testId} className="mt-0.5 mb-1.5 min-w-0">
-      <h3 className="text-control font-medium text-(--mf-tr-secondary)">{label}</h3>
-      <div className="aui-md text-control text-(--mf-tr-secondary) break-words">{children}</div>
-    </section>
-  );
-}
-
-function ProseBlock({ label, testId, source }: { label: string; testId: string; source: string }) {
-  if (source.trim() === '') return null;
-  return (
-    <Block label={label} testId={testId}>
-      <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={markdownComponents}>
-        {source}
-      </Markdown>
-    </Block>
-  );
-}
-
-/** Verbatim: neither Markdown nor HTML. */
-function TextBlock({ label, testId, source }: { label: string; testId: string; source: string }) {
-  if (source.trim() === '') return null;
-  return (
-    <Block label={label} testId={testId}>
-      <p className="whitespace-pre-wrap">{source}</p>
-    </Block>
-  );
-}
-
-/** Where the call stands: what its own row says of it, from the same evidence (T1c). */
+const ignore = () => undefined;
 interface Place {
   pending: ReadonlySet<string>;
   partLive: boolean;
   work: AgentWork;
 }
-
 function usePlace(
   call: SubagentCall | null,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   state: ChatThreadState,
   world: AgentWorld,
+  /** The parent's window, when the call is a copy from outside it. */
+  window: readonly TranscriptMessage[] | null,
 ): Place | null {
   const cache = useMemo(() => new TurnCache(), []);
   const pending = useMemo(() => pendingCalls(state), [state]);
-  const turns = useMemo(() => chatTurns(messages, state, cache), [messages, state, cache]);
+  const turns = useMemo(
+    () => chatTurns(messages, state, cache, window && call ? { window, messageId: call.messageId } : null),
+    [messages, state, cache, window, call],
+  );
   return useMemo(() => {
     if (call === null) return null;
     const partLive = holderLive(turns, call, pending, world);
     return { pending, partLive, work: readAgentWork(asToolPart(call.part), pending, partLive, world) };
   }, [call, turns, pending, world]);
 }
-
-function Steps({ call, work, result }: { call: SubagentCall; work: AgentWork; result: string }) {
+function Steps({
+  call,
+  work,
+  result,
+  chatId,
+  nativeAgentId,
+  omitted,
+}: {
+  call: SubagentCall;
+  work: AgentWork;
+  result: string;
+  chatId: string;
+  nativeAgentId?: string | null;
+  /** The oldest steps were left out of the copy (it is over the daemon's cap). */
+  omitted: boolean;
+}) {
   const steps = call.part.messages ?? [];
-  if (steps.length === 0) return null;
+  const fact = subagentFact(call.part);
+  const resumed = Boolean(resumedAgentId(call.part.result));
+  // The tab shows every step: a card the transcript holds only the last steps of reads them from its history (#467).
+  const earlier = hasEarlierSteps(call.part);
+  const historical = resumed || earlier || (fact && work.outcome !== 'going');
+  if (!historical && steps.length === 0) return null;
+  const Content = historical ? HistoricalAgentSteps : AgentSteps;
   return (
-    <AgentSteps
-      bare
-      messages={steps}
-      messageId={call.messageId}
-      toolCallId={call.part.toolCallId}
-      outcome={work.outcome}
-      prompt={text((call.part.args as Record<string, unknown>)['prompt'])}
-      result={result}
-    />
+    <>
+      {omitted && !historical && (
+        <p
+          role="note"
+          data-testid={`workspace-agent-steps-omitted-${call.part.toolCallId}`}
+          className="text-xs text-muted-foreground"
+        >
+          Earlier steps are not shown.
+        </p>
+      )}
+      <Content
+        chatId={chatId}
+        bare
+        messages={steps}
+        messageId={call.messageId}
+        toolCallId={call.part.toolCallId}
+        {...(historical
+          ? // The same inputs as the card's row (`AgentRow`), so live steps join the pages on either list.
+            {
+              nativeAgentId,
+              refreshOnOutcome: resumed || earlier,
+              liveResume: resumed,
+              livePreview: earlier && !resumed,
+            }
+          : {})}
+        outcome={work.outcome}
+        prompt={text((call.part.args as Record<string, unknown>)['prompt'])}
+        result={result}
+      />
+    </>
   );
 }
-
 interface ParentScopeProps {
   chatId: string;
   state: ChatThreadState;
@@ -167,7 +141,6 @@ interface ParentScopeProps {
   children: ReactNode;
 }
 
-/** Everything in the tab is the parent's: no thread is bound here, so without this it would read the chat column's. */
 function ParentScope({ chatId, state, world, pending, children }: ParentScopeProps) {
   const scope = useMemo(
     () => ({ rootThreadId: chatId, chatId, ancestors: [], pendingToolIds: pending }),
@@ -187,48 +160,86 @@ function ParentScope({ chatId, state, world, pending, children }: ParentScopePro
 function kindLine(call: SubagentCall | null): string {
   if (call == null) return 'Sub-agent';
   const args = call.part.args as Record<string, unknown>;
-  const name = isCodexAgent(call) ? 'Codex agent' : text(args['subagent_type']);
+  const name = isCodexAgent(call) ? text(args['agentName']) || 'Codex agent' : text(args['subagent_type']);
   return ['Sub-agent', name, text(args['model'])].filter(Boolean).join(' · ');
 }
 
 export interface SubagentTabBodyProps {
+  /** The workspace tab, so a focused pill counts as the tab. */
+  tabId: string;
   chatId: string;
   toolCallId: string;
   messageId?: string;
+  savedNestedCall?: TranscriptToolCallPart;
   title: string;
-  /** In front in its pane. */
   active: boolean;
 }
 
-export function SubagentTabBody({ chatId, toolCallId, messageId, title, active }: SubagentTabBodyProps) {
+export function SubagentTabBody({
+  tabId,
+  chatId,
+  toolCallId,
+  messageId,
+  title,
+  active,
+  savedNestedCall,
+}: SubagentTabBodyProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
+  useShortcutAction('chat.stop', ignore, inTab);
   const controller = useChatController(chatId, useDaemonPort());
   useKeepAttached(controller);
   useHoldConversation(chatId);
   const state = useControllerState(controller);
   const messages = useNativeThreadMessages(state);
-  const call = useMemo(() => findSubagentCall(messages, toolCallId), [messages, toolCallId]);
-  const error = useLoadCall(controller, state, messages, call, { toolCallId, messageId });
   const { tasks: listed, live } = useChatTasks(chatId, state.backgroundTasks, active);
+  // Null until the daemon has listed tasks, so the list arriving is not taken for a task moving.
+  const taskKey =
+    listed === null
+      ? null
+      : (ownTasks(listed, toolCallId) ?? []).map((task) => `${task.id}:${task.status}:${task.endedAt}`).join();
+  const {
+    call,
+    messages: callMessages,
+    detached,
+    omitted,
+    error,
+  } = useSubagentCall({
+    controller,
+    state,
+    messages,
+    toolCallId,
+    messageId,
+    savedNestedCall,
+    taskKey,
+    active,
+  });
+  const historical = call ? subagentFact(call.part) : undefined;
+  const resumed = resumedAgentId(call?.part.result);
+  const nativeAgentId = resumed ?? (savedNestedCall ? (historical?.nativeAgentId ?? null) : historical?.nativeAgentId);
   const runs = sessionRuns(state);
   const adapterId = state.chatConfig?.adapterId;
   const world = useMemo(() => ({ runs, tasks: listed, live, adapterId }), [runs, listed, live, adapterId]);
-  const place = usePlace(call, messages, state, world);
+  const place = usePlace(call, callMessages, state, world, detached ? messages : null);
   const tasks = ownTasks(listed, toolCallId);
   const agent = call && place && describeAgent({ call, state, tasks, partLive: place.partLive }, live);
   const shown = agent?.status;
-  // An answer is prose. An error, and the receipt of a call launched in the background, are shown as they came.
-  const ResultBlock = call != null && (isFailed(call) || isBackgroundLaunch(call)) ? TextBlock : ProseBlock;
+  const ResultBlock =
+    call && (historical?.status === 'failed' || isFailed(call) || isBackgroundLaunch(call)) ? TextBlock : ProseBlock;
   const args = (call?.part.args ?? {}) as Record<string, unknown>;
-  const shownTitle = text(args['description']) || title;
+  const shownTitle = historical?.title || text(args['description']) || title;
   const task = agent && stoppableTask(tasks, live, adapterId);
   const { onStop, stopping } = useStop(
     shownTitle,
     task ? () => stopBackgroundTask(chatId, task.id) : undefined,
     backgroundStopKey(chatId, task),
   );
-
   return (
-    <div data-testid={`workspace-agent-${toolCallId}`} className="flex h-full min-h-0 flex-col text-foreground">
+    <div
+      ref={root}
+      data-testid={`workspace-agent-${toolCallId}`}
+      className="flex h-full min-h-0 flex-col text-foreground"
+    >
       <ConversationHeader
         testId={`workspace-agent-header-${toolCallId}`}
         glyph={<Bot aria-hidden />}
@@ -236,6 +247,14 @@ export function SubagentTabBody({ chatId, toolCallId, messageId, title, active }
         kind={kindLine(call)}
       >
         {shown != null && <AgentStatusLabel {...shown} testId={`workspace-agent-status-${toolCallId}`} />}
+        {nativeAgentId !== null && historical && place?.work.outcome !== 'going' && (
+          <ConversationExportButton
+            label="Export sub-agent as Markdown"
+            testId="workspace-agent-export"
+            load={() => controller.subagentHistory.export(nativeAgentId ?? toolCallId)}
+            name="sub-agent"
+          />
+        )}
         {onStop && (
           <StopButton
             title={shownTitle}
@@ -245,13 +264,7 @@ export function SubagentTabBody({ chatId, toolCallId, messageId, title, active }
           />
         )}
       </ConversationHeader>
-      <div
-        data-conversation-scroller
-        role="region"
-        aria-label={shownTitle}
-        tabIndex={-1}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[22px] pt-3 pb-4 outline-none focus-visible:focus-line-inset [&_.mf-tr-mono]:translate-y-0"
-      >
+      <SubagentScroller label={shownTitle}>
         {call == null || place == null ? (
           <p role="status" className="text-sm text-muted-foreground">
             {error ?? 'Loading the sub-agent…'}
@@ -259,10 +272,16 @@ export function SubagentTabBody({ chatId, toolCallId, messageId, title, active }
         ) : (
           <ParentScope chatId={chatId} state={state} world={world} pending={place.pending}>
             <ProseBlock label="Brief" testId={`workspace-agent-brief-${toolCallId}`} source={text(args['prompt'])} />
-            <Steps call={call} work={place.work} result={agent?.result ?? ''} />
+            <Steps
+              chatId={chatId}
+              call={call}
+              work={place.work}
+              result={agent?.result ?? ''}
+              nativeAgentId={nativeAgentId}
+              omitted={omitted}
+            />
             <ResultBlock label="Result" testId={`workspace-agent-result-${toolCallId}`} source={agent?.result ?? ''} />
             {agent?.reports.map(({ source, text: report }, i) => {
-              // A final answer is the agent's prose by its source; a summary is the CLI's.
               const ReportBlock = source === 'Final answer' ? ProseBlock : TextBlock;
               return (
                 <ReportBlock
@@ -275,7 +294,7 @@ export function SubagentTabBody({ chatId, toolCallId, messageId, title, active }
             })}
           </ParentScope>
         )}
-      </div>
+      </SubagentScroller>
     </div>
   );
 }

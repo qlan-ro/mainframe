@@ -1,0 +1,1219 @@
+[
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "imPRZ0DEA6qdz8oUDifBI",
+            "created": true,
+            "timestamp": "2026-12-05T09:28:51.122Z",
+            "turn": { "id": "turn:imPRZ0DEA6qdz8oUDifBI", "part": 0, "role": "prompt" }
+          }
+        },
+        "content": [{ "text": "Describe the fictional inventory", "type": "text" }],
+        "messageId": "message:0:top:imPRZ0DEA6qdz8oUDifBI",
+        "sessionUpdate": "user_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": { "_mainframe.dev": { "startedAtMs": 1796462931123 } },
+        "sessionUpdate": "state_update",
+        "state": "running"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "_meta": {
+          "_mainframe.dev": {
+            "containerId": "sample-stream",
+            "created": true,
+            "streaming": true,
+            "timestamp": "2026-12-05T09:28:51.225Z",
+            "turn": { "id": "turn:imPRZ0DEA6qdz8oUDifBI", "part": 0, "role": "answer" }
+          }
+        },
+        "content": [{ "text": "## Inventory\n\nSample text.", "type": "text" }],
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  },
+  {
+    "jsonrpc": "2.0",
+    "method": "session/update",
+    "params": {
+      "sessionId": "synthetic-transcript-benchmark",
+      "update": {
+        "content": { "text": " Sample text.", "type": "text" },
+        "messageId": "message:0:top:sample-stream",
+        "sessionUpdate": "agent_message_chunk"
+      }
+    }
+  }
+]

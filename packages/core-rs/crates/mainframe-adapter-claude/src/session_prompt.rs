@@ -1,24 +1,20 @@
 use super::*;
 use crate::session_control::StdinWriteError;
 impl ClaudeSession {
-    /// Queue one line for the CLI's stdin. A closed stdin is the exit path's
-    /// business and is only logged; a full queue is reported to the caller.
     pub(super) fn write_stdin(&self, line: String) -> Result<(), AdapterError> {
-        if let Some(tx) = self.stdin_clone() {
-            let mut bytes = line.into_bytes();
-            bytes.push(b'\n');
-            self.queue_stdin(&tx, bytes)?;
-        }
+        let tx = self
+            .stdin_clone()
+            .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
+        let mut bytes = line.into_bytes();
+        bytes.push(b'\n');
+        self.queue_stdin(&tx, bytes)?;
         self.bump_last_activity();
         Ok(())
     }
     fn queue_stdin(&self, tx: &StdinTx, bytes: Vec<u8>) -> Result<(), AdapterError> {
         match tx.try_write(bytes) {
             Ok(()) => Ok(()),
-            Err(StdinWriteError::Closed) => {
-                tracing::debug!(session_id = %self.id, "stdin write skipped: child stdin closed");
-                Ok(())
-            }
+            Err(StdinWriteError::Closed) => Err(AdapterError::NotSpawned(self.id.clone())),
             Err(error @ StdinWriteError::Full) => {
                 tracing::warn!(session_id = %self.id, %error, "stdin write rejected");
                 Err(AdapterError::StdinFull(self.id.clone()))
@@ -84,18 +80,39 @@ impl ClaudeSession {
     /// A user message the CLI folds into the running turn at its next tool
     /// boundary (`priority: "next"`). Never `"now"`: that aborts in-flight
     /// tool batches (`terminal_reason: "aborted_tools"`).
-    pub async fn steer(&self, message: String, uuid: Option<String>) -> Result<(), AdapterError> {
+    pub(super) async fn write_steer(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+        synthetic: bool,
+    ) -> Result<(), AdapterError> {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let chat_id = self.state().chat_id.clone();
-        let payload = crate::user_payload::build_steer_payload(&chat_id, &message, uuid.as_deref());
+        let payload = crate::user_payload::build_steer_payload(
+            &chat_id,
+            &message,
+            &images,
+            uuid.as_deref(),
+            synthetic,
+        );
         self.write_stdin(payload.to_string())
     }
     pub async fn respond_to_permission(
         &self,
-        response: ControlResponse,
+        mut response: ControlResponse,
     ) -> Result<(), AdapterError> {
+        let Some(tx) = self.available_stdin() else {
+            tracing::error!(
+                session_id = %self.id,
+                request_id = %response.request_id,
+                tool_name = ?response.tool_name,
+                "stdin unavailable, response dropped"
+            );
+            return Ok(());
+        };
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"
         } else {
@@ -112,26 +129,31 @@ impl ClaudeSession {
         });
         let json_str = payload.to_string();
 
-        let Some(tx) = self.available_stdin() else {
-            tracing::error!(
-                session_id = %self.id,
-                request_id = %response.request_id,
-                tool_name = ?response.tool_name,
-                "stdin unavailable, response dropped"
-            );
-            return Ok(());
-        };
         tracing::info!(
             session_id = %self.id,
             request_id = %response.request_id,
             tool_name = ?response.tool_name,
             behavior = %behavior_str,
-            payload = %json_str,
             "writing permission response to stdin"
         );
         let mut bytes = json_str.into_bytes();
         bytes.push(b'\n');
-        self.queue_stdin(&tx, bytes)
+        let Some(answers) = crate::question_answers::take(&mut response) else {
+            return self.queue_stdin(&tx, bytes);
+        };
+        // Claude can emit the result while the sidecar is still being written.
+        let _pending = crate::question_answers::PendingAnswer::new(
+            response.tool_use_id.clone(),
+            answers.clone(),
+        );
+        self.queue_stdin(&tx, bytes)?;
+        if crate::question_answers::save(response.tool_use_id, answers)
+            .await
+            .is_err()
+        {
+            tracing::warn!("could not save structured question answers");
+        }
+        Ok(())
     }
     pub async fn cancel_queued_message(&self, uuid: String) -> Result<bool, AdapterError> {
         let Some(tx) = self.available_stdin() else {
@@ -215,7 +237,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         "toolUseID": response.tool_use_id,
     });
 
-    let tool_name = response.tool_name.as_deref();
     if response.behavior == ControlBehavior::Allow {
         if let Some(ui) = &response.updated_input {
             inner["updatedInput"] = serde_json::to_value(ui).unwrap_or(Value::Null);
@@ -227,9 +248,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         }
     } else {
         inner["message"] = Value::String(denial_message(response));
-        if tool_name != Some("AskUserQuestion") && tool_name != Some("ExitPlanMode") {
-            inner["interrupt"] = Value::Bool(true);
-        }
     }
 
     inner

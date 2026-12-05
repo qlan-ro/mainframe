@@ -95,10 +95,10 @@ describe('TurnStatusRow — Reconnecting', () => {
     expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Reconnecting (3/5)…');
   });
 
-  it('reads Needs your input, Stopping and Compacting instead, with no retry test id', () => {
+  it('reads Waiting on you, Stopping and Compacting instead, with no retry test id', () => {
     fixture.extras = extras({ attempt: 2, maxAttempts: 5 }, {}, { r: { request: { toolUseId: 'c' } } });
     const view = render(<TurnStatusRow />);
-    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Needs your input');
+    expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent('Waiting on you');
     expect(screen.queryByTestId(TEST_ID)).toBeNull();
     view.unmount();
     fixture.extras = extras({ attempt: 2, maxAttempts: 5 }, { runState: { type: 'cancelling' } });

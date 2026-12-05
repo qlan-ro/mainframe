@@ -3,7 +3,7 @@ import type { BackgroundActivityTask } from '@qlan-ro/mainframe-types';
 import { useChatTasks } from '@/features/workspace-chat/use-chat-tasks';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { useSessionItems } from '../../orchestration/use-session-items';
-import type { TurnModel } from '../../view-model/turn/types';
+import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useAgentWorldContext, type AgentWorld } from './agent-world';
 import { useOwnChatState } from '../../runtime/own-chat-state';
 import { liveChildren, sameLive, type LiveChildren } from './live-children';

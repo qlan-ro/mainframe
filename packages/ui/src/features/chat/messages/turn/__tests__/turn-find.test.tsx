@@ -4,12 +4,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { DaemonFind } from '../../../find/DaemonFind';
 import { FindBar } from '../../../find/FindBar';
 import { useFindInChatStore } from '../../../find/find-in-chat-store';
-import { TurnFixture, assistant, bash, system, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, prompt, stamp, system, text, tool, user } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -45,12 +45,15 @@ async function find(messages: readonly ThreadMessage[], query: string, match: { 
     31415,
     createChatThreadState('chat-fixture'),
   );
+  // Find searches the chat column's transcript (#439).
   render(
-    <div data-mf-chat-thread data-mf-chat-id="chat-fixture">
-      <TurnFixture rootId={`find-${roots}`} messages={messages} extras={extras}>
-        <FindBar />
-        <DaemonFind />
-      </TurnFixture>
+    <div data-chat-column>
+      <div data-mf-chat-thread data-mf-chat-id="chat-fixture">
+        <TurnFixture rootId={`find-${roots}`} messages={messages} extras={extras}>
+          <FindBar />
+          <DaemonFind />
+        </TurnFixture>
+      </div>
     </div>,
   );
   await waitFor(() => expect(useFindInChatStore.getState().serverTotal).toBe(1));
@@ -86,7 +89,11 @@ it('shows a match in a delivered result in its task’s row', async () => {
   const messages = [
     user('Hi'),
     assistant([card('one', 'call-one'), card('two', 'call-two'), text('Started')], 'a1'),
-    user(`${came('one', 'All quiet')}\n${came('two', 'Needle found')}`, 'results'),
+    prompt(`${came('one', 'All quiet')}\n${came('two', 'Needle found')}`, 'results', {
+      turn: 'hi',
+      part: 1,
+      absorbedBy: ['call-one', 'call-two'],
+    }),
     assistant([text('Both are back')], 'a2'),
   ];
   const { step } = await find(messages, 'needle', { containerId: 'results', itemId: 'results' });
@@ -112,7 +119,10 @@ it('shows a match in a skill’s text in its marker', async () => {
   const messages = [
     user('Hi'),
     assistant([tool({ toolCallId: 'sk', toolName: 'Skill', args: { skill: 'design' }, result: 'ok' })], 'a1'),
-    system('loaded', { skillLoaded: { skillName: 'design', path: '/s', content: 'Needle rule' } }),
+    system('loaded', {
+      skillLoaded: { skillName: 'design', path: '/s', content: 'Needle rule' },
+      turn: stamp('hi', 'marker', { absorbedBy: ['sk'] }),
+    }),
     assistant([text('Done')], 'a2'),
   ];
   const { step } = await find(messages, 'needle', { containerId: 'loaded', itemId: 'loaded' });

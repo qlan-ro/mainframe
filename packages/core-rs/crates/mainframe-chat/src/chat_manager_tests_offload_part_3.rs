@@ -76,9 +76,8 @@ async fn worktree_missing_error_keeps_the_loaded_history() {
         Some(vec![history_message("m1"), history_message("m2")]);
     let mgr = ChatManager::new(deps.clone());
 
-    mgr.send_message("c1", "hello", None, None)
-        .await
-        .expect("the worktree-missing branch returns Ok without sending");
+    let error = mgr.send_message("c1", "hello", None, None).await.unwrap_err();
+    assert!(error.never_delivered());
 
     let messages = mgr.get_messages("c1").await;
     assert_eq!(messages.len(), 3, "history plus one error message");

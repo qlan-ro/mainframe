@@ -5,7 +5,8 @@ import { test } from '../../../packages/e2e/node_modules/@playwright/test/index.
 import type { Page } from '../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { closeTauriApp, launchTauriApp } from '../../../packages/e2e/fixtures/app-tauri.js';
 import { isolated, WORK_DIR } from './isolation.mts';
-import { PATH_ALIASES } from './seed.mts';
+import { CAPTURE_TIME, installCaptureRandom } from './determinism.mts';
+import { captureAliases, PATH_ALIASES, withCaptureSeed } from './seed.mts';
 import { serialise } from './serialise.mts';
 import type { CaptureArea, CaptureContext, CaptureGroup, CaptureState, Crop } from './types.mts';
 
@@ -18,6 +19,7 @@ interface Frame {
   board: string;
   id: string;
   caption: string;
+  graphiteBacking?: string;
   theme: 'light' | 'dark' | null;
   viewport: { width: number; height: number };
   crop: Crop;
@@ -41,13 +43,51 @@ async function cropOf(page: Page, state: CaptureState, viewport: Frame['viewport
   ];
 }
 
-async function runGroup(group: CaptureGroup, index: number, css: Set<string>): Promise<Frame[]> {
+async function captureFrame(
+  page: Page,
+  board: string,
+  state: CaptureState,
+  viewport: Frame['viewport'],
+  css: Set<string>,
+): Promise<Frame> {
+  await page.evaluate((backing) => {
+    document.documentElement.toggleAttribute('data-graphite', Boolean(backing));
+    document.documentElement.style.backgroundColor = backing ?? '';
+  }, state.graphiteBacking);
+
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
+  await page.waitForTimeout(state.wait ?? 400);
+  // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
+  await page.screenshot({ path: path.join(WORK_DIR, `${board}.${state.id}.png`) });
+  const crop = await cropOf(page, state, viewport);
+  const { html, runtimeCss } = await page.evaluate(serialise, [...PATH_ALIASES, ...captureAliases()]);
+  for (const sheet of runtimeCss) css.add(sheet);
+  return {
+    board,
+    id: state.id,
+    caption: state.caption ?? '',
+    graphiteBacking: state.graphiteBacking,
+    theme: state.theme ?? null,
+    viewport,
+    crop,
+    html,
+  };
+}
+
+async function runGroup(
+  group: CaptureGroup,
+  index: number,
+  css: Set<string>,
+  options: ReturnType<typeof isolated>,
+): Promise<Frame[]> {
   const viewport = group.viewport ?? DEFAULT_VIEWPORT;
   const app = await launchTauriApp({
-    ...isolated(group.launch, index),
+    ...options,
     beforeNavigate: async (page) => {
       page.setDefaultTimeout(15_000);
       await page.setViewportSize(viewport);
+      await page.clock.setFixedTime(CAPTURE_TIME);
+      await page.addInitScript(installCaptureRandom, index + 1);
       await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
       await group.before?.(page);
     },
@@ -58,23 +98,8 @@ async function runGroup(group: CaptureGroup, index: number, css: Set<string>): P
     await group.seed?.(ctx);
     for (const state of group.states) {
       await state.setup?.(ctx);
-      await app.page.emulateMedia({ reducedMotion: 'reduce', colorScheme: state.theme ?? 'light' });
-      await app.page.waitForTimeout(state.wait ?? 400);
-      // Beside the boards' input, what the app itself drew: compare with a shot.cjs render of the board.
-      await app.page.screenshot({ path: path.join(WORK_DIR, `${group.board}.${state.id}.png`) });
-      const crop = await cropOf(app.page, state, viewport);
-      const { html, runtimeCss } = await app.page.evaluate(serialise, PATH_ALIASES);
-      for (const sheet of runtimeCss) css.add(sheet);
-      frames.push({
-        board: group.board,
-        id: state.id,
-        caption: state.caption ?? '',
-        theme: state.theme ?? null,
-        viewport,
-        crop,
-        html,
-      });
-      console.log(`captured ${group.board} / ${state.id}`);
+      frames.push(await captureFrame(app.page, group.board, state, viewport, css));
+      process.stdout.write(`captured ${group.board} / ${state.id}\n`);
     }
   } catch (error) {
     await app.page.screenshot({ path: path.join(WORK_DIR, 'failed.png') });
@@ -91,7 +116,9 @@ test(`capture ${AREA}`, async () => {
   const css = new Set<string>();
   const frames: Frame[] = [];
   for (const [index, group] of area.groups.entries()) {
-    if (wanted(group.board)) frames.push(...(await runGroup(group, index, css)));
+    if (!wanted(group.board)) continue;
+    const options = isolated(group.launch, index);
+    frames.push(...(await withCaptureSeed(options.dataDir, () => runGroup(group, index, css, options))));
   }
   const boards = area.boards.filter((board) => wanted(board.file));
   writeFileSync(path.join(WORK_DIR, `${AREA}.json`), JSON.stringify({ boards, frames, runtimeCss: [...css] }));

@@ -27,6 +27,7 @@ fn seed_state(mgr: &ChatManager, chat: Chat) {
         let mut messages = mgr.shared.messages.lock().unwrap();
         messages.set("c1", Vec::new());
         messages.pin("c1");
+        messages.note_activity("c1");
     }
     {
         let mut permissions = mgr.shared.permissions.lock().unwrap();
@@ -50,6 +51,7 @@ struct Left {
     interrupted: bool,
     offers: usize,
     other_chat_offers: usize,
+    release_token: bool,
 }
 
 fn left(mgr: &ChatManager) -> Left {
@@ -64,6 +66,7 @@ fn left(mgr: &ChatManager) -> Left {
         interrupted: permissions.clear_interrupted("c1"),
         offers: mgr.worktree_offers_for_chat("c1").len(),
         other_chat_offers: mgr.worktree_offers_for_chat("c2").len(),
+        release_token: messages.activity("c1") != 0,
     }
 }
 
@@ -78,6 +81,7 @@ fn expected(mode: TeardownMode) -> Left {
             interrupted: false,
             offers: 0,
             other_chat_offers: 1,
+            release_token: false,
         },
         TeardownMode::Archive => Left {
             active: false,
@@ -88,6 +92,7 @@ fn expected(mode: TeardownMode) -> Left {
             interrupted: false,
             offers: 0,
             other_chat_offers: 1,
+            release_token: false,
         },
         TeardownMode::End => Left {
             active: false,
@@ -98,6 +103,7 @@ fn expected(mode: TeardownMode) -> Left {
             interrupted: true,
             offers: 0,
             other_chat_offers: 1,
+            release_token: false,
         },
         TeardownMode::Offload => Left {
             active: false,
@@ -108,6 +114,7 @@ fn expected(mode: TeardownMode) -> Left {
             interrupted: false,
             offers: 1,
             other_chat_offers: 1,
+            release_token: false,
         },
     }
 }

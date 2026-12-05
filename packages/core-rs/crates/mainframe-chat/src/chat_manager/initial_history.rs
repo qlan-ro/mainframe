@@ -7,6 +7,12 @@ impl ChatManager {
         self.shared.history_cache.mark_served(chat_id, validation);
     }
 
+    /// Whether the chat is loaded (it has an active cell): its history, worktree
+    /// baseline and scans have run.
+    pub fn is_chat_loaded(&self, chat_id: &str) -> bool {
+        self.shared.active_chats.contains_key(chat_id)
+    }
+
     pub fn publish_initial_history_state(&self, chat_id: &str) {
         self.lifecycle.publish_resume_state(chat_id);
     }
@@ -39,7 +45,21 @@ impl ChatManager {
     }
 
     pub async fn validate_history(&self, chat_id: &str, validation: &HistoryValidation) -> bool {
-        if !validation.permission_free || !self.initial_history_eligible(chat_id) {
+        self.initial_history_eligible(chat_id) && self.validate_stamps(chat_id, validation).await
+    }
+
+    /// `validate_history` for a refresh: the chat may still have its CLI
+    /// process, but no turn may be running.
+    pub async fn validate_refreshed_history(
+        &self,
+        chat_id: &str,
+        validation: &HistoryValidation,
+    ) -> bool {
+        self.idle_history_eligible(chat_id) && self.validate_stamps(chat_id, validation).await
+    }
+
+    async fn validate_stamps(&self, chat_id: &str, validation: &HistoryValidation) -> bool {
+        if !validation.permission_free {
             return false;
         }
         if validation.generation.is_some()
@@ -59,11 +79,45 @@ impl ChatManager {
         HistorySnapshotCache::validate(session.as_ref(), context.as_deref(), validation).await
     }
 
-    fn initial_history_eligible(&self, chat_id: &str) -> bool {
+    pub(super) fn initial_history_eligible(&self, chat_id: &str) -> bool {
+        !self.is_chat_running(chat_id) && self.idle_history_eligible(chat_id)
+    }
+
+    /// A chat whose history may be cached from disk now: no turn in flight and
+    /// nothing a restart would restore differently. Unlike the initial-history
+    /// check it allows a live CLI process, which stays up between turns; the
+    /// source stamps catch any write that lands during the read.
+    pub(super) fn idle_history_eligible(&self, chat_id: &str) -> bool {
+        self.idle_transcript(chat_id) && self.multi_segment_layout(chat_id).is_none()
+    }
+
+    /// Whether a composed chat's first window may come from its newest
+    /// segments: the initial-history conditions without the single-segment
+    /// one. Snapshots and persisted tails stay single-segment only, since
+    /// their sources are one session's.
+    pub(super) fn composed_window_eligible(&self, chat_id: &str) -> bool {
+        !self.is_chat_running(chat_id) && self.idle_transcript(chat_id)
+    }
+
+    /// The chat's layout when it spans more than one segment.
+    pub(super) fn multi_segment_layout(
+        &self,
+        chat_id: &str,
+    ) -> Option<mainframe_types::segment::SegmentLayout> {
+        self.shared
+            .deps
+            .segment_store()?
+            .layout(chat_id)
+            .filter(mainframe_types::segment::SegmentLayout::is_multi_segment)
+    }
+
+    /// No turn, maintenance, gate or fork in flight, on a durable transcript.
+    fn idle_transcript(&self, chat_id: &str) -> bool {
         let Some(chat) = self.get_chat(chat_id) else {
             return false;
         };
-        !self.is_chat_running(chat_id)
+        !self.is_chat_working(chat_id)
+            && !self.shared.maintenance.active(chat_id)
             && !self.shared.permissions.lock_recover().has_pending(chat_id)
             && chat.process_state != Some(Some(mainframe_types::chat::ProcessState::Working))
             && !chat.temporary
@@ -73,10 +127,5 @@ impl ChatManager {
                 .deps
                 .get_pending_fork(chat_id)
                 .is_ok_and(|fork| fork.is_none())
-            && self.shared.deps.segment_store().is_none_or(|store| {
-                store
-                    .layout(chat_id)
-                    .is_none_or(|layout| !layout.is_multi_segment())
-            })
     }
 }

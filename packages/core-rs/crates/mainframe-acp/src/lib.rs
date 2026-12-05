@@ -15,12 +15,14 @@
     )
 )]
 
+pub mod binary_frame;
 pub mod capabilities;
 pub mod connection;
 mod container_index;
 pub mod encoder;
 pub mod gate_registry;
 pub mod gates;
+pub mod history_around;
 pub mod history_page;
 pub mod history_search;
 pub mod history_window;
@@ -35,15 +37,17 @@ pub mod session_state;
 pub mod stream;
 pub mod throttle;
 pub mod tool_images;
+pub mod turn_rows;
+pub mod turn_window;
 
 pub use capabilities::client_opts_into_windowed_history;
 pub use capabilities::{
-    DEFAULT_HEARTBEAT_INTERVAL_MS, client_opts_into_compressed_replay,
-    client_opts_into_replay_result_previews, client_opts_into_revision_cursors,
-    compaction_notification, cursor_notification, gate_resolved_notification,
-    heartbeat_notification, mainframe_capabilities, queue_state_notification,
-    replay_complete_notification, resync_notification, retry_status_notification,
-    transcript_cleared_notification,
+    DEFAULT_HEARTBEAT_INTERVAL_MS, client_opts_into_binary_history_frames,
+    client_opts_into_compressed_replay, client_opts_into_replay_result_previews,
+    client_opts_into_revision_cursors, client_opts_into_turn_rows, compaction_notification,
+    cursor_notification, gate_resolved_notification, heartbeat_notification,
+    mainframe_capabilities, queue_state_notification, replay_complete_notification,
+    resync_notification, retry_status_notification, transcript_cleared_notification,
 };
 pub use connection::{
     DaemonInfo, DispatchOutcome, dispatch_with_prompt, handle_frame_with_prompt,
@@ -60,12 +64,17 @@ pub use prompt::{PromptAcceptance, PromptError, PromptPort};
 pub use replay_batch::{REPLAY_BATCH_MAX_UPDATES, replay_batch_notifications};
 pub use replay_previews::{FULL_RESULT_CONTAINERS, PREVIEW_BYTES, preview_ids, preview_item};
 pub use resume::{
-    ReplayCursor, ResumeOptions, ResumePort, ResumeReplay, dispatch_resume, dispatch_resume_with,
+    ItemCount, ReplayCursor, ResumeOptions, ResumePort, ResumeReplay, dispatch_resume,
+    dispatch_resume_with, set_item_count,
 };
 pub use revision_log::{RecordOutcome, ReplayPlan, RevisionLog};
 pub use session_state::SessionState;
 pub use stream::SessionStream;
 pub use throttle::{Throttle, ThrottledFrame};
 
+#[cfg(test)]
+mod history_around_steps_tests;
+#[cfg(test)]
+mod history_around_tests;
 #[cfg(test)]
 mod reference_measurement_tests;

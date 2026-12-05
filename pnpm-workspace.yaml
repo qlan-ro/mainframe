@@ -1,9 +1,5 @@
 packages:
   - 'packages/*'
-  # The mobile app is a submodule with its own npm lockfile. As a member it
-  # entered the lockfile only where the submodule was checked out, so a plain
-  # install anywhere else (CI, fresh worktrees) stripped it again.
-  - '!packages/mobile'
 
 # pnpm settings live here, not in package.json's "pnpm" field: pnpm 11 and
 # later ignore that field. Dependabot runs a newer pnpm than CI, so with the
@@ -18,3 +14,4 @@ overrides:
   tar: '>=7.5.7'
   '@qlan-ro/mainframe-types': workspace:*
   '@radix-ui/react-dismissable-layer': 1.1.19
+  '@assistant-ui/tap': 0.9.27

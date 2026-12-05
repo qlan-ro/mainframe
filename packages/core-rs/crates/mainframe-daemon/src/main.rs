@@ -21,7 +21,14 @@ async fn main() {
 }
 
 async fn run_daemon() {
-    let parent_exit = watch_sidecar_parent(std::env::args().nth(1).as_deref());
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let fd_limit = mainframe_runtime::process::fd_limit::raise();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let parent_exit = watch_sidecar_parent(
+        args.iter()
+            .map(String::as_str)
+            .find(|arg| arg.starts_with("--sidecar-parent-pid=")),
+    );
     let (config, paths) = match mainframe_runtime::config::get_data_dir().and_then(|config_dir| {
         let config = mainframe_runtime::config::get_config()?;
         let paths = mainframe_runtime::config::boot_paths(&config, &config_dir);
@@ -35,12 +42,18 @@ async fn run_daemon() {
         }
     };
     let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    log_fd_limit(fd_limit);
 
     // Resolve the login-shell PATH once at boot and thread it into every child
     // spawn (adapters, title generation, LSP, launch, background-task probes).
     // Mutating the process env is `unsafe` under edition 2024 and this crate is
     // `#![forbid(unsafe_code)]`, so the value is passed explicitly instead.
-    let resolved_path = mainframe_runtime::ResolvedPath::resolve().await;
+    // The desktop app passes `--shell-env-resolved` when it hands over its own
+    // login-shell capture as this process's env; the probe is then skipped.
+    let shell_env_resolved =
+        mainframe_runtime::spawn_env::shell_env_resolved_arg(args.iter().map(String::as_str));
+    let resolved_path = mainframe_runtime::ResolvedPath::resolve(shell_env_resolved).await;
 
     // ensure_auth_secret(): generates + persists a secret if none exists. Env
     // mutation is `unsafe` under edition 2024, so the secret is threaded through
@@ -66,6 +79,14 @@ async fn run_daemon() {
     };
     if let Err(error) = daemon.serve(shutdown_signal(parent_exit)).await {
         fatal("daemon server failed", &error);
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn log_fd_limit(fd_limit: Result<(Option<u64>, Option<u64>), impl std::fmt::Display>) {
+    match fd_limit {
+        Ok((before, after)) => info!(?before, ?after, "daemon open file limit"),
+        Err(error) => tracing::warn!(%error, "could not raise daemon open file limit"),
     }
 }
 

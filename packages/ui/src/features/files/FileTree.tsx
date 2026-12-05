@@ -19,7 +19,7 @@
  * transiently highlights it. The target is consumed (cleared) on mount so a
  * subsequent remount does not re-trigger the reveal.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCw, X } from 'lucide-react';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { useLayoutStore } from '@/store/layout';
@@ -31,6 +31,10 @@ import { FileTreeRowMenu } from './FileTreeRowMenu';
 import { FileTreeNode } from './FileTreeNode';
 import { useFileTreeReveal } from './use-file-tree-reveal';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
+import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { useFileTreeMemory } from '@/store/file-tree-memory';
+import { FileTreeMemoryRoot, usePruneFileTreeListing } from './use-file-tree-memory';
+import { FileTreeScrollContent } from './FileTreeScrollContent';
 import { lastSegment, sortEntries } from './file-tree-utils';
 
 const HEADER_ACTION =
@@ -45,24 +49,40 @@ interface FileTreeProps {
   onCollapse?: () => void;
 }
 
-export function FileTree({ port, projectId, chatId, onCollapse }: FileTreeProps) {
+export function FileTree(props: FileTreeProps) {
+  const base = useActiveBasesStore(({ bases, tree }) => {
+    if (tree && (tree.projectId !== props.projectId || tree.chatId !== props.chatId || tree.port !== props.port)) {
+      return undefined;
+    }
+    return bases.worktreePath ?? bases.projectPath;
+  });
+  const root = base ? daemonScopedKey(base) : undefined;
+  return (
+    <FileTreeMemoryRoot value={root}>
+      <FileTreeView
+        key={JSON.stringify([root, props.port, props.projectId, props.chatId])}
+        {...props}
+        base={base}
+        root={root}
+      />
+    </FileTreeMemoryRoot>
+  );
+}
+
+function useFileTreeRows(port: number, projectId: string, chatId?: string) {
   const [roots, setRoots] = useState<FileTreeEntry[] | null>(null);
   const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // The path of the file open in the active workspace tab — highlights the selected row.
-  const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
-
-  // Absolute workspace base (worktree wins over project) for Reveal/Copy Path.
-  const base = useActiveBasesStore((s) => s.bases.worktreePath ?? s.bases.projectPath);
-
-  const { revealPath, listings, onVerifiedRow, refreshListings } = useFileTreeReveal(port, projectId, chatId);
+  const { revealPath, listings, onVerifiedRow, refreshListings, clearReveal } = useFileTreeReveal(
+    port,
+    projectId,
+    chatId,
+  );
   const displayedRoots = listings?.get('.') ?? roots;
 
   useEffect(() => {
     let cancelled = false;
-    setRoots(null);
-    setError(false);
     getFileTree(port, projectId, '.', chatId)
       .then((entries) => {
         if (!cancelled) setRoots(entries);
@@ -79,8 +99,38 @@ export function FileTree({ port, projectId, chatId, onCollapse }: FileTreeProps)
 
   const refresh = useCallback(() => {
     refreshListings();
+    setRoots(null);
+    setError(false);
     setRefreshKey((k) => k + 1);
   }, [refreshListings]);
+
+  usePruneFileTreeListing('.', displayedRoots);
+  return { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal };
+}
+
+function useCollapseFileTree(root: string | undefined, clearReveal: () => void) {
+  const clear = useFileTreeMemory((s) => s.clear);
+  const [collapseKey, setCollapseKey] = useState(0);
+  const scrollReset = useRef(0);
+  const collapseAll = () => {
+    scrollReset.current++;
+    clearReveal();
+    if (root !== undefined) clear(root);
+    setCollapseKey((key) => key + 1);
+  };
+  return { collapseAll, collapseKey, scrollReset };
+}
+
+type FileTreeViewProps = FileTreeProps & { base?: string; root?: string };
+
+function FileTreeView({ port, projectId, chatId, onCollapse, base, root }: FileTreeViewProps) {
+  const activeTabPath = useLayoutStore((s) => activeFileTab(s.run)?.path ?? null);
+  const { displayedRoots, error, refresh, revealPath, listings, onVerifiedRow, clearReveal } = useFileTreeRows(
+    port,
+    projectId,
+    chatId,
+  );
+  const { collapseAll, collapseKey, scrollReset } = useCollapseFileTree(root, clearReveal);
 
   if (error && displayedRoots === null) {
     return <div className="px-3 py-4 text-meta/[1.45] text-muted-foreground">Couldn't load files.</div>;
@@ -94,30 +144,9 @@ export function FileTree({ port, projectId, chatId, onCollapse }: FileTreeProps)
 
   return (
     <div data-testid="file-tree" className="flex min-h-0 flex-1 flex-col">
-      <SidebarHeader className="h-9 shrink-0 flex-row items-center gap-0 py-0 pr-1.5 pl-3">
-        <FileTreeRowMenu entry={{ name: '.', path: '.', type: 'directory' }} fullPath={base ?? projectId}>
-          <span
-            className="flex-1 truncate text-label/[1.45] font-medium text-muted-foreground"
-            title={lastSegment(base ?? projectId)}
-          >
-            {onCollapse ? 'Files' : lastSegment(base ?? projectId)}
-          </span>
-        </FileTreeRowMenu>
-        <Hint label="Refresh">
-          <button data-testid="file-tree-refresh" type="button" onClick={refresh} className={HEADER_ACTION}>
-            <RotateCw size={16} />
-          </button>
-        </Hint>
-        {onCollapse && (
-          <Hint label="Collapse files">
-            <button data-testid="workspace-files-collapse" type="button" onClick={onCollapse} className={HEADER_ACTION}>
-              <X size={16} />
-            </button>
-          </Hint>
-        )}
-      </SidebarHeader>
-      <SidebarScrollRegion>
-        <div className="px-1.5 pb-2">
+      <FileTreeHeader label={base ?? projectId} refresh={refresh} collapseAll={collapseAll} onCollapse={onCollapse} />
+      <SidebarScrollRegion key={collapseKey}>
+        <FileTreeScrollContent scrollReset={scrollReset}>
           {sortEntries(displayedRoots).map((entry) => (
             <FileTreeNode
               key={entry.path}
@@ -133,8 +162,45 @@ export function FileTree({ port, projectId, chatId, onCollapse }: FileTreeProps)
               activeFilePath={activeTabPath}
             />
           ))}
-        </div>
+        </FileTreeScrollContent>
       </SidebarScrollRegion>
     </div>
+  );
+}
+
+function FileTreeHeader({
+  label,
+  refresh,
+  collapseAll,
+  onCollapse,
+}: {
+  label: string;
+  refresh: () => void;
+  collapseAll: () => void;
+  onCollapse?: () => void;
+}) {
+  return (
+    <SidebarHeader className="h-9 shrink-0 flex-row items-center gap-0 py-0 pr-1.5 pl-3">
+      <FileTreeRowMenu entry={{ name: '.', path: '.', type: 'directory' }} fullPath={label} onCollapseAll={collapseAll}>
+        <span
+          className="flex-1 truncate text-label/[1.45] font-medium text-muted-foreground"
+          title={lastSegment(label)}
+        >
+          {onCollapse ? 'Files' : lastSegment(label)}
+        </span>
+      </FileTreeRowMenu>
+      <Hint label="Refresh">
+        <button data-testid="file-tree-refresh" type="button" onClick={refresh} className={HEADER_ACTION}>
+          <RotateCw size={16} />
+        </button>
+      </Hint>
+      {onCollapse && (
+        <Hint label="Collapse files">
+          <button data-testid="workspace-files-collapse" type="button" onClick={onCollapse} className={HEADER_ACTION}>
+            <X size={16} />
+          </button>
+        </Hint>
+      )}
+    </SidebarHeader>
   );
 }

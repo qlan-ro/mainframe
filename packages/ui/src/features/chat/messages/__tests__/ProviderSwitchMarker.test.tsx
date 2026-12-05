@@ -4,14 +4,14 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { ThreadMessageLike } from '@assistant-ui/react';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { providerSwitchLabel, type AdapterInfo, type ProviderSwitchMarker as Marker } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAdaptersStore } from '@/store/adapters';
 import { ProviderSwitchMarker, providerSwitchHint } from '../ProviderSwitchMarker';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 function marker(overrides: Partial<Marker> = {}): Marker {
   return {
@@ -108,7 +108,7 @@ describe('convertAcpItems — provider switch divider', () => {
         meta: { '_mainframe.dev': { kind: 'system', providerSwitch: marker() } },
       },
     ];
-    const container = convertAcpItems(items, () => new Date(0))[0] as ThreadMessageLike;
+    const container = convertAcpItems(items, () => new Date(0))[0] as TranscriptMessageLike;
     expect(container.role).toBe('system');
     const meta = (container.metadata?.custom as { mainframe?: MainframeMessageMeta }).mainframe;
     expect(meta?.providerSwitch?.segmentId).toBe('seg_1');

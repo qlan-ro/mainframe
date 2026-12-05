@@ -10,6 +10,8 @@ impl ClaudeSession {
         let (options, executable, resume_target, include_partial) =
             self.probe_spawn_options(options).await?;
         let (args, base_mode) = build_args(&options, &resume_target, include_partial);
+        self.reset_permission_report(&base_mode, options.plan_mode == Some(true));
+        self.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
         *self.base_permission_mode.lock_recover() = base_mode;
 
         let real = tokio::fs::canonicalize(&self.project_path)
@@ -138,6 +140,9 @@ pub(super) fn build_spawn_command(
         .current_dir(project_path)
         // Artifacts are off for SDK entrypoints by default; Mainframe renders them.
         .env("CLAUDE_CODE_ARTIFACT", "1")
+        // `session_state_changed` is the turn-over signal queued prompts wait for.
+        .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
+        .env("CLAUDE_CODE_EMIT_STOP_HOOK_EVENTS", "1")
         .env_remove("CLAUDECODE");
     if proxy.is_none() {
         cmd.env(

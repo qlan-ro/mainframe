@@ -198,3 +198,16 @@ async fn pin_with_a_cut_at_the_first_prompt_is_point_not_found() {
         .unwrap_err();
     assert!(matches!(err, ForkPinError::PointNotFound(_)));
 }
+
+#[test]
+fn a_delivered_task_result_is_a_fork_point_even_without_a_reply() {
+    let result = r#"{"type":"user","uuid":"u2","parentUuid":"a1","message":{"role":"user","content":[{"type":"text","text":"<mainframe-task-result task=\"task_1\" chat=\"chat_2\" status=\"completed\">done</mainframe-task-result>"}]}}"#;
+    for lines in [
+        vec![PROMPT_1, REPLY_1, result],
+        vec![PROMPT_1, REPLY_1, result, REPLY_2],
+    ] {
+        let text = transcript(&lines);
+        let len = prefix_len_before_message(text.as_bytes(), "u2").unwrap();
+        assert_eq!(&text[..len], transcript(&[PROMPT_1, REPLY_1]));
+    }
+}

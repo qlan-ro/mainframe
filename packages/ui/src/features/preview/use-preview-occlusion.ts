@@ -14,13 +14,28 @@ import type { RefObject } from 'react';
 const OVERLAY_SELECTOR = [
   '[data-radix-popper-content-wrapper]',
   '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[data-slot="dialog-overlay"]',
+  '[data-slot="alert-dialog-overlay"]',
   '[role="menu"]',
   '[role="listbox"]',
   '[data-preview-overlay]',
+  '[data-sonner-toast]',
 ].join(',');
 
 function intersects(a: DOMRect, b: DOMRect): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+export function previewIsOccluded(anchor: DOMRect): boolean {
+  if (anchor.width <= 0 || anchor.height <= 0) return false;
+  for (const el of document.querySelectorAll(OVERLAY_SELECTOR)) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || !intersects(rect, anchor)) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'visible' && style.opacity !== '0') return true;
+  }
+  return false;
 }
 
 /**
@@ -40,19 +55,7 @@ export function usePreviewOcclusion(anchorRef: RefObject<HTMLElement | null>, en
     const check = () => {
       raf = 0;
       const anchor = anchorRef.current?.getBoundingClientRect();
-      if (!anchor || anchor.width === 0 || anchor.height === 0) {
-        setOccluded(false);
-        return;
-      }
-      let over = false;
-      for (const el of document.querySelectorAll(OVERLAY_SELECTOR)) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0 && intersects(r, anchor)) {
-          over = true;
-          break;
-        }
-      }
-      setOccluded(over);
+      setOccluded(anchor ? previewIsOccluded(anchor) : false);
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(check);

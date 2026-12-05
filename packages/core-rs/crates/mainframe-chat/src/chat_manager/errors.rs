@@ -15,6 +15,12 @@ pub struct CommandMeta {
 /// Error surfaced by `sendMessage`/queue ops. The texts cross the wire.
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
+    #[error("Queued message is gone")]
+    QueuedMessageGone,
+    /// Send now named a row that is no longer the queue head waiting for
+    /// background agents (the hold ended, or the head changed).
+    #[error("This queued message is no longer waiting for background agents.")]
+    SendNowStale,
     #[error("Chat {0} not running")]
     NotRunning(String),
     #[error("Chat {0}'s adapter cannot steer a running turn")]
@@ -42,7 +48,9 @@ impl SendError {
     /// unknown.
     pub fn never_delivered(&self) -> bool {
         match self {
-            Self::NotRunning(_)
+            Self::QueuedMessageGone
+            | Self::SendNowStale
+            | Self::NotRunning(_)
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
             | Self::HandoffTooLarge(_) => true,

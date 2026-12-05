@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 pub(super) struct RecordingSink {
     pub(super) messages: Mutex<Vec<(Vec<MessageContent>, String, TranscriptPresentation)>>,
     pub(super) prompt_events: Mutex<Vec<Option<String>>>,
+    pub(super) prompt_groups: Mutex<Vec<Option<String>>>,
+    pub(super) prompt_tasks: Mutex<Vec<Vec<mainframe_types::acp::extensions::TurnCompletion>>>,
     pub(super) updates: Mutex<Vec<PresentationUpdate>>,
 }
 impl SessionSink for RecordingSink {
@@ -42,6 +44,8 @@ impl SessionSink for RecordingSink {
         context: TranscriptPresentation,
     ) {
         let metadata = metadata.unwrap();
+        self.prompt_groups.lock().unwrap().push(metadata.turn_group);
+        self.prompt_tasks.lock().unwrap().push(metadata.ended_tasks);
         self.prompt_events
             .lock()
             .unwrap()

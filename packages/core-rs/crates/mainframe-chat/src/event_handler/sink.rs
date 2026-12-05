@@ -1,6 +1,14 @@
 use super::*;
 
 impl SessionSinkImpl {
+    pub(super) fn holds_turn_queue(&self) -> bool {
+        self.shared.active(&self.chat_id).is_some_and(|cell| {
+            cell.lock_recover().session.as_ref().is_some_and(|session| {
+                crate::chat_manager::shared::holds_turn_queue(session.adapter_id())
+            })
+        })
+    }
+
     pub(super) fn emit_display(&self) {
         let categories = self.shared.deps.get_tool_categories(&self.chat_id);
         emit_display_for(
@@ -119,6 +127,10 @@ impl SessionSink for SessionSinkImpl {
     ) {
         self.update_presentation(presentation);
     }
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.handle_effective_permission_mode(auto_refused);
+    }
+
     fn on_init(&self, session_id: &str) {
         self.handle_init(session_id);
     }
@@ -140,6 +152,13 @@ impl SessionSink for SessionSinkImpl {
     fn on_queued_processed(&self, uuid: &str) {
         self.handle_queued_processed(uuid);
     }
+    fn on_quiescent(&self) {
+        self.shared.wake_quiescent_queue(&self.chat_id);
+    }
+    fn on_force_stopping(&self) {
+        self.force_stopping.store(true, Ordering::Relaxed);
+    }
+
     fn on_exit(&self, _code: Option<i32>) {
         self.handle_exit(_code);
     }
@@ -167,6 +186,9 @@ impl SessionSink for SessionSinkImpl {
     fn on_pr_detected(&self, pr: DetectedPr) {
         self.handle_pr_detected(pr);
     }
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.handle_stop_hook_status(status);
+    }
     fn on_cli_message(&self, text: &str) {
         self.handle_cli_message(text);
     }
@@ -176,6 +198,19 @@ impl SessionSink for SessionSinkImpl {
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>) {
         self.handle_subagent_child(parent_tool_use_id, blocks);
     }
+    fn on_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        self.handle_subagent_facts(tool_use_id, facts);
+    }
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.append_timed_children(parent, blocks, Some((uuid, is_user)));
+    }
+
     fn on_trust_required(&self, project_path: &str) {
         self.handle_trust_required(project_path);
     }

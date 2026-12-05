@@ -24,7 +24,7 @@ import * as selectionHold from '../selection-hold';
 describe('hold/release (independent review item 2: the general growing-text guarantee)', () => {
   beforeEach(() => {
     vi.useFakeTimers({
-      toFake: ['Date', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+      toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
     });
   });
   afterEach(() => {
@@ -228,7 +228,7 @@ describe('hold/release (independent review item 2: the general growing-text guar
     tick(500);
     await flush();
 
-    const texts = Array.from(document.querySelectorAll('[data-status]')).map((el) => el.textContent ?? '');
+    const texts = Array.from(document.querySelectorAll('[data-text-part]')).map((el) => el.textContent ?? '');
     expect(texts[0]).toBe('Hello wonderful world'); // held
     expect(texts[1]).toBe('Elsewhere growing longer too'); // unrelated — kept rendering live
   });

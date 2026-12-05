@@ -151,3 +151,46 @@ async fn disposing_an_already_completed_turn_does_not_revoke_success() {
         assert_eq!(sink.messages.lock().unwrap().len(), 1);
     }
 }
+
+#[path = "stop_tests.rs"]
+mod stop_tests;
+
+#[test]
+fn interrupted_command_and_streaming_answer_close_with_cancelled_presentation() {
+    for command in [false, true] {
+        let (_session, sink, handlers) = setup();
+        (handlers.on_notification)(
+            "turn/started".into(),
+            json!({"threadId":"parent","turn":{"id":"pending"}}),
+        );
+        let item = if command {
+            let item = json!({"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"});
+            (handlers.on_notification)(
+                "item/started".into(),
+                json!({"threadId":"parent","turnId":"pending","item":item}),
+            );
+            item
+        } else {
+            (handlers.on_notification)(
+                "item/agentMessage/delta".into(),
+                json!({"threadId":"parent","turnId":"pending","itemId":"partial","delta":"Partial answer"}),
+            );
+            json!({"type":"agentMessage","id":"partial","text":"Partial answer"})
+        };
+        (handlers.on_notification)(
+            "item/completed".into(),
+            json!({"threadId":"parent","turnId":"pending","item":item}),
+        );
+        (handlers.on_notification)(
+            "turn/completed".into(),
+            json!({"threadId":"parent","turn":{"id":"pending","status":"interrupted","items":[item]}}),
+        );
+        let updates = sink.updates.lock().unwrap();
+        assert_eq!(
+            updates.last().unwrap().presentation.state,
+            PresentationState::Cancelled
+        );
+        assert!(updates.iter().all(|u| !u.presentation.final_eligible));
+        assert_eq!(sink.messages.lock().unwrap().len(), 1);
+    }
+}

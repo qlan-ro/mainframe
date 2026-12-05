@@ -1,5 +1,5 @@
+mod idle_intake;
 use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -27,10 +27,9 @@ use serde_json::{Map, Value, json};
 use crate::approval_handler::{ApprovalHandler, PlanContext};
 use crate::event_mapper::{CodexSessionState, handle_notification};
 use crate::fork::ThreadTarget;
-use crate::history_convert::convert_thread_items;
 use crate::history_load::load_history_inner;
 use crate::jsonrpc::{JsonRpcClient, JsonRpcHandlers};
-use crate::rollout_reader::{RolloutReaderDeps, read_rollout_items};
+use crate::rollout_reader::RolloutReaderDeps;
 use crate::thread_registry::{ThreadRegistryDeps, lookup_agent_metadata_with};
 use crate::thread_request::{thread_request_error, thread_request_for};
 use crate::turn_config::{CodexProviderTuning, build_turn_config};
@@ -78,6 +77,18 @@ impl Default for PendingConfig {
 pub struct CodexScanDeps {
     pub registry: ThreadRegistryDeps,
     pub rollout: RolloutReaderDeps,
+    /// Where answered questions are kept (`question_record`); `None` is the
+    /// configured data directory.
+    pub question_records: Option<std::path::PathBuf>,
+}
+
+type QueuedWriteGuards =
+    std::collections::HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>;
+
+/// The question record store `deps` names, else the data directory's.
+pub(crate) fn question_records_root(deps: Option<&CodexScanDeps>) -> Option<std::path::PathBuf> {
+    deps.and_then(|d| d.question_records.clone())
+        .or_else(crate::question_record::default_root)
 }
 
 pub struct CodexSession {
@@ -91,8 +102,11 @@ pub struct CodexSession {
     approval_handler: Arc<Mutex<Option<Arc<ApprovalHandler>>>>,
     sink: Arc<Mutex<Arc<dyn SessionSink>>>,
     state: Arc<Mutex<CodexSessionState>>,
+    queued_write_guards: Mutex<QueuedWriteGuards>,
     config: Arc<Mutex<PendingConfig>>,
     pid: AtomicI64,
+    last_activity_ms: Arc<AtomicI64>,
+    idle_intake: Mutex<Arc<idle_intake::Intake>>,
     status: Arc<Mutex<AdapterProcessStatus>>,
     resolved_path: ResolvedPath,
     scan_deps: Arc<Mutex<Option<CodexScanDeps>>>,
@@ -126,8 +140,11 @@ impl CodexSession {
             approval_handler: Arc::new(Mutex::new(None)),
             sink: Arc::new(Mutex::new(null_sink())),
             state: Arc::new(Mutex::new(state)),
+            queued_write_guards: Default::default(),
             config: Arc::new(Mutex::new(PendingConfig::default())),
             pid: AtomicI64::new(0),
+            last_activity_ms: Arc::new(AtomicI64::new(mainframe_types::time::now_ms())),
+            idle_intake: Mutex::new(Arc::default()),
             status: Arc::new(Mutex::new(AdapterProcessStatus::Starting)),
             resolved_path,
             scan_deps: Arc::new(Mutex::new(None)),
@@ -137,8 +154,18 @@ impl CodexSession {
             history_state: Mutex::new(serde_json::Value::Null),
         }
     }
+    fn touch_activity(&self) {
+        self.last_activity_ms
+            .fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
+    }
+
     pub fn set_scan_deps(&self, deps: CodexScanDeps) {
         *self.scan_deps.lock_recover() = Some(deps);
+    }
+
+    fn question_records_root(&self) -> Option<std::path::PathBuf> {
+        let deps = self.scan_deps.lock_recover();
+        question_records_root(deps.as_ref())
     }
     pub fn set_transcript_present_override(&self, present: bool) {
         *self.transcript_present_override.lock_recover() = Some(present);
@@ -154,6 +181,9 @@ impl CodexSession {
 pub(crate) fn de<T: DeserializeOwned>(v: Value) -> Result<T, AdapterError> {
     serde_json::from_value(v).map_err(AdapterError::from)
 }
+
+#[path = "session_turn_health.rs"]
+mod turn_health;
 
 #[cfg(test)]
 mod tests {
@@ -197,6 +227,8 @@ mod command_metadata_tests;
 
 #[cfg(test)]
 mod presentation_exit_tests;
+#[cfg(test)]
+mod question_record_tests;
 
 #[path = "session_adapter.rs"]
 mod adapter;
@@ -204,6 +236,8 @@ mod adapter;
 mod compaction;
 #[path = "session_history.rs"]
 mod history;
+#[path = "session_interrupt.rs"]
+mod interrupt;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[path = "session_prompt.rs"]
@@ -221,3 +255,9 @@ use thread::permission_mode_policy;
 
 #[cfg(test)]
 mod request_resolved_tests;
+
+#[cfg(test)]
+mod idle_activity_tests;
+
+#[cfg(test)]
+mod queued_start_tests;

@@ -70,6 +70,7 @@ impl ChatStore for FakeDeps {
         Ok(())
     }
     fn chats_update(&self, chat_id: &str, patch: &ChatPatch) -> Result<(), SeamError> {
+        crate::test_support::storage_call("chats_update");
         if let Some(error) = self.store.write_failure.lock_recover().clone() {
             return Err(SeamError::msg(error));
         }

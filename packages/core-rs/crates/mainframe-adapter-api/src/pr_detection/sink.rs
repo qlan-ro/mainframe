@@ -93,6 +93,10 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_presentation_update(presentation);
     }
 
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.inner.on_effective_permission_mode(auto_refused);
+    }
+
     fn on_init(&self, session_id: &str) {
         self.inner.on_init(session_id);
     }
@@ -120,6 +124,10 @@ impl SessionSink for PrDetectionSink {
 
     fn on_result(&self, data: SessionResult) {
         self.inner.on_result(data);
+    }
+
+    fn on_force_stopping(&self) {
+        self.inner.on_force_stopping();
     }
 
     fn on_exit(&self, code: Option<i32>) {
@@ -163,6 +171,9 @@ impl SessionSink for PrDetectionSink {
     fn on_queued_processed(&self, uuid: &str) {
         self.inner.on_queued_processed(uuid);
     }
+    fn on_quiescent(&self) {
+        self.inner.on_quiescent();
+    }
 
     fn on_todo_update(&self, todos: Vec<TodoItem>) {
         self.inner.on_todo_update(todos);
@@ -172,6 +183,9 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_pr_detected(pr);
     }
 
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.inner.on_stop_hook_status(status);
+    }
     fn on_cli_message(&self, text: &str) {
         self.inner.on_cli_message(text);
     }
@@ -182,6 +196,19 @@ impl SessionSink for PrDetectionSink {
 
     fn on_subagent_child(&self, parent_tool_use_id: &str, blocks: Vec<MessageContent>) {
         self.inner.on_subagent_child(parent_tool_use_id, blocks);
+    }
+    fn on_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        self.inner.on_subagent_facts(tool_use_id, facts);
+    }
+
+    fn on_subagent_record(
+        &self,
+        parent: &str,
+        uuid: &str,
+        is_user: bool,
+        blocks: Vec<MessageContent>,
+    ) {
+        self.inner.on_subagent_record(parent, uuid, is_user, blocks);
     }
 
     fn on_trust_required(&self, project_path: &str) {

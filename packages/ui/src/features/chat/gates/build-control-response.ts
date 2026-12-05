@@ -1,6 +1,7 @@
+import type { QuestionSelection } from './answers';
 import type { ControlResponse, ExecutionMode, PermissionOption } from '@qlan-ro/mainframe-types';
 import { grantedUpdates } from './permission-grants';
-import type { ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 type Base = Pick<ControlResponse, 'requestId' | 'toolUseId' | 'toolName'>;
 const base = (e: ChatPermissionEntry): Base => ({
@@ -37,9 +38,15 @@ export function buildOptionResponse(e: ChatPermissionEntry, option: PermissionOp
 export function buildAskUserQuestionResponse(
   e: ChatPermissionEntry,
   answers: Record<string, string | string[]> | undefined,
+  structured?: Record<string, QuestionSelection>,
 ): ControlResponse {
   if (!answers) return { ...base(e), behavior: 'deny' };
-  return { ...base(e), behavior: 'allow', updatedInput: { ...e.request.input, answers } };
+  return {
+    ...base(e),
+    behavior: 'allow',
+    updatedInput: { ...e.request.input, answers },
+    ...(structured && { questionAnswers: structured }),
+  };
 }
 
 export type PlanDecision =

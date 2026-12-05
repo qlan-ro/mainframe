@@ -14,6 +14,7 @@ shift
 export MF_E2E_DAEMON_PORT=${MF_E2E_DAEMON_PORT:-31516}
 export MF_E2E_PREVIEW_PORT=${MF_E2E_PREVIEW_PORT:-4399}
 export E2E_MODE=mock
+export TZ=UTC
 # The seeded repositories are made with git's own defaults, not this machine's config.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export CAPTURE_AREA=$AREA
@@ -24,5 +25,11 @@ export CAPTURE_BOARDS
 rm -rf .work
 mkdir .work
 pnpm --dir ../../../packages/e2e exec playwright test -c "$HERE/playwright.config.mts"
-python3 build.py "$AREA"
-node ../../tools/check.mjs
+if [ -n "${CAPTURE_OUTPUT:-}" ]; then
+  mkdir -p "$CAPTURE_OUTPUT"
+  python3 build.py "$AREA" "$CAPTURE_OUTPUT"
+  cp .work/*.png "$CAPTURE_OUTPUT/"
+else
+  python3 build.py "$AREA"
+  node ../../tools/check.mjs
+fi

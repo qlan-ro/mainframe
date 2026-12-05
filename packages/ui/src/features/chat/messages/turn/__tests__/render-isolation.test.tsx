@@ -28,15 +28,18 @@ vi.mock('../WorkHeader', () => ({
   },
 }));
 
-import { TurnFixture, assistant, bash, text, user } from './fixtures';
+import { TurnFixture, assistant, bash, prompt, stamps, text } from './fixtures';
 
 const TURNS = 8;
 const CHUNKS = 5;
 const settled: ThreadMessage[] = Array.from({ length: TURNS }, (_, i) => [
-  user(`Ask ${i}`, `u${i}`),
-  assistant([bash(`b${i}`, 'ls'), text(`Answer ${i}`)], `a${i}`),
+  prompt(`Ask ${i}`, `u${i}`),
+  assistant([bash(`b${i}`, 'ls'), text(`Answer ${i}`)], `a${i}`, { stamps: stamps(`u${i}`, ['work', 'answer']) }),
 ]).flat();
-const tail = (value: string) => [user('Last', 'u-last'), assistant([text(value)], 'tail', { running: true })];
+const tail = (value: string) => [
+  prompt('Last', 'u-last'),
+  assistant([text(value)], 'tail', { running: true, stamps: stamps('u-last', ['answer']) }),
+];
 const flush = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
 beforeEach(() => {

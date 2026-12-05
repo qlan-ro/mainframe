@@ -2,7 +2,15 @@
  * The one link of a reply (T1d): blue, underlined, its address in a tooltip and
  * the ways to open it in the context menu. A raw URL is set in mono.
  */
-import { useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import {
+  useRef,
+  useState,
+  type AnchorHTMLAttributes,
+  type MouseEvent,
+  type ReactElement,
+  type Ref,
+  type ReactNode,
+} from 'react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -15,14 +23,14 @@ import {
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { useMenuCopyFeedback, type UseMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
 import { LINK_MENU_ROWS, httpLinkHref, useCopyHref, type LinkMenuRowKey } from '../parts/link-menu-actions';
+import { LinkPreview } from './LinkPreview';
 import { useLinkDragSelect } from '../parts/link-drag-select';
 
 export interface LinkAnchorProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   href: string;
   onOpen: () => void;
   onOpenIn: (key: LinkMenuRowKey) => void;
-  /** Said in the tooltip under the address. */
-  note?: string;
+  destination?: string;
   /** More context-menu groups, above "Copy link". */
   menu?: ReactNode;
 }
@@ -66,63 +74,72 @@ function LinkMenu({ href, onOpenIn, menu, feedback }: LinkMenuProps) {
   );
 }
 
-export function LinkAnchor({
-  href,
-  onOpen,
-  onOpenIn,
-  note,
-  menu,
-  className,
-  children,
-  ...props
-}: LinkAnchorProps): ReactElement {
+interface AnchorTriggerProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
+  href: string;
+  onOpen: () => void;
+  anchorRef?: Ref<HTMLAnchorElement>;
+  destination?: string;
+}
+
+function AnchorTrigger({ href, onOpen, children, className, anchorRef, destination, ...props }: AnchorTriggerProps) {
   const { onMouseDown, endedDrag } = useLinkDragSelect();
-  const feedback = useMenuCopyFeedback();
-  const { copied, copy } = useCopyHref(href);
-  const [tipOpen, setTipOpen] = useState(false);
-  // The tooltip is mounted right after its link, so Tab goes link, Copy, next link by itself.
-  const [place, setPlace] = useState<HTMLElement | null>(null);
-  const link = useRef<HTMLAnchorElement>(null);
   const handleClick = (event: MouseEvent) => {
     event.preventDefault();
     if (!endedDrag()) onOpen();
   };
+  const trigger = (
+    <ContextMenuTrigger asChild className="select-text">
+      <a
+        {...props}
+        ref={anchorRef}
+        href={href}
+        data-testid="chat-link"
+        className={cn(
+          'mf-link rounded-sm focus-visible:focus-line',
+          isRaw(children, href) && 'font-mono mf-link-mono',
+          className,
+        )}
+        onClick={handleClick}
+
+        // stopPropagation only, never preventDefault: Radix composes a
+        // nested trigger's own onContextMenu with checkForDefaultPrevented,
+        // so calling preventDefault here would also block THIS link's menu.
+        onContextMenu={(event) => event.stopPropagation()}
+        // A drag starting here selects text instead of dragging the link (#396).
+        draggable={false}
+        onMouseDown={onMouseDown}
+      >
+        {children}
+      </a>
+    </ContextMenuTrigger>
+  );
+  if (!destination) return <TooltipTrigger asChild>{trigger}</TooltipTrigger>;
+  return (
+    <LinkPreview label="Server destination" preview={destination}>
+      {trigger}
+    </LinkPreview>
+  );
+}
+
+function WebAddress({
+  href,
+  children,
+}: {
+  href: string;
+  children: (props: Pick<AnchorTriggerProps, 'anchorRef' | 'onBlur'>) => ReactElement;
+}) {
+  const { copied, copy } = useCopyHref(href);
+  const [tipOpen, setTipOpen] = useState(false);
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  const link = useRef<HTMLAnchorElement>(null);
   return (
     <Tooltip open={tipOpen} onOpenChange={setTipOpen}>
-      <ContextMenu onOpenChange={feedback.handleOpenChange}>
-        <TooltipTrigger asChild>
-          {/* select-text overrides the trigger primitive's select-none: WebKit drops a
-              user-select:none link from Cmd+C even while it is highlighted (#396). */}
-          <ContextMenuTrigger asChild className="select-text">
-            <a
-              {...props}
-              ref={link}
-              href={href}
-              data-testid="chat-link"
-              className={cn(
-                'mf-link rounded-sm focus-visible:focus-line',
-                isRaw(children, href) && 'font-mono mf-link-mono',
-                className,
-              )}
-              onClick={handleClick}
-              // The tooltip closes on a blur that isn't prevented; Tab into it must find it open.
-              onBlur={(event) => {
-                if (place?.contains(event.relatedTarget)) event.preventDefault();
-              }}
-              // stopPropagation only, never preventDefault: Radix composes a
-              // nested trigger's own onContextMenu with checkForDefaultPrevented,
-              // so calling preventDefault here would also block THIS link's menu.
-              onContextMenu={(event) => event.stopPropagation()}
-              // A drag starting here selects text instead of dragging the link (#396).
-              draggable={false}
-              onMouseDown={onMouseDown}
-            >
-              {children}
-            </a>
-          </ContextMenuTrigger>
-        </TooltipTrigger>
-        <LinkMenu href={href} onOpenIn={onOpenIn} menu={menu} feedback={feedback} />
-      </ContextMenu>
+      {children({
+        anchorRef: link,
+        onBlur: (event) => {
+          if (place?.contains(event.relatedTarget)) event.preventDefault();
+        },
+      })}
       <span ref={setPlace} />
       <TooltipContent
         container={place}
@@ -144,8 +161,22 @@ export function LinkAnchor({
             {copied ? 'Copied' : 'Copy'}
           </button>
         </div>
-        {note && <span data-testid="chat-link-note">{note}</span>}
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+export function LinkAnchor({ onOpenIn, menu, destination, ...anchor }: LinkAnchorProps): ReactElement {
+  const feedback = useMenuCopyFeedback();
+  const menuContent = <LinkMenu href={anchor.href} onOpenIn={onOpenIn} menu={menu} feedback={feedback} />;
+  return (
+    <ContextMenu onOpenChange={feedback.handleOpenChange}>
+      {destination ? (
+        <AnchorTrigger {...anchor} destination={destination} />
+      ) : (
+        <WebAddress href={anchor.href}>{(triggerProps) => <AnchorTrigger {...anchor} {...triggerProps} />}</WebAddress>
+      )}
+      {menuContent}
+    </ContextMenu>
   );
 }

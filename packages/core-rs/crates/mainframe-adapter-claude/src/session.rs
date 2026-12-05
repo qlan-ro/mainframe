@@ -21,7 +21,7 @@ use mainframe_types::adapter::{
 };
 use mainframe_types::chat::{ChatMessage, ResolvedTuning};
 use mainframe_types::context::SkillFileEntry;
-use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings::{ExecutionMode, PermissionMode};
 
 use crate::cliproxy::{self, CliProxyEnv};
 use crate::constants::MAINFRAME_SYSTEM_PROMPT_APPEND;
@@ -31,10 +31,14 @@ use crate::session_control::{ControlRequestChannel, SendAwaitingOpts, StdinTx};
 use crate::task_events::ClaudeTaskEvents;
 use crate::tuning::tuning_to_flag_settings;
 
+pub(crate) type QueuedWriteGuards =
+    Arc<Mutex<HashMap<String, mainframe_adapter_api::adapter::QueuedWriteCheck>>>;
+
 pub struct ClaudeSession {
     pub(crate) maintenance_ids: Mutex<std::collections::HashSet<String>>,
     pub(crate) maintenance: mainframe_adapter_api::compaction_state::CompactionState,
     pub(crate) cache_evidence: Mutex<crate::cache_classification::CacheEvidence>,
+    pub(crate) quiescence: Arc<Mutex<crate::quiescence::Quiescence>>,
     span: tracing::Span,
     pub id: String,
     pub project_path: String,
@@ -43,11 +47,13 @@ pub struct ClaudeSession {
     fork_source: Option<mainframe_types::adapter::ForkSource>,
     on_exit: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     pub control: Arc<ControlRequestChannel>,
-    base_permission_mode: Mutex<String>,
+    pub(crate) base_permission_mode: Mutex<String>,
+    pub(crate) permission_report: Mutex<PermissionReport>,
     executable: Mutex<String>,
     shared: Arc<SharedSurface>,
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,
     stdin_tx: Mutex<Option<StdinTx>>,
+    queued_write_guards: QueuedWriteGuards,
     weak_self: OnceLock<Weak<ClaudeSession>>,
     resolved_path: ResolvedPath,
     history_files: Mutex<Option<mainframe_adapter_api::CollectedHistoryFiles>>,
@@ -77,6 +83,7 @@ impl ClaudeSession {
             maintenance_ids: Default::default(),
             maintenance: Default::default(),
             cache_evidence: Default::default(),
+            quiescence: Default::default(),
             span: tracing::info_span!("adapter_session", adapter = "claude", session_id = %id, chat_id = ?options.mainframe_chat_id),
             id,
             project_path: options.project_path.clone(),
@@ -86,30 +93,31 @@ impl ClaudeSession {
             on_exit: Mutex::new(on_exit),
             control,
             base_permission_mode: Mutex::new("default".to_string()),
+            permission_report: Mutex::new(PermissionReport::default()),
             executable: Mutex::new("claude".to_string()),
-            shared: Arc::new(SharedSurface {
-                pid: AtomicU32::new(0),
-                status: AtomicU8::new(status_to_u8(AdapterProcessStatus::Starting)),
-                last_activity_ms: AtomicI64::new(now_ms()),
-                endpoint: AtomicBool::new(false),
-            }),
+            shared: Arc::new(SharedSurface::starting()),
             state: Arc::new(Mutex::new(ClaudeSessionState {
                 chat_id,
                 mainframe_chat_id: options.mainframe_chat_id,
                 real_project_path: options.project_path,
                 buffer: Vec::new(),
                 last_assistant_usage: None,
+                rejection_stop: Default::default(),
                 child: None,
+                active_stop_hooks: Default::default(),
                 active_tasks: HashMap::new(),
                 interrupt_timer: None,
                 skill_path_cache: HashMap::new(),
                 task_v2_events: Vec::new(),
+                task_v2_list_shown: false,
                 task_events: ClaudeTaskEvents::new(background_tasks, workflow_store),
                 partial: crate::partial_stream::PartialMessageState::default(),
                 seen_api_message_ids: std::collections::HashSet::new(),
                 presentation: Default::default(),
+                agent_facts: Default::default(),
             })),
             stdin_tx: Mutex::new(None),
+            queued_write_guards: Default::default(),
             weak_self: OnceLock::new(),
             resolved_path,
             history_files: Mutex::default(),
@@ -225,3 +233,11 @@ pub use process::{ChildHandle, NullSink, Signal};
 use spawn::{build_args, build_spawn_command};
 pub use state::{ActiveTask, ClaudeSessionState};
 use state::{SharedSurface, now_ms, status_to_u8, u8_to_status};
+pub(crate) use state::{child_call, emit_child};
+
+#[derive(Default)]
+pub(crate) struct PermissionReport {
+    pub(crate) effective: Option<PermissionMode>,
+    pub(crate) spawn_auto_pending: bool,
+    sink: Option<Weak<dyn SessionSink>>,
+}

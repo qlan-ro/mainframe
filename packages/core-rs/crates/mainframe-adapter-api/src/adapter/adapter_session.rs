@@ -1,18 +1,13 @@
 use super::*;
 use std::path::PathBuf;
 
-#[derive(Default, Debug)]
-pub struct CollectedHistoryFiles {
-    pub plans: Vec<String>,
-    pub skill_names: Vec<String>,
-    pub sources: Option<Vec<crate::HistoryDependency>>,
-}
+#[path = "session_history.rs"]
+mod session_history;
+pub use session_history::*;
 
-#[derive(Default, Debug)]
-pub struct HistoryFiles {
-    pub plans: Vec<String>,
-    pub skills: Vec<mainframe_types::context::SkillFileEntry>,
-}
+#[path = "queued_input.rs"]
+mod queued_input;
+pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
 
 /// A live adapter session, stored as `Arc<dyn AdapterSession>`. Everything
 /// async returns a hand-rolled `BoxFuture`.
@@ -27,6 +22,19 @@ pub trait AdapterSession: Send + Sync {
     fn ready_for_input(&self) -> bool {
         true
     }
+    /// The release condition for a queued prompt; see [`InputQuiescence`].
+    /// Steering ignores it.
+    fn input_quiescence(&self) -> InputQuiescence {
+        InputQuiescence::Quiet
+    }
+    fn turn_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
+    /// Also busy for work outliving a turn (a background shell, a Codex
+    /// terminal) and its follow-up turn: a delegated task is done once quiet.
+    fn work_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
     fn native_compact(
         &self,
         _request: crate::idle_compaction::NativeCompactionRequest,
@@ -38,6 +46,15 @@ pub trait AdapterSession: Send + Sync {
     fn adapter_id(&self) -> &str;
     fn project_path(&self) -> &str;
     fn is_spawned(&self) -> bool;
+
+    fn effective_permission_mode(&self) -> Option<mainframe_types::settings::PermissionMode> {
+        None
+    }
+    /// A shutdown was requested, and the adapter still owns the departing session.
+    fn is_closing(&self) -> bool {
+        false
+    }
+
     /// Whether the session acknowledges a queued message when the CLI
     /// processes it (`SessionSink::on_queued_processed`). `false` means the
     /// message is consumed on send, so the chat never tracks it as queued.
@@ -48,6 +65,17 @@ pub trait AdapterSession: Send + Sync {
     /// scanner treats the session as always active.
     fn last_activity_at(&self) -> Option<i64> {
         None
+    }
+    /// Commit an idle close after the caller has reserved external work.
+    fn try_reserve_idle_close(&self, _idle_before: i64) -> bool {
+        true
+    }
+
+    fn turn_is_stalled(&self, _now_ms: i64) -> bool {
+        false
+    }
+    fn blocks_idle_offload(&self) -> bool {
+        false
     }
     /// Whether [`AdapterSession::steer`] can fold a message into a running
     /// turn. Defaulted to `false`: an adapter without a steer mechanism keeps
@@ -60,10 +88,20 @@ pub trait AdapterSession: Send + Sync {
     fn steer(
         &self,
         message: String,
+        images: Vec<ImageInput>,
         uuid: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let _ = (message, uuid);
+        let _ = (message, images, uuid);
         Box::pin(async { Err(AdapterError::Unsupported("steer a running turn")) })
+    }
+
+    fn steer_task_result(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.steer(message, images, uuid)
     }
 
     fn spawn(
@@ -71,9 +109,15 @@ pub trait AdapterSession: Send + Sync {
         options: Option<SessionSpawnOptions>,
         sink: Option<Arc<dyn SessionSink>>,
     ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>>;
+    fn spawn_on_open(
+        &self,
+        options: SessionSpawnOptions,
+        sink: Arc<dyn SessionSink>,
+    ) -> BoxFuture<'_, Result<AdapterProcess, AdapterError>> {
+        self.spawn(Some(options), Some(sink))
+    }
     fn kill(&self) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn get_process_info(&self) -> Option<AdapterProcess>;
-
     fn send_message(
         &self,
         message: String,
@@ -85,10 +129,18 @@ pub trait AdapterSession: Send + Sync {
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>>;
+    fn interrupt_with_outcome(
+        &self,
+    ) -> BoxFuture<'_, Result<mainframe_types::adapter::InterruptOutcome, AdapterError>> {
+        Box::pin(async {
+            self.interrupt()
+                .await
+                .map(|()| mainframe_types::adapter::InterruptOutcome::Stopped)
+        })
+    }
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }
-
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
     }
@@ -100,9 +152,55 @@ pub trait AdapterSession: Send + Sync {
         command: String,
         args: Option<String>,
     ) -> BoxFuture<'_, Result<(), AdapterError>>;
+    fn acknowledges_queued_input_by_echo(&self) -> bool {
+        false
+    }
+    fn guard_queued_write(&self, _uuid: String, _should_write: QueuedWriteCheck) -> bool {
+        false
+    }
+    fn clear_queued_write_guard(&self, _uuid: &str) {}
+    fn send_queued_command(
+        &self,
+        command: String,
+        args: Option<String>,
+        _uuid: String,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.send_command(command, args)
+    }
     fn cancel_queued_message(&self, uuid: String) -> BoxFuture<'_, Result<bool, AdapterError>>;
     fn get_context_files(&self) -> ContextFiles;
     fn load_history(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>>;
+    /// `load_history` for a read nobody is waiting on (the turn-end refresh):
+    /// an adapter may use fewer resources so a foreground load keeps priority.
+    fn load_history_background(&self) -> BoxFuture<'_, Result<Vec<ChatMessage>, AdapterError>> {
+        self.load_history()
+    }
+    /// The newest part of the history, read page by page (`req.turns` turns a
+    /// page, newest first) until `req.enough` accepts the messages gathered so
+    /// far or the transcript starts. The messages are converted together, so
+    /// state that spans turns (a sub-agent opened in one turn and awaited in
+    /// the next) resolves as in `load_history`. `Ok(None)` means the adapter
+    /// cannot page this session, or cannot do it faithfully: the caller reads
+    /// the whole history instead. A window is for the first resume reply only;
+    /// nothing may treat it as the complete history.
+    fn load_history_window<'a>(&'a self, req: WindowRequest<'a>) -> HistoryPageFuture<'a> {
+        let _ = req;
+        Box::pin(async { Ok(None) })
+    }
+    /// Whether [`load_history_window`](Self::load_history_window) is expected
+    /// to page this session rather than decline at once: the same cheap
+    /// checks the window read starts with (file stats, the target thread),
+    /// nothing read. `false` sends the caller to the whole history up front;
+    /// `true` is no promise, since a read can still decline.
+    fn will_page_history(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
+    }
+    fn load_subagent_history(
+        &self,
+        _agent_id: String,
+    ) -> BoxFuture<'_, Result<std::sync::Arc<Vec<ChatMessage>>, AdapterError>> {
+        Box::pin(async { Err(AdapterError::Unsupported("read sub-agent history")) })
+    }
     // Codex overrides this because its PR scan reconstructs tool output from rollout files.
     fn load_scan_records<'a>(
         &'a self,
@@ -118,6 +216,15 @@ pub trait AdapterSession: Send + Sync {
     fn take_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
         None
     }
+    /// The files the last `load_history` collected, left in place for
+    /// `take_history_files`; the history snapshot stores a copy.
+    fn peek_history_files(&self) -> Option<crate::CollectedHistoryFiles> {
+        None
+    }
+    /// Hands back files a history snapshot stored, so a cache hit's scan can
+    /// use them instead of reading the transcript. The scan still checks
+    /// their stamps and reads again when they are stale.
+    fn restore_history_files(&self, _files: crate::CollectedHistoryFiles) {}
     fn scan_history_files(
         &self,
         _collected: Option<crate::CollectedHistoryFiles>,
@@ -145,16 +252,13 @@ pub trait AdapterSession: Send + Sync {
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }
-
     /// Dependencies observed during the last load; `None` disables snapshot writes.
     fn history_dependencies(&self) -> Option<Vec<crate::HistoryDependency>> {
         Some(Vec::new())
     }
-
     fn history_state(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
-
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
         Box::pin(async move { state.is_null() })
     }

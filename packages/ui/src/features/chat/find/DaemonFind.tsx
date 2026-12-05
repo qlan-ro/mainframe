@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAuiState, type ThreadMessage } from '@assistant-ui/react';
+import { useThreadMessages } from '../view-model/message-data';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
 import { paintDaemonMatch, messageElement, waitForMessage } from './daemon-highlights';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 
@@ -11,7 +13,7 @@ export function DaemonFind() {
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const enabled = extras?.canSearchHistory === true;
-  const messages = useAuiState((s) => s.thread.messages);
+  const messages = useThreadMessages();
   const previous = useRef(messages);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -24,7 +26,15 @@ export function DaemonFind() {
     if (!prepend && messages !== held) setRevision((value) => value + 1);
   }, [messages, enabled]);
   useEffect(() => {
-    useFindInChatStore.setState({ daemon: enabled, serverTotal: null, matches: [], activeIndex: 0 });
+    // The plain list has no in-page find to fall back on.
+    const unavailable = !enabled && usesMountedTranscript(useUiPrefs.getState());
+    useFindInChatStore.setState({
+      daemon: enabled,
+      serverTotal: null,
+      matches: [],
+      activeIndex: 0,
+      error: unavailable ? 'Search needs a newer daemon' : null,
+    });
     return () => {
       useFindInChatStore.setState({ daemon: false, serverTotal: null });
     };
@@ -99,7 +109,7 @@ function useDaemonSearch(
 function useDaemonStep(
   enabled: boolean,
   chatId: string | undefined,
-  messages: readonly ThreadMessage[],
+  messages: readonly TranscriptMessage[],
   load: ((target?: string) => Promise<boolean>) | undefined,
 ) {
   const messagesRef = useRef(messages);
@@ -165,7 +175,7 @@ async function revealMatch(
   chatId: string,
   match: FindMatch,
   query: string,
-  messages: () => readonly ThreadMessage[],
+  messages: () => readonly TranscriptMessage[],
   load: ((target?: string) => Promise<boolean>) | undefined,
   isCancelled: () => boolean,
   paint: () => void,
@@ -182,9 +192,11 @@ async function revealMatch(
     );
     const message = await waitForMessage(chatId, match.messageId);
     if (!message || isCancelled()) return;
-    window.dispatchEvent(
-      new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId, source: { messageId: match.messageId } } }),
-    );
+    // The virtualized list needs a second ask once the row has mounted; the plain list's rows are all real.
+    if (!usesMountedTranscript(useUiPrefs.getState()))
+      window.dispatchEvent(
+        new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId, source: { messageId: match.messageId } } }),
+      );
     const row = await showAbsorbedMatch(chatId, message, query, messages());
     if (isCancelled()) return;
     if (row) {

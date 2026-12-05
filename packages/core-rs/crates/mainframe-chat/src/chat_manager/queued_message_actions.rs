@@ -1,5 +1,21 @@
+use super::maintenance_queue_edit::MaintenanceEdit;
 use super::*;
 use mainframe_types::sync::LockExt as _;
+
+/// What became of a Remove on a queued message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QueuedCancel {
+    /// Taken back before any of it went out.
+    Cancelled,
+    /// Its line already reached the provider, so it is part of the
+    /// conversation.
+    Sent,
+    /// It is out of reach, and the daemon cannot tell whether it went out.
+    Unknown,
+    /// No queued message with that id.
+    NotFound,
+}
 
 impl ChatManager {
     pub async fn edit_queued_message(
@@ -11,15 +27,16 @@ impl ChatManager {
         if self
             .edit_maintenance_input(chat_id, message_id, Some(content))
             .await?
+            == MaintenanceEdit::Done
         {
             return Ok(());
         }
         let r = self.find_ref(chat_id, message_id);
         let Some(r) = r else {
-            return Ok(());
+            return Err(SendError::QueuedMessageGone);
         };
         let Some(session) = self.get_session_for_chat(chat_id) else {
-            return Ok(());
+            return Err(SendError::QueuedMessageGone);
         };
 
         let cancelled = session.cancel_queued_message(r.uuid.clone()).await?;
@@ -29,7 +46,7 @@ impl ChatManager {
                 uuid = r.uuid,
                 "edit lost race: original already dequeued by CLI"
             );
-            return Ok(());
+            return Err(SendError::QueuedMessageGone);
         }
 
         self.shared
@@ -47,25 +64,41 @@ impl ChatManager {
             .await
     }
 
-    /// Takes a queued message back. `false` when the agent had already picked it
-    /// up, so it is (or will be) part of the conversation.
+    /// Takes a queued message back. `false` when it could not be: see
+    /// [`cancel_queued_message_outcome`](Self::cancel_queued_message_outcome)
+    /// for why.
     pub async fn cancel_queued_message(
         &self,
         chat_id: &str,
         message_id: &str,
     ) -> Result<bool, SendError> {
-        if self
-            .edit_maintenance_input(chat_id, message_id, None)
+        Ok(self
+            .cancel_queued_message_outcome(chat_id, message_id)
             .await?
-        {
-            return Ok(true);
+            == QueuedCancel::Cancelled)
+    }
+
+    /// Takes a queued message back, or says why it could not: its line
+    /// already went out, it is gone and the daemon cannot tell whether it
+    /// went out, or no queued message has that id.
+    pub async fn cancel_queued_message_outcome(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> Result<QueuedCancel, SendError> {
+        match self.edit_maintenance_input(chat_id, message_id, None).await {
+            Ok(MaintenanceEdit::Done) => return Ok(QueuedCancel::Cancelled),
+            Ok(MaintenanceEdit::Vanished) => return Ok(QueuedCancel::Unknown),
+            Ok(MaintenanceEdit::NotQueued) => {}
+            Ok(MaintenanceEdit::Sent) => return Ok(QueuedCancel::Sent),
+            Err(error) => return Err(error),
         }
         let r = self.find_ref(chat_id, message_id);
         let Some(r) = r else {
-            return Ok(false);
+            return Ok(QueuedCancel::NotFound);
         };
         let Some(session) = self.get_session_for_chat(chat_id) else {
-            return Ok(false);
+            return Ok(QueuedCancel::Unknown);
         };
 
         let cancelled = session.cancel_queued_message(r.uuid.clone()).await?;
@@ -73,9 +106,9 @@ impl ChatManager {
             info!(
                 chat_id,
                 uuid = r.uuid,
-                "cancel lost race: message already dequeued by CLI"
+                "provider did not confirm cancellation"
             );
-            return Ok(false);
+            return Ok(QueuedCancel::Unknown);
         }
 
         self.shared
@@ -89,6 +122,6 @@ impl ChatManager {
         self.notify_queue_changed(chat_id);
         self.event_handler.emit_display(chat_id);
         info!(chat_id, uuid = r.uuid, "queued message cancelled in CLI");
-        Ok(true)
+        Ok(QueuedCancel::Cancelled)
     }
 }

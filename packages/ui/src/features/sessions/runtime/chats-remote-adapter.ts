@@ -51,19 +51,19 @@ type RemoteCustom = RemoteThreadMetadata['custom'];
  * active identity and the shell above them) referentially stable.
  */
 function makeToMetadata(): {
-  toMetadata: (chat: Parameters<typeof chatToThreadCustom>[0]) => RemoteThreadMetadata;
+  toMetadata: (chat: Chat, hiddenAutomationChat?: boolean) => RemoteThreadMetadata;
   retain: (ids: ReadonlySet<string>) => void;
 } {
   const customs = new Map<string, RemoteCustom>();
   return {
-    toMetadata(chat) {
+    toMetadata(chat, hiddenAutomationChat) {
       const result = chatToThreadCustom(chat);
       // SessionCustom is a closed interface (no index signature), so it does not
       // structurally satisfy aui's `Record<string, unknown>` custom slot. The
       // canonical mapper stays aui-free by contract; widen the field here at the
       // single seam where the metadata leaves our domain. Spreading into an
       // annotated literal widens without an `as unknown` double-cast.
-      const fresh: RemoteCustom = { ...result.custom };
+      const fresh: RemoteCustom = { ...result.custom, ...(hiddenAutomationChat && { hiddenAutomationChat }) };
       const previous = customs.get(chat.id);
       const custom = previous != null && sameData(previous, fresh) ? previous : fresh;
       customs.set(chat.id, custom);
@@ -113,7 +113,9 @@ function makeLoadChats(port: number): (isCurrent: () => boolean) => Promise<Chat
   };
 }
 
-export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
+export function makeChatsRemoteAdapter(
+  port: number,
+): RemoteThreadListAdapter & Required<Pick<RemoteThreadListAdapter, 'unarchive'>> {
   const { toMetadata, retain } = makeToMetadata();
   const daemonId = getActiveDaemon().id;
   const loadChats = makeLoadChats(port);
@@ -130,7 +132,7 @@ export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
       // guards (tab store, this adapter's own fetch below) recognize
       // it before anything tries to open it as a session (todo #344).
       recordSideChatsFromList(chats);
-      const threads = chats.map(toMetadata);
+      const threads = chats.map((chat) => toMetadata(chat));
       retain(new Set(chats.map((chat) => chat.id)));
       return { threads };
     },
@@ -139,7 +141,7 @@ export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
       // A side chat is never a session — refuse the adoption `switchToThread`
       // would otherwise perform via this exact fetch path (todo #344, UI rule 2).
       if (isSideChat(chat)) throw new Error(`Chat ${threadId} is a side chat and cannot be opened as a session`);
-      return toMetadata(chat);
+      return toMetadata(chat, chat.automationRunId != null);
     },
     async rename(remoteId: string, newTitle: string): Promise<void> {
       await renameChat(port, remoteId, newTitle);
@@ -171,7 +173,7 @@ export function makeChatsRemoteAdapter(port: number): RemoteThreadListAdapter {
     },
     generateTitle(): Promise<ReadableStream<AssistantStreamChunk>> {
       // Never enqueue — the daemon auto-titles; an empty stream satisfies aui.
-      return Promise.resolve(new ReadableStream<AssistantStreamChunk>());
+      return Promise.resolve(new ReadableStream<AssistantStreamChunk>({ start: (stream) => stream.close() }));
     },
   };
 }

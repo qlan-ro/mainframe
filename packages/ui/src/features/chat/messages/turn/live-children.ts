@@ -7,8 +7,13 @@ import { ownTasks } from '@/features/workspace-chat/use-chat-tasks';
 import { resumed, taskStatusOf } from '../../orchestration/task-standing';
 import { findSession } from '../../orchestration/use-session-items';
 import { agentWork } from './agent-world';
-import { partState } from '../../view-model/turn/build-turns';
-import type { PartState, Turn, TurnChild, TurnModel } from '../../view-model/turn/types';
+import { partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import type {
+  PartState,
+  Turn,
+  TurnChild,
+  TurnModel,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 type ChildOutcome = BackgroundTask['status'] | TaskStatus | ClaudeWorkflowRun['status'] | 'checking';
 
@@ -96,6 +101,9 @@ function childOutcome(child: TurnChild, sources: ChildSources, standing: ReturnT
   }
   const tasks = ownTasks(sources.listed, child.toolCallId);
   if (tasks?.length && tasks.every(({ status }) => status === 'completed')) return 'completed';
+  const historical = child.call?.historical?.status;
+  if (historical === 'unknown') return 'checking';
+  return historical;
   return undefined;
 }
 
@@ -110,7 +118,13 @@ export function liveChildren(model: TurnModel, given: Omit<ChildSources, 'result
       const state = childState(child, sources, turn.live);
       const standing = child.call && standingOf(child, child.call, sources, turn.live);
       const agentFailed = child.call && !child.call.failed && standing?.status === 'failed';
-      if (child.call && !standing && agentWork(child.status, null).status === 'unknown') unknown.add(child.toolCallId);
+      if (
+        child.call &&
+        !standing &&
+        (child.call.historical?.status === 'unknown' ||
+          (!child.call.historical && agentWork(child.status, null).status === 'unknown'))
+      )
+        unknown.add(child.toolCallId);
       const step = turn.settledSteps.find(({ id }) => id === child.toolCallId);
       const waitingForList =
         sources.listLive &&
@@ -165,20 +179,26 @@ export function turnUnclear(turn: Turn, live: LiveChildren): boolean {
   return turn.unclear || turn.children.some((child) => live.unknown.has(child.toolCallId));
 }
 
-/** How a turn stands, its child work included (T1b, T1e). */
-export function turnState(turn: Turn, live: LiveChildren): PartState {
+/**
+ * How a turn's record says it ended. A turn is over when its model stops, whatever it started still runs: the
+ * agents, tasks and commands it left going show in the composer's strip and on their own rows, never on the record.
+ */
+export function turnState(turn: Turn): PartState {
+  return turn.needsYou ? 'needs-you' : (turn.ended ?? 'neutral');
+}
+
+/** How a turn stands with its child work: what may open a failed step by itself waits while either goes on. */
+export function workState(turn: Turn, live: LiveChildren): PartState {
   return partState(
     turn,
     turn.children.some((child) => childGoing(child, live)),
   );
 }
 
-/** "7 agents · 1 needs you · 1 running · 1 queued", as its parts. */
+/** "7 agents · 1 needs you", as its parts. */
 export interface ChildCounts {
   readonly who: string;
   readonly needsYou: number;
-  readonly running: number;
-  readonly queued: number;
 }
 
 const plural = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
@@ -186,12 +206,18 @@ const plural = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? '' : '
 export function childCounts(children: readonly TurnChild[], live: LiveChildren): ChildCounts | undefined {
   if (!children.length) return undefined;
   const agents = children.filter((child) => child.kind === 'agent').length;
-  const states = children.map((child) => live.byCall.get(child.toolCallId));
-  const count = (state: ChildState) => states.filter((value) => value === state).length;
   return {
     who: [plural(agents, 'agent'), plural(children.length - agents, 'workflow')].filter(Boolean).join(', '),
-    needsYou: count('needs-you'),
-    running: count('running'),
-    queued: count('queued'),
+    needsYou: children.filter((child) => live.byCall.get(child.toolCallId) === 'needs-you').length,
+  };
+}
+
+/** Rows that show work going on though their call returned: a background command's clock, a live agent's card. */
+export function runningRows(children: LiveChildren): { has(toolCallId: string): boolean } {
+  return {
+    has: (call) =>
+      children.background.has(call) ||
+      children.byCall.get(call) === 'running' ||
+      children.byCall.get(call) === 'queued',
   };
 }

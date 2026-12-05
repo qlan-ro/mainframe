@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_types::orchestration::OutboxDelivery;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatShared {
@@ -10,6 +12,12 @@ impl ChatShared {
     /// directory signals, the side chat's and delegated children's waiting
     /// state, and the agent outbox.
     pub(crate) fn enrich(&self, chat: &mut Chat) {
+        chat.effective_permission_mode = self.active(&chat.id).and_then(|cell| {
+            cell.lock_recover()
+                .session
+                .as_ref()
+                .and_then(|session| session.effective_permission_mode())
+        });
         let has_pending = self.has_pending(&chat.id);
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(|id| self.has_pending(id));
@@ -37,8 +45,30 @@ impl ChatShared {
                 .iter()
                 .any(|id| self.has_pending(id))
         });
-        let outbox = self.orchestration.agent_outbox(&chat.id);
+        let mut outbox = self.orchestration.agent_outbox(&chat.id);
+        if let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
+            outbox.extend(queue.into_iter().filter_map(|input| {
+                let title = input.task_result_title()?.to_owned();
+                Some(mainframe_types::orchestration::AgentOutboxEntry {
+                    delivery: self.task_result_delivery(&chat.id, &input),
+                    entry_id: input.uuid,
+                    from_chat_id: String::new(),
+                    preview: title,
+                    system_originated: true,
+                })
+            }));
+        }
         lineage.agent_outbox = (!outbox.is_empty()).then_some(outbox);
+    }
+
+    fn task_result_delivery(&self, chat_id: &str, input: &QueuedInput) -> Option<OutboxDelivery> {
+        match input.delivery {
+            DeliveryState::Pending if !self.queue_input_paused(chat_id, true) => None,
+            DeliveryState::Unconfirmed if self.awaiting_queue_echo(chat_id, input) => {
+                Some(OutboxDelivery::Delivering)
+            }
+            _ => Some(OutboxDelivery::Stalled),
+        }
     }
 
     /// Enrich `chat.updated` / `chat.created`, then emit through the raw

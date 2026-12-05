@@ -12,9 +12,11 @@ use crate::jsonrpc::JsonRpcClient;
 use crate::presentation_history::convert_turns;
 #[path = "history_children.rs"]
 mod children;
+use crate::session::CodexScanDeps;
 use crate::session::de;
-use crate::thread_registry::{AgentMetadata, lookup_agent_metadata};
+use crate::thread_registry::{AgentMetadata, lookup_agent_metadata_with};
 use crate::types::{ThreadItem, ThreadReadResult, ThreadReadTurn};
+pub(crate) use children::Children;
 use children::load_children;
 use mainframe_adapter_api::HistoryDependency;
 
@@ -56,6 +58,7 @@ pub(crate) async fn load_history_inner(
     resume_thread_id: &str,
     project_path: &str,
     turn_cap: Option<&str>,
+    deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
     let _ = project_path;
     let read: ThreadReadResult = de(temp
@@ -72,6 +75,26 @@ pub(crate) async fn load_history_inner(
         resume_thread_id,
     );
 
+    build_history(temp, resume_thread_id, &turns, None, deps).await
+}
+
+/// Nest the child threads the `turns` name and convert them to messages.
+/// Shared by the whole-thread read and each page of a paged read.
+pub(crate) async fn build_history(
+    temp: &Arc<JsonRpcClient>,
+    thread_id: &str,
+    turns: &[ThreadReadTurn],
+    // Children already read by an earlier call over the same thread; a window
+    // that converts again after each page passes one so no child is re-read.
+    known_children: Option<&mut Children>,
+    // Where the sub-agent registry and child rollouts are read from; `None`
+    // is the real `~/.codex` (tests inject temp ones through
+    // `CodexSession::set_scan_deps`).
+    deps: Option<&CodexScanDeps>,
+) -> Result<LoadedHistory, AdapterError> {
+    let spliced = crate::session::question_records_root(deps)
+        .and_then(|root| crate::question_record::splice(turns, &root));
+    let turns = spliced.as_deref().unwrap_or(turns);
     let all_items: Vec<ThreadItem> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
 
     let child_thread_ids = collect_child_thread_ids(&all_items);
@@ -79,21 +102,66 @@ pub(crate) async fn load_history_inner(
     let agent_meta_by_thread: HashMap<String, AgentMetadata> = if child_thread_ids.is_empty() {
         HashMap::new()
     } else {
-        lookup_agent_metadata(&child_thread_ids)
+        lookup_agent_metadata_with(&child_thread_ids, deps.map(|d| &d.registry))
     };
 
-    let (child_items_by_thread, dependencies) =
-        load_children(temp, &child_thread_ids, &agent_meta_by_thread).await?;
+    let rollout = deps.map(|d| &d.rollout);
+    let structured_prompts = crate::history_collab_resolve::spawn_prompts(&all_items);
+    let needs_briefs = all_items.iter().any(|item| {
+        matches!(
+            item, ThreadItem::SubAgentActivity(activity) if activity.kind == "started"
+                && !structured_prompts.contains_key(&activity.agent_thread_id)
+        )
+    });
+    let (children, dependencies) = match known_children {
+        None => {
+            let (mut children, dependencies) =
+                load_children(temp, &child_thread_ids, &agent_meta_by_thread, rollout).await?;
+            load_spawn_briefs(&mut children, needs_briefs, thread_id, deps).await;
+            (children, dependencies)
+        }
+        Some(known) => {
+            let missing: Vec<String> = child_thread_ids
+                .iter()
+                .filter(|id| !known.items.contains_key(*id))
+                .cloned()
+                .collect();
+            let (loaded, dependencies) =
+                load_children(temp, &missing, &agent_meta_by_thread, rollout).await?;
+            known.extend(loaded);
+            load_spawn_briefs(known, needs_briefs, thread_id, deps).await;
+            (known.clone(), dependencies)
+        }
+    };
     Ok(LoadedHistory {
         dependencies,
         state: json!(agent_meta_by_thread),
-        messages: convert_turns(
-            &turns,
-            resume_thread_id,
-            &child_items_by_thread,
-            &agent_meta_by_thread,
-        ),
+        messages: convert_turns(turns, thread_id, &children, &agent_meta_by_thread),
     })
+}
+
+async fn load_spawn_briefs(
+    children: &mut Children,
+    needed: bool,
+    thread_id: &str,
+    deps: Option<&CodexScanDeps>,
+) {
+    if !needed || children.rollout_briefs.is_some() {
+        return;
+    }
+    let ids = [thread_id.to_owned()];
+    let metadata = lookup_agent_metadata_with(&ids, deps.map(|d| &d.registry));
+    let briefs = match metadata
+        .get(thread_id)
+        .and_then(|meta| meta.rollout_path.as_deref())
+    {
+        Some(path) => {
+            crate::spawn_brief::rollout_spawn_briefs(path, thread_id, deps.map(|d| &d.rollout))
+                .await
+        }
+        None => None,
+    };
+    children.rollout_briefs = Some(briefs.unwrap_or_default());
 }
 
 /// Child thread ids to fetch and nest, from both naming routes: a

@@ -1,0 +1,92 @@
+{
+  "_provenance": "synthetic",
+  "sessionId": "chat_9f2a3b1c",
+  "replace": true,
+  "rows": [
+    {
+      "turnId": "turn:msg_u1",
+      "origin": "prompt",
+      "items": [
+        {
+          "sessionUpdate": "user_message",
+          "messageId": "message:0:top:msg_u1",
+          "content": [
+            {
+              "type": "text",
+              "text": "Run the tests"
+            }
+          ],
+          "_meta": {
+            "_mainframe.dev": {
+              "containerId": "msg_u1",
+              "created": true,
+              "turn": {
+                "id": "turn:msg_u1",
+                "part": 0,
+                "role": "prompt",
+                "facts": {
+                  "durationMs": 4200,
+                  "costUsd": 0.12,
+                  "end": "finished"
+                }
+              }
+            }
+          }
+        },
+        {
+          "sessionUpdate": "agent_message_chunk",
+          "messageId": "message:0:top:msg_a1",
+          "content": {
+            "type": "text",
+            "text": "Running them now."
+          },
+          "_meta": {
+            "_mainframe.dev": {
+              "containerId": "msg_a1",
+              "created": true,
+              "turn": {
+                "id": "turn:msg_u1",
+                "part": 0,
+                "role": "answer",
+                "liveRole": "work"
+              }
+            }
+          }
+        },
+        {
+          "sessionUpdate": "tool_call_update",
+          "toolCallId": "tool:t1",
+          "title": "Bash",
+          "kind": "execute",
+          "status": "failed",
+          "rawInput": {
+            "command": "make"
+          },
+          "_meta": {
+            "_mainframe.dev": {
+              "containerId": "msg_a1",
+              "created": true,
+              "sourceToolCallId": "t1",
+              "turn": {
+                "id": "turn:msg_u1",
+                "part": 0,
+                "role": "work",
+                "outcome": "retried"
+              }
+            }
+          }
+        }
+      ],
+      "itemsBefore": 2,
+      "state": {
+        "phase": "running",
+        "needsYou": true
+      },
+      "facts": {
+        "durationMs": 4200,
+        "costUsd": 0.12,
+        "end": "finished"
+      }
+    }
+  ]
+}

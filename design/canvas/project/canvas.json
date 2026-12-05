@@ -2,6 +2,62 @@
   "v": 3,
   "attachments": {},
   "boards": {
+    "Proposal-TranscriptMarkersDark.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · dark",
+      "w": 1160,
+      "x": 5004,
+      "y": 1820
+    },
+    "Proposal-TranscriptMarkersLight.dc.html": {
+      "h": 1120,
+      "page": "proposals",
+      "title": "Transcript markers · light",
+      "w": 1160,
+      "x": 3764,
+      "y": 1820
+    },
+    "Chat-ThreadAgentPrompts.dc.html": {
+      "h": 690,
+      "page": "transcript",
+      "title": "Chat — agent prompts",
+      "w": 1328,
+      "x": 0,
+      "y": 16187
+    },
+    "Proposal-CheckpointFork.dc.html": {
+      "h": 160,
+      "page": "proposals",
+      "title": "Fork from a transcript divider",
+      "w": 720,
+      "x": 3764,
+      "y": 1550
+    },
+    "Chat-Thread-Checkpoints.dc.html": {
+      "h": 348,
+      "page": "transcript",
+      "title": "Chat — transcript dividers",
+      "w": 720,
+      "x": 10100,
+      "y": 0
+    },
+    "Proposal-ProjectOverview.dc.html": {
+      "h": 2420,
+      "page": "proposals",
+      "title": "New session project overview",
+      "w": 1560,
+      "x": 5560,
+      "y": 0
+    },
+    "Proposal-TurnNavigator.dc.html": {
+      "h": 1450,
+      "page": "proposals",
+      "title": "Turn navigator",
+      "w": 1680,
+      "x": 3764,
+      "y": 0
+    },
     "Automations-Editor.dc.html": {
       "h": 900,
       "page": "automations",
@@ -44,7 +100,7 @@
       "y": 0
     },
     "Automations-Pickers.dc.html": {
-      "h": 7448,
+      "h": 7686,
       "page": "automations",
       "title": "Automations — pickers and menus",
       "w": 3008,
@@ -68,10 +124,10 @@
       "y": 1060
     },
     "Chat-Composer.dc.html": {
-      "h": 2969,
+      "h": 3380,
       "page": "composer",
       "title": "Chat — composer",
-      "w": 2772,
+      "w": 3680,
       "x": 0,
       "y": 0
     },
@@ -81,7 +137,7 @@
       "title": "Chat — composer, from draft to stop",
       "w": 2772,
       "x": 0,
-      "y": 3049
+      "y": 3460
     },
     "Chat-ComposerMenus.dc.html": {
       "h": 3260,
@@ -89,13 +145,13 @@
       "title": "Chat — composer menus",
       "w": 2772,
       "x": 0,
-      "y": 3880
+      "y": 4291
     },
     "Chat-SessionPanel-ActivitySection.dc.html": {
-      "h": 2818,
+      "h": 3064,
       "page": "session-panel",
       "title": "Session panel — Activity",
-      "w": 1240,
+      "w": 1320,
       "x": 0,
       "y": 2450
     },
@@ -105,7 +161,7 @@
       "title": "Session panel — from a row to the transcript",
       "w": 1536,
       "x": 0,
-      "y": 4628
+      "y": 5674
     },
     "Chat-SessionPanel-Modes.dc.html": {
       "h": 1088,
@@ -113,13 +169,13 @@
       "title": "Session panel — docked, floating, hidden",
       "w": 4252,
       "x": 0,
-      "y": 5876
+      "y": 6922
     },
     "Chat-SessionPanel-States.dc.html": {
       "h": 2030,
       "page": "session-panel",
       "title": "Session panel — sections",
-      "w": 1516,
+      "w": 1668,
       "x": 0,
       "y": 260
     },
@@ -139,8 +195,16 @@
       "x": 0,
       "y": 4415
     },
+    "Chat-TranscriptEmbed.dc.html": {
+      "h": 700,
+      "page": "transcript",
+      "title": "Chat transcript embed",
+      "w": 796,
+      "x": 8000,
+      "y": 0
+    },
     "Chat-Thread.dc.html": {
-      "h": 3164,
+      "h": 4706,
       "page": "transcript",
       "title": "Chat — transcript",
       "w": 1792,
@@ -164,10 +228,10 @@
       "y": 0
     },
     "Settings-Controls.dc.html": {
-      "h": 3464,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — control states",
-      "w": 4528,
+      "title": "Settings controls",
+      "w": 1440,
       "x": 0,
       "y": 5204
     },
@@ -197,33 +261,33 @@
       "y": 0
     },
     "Settings-Palette.dc.html": {
-      "h": 3944,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — command palette modes",
-      "w": 4528,
+      "title": "Search palette",
+      "w": 1440,
       "x": 4608,
       "y": 5204
     },
     "Settings-Panes.dc.html": {
-      "h": 5044,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — panes and keybinding states",
-      "w": 6032,
+      "title": "Settings panes",
+      "w": 1440,
       "x": 3040,
       "y": 0
     },
     "Settings-SetupAdvisor.dc.html": {
-      "h": 3944,
+      "h": 900,
       "page": "settings",
-      "title": "Settings — setup advisor",
-      "w": 4528,
+      "title": "Setup Advisor",
+      "w": 1440,
       "x": 0,
       "y": 12432
     },
     "Settings-Surface.dc.html": {
       "h": 900,
       "page": "settings",
-      "title": "Settings — general pane",
+      "title": "Settings",
       "w": 1440,
       "x": 0,
       "y": 0
@@ -249,7 +313,7 @@
       "h": 536,
       "page": "sidebar",
       "title": "Shell — session rows and group headers",
-      "w": 1583,
+      "w": 1584,
       "x": 0,
       "y": 1200
     },
@@ -270,7 +334,7 @@
       "y": 0
     },
     "Shell-States.dc.html": {
-      "h": 3032,
+      "h": 3764,
       "page": "shell",
       "title": "Shell — window states",
       "w": 4512,
@@ -353,7 +417,7 @@
     "Workspace-Markdown.dc.html": {
       "h": 900,
       "page": "workspace",
-      "title": "Workspace — markdown notes",
+      "title": "Markdown preview",
       "w": 1440,
       "x": 1520,
       "y": 1168
@@ -389,7 +453,7 @@
       "title": "Workspace — floating session panel",
       "w": 1536,
       "x": 0,
-      "y": 7124
+      "y": 8170
     },
     "Workspace-Viewers.dc.html": {
       "h": 828,
@@ -416,15 +480,15 @@
       "y": 3120
     },
     "Chat-ComposerFocus.dc.html": {
-      "h": 1831,
+      "h": 1778,
       "page": "composer",
       "title": "Chat — composer focus and gates",
       "w": 2772,
       "x": 0,
-      "y": 7220
+      "y": 7631
     },
     "Chat-States-Failures.dc.html": {
-      "h": 1040,
+      "h": 2150,
       "page": "transcript",
       "title": "Chat — failed work",
       "w": 1792,
@@ -437,7 +501,7 @@
       "title": "Session panel — Activity could not load",
       "w": 900,
       "x": 0,
-      "y": 9344
+      "y": 10390
     },
     "Workspace-ReviewError.dc.html": {
       "h": 1088,
@@ -461,7 +525,7 @@
       "title": "Automations — errors",
       "w": 2304,
       "x": 0,
-      "y": 13804
+      "y": 13962
     },
     "Tasks-Errors.dc.html": {
       "h": 1088,
@@ -488,7 +552,7 @@
       "y": 10751
     },
     "Settings-Chat.dc.html": {
-      "h": 1100,
+      "h": 1784,
       "page": "settings",
       "title": "Settings — Chat",
       "w": 1536,
@@ -501,23 +565,87 @@
       "title": "Settings — links and finished work",
       "w": 2390,
       "x": 0,
-      "y": 18704
+      "y": 19388
     },
     "Workspace-Chats.dc.html": {
-      "h": 2950,
+      "h": 4022,
       "page": "workspace",
       "title": "Workspace — chats beside the conversation",
       "w": 3024,
       "x": 0,
-      "y": 12363
+      "y": 12813
     },
     "Workspace-Agent.dc.html": {
-      "h": 3032,
+      "h": 1088,
       "page": "workspace",
       "title": "Workspace — agent tab",
       "w": 2164,
       "x": 0,
-      "y": 15473
+      "y": 17905
+    },
+    "Chat-ComposerSteer.dc.html": {
+      "h": 2060,
+      "page": "composer",
+      "title": "Chat — steering with attachments",
+      "w": 1536,
+      "x": 0,
+      "y": 10211
+    },
+    "Chat-States-Live.dc.html": {
+      "h": 3812,
+      "page": "transcript",
+      "title": "Chat — a turn at work",
+      "w": 1792,
+      "x": 0,
+      "y": 12215
+    },
+    "Chat-RequestToasts.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts",
+      "w": 640,
+      "x": 3050,
+      "y": 7950
+    },
+    "Chat-RequestToastsGrouped.dc.html": {
+      "h": 760,
+      "page": "shell",
+      "title": "Actionable request toasts — expanded group",
+      "w": 640,
+      "x": 3730,
+      "y": 7950
+    },
+    "Settings-RequestToasts.dc.html": {
+      "h": 320,
+      "page": "settings",
+      "title": "Settings — in-app requests",
+      "w": 640,
+      "x": 9200,
+      "y": 0
+    },
+    "Chat-Composer-Questions.dc.html": {
+      "h": 880,
+      "page": "composer",
+      "title": "Chat — question gate on Questionnaire",
+      "w": 1360,
+      "x": 0,
+      "y": 12351
+    },
+    "Chat-Thread-Questions.dc.html": {
+      "h": 2480,
+      "page": "transcript",
+      "title": "Chat transcript · answered questions",
+      "w": 1360,
+      "x": 10900,
+      "y": 0
+    },
+    "Shell-Graphite.dc.html": {
+      "h": 1088,
+      "page": "shell",
+      "title": "Shell — Graphite sidebar",
+      "w": 3024,
+      "x": 0,
+      "y": 8870
     }
   },
   "createdOnFiles": {
@@ -568,6 +696,12 @@
     }
   },
   "order": [
+    "Proposal-ProjectOverview.dc.html",
+    "Proposal-TranscriptMarkersLight.dc.html",
+    "Proposal-TranscriptMarkersDark.dc.html",
+    "Proposal-TurnNavigator.dc.html",
+    "Proposal-CheckpointFork.dc.html",
+    "Chat-Thread-Checkpoints.dc.html",
     "Main.dc.html",
     "Foundations-Tokens.dc.html",
     "Foundations-Behaviour.dc.html",
@@ -585,10 +719,16 @@
     "Chat-ComposerMenus.dc.html",
     "Chat-SideChat.dc.html",
     "Chat-Thread.dc.html",
+    "Chat-TranscriptEmbed.dc.html",
+    "Chat-Thread-Questions.dc.html",
+    "Chat-ThreadAgentPrompts.dc.html",
     "Chat-States.dc.html",
     "Chat-States-Failures.dc.html",
+    "Chat-States-Live.dc.html",
     "Chat-Composer.dc.html",
     "Chat-ComposerFocus.dc.html",
+    "Chat-Composer-Questions.dc.html",
+    "Chat-ComposerSteer.dc.html",
     "Chat-SessionPanel-Modes.dc.html",
     "Chat-SessionPanel-States.dc.html",
     "Chat-SessionPanel-ActivitySection.dc.html",
@@ -631,7 +771,11 @@
     "Tasks-Cards.dc.html",
     "Tasks-Types.dc.html",
     "Tasks-Details.dc.html",
-    "Tasks-Errors.dc.html"
+    "Tasks-Errors.dc.html",
+    "Chat-RequestToasts.dc.html",
+    "Chat-RequestToastsGrouped.dc.html",
+    "Shell-Graphite.dc.html",
+    "Settings-RequestToasts.dc.html"
   ],
   "pages": [
     {

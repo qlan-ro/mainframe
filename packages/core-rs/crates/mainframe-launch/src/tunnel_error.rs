@@ -29,6 +29,25 @@ pub enum TunnelStartError {
     /// The start the caller joined ended without publishing an outcome.
     #[error("Tunnel start abandoned")]
     Abandoned,
+    /// The port already has a tunnel to an origin of the other scheme. Joining
+    /// it would forward an HTTPS URL over plain HTTP (or the reverse).
+    #[error(
+        "Port {port} is already tunnelled over {}; stop that tunnel to open it over {}",
+        .running.as_str().to_uppercase(),
+        .requested.as_str().to_uppercase()
+    )]
+    SchemeMismatch {
+        port: u16,
+        running: mainframe_types::events::OriginScheme,
+        requested: mainframe_types::events::OriginScheme,
+    },
+    /// An HTTPS dev server the tunnel could not verify, refused before launch.
+    /// Certificate checks stay on, so tunnelling it would only fail later.
+    #[error("{reason}")]
+    OriginRejected { port: u16, reason: String },
+    /// The port's tunnel already has `MAX_PORT_TUNNEL_HOLDERS` holders.
+    #[error("Port {port}'s tunnel already has the most viewers it keeps; close some of its tabs")]
+    TooManyHolders { port: u16 },
 }
 
 impl TunnelStartError {

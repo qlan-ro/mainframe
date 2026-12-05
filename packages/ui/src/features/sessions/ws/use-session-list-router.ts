@@ -38,17 +38,17 @@ import { useSessionFilters } from '../../../store/session-filters';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
-import { isCreateInFlight } from '../runtime/new-thread-coordinator';
-import { isCarriedDraft, useDraftCarry } from '../new-thread/draft-carry';
+import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { threadItemsToSessionItems } from '../view-model/chat-to-thread-custom';
-import { pickInitialSession } from '../view-model/initial-session';
+import { matchesProjectScope } from '../filter/apply-session-filters';
 import { pickArchiveFallback } from '../view-model/session-fallback';
 import { reconcileDraftHandoff } from './reconcile-draft-handoff';
 import { createSessionListRouter } from './session-list-router';
 import { useGhostChatPrune } from './use-ghost-chat-prune';
 import { useHeldQueuePrune } from './use-held-queue-prune';
+import { useBootAutoSelect } from './use-boot-auto-select';
 
 /** Persist the newly-active session (boot restore + per-project + workspace layout). */
 function rememberActiveSession(active: SessionItem | undefined): void {
@@ -66,8 +66,7 @@ function rememberActiveSession(active: SessionItem | undefined): void {
 /** Clear the project scope when the activated chat's project falls outside it. */
 function clearFilterOnCrossProject(active: SessionItem | undefined): void {
   const { filterProjectIds, clearProjectFilter } = useSessionFilters.getState();
-  const projectId = active?.custom?.projectId;
-  if (filterProjectIds.size > 0 && projectId != null && !filterProjectIds.has(projectId)) {
+  if (active?.custom?.projectId != null && !matchesProjectScope(active, filterProjectIds)) {
     clearProjectFilter();
   }
 }
@@ -176,6 +175,7 @@ export function useSessionListRouter(): void {
   }, [threads]);
 
   const isLoading = useAuiState((s) => s.threads.isLoading);
+  useBootAutoSelect(items, mainThreadId, threads, newThreadSwitchPending, isLoading);
   useEffect(() => {
     if (isLoading) return;
     const reload = reloadAfterBootLoadRef.current;
@@ -192,7 +192,6 @@ export function useSessionListRouter(): void {
   useEffect(() => {
     if (mainThreadId == null) return;
     const active = items.find((t) => t.id === mainThreadId);
-    const onDraft = active == null || mainThreadId.startsWith('__LOCALID_');
 
     // Desktop parity: land on the last-used (else most-recent) non-archived session,
     // respecting the active project filter. pickArchiveFallback skips archived items.
@@ -203,12 +202,8 @@ export function useSessionListRouter(): void {
         useLastSessionStore.getState().lastSessionId,
       );
 
-    if (onDraft) {
-      // First-send handoff (todo #210): the draft's initialize stamped a remoteId,
-      // and the chat.created reload re-keyed the list to the canonical remote item —
-      // stranding the selection on the orphaned local draft (custom-less → no launch
-      // scope → the workspace empties; the sidebar shows the new session
-      // unselected). Adopt the remote item, exactly like the manual sidebar click.
+    if (active?.remoteId == null) {
+      // Recover selection if only the remote-keyed item has list metadata.
       const draftRemoteId = threadItems.find((t) => t.id === mainThreadId)?.remoteId;
       if (draftRemoteId != null && items.some((t) => t.id === draftRemoteId)) {
         // Carry the draft's arrangement onto the real chat id before switching, so
@@ -244,7 +239,6 @@ export function useSessionListRouter(): void {
       }
       return;
     }
-    if (active == null) return; // unreachable (onDraft covers it) — narrows for TS
 
     // Defensive: aui usually switches away first, but if the active thread itself
     // is archived out from under us, fall back the same way — unless a New is
@@ -257,43 +251,16 @@ export function useSessionListRouter(): void {
     }
 
     prevRealActiveRef.current = mainThreadId;
-    if (mainThreadId === lastActiveRef.current) return;
-    lastActiveRef.current = mainThreadId;
+    if (active.remoteId === lastActiveRef.current) return;
+    lastActiveRef.current = active.remoteId;
+    if (mainThreadId !== active.remoteId) useLayoutStore.getState().adoptSession(mainThreadId, active.remoteId);
 
     const unreadStore = useUnreadStore.getState();
     unreadStore.clearUnread(mainThreadId);
-    if (active.remoteId != null && active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
+    if (active.remoteId !== mainThreadId) unreadStore.clearUnread(active.remoteId);
     rememberActiveSession(active);
     clearFilterOnCrossProject(active);
   }, [mainThreadId, items, threadItems, threads, newThreadSwitchPending]);
-
-  // Boot auto-select: open a session once the list first loads, so the app doesn't
-  // land on the empty new-thread picker. Prefers the last session open before the
-  // app closed (persisted by daemon chat id), falling back to the most-recent one
-  // when it's gone or archived. One-shot — consumed on the first non-empty list —
-  // and only while on the boot draft (mainThreadId null/`__LOCALID_*`), so it
-  // never overrides a thread the user opened or a new chat they started sending.
-  //
-  // A create in flight for the draft means the user already chose it by sending.
-  // On a fresh install the first non-empty list is the reload triggered by that
-  // chat's own `chat.created`, which lands before the create workflow settles;
-  // switching then reads as abandoning the draft and destroys the new chat.
-  const didAutoSelectRef = useRef(false);
-  useEffect(() => {
-    if (didAutoSelectRef.current || items.length === 0) return;
-    didAutoSelectRef.current = true;
-
-    const onBootDraft = mainThreadId == null || mainThreadId.startsWith('__LOCALID_');
-    // The one-shot is consumed above regardless — a New switch pending (todo
-    // #375) means the user already chose it, same as isCreateInFlight.
-    if (!onBootDraft || newThreadSwitchPending || isCarriedDraft(mainThreadId)) return;
-    if (mainThreadId != null && isCreateInFlight(mainThreadId)) return;
-
-    const target = pickInitialSession(items, useLastSessionStore.getState().lastSessionId);
-    if (target != null && target !== mainThreadId) {
-      threads.switchToThread(target);
-    }
-  }, [items, mainThreadId, threads, newThreadSwitchPending]);
 
   // Ghost-chat prune (todo #346) — see use-ghost-chat-prune.ts.
   useGhostChatPrune(items, threads);

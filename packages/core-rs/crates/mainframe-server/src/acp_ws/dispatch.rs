@@ -56,7 +56,13 @@ pub async fn handle_inbound(
         InboundFrame::Request(request)
             if matches!(
                 request.method.as_str(),
-                "_mainframe.dev/history_page" | "_mainframe.dev/history_search"
+                "_mainframe.dev/history_page"
+                    | "_mainframe.dev/history_around"
+                    | "_mainframe.dev/history_search"
+                    | "_mainframe.dev/history_trim"
+                    | "_mainframe.dev/subagent_history_page"
+                    | "_mainframe.dev/subagent_history_search"
+                    | "_mainframe.dev/subagent_history_export"
             ) =>
         {
             history::start(request, ctx, connection, Arc::new(ports));
@@ -73,7 +79,7 @@ pub async fn handle_inbound(
             None
         }
         InboundFrame::Notification(note) if note.method == "_mainframe.dev/session_detach" => {
-            handle_session_detach(note.params, connection);
+            handle_session_detach(note.params, ctx, connection);
             None
         }
         InboundFrame::Request(request) if request.method == "session/prompt" => {
@@ -120,7 +126,7 @@ fn handle_session_method(
     if connection.is_negotiated()
         && let Some(session_id) = &session_id
     {
-        ctx.chat.facade_hub.attach(connection, session_id);
+        crate::chat_viewers::attach_facade(ctx, connection, session_id);
     }
     spawn_session_method(
         frame,
@@ -153,6 +159,10 @@ async fn dispatch_fallback(
         .is_some_and(|params| mainframe_acp::client_opts_into_compressed_replay(Some(params)));
     let windowed = initialize_params(&frame)
         .is_some_and(|params| mainframe_acp::client_opts_into_windowed_history(Some(params)));
+    let binary_history = initialize_params(&frame)
+        .is_some_and(|params| mainframe_acp::client_opts_into_binary_history_frames(Some(params)));
+    let turn_rows = initialize_params(&frame)
+        .is_some_and(|params| mainframe_acp::client_opts_into_turn_rows(Some(params)));
     let lazy_images = initialize_params(&frame)
         .is_some_and(|params| params["_meta"]["_mainframe.dev"]["lazyToolImages"] == true);
     let outcome = dispatch_with_prompt(frame, daemon, ports, connection.is_negotiated()).await;
@@ -160,6 +170,12 @@ async fn dispatch_fallback(
         connection.mark_negotiated();
         if lazy_images {
             connection.mark_lazy_tool_images_opted_in();
+        }
+        if binary_history {
+            connection.mark_binary_history_frames_opted_in();
+        }
+        if turn_rows {
+            connection.mark_turn_rows_opted_in();
         }
         if windowed {
             connection.mark_windowed_history_opted_in();
@@ -258,12 +274,16 @@ pub(super) fn params_session_id(params: Option<&serde_json::Value>) -> Option<St
 /// and pending gates for the session, the same teardown `ChatEnded` already
 /// does — a malformed or missing `sessionId` is silently ignored, matching
 /// every other extension notification's tolerance for a stale client.
-fn handle_session_detach(params: Option<serde_json::Value>, connection: &Arc<FacadeConnection>) {
+fn handle_session_detach(
+    params: Option<serde_json::Value>,
+    ctx: &AppCtx,
+    connection: &Arc<FacadeConnection>,
+) {
     let Some(params) = params.and_then(|p| serde_json::from_value::<SessionDetachParams>(p).ok())
     else {
         return;
     };
-    connection.forget_chat(&params.session_id);
+    crate::chat_viewers::detach_facade(ctx, connection, &params.session_id);
 }
 
 pub(super) fn wire(response: &JsonRpcResponse) -> String {

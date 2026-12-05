@@ -1,6 +1,9 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+use mainframe_types::sync::LockExt as _;
 
 use mainframe_adapter_api::AdapterSession;
+use mainframe_types::adapter::ContextBreakdown;
 use mainframe_types::chat::Chat;
 
 /// In-memory record for a chat the manager is tracking: the per-chat value of
@@ -8,6 +11,7 @@ use mainframe_types::chat::Chat;
 #[derive(Clone)]
 pub struct ActiveChat {
     pub chat: Chat,
+    pub(crate) expected_exit: Option<(String, bool)>,
     pub session: Option<Arc<dyn AdapterSession>>,
     /// Wall-clock ms at the moment the current turn was dispatched to the CLI;
     /// read back in `on_result` to compute `turnDurationMs`.
@@ -26,11 +30,16 @@ pub struct ActiveChat {
     /// history release, a config read). Never derived from the persisted chat's
     /// own timestamps, so a freshly created or loaded cell never inherits an
     /// old chat's age. Spawned-session idle eligibility still comes from
-    /// `session.last_activity_at` alone (`idle_scanner::idle_since`); this
+    /// `session.last_activity_at` (`idle_scanner::idle_since`); this
     /// field is what makes a SESSION-LESS cell (never spawned, a failed spawn,
     /// or a REST `/resume` that never started) eligible for idle offload at
     /// all.
     pub last_used_at: i64,
+    /// The adapter's last context breakdown (`get_context_usage` after a
+    /// turn), served on request to the composer's context card. Memory only:
+    /// a reload or an offloaded cell shows totals without it.
+    pub context_breakdown: Option<ContextBreakdown>,
+    pub(crate) last_viewed_at: Option<i64>,
 }
 
 impl ActiveChat {
@@ -42,12 +51,32 @@ impl ActiveChat {
         Self {
             chat,
             session,
+            expected_exit: None,
             turn_started_at: None,
             real_run_generation: None,
             running_since_ms: None,
             last_used_at: now_ms(),
+            context_breakdown: None,
+            last_viewed_at: None,
         }
     }
 }
 
 use mainframe_types::time::now_ms;
+
+pub(crate) async fn kill_expected(
+    cell: &Mutex<ActiveChat>,
+    session: &dyn AdapterSession,
+    continues_turn: bool,
+) -> Result<(), mainframe_adapter_api::AdapterError> {
+    let expected = (session.id().to_owned(), continues_turn);
+    cell.lock_recover().expected_exit = Some(expected.clone());
+    let result = session.kill().await;
+    if result.is_err() {
+        let mut active = cell.lock_recover();
+        if active.expected_exit.as_ref() == Some(&expected) {
+            active.expected_exit = None;
+        }
+    }
+    result
+}

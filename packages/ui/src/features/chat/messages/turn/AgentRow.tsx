@@ -1,15 +1,26 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  hasEarlierSteps,
+  resumedAgentId,
+  stepsFromHistory,
+  subagentFact,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { resumeIndex } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-resume-index';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
-import { agentLaunched, argText } from '../../view-model/turn/tool-values';
-import { rowName } from '../../view-model/turn/tool-row';
+import { agentLaunched, argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { useThreadMessagesSelector } from '../../view-model/message-data';
+import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import { resolveResultText } from '../../tools/shared';
-import type { ToolPart } from '../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ResultText } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
+import { HistoricalAgentSteps } from './HistoricalAgentSteps';
 import { AgentSteps } from './AgentSteps';
 import { useAgentStop, useAgentWork } from './agent-world';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { StopAction } from './StopAction';
 import { useStepDuration } from './StepClock';
@@ -17,6 +28,7 @@ import { receiptText, useToolFacts, type ToolRowProps } from './ToolRow';
 import { KIND_ICONS, STATUS_WORDS, type RowStatus } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useFailedOpen } from './use-failed-open';
+import { historyKey, useSubagentHistoryStore } from './subagent-history-store';
 
 /** What the call's own receipt can't say: it may have returned before the work ended. */
 const WORDS: Partial<Record<RowStatus, string>> = {
@@ -44,23 +56,85 @@ function AgentModel({ model }: { model: string }) {
 export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
   const facts = useToolFacts({ unit, part });
   const { text, truncated } = resolveResultText(part.result);
+  const resumed = resumedAgentId(part.result);
   const launched = agentLaunched(text);
+  const prompt = resumed
+    ? argText(part, 'message') || argText(part, 'content') || argText(part, 'prompt')
+    : argText(part, 'prompt');
   const { status, outcome, standing } = useAgentWork(part);
+  const replay = subagentFact(part);
+  const historical = outcome === 'going' ? undefined : replay;
+  const nativeAgentId = replay?.nativeAgentId;
+  const hasVisibleResume = useThreadMessagesSelector(
+    (messages) => !resumed && !replay?.hasResume && Boolean(nativeAgentId && resumeIndex(messages).has(nativeAgentId)),
+  );
+  const hasResume = replay?.hasResume || hasVisibleResume;
+  const resultRound = resumed ? 'resume' : hasResume ? 'initial' : undefined;
+  const summary = resultRound && historical?.source === 'tail' ? undefined : historical?.summary;
   const own = status === facts.status;
-  const duration = useStepDuration({ ...facts, running: status === 'running' && own });
-  const { chatId } = useTranscriptScope();
+  const duration = useStepDuration({
+    ...facts,
+    ...(historical?.durationMs == null ? {} : { timing: undefined, reportedDurationMs: historical.durationMs }),
+    running: status === 'running' && own,
+  });
+  const { chatId, ancestors } = useTranscriptScope();
+  const historyStatus = useSubagentHistoryStore((store) => {
+    if (!chatId || historical?.status !== 'unknown') return false;
+    const entry = store.entries.get(historyKey(chatId, part.toolCallId));
+    return entry?.error ? 'Could not load history' : entry && !entry.loading ? 'Status unavailable' : false;
+  });
   const failed = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
-  const title = facts.target || facts.verb;
+  const title = historical?.title || facts.target || facts.verb;
   const model = argText(part, 'model');
-  const word = standing?.label ?? (own && status !== 'running' ? facts.receipt : WORDS[status]);
+  const word =
+    standing?.label ??
+    (historical && status !== 'running'
+      ? (
+          {
+            ...WORDS,
+            unknown: historyStatus || 'Open to see status',
+            success: 'completed',
+          } as Partial<Record<RowStatus, string>>
+        )[status]
+      : own && status !== 'running'
+        ? facts.receipt
+        : WORDS[status]);
   const { onStop, stopping } = useAgentStop(part.toolCallId, title);
   const open = () =>
     openSubagentTab({
       chatId: chatId!,
       toolCallId: part.toolCallId,
       messageId: unit.messageId,
-      title: argText(part, 'description') || facts.verb,
+      savedNestedCall:
+        historical && ancestors.length
+          ? {
+              type: 'tool-call',
+              toolCallId: part.toolCallId,
+              toolName: part.toolName,
+              args: part.args,
+              argsText: part.argsText,
+              result: part.result,
+              isError: part.isError,
+              providerMetadata: { mainframe: { subagentFact: historical } },
+            }
+          : undefined,
+      title: historical?.title || argText(part, 'description') || facts.verb,
     });
+  // The row holds the card's last steps (todo #467); the rest load from its history on request.
+  const [allSteps, setAllSteps] = useState(false);
+  const earlier = hasEarlierSteps(part);
+  const fromHistory = stepsFromHistory(part, Boolean(historical) && status !== 'running');
+  const Steps = chatId && (fromHistory || (earlier && allSteps)) ? HistoricalAgentSteps : AgentSteps;
+  const earlierButton = chatId && earlier && Steps === AgentSteps && (
+    <Button
+      data-testid={`chat-agent-earlier-steps-${part.toolCallId}`}
+      variant="ghost"
+      size="sm"
+      onClick={() => setAllSteps(true)}
+    >
+      Earlier steps
+    </Button>
+  );
   return (
     <RowDisclosure
       rowKey={unit.key}
@@ -70,11 +144,14 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
       icon={<RowGlyph icon={KIND_ICONS.subagent} status={status} />}
       verb={facts.verb}
       strong
-      target={facts.target}
-      receipt={receiptText(word, duration)}
-      tone={
-        status === 'failed' ? 'fail' : status === 'needs-you' || status === 'awaiting-approval' ? 'warn' : undefined
-      }
+      target={historical?.title || facts.target}
+      receipt={receiptText(
+        word,
+        duration,
+        historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
+        historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
+      )}
+      status={traceStatus(status)}
       actions={
         chatId && (
           <>
@@ -97,21 +174,39 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         )
       }
       defaultOpen={failed}
-      steps
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
-      <AgentSteps
+      <Steps
+        chatId={chatId ?? ''}
         messages={part.messages ?? []}
-        before={model && <AgentModel model={model} />}
+        before={
+          (model || earlierButton) && (
+            <>
+              {model && <AgentModel model={model} />}
+              {earlierButton}
+            </>
+          )
+        }
         messageId={unit.messageId}
         toolCallId={part.toolCallId}
-        prompt={argText(part, 'prompt')}
+        prompt={prompt}
+        {...(Steps === HistoricalAgentSteps
+          ? {
+              nativeAgentId: resumed ?? historical?.nativeAgentId,
+              refreshOnOutcome: Boolean(resumed) || earlier,
+              liveResume: Boolean(resumed),
+              livePreview: earlier && !resumed,
+            }
+          : {})}
         outcome={outcome}
-        result={launched ? '' : text}
-        resultBody={truncated && <ResultText part={part} />}
+        resultRound={resultRound}
+        result={summary ?? (launched || resumed ? '' : text)}
+        resultBody={!resumed && truncated && <ResultText part={part} />}
         // Started and never heard of again: all there is to say.
-        after={launched && status !== 'running' && !answered(part) && <BodyNote>{text}</BodyNote>}
+        after={
+          !historical?.summary && launched && status !== 'running' && !answered(part) && <BodyNote>{text}</BodyNote>
+        }
       />
     </RowDisclosure>
   );

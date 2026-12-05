@@ -40,6 +40,13 @@ function Fork({ chatId }: { chatId: string }) {
   );
 }
 
+vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
+vi.mock('@/layout/TitleBarActions', () => ({ TitleBarActions: () => <div data-testid="workspace-actions" /> }));
+vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({
+  ChatColumnHeader: ({ actions }: { actions: boolean }) => (actions ? <div data-testid="chat-actions" /> : null),
+}));
+
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({ ChatSurface: () => null }));
 vi.mock('@/layout/surfaces/WorkspaceSurface', () => ({
   WorkspaceSurface: () => {

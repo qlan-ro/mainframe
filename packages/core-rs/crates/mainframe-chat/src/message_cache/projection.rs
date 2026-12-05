@@ -103,6 +103,22 @@ impl MessageCache {
         }
     }
 
+    /// The ordinals a snapshot read projected that no live emission has
+    /// carried yet (the pending delta's), every ordinal for a full one: a
+    /// reader whose snapshot ran ahead of the revisions delivered so far gets
+    /// them with the next emission.
+    pub fn unemitted_ordinals(&self, chat_id: &str) -> Vec<usize> {
+        let pending = self
+            .projections
+            .get(chat_id)
+            .and_then(|slot| slot.pending.as_ref());
+        match pending {
+            Some(delta) if delta.full => (0..delta.len).collect(),
+            Some(delta) => delta.changes.iter().map(|(pos, _)| *pos).collect(),
+            None => Vec::new(),
+        }
+    }
+
     /// The resume-snapshot step (`get_resume_snapshot`): advance the
     /// projection the exact same way the live path does, but never notify.
     /// Any non-empty delta this produces becomes (or extends) the slot's

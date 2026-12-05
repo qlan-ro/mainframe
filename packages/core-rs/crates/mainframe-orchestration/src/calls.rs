@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use mainframe_types::html_preview::is_tool_call_id;
 use mainframe_types::sync::LockExt as _;
+use serde_json::Value;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::credentials::Caller;
@@ -60,8 +62,23 @@ pub(crate) struct CallCtx {
     /// client disconnected. A disconnect is not a cancellation in MCP, so it
     /// ends a blocking wait but never undoes work the call started.
     pub(crate) abandoned: CancellationToken,
+    /// The provider's id for the tool call behind this request, when the CLI
+    /// sent one ([`provider_tool_call_id`]).
+    pub(crate) tool_call: Option<String>,
     request_id: String,
     seq: u64,
+}
+
+/// The provider's id for the tool call a `tools/call` runs, from its `_meta`:
+/// Claude Code sends `claudecode/toolUseId`, Codex sends `callId`. Both equal
+/// the tool-call id the chat's transcript keeps for the call. Anything else,
+/// or a value that is not a plain identifier, is no id.
+pub(crate) fn provider_tool_call_id(params: &Value) -> Option<String> {
+    let meta = params.get("_meta")?;
+    let id = ["claudecode/toolUseId", "callId"]
+        .into_iter()
+        .find_map(|key| meta.get(key).and_then(Value::as_str))?;
+    is_tool_call_id(id).then(|| id.to_string())
 }
 
 impl CallCtx {
@@ -72,9 +89,16 @@ impl CallCtx {
             caller: caller.clone(),
             abandoned: cancel.child_token(),
             cancel,
+            tool_call: None,
             request_id,
             seq,
         }
+    }
+
+    /// Names the provider tool call this request runs.
+    pub(crate) fn with_tool_call(mut self, tool_call: Option<String>) -> Self {
+        self.tool_call = tool_call;
+        self
     }
 
     /// Marks the call abandoned when dropped: held by the HTTP request.

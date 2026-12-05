@@ -1,15 +1,15 @@
 use super::*;
 
-/// A steer's stored message plus everything `deliver_steer` needs to deliver
-/// it or roll it back.
-pub(super) struct SteerMessage<'a> {
+pub(super) struct PendingMessage<'a> {
     pub(super) chat_id: &'a str,
     pub(super) content: &'a str,
     pub(super) attachment_ids: Option<&'a [String]>,
     pub(super) message: ChatMessage,
     pub(super) message_uuid: String,
     pub(super) is_queued: bool,
+    pub(super) task_result: bool,
     pub(super) text: String,
+    pub(super) images: Vec<ImageInput>,
 }
 
 impl ChatManager {
@@ -48,13 +48,13 @@ impl ChatManager {
         update.emit(chat, None);
     }
 
-    pub(super) async fn deliver_steer(
+    pub(super) async fn deliver_turn(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
         session: &Arc<dyn AdapterSession>,
-        pending: SteerMessage<'_>,
-    ) -> Result<(), SendError> {
-        let SteerMessage {
+        pending: PendingMessage<'_>,
+    ) -> Result<Option<String>, SendError> {
+        let PendingMessage {
             chat_id,
             content,
             attachment_ids,
@@ -62,6 +62,53 @@ impl ChatManager {
             message_uuid,
             is_queued,
             text,
+            task_result: _,
+            images,
+        } = pending;
+        self.record_message_context(post, chat_id, content);
+        let prior_state = post.lock_recover().chat.process_state.flatten();
+        self.set_working(post, &now_iso8601());
+        let uuid = Some(message_uuid.clone());
+        if is_queued {
+            self.record_queued_ref(
+                chat_id,
+                &message,
+                message_uuid.clone(),
+                content,
+                attachment_ids,
+            );
+        }
+        if let Err(err) = session.send_message(text, images, uuid).await {
+            if is_queued {
+                self.remove_queued_ref(chat_id, &message_uuid);
+            }
+            self.roll_back_refused_turn(post, chat_id, &message, prior_state, &err);
+            return Err(err.into());
+        }
+        if is_queued {
+            return Ok(Some(message.id));
+        }
+        self.event_handler
+            .notify_chat_surface(self.shared.turn_started_event(chat_id));
+        Ok(None)
+    }
+
+    pub(super) async fn deliver_steer(
+        &self,
+        post: &Arc<Mutex<ActiveChat>>,
+        session: &Arc<dyn AdapterSession>,
+        pending: PendingMessage<'_>,
+    ) -> Result<(), SendError> {
+        let PendingMessage {
+            chat_id,
+            content,
+            attachment_ids,
+            message,
+            message_uuid,
+            is_queued,
+            task_result,
+            text,
+            images,
         } = pending;
         // Claude's steer is also a queued send when replay-ack
         // applies (`queued_message_metadata`): the running
@@ -75,7 +122,13 @@ impl ChatManager {
                 attachment_ids,
             );
         }
-        if let Err(err) = session.steer(text, Some(message_uuid.clone())).await {
+        let uuid = Some(message_uuid.clone());
+        let send = if task_result {
+            session.steer_task_result(text, images, uuid)
+        } else {
+            session.steer(text, images, uuid)
+        };
+        if let Err(err) = send.await {
             if is_queued {
                 self.remove_queued_ref(chat_id, &message_uuid);
             }

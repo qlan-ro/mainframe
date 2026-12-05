@@ -164,6 +164,10 @@ fn assert_legacy_parity(h: &Harness) {
         if let Some(v) = meta {
             let meta = v["_mainframe.dev"].as_object_mut().unwrap();
             meta.remove("presentationSources");
+            // The turn's facts read presentation timings the legacy side lacks.
+            if let Some(turn) = meta.get_mut("turn").and_then(|turn| turn.as_object_mut()) {
+                turn.remove("facts");
+            }
             if meta.get("messageMeta") == Some(&json!({})) {
                 meta.remove("messageMeta");
             }

@@ -24,6 +24,8 @@ use super::{ReplayCursor, ResolvedCursor, replay, resolve_cursor};
 pub(super) struct Resolved {
     pub updates: Vec<SessionUpdate>,
     pub full_replay: bool,
+    /// Only what changed since the cursor was sent.
+    pub incremental: bool,
     pub cursor: Option<WireRevisionCursor>,
 }
 
@@ -53,10 +55,13 @@ pub(super) fn resolve(
     previews: &HashSet<String>,
 ) -> Resolved {
     let Some((log_mutex, boundary)) = revision_log else {
-        let (updates, full_replay) = replay(items, resolve_cursor(items, replay_from), previews);
+        let resolved = resolve_cursor(items, replay_from);
+        let incremental = matches!(resolved, ResolvedCursor::Found(_));
+        let (updates, full_replay) = replay(items, resolved, previews);
         return Resolved {
             updates,
             full_replay,
+            incremental,
             cursor: None,
         };
     };
@@ -71,10 +76,13 @@ pub(super) fn resolve(
         // opted-in connection: replay exactly as before, but still attach
         // the boundary so the client can establish its first durable
         // cursor.
-        let (updates, full_replay) = replay(items, resolve_cursor(items, replay_from), previews);
+        let resolved = resolve_cursor(items, replay_from);
+        let incremental = matches!(resolved, ResolvedCursor::Found(_));
+        let (updates, full_replay) = replay(items, resolved, previews);
         return Resolved {
             updates,
             full_replay,
+            incremental,
             cursor: Some(boundary),
         };
     };
@@ -82,6 +90,7 @@ pub(super) fn resolve(
         ReplayPlan::Incremental(updates) => Resolved {
             updates,
             full_replay: false,
+            incremental: true,
             cursor: Some(boundary),
         },
         ReplayPlan::Full => {
@@ -89,6 +98,7 @@ pub(super) fn resolve(
             Resolved {
                 updates,
                 full_replay: true,
+                incremental: false,
                 cursor: Some(boundary),
             }
         }

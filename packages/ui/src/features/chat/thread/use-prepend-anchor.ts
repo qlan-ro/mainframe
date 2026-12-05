@@ -2,8 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranscriptScroll } from './transcript-scroll-context';
 import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
+import { onUserSent } from '../controller/user-sent';
 
-export const HISTORY_PREPEND_EVENT = 'mainframe:history-prepend';
+import { HISTORY_PREPEND_EVENT } from './history-prepend-event';
+
+export { HISTORY_PREPEND_EVENT };
 
 const ITEM_ANCHORS = '[data-history-item-id], [data-search-item-id]';
 
@@ -123,7 +126,10 @@ export function usePrependAnchor(firstId: string | undefined, chatId: string | u
   const [anchoring, setAnchoring] = useState(false);
   const pending = useRef<null | { apply: () => (() => void) | undefined; cancel: () => void }>(null);
   const settling = useRef<null | (() => void)>(null);
+  const owned = scroll?.owned === true;
   useEffect(() => {
+    // The plain list's owner records and corrects the prepend itself (`use-scroll-owner.ts`).
+    if (owned) return undefined;
     const beforePrepend = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== chatId) return;
       const viewport = scroll?.viewportElement.current;
@@ -147,12 +153,16 @@ export function usePrependAnchor(firstId: string | undefined, chatId: string | u
     };
     window.addEventListener(HISTORY_PREPEND_EVENT, beforePrepend);
     window.addEventListener(ACTIVITY_JUMP_EVENT, cancel);
+    // The user's own send re-pins to the bottom: stop holding the old anchor
+    // so the restore cannot pull the view back up meanwhile.
+    const stopUserSent = chatId == null ? undefined : onUserSent(chatId, () => cancel());
     return () => {
       window.removeEventListener(HISTORY_PREPEND_EVENT, beforePrepend);
       window.removeEventListener(ACTIVITY_JUMP_EVENT, cancel);
+      stopUserSent?.();
       cancel();
     };
-  }, [chatId, scroll]);
+  }, [chatId, scroll, owned]);
   useLayoutEffect(() => {
     settling.current?.();
     settling.current = pending.current?.apply() ?? null;

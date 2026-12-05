@@ -49,6 +49,7 @@ use crate::types::ActiveChat;
 use crate::worktree_offer::{OfferError, WorktreeOfferRegistry};
 use mainframe_types::worktree_offer::WorktreeSwitchOffer;
 
+mod adapter_window;
 mod capabilities;
 #[cfg(test)]
 mod codex_idle_mapping_tests;
@@ -65,19 +66,28 @@ mod fork_sweep;
 mod handoff_resolve;
 mod handoff_send;
 mod history;
+mod history_refresh;
 mod idle_maintenance;
+mod input_receipts;
+pub use input_receipts::{InputReceipt, SteerHandoff};
 mod initial_history;
 mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;
 mod maintenance_queue;
 mod maintenance_queue_edit;
+mod maintenance_queue_hold;
+mod maintenance_queue_pause;
 mod maintenance_queue_payload;
+mod maintenance_queue_quiescence;
 mod maintenance_queue_recovery;
+mod maintenance_queue_write;
 pub(crate) mod notifications;
 mod plan_host;
 mod queued_message_actions;
 mod reads;
+mod resume_history;
+pub use resume_history::HistoryRetry;
 mod send;
 mod send_entry;
 mod send_outgoing;
@@ -99,9 +109,11 @@ pub use errors::{
 };
 pub use external_facade::ExternalSessionFacade;
 pub use history::ResumeSnapshot;
+pub use history_refresh::RefreshedHistory;
 pub use idle_maintenance::validate_idle_compaction_config;
+pub use queued_message_actions::QueuedCancel;
 pub(crate) use shared::remap_history as remap_history_for;
-pub(crate) use shared::{build_history_session, compose_if_multi};
+pub(crate) use shared::{build_history_session, compose_if_multi, is_working};
 pub use side_chat::OpenSideChatError;
 pub use unarchive::UnarchiveNativeSessionError;
 pub use update::ProcessedAttachments;
@@ -114,7 +126,7 @@ pub(crate) use state::{ChatShared, PendingChatUpdate};
 // `enrich_chat`/`is_working` have no direct caller left in this file — every
 // caller (enrich.rs, construct.rs) reaches them through this re-import via its
 // own `use super::*`, so removing this line would break the glob for them.
-use shared::{apply_tuning_impl, enrich_chat, is_working, now_ms, remap_history};
+use shared::{apply_tuning_impl, enrich_chat, holds_turn_queue, now_ms, remap_history};
 use side_chat::is_side_chat;
 
 pub type Registry = Arc<DashMap<String, Arc<Mutex<ActiveChat>>>>;
@@ -149,6 +161,10 @@ pub(crate) mod tests;
 
 #[cfg(test)]
 mod idle_compaction_tests;
+
+#[cfg(test)]
+#[path = "chat_manager/abandoned_compaction_tests.rs"]
+mod abandoned_compaction_tests;
 #[cfg(test)]
 mod idle_test_session;
 

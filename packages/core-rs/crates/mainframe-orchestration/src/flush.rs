@@ -1,4 +1,4 @@
-//! Sending what the outbox holds for a chat, once that chat is idle.
+//! Delivering task results into a turn and flushing held messages at idle.
 
 use mainframe_types::orchestration::TaskDelivery;
 
@@ -64,10 +64,22 @@ impl OrchestrationService {
                 return Flush::default();
             }
         };
+        // A steer that settles here is not sent again below.
+        let idle = !chat.as_ref().is_some_and(|chat| chat.working);
+        self.settle_steers(chat_id, idle).await;
         // Its held messages do not make a chat busy, so the outbox is ignored.
         let state = chat.as_ref().map(|chat| derive_state(chat, false));
         match (chat, state) {
-            (Some(chat), Some(ChatState::Idle)) => self.deliver(&chat).await,
+            (Some(chat), Some(ChatState::Idle)) => self.deliver(&chat, false).await,
+            (Some(chat), Some(ChatState::Working)) if chat.queued_only => {
+                self.deliver(&chat, true).await
+            }
+            (Some(chat), Some(ChatState::Working))
+                if !self.is_stopping(chat_id) && !self.credentials().has_waiter(chat_id) =>
+            {
+                self.deliver_running_results(&chat).await;
+                Flush::default()
+            }
             (None, _) | (_, Some(ChatState::Ended | ChatState::Archived)) => {
                 self.drop_held_messages(chat_id).await;
                 Flush::default()
@@ -76,19 +88,36 @@ impl OrchestrationService {
         }
     }
 
-    async fn deliver(&self, target: &ChatView) -> Flush {
+    async fn deliver(&self, target: &ChatView, results_only: bool) -> Flush {
         self.set_delivering(Some(&target.id));
         let Sorted {
             deliverable,
             unverified,
             dropped_senders,
-        } = self.recheck_ceiling(target).await;
+        } = self.recheck_ceiling(target, results_only).await;
         if !unverified.is_empty() {
             self.keep(target, unverified);
         }
-        let failed = match self.send_batch(target, &deliverable).await {
+        let (results, messages): (Vec<_>, Vec<_>) = deliverable
+            .into_iter()
+            .partition(|entry| matches!(entry.kind, OutboxKind::TaskResult { .. }));
+        let failed_results = self.deliver_batch(target, results, true).await;
+        let failed_messages = self.deliver_batch(target, messages, false).await;
+        self.set_delivering(None);
+        Flush {
+            dropped_senders,
+            failed: failed_results || failed_messages,
+        }
+    }
+
+    async fn deliver_batch(
+        &self,
+        target: &ChatView,
+        deliverable: Vec<OutboxEntry>,
+        system: bool,
+    ) -> bool {
+        match self.send_batch(target, &deliverable, system).await {
             Ok(()) => {
-                self.set_delivering(None);
                 self.set_delivery(&deliverable, TaskDelivery::Delivered)
                     .await;
                 false
@@ -96,13 +125,8 @@ impl OrchestrationService {
             Err(err) => {
                 tracing::warn!(chat_id = target.id, error = %err, "outbox delivery failed; keeping entries");
                 self.keep(target, deliverable);
-                self.set_delivering(None);
                 true
             }
-        };
-        Flush {
-            dropped_senders,
-            failed,
         }
     }
 
@@ -110,11 +134,31 @@ impl OrchestrationService {
         &self,
         target: &ChatView,
         entries: &[OutboxEntry],
+        system: bool,
     ) -> Result<(), PortError> {
         if entries.is_empty() {
             return Ok(());
         }
-        self.port.send(&target.id, &batch_body(entries)).await
+        let body = batch_body(entries);
+        if system {
+            let title = entries
+                .iter()
+                .map(|entry| entry.preview.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let task_ids = entries
+                .iter()
+                .filter_map(|entry| match &entry.kind {
+                    OutboxKind::TaskResult { task_id } => Some(task_id.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            self.port
+                .send_task_result(&target.id, &body, &title, &task_ids)
+                .await
+        } else {
+            self.port.send(&target.id, &body).await
+        }
     }
 
     /// Puts taken entries back for the target's next turn. Held first: putting
@@ -129,9 +173,14 @@ impl OrchestrationService {
     /// against the ceiling, last checked when it was sent: either chat's mode
     /// may have changed since. Task results and notices always pass: neither
     /// drives the target.
-    async fn recheck_ceiling(&self, target: &ChatView) -> Sorted {
+    async fn recheck_ceiling(&self, target: &ChatView, results_only: bool) -> Sorted {
         let mut sorted = Sorted::default();
-        for entry in self.outbox.take_for(&target.id) {
+        let entries = if results_only {
+            self.outbox.take_task_results_for(&target.id)
+        } else {
+            self.outbox.take_ready_for(&target.id)
+        };
+        for entry in entries {
             let passes = match entry.kind {
                 OutboxKind::Send => {
                     self.sender_still_passes_ceiling(&entry.from_chat_id, target)

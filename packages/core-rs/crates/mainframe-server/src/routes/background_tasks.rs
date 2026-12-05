@@ -117,7 +117,6 @@ async fn kill(
     if ctx.core.background_tasks.get(&chat_id, &task_id).is_none() {
         return fail(StatusCode::NOT_FOUND, "task not found");
     }
-    // sessionForChat: null for recovered orphans (no live CLI).
     let session_like = ctx
         .chat
         .chat_manager
@@ -131,8 +130,12 @@ async fn kill(
     })
     .await;
     match result {
-        Ok(_) => ok_empty(),
+        Ok(outcome) => match outcome.warning {
+            Some(warning) => ok(serde_json::json!({ "warning": warning })),
+            None => ok_empty(),
+        },
         Err(KillError::NotFound) => fail(StatusCode::NOT_FOUND, "task not found"),
+        Err(error @ KillError::Recovered) => fail(StatusCode::CONFLICT, error.to_string()),
         Err(error) => fail(StatusCode::BAD_GATEWAY, error.to_string()),
     }
 }

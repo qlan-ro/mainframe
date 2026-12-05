@@ -26,11 +26,11 @@
  *  - reveal-file: ensure the workspace is visible and stash the path in
  *    useFilesStore.revealTarget; FileTree auto-expands ancestors and scrolls.
  */
-import { pickViewerKind } from '@/features/viewers/viewer-router';
+import { pickViewerKind } from '@/features/viewers/viewer-kind';
 import { toFileRef } from '@/lib/files/file-ref';
 import { getFileTree, type FileTreeEntry } from '@/lib/api/files';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { onSurfaceIntent, type FileRevealScope } from './surface-intents';
+import { emitSurfaceIntent, onSurfaceIntent, type FileRevealScope } from './surface-intents';
 import { useLayoutStore } from './layout';
 import { useUiPrefs } from './ui-prefs';
 import { isWorkspaceFilesPanelOpen, useWorkspaceFilesPanel } from './workspace-files-panel';
@@ -40,11 +40,11 @@ import { useOverlaysStore } from './overlays';
 import { useActiveBasesStore } from './active-bases-store';
 import type { FileTabKind } from './run-pane-file-tabs';
 
-/** Ensure the workspace surface is visible in the layout. Pure store call. */
 function ensureWorkspaceActive(): void {
   const state = useLayoutStore.getState();
   const { layout } = state;
   if (!layout.top.includes('workspace')) state.toggleSurface('workspace');
+  emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
 }
 
 function showInFileTree(path: string): void {
@@ -116,7 +116,6 @@ export function subscribeToFileIntents(): () => void {
       const title = path.split('/').pop() ?? path;
       const kind = kindForPath(path);
 
-      // openFileTab lights the workspace itself — no separate activation needed.
       useLayoutStore
         .getState()
         .openFileTab({ kind, path, title, scopeKey: activeScopeKey() }, intent.mode ?? 'preview');
@@ -126,8 +125,7 @@ export function subscribeToFileIntents(): () => void {
         useEditorStore.getState().setRevealTarget(path, { line, character });
       }
 
-      // The docked Files sidebar stays open across a pick — it pushes the
-      // content pane rather than covering it, so there is nothing to close.
+      emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
       return;
     }
 
@@ -150,6 +148,7 @@ export function subscribeToFileIntents(): () => void {
           { kind: 'diff', path, title, original, modified, scopeKey: activeScopeKey() },
           intent.mode ?? 'preview',
         );
+      emitSurfaceIntent({ type: 'activate-surface', surface: 'workspace' });
       return;
     }
 

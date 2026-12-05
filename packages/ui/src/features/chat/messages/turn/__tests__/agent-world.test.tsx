@@ -5,15 +5,15 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useLayoutStore } from '@/store/layout';
 import { onSurfaceIntent } from '@/store/surface-intents';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { OwnChatStateProvider } from '../../../runtime/own-chat-state';
 import { ChatFileBasesContext } from '../../../tools/chat-file-bases';
 import { useWorkflowRun } from '../../../workflow/use-workflow-run';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { AgentSteps } from '../AgentSteps';
 import { AgentWorldProvider, useAgentWork, type AgentWorld } from '../agent-world';
 import { TranscriptScopeProvider } from '../transcript-scope';
-import { TurnFixture, assistant, running, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, running, text, tool, user, openAgentWork } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
@@ -106,13 +106,18 @@ it('opens its own agents and files as its parent’s, not as the conversation’
   const off = onSurfaceIntent((intent) => intents.push(intent));
   const read = tool({ toolCallId: 'read', args: { file_path: '/wt/parent/src/a.ts' } });
   render(<InTab messages={[assistant([agent(), read], 'n')]} />);
+  openAgentWork();
   const tab = within(screen.getByTestId('tab'));
   fireEvent.click(tab.getByTestId('chat-task-open-agent'));
   expect(tabs().map(({ chatId }) => chatId)).toEqual(['parent']);
   expect(tab.getByTestId('chat-row-read')).toHaveTextContent(/src\/a\.ts/);
   expect(tab.getByTestId('chat-row-read')).not.toHaveTextContent('/wt/parent');
   fireEvent.click(tab.getByTestId('chat-row-open-file-read'));
-  expect(intents).toEqual([expect.objectContaining({ type: 'open-file', path: '/wt/parent/src/a.ts' })]);
+  // Opening a file reveals the workspace first (#439), then opens it there.
+  expect(intents).toEqual([
+    { type: 'activate-surface', surface: 'workspace' },
+    expect.objectContaining({ type: 'open-file', path: '/wt/parent/src/a.ts' }),
+  ]);
   off();
 });
 
@@ -126,4 +131,34 @@ it('reads a workflow of its parent’s from its parent’s state', () => {
   );
   expect(renderHook(() => useWorkflowRun('w'), { wrapper }).result.current).toBe(run);
   expect(renderHook(() => useWorkflowRun('x'), { wrapper }).result.current).toBeUndefined();
+});
+
+it.each([
+  ['completed', 'result', 'completed'],
+  ['failed', 'result', 'failed'],
+  ['stopped', 'result', 'stopped'],
+  ['completed', 'notification', 'completed'],
+  ['unknown', undefined, 'Open to see status'],
+])('shows the historical %s row from %s', (status, source, receipt) => {
+  const part = agent({
+    providerMetadata: {
+      mainframe: {
+        subagentFact: {
+          status,
+          source,
+          summary: 'Files checked',
+          durationMs: 2000,
+          toolUseCount: 3,
+          tokens: 45,
+        },
+      },
+    },
+  });
+  render(<TurnFixture rootId={`historical-${status}-${source}`} messages={[user('Hi'), assistant([part], 'm')]} />);
+  const toggle = screen.getByTestId(/^chat-work-toggle-/);
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  const row = screen.getByTestId('chat-row-agent-receipt');
+  expect(row).toHaveTextContent(receipt);
+  expect(row).toHaveTextContent('3 tools');
+  expect(row).toHaveTextContent('45 tokens');
 });

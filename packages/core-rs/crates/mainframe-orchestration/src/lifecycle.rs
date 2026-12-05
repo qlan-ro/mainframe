@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
-use mainframe_types::orchestration::{AgentOutboxEntry, TaskDelivery};
+use mainframe_types::orchestration::{AgentOutboxEntry, OutboxDelivery, TaskDelivery};
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::service::OrchestrationService;
@@ -15,10 +15,15 @@ impl OrchestrationService {
     /// target's `Chat.agent_outbox` shows it.
     #[must_use]
     pub fn agent_outbox(&self, chat_id: &str) -> Vec<AgentOutboxEntry> {
+        let held = self.is_held(chat_id);
         self.outbox
             .list_for(chat_id)
             .into_iter()
             .map(|e| AgentOutboxEntry {
+                system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
+                delivery: (e.steer.as_ref().is_some_and(|attempt| !attempt.awaiting)
+                    || (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. })))
+                .then_some(OutboxDelivery::Stalled),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,
@@ -54,14 +59,11 @@ impl OrchestrationService {
             return;
         };
         if let Some(task_id) = self.tracked_task(chat_id) {
-            let interrupted = matches!(
-                event,
-                DaemonEvent::ChatUpdated {
-                    reason: Some(ChatUpdatedReason::Interrupted),
-                    ..
-                }
-            );
-            self.advance_or_warn(&task_id, interrupted).await;
+            let reason = match event {
+                DaemonEvent::ChatUpdated { reason, .. } => *reason,
+                _ => None,
+            };
+            self.advance_or_warn(&task_id, reason).await;
         }
         // After advancing, which reads the stopping flag.
         self.settle_turn(chat_id).await;
@@ -69,9 +71,7 @@ impl OrchestrationService {
     }
 
     async fn on_lagged(&self) {
-        for task_id in self.tracked_tasks() {
-            self.advance_or_warn(&task_id, false).await;
-        }
+        self.reconcile_tracked_tasks().await;
         for chat_id in self.unsettled() {
             self.settle_turn(&chat_id).await;
         }
@@ -80,8 +80,14 @@ impl OrchestrationService {
         }
     }
 
-    async fn advance_or_warn(&self, task_id: &str, interrupted: bool) {
-        if let Err(err) = self.advance(task_id, interrupted).await {
+    async fn reconcile_tracked_tasks(&self) {
+        for task_id in self.tracked_tasks() {
+            self.advance_or_warn(&task_id, None).await;
+        }
+    }
+
+    async fn advance_or_warn(&self, task_id: &str, reason: Option<ChatUpdatedReason>) {
+        if let Err(err) = self.advance(task_id, reason).await {
             tracing::warn!(task_id, error = %err, "failed to advance a delegated task");
         }
     }
@@ -91,8 +97,19 @@ impl OrchestrationService {
         let svc = Arc::clone(self);
         let mut rx = svc.port.subscribe();
         tokio::spawn(async move {
+            let period = std::time::Duration::from_secs(5);
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
-                match rx.recv().await {
+                let event = tokio::select! {
+                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
+                        svc.reconcile_tracked_tasks().await;
+                        svc.retry_stalled_steers().await;
+                        continue;
+                    }
+                    event = rx.recv() => event,
+                };
+                match event {
                     Ok(event) => svc.on_event(&event).await,
                     Err(RecvError::Lagged(skipped)) => {
                         tracing::warn!(skipped, "orchestration event loop lagged");
@@ -108,3 +125,7 @@ impl OrchestrationService {
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "lifecycle_reconcile_tests.rs"]
+mod reconcile_tests;

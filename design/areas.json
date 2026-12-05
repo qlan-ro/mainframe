@@ -3,6 +3,7 @@
   "proposalsPage": "proposals",
   "proposalBoardPrefix": "Proposal-",
   "visual": [".tsx", ".css"],
+  "visualDependencies": ["packages/ui/src/features/sessions/sidebar/project-color.ts"],
   "ignore": ["/__tests__/", ".test.ts", ".test.tsx", ".stories.tsx", "/test-utils/", ".d.ts"],
   "areas": [
     {
@@ -24,10 +25,19 @@
       "id": "shell",
       "name": "Shell & title bar",
       "page": "shell",
-      "boards": ["Shell-TitleBar", "Shell-Window", "Shell-States", "Shell-Flow"],
+      "boards": [
+        "Shell-TitleBar",
+        "Shell-Graphite",
+        "Shell-Window",
+        "Shell-States",
+        "Shell-Flow",
+        "Chat-RequestToasts",
+        "Chat-RequestToastsGrouped"
+      ],
       "brief": "packages/ui/.impeccable/surfaces/src-layout-titlebar-tsx.md",
       "paths": [
         "packages/ui/src/app/",
+        "packages/ui/src/features/request-toasts/",
         "packages/ui/src/layout/TitleBar",
         "packages/ui/src/layout/NavRail",
         "packages/ui/src/layout/RailUpdate",
@@ -62,6 +72,8 @@
       "brief": "packages/ui/.impeccable/surfaces/src-features-chat-composer.md",
       "paths": [
         "packages/ui/src/features/chat/composer/",
+        "packages/ui/src/features/chat/thread/ThreadFooter.tsx",
+        "packages/ui/src/features/chat/orchestration/AgentOutboxChip",
         "packages/ui/src/features/chat/gates/",
         "packages/ui/src/features/chat/commands/",
         "packages/ui/src/features/sessions/new-thread/ChatEmptyState",
@@ -75,9 +87,9 @@
       "id": "transcript",
       "name": "Transcript",
       "page": "transcript",
-      "boards": ["Chat-Thread", "Chat-Window", "Chat-States"],
+      "boards": ["Chat-Thread", "Chat-Window", "Chat-States", "Chat-TranscriptEmbed"],
       "brief": "packages/ui/.impeccable/surfaces/src-features-chat-thread.md",
-      "paths": ["packages/ui/src/features/chat/"]
+      "paths": ["packages/ui/src/features/chat/", "packages/ui/src/embed/"]
     },
     {
       "id": "session-panel",
@@ -115,6 +127,7 @@
       "name": "Settings & dialogs",
       "page": "settings",
       "boards": ["Settings-"],
+      "brief": "packages/ui/.impeccable/surfaces/src-features-settings.md",
       "paths": [
         "packages/ui/src/features/settings/",
         "packages/ui/src/features/palette/",

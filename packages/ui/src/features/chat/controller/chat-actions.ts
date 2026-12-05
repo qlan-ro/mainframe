@@ -16,9 +16,10 @@ import {
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { matchCommandInvocation } from '../commands/command-registry';
-import { buildPendingMessage, parseSendInput } from './chat-reconcile';
+import { parseSendInput } from './parse-send-input';
+import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
-import { previewsById } from './local-attachments';
+import { previewsById } from '@qlan-ro/mainframe-client-core/controller/local-attachments';
 import { wantsSteer } from './steer';
 import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
@@ -32,7 +33,11 @@ import {
 } from '../composer/unsent/unsent-store';
 import { useHeldQueue } from '../composer/queue/held-queue-store';
 import { heldTimestamp, matchQueued, noteQueued } from '../composer/queue/sent-order';
-import type { ChatStateEvent, ChatThreadState, PendingUserMessage } from './chat-thread-state';
+import type {
+  ChatStateEvent,
+  ChatThreadState,
+  PendingUserMessage,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatActionHost {
   getPort(): number;
@@ -43,6 +48,8 @@ export interface ChatActionHost {
   /** The controller's deduped load — resolves instantly once seeded. */
   load(): Promise<void>;
   sendPrompt(text: string, meta: PromptSendMeta): Promise<{ queued: boolean; queuedMessageId?: string }>;
+  /** Tells the chat's transcript the user sent something (`user-sent.ts`). Call only once a send is really under way. */
+  announceUserSend(): void;
 }
 
 function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
@@ -79,7 +86,7 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
   const command = matchCommandInvocation(text);
   const sendMeta: PromptSendMeta = command ? { command: { ...command } } : {};
   const running = host.getState().runState.type === 'running';
-  if (running && wantsSteer(message) && !command && uploadItems.length === 0) sendMeta.steer = true;
+  if (running && wantsSteer(message) && !command) sendMeta.steer = true;
   const pending: PendingUserMessage = {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),
     ...(running && !command && !sendMeta.steer ? { queueing: true } : {}),
@@ -87,6 +94,7 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
   };
   host.dispatch({ type: 'local.message.queued', pending });
   host.dispatch({ type: 'run.started', optimistic: true });
+  host.announceUserSend();
 
   let attachmentIds: string[] | undefined;
   try {
@@ -95,8 +103,11 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     await host.load();
     attachmentIds =
       uploadItems.length > 0 ? await uploadAttachments(host.getPort(), host.getDaemonId(), uploadItems) : undefined;
+    if (sendMeta.steer && attachmentIds?.length) {
+      host.dispatch({ type: 'local.steer.uploaded', clientId: pending.clientId, attachmentIds });
+    }
     markPrompted(unsentId);
-    const { queued } = await host.sendPrompt(text, {
+    const { queued, queuedMessageId } = await host.sendPrompt(text, {
       ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
       ...sendMeta,
     });
@@ -104,6 +115,12 @@ export async function sendChatMessage(host: ChatActionHost, message: AppendMessa
     // (D1, project-messages.ts) — reconcile the optimistic pending right
     // away, or the same send would render twice, side by side. The queue ref
     // carries attachment ids only, so its previews move to an id-keyed map.
+    // A Claude steer awaiting replay can have a queue position without a queued message ID.
+    if (sendMeta.steer && attachmentIds?.length && queuedMessageId) {
+      mfToast.info('Message queued', {
+        description: 'The agent couldn’t steer this message with attachments. It will send when the agent is ready.',
+      });
+    }
     if (queued) {
       if (attachmentIds) {
         host.dispatch({ type: 'local.attachments.queued', previews: previewsById(attachmentIds, uploadItems) });
@@ -144,6 +161,7 @@ export async function retryChatMessage(host: ChatActionHost, clientId: string, r
   markRetrying(unsentId);
   host.dispatch({ type: 'local.message.retrying', clientId });
   host.dispatch({ type: 'run.started', optimistic: true });
+  host.announceUserSend();
 
   try {
     if (remedy === 'unarchive_native_session') await unarchiveNativeSession(host.getPort(), host.getDaemonId());
@@ -185,9 +203,9 @@ export async function holdQueuedMessages(host: ChatActionHost): Promise<void> {
   matchQueued(chatId, refs);
   const cancels = refs.map((ref) =>
     cancelQueuedMessage(host.getPort(), chatId, ref.messageId).then(
-      (takenBack) => {
-        // The agent already had it: it is in the conversation, not held.
-        if (!takenBack) return;
+      (outcome) => {
+        // Not taken back: the agent had it, or it is out of reach. Not held.
+        if (outcome !== 'cancelled') return;
         const timestamp = heldTimestamp(chatId, ref.messageId);
         useHeldQueue
           .getState()
@@ -215,6 +233,7 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
   const rows = held.claimFrom(chatId, firstId, press);
   // Another press holds the claims, and gives them back itself.
   if (rows.length === 0) return;
+  let announced = false;
   try {
     // The prompt needs the facade client; failing here, nothing has gone out.
     await host.load();
@@ -223,6 +242,10 @@ export async function sendHeldMessages(host: ChatActionHost, firstId: string): P
       const { messageId, content, attachmentIds } = row;
       // Removed meanwhile, with its chat say, stopped, or no longer this press's: not sent.
       if (!held.startSending(chatId, messageId, press)) continue;
+      // Once, as the first row starts going out and before the prompt resolves, like `sendChatMessage`:
+      // a CLI cold start must not land the jump on a reader who has since scrolled on.
+      if (!announced) host.announceUserSend();
+      announced = true;
       let queuedMessageId: string | undefined;
       try {
         ({ queuedMessageId } = await host.sendPrompt(content, attachmentIds ? { attachmentIds } : {}));

@@ -86,11 +86,14 @@ fn ask_user_question_handles_array_selection_from_updated_input() {
             "updatedInput": { "answers": { "Select features": ["Tests", "CI"] } },
         }),
     );
-    assert_eq!(first_answer(&calls, "q4"), "Tests");
+    assert_eq!(
+        calls.lock().unwrap()[0].1["answers"]["q4"],
+        json!({ "answers": ["Tests", "CI"] })
+    );
 }
 
 #[test]
-fn ask_user_question_falls_back_to_empty_string() {
+fn an_allow_with_no_answer_sends_no_answer() {
     let rec = Recorder::new();
     let handler = ApprovalHandler::new(rec.sink());
     handler.set_plan_context(PlanContext {
@@ -105,10 +108,8 @@ fn ask_user_question_falls_back_to_empty_string() {
         respond,
     );
     let request = rec.permissions()[0].clone();
-    // A bare `behavior: "deny"` with no message/updatedInput is
-    // now a genuine decline (`reject_on_request_user_input_sends_no_answer`
-    // pins that shape) — this test's own case, an allow carrying no real
-    // answer data, still falls back to an empty string.
+    // An allow carrying no answer data names no answer, so Codex gets none
+    // rather than an empty string the user never typed.
     resolve(
         &handler,
         json!({
@@ -118,7 +119,7 @@ fn ask_user_question_falls_back_to_empty_string() {
             "toolName": "AskUserQuestion",
         }),
     );
-    assert_eq!(first_answer(&calls, "q5"), "");
+    assert_eq!(calls.lock().unwrap()[0].1, json!({ "answers": {} }));
 }
 
 #[test]

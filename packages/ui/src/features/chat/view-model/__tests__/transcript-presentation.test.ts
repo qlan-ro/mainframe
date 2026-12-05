@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import type { PresentationSource, TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { convertAcpItems } from '../convert-acp-item';
-import type { AccumulatedItem } from '../acp-item-accumulator';
-import type { MainframeMessageMeta } from '../message-meta';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 const work: TranscriptPresentation = {
   version: 1,
@@ -135,13 +135,13 @@ it('maps native tool block identity and subsequent part offsets', () => {
     1: [{ sourceMessageId: 'tail' }],
   });
 });
-it('retains native images and unrelated cost while mapping only exact whole image blocks', () => {
+it('retains native images and unrelated metadata while mapping only exact whole image blocks', () => {
   const item = message('caption');
   item.content.push({ type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' });
   item.meta = {
     '_mainframe.dev': {
       containerId: 'container',
-      messageMeta: { cost_usd: 0.02 },
+      messageMeta: { hiddenPromptEvent: 'Checks finished' },
       presentationSources: {
         version: 1,
         sources: [
@@ -166,7 +166,10 @@ it('retains native images and unrelated cost while mapping only exact whole imag
     },
     { type: 'image', image: 'data:image/png;base64,aGVsbG8=' },
   ]);
-  expect(meta([item])).toMatchObject({ cost: 0.02, partSources: { 1: [{ sourceMessageId: 'image' }] } });
+  expect(meta([item])).toMatchObject({
+    hiddenPromptEvent: 'Checks finished',
+    partSources: { 1: [{ sourceMessageId: 'image' }] },
+  });
 });
 it('rejects a source boundary that splits a surrogate only after thought blocks are joined', () => {
   const item: AccumulatedItem = {

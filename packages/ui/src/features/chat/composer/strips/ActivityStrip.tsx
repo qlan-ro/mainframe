@@ -7,57 +7,38 @@
  * the item being answered (K10).
  */
 import { useState } from 'react';
-import { useAui } from '@assistant-ui/react';
 import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { mfToast } from '@/lib/toast';
 import { errorMessage } from '@/lib/error-message';
 import { ACTIVITY_ICON } from '@/features/session-panel/ActivityRow';
-import { ActivitySpinner } from '@/features/session-panel/ActivitySpinner';
 import { cancelActivityJump, jumpToActivitySource } from '@/features/session-panel/activity-source';
 import { formatElapsed } from '@/features/session-panel/background-activity-view';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
-import { stopKeyOf, stopRequest } from '@/features/session-panel/use-activity-actions';
+import { stopKeyOf, stopRequest, useActivateActivity } from '@/features/session-panel/use-activity-actions';
+import { useTurnStalled } from '../../runtime/use-turn-stalled';
 import { useActivityEntries } from '@/features/session-panel/use-activity-entries';
 import { useStop } from '@/features/session-panel/use-stop';
-import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
-import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useGateQueue } from '../../gates/use-gate-queue';
 import { ComposerHint } from '../composer-card-context';
 import { stripItems, stripSummary, type StripItem } from './activity-strip-model';
 import { TOP_STRIP } from './strip-chrome';
 
-const ROW = 'flex min-h-7 min-w-0 items-center gap-2 rounded-md pr-0.5 pl-2 text-small text-ink-secondary';
+const ROW = 'min-h-7 min-w-0 items-center rounded-md pr-0.5 pl-2 text-small text-ink-secondary';
 const TOGGLE =
   'size-6 shrink-0 rounded-sm text-muted-foreground hover:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground dark:hover:bg-sidebar-accent';
 const ACTION = 'h-6 shrink-0 rounded-sm px-[7px] text-meta/[1.45] hover:bg-sidebar-accent';
 
-/** Open what an item is doing: a task or sub-agent in the workspace (W8), else its place in the transcript. */
-function useOpen(chatId: string) {
-  const aui = useAui();
-  return (entry: ActivityEntry) => {
-    const childId = entry.delegated?.itemId;
-    // A jump still on its way would move the transcript under what this opens.
-    cancelActivityJump();
-    if (childId) {
-      openTaskTab(aui.threads, childId, { focus: true });
-      return;
-    }
-    if (!entry.source) return;
-    if (entry.kind === 'subagent' && entry.source.toolCallId) {
-      const { toolCallId, messageId } = entry.source;
-      openSubagentTab({ chatId, toolCallId, messageId, title: entry.title }, { focus: true });
-      return;
-    }
-    jumpToActivitySource(chatId, entry.source).then(
-      (outcome) => {
-        if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
-      },
-      (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
-    );
-  };
+function jumpToEntry(chatId: string, entry: ActivityEntry) {
+  if (!entry.source) return;
+  void jumpToActivitySource(chatId, entry.source).then(
+    (outcome) => {
+      if (outcome === 'missing') mfToast.info(`“${entry.title}” started before the history shown here`);
+    },
+    (error: unknown) => mfToast.error('Could not load the message', { description: errorMessage(error) }),
+  );
 }
 
 /** Stop is immediate (K4), as the composer's own is. Absent when this item can't be stopped on its own. */
@@ -87,11 +68,48 @@ interface ItemRowProps {
   now: number;
   /** The first row's trailing slot: the fold control, and how many rows it hides. */
   trailing?: React.ReactNode;
+  hidden?: number;
 }
 
-function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
+function OpenAction({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      data-testid="composer-activity-open"
+      tabIndex={-1}
+      aria-hidden
+      onClick={onClick}
+      className={cn(ACTION, 'text-accent-ink hover:text-foreground')}
+    >
+      Open
+    </Button>
+  );
+}
+
+function ItemStatus({ item, now }: { item: StripItem; now: number }) {
   const { entry, needsYou, queued } = item;
-  const open = useOpen(chatId);
+  const label = needsYou ? 'needs you' : queued ? 'queued' : formatElapsed(entry.startedAt, now);
+  return (
+    <span
+      className={cn(
+        'pointer-events-none whitespace-nowrap text-right tabular-nums',
+        needsYou ? 'font-medium text-warning' : 'text-muted-foreground',
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function ItemRow({ item, chatId, adapterId, now, trailing, hidden }: ItemRowProps) {
+  const { entry, needsYou } = item;
+  const activate = useActivateActivity(chatId);
+  const open = activate(entry, {
+    cancel: cancelActivityJump,
+    jump: entry.source ? () => jumpToEntry(chatId, entry) : undefined,
+  });
   const stop = stopRequest(entry, chatId, adapterId);
   const Icon = ACTIVITY_ICON[entry.kind];
   return (
@@ -99,36 +117,34 @@ function ItemRow({ item, chatId, adapterId, now, trailing }: ItemRowProps) {
       role="listitem"
       data-testid={`composer-activity-${entry.id}`}
       data-needs-you={needsYou || undefined}
-      className={ROW}
+      className={cn(ROW, 'relative isolate col-span-full grid grid-cols-subgrid')}
     >
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate text-foreground" title={entry.title}>
-        {entry.title}
-      </span>
-      {needsYou ? (
-        <span className="shrink-0 font-medium text-warning">needs you</span>
-      ) : (
-        <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
-          {!queued && <ActivitySpinner />}
-          {queued ? 'queued' : formatElapsed(entry.startedAt, now)}
-        </span>
-      )}
-      {needsYou ? (
-        <Button
+      {open && (
+        <button
           type="button"
-          variant="ghost"
-          size="xs"
-          data-testid="composer-activity-open"
+          data-testid="composer-activity-row-open"
+          title={entry.title}
           aria-label={`Open ${entry.title}`}
-          onClick={() => open(entry)}
-          className={cn(ACTION, 'text-accent-ink hover:text-foreground')}
-        >
-          Open
-        </Button>
-      ) : (
-        stop && <StopAction title={entry.title} request={stop} work={stopKeyOf(entry, chatId)} />
+          onClick={open}
+          className="absolute inset-0 -z-10 cursor-pointer rounded-md outline-none hover:bg-sidebar-accent focus-visible:focus-line-inset"
+        />
       )}
-      {trailing}
+      <Icon aria-hidden className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
+      <div className="pointer-events-none flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-foreground">{entry.title}</span>
+        {hidden != null && (
+          <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>
+        )}
+      </div>
+      <span className="pointer-events-none flex justify-end [&_button]:pointer-events-auto">
+        {needsYou && open ? (
+          <OpenAction onClick={open} />
+        ) : (
+          stop && <StopAction title={entry.title} request={stop} work={stopKeyOf(entry, chatId)} />
+        )}
+      </span>
+      <ItemStatus item={item} now={now} />
+      {trailing && <span className="pointer-events-none contents [&_button]:pointer-events-auto">{trailing}</span>}
     </div>
   );
 }
@@ -166,13 +182,12 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
   const { running, waiting } = stripSummary(items);
   const label = `Show ${items.length} ongoing item${items.length === 1 ? '' : 's'}`;
   return (
-    <div role="listitem" data-testid="composer-activity-summary" className={cn(ROW, 'gap-1.5')}>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">Also ongoing</span>
+    <div role="listitem" data-testid="composer-activity-summary" className={cn(ROW, 'flex gap-1.5')}>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
+        {running || waiting ? 'Also ongoing' : `Also ongoing · ${items.length} queued`}
+      </span>
       {running && (
-        <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
-          <ActivitySpinner />
-          {running}
-        </span>
+        <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">{running}</span>
       )}
       {running && waiting && <span className="text-muted-foreground">·</span>}
       {waiting && <span className="shrink-0 font-medium text-warning">{waiting}</span>}
@@ -183,6 +198,7 @@ function SummaryRow({ items, onExpand }: { items: StripItem[]; onExpand: () => v
 
 export function ActivityStrip() {
   const { entries, chatId, adapterId, now } = useActivityEntries();
+  const stalled = useTurnStalled();
   const gates = useGateQueue();
   const collapsed = useUiPrefs((s) => s.activityStripCollapsed);
   const setCollapsed = useUiPrefs((s) => s.setActivityStripCollapsed);
@@ -193,12 +209,18 @@ export function ActivityStrip() {
   const all = stripItems(entries, gates.waitingCalls).filter(
     ({ entry }) => front?.from == null || !front.from.matches(entry),
   );
-  if (chatId == null || all.length === 0) return null;
+  if (chatId == null || (!stalled && all.length === 0)) return null;
+  const stalledLabel = stalled && (
+    <span className="shrink-0 text-warning" data-testid="composer-activity-stalled">
+      No activity from Codex for 10 min
+    </span>
+  );
 
   const rowProps = { chatId, adapterId, now };
   if (front != null && expandedFor !== front.entry.requestId) {
     return (
       <div className={TOP_STRIP} data-testid="composer-activity-strip">
+        {stalledLabel}
         <div role="list" aria-label="Ongoing work" className="min-w-0 flex-1">
           <SummaryRow items={all} onExpand={() => setExpandedFor(front.entry.requestId)} />
         </div>
@@ -218,26 +240,32 @@ export function ActivityStrip() {
         onClick={() => setExpandedFor(null)}
       />
     ) : all.length > 1 ? (
-      <>
-        {folded && <span className="shrink-0 text-meta/[1.45] text-muted-foreground tabular-nums">+{hidden}</span>}
-        <FoldToggle
-          open={!folded}
-          label={folded ? `Show all ${all.length} ongoing items` : 'Collapse to one row'}
-          testId="composer-activity-toggle"
-          onClick={() => setCollapsed(!collapsed)}
-        />
-      </>
+      <FoldToggle
+        open={!folded}
+        label={folded ? `Show all ${all.length} ongoing items` : 'Collapse to one row'}
+        testId="composer-activity-toggle"
+        onClick={() => setCollapsed(!collapsed)}
+      />
     ) : null;
 
   return (
     <div className={TOP_STRIP} data-testid="composer-activity-strip">
+      {stalledLabel}
       {/* Six rows of height, then it scrolls (K4). */}
-      <div role="list" aria-label="Ongoing work" className="max-h-42 min-w-0 flex-1 overflow-y-auto">
+      <div
+        role="list"
+        aria-label="Ongoing work"
+        className={cn(
+          'grid max-h-42 min-w-0 flex-1 auto-rows-min gap-x-2 overflow-y-auto',
+          toggle ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]' : 'grid-cols-[auto_minmax(0,1fr)_auto_auto]',
+        )}
+      >
         {shown.map((item, index) => (
           <ItemRow
             key={item.entry.id}
             item={item}
             {...rowProps}
+            hidden={folded ? hidden : undefined}
             trailing={index === 0 ? toggle : toggle && <span aria-hidden className="size-6 shrink-0" />}
           />
         ))}
