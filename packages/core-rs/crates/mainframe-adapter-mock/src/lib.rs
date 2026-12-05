@@ -16,17 +16,16 @@ mod history;
 pub mod mcp_call;
 mod plan_mode_handler;
 mod pump;
+mod recorded_method;
 mod session;
 mod session_trait;
+mod skills;
+mod skills_provider;
 mod task_bridge;
+mod turn;
 
-pub mod skills;
-
-pub use adapter::{MockCliAdapter, sanitize_key};
-pub use fixture::{RecordedEvent, parse_fixture};
+pub use adapter::MockCliAdapter;
+pub use fixture::{EventDirection, RecordedEvent, RecordedFile, parse_fixture};
+pub use recorded_method::RecordedMethod;
 pub use session::ReplaySession;
 pub use task_bridge::WorkflowSink;
-
-mod skills_provider;
-
-pub mod recorded_method;

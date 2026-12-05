@@ -1651,6 +1651,7 @@ dependencies = [
  "mainframe-display",
  "mainframe-runtime",
  "mainframe-types",
+ "reqwest",
  "serde",
  "serde_json",
  "tempfile",

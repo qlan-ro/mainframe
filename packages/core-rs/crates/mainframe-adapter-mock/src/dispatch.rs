@@ -101,6 +101,9 @@ fn dispatch(sink: &Arc<dyn SessionSink>, event: &RecordedEvent) -> Result<(), Re
             arg::<String>(event, 0)?.as_str(),
             arg::<Vec<MessageContent>>(event, 1)?,
         ),
+        // Fixture-only: the task bridge applies the run before dispatch, and no
+        // sink callback carries it.
+        RecordedMethod::OnWorkflowRun => {}
         method => tracing::warn!(%method, "mock-cli ignored unknown recorded sink method"),
     }
     Ok(())
