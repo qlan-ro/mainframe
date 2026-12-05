@@ -1,5 +1,5 @@
 //! Process plumbing for `run_command`: shell resolution, capped stream capture,
-//! and the login-shell spawn. Kept apart from the action's input/cwd/A1 logic
+//! and the login-shell spawn. Kept apart from the action's input, cwd, and chip handling
 //! to hold both files under the 300-line rule.
 
 use std::process::Stdio;

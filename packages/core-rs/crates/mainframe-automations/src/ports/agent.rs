@@ -21,8 +21,8 @@ pub struct WorktreeRequest {
 }
 
 /// Everything an ask_agent step forwards to the chat system. The prompt is
-/// already rendered (chips substituted, A2 output contract appended).
-/// `auto_approve`/`timeout_minutes` are forwarded engine-opaque (R6): the
+/// already rendered (chips substituted, structured output contract appended).
+/// `auto_approve`/`timeout_minutes` are forwarded engine-opaque: the
 /// production port must honor or loudly reject them — the engine never
 /// silently drops an authored option.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,9 +38,9 @@ pub struct AgentRequest {
     pub worktree: Option<WorktreeRequest>,
     pub auto_approve: Option<Vec<String>>,
     pub timeout_minutes: Option<u32>,
-    /// A2 `expects`, engine-opaque to the port (parsing/retry is engine-side).
+    /// `expects`, engine-opaque to the port (parsing/retry is engine-side).
     pub expects: Vec<ExpectedOutput>,
-    /// A9: image/file paths handed to the session alongside the prompt.
+    /// Image/file paths handed to the session alongside the prompt.
     pub attachments: Vec<String>,
 }
 
@@ -50,7 +50,7 @@ pub struct AgentHandle {
 }
 
 /// How an agent session ended. `final_text` is the last assistant message —
-/// the step's `result` output and the A2 parse input.
+/// the step's `result` output and the input for structured output parsing.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentOutcome {
     Completed { final_text: String },
@@ -61,7 +61,7 @@ pub enum AgentOutcome {
 /// Dyn-safe (BoxFuture) so fakes and the server impl swap freely. `watch`
 /// resolves when the chat reaches a terminal state; `retry` sends a
 /// corrective message into the SAME session and resolves with the next
-/// terminal outcome (A2's one corrective retry).
+/// terminal outcome (one corrective retry).
 pub trait AgentPort: Send + Sync {
     fn start(&self, request: AgentRequest) -> BoxFuture<'_, Result<AgentHandle, AgentPortError>>;
     fn watch<'a>(&'a self, chat_id: &'a str)

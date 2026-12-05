@@ -108,7 +108,7 @@ impl AgentVerb {
             .await;
         if let Err(err) = parked {
             // Cancel raced the chat start: stop the orphaned chat, park —
-            // the walk's own commit hits the same A8 guard and unwinds.
+            // the walk's own commit hits the same terminal-run guard and unwinds.
             tracing::warn!(run_id = ctx.run_id, error = %err, "agent park rejected; cancelling chat");
             self.spawn_chat_cancel(handle.chat_id);
             return StepOutcome::Wait { wake_at: None };
@@ -201,7 +201,7 @@ impl AgentVerb {
     }
 }
 
-/// A8: cancel_run purges the run's registrations in the same pass, so a chat
+/// Cancel_run purges the run's registrations in the same pass, so a chat
 /// that finishes later finds nothing to wake — and the chat itself is told
 /// to stop (best-effort).
 impl AgentWaitRegistry for AgentVerb {
@@ -228,7 +228,7 @@ fn build_request(step: &AskAgentStep, ctx: &VerbContext<'_>) -> AgentRequest {
     let expects = step.expects.clone().unwrap_or_default();
     let mut prompt = render(&step.prompt, ctx.scope, ctx.names);
     if !expects.is_empty() {
-        // A2: the output contract rides the first prompt.
+        // The output contract rides the first prompt.
         prompt.push_str(&build_output_contract(&expects));
     }
     AgentRequest {

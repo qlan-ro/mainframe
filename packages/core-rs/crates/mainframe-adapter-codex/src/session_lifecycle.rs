@@ -25,6 +25,11 @@ impl CodexSession {
         Ok(())
     }
     pub(super) fn build_handlers(&self, approval: Arc<ApprovalHandler>) -> JsonRpcHandlers {
+        approval.set_question_log(Arc::new(crate::question_log::QuestionLog::new(
+            self.state.clone(),
+            self.sink.clone(),
+            self.question_records_root(),
+        )));
         let state_x = self.state.clone();
         let sink_e = self.sink.clone();
         let state_e = self.state.clone();
@@ -95,6 +100,7 @@ impl CodexSession {
             let reconcile = {
                 let mut state = state.lock_recover();
                 observe_running_tools(&method, &params, &mut state);
+                crate::question_log::observe(&method, &params, &mut state);
                 handle_notification(&method, &params, &sink, &mut state);
                 std::mem::take(&mut state.children_to_reconcile)
             };

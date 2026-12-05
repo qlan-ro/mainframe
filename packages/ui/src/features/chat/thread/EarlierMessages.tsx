@@ -20,7 +20,7 @@ export function EarlierMessages() {
   const history = extras?.state.historyWindow;
   const anchoring = usePrependAnchor(firstId, extras?.state.chatId, history?.floorItemId);
   const loading = history?.loading === true || anchoring;
-  useOlderPageGesture(extras?.loadEarlier, history?.hasMore === true, loading);
+  useOlderPageGesture(extras?.loadEarlier, history?.hasMore === true && !history.error, loading);
   if (!firstId) return null;
   if (scroll?.owned) {
     return (
@@ -44,14 +44,14 @@ export function EarlierMessages() {
         <span>Loading earlier messages...</span>
       ) : history?.hasMore ? (
         <Button
-          data-testid="chat-load-earlier"
+          data-testid={history.error ? 'chat-load-earlier-retry' : 'chat-load-earlier'}
           variant="ghost"
           size="sm"
           onClick={() => {
             void extras?.loadEarlier?.().catch(() => undefined);
           }}
         >
-          Earlier messages
+          {history.error ? 'Retry' : 'Earlier messages'}
         </Button>
       ) : (
         <span>Beginning of conversation</span>
@@ -143,7 +143,8 @@ function useOlderPageGesture(
     if (!viewport || !hasMore || loading || !load) return;
     let armed = false;
     const check = () => {
-      if (!armed || viewport.scrollTop > viewport.clientHeight) return;
+      // A page that just landed leaves the old position until the owner corrects it: the reader is not at the top.
+      if (!armed || scroll?.landing?.() || viewport.scrollTop > viewport.clientHeight) return;
       armed = false;
       void load().catch(() => undefined);
     };

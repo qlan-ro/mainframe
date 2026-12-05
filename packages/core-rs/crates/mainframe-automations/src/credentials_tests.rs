@@ -1,5 +1,5 @@
 //! FileCredentialStore: set/get/delete/labels, 0600 perms, atomic
-//! temp+rename persistence, unreadable-file fallback, Debug redaction.
+//! temp+rename persistence, malformed-file recovery, Debug redaction.
 
 use std::collections::BTreeMap;
 
@@ -103,17 +103,37 @@ async fn no_stray_temp_file_left_behind() {
 }
 
 #[tokio::test]
-async fn unreadable_file_treated_as_empty() {
+async fn a_malformed_file_is_moved_aside_before_the_store_starts_empty() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("automation-credentials.json");
     std::fs::write(&path, "{not json").unwrap();
 
     let store = FileCredentialStore::load(path).await;
     assert!(store.labels().await.is_empty());
-
-    // The store stays usable and the next persist repairs the file.
     store.set("github", token_creds("tok")).await.unwrap();
     assert_eq!(store.get("github").await, Some(token_creds("tok")));
+
+    // The next write must not replace the only copy of the old credentials.
+    let aside: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("automation-credentials.json.invalid."))
+        .collect();
+    assert_eq!(aside.len(), 1);
+    let kept = std::fs::read_to_string(dir.path().join(&aside[0])).unwrap();
+    assert_eq!(kept, "{not json");
+}
+
+#[tokio::test]
+async fn a_failed_write_leaves_the_live_credentials_unchanged() {
+    let dir = tempdir().unwrap();
+    // The store's parent is a regular file, so every persist fails.
+    let blocker = dir.path().join("blocker");
+    std::fs::write(&blocker, "").unwrap();
+    let store = FileCredentialStore::load(blocker.join("creds.json")).await;
+
+    assert!(store.set("github", token_creds("tok")).await.is_err());
+    assert_eq!(store.get("github").await, None);
 }
 
 #[test]
@@ -156,4 +176,41 @@ async fn a_pre_refresh_credential_file_deserializes_unchanged() {
     let store = FileCredentialStore::load(path).await;
 
     assert_eq!(store.get("github").await, Some(token_creds("ghp_old")));
+}
+
+#[test]
+fn a_logged_parse_error_never_quotes_the_rejected_value() {
+    let err = serde_json::from_str::<Credentials>(
+        r#"{"kind":"token","token":"t","expiresAt":"ghp_supersecret"}"#,
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("ghp_supersecret"),
+        "serde quotes it"
+    );
+    let logged = crate::credentials::redacted_json_error(&err);
+    assert!(!logged.contains("ghp_supersecret"), "leaked: {logged}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn failed_recovery_preserves_original_after_write_access_returns() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().unwrap();
+    // The recovery suffix exceeds NAME_MAX even when root bypasses directory permissions.
+    let path = dir.path().join("c".repeat(250));
+    let original = b"{broken";
+    std::fs::write(&path, original).unwrap();
+    let permissions = dir.path().metadata().unwrap().permissions();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let store = FileCredentialStore::load(path.clone()).await;
+    std::fs::set_permissions(dir.path(), permissions).unwrap();
+
+    assert!(matches!(
+        store.set("github", token_creds("fixture")).await,
+        Err(crate::credentials::CredentialError::RecoveryRequired)
+    ));
+    assert!(store.delete("github").await.is_err());
+    assert_eq!(std::fs::read(path).unwrap(), original);
 }

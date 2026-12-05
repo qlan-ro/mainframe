@@ -46,12 +46,10 @@
 //! part goes out once the CLI reads again. A strict guarantee would need the
 //! CLI to admit the prompt itself.
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mainframe_adapter_api::SessionSink;
-use mainframe_adapter_api::adapter::{FirstWrite, InputQuiescence, QueuedWriteCheck};
-use mainframe_runtime::process::{LineAdmission, WriteGate};
+use mainframe_adapter_api::adapter::InputQuiescence;
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
 
@@ -77,6 +75,9 @@ pub(crate) struct Quiescence {
     /// The newest agent `task_notification` not yet followed by a turn or
     /// `idle`.
     notified_at: Option<Instant>,
+    /// As `notified_at`, for a notification of any task kind: a shell's end
+    /// starts a follow-up turn too, and the work is not done until it ends.
+    work_notified_at: Option<Instant>,
     /// When the last turn ended.
     ended_at: Option<Instant>,
 }
@@ -94,7 +95,23 @@ impl Quiescence {
         if self.busy || !self.agents.is_empty() {
             return InputQuiescence::Busy;
         }
-        let Some(notified) = self.notified_at else {
+        self.settled_since(self.notified_at, now)
+    }
+
+    /// [`Self::status`], also busy while a shell task runs or the follow-up
+    /// turn its notification starts has not ended: whether all the work the
+    /// CLI started is over, not only what holds a queued prompt.
+    pub(crate) fn work_status(&self, now: Instant) -> InputQuiescence {
+        if self.busy || !self.agents.is_empty() || !self.shells.is_empty() {
+            return InputQuiescence::Busy;
+        }
+        self.settled_since(self.work_notified_at, now)
+    }
+
+    /// Quiet unless a notification at `notified` may still start its
+    /// follow-up turn.
+    fn settled_since(&self, notified: Option<Instant>, now: Instant) -> InputQuiescence {
+        let Some(notified) = notified else {
             return InputQuiescence::Quiet;
         };
         if self.state_events {
@@ -147,6 +164,7 @@ impl Quiescence {
                 if agent {
                     self.notified_at = Some(now);
                 }
+                self.work_notified_at = Some(now);
                 true
             }
             (Some("system"), Some("background_tasks_changed")) => self.replace_tasks(event),
@@ -173,6 +191,7 @@ impl Quiescence {
         self.busy = false;
         self.turn_running = false;
         self.notified_at = None;
+        self.work_notified_at = None;
         self.ended_at = Some(now);
         true
     }
@@ -206,6 +225,7 @@ impl Quiescence {
         self.turn_running = true;
         // This turn carries any notification that came before it.
         self.notified_at = None;
+        self.work_notified_at = None;
     }
 }
 
@@ -242,61 +262,9 @@ pub(crate) fn observe(session: &ClaudeSession, event: &Value, sink: &dyn Session
     }
 }
 
-/// The stdin writer's admission for one line. A queued prompt's line is
-/// gated by its guard: the final check runs with the CLI's quiescence while
-/// the tracker stays locked, and the line's first bytes are written inside
-/// that check, so no stdout event lands between the check and the write.
-/// Other lines always pass.
-///
-/// Two limits remain (see `QueuedWriteGuard`): a turn whose events the CLI
-/// has emitted but stdout has not delivered yet is not seen, and the rest of
-/// a line the pipe took only in part goes out once the CLI reads again.
-pub(crate) fn admit_line(
-    guards: &crate::session::QueuedWriteGuards,
-    quiescence: &Arc<Mutex<Quiescence>>,
-    line: &[u8],
-) -> LineAdmission {
-    let mut pending = guards.lock_recover();
-    if pending.is_empty() {
-        return LineAdmission::Write;
-    }
-    let guard = serde_json::from_slice::<Value>(line)
-        .ok()
-        .and_then(|payload| pending.remove(payload.get("uuid")?.as_str()?));
-    drop(pending);
-    match guard {
-        Some(guard) => LineAdmission::Gated(Box::new(QueuedLine {
-            tracker: Arc::clone(quiescence),
-            guard,
-        })),
-        None => LineAdmission::Write,
-    }
-}
-
-/// A queued prompt's line on its way to stdin.
-struct QueuedLine {
-    tracker: Arc<Mutex<Quiescence>>,
-    guard: QueuedWriteCheck,
-}
-
-impl WriteGate for QueuedLine {
-    fn admit(&mut self, write: &mut dyn FnMut() -> FirstWrite) {
-        {
-            let tracker = self.tracker.lock_recover();
-            let quiescence = if self.guard.waits_only_for_turn() {
-                tracker.turn_quiescence()
-            } else {
-                tracker.status(Instant::now())
-            };
-            self.guard.admit(quiescence, write);
-        }
-        self.guard.released();
-    }
-
-    fn committed(&mut self) {
-        self.guard.committed();
-    }
-}
+#[path = "quiescence_write.rs"]
+mod write;
+pub(crate) use write::admit_line;
 
 #[cfg(test)]
 #[path = "quiescence_tests.rs"]

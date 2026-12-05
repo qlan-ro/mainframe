@@ -192,6 +192,7 @@ fn on_context_usage_notifies_usage() {
         percentage: 42.0,
         total_tokens: 4200,
         max_tokens: 10000,
+        breakdown: None,
     });
 
     assert!(
@@ -230,3 +231,59 @@ fn on_message_notifies_display_revision_with_the_legacy_emitter_snapshot() {
         )
     );
 }
+
+/// The breakdown stays in the chat's cell for the card to fetch; the usage
+/// frame every subscriber gets carries totals only, and the next report
+/// without a breakdown clears it.
+#[test]
+fn a_context_breakdown_is_kept_on_the_cell_and_off_the_usage_frame() {
+    use mainframe_types::adapter::{ContextBreakdown, ContextCategory, ContextCategoryKind};
+    let (h, surface) = harness_with_surface(ProcessState::Idle);
+    let sink = h.sink("chat-surface");
+    let messages = ContextCategory {
+        id: "messages".into(),
+        label: "Messages".into(),
+        tokens: 4200,
+        kind: ContextCategoryKind::Used,
+    };
+    sink.on_context_usage(ContextUsage {
+        percentage: 42.0,
+        total_tokens: 4200,
+        max_tokens: 10000,
+        breakdown: Some(vec![messages.clone()]),
+    });
+    let kept = || {
+        h.shared
+            .active("chat-surface")
+            .unwrap()
+            .lock_recover()
+            .context_breakdown
+            .clone()
+    };
+    assert_eq!(
+        kept(),
+        Some(ContextBreakdown {
+            total_tokens: 4200,
+            max_tokens: 10000,
+            categories: vec![messages],
+        })
+    );
+    assert!(surface.events().iter().any(|e| matches!(
+        e,
+        ChatSurfaceEvent::Usage { usage, .. } if usage.total_tokens == 4200 && usage.breakdown.is_none()
+    )));
+
+    sink.on_context_usage(ContextUsage {
+        percentage: 50.0,
+        total_tokens: 5000,
+        max_tokens: 10000,
+        breakdown: None,
+    });
+    assert_eq!(kept(), None);
+}
+
+#[path = "chat_surface_stop_hook_tests.rs"]
+mod stop_hook;
+
+#[path = "result_gate_tests.rs"]
+mod result_gate_tests;

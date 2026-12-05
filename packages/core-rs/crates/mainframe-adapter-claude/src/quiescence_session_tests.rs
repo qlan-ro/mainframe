@@ -1,6 +1,8 @@
 //! The tracker wired into a live `ClaudeSession`: stdout events and the
 //! stdin writer's check.
 use super::*;
+use mainframe_adapter_api::adapter::FirstWrite;
+use mainframe_runtime::process::LineAdmission;
 
 #[derive(Default)]
 struct WakeSink(AtomicUsize);
@@ -69,6 +71,45 @@ fn stdout_events_drive_the_session_quiescence_and_wake() {
     let before = sink.0.load(Ordering::SeqCst);
     assert_eq!(feed(&[state("idle")]), InputQuiescence::Quiet);
     assert_eq!(sink.0.load(Ordering::SeqCst), before + 1);
+}
+
+#[test]
+fn a_background_shell_keeps_the_work_busy_through_its_follow_up_turn() {
+    let session = std::sync::Arc::new(ClaudeSession::new(
+        mainframe_types::adapter::SessionOptions {
+            project_path: "/tmp".into(),
+            chat_id: None,
+            mainframe_chat_id: "quiescence-shell-chat".into(),
+            session_file_path: None,
+            fork_source: None,
+        },
+        None,
+        std::sync::Arc::new(mainframe_background_tasks::tracker::BackgroundTaskTracker::new()),
+        std::sync::Arc::new(mainframe_claude_workflows::store::ClaudeWorkflowStore::new()),
+        mainframe_runtime::ResolvedPath::from_value("/usr/bin:/bin"),
+    ));
+    session.init_weak();
+    let sink = WakeSink::default();
+    let feed = |events: &[Value]| {
+        for event in events {
+            let line = format!("{event}\n");
+            crate::events::handle_stdout(&session, line.as_bytes(), &sink);
+        }
+        (session.input_quiescence(), session.work_quiescence())
+    };
+    use InputQuiescence::{Busy, Quiet};
+    // The child starts `cargo test` in the background and ends its turn.
+    feed(&[
+        state("running"),
+        system("init"),
+        shell("task_started", "b1"),
+    ]);
+    assert_eq!(feed(&[result(), state("idle")]), (Quiet, Busy));
+    // The command ends: its notification starts a follow-up turn.
+    assert_eq!(feed(&[shell("task_notification", "b1")]), (Quiet, Busy));
+    assert_eq!(feed(&[state("running"), system("init")]), (Busy, Busy));
+    assert_eq!(feed(&[result()]), (Busy, Busy));
+    assert_eq!(feed(&[state("idle")]), (Quiet, Quiet));
 }
 
 /// A queued prompt's guard that records what its final check was given, and

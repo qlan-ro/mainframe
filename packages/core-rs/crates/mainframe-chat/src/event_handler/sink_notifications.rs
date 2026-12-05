@@ -26,6 +26,32 @@ impl SessionSinkImpl {
         }
     }
 
+    pub(super) fn handle_stop_hook_status(&self, status: Option<&str>) {
+        let Some(session_id) = &self.built_for_session_id else {
+            return;
+        };
+        let id = format!("stop-hook-status:{session_id}");
+        let mut cache = self.messages.lock_recover();
+        let removed = cache.remove_by_id(&self.chat_id, &id);
+        if let Some(text) = status {
+            let message = cache.create_transient_message_with_vendor_id(
+                &self.chat_id,
+                ChatMessageType::System,
+                vec![MessageContent::Leaf(LeafContent::Text {
+                    text: text.to_owned(),
+                    parent_tool_use_id: None,
+                })],
+                None,
+                Some(id),
+            );
+            cache.append(&self.chat_id, message);
+        }
+        drop(cache);
+        if removed || status.is_some() {
+            self.emit_display();
+        }
+    }
+
     pub(super) fn handle_cli_message(&self, text: &str) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;

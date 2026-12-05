@@ -1,0 +1,80 @@
+import { View, Pressable } from 'react-native';
+import { Text } from '../../ui/text';
+import { ChevronDown } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { useColorScheme } from 'nativewind';
+import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
+
+interface ComposerChipProps {
+  dot?: string;
+  icon?: LucideIcon;
+  iconColor?: string;
+  label?: string;
+  suffix?: string | null;
+  permissionMismatch?: boolean;
+  active?: boolean;
+  onPress?: () => void;
+  testID?: string;
+}
+
+/** A single toolbar selector chip: dot/icon + label + optional dim suffix (VCChip). */
+export function ComposerChip({
+  dot,
+  icon: Icon,
+  iconColor,
+  label,
+  suffix,
+  permissionMismatch,
+  active,
+  onPress,
+  testID,
+}: ComposerChipProps) {
+  const { colorScheme } = useColorScheme();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const iconOnly = !label;
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      className="flex-row items-center"
+      style={{
+        gap: iconOnly ? 0 : 5,
+        height: 30,
+        flexShrink: 0,
+        width: iconOnly ? 30 : undefined,
+        justifyContent: 'center',
+        paddingLeft: iconOnly ? 0 : 8,
+        paddingRight: iconOnly ? 0 : 9,
+        borderRadius: iconOnly ? 15 : 9,
+        backgroundColor: active ? `rgba(${t.accentRGB},0.12)` : t.chipBg,
+        borderWidth: 0.5,
+        borderColor: active ? `rgba(${t.accentRGB},0.28)` : 'transparent',
+      }}
+    >
+      {dot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} /> : null}
+      {Icon ? <Icon size={iconOnly ? 16 : 13} color={active ? t.accent : (iconColor ?? t.text2)} /> : null}
+      {label ? (
+        <Text
+          numberOfLines={1}
+          style={{ color: active ? t.accent : t.text, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 }}
+        >
+          {label}
+        </Text>
+      ) : null}
+      {suffix ? (
+        <Text numberOfLines={1} style={{ color: t.text3, fontSize: 13, fontWeight: '500' }}>
+          {suffix}
+        </Text>
+      ) : null}
+      {permissionMismatch ? (
+        <View
+          testID="permission-mode-mismatch"
+          accessible={false}
+          style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.amber }}
+        />
+      ) : null}
+      {!iconOnly ? <ChevronDown size={12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} /> : null}
+    </Pressable>
+  );
+}

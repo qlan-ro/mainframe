@@ -1,6 +1,6 @@
-//! http.request over wiremock: method/url/body/header delivery, bearer
+//! Http.request over wiremock: method/url/body/header delivery, bearer
 //! credential injection, non-2xx failure, `{status, body}`-only outputs
-//! (contract §5 — no `result`).
+//! without a `result` output.
 
 use serde_json::json;
 use wiremock::matchers::{body_json, body_string, header, method, path};
@@ -61,7 +61,7 @@ async fn sends_method_json_body_and_idempotency_key() {
         .await
         .unwrap();
 
-    // Contract §5: status + body ONLY — no `result` output.
+    // Status + body ONLY — no `result` output.
     assert_eq!(
         outputs.keys().collect::<Vec<_>>(),
         vec!["body", "status"],

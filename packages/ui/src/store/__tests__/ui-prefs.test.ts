@@ -185,7 +185,7 @@ describe('useUiPrefs persistence', () => {
         'dontWarnOnTuningChange',
         'enterWhileRunning',
         'historyTurns',
-        'plainTranscript',
+        'transcriptScroller',
         'sessionPanelHiddenSections',
         'sessionPanelOpen',
         'sessionPanelSections',

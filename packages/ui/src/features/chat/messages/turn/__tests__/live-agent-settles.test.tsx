@@ -9,10 +9,10 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
-import { AcpItemAccumulator } from '../../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../../view-model/convert-acp-item';
 import { normalizeMessage } from '../../../view-model/aui-bridge';
-import { TurnFixture, user } from './fixtures';
+import { TurnFixture, user, openAgentWork } from './fixtures';
 
 const loadSubagentPage = vi.hoisted(() => vi.fn());
 vi.mock('../subagent-history-store', async (original) => ({
@@ -71,12 +71,14 @@ it('keeps the streamed steps of an expanded agent that settles live, without a h
   const view = render(<TurnFixture rootId="live-settle" messages={messages(accumulator)} />);
   expand(screen.getAllByTestId(/^chat-work-toggle-/)[0]!.dataset.testid!);
   expand('chat-row-task-toggle');
+  openAgentWork();
   expect(screen.getByText('Streamed step')).toBeTruthy();
 
   accumulator.apply(settled({ messageMeta: { subagentFacts: FACTS } }) as never);
   act(() => view.rerender(<TurnFixture rootId="live-settle" messages={messages(accumulator)} />));
   expand(screen.getAllByTestId(/^chat-work-toggle-/)[0]!.dataset.testid!);
   expand('chat-row-task-toggle');
+  openAgentWork();
 
   expect(screen.getByText('Streamed step')).toBeTruthy();
   // The saved view would fetch the child's page (here, with no daemon, it says it could not).
@@ -97,6 +99,7 @@ it('draws only the last 3 steps of a card whose row left earlier ones out, and l
   render(<TurnFixture rootId="earlier" messages={messages(accumulator)} />);
   expand(screen.getAllByTestId(/^chat-work-toggle-/)[0]!.dataset.testid!);
   expand('chat-row-task-toggle');
+  openAgentWork();
 
   expect(screen.queryByText('Step 2')).toBeNull();
   expect(['Step 3', 'Step 4', 'Step 5'].map((text) => Boolean(screen.queryByText(text)))).toEqual([true, true, true]);

@@ -9,10 +9,10 @@ function Probe() {
   return <p data-testid="probe">{scroll?.owned ? `owned:${scroll.isFollowing()}` : 'none'}</p>;
 }
 
-afterEach(() => useUiPrefs.setState({ plainTranscript: false }));
+afterEach(() => useUiPrefs.setState({ transcriptScroller: 'virtualized' }));
 
 it('gives the tab the scroll owner on the plain list, opened at the top', () => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   render(
     <SubagentScroller label="Review agent">
       <Probe />

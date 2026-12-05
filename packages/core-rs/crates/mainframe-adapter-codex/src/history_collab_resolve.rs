@@ -26,6 +26,7 @@ pub(crate) struct CollabCtx<'a> {
     pub(crate) chat_id: &'a str,
     pub(crate) child_items_by_thread: &'a HashMap<String, Vec<ThreadItem>>,
     pub(crate) child_turns: Option<&'a HashMap<String, Vec<crate::types::ThreadReadTurn>>>,
+    pub(crate) rollout_briefs: Option<&'a HashMap<String, String>>,
     pub(crate) agent_meta_by_thread: &'a HashMap<String, AgentMetadata>,
 }
 
@@ -57,7 +58,10 @@ pub(crate) fn handle_sub_agent_activity(
             &a.agent_thread_id,
             a.id.clone(),
             a.agent_path.as_deref(),
-            spawn_prompts.get(&a.agent_thread_id).map(String::as_str),
+            spawn_prompts
+                .get(&a.agent_thread_id)
+                .or_else(|| ctx.rollout_briefs?.get(&a.id))
+                .map(String::as_str),
             messages,
             cards,
             ctx,
@@ -70,27 +74,69 @@ pub(crate) fn handle_sub_agent_activity(
             ctx.chat_id,
             cards,
         ),
+        SubAgentKind::Completed => {
+            if let Some(card) = cards.get(&a.agent_thread_id) {
+                mark_completed(messages, &card.card_id);
+            }
+        }
         SubAgentKind::Interacted | SubAgentKind::Unknown => {}
     }
+}
+
+/// Codex reported the child completed: the card's message says so in its
+/// `subagentFacts`, as the live path's `on_subagent_facts` writes them.
+fn mark_completed(messages: &mut [ChatMessage], card_id: &str) {
+    use mainframe_types::chat::{MessageContent, MessageContentNode};
+    let holds = |message: &ChatMessage| {
+        message.content.iter().any(|block| {
+            matches!(block, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == card_id)
+        })
+    };
+    let Some(message) = messages.iter_mut().rev().find(|message| holds(message)) else {
+        return;
+    };
+    let facts = message
+        .metadata
+        .get_or_insert_default()
+        .entry("subagentFacts".to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(facts) = facts.as_object_mut() {
+        facts.insert(
+            card_id.to_string(),
+            crate::collab_protocol::completion_facts(),
+        );
+    }
+}
+
+pub(crate) fn spawn_prompts(items: &[ThreadItem]) -> HashMap<String, String> {
+    let mut prompts = HashMap::new();
+    for item in items {
+        if let ThreadItem::CollabAgentToolCall(call) = item
+            && call.tool == "spawnAgent"
+            && let Some(prompt) = call
+                .prompt
+                .as_ref()
+                .filter(|prompt| !prompt.trim().is_empty())
+        {
+            for child in call.receiver_thread_ids.iter().flatten() {
+                prompts.insert(child.clone(), prompt.clone());
+            }
+        }
+    }
+    prompts
 }
 
 pub(crate) fn handle_collab_tool_call(
     item: &CollabAgentToolCallItem,
     messages: &mut Vec<ChatMessage>,
-    spawn_prompts: &mut HashMap<String, String>,
+    spawn_prompts: &HashMap<String, String>,
     cards: &mut CardMap,
     ctx: &CollabCtx,
 ) {
     match classify_collab_tool(&item.tool) {
-        CollabTool::SpawnAgent => {
-            if let (Some(children), Some(prompt)) = (&item.receiver_thread_ids, &item.prompt) {
-                for child_id in children {
-                    spawn_prompts.insert(child_id.clone(), prompt.clone());
-                }
-            }
-        }
         CollabTool::Wait => on_wait(item, messages, spawn_prompts, cards, ctx),
-        CollabTool::SendInput
+        CollabTool::SpawnAgent
+        | CollabTool::SendInput
         | CollabTool::ResumeAgent
         | CollabTool::CloseAgent
         | CollabTool::Unknown => {}
@@ -183,6 +229,7 @@ fn open_card(
             children: ChildSources {
                 items: ctx.child_items_by_thread,
                 turns: ctx.child_turns,
+                rollout_briefs: None,
             },
             agent_meta_by_thread: ctx.agent_meta_by_thread,
         },

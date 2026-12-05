@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useThreadMessages } from '../view-model/message-data';
-import type { TranscriptMessage } from '../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatExtras } from '../runtime/chat-extras';
 import { useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
 import { paintDaemonMatch, messageElement, waitForMessage } from './daemon-highlights';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
 
@@ -27,7 +27,7 @@ export function DaemonFind() {
   }, [messages, enabled]);
   useEffect(() => {
     // The plain list has no in-page find to fall back on.
-    const unavailable = !enabled && useUiPrefs.getState().plainTranscript;
+    const unavailable = !enabled && usesMountedTranscript(useUiPrefs.getState());
     useFindInChatStore.setState({
       daemon: enabled,
       serverTotal: null,
@@ -193,7 +193,7 @@ async function revealMatch(
     const message = await waitForMessage(chatId, match.messageId);
     if (!message || isCancelled()) return;
     // The virtualized list needs a second ask once the row has mounted; the plain list's rows are all real.
-    if (!useUiPrefs.getState().plainTranscript)
+    if (!usesMountedTranscript(useUiPrefs.getState()))
       window.dispatchEvent(
         new CustomEvent(ACTIVITY_JUMP_EVENT, { detail: { chatId, source: { messageId: match.messageId } } }),
       );

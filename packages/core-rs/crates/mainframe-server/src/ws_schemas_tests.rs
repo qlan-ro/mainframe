@@ -3,7 +3,9 @@ use super::*;
 #[test]
 fn parses_a_valid_subscribe() {
     let event = parse_client_event(r#"{"type":"subscribe","chatId":"c1"}"#).unwrap();
-    assert!(matches!(event, ClientEvent::Subscribe { chat_id } if chat_id == "c1"));
+    assert!(
+        matches!(event, ClientEvent::Subscribe { chat_id, offer_snapshot_only: false } if chat_id == "c1")
+    );
 }
 
 #[test]

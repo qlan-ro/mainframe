@@ -15,7 +15,7 @@ import type { Plugin } from 'vite';
  * changes, to re-verify this. Tests and the dev server use the real modules.
  */
 const STREAMDOWN_UNUSED = new Set(['rehype-raw', 'rehype-sanitize', 'rehype-harden']);
-const STREAMDOWN_STUB = resolve(__dirname, './build-stubs/streamdown-unused.js');
+const STREAMDOWN_STUB = resolve(import.meta.dirname, './build-stubs/streamdown-unused.js');
 const streamdownImporter = /[\\/]node_modules[\\/]streamdown[\\/]/;
 
 function stubStreamdownHtmlPlugins(): Plugin {
@@ -31,13 +31,14 @@ function stubStreamdownHtmlPlugins(): Plugin {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
+  publicDir: mode === 'transcript-embed' ? false : undefined,
   base: './',
   // React Compiler (infer mode) memoizes every component and hook it can prove
   // safe; opt one out with a `'use no memo'` directive plus a one-line reason.
   plugins: [stubStreamdownHtmlPlugins(), tailwindcss(), react(), babel({ presets: [reactCompilerPreset()] })],
   resolve: {
-    alias: { '@': resolve(__dirname, './src') },
+    alias: { '@': resolve(import.meta.dirname, './src') },
   },
   // Prevent vite from obscuring rust errors
   clearScreen: false,
@@ -56,6 +57,10 @@ export default defineConfig(() => ({
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {
     target: 'es2020',
+    ...(mode === 'transcript-embed' && {
+      outDir: 'dist/transcript-embed',
+      rolldownOptions: { input: resolve(import.meta.dirname, 'transcript.html') },
+    }),
     // Don't minify for debug builds
     minify: !process.env.TAURI_ENV_DEBUG ? ('oxc' as const) : false,
     // Produce sourcemaps for debug builds

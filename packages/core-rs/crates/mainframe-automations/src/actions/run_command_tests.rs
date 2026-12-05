@@ -1,4 +1,4 @@
-//! run_command: A1 env-injection (hostile chips are inert data), cwd
+//! Run_command: per-chip environment variables (hostile chips are inert data), cwd
 //! containment, outputAs lines, non-zero exit, output cap.
 
 use serde_json::json;

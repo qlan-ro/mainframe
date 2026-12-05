@@ -6,11 +6,12 @@
  * Delete this file and `search-messages.ts` together with the old list.
  */
 import { useEffect } from 'react';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { useFindInChatStore } from './find-in-chat-store';
 import { searchMessages, rangeFromOffsets } from './search-messages';
 
 const DEBOUNCE_MS = 80;
+const COLUMN_VIEWPORT = '[data-chat-column] [data-mf-chat-thread]';
 
 /** Paint matches via the CSS Custom Highlight API and scroll the active one into view. */
 function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex: number): () => void {
@@ -24,7 +25,7 @@ function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex
     return noop;
   }
 
-  const threadEl = document.querySelector('[data-mf-chat-thread]');
+  const threadEl = document.querySelector(COLUMN_VIEWPORT);
   if (!threadEl) return noop;
 
   const allRanges: Range[] = [];
@@ -65,7 +66,7 @@ function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex
 }
 
 export function useLegacyFind() {
-  const plain = useUiPrefs((s) => s.plainTranscript);
+  const plain = useUiPrefs(usesMountedTranscript);
   const { query, isOpen, daemon, matches, activeIndex, setMatches } = useFindInChatStore();
   useEffect(() => {
     if (!isOpen || daemon || plain) return;
@@ -74,12 +75,12 @@ export function useLegacyFind() {
       if (timer) return;
       timer = setTimeout(() => {
         timer = null;
-        setMatches(searchMessages(query));
+        setMatches(searchMessages(query, document.querySelector(COLUMN_VIEWPORT)));
       }, DEBOUNCE_MS);
     };
     schedule();
     const observer = new MutationObserver(schedule);
-    const viewport = document.querySelector('[data-mf-chat-thread]');
+    const viewport = document.querySelector(COLUMN_VIEWPORT);
     if (viewport) observer.observe(viewport, { childList: true, subtree: true, characterData: true });
     return () => {
       if (timer) clearTimeout(timer);

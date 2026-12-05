@@ -1,4 +1,4 @@
-//! `run_command`. A1 (contract §6): script chips never touch shell text — each
+//! `run_command`. Script chips never touch shell text — each
 //! chip becomes its own `MF_<n>` child env var and the script gets a quoted
 //! `"$MF_<n>"` where the chip sat; only author-typed literal text is shell
 //! source. `cwd` is never shell source either: `custom` is the one mode that
@@ -34,7 +34,7 @@ pub(crate) struct ChipValue {
 }
 
 /// `{literal: string} | {chip: string}` — the run_action verb keeps chip
-/// boundaries for this one action instead of joining the ChipText (A1).
+/// boundaries for this one action instead of joining the ChipText.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub(crate) enum ScriptPart {
@@ -147,8 +147,8 @@ pub(crate) fn compile_script(parts: &[ScriptPart]) -> (String, Vec<(String, Stri
     (script, env)
 }
 
-/// cwd is never shell source — `custom` is the only mode that runs
-/// user-authored text, through realpath containment (A1).
+/// Cwd is never shell source — `custom` is the only mode that runs
+/// user-authored text, through realpath containment.
 async fn resolve_cwd(
     ctx: &ActionCtx,
     run_in: RunIn,

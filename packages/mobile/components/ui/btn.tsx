@@ -1,0 +1,64 @@
+import type { ReactNode } from 'react';
+import { Pressable } from 'react-native';
+import { Text } from './text';
+import { useColorScheme } from 'nativewind';
+import { MV_DARK, MV_LIGHT, hexAlpha } from '../../theme/tokens';
+
+export type BtnKind = 'primary' | 'tinted' | 'secondary' | 'danger';
+
+interface BtnProps {
+  kind?: BtnKind;
+  flex?: boolean;
+  small?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+  children: ReactNode;
+  testID?: string;
+}
+
+const BG_CLASSES: Record<BtnKind, string> = {
+  primary: 'bg-mv-accent',
+  tinted: '',
+  secondary: 'bg-mv-chip-bg',
+  danger: '',
+};
+
+const TEXT_CLASSES: Record<BtnKind, string> = {
+  primary: 'text-white',
+  tinted: 'text-mv-accent',
+  secondary: 'text-mv-text',
+  danger: 'text-mv-red',
+};
+
+export function Btn({ kind = 'secondary', flex, small, disabled, onPress, children, testID = 'btn' }: BtnProps) {
+  const { colorScheme } = useColorScheme();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const tintStyle =
+    kind === 'tinted'
+      ? { backgroundColor: hexAlpha(t.accent, 0.13) }
+      : kind === 'danger'
+        ? { backgroundColor: hexAlpha(t.red, 0.08) }
+        : undefined;
+
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      disabled={disabled}
+      className={[
+        'items-center justify-center',
+        small ? 'rounded-lg px-3.5 py-2' : 'rounded-r11 px-4 py-3',
+        flex ? 'flex-1' : '',
+        disabled ? 'opacity-50' : '',
+        BG_CLASSES[kind],
+      ].join(' ')}
+      style={tintStyle}
+    >
+      {typeof children === 'string' ? (
+        <Text className={`${small ? 'text-mv-15' : 'text-mv-17'} font-semibold ${TEXT_CLASSES[kind]}`}>{children}</Text>
+      ) : (
+        children
+      )}
+    </Pressable>
+  );
+}

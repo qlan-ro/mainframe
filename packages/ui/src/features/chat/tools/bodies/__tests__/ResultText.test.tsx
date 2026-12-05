@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { NestedTranscriptScope, SubagentTranscriptScope } from '../../../messages/turn/transcript-scope';
 import { ResultText } from '../ResultText';
 

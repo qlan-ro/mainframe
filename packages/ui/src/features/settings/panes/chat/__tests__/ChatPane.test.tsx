@@ -114,23 +114,18 @@ describe('ChatPane — turns to load at a time', () => {
   });
 });
 
-describe('ChatPane — plain transcript list', () => {
-  beforeEach(() => useUiPrefs.setState({ plainTranscript: false }));
-
-  it('is off by default, keeping today’s list', () => {
-    render(<ChatPane />);
-
-    expect(screen.getByTestId('settings-chat-plain-transcript')).toHaveAttribute('aria-checked', 'false');
-  });
-
-  it('turning it on saves the preference', () => {
-    render(<ChatPane />);
-
-    fireEvent.click(screen.getByTestId('settings-chat-plain-transcript'));
-
-    expect(useUiPrefs.getState().plainTranscript).toBe(true);
-    expect(screen.getByTestId('settings-chat-plain-transcript')).toHaveAttribute('aria-checked', 'true');
-  });
+it('selects one transcript scroller at a time', () => {
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  render(<ChatPane />);
+  const plain = screen.getByTestId('settings-chat-scroller-plain');
+  const shadcn = screen.getByTestId('settings-chat-scroller-shadcn');
+  expect(plain).toHaveAttribute('data-state', 'on');
+  fireEvent.click(shadcn);
+  expect(shadcn).toHaveAttribute('data-state', 'on');
+  expect(plain).toHaveAttribute('data-state', 'off');
+  expect(useUiPrefs.getState().transcriptScroller).toBe('shadcn');
+  fireEvent.click(plain);
+  expect(useUiPrefs.getState().transcriptScroller).toBe('plain');
 });
 
 it('saves the choice to fold running steps', () => {

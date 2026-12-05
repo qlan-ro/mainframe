@@ -10,11 +10,13 @@ use mainframe_types::acp::extensions::{
     MAINFRAME_META_NAMESPACE, MainframeCapabilities, QueueStateParams,
     REPLAY_RESULT_PREVIEWS_OPT_IN_KEY, REVISION_CURSORS_OPT_IN_KEY, ReplayCompleteParams,
     ResyncParams, RetryStatusParams, RevisionCursor, TURN_ROWS_OPT_IN_KEY, TranscriptClearedParams,
-    attempt_fraction,
+    WINDOWED_HISTORY_OPT_IN_KEY, attempt_fraction,
 };
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::chat::QueuedMessageRef;
 use serde_json::Value;
+
+use crate::rpc;
 
 /// Production default heartbeat cadence, matching the vendored fixtures
 /// (`heartbeat.notification.json`'s sibling `initialize.response.json`
@@ -98,12 +100,15 @@ pub fn client_opts_into_turn_rows(params: Option<&Value>) -> bool {
     client_opt_in(params, TURN_ROWS_OPT_IN_KEY)
 }
 
-/// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —
-/// absent, non-boolean, or `false` all read as not opted in.
+/// Whether an `initialize` request opted into windowed history. Windowed
+/// history resumes against revision cursors, so it also needs that opt-in.
 pub fn client_opts_into_windowed_history(params: Option<&Value>) -> bool {
-    client_opt_in(params, "windowedHistory") && client_opt_in(params, "revisionCursors")
+    client_opt_in(params, WINDOWED_HISTORY_OPT_IN_KEY)
+        && client_opt_in(params, REVISION_CURSORS_OPT_IN_KEY)
 }
 
+/// A boolean `_meta["_mainframe.dev"]` opt-in on an `initialize` request —
+/// absent, non-boolean, or `false` all read as not opted in.
 fn client_opt_in(params: Option<&Value>, key: &str) -> bool {
     params
         .and_then(|params| params.get("_meta"))
@@ -119,26 +124,21 @@ fn client_opt_in(params: Option<&Value>, key: &str) -> bool {
 /// (`ThrottledFrame::Cursor`), and is built only for a connection that opted
 /// in.
 pub fn cursor_notification(session_id: &str, cursor: &RevisionCursor) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/cursor".into(),
-        params: Some(serde_json::json!(CursorParams {
+    rpc::notification(
+        "_mainframe.dev/cursor",
+        CursorParams {
             session_id: session_id.to_string(),
             epoch: cursor.epoch.clone(),
             revision: cursor.revision,
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/heartbeat` notification: `sequence` lets a client
 /// detect a gap (a jump larger than one) and resume instead of heuristically
 /// refetching.
 pub fn heartbeat_notification(sequence: u64) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/heartbeat".into(),
-        params: Some(serde_json::json!(HeartbeatParams { sequence })),
-    }
+    rpc::notification("_mainframe.dev/heartbeat", HeartbeatParams { sequence })
 }
 
 /// The `_mainframe.dev/gate_resolved` notification: sent to every attached
@@ -147,14 +147,13 @@ pub fn heartbeat_notification(sequence: u64) -> JsonRpcNotification {
 /// string form of the gate's `session/request_permission` JSON-RPC id
 /// (`gate-{requestId}`) — exactly what the client keyed the pending gate under.
 pub fn gate_resolved_notification(session_id: &str, rpc_id: &str) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/gate_resolved".into(),
-        params: Some(serde_json::json!(GateResolvedParams {
+    rpc::notification(
+        "_mainframe.dev/gate_resolved",
+        GateResolvedParams {
             session_id: session_id.to_string(),
             request_id: rpc_id.to_string(),
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/compaction` notification: live compaction progress
@@ -164,14 +163,13 @@ pub fn compaction_notification(
     session_id: &str,
     phase: CompactionWirePhase,
 ) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/compaction".into(),
-        params: Some(serde_json::json!(CompactionParams {
+    rpc::notification(
+        "_mainframe.dev/compaction",
+        CompactionParams {
             session_id: session_id.to_string(),
             phase,
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/retry_status` notification: a provider call is being
@@ -187,29 +185,27 @@ pub fn retry_status_notification(
         .and_then(attempt_fraction)
         .filter(|(n, _)| *n == attempt)
         .map(|(_, m)| m);
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/retry_status".into(),
-        params: Some(serde_json::json!(RetryStatusParams {
+    rpc::notification(
+        "_mainframe.dev/retry_status",
+        RetryStatusParams {
             session_id: session_id.to_string(),
             attempt,
             max_attempts,
             reason: reason.map(str::to_string),
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/transcript_cleared` notification: the server wiped
 /// the session's transcript (plan-mode clear-context); attached clients
 /// re-resume to converge — the facade successor to `messages.cleared`.
 pub fn transcript_cleared_notification(session_id: &str) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/transcript_cleared".into(),
-        params: Some(serde_json::json!(TranscriptClearedParams {
+    rpc::notification(
+        "_mainframe.dev/transcript_cleared",
+        TranscriptClearedParams {
             session_id: session_id.to_string(),
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/queue_state` notification: the session's full
@@ -219,14 +215,13 @@ pub fn queue_state_notification(
     session_id: &str,
     refs: Vec<QueuedMessageRef>,
 ) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/queue_state".into(),
-        params: Some(serde_json::json!(QueueStateParams {
+    rpc::notification(
+        "_mainframe.dev/queue_state",
+        QueueStateParams {
             session_id: session_id.to_string(),
             refs,
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/resync` notification: the daemon's view of the chat
@@ -235,13 +230,12 @@ pub fn queue_state_notification(
 /// failed after its reply — so the client re-resumes, with no reducer wipe,
 /// unlike `transcript_cleared`. Cache retention alone never raises it.
 pub fn resync_notification(session_id: &str) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/resync".into(),
-        params: Some(serde_json::json!(ResyncParams {
+    rpc::notification(
+        "_mainframe.dev/resync",
+        ResyncParams {
             session_id: session_id.to_string(),
-        })),
-    }
+        },
+    )
 }
 
 /// The `_mainframe.dev/replay_complete` notification: closes exactly one
@@ -250,14 +244,13 @@ pub fn resync_notification(session_id: &str) -> JsonRpcNotification {
 /// only when a resume delivery failed after its reply went out; a normal close
 /// omits the key entirely.
 pub fn replay_complete_notification(session_id: &str, aborted: bool) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/replay_complete".into(),
-        params: Some(serde_json::json!(ReplayCompleteParams {
+    rpc::notification(
+        "_mainframe.dev/replay_complete",
+        ReplayCompleteParams {
             session_id: session_id.to_string(),
             aborted: aborted.then_some(true),
-        })),
-    }
+        },
+    )
 }
 
 #[cfg(test)]

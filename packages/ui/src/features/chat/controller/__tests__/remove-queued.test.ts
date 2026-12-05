@@ -16,7 +16,7 @@ import { cancelQueuedMessage } from '../../../../lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import type { ChatActionHost } from '../chat-actions';
 import { removeQueuedMessage } from '../remove-queued';
-import { createChatThreadState } from '../chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const CHAT_ID = 'chat-remove';
 

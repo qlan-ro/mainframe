@@ -21,8 +21,9 @@ impl OrchestrationService {
             .into_iter()
             .map(|e| AgentOutboxEntry {
                 system_originated: matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }),
-                delivery: (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. }))
-                    .then_some(OutboxDelivery::Stalled),
+                delivery: (e.steer.as_ref().is_some_and(|attempt| !attempt.awaiting)
+                    || (held && matches!(e.kind, crate::outbox::OutboxKind::TaskResult { .. })))
+                .then_some(OutboxDelivery::Stalled),
                 entry_id: e.entry_id,
                 from_chat_id: e.from_chat_id,
                 preview: e.preview,
@@ -58,14 +59,11 @@ impl OrchestrationService {
             return;
         };
         if let Some(task_id) = self.tracked_task(chat_id) {
-            let interrupted = matches!(
-                event,
-                DaemonEvent::ChatUpdated {
-                    reason: Some(ChatUpdatedReason::Interrupted),
-                    ..
-                }
-            );
-            self.advance_or_warn(&task_id, interrupted).await;
+            let reason = match event {
+                DaemonEvent::ChatUpdated { reason, .. } => *reason,
+                _ => None,
+            };
+            self.advance_or_warn(&task_id, reason).await;
         }
         // After advancing, which reads the stopping flag.
         self.settle_turn(chat_id).await;
@@ -84,12 +82,12 @@ impl OrchestrationService {
 
     async fn reconcile_tracked_tasks(&self) {
         for task_id in self.tracked_tasks() {
-            self.advance_or_warn(&task_id, false).await;
+            self.advance_or_warn(&task_id, None).await;
         }
     }
 
-    async fn advance_or_warn(&self, task_id: &str, interrupted: bool) {
-        if let Err(err) = self.advance(task_id, interrupted).await {
+    async fn advance_or_warn(&self, task_id: &str, reason: Option<ChatUpdatedReason>) {
+        if let Err(err) = self.advance(task_id, reason).await {
             tracing::warn!(task_id, error = %err, "failed to advance a delegated task");
         }
     }
@@ -104,8 +102,9 @@ impl OrchestrationService {
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 let event = tokio::select! {
-                    _ = tick.tick(), if svc.has_tracked_tasks() => {
+                    _ = tick.tick(), if svc.has_tracked_tasks() || !svc.steer_backoff.is_empty() => {
                         svc.reconcile_tracked_tasks().await;
+                        svc.retry_stalled_steers().await;
                         continue;
                     }
                     event = rx.recv() => event,

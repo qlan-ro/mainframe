@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    file_change_input, is_exec_error, make_message, mcp_result_content, reasoning_text, text_block,
+    file_change_input, make_message, mcp_result_content, reasoning_text, text_block,
     thinking_block, tool_result_block, tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
     CardMap, CollabCtx, handle_collab_tool_call, handle_sub_agent_activity, resolve_open_cards,
 };
+use crate::item_outcome::item_result_block;
 use crate::item_types::{PatchChangeKind, ThreadItem};
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
@@ -29,19 +30,17 @@ pub fn convert_thread_items<'a>(
     children: impl Into<ChildSources<'a>>,
     agent_meta_by_thread: &HashMap<String, AgentMetadata>,
 ) -> Vec<ChatMessage> {
-    let ChildSources {
-        items: child_items_by_thread,
-        turns: child_turns,
-    } = children.into();
+    let children = children.into();
     let mut messages: Vec<ChatMessage> = Vec::new();
     // Stash spawnAgent prompts (keyed by child thread id) so the matching `wait`
     // item can use them as the TaskGroup card's description.
-    let mut spawn_prompts: HashMap<String, String> = HashMap::new();
+    let spawn_prompts = crate::history_collab_resolve::spawn_prompts(items);
     let mut cards: CardMap = HashMap::new();
     let ctx = CollabCtx {
         chat_id,
-        child_items_by_thread,
-        child_turns,
+        child_items_by_thread: children.items,
+        child_turns: children.turns,
+        rollout_briefs: children.rollout_briefs,
         agent_meta_by_thread,
     };
 
@@ -70,20 +69,17 @@ pub fn convert_thread_items<'a>(
                     ChatMessageType::Assistant,
                     vec![crate::command_metadata::tool_block(c)],
                 ));
-                messages.push(make_message(
-                    &format!("{}:result", c.id),
-                    chat_id,
-                    ChatMessageType::ToolResult,
-                    vec![tool_result_block(
-                        &c.id,
-                        &c.aggregated_output,
-                        is_exec_error(c.exit_code),
-                        None,
-                    )],
-                ));
+                if let Some(result) = crate::command_metadata::result_block(c) {
+                    messages.push(make_message(
+                        &format!("{}:result", c.id),
+                        chat_id,
+                        ChatMessageType::ToolResult,
+                        vec![result],
+                    ));
+                }
             }
             ThreadItem::FileChange(f) => {
-                let is_error = f.status == "failed" || f.status == "declined";
+                let is_error = f.status == "failed";
                 for (index, change) in f.changes.iter().enumerate() {
                     let tool_id = format!("{}:{}", f.id, index);
                     let is_add = matches!(change.kind, PatchChangeKind::Add);
@@ -105,7 +101,7 @@ pub fn convert_thread_items<'a>(
                         &format!("{tool_id}:result"),
                         chat_id,
                         ChatMessageType::ToolResult,
-                        vec![tool_result_block(&tool_id, "OK", is_error, sp)],
+                        vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                     ));
                 }
             }
@@ -148,7 +144,7 @@ pub fn convert_thread_items<'a>(
                 messages.push(message);
             }
             ThreadItem::CollabAgentToolCall(item) => {
-                handle_collab_tool_call(item, &mut messages, &mut spawn_prompts, &mut cards, &ctx);
+                handle_collab_tool_call(item, &mut messages, &spawn_prompts, &mut cards, &ctx);
             }
             ThreadItem::SubAgentActivity(a) => {
                 handle_sub_agent_activity(a, &mut messages, &spawn_prompts, &mut cards, &ctx);
@@ -187,7 +183,7 @@ pub fn convert_thread_items<'a>(
                     vec![tool_use_block(&d.id, &name, input)],
                 ));
             }
-            // todoList — skip for now
+            ThreadItem::MainframeQuestion(q) => messages.extend(q.messages(chat_id)),
             _ => {}
         }
     }
@@ -200,7 +196,7 @@ pub fn convert_thread_items<'a>(
     messages
 }
 
-fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
+pub(crate) fn user_message_text(u: &crate::item_types::UserMessageItem) -> String {
     u.content
         .as_ref()
         .and_then(|blocks| {

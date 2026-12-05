@@ -1,9 +1,15 @@
 /**
- * shadcn Code Block (radix-vega), copied in from the registry. Three changes:
- * lucide icons in place of the registry's icon placeholder; an optional visible
- * `label` on the copy button ("Copy" / "Copied"), which the transcript's code
- * blocks have always shown; and the focused body shows the 2 px focus line on
- * the frame (C3) instead of a ring.
+ * shadcn Code Block (radix-vega), copied in from the registry. Mainframe's changes:
+ * - lucide icons in place of the registry's icon placeholder;
+ * - Mainframe's tokens: the 8 px code radius, the code tint under a hairline, a
+ *   `terminal` variant on the terminal's own ground, and the transcript's diff tints
+ *   and marker inks on `added` and `removed`;
+ * - the focused content draws the 2 px focus line on the frame (C3), not a ring;
+ * - `CodeBlockLine`'s `number`: a number sets the line's own number in the gutter
+ *   (a diff numbers each line by the side it belongs to, so its numbers repeat and
+ *   skip), and `null` leaves the line unnumbered (a hunk break, what a read printed
+ *   after the file). Lines after it count on from there. It only changes the counter
+ *   the gutter already draws, so the gutter's width, gap and ink stay the component's.
  */
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
@@ -12,12 +18,13 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 const codeBlockVariants = cva(
-  'group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg text-sm has-[[data-slot=code-block-content]:focus-visible]:focus-line data-[size=sm]:text-xs',
+  'group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-md text-sm has-[[data-slot=code-block-content]:focus-visible]:focus-line data-[size=sm]:text-xs',
   {
     variants: {
       variant: {
-        default: 'border border-input text-foreground dark:bg-input/30',
+        default: 'border border-border bg-code-surface text-foreground',
         destructive: 'border border-destructive/30 text-destructive dark:border-destructive/40',
+        terminal: 'border border-border bg-mf-tr-term text-mf-tr-term-ink',
       },
     },
     defaultVariants: {
@@ -84,13 +91,12 @@ function CodeBlockActions({ className, ...props }: React.ComponentProps<'div'>) 
 
 function CodeBlockCopyButton({
   value,
-  label = false,
   variant = 'ghost',
   size = 'icon-xs',
   className,
   onClick,
   ...props
-}: React.ComponentProps<typeof Button> & { value: string; label?: boolean }) {
+}: React.ComponentProps<typeof Button> & { value: string }) {
   const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
@@ -121,7 +127,6 @@ function CodeBlockCopyButton({
         {...props}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
-        {label && (copied ? 'Copied' : 'Copy')}
       </Button>
       <span aria-live="polite" className="sr-only">
         {copied ? 'Copied' : ''}
@@ -173,13 +178,13 @@ function CodeBlockContent({
 }
 
 const codeBlockLineVariants = cva(
-  "relative -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
+  "relative -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_''] data-unnumbered:[counter-increment:none]! data-unnumbered:before:content-['']!",
   {
     variants: {
       variant: {
         default: '',
-        added: "bg-muted after:content-['+']",
-        removed: "bg-destructive/10 after:text-destructive after:content-['−']",
+        added: "mf-tr-add after:text-(--mf-tr-add-ink) after:content-['+']",
+        removed: "mf-tr-del after:text-(--mf-tr-del-ink) after:content-['−']",
         highlighted: 'bg-muted',
       },
     },
@@ -192,9 +197,15 @@ const codeBlockLineVariants = cva(
 function CodeBlockLine({
   className,
   variant = 'default',
+  number,
+  style,
   children,
   ...props
-}: React.ComponentProps<'span'> & VariantProps<typeof codeBlockLineVariants>) {
+}: React.ComponentProps<'span'> &
+  VariantProps<typeof codeBlockLineVariants> & {
+    /** This line's own number in the gutter; `null` for a line with none. */
+    number?: number | null;
+  }) {
   // An empty line holds a newline so copying a selection keeps blank lines.
   const empty =
     children === undefined ||
@@ -206,6 +217,9 @@ function CodeBlockLine({
     <span
       data-slot="code-block-line"
       data-variant={variant}
+      data-unnumbered={number === null || undefined}
+      // No increment on a numbered line, so its number holds whatever order an engine applies set and increment in.
+      style={typeof number === 'number' ? { counterIncrement: 'none', counterSet: `line ${number}`, ...style } : style}
       className={cn(codeBlockLineVariants({ variant }), className)}
       {...props}
     >

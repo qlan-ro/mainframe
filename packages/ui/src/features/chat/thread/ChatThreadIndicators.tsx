@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
 import { errorMessage } from '@/lib/error-message';
-import { messageCount } from '../view-model/placeholder';
+import { messageCount } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
 
 export function LoadErrorBanner() {
   const extras = useChatExtras();
@@ -37,9 +37,8 @@ export function ChatThreadLoadingSpinner() {
   const threadId = useSideAwareThreadId();
   // assistant-ui's stand-in for the coming reply is no history.
   const messages = useThreadMessagesSelector(messageCount);
-  const isDraft = threadId?.startsWith('__LOCALID_') === true;
   const loadState = extras?.state.loadState.type;
-  const loading = loadState === 'loading' && messages === 0 && !isDraft;
+  const loading = loadState === 'loading' && messages === 0;
   const visible = useDelayedVisible(loading, {
     delay: LOADING_DELAY_MS,
     minVisible: LOADING_MIN_VISIBLE_MS,

@@ -1,5 +1,5 @@
-//! When-triggers (contract §1): `schedule | event | webhook` (manual is
-//! implicit — every automation can be run by hand).
+//! When-triggers: `schedule | event | webhook` (manual is implicit — every automation can be run by
+//! hand).
 
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +63,7 @@ pub struct WeeklySchedule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EveryNHoursSchedule {
-    /// The picker offers only divisors of 24 (contract §1).
+    /// The picker offers only divisors of 24.
     pub n: u32,
 }
 
@@ -102,7 +102,7 @@ pub struct EventTrigger {
     pub automation_id: Option<String>,
 }
 
-/// Server-side match predicate a webhook trigger opts into (contract §4).
+/// Server-side match predicate a webhook trigger opts into.
 /// GitHub PR opened/merged are webhook presets, NOT event triggers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

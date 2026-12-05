@@ -10,7 +10,6 @@ use std::collections::HashSet;
 
 use mainframe_types::acp::update::SessionUpdate;
 
-use super::updates::{clear_update, create_update};
 use super::{SessionState, revise_update};
 use crate::encoder::EncodedItem;
 use crate::encoder::delta::EncodedDelta;
@@ -151,29 +150,12 @@ impl SessionState {
             .flat_map(|(_, items)| items.iter().map(EncodedItem::id))
             .collect();
 
-        let mut vanished: Vec<String> = old_ids
+        let gone = old_ids
             .into_iter()
-            .filter(|id| !new_ids.contains(id.as_str()))
-            .filter(|id| !matches!(self.items.get(id), Some(EncodedItem::ToolCall { .. })))
-            .collect();
-        vanished.sort();
-        let mut updates: Vec<SessionUpdate> = vanished
-            .into_iter()
-            .filter_map(|id| self.items.remove(&id))
-            .map(|item| clear_update(&item))
-            .collect();
-
-        for (_, items) in &delta.changes {
-            for item in items {
-                self.items_compared += 1;
-                let item = self.previewed(item);
-                match self.items.get(item.id()) {
-                    None => updates.push(create_update(&item)),
-                    Some(prev) if *prev == *item => {}
-                    Some(prev) => updates.extend(revise_update(prev, &item)),
-                }
-                self.items.insert(item.id().to_string(), item.into_owned());
-            }
+            .filter(|id| !new_ids.contains(id.as_str()));
+        let mut updates = self.clear_vanished(gone);
+        for item in delta.changes.iter().flat_map(|(_, items)| items) {
+            self.compare(item, &mut updates);
         }
 
         self.containers.update(delta);

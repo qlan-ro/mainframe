@@ -1,21 +1,26 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { hasEarlierSteps, resumedAgentId, stepsFromHistory, subagentFact } from '../../view-model/subagent-facts';
-import { resumeIndex } from '../../view-model/subagent-resume-index';
+import {
+  hasEarlierSteps,
+  resumedAgentId,
+  stepsFromHistory,
+  subagentFact,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { resumeIndex } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-resume-index';
 import { PanelRight } from 'lucide-react';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
-import { agentLaunched, argText } from '../../view-model/turn/tool-values';
+import { agentLaunched, argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { useThreadMessagesSelector } from '../../view-model/message-data';
-import { rowName } from '../../view-model/turn/tool-row';
+import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import { resolveResultText } from '../../tools/shared';
-import type { ToolPart } from '../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ResultText } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { HistoricalAgentSteps } from './HistoricalAgentSteps';
 import { AgentSteps } from './AgentSteps';
 import { useAgentStop, useAgentWork } from './agent-world';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
 import { RowGlyph } from './RowGlyph';
 import { StopAction } from './StopAction';
 import { useStepDuration } from './StepClock';
@@ -146,9 +151,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         historical?.toolUseCount == null ? undefined : `${historical.toolUseCount} tools`,
         historical?.tokens == null ? undefined : `${historical.tokens} tokens`,
       )}
-      tone={
-        status === 'failed' ? 'fail' : status === 'needs-you' || status === 'awaiting-approval' ? 'warn' : undefined
-      }
+      status={traceStatus(status)}
       actions={
         chatId && (
           <>
@@ -171,7 +174,6 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
         )
       }
       defaultOpen={failed}
-      steps
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >

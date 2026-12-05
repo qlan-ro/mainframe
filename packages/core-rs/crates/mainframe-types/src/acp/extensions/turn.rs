@@ -2,6 +2,8 @@
 //! facade sends a client that opts into `turnRows`.
 use serde::{Deserialize, Serialize};
 
+use super::TurnCompletion;
+
 /// [`super::ItemMeta::turn`]: where an item sits in its turn, and the facts
 /// the daemon reads of it there. Facts are computed over the whole turn, so
 /// they are the same live, replayed and from history, whatever window a
@@ -51,6 +53,13 @@ pub struct TurnItemMeta {
     /// agent's own transcript (`subagent_history_page`) number them alike.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round: Option<u32>,
+    /// Work that outlived the turn which started it and has ended: a delegated
+    /// task's delivered result, a background agent's or command's notification,
+    /// a Codex sub-agent's completion. On the items that carry the end (the
+    /// container that delivered it, or the launching call itself when the end
+    /// arrives on it), naming the launching calls, wherever they sit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completes: Option<Vec<TurnCompletion>>,
 }
 
 impl TurnItemMeta {
@@ -66,6 +75,7 @@ impl TurnItemMeta {
             absorbed_by: None,
             facts: None,
             round: None,
+            completes: None,
         }
     }
 }

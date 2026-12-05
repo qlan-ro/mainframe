@@ -30,27 +30,38 @@ pub(super) async fn read_tasks(path: Option<&str>, session: &str) -> HashMap<Str
         let Some(blocks) = record["message"]["content"].as_array() else {
             continue;
         };
-        let single_result = blocks
-            .iter()
-            .filter(|block| block["type"] == "tool_result")
-            .count()
-            == 1;
-        let record_task_id = single_result
-            .then(|| record["toolUseResult"]["backgroundTaskId"].as_str())
-            .flatten();
         for block in blocks {
             if let Some(call) = bash_call(block) {
                 calls.insert(call.id.clone(), call);
             } else if block["type"].as_str() == Some("tool_result")
                 && let Some(tool_id) = block["tool_use_id"].as_str()
                 && let Some(call) = calls.remove(tool_id)
-                && let Some(task_id) = background_result(block, record_task_id)
+                && let Some((_, task_id)) = background_launch(&record, block)
             {
                 tasks.insert(task_id.to_owned(), call);
             }
         }
     }
     tasks
+}
+
+/// A transcript `tool_result` block of `record` that started a background
+/// command: the launching call and the task id its notifications name.
+pub fn background_launch<'a>(record: &'a Value, block: &'a Value) -> Option<(&'a str, &'a str)> {
+    if block["type"].as_str() != Some("tool_result") {
+        return None;
+    }
+    let tool_id = block["tool_use_id"].as_str()?;
+    let blocks = record["message"]["content"].as_array()?;
+    let single_result = blocks
+        .iter()
+        .filter(|block| block["type"] == "tool_result")
+        .count()
+        == 1;
+    let record_task_id = single_result
+        .then(|| record["toolUseResult"]["backgroundTaskId"].as_str())
+        .flatten();
+    Some((tool_id, background_result(block, record_task_id)?))
 }
 
 fn bash_call(block: &Value) -> Option<BashCall> {

@@ -80,18 +80,24 @@ impl ClaudeSession {
     /// A user message the CLI folds into the running turn at its next tool
     /// boundary (`priority: "next"`). Never `"now"`: that aborts in-flight
     /// tool batches (`terminal_reason: "aborted_tools"`).
-    pub async fn steer(
+    pub(super) async fn write_steer(
         &self,
         message: String,
         images: Vec<ImageInput>,
         uuid: Option<String>,
+        synthetic: bool,
     ) -> Result<(), AdapterError> {
         if !self.is_spawned() {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let chat_id = self.state().chat_id.clone();
-        let payload =
-            crate::user_payload::build_steer_payload(&chat_id, &message, &images, uuid.as_deref());
+        let payload = crate::user_payload::build_steer_payload(
+            &chat_id,
+            &message,
+            &images,
+            uuid.as_deref(),
+            synthetic,
+        );
         self.write_stdin(payload.to_string())
     }
     pub async fn respond_to_permission(
@@ -231,7 +237,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         "toolUseID": response.tool_use_id,
     });
 
-    let tool_name = response.tool_name.as_deref();
     if response.behavior == ControlBehavior::Allow {
         if let Some(ui) = &response.updated_input {
             inner["updatedInput"] = serde_json::to_value(ui).unwrap_or(Value::Null);
@@ -243,9 +248,6 @@ fn permission_inner(response: &ControlResponse, behavior_str: &str) -> Value {
         }
     } else {
         inner["message"] = Value::String(denial_message(response));
-        if tool_name != Some("AskUserQuestion") && tool_name != Some("ExitPlanMode") {
-            inner["interrupt"] = Value::Bool(true);
-        }
     }
 
     inner

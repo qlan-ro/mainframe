@@ -2,12 +2,13 @@
 import { AppWindow, ExternalLink } from 'lucide-react';
 import { useOpenArtifact } from '@/features/artifacts/use-open-artifact';
 import { useOpenExternal } from '../../links/use-open-link';
-import { describeArtifactCall } from '../../tools/cards/artifact-call';
+import { describeArtifactCall } from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 import { ResultBlock } from '../../tools/bodies/ResultText';
 import { BodyNote } from '../../tools/bodies/Surface';
 import { resolveResultText } from '../../tools/shared';
-import { record } from '../../view-model/turn/values';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
+import { useStepThinking } from './TurnProgress';
 import { RowGlyph, Spinner } from './RowGlyph';
 import { receiptText, useToolFacts, type ToolRowProps } from './ToolRow';
 import { useStepDuration } from './StepClock';
@@ -35,6 +36,7 @@ function OpenActions({ url }: { url: string }) {
 }
 
 export function ArtifactRow({ unit, part, turnKey }: ToolRowProps) {
+  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
   const facts = useToolFacts({ unit, part });
   const { status } = facts;
   const { text } = resolveResultText(part.result);
@@ -47,16 +49,18 @@ export function ArtifactRow({ unit, part, turnKey }: ToolRowProps) {
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-row-${part.toolCallId}`}
-      name={[call.verb, call.label].filter(Boolean).join(' ')}
+      name={thinking ? 'Thinking' : [call.verb, call.label].filter(Boolean).join(' ')}
+      {...thinkingProps}
       statusWord={STATUS_WORDS[status]}
       icon={<RowGlyph icon={KIND_ICONS.artifact} status={status} />}
       verb={status === 'success' ? call.verb.replace(/^Publish/, 'Published').replace(/^Create/, 'Created') : call.verb}
       target={call.label}
       receipt={receiptText(facts.receipt, duration)}
-      tone={failed ? 'fail' : undefined}
+      status={traceStatus(status)}
       actions={status === 'success' && call.url ? <OpenActions url={call.url} /> : undefined}
       defaultOpen={failedOpen}
       tool={part.toolName}
+      output
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
       {showText ? (

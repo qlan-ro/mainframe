@@ -58,6 +58,7 @@ fn page_rounds(
         before: None,
         containers,
         until_item_id: None,
+        workflow_run_id: None,
     };
     let page = subagent_page(own, request, PageOptions::default());
     let updates = serde_json::to_value(page.updates.expect("updates")).unwrap();

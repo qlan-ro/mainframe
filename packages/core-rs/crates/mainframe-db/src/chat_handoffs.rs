@@ -86,6 +86,7 @@ impl HandoffsRepository {
     /// pending (its own status and delivery time are ignored), and stamps
     /// `segment.start_marker` (if unset) with the value the block's
     /// `segment="…"` attribute carries, all in one transaction.
+    /// A newly generated handoff uses the target segment ID as its marker.
     pub fn insert_pending(
         &self,
         record: &HandoffRecord,

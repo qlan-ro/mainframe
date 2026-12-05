@@ -8,6 +8,7 @@ mod prompt;
 mod replay;
 mod retry;
 mod turn;
+mod turn_completion;
 use crate::adapter::ControlResponse;
 use crate::chat::{DiffHunk, QueuedMessageRef};
 pub use capabilities::{
@@ -20,6 +21,7 @@ pub use prompt::*;
 pub use replay::*;
 pub use retry::*;
 pub use turn::*;
+pub use turn_completion::*;
 
 /// The `_meta` key every extension value below is namespaced under.
 pub const MAINFRAME_META_NAMESPACE: &str = "_mainframe.dev";
@@ -92,6 +94,9 @@ pub struct ItemMeta {
     /// its `title` is the task description, not a tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<bool>,
+    /// On a failed tool call: it never ran, because it was refused (#563).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_denied: Option<bool>,
     /// On a sub-agent card: it has more steps than the preview it carries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent_earlier_steps: Option<bool>,

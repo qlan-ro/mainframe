@@ -1,4 +1,5 @@
-import { cancelQueuedMessage } from '../../../lib/api/chats';
+import { cancelQueuedMessage, editQueuedMessage, resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api/chats';
+import { matchQueued } from '../composer/queue/sent-order';
 import { mfToast } from '@/lib/toast';
 import type { ChatActionHost } from './chat-actions';
 
@@ -28,4 +29,20 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
       });
       return false;
   }
+}
+
+export async function resumeQueue(host: ChatActionHost): Promise<void> {
+  await resumeQueuedMessages(host.getPort(), host.getDaemonId());
+  host.announceUserSend();
+}
+
+export async function sendQueueNow(host: ChatActionHost, messageId: string): Promise<void> {
+  await sendHeldQueueNow(host.getPort(), host.getDaemonId(), messageId);
+  host.announceUserSend();
+}
+
+export async function editQueued(host: ChatActionHost, messageId: string, content: string): Promise<void> {
+  const chatId = host.getDaemonId();
+  matchQueued(chatId, Object.values(host.getState().interactions.queued));
+  await editQueuedMessage(host.getPort(), chatId, messageId, content);
 }

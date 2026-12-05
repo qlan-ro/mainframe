@@ -1,7 +1,10 @@
 import { create } from 'zustand';
-import type { TranscriptMessage, TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptMessageLike,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
 import { normalizeMessage } from '../../view-model/aui-bridge';
 import {
@@ -40,9 +43,12 @@ interface Entry {
   settled?: boolean;
 }
 
+export type SubagentHistoryEntry = Entry;
 export type RequestPage = (before?: string, untilItemId?: string) => Promise<HistoryPageResult>;
 export const useSubagentHistoryStore = create<{ entries: ReadonlyMap<string, Entry> }>(() => ({ entries: new Map() }));
-export const historyKey = (chatId: string, agentId: string) => JSON.stringify([chatId, agentId]);
+/** `scope` narrows the identity further: a workflow agent's run and native ids, so a retry at the same index is apart. */
+export const historyKey = (chatId: string, agentId: string, ...scope: string[]) =>
+  JSON.stringify([chatId, agentId, ...scope]);
 
 export function releaseSubagentHistory(chatId: string) {
   const entries = new Map(useSubagentHistoryStore.getState().entries);

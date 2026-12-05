@@ -10,7 +10,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use mainframe_types::orchestration::SecretToken;
 use mainframe_types::sync::LockExt as _;
-use rand::RngCore;
+use rand::Rng;
 use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_util::sync::CancellationToken;
@@ -83,7 +83,7 @@ impl CredentialRegistry {
     /// previous one (a respawn or provider switch replaces the process).
     pub(crate) fn issue(&self, chat_id: &str, session_id: &str) -> SecretToken {
         let mut bytes = [0u8; 32];
-        rand::thread_rng().fill_bytes(&mut bytes);
+        rand::rng().fill_bytes(&mut bytes);
         let raw = URL_SAFE_NO_PAD.encode(bytes);
         let digest = hash(&raw);
         let mut inner = self.lock();
@@ -154,6 +154,15 @@ impl CredentialRegistry {
     #[must_use]
     pub fn has_credential(&self, chat_id: &str) -> bool {
         self.lock().by_chat.contains_key(chat_id)
+    }
+
+    pub(crate) fn has_waiter(&self, chat_id: &str) -> bool {
+        let inner = self.lock();
+        inner
+            .by_chat
+            .get(chat_id)
+            .and_then(|digest| inner.by_hash.get(digest))
+            .is_some_and(|caller| caller.waits.available_permits() < MAX_CONCURRENT_WAITS)
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

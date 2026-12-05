@@ -14,6 +14,14 @@ impl SessionSinkImpl {
     }
 
     pub(super) fn handle_queued_processed(&self, uuid: &str) {
+        // Before the ref goes: a reader that sees the ref gone then finds it.
+        let awaited = self.shared.note_input_receipt(&self.chat_id, uuid);
+        if awaited
+            && let Some(manager) = self.shared.manager.get().and_then(std::sync::Weak::upgrade)
+        {
+            // Wakes the delivery that waits on it (orchestration's flush).
+            manager.emit_chat_updated(&self.chat_id);
+        }
         let steered = self
             .shared
             .queued_for_chat(&self.chat_id)

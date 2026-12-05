@@ -1,8 +1,8 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { expect, it } from 'vitest';
-import { AcpItemAccumulator } from '@/features/chat/view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '@/features/chat/view-model/convert-acp-item';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { normalizeMessage } from '@/features/chat/view-model/aui-bridge';
 import { mergeSteps } from '../merge-steps';
 

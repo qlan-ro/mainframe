@@ -213,6 +213,15 @@ describe('claimReducer — local-clear', () => {
   });
 });
 
+describe('claimReducer — replaced (#438)', () => {
+  it('drops the claim when another tunnel takes its port, and ignores other ports', () => {
+    const replaced: ClaimSignal = { type: 'replaced', httpPort: HTTP, port: PORT };
+    expect(claimReducer(claim({ sawEntry: true }), replaced)).toBeNull();
+    const other = claim({ port: 4000 });
+    expect(claimReducer(other, replaced)).toBe(other);
+  });
+});
+
 describe('claimReducer — signals for a port this claim does not name', () => {
   const foreign: ClaimSignal[] = [
     issued({ port: 4000, entryExisted: true }),

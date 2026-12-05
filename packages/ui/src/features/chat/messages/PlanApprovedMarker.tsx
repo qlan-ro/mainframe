@@ -1,7 +1,7 @@
 /** An approved plan's marker: the pill, and the plan's markdown under it. */
 import { MARKER_ICONS, usePlanMode } from '../tools/markers/EventMarker';
 import { MarkerPill } from '../tools/markers/MarkerPill';
-import { approvedPlan } from '../view-model/turn/marker-facts';
+import { approvedPlan } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/marker-facts';
 import { Prose } from './turn/Prose';
 
 /** The clear-context path: the plan comes back as the first message of a fresh context. */

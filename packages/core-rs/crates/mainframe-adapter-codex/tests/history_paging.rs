@@ -195,28 +195,8 @@ fn shape(messages: &[ChatMessage]) -> Vec<serde_json::Value> {
         .collect()
 }
 
-#[tokio::test]
-async fn a_sub_agent_spanning_pages_is_one_card_equal_to_the_whole_read() {
-    let dir = tempdir().unwrap();
-    let capture = dir.path().join("capture.jsonl");
-    let fake = write_fake_app_server(dir.path(), &capture, COLLAB_SERVER);
-    let session = session(Some("thread-1"), None, &fake);
-
-    // The first page names the child without opening it, so paging goes on
-    // to the turn that does, even though the caller was already satisfied.
-    let page = window(&session, |_| true).await.expect("the CLI pages");
-    let whole = session.load_history().await.unwrap();
-
-    assert!(!page.older);
-    let rendered = serde_json::to_string(&page.messages).unwrap();
-    assert!(rendered.contains("CHILD STEP"), "{rendered}");
-    assert_eq!(shape(&page.messages), shape(&whole));
-    let requests = captured_requests(&capture);
-    assert_eq!(
-        requests_with_method(&requests, "thread/turns/list").len(),
-        3
-    );
-}
+#[path = "history_paging/subagent.rs"]
+mod subagent;
 
 #[tokio::test]
 async fn a_sub_agent_whose_opening_turn_is_out_of_reach_reads_the_whole_thread() {
@@ -272,6 +252,7 @@ async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one()
     let fake = write_fake_app_server(dir.path(), &capture, PAGED_SERVER);
     let session = session(Some("thread-1"), None, &fake);
     session.set_scan_deps(CodexScanDeps {
+        question_records: None,
         registry,
         rollout: RolloutReaderDeps {
             sessions_root: Some(root),

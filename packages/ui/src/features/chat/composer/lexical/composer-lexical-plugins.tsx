@@ -118,6 +118,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
     const detach = bridge.attach({
       insertPick: (request) => insertTriggerPick(editor, request),
       openMention: () => openMentionInEditor(editor),
+      focus: () => editor.focus(undefined, { defaultSelection: 'rootEnd' }),
     });
     const unregister = mergeRegister(
       editor.registerUpdateListener(({ editorState, tags }) => {
@@ -130,6 +131,7 @@ export function ComposerBridgePlugin({ bridge, aria }: { bridge: LexicalComposer
       editor.registerRootListener((root) => {
         if (!root) return;
         root.dataset.testid = 'chat-composer-input';
+        root.dataset.slot = 'input-group-control';
         root.dataset.mfComposerInput = '';
         root.dataset.noring = '';
       }),

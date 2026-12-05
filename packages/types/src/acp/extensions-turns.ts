@@ -27,6 +27,28 @@ export const TurnFactsSchema = z
   .loose();
 export type TurnFacts = z.infer<typeof TurnFactsSchema>;
 
+/** How work that outlived its turn ended (`TurnCompletion.status`). */
+export const CompletionStatusSchema = z.enum(['completed', 'failed', 'stopped']);
+export type CompletionStatus = z.infer<typeof CompletionStatusSchema>;
+
+/** What the work was: an agent's (a sub-agent, a delegated task, a workflow) or a background command's. */
+export const CompletionKindSchema = z.enum(['agent', 'command']);
+export type CompletionKind = z.infer<typeof CompletionKindSchema>;
+
+/**
+ * One piece of work a late result ended, by the call that started it. `kind` and `label` say what the work was as its
+ * launch named it, so a turn the end woke names it before (or without) its launching call loading.
+ */
+export const TurnCompletionSchema = z
+  .object({
+    call: z.string(),
+    status: CompletionStatusSchema,
+    kind: CompletionKindSchema.optional().catch(undefined),
+    label: z.string().optional().catch(undefined),
+  })
+  .loose();
+export type TurnCompletion = z.infer<typeof TurnCompletionSchema>;
+
 /**
  * `ItemMeta.turn`: where an item sits in its turn, and the facts the daemon reads
  * of it there, computed over the whole turn (the same live, replayed and from
@@ -40,7 +62,7 @@ export const TurnItemMetaSchema = z
      * items by the same rules (its first item per round carries `facts`).
      */
     id: z.string(),
-    /** The part of the turn, from 0 at its prompt; a background reply or steered prompt opens the next. */
+    /** The part of the turn, from 0 at its prompt; a background reply or steered prompt opens the next. A delivered result and a hidden prompt's reply open a turn of their own. */
     part: z.number().int().nonnegative(),
     /** The role once the turn has ended: a part's last run of prose is its answer. */
     role: z.enum(['prompt', 'work', 'marker', 'answer']),
@@ -67,6 +89,12 @@ export const TurnItemMetaSchema = z
      * (`subagent_history_page`) number them alike.
      */
     round: z.number().int().nonnegative().optional(),
+    /**
+     * Work that outlived the turn which started it and has ended (a delegated task's delivered result, a background
+     * agent's or command's notification, a Codex sub-agent's completion): on the items that carry the end, naming the
+     * launching calls wherever they sit.
+     */
+    completes: z.array(TurnCompletionSchema).optional().catch(undefined),
   })
   .loose();
 export type TurnItemMeta = z.infer<typeof TurnItemMetaSchema>;

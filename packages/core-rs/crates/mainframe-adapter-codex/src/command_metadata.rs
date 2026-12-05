@@ -53,3 +53,15 @@ pub(crate) fn tool_block(item: &CommandExecutionItem) -> MessageContent {
     }
     block
 }
+
+pub(crate) fn result_block(item: &CommandExecutionItem) -> Option<MessageContent> {
+    (item.status != "inProgress").then(|| {
+        crate::item_outcome::item_result_block(
+            &item.id,
+            &item.aggregated_output,
+            &item.status,
+            crate::history::is_exec_error(item.exit_code),
+            None,
+        )
+    })
+}

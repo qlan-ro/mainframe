@@ -9,9 +9,12 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState, type ChatThreadState } from '../../../controller/chat-thread-state';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
-import * as rows from '../../../view-model/turn/tool-row';
+import * as rows from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import { TurnTranscript } from '../TurnTranscript';
 import { NestedTranscriptScope, RootTranscriptScope, useTranscriptScope } from '../transcript-scope';
 import { assistant, running, text, tool, user } from './fixtures';
@@ -138,7 +141,7 @@ it('refreshes permission statuses and carries root identity and pending IDs thro
   const view = render(<ScopeFixture messages={messages} state={state} />);
   await screen.findByText('Reading');
   view.rerender(<ScopeFixture messages={messages} state={withPermission(state)} />);
-  await screen.findByText('Wants to read');
+  await waitFor(() => expect(readScope()?.pendingToolIds).toEqual(['active-read']));
   expect(readScope()).toMatchObject({
     rootThreadId: 'side-root',
     chatId: 'scope-chat',

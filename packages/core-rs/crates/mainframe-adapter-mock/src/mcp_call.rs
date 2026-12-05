@@ -72,7 +72,13 @@ pub async fn call_tool(
         "method": "tools/call",
         "params": { "name": tool, "arguments": arguments },
     });
-    let response = reqwest::Client::new()
+    let client = match mainframe_runtime::http::client() {
+        Ok(client) => client,
+        Err(error) => {
+            return McpOutcome::failed(format!("mcp client initialization failed: {error}"));
+        }
+    };
+    let response = client
         .post(&launch.url)
         .bearer_auth(launch.token.expose())
         .header("Content-Type", "application/json")

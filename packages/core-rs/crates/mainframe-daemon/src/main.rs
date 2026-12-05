@@ -31,13 +31,17 @@ async fn main() -> ExitCode {
 }
 
 async fn run_daemon(args: &[String]) {
-    let (config, paths) = load_config();
-    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let fd_limit = mainframe_runtime::process::fd_limit::raise();
     let parent_exit = watch_sidecar_parent(
         args.iter()
             .map(String::as_str)
             .find(|arg| arg.starts_with(SIDECAR_PARENT_ARG)),
     );
+    let (config, paths) = load_config();
+    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    log_fd_limit(fd_limit);
 
     // The login-shell PATH is resolved once and passed to every child spawn:
     // setting it on the process env is `unsafe` under edition 2024. The desktop
@@ -68,6 +72,14 @@ async fn run_daemon(args: &[String]) {
         .unwrap_or_else(|err| fatal("daemon assembly failed", &err));
     if let Err(err) = daemon.serve(shutdown_signal(parent_exit)).await {
         fatal("daemon server failed", &err);
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn log_fd_limit(fd_limit: Result<(Option<u64>, Option<u64>), impl std::fmt::Display>) {
+    match fd_limit {
+        Ok((before, after)) => info!(?before, ?after, "daemon open file limit"),
+        Err(error) => tracing::warn!(%error, "could not raise daemon open file limit"),
     }
 }
 

@@ -13,6 +13,9 @@ pub(crate) struct ChatShared {
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
+    /// Steered inputs awaiting the provider's receipt, by chat and input id:
+    /// true once the provider replayed one (`input_receipts.rs`).
+    pub(crate) input_receipts: DashMap<String, bool>,
     pub(crate) active_queue_echoes: DashMap<String, super::maintenance_queue_write::QueueEcho>,
     pub(crate) queue_pauses: DashMap<String, String>,
     pub(crate) queue_holds: DashMap<String, super::maintenance_queue_hold::QueueHold>,
@@ -51,6 +54,7 @@ impl ChatShared {
             messages,
             permissions: Arc::new(Mutex::new(PermissionManager::new())),
             queued_refs: Arc::new(Mutex::new(Vec::new())),
+            input_receipts: DashMap::new(),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
             queue_holds: DashMap::new(),

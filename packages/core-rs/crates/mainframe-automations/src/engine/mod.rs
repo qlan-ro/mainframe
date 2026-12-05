@@ -1,7 +1,6 @@
-//! Interpreter: replay-based `advance()` over the frozen
-//! `checkpoint.definition` — skip committed steps, execute the first live one,
-//! commit, repeat. Verbs are injected via `VerbPorts` so the walk stays
-//! testable with fakes.
+//! Interpreter: replay-based `advance()` over the frozen `checkpoint.definition` — skip committed
+//! steps, execute the first live one, commit, repeat. Verbs are injected via `VerbPorts` so the
+//! walk stays testable with fakes.
 
 pub(crate) mod advance;
 pub(crate) mod agent;
@@ -82,8 +81,8 @@ pub trait RunFinalizedHook: Send + Sync {
 /// Late-bound advance handle: the settle/respond paths re-enter the
 /// interpreter after an external completion, but the interpreter owns the
 /// VerbPorts that contain those verbs — a trait breaks the construction
-/// cycle. `settle_out_of_band` writes a parked step's outcome and applies the
-/// keepGoing policy (see `out_of_band.rs`).
+/// cycle. `settle_out_of_band` writes a parked step's outcome and advances
+/// the run (see `out_of_band.rs`).
 pub(crate) trait RunAdvancer: Send + Sync {
     fn advance_run<'a>(&'a self, run_id: &'a str) -> BoxFuture<'a, Result<(), StoreError>>;
     fn settle_out_of_band<'a>(
@@ -165,6 +164,9 @@ mod blocks_retry_tests;
 mod cancel_tests;
 
 #[cfg(test)]
+mod deadline_tests;
+
+#[cfg(test)]
 mod expects_tests;
 
 #[cfg(test)]
@@ -178,6 +180,9 @@ mod marker_tests;
 
 #[cfg(test)]
 mod notify_tests;
+
+#[cfg(test)]
+mod replay_failure_tests;
 
 #[cfg(test)]
 mod resume_tests;

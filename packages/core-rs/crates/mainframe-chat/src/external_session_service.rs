@@ -1,6 +1,5 @@
 use mainframe_types::seam_error::SeamError;
 use mainframe_types::sync::LockExt as _;
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -164,17 +163,6 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
     pub fn start_auto_scan(&self, project_id: &str) {
         self.stop_auto_scan(project_id);
 
-        {
-            let deps = self.deps.clone();
-            let shared = self.shared.clone();
-            let last_counts = self.last_counts.clone();
-            let pid = project_id.to_string();
-            tokio::spawn(async move {
-                emit_count(deps.as_ref(), &last_counts, &pid).await;
-                shared.sweep_transcript_presence(&pid).await;
-            });
-        }
-
         let deps = self.deps.clone();
         let shared = self.shared.clone();
         let last_counts = self.last_counts.clone();
@@ -182,7 +170,6 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
         let handle = tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_millis(SCAN_INTERVAL_MS));
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            ticker.tick().await; // skip the immediate tick (setInterval fires after a period)
             loop {
                 ticker.tick().await;
                 emit_count(deps.as_ref(), &last_counts, &pid).await;
@@ -231,3 +218,7 @@ fn apply_import_patch(chat: &mut Chat, updates: &ChatPatch) {
         chat.updated_at = u.clone();
     }
 }
+
+#[cfg(test)]
+#[path = "scan_stop_tests.rs"]
+mod scan_stop_tests;

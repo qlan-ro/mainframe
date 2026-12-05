@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { TranscriptMessage } from '../../../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { HistoricalAgentSteps } from '../HistoricalAgentSteps';
 import { releaseSubagentHistory } from '../subagent-history-store';
 
@@ -78,7 +78,7 @@ const PREVIEW = [message('agent:prompt', 1, 'user'), message('s3'), message('s4'
 beforeEach(() => {
   releaseSubagentHistory('chat');
   request.mockReset();
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
 });
 
 it('keeps the last steps on screen while the earlier ones load, and after the load fails', async () => {

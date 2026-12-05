@@ -14,7 +14,7 @@
  *  - Mock `./edit/composer-edit-context` to return { editing: null, cancelEdit: vi.fn() }
  *    (edit mode is inactive in all cases tested here).
  *  - Mock the card's children at their module seams (toolbar, strips, queue rows,
- *    context ring, send controls, add menu, attachment strip) so their hooks
+ *    Context button, send controls, add menu, attachment strip) so their hooks
  *    don't run; each has its own suite. The toolbar stub exposes the
  *    `cyclePermission` handle ⇧⇥ drives.
  *  - All assertions use hardcoded expected values.
@@ -96,6 +96,9 @@ vi.mock('@assistant-ui/react', () => ({
       reset: __resetSpy,
     },
   }),
+  // The long-paste undo history listens for composer events; no test here
+  // emits them, so the subscription is a no-op.
+  useAuiEvent: () => {},
 }));
 
 // ComposerSegments reads the real segment store directly; stub the component
@@ -128,7 +131,7 @@ vi.mock('../attachments/ComposerAttachmentStrip', () => ({ ComposerAttachments: 
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
-vi.mock('../config-toolbar/ContextRing', () => ({ ContextRing: () => null }));
+vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
 vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="send-controls-stub" /> }));
 
 // ComposerTriggers pulls in Unstable_TriggerPopover* primitives, useChatSkills,
@@ -192,6 +195,21 @@ describe('Composer — structure', () => {
   beforeEach(() => {
     __isRunning = false;
     __messages = [];
+  });
+
+  it('focuses the message field when clicking toolbar padding', () => {
+    renderComposer();
+
+    const toolbar = screen.getByTestId('chat-composer-toolbar');
+    expect(toolbar).toHaveAttribute('data-align', 'block-end');
+    toolbar.click();
+    expect(screen.getByTestId('chat-composer-input')).toHaveFocus();
+  });
+
+  it('keeps the card focus line available to quoted segment textareas', () => {
+    renderComposer();
+
+    expect(screen.getByTestId('chat-composer')).toHaveClass('has-[textarea:focus-visible]:focus-line-inset');
   });
 
   it('lets the card shrink and the send controls wrap together in a narrow pane', () => {

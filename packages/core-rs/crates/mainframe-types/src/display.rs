@@ -13,6 +13,10 @@ use crate::shared_str::SharedStr;
 #[serde(rename_all = "camelCase")]
 pub struct AskUserQuestionAnswer {
     pub question: String,
+    /// The Codex id of the question this answers. Codex may ask two
+    /// questions with the same text; a Claude question has no id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<String>,
     pub answer: Vec<SharedStr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<Vec<SharedStr>>,
@@ -31,6 +35,11 @@ pub struct AskUserQuestionAnswer {
 pub struct ToolCallResult {
     pub content: String,
     pub is_error: bool,
+    /// The call never ran: the user or a permission rule refused it (#563).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub denied: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub interrupted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub structured_patch: Option<SharedSlice<DiffHunk>>,
     #[serde(skip_serializing_if = "Option::is_none")]

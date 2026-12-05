@@ -164,10 +164,7 @@ async fn cancel_aborts_the_in_flight_walk_and_the_run_never_continues() {
                 .steps
                 .get("run-1")
                 .map(|e| e.status);
-            if status == Some(StepStatus::Running) {
-                return true;
-            }
-            false
+            status == Some(StepStatus::Running)
         },
     )
     .await
@@ -184,7 +181,7 @@ async fn cancel_aborts_the_in_flight_walk_and_the_run_never_continues() {
 }
 
 /// The verb itself finalizes the run mid-walk (the shape of a cancel racing
-/// the walk's own commit) — the A8 store guard must reject the late commit
+/// the walk's own commit) — the terminal-run guard must reject the late commit
 /// and the walk must stop without clobbering `cancelled`.
 struct FinalizingPorts {
     store: RunStore,

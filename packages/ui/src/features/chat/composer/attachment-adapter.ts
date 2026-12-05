@@ -14,7 +14,7 @@ import { mfToast } from '@/lib/toast';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 
 export const FILE_SIZE_LIMIT_MB = 5;
-const MAX_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
+export const MAX_ATTACHMENT_SIZE = FILE_SIZE_LIMIT_MB * 1024 * 1024;
 
 // assistant-ui's fileMatchesAccept treats only the literal '*' as a universal
 // wildcard; the MIME-style '*/*' rejects every file.
@@ -24,7 +24,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
+    reader.onerror = () => reject(new Error(reader.error?.message ?? 'Could not read the file'));
     reader.readAsDataURL(file);
   });
 }
@@ -53,23 +53,27 @@ export function toUploadItems(attachments: AppendMessage['attachments']): Upload
   return items;
 }
 
-export function createAttachmentAdapter(): AttachmentAdapter {
+export function createAttachmentAdapter() {
   return {
     accept: ACCEPT_ALL,
-    async add({ file }) {
-      if (file.size > MAX_SIZE) {
+    async *add({ file }) {
+      if (file.size > MAX_ATTACHMENT_SIZE) {
         const message = `"${file.name}" is too large. Max file size is ${FILE_SIZE_LIMIT_MB}MB.`;
         mfToast.error(message);
         throw new Error(message);
       }
-      const dataUrl = await readFileAsDataUrl(file);
       const isImage = file.type.startsWith('image/');
-      return {
+      const pending = {
         id: crypto.randomUUID(),
         type: isImage ? 'image' : 'document',
         name: file.name,
         contentType: file.type || 'application/octet-stream',
         file,
+      };
+      yield { ...pending, status: { type: 'running', reason: 'uploading', progress: 0 } } satisfies PendingAttachment;
+      const dataUrl = await readFileAsDataUrl(file);
+      yield {
+        ...pending,
         content: isImage ? [{ type: 'image', image: dataUrl }] : [{ type: 'text', text: dataUrl }],
         status: { type: 'requires-action', reason: 'composer-send' },
       } satisfies PendingAttachment;
@@ -78,7 +82,7 @@ export function createAttachmentAdapter(): AttachmentAdapter {
     async send(attachment) {
       return toCompleteAttachment(attachment);
     },
-  };
+  } satisfies AttachmentAdapter;
 }
 
 /**
@@ -107,4 +111,8 @@ export function toCompleteAttachment(attachment: PendingAttachment | CompleteAtt
     status: { type: 'complete' },
     ...(attachment.file ? { file: attachment.file } : {}),
   };
+}
+
+export function isAttachmentUnready(attachment: PendingAttachment | CompleteAttachment): boolean {
+  return attachment.status?.type === 'running' || attachment.status?.type === 'incomplete';
 }

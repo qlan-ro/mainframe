@@ -73,7 +73,7 @@ function Harness() {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   layout.height = 2000;
   layout.top = 0;
   for (const name of Object.keys(DRIVEN))
@@ -96,7 +96,7 @@ beforeEach(() => {
 afterEach(() => {
   resetBootRestore();
   Object.defineProperties(Element.prototype, originals);
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();

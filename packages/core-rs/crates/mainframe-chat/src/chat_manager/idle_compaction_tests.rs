@@ -12,7 +12,9 @@ pub(super) async fn fixture(
     chat.process_state = Some(Some(ProcessState::Idle));
     chat.last_context_total_tokens = Some(20_000);
     chat.title = Some("Existing title".into());
-    let deps = FakeDeps::with_chats(vec![chat.clone()]);
+    let mut deps = FakeDeps::with_chats(vec![chat.clone()]);
+    Arc::get_mut(&mut deps).unwrap().adapters.projector_factory =
+        Some(|| Box::new(mainframe_display::incremental::IncrementalProjector::new()));
     let adapter_id = chat.adapter_id.clone();
     let db = mainframe_db::actor::SqliteActor::spawn(move || {
         let d = mainframe_db::DatabaseManager::open(std::path::Path::new(":memory:"))?;

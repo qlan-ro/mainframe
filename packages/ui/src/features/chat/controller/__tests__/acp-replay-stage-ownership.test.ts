@@ -11,9 +11,9 @@
  * threshold (see its own module doc).
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
-import { AcpTranscriptStore } from '../acp-transcript-store';
+import { AcpTranscriptStore } from '@qlan-ro/mainframe-client-core/controller/acp-transcript-store';
 import { CHAT_ID, makeFakeAcpClient, type FakeAcpClient } from './acp-test-kit';
 import { deferred, tick, type ResumeResult } from './acp-attachment-support';
 
@@ -292,6 +292,7 @@ describe('AcpSessionPlane — run state and the settled cursor derive from the w
     client.emitUpdate(CHAT_ID, { sessionUpdate: 'state_update', state: 'running' }); // captured on B's own stage
     host.dispatch.mockClear();
     client.emitReplayComplete(CHAT_ID); // B publishes — starts the run from B's own captured state
+    await tick(); // run state waits for the resume to confirm the subscription
 
     expect(eventsOf(host)).toContainEqual({ type: 'run.started', replayed: true });
     expect(idsOf(lastOf(transcripts(host))!.messages)).toEqual(['b-1']); // B's own content, not mixed with A's

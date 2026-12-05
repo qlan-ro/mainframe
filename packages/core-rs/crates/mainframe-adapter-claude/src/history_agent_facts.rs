@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 #[path = "history_agent_preview.rs"]
 pub(super) mod preview;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct AgentFacts {
     results: HashMap<String, Value>,
     /// Each resuming `SendMessage` call's agent and round (from 1, in the

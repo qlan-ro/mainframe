@@ -5,22 +5,24 @@ import { MessagePrimitive } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
-import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
+import { Checkpoint } from './Checkpoint';
 import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
-import type { LoadedSkill } from '../view-model/turn/types';
+import type { LoadedSkill } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { IdleCompactionMarker } from './IdleCompactionMarker';
 import { ProviderSwitchMarker } from './ProviderSwitchMarker';
 
 export function CompactionPill() {
   return (
-    <Marker variant="separator" data-testid="chat-compaction-pill" className="mf-tr-divider select-none">
-      <MarkerIcon className="size-3">
-        <Minimize2Icon className="size-3" strokeWidth={1.5} />
-      </MarkerIcon>
-      <MarkerContent>Context compacted</MarkerContent>
-    </Marker>
+    <Checkpoint
+      data-testid="chat-compaction-pill"
+      className="mf-tr-divider select-none"
+      iconClassName="size-3"
+      icon={<Minimize2Icon className="size-3" strokeWidth={1.5} />}
+    >
+      Context compacted
+    </Checkpoint>
   );
 }
 
@@ -30,12 +32,9 @@ function SystemTextMarker({ text }: { text: string }) {
   const isError = CLI_ERROR_RE.test(text);
   const Icon = isError ? AlertTriangleIcon : ZapIcon;
   return (
-    <Marker variant="separator" className={cn('my-1.5 select-none', isError && 'text-fail')}>
-      <MarkerIcon>
-        <Icon />
-      </MarkerIcon>
-      <MarkerContent>{text}</MarkerContent>
-    </Marker>
+    <Checkpoint className={cn('my-1.5 select-none', isError && 'text-fail')} icon={<Icon />}>
+      {text}
+    </Checkpoint>
   );
 }
 
@@ -63,17 +62,24 @@ function SkillMarker({ skill, messageId }: { skill: LoadedSkill; messageId: stri
 function SegmentLoadError({ text, segmentId }: { text: string; segmentId: string }) {
   const extras = useChatExtras();
   return (
-    <Marker variant="separator" className="my-1.5 text-fail">
-      <MarkerIcon>
-        <AlertTriangleIcon />
-      </MarkerIcon>
-      <MarkerContent className="break-words">Couldn’t load segment history. {text}</MarkerContent>
-      {extras && (
-        <Button variant="outline" size="sm" onClick={() => void extras.retrySegmentHistory(segmentId)}>
-          Retry
-        </Button>
-      )}
-    </Marker>
+    <Checkpoint
+      className="my-1.5 text-fail"
+      icon={<AlertTriangleIcon />}
+      action={
+        extras && (
+          <Button
+            className="shrink-0"
+            variant="outline"
+            size="sm"
+            onClick={() => void extras.retrySegmentHistory(segmentId)}
+          >
+            Retry
+          </Button>
+        )
+      }
+    >
+      Couldn’t load segment history. {text}
+    </Checkpoint>
   );
 }
 

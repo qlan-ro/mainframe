@@ -44,6 +44,55 @@ impl CodexSessionState {
             InputQuiescence::Quiet
         }
     }
+
+    /// [`Self::input_quiescence`], also busy while a unified-exec terminal
+    /// the session started is still running. Such a terminal outlives the
+    /// turn that started it (a background command, a dev server) and does
+    /// not hold a queued prompt, but its work is not done.
+    pub(crate) fn work_quiescence(&self) -> InputQuiescence {
+        if self.live_terminals.is_empty() {
+            self.input_quiescence()
+        } else {
+            InputQuiescence::Busy
+        }
+    }
+}
+
+/// Tracks unified-exec terminals: a `commandExecution` item that starts with
+/// a PTY `processId` stays live until its `item/completed`, which Codex sends
+/// when the process exits (`unified_exec::async_watcher::spawn_exit_watcher`),
+/// after the turn that started it if the command outlived that turn.
+fn observe_terminal(
+    method: &str,
+    params: &Value,
+    sink: &Arc<dyn SessionSink>,
+    state: &mut CodexSessionState,
+) {
+    let Some(item) = params.get("item") else {
+        return;
+    };
+    if item.get("type").and_then(Value::as_str) != Some("commandExecution") {
+        return;
+    }
+    let Some(id) = item.get("id").and_then(Value::as_str) else {
+        return;
+    };
+    match method {
+        "item/started" => {
+            let live = item.get("processId").and_then(Value::as_str).is_some()
+                && item.get("status").and_then(Value::as_str) == Some("inProgress");
+            if live {
+                state.live_terminals.insert(id.to_owned());
+            }
+        }
+        "item/completed" if state.live_terminals.remove(id) => {
+            tracing::info!(item_id = id, "provider terminal exited");
+            if state.work_quiescence() == InputQuiescence::Quiet {
+                sink.on_quiescent();
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Tracks child work and turn boundaries; wakes a held queue when the last
@@ -54,6 +103,7 @@ pub(crate) fn observe(
     sink: &Arc<dyn SessionSink>,
     state: &mut CodexSessionState,
 ) {
+    observe_terminal(method, params, sink, state);
     let thread = params.get("threadId").and_then(Value::as_str);
     let turn_id = params.pointer("/turn/id").and_then(Value::as_str);
     let child = match resolve_owner(thread, state) {
@@ -224,3 +274,7 @@ pub(crate) fn reconcile_status(
 #[cfg(test)]
 #[path = "child_work_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "child_work_terminal_tests.rs"]
+mod terminal_tests;

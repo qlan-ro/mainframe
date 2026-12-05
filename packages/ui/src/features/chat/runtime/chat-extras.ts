@@ -13,16 +13,10 @@ import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
  * store — the controller's reducer state is the sole source.
  */
 import { useAuiState } from '@assistant-ui/react';
-import { useMemo, useRef } from 'react';
-import type {
-  Chat,
-  ControlResponse,
-  PromptRemedy,
-  QueuedMessageRef,
-  WorktreeSwitchOffer,
-} from '@qlan-ro/mainframe-types';
+import { useRef } from 'react';
+import type { Chat, ControlResponse, PromptRemedy, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import type { ChatThreadState, ChatPermissionEntry } from '../controller/chat-thread-state';
+import type { ChatThreadState, ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const symbolMfExtras = Symbol('mainframe-chat-extras');
 
@@ -64,9 +58,6 @@ export interface ChatRuntimeExtras {
   /** Re-run the history load — used to retry after `state.loadState.type === 'error'`. */
   readonly retry: () => Promise<void>;
   readonly retrySegmentHistory: (segmentId: string) => Promise<void>;
-  readonly acceptWorktreeOffer: (worktreePath: string) => Promise<void>;
-  readonly dismissWorktreeOffer: (worktreePath: string) => Promise<void>;
-  readonly clearWorktreeSwitch: () => void;
 }
 
 function isChatRuntimeExtras(extras: unknown): extras is ChatRuntimeExtras {
@@ -107,9 +98,6 @@ export function buildChatExtras(
     dropFailedMessage: (unsentId) => controller.dropFailedMessage(unsentId),
     retry: () => controller.refresh(),
     retrySegmentHistory: (segmentId) => controller.retrySegmentHistory(segmentId),
-    acceptWorktreeOffer: (worktreePath) => controller.acceptWorktreeOffer(worktreePath),
-    dismissWorktreeOffer: (worktreePath) => controller.dismissWorktreeOffer(worktreePath),
-    clearWorktreeSwitch: () => controller.clearWorktreeSwitch(),
   };
 }
 
@@ -176,43 +164,4 @@ export function useChatExtrasSelector<T>(select: (extras: ChatRuntimeExtras | un
   return useAuiState((s: { thread: { extras: unknown } }) =>
     select(isChatRuntimeExtras(s.thread.extras) ? s.thread.extras : undefined),
   );
-}
-
-/**
- * Worktree-switch offers for this chat, oldest first, plus the in-flight switch,
- * the chat's live binding, and the three actions. Stable ref via useMemo([extras]).
- *
- * `busy` mirrors the daemon's refusal to rebind mid-turn: accepting restarts the
- * CLI, which would cut the answer off. The offer keeps until the turn ends.
- */
-export function useWorktreeOffer(): {
-  offers: WorktreeSwitchOffer[];
-  switching: ChatThreadState['switching'];
-  current: { worktreePath: string | null; branchName: string | null };
-  busy: boolean;
-  accept: (worktreePath: string) => Promise<void>;
-  dismiss: (worktreePath: string) => Promise<void>;
-  clear: () => void;
-} {
-  const extras = useChatExtras();
-  return useMemo(() => {
-    const offers = Object.values(extras?.state.worktreeOffers ?? {}).sort((a, b) => a.detectedAt - b.detectedAt);
-    const chat = extras?.state.chatConfig ?? null;
-    return {
-      offers,
-      switching: extras?.state.switching ?? null,
-      busy: extras !== undefined && isRunningFromState(extras.state),
-      current: {
-        worktreePath: chat?.worktreePath ?? null,
-        branchName: chat?.branchName ?? null,
-      },
-      accept: extras?.acceptWorktreeOffer ?? notReady,
-      dismiss: extras?.dismissWorktreeOffer ?? notReady,
-      clear: extras?.clearWorktreeSwitch ?? (() => undefined),
-    };
-  }, [extras]);
-}
-
-async function notReady(): Promise<never> {
-  throw new Error('Chat runtime not ready');
 }

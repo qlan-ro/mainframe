@@ -80,6 +80,7 @@ fn flattened_child_history_keeps_content_without_borrowing_parent_turn_context()
         {"type":"subAgentActivity","id":"activity","kind":"started","agentThreadId":"child","agentPath":"/root/child"}
     ]}])).unwrap();
     let children = crate::history_load::Children {
+        rollout_briefs: None,
         items: HashMap::from([(
             "child".into(),
             serde_json::from_value(json!([
@@ -121,6 +122,7 @@ fn a_child_read_with_its_turns_stamps_each_step_with_its_own_turn_under_the_card
         ]}]))
         .unwrap();
     let children = crate::history_load::Children {
+        rollout_briefs: None,
         items: HashMap::from([("child".into(), child_turns[0].items.clone())]),
         turns: HashMap::from([("child".into(), child_turns)]),
     };
@@ -248,4 +250,20 @@ fn only_later_user_items_in_the_same_turn_are_steered() {
         queued.metadata.as_ref().unwrap()["providerInputUuid"],
         "queue-id"
     );
+}
+
+#[test]
+fn interrupted_history_keeps_an_unfinished_command_open() {
+    let turns: Vec<ThreadReadTurn> = serde_json::from_value(json!([{
+        "id":"turn","status":"interrupted","items":[
+            {"type":"commandExecution","id":"command","command":"sleep 60","status":"inProgress"},
+            {"type":"agentMessage","id":"partial","text":"Partial answer"}
+        ]
+    }]))
+    .unwrap();
+    let messages = convert_turns(&turns, "thread", &Default::default(), &HashMap::new());
+    assert_eq!(messages.len(), 2);
+    assert!(messages.iter().all(|m| {
+        m.metadata.as_ref().unwrap()[PRESENTATION_CONTEXT_KEY]["state"] == "cancelled"
+    }));
 }

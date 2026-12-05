@@ -1,8 +1,7 @@
 use std::collections::HashSet;
 
 use mainframe_types::acp::extensions::{
-    HistoryPageParams, HistoryPageResult, HistoryState, ReplayBatchParams,
-    SubagentHistoryPageParams,
+    HistoryPageParams, HistoryPageResult, HistoryState, SubagentHistoryPageParams,
 };
 use mainframe_types::display::DisplayMessage;
 
@@ -273,23 +272,12 @@ pub(crate) fn render(
         page.result.frames = crate::replay_batch::replay_batch_frames(session_id, &updates);
         page.result.batch_frames = Some(page.result.frames.len());
     } else if options.compressed {
-        page.result.batches = Some(batch_params(session_id, &updates));
+        page.result.batches = Some(crate::replay_batch::replay_batch_params(
+            session_id, &updates,
+        ));
     } else {
         page.result.updates = Some(updates);
     }
-}
-
-fn batch_params(
-    session_id: &str,
-    updates: &[mainframe_types::acp::update::SessionUpdate],
-) -> Vec<ReplayBatchParams> {
-    crate::replay_batch_notifications(session_id, updates)
-        .into_iter()
-        .filter_map(|note| {
-            note.params
-                .and_then(|params| serde_json::from_value(params).ok())
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -436,13 +424,8 @@ mod tests {
                 .unwrap(),
             );
         }
-        let request = SubagentHistoryPageParams {
-            session_id: "chat".into(),
-            agent_id: "worker".into(),
-            before: None,
-            containers: None,
-            until_item_id: None,
-        };
+        let request: SubagentHistoryPageParams =
+            serde_json::from_value(json!({"sessionId":"chat","agentId":"worker"})).unwrap();
         let options = PageOptions {
             previews: true,
             lazy_tool_images: true,

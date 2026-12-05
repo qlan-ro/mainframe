@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ToolTiming } from '@/features/chat/view-model/transcript-message';
+import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { formatElapsedSeconds } from '../../format-duration';
 import { formatStepDuration } from '../../format-step';
 import { stepElapsedMs, stepElapsedTicks } from './step-timing';

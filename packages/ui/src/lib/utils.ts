@@ -24,6 +24,7 @@ const SHADOWS = ['card', 'tooltip', 'mf-pop', 'segment', 'split'];
 // `focus-line*` (globals.css) set the whole outline, so a later `outline-none`
 // on the same variant must drop them, and the other way round.
 const twMerge = extendTailwindMerge<'focus-line'>({
+  override: { conflictingClassGroups: { 'font-size': [] } },
   extend: {
     theme: { text: TEXT_SIZES, shadow: SHADOWS, radius: ['tile'] },
     classGroups: { 'focus-line': [{ 'focus-line': ['', 'inset'] }] },

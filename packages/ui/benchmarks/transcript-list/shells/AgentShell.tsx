@@ -25,7 +25,7 @@ import { params } from '../params';
 import { CHAT_ID } from '../store';
 import { ComposerStub } from './ComposerStub';
 
-useUiPrefs.setState({ plainTranscript: params.plain });
+useUiPrefs.setState({ transcriptScroller: params.plain ? 'plain' : 'virtualized' });
 
 const BRIEF = 'Read every module under `src/`, run the tests after each change and report what fails.';
 const RESULT = 'All modules read; the tests pass after the last change.';

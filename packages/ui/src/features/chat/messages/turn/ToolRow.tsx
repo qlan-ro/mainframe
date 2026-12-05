@@ -1,33 +1,42 @@
-/** One step of a turn (T1a). Agents, delegated tasks, workflows and artifacts have rows of their own. */
-import { memo, useMemo } from 'react';
+/** One step of a turn (T1a). Agents, delegated tasks, workflows, artifacts and HTML previews have rows of their own. */
+import { memo, useMemo, type ReactNode } from 'react';
 import { FileInput, GitCompare } from 'lucide-react';
 import { toFileRef } from '@/lib/files/file-ref';
 import { ToolBody } from '../../tools/bodies/ToolBody';
 import { useFileBases } from '../../tools/chat-file-bases';
 import { useOpenFile } from '../../tools/chat-tool-context';
 import { useOpenEdit } from '../../tools/use-open-edit';
-import { settledStatus, wasCancelled } from '../../view-model/turn/tool-status';
-import { argText } from '../../view-model/turn/tool-values';
-import { rowName, toolRowFacts, type ToolRowFacts } from '../../view-model/turn/tool-row';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, TurnUnit } from '../../view-model/turn/types';
+import { settledStatus, wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import {
+  rowName,
+  toolRowFacts,
+  type ToolRowFacts,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { DelegateRow } from '../../orchestration/DelegateRow';
 import { WorkflowRow } from '../../workflow/WorkflowRow';
 import { AgentRow } from './AgentRow';
 import { ArtifactRow } from './ArtifactRow';
-import { RowAction, RowDisclosure } from './RowDisclosure';
+import { HtmlPreviewRow } from './HtmlPreviewRow';
+import { RowAction, RowDisclosure, traceStatus } from './RowDisclosure';
+import { useStepThinking } from './TurnProgress';
 import { RowGlyph } from './RowGlyph';
 import { useStepDuration } from './StepClock';
 import { KIND_ICONS, STATUS_WORDS } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';
 import { useBackgroundStart } from './use-background-start';
 import { useFailedOpen } from './use-failed-open';
+import { useLateEnd } from './LateResults';
+import type { CompletionStatus } from '@qlan-ro/mainframe-types';
 
 export interface ToolRowProps {
   unit: TurnUnit;
   part: ToolPart;
   /** The turn the row belongs to; absent in a sub-agent's own steps. */
   turnKey?: string;
+  wrapFallback?: (row: ReactNode) => ReactNode;
 }
 
 export function useToolFacts({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>): ToolRowFacts {
@@ -52,7 +61,8 @@ export function useRowTarget(part: ToolPart, facts: ToolRowFacts): { target: str
   return { target: toFileRef(facts.target, bases).relative, filePath: argText(part, 'file_path') };
 }
 
-function FileActions({ part, kind, target }: { part: ToolPart; kind: string; target: string }) {
+/** `diff`: the edit has a change to show; a denied one never made it. */
+function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: string; target: string; diff: boolean }) {
   const { openFile, revealFile } = useOpenFile();
   const openEdit = useOpenEdit(part);
   const path = argText(part, 'file_path');
@@ -70,7 +80,7 @@ function FileActions({ part, kind, target }: { part: ToolPart; kind: string; tar
       >
         <FileInput />
       </RowAction>
-      {kind === 'edit' && (
+      {kind === 'edit' && diff && (
         <RowAction
           label={`Open ${target} in the diff editor`}
           testId={`chat-row-open-diff-${part.toolCallId}`}
@@ -96,32 +106,69 @@ function Receipt({ facts, duration }: { facts: ToolRowFacts; duration?: string }
   return <>{receiptText(facts.receipt, timed ? duration : undefined)}</>;
 }
 
-function StandardRow({ unit, part, turnKey }: ToolRowProps) {
+const LATE_STATUS = { completed: 'success', failed: 'failed', stopped: 'stopped' } as const;
+const LATE_RECEIPT: Record<CompletionStatus, string> = {
+  completed: 'finished in the background',
+  failed: 'failed in the background',
+  stopped: 'stopped in the background',
+};
+
+/** A command that went on in the background after its call returned, as its end says it ended. */
+function lateEnded(call: ToolRowFacts, end: CompletionStatus): ToolRowFacts {
+  return { ...call, status: LATE_STATUS[end], receipt: LATE_RECEIPT[end] };
+}
+
+export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit' | 'part'>) {
   const call = useToolFacts({ unit, part });
   const startedAt = useBackgroundStart(part.toolCallId);
+  const end = useLateEnd(part.toolCallId);
   const facts: ToolRowFacts =
-    startedAt === undefined ? call : { ...call, status: 'running', verb: 'Running', timing: { startedAt } };
+    startedAt !== undefined
+      ? { ...toolRowFacts(part, 'running'), receipt: call.receipt, timing: { startedAt } }
+      : end
+        ? lateEnded(call, end)
+        : call;
   const { status, kind } = facts;
   const duration = useStepDuration({ ...facts, running: status === 'running' });
-  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { target, filePath } = useRowTarget(part, facts);
   const hasReceipt = Boolean(facts.diff || facts.receipt || duration);
+  return {
+    facts,
+    filePath,
+    presentation: {
+      name: rowName({ ...facts, target }),
+      statusWord: STATUS_WORDS[status],
+      status: traceStatus(status),
+      icon: <RowGlyph icon={KIND_ICONS[kind]} status={status} />,
+      verb: facts.verb,
+      target,
+      mono: facts.mono,
+      where: facts.where,
+      receipt: hasReceipt && <Receipt facts={facts} duration={duration} />,
+    },
+  };
+}
+
+function StandardRow({ unit, part, turnKey }: ToolRowProps) {
+  const { thinking, ...thinkingProps } = useStepThinking(unit.key);
+  const { facts, filePath, presentation } = useToolRowPresentation({ unit, part });
+  const { kind, status } = facts;
+  const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   return (
     <RowDisclosure
       rowKey={unit.key}
       testId={`chat-row-${part.toolCallId}`}
-      name={rowName({ ...facts, target })}
-      statusWord={STATUS_WORDS[status]}
-      icon={<RowGlyph icon={KIND_ICONS[kind]} status={status} />}
-      verb={facts.verb}
-      target={target}
-      mono={facts.mono}
-      where={facts.where}
-      receipt={hasReceipt && <Receipt facts={facts} duration={duration} />}
-      tone={status === 'failed' ? 'fail' : status === 'awaiting-approval' ? 'warn' : undefined}
-      actions={FILE_KINDS.has(kind) ? <FileActions part={part} kind={kind} target={target} /> : undefined}
+      {...presentation}
+      name={thinking ? 'Thinking' : presentation.name}
+      {...thinkingProps}
+      actions={
+        !thinking && FILE_KINDS.has(kind) ? (
+          <FileActions part={part} kind={kind} target={presentation.target} diff={status !== 'denied'} />
+        ) : undefined
+      }
       defaultOpen={failedOpen}
       filePath={filePath}
+      output
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
@@ -140,6 +187,8 @@ export const ToolRow = memo(function ToolRow(props: ToolRowProps) {
       return <WorkflowRow {...props} />;
     case 'artifact':
       return <ArtifactRow {...props} />;
+    case 'html-preview':
+      return <HtmlPreviewRow {...props} />;
     default:
       return <StandardRow {...props} />;
   }

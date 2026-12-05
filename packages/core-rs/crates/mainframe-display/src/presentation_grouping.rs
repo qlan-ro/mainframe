@@ -1,6 +1,7 @@
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::content::LeafContent;
 use mainframe_types::transcript_presentation::*;
+use serde::Deserialize as _;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -15,7 +16,7 @@ pub(super) fn initialize(message: &mut ChatMessage) {
     let Some(value) = meta.get(PRESENTATION_CONTEXT_KEY) else {
         return;
     };
-    let Ok(presentation) = serde_json::from_value::<TranscriptPresentation>(value.clone()) else {
+    let Ok(presentation) = TranscriptPresentation::deserialize(value) else {
         return;
     };
     if !presentation.is_valid() {
@@ -61,6 +62,29 @@ pub(super) fn store(meta: &mut HashMap<String, Value>, sources: Vec<DisplayPrese
     }
 }
 
+/// The work notifications said ended (`endedTasks`), of both messages, once
+/// per call: a notification that came while the turn ran stamps only the
+/// replies after it.
+fn merge_ended_tasks(previous: &mut ChatMessage, next: &ChatMessage) {
+    let Some(Value::Array(ended)) = next.metadata.as_ref().and_then(|m| m.get(ENDED_TASKS_KEY))
+    else {
+        return;
+    };
+    let value = previous
+        .metadata
+        .get_or_insert_default()
+        .entry(ENDED_TASKS_KEY.into())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(kept) = value.as_array_mut() else {
+        return;
+    };
+    for end in ended {
+        if !kept.iter().any(|seen| seen.get("call") == end.get("call")) {
+            kept.push(end.clone());
+        }
+    }
+}
+
 pub(super) fn append(previous: &mut ChatMessage, next: &ChatMessage) {
     if let Some(meta) = &next.metadata {
         for key in [TURN_GROUP_KEY, HIDDEN_PROMPT_EVENT_KEY] {
@@ -74,6 +98,7 @@ pub(super) fn append(previous: &mut ChatMessage, next: &ChatMessage) {
         }
     }
     merge_subagent_facts(previous, next);
+    merge_ended_tasks(previous, next);
     let Some(mut next_sources) = sources(next.metadata.as_ref()) else {
         return;
     };

@@ -1,10 +1,16 @@
 use super::*;
-pub(super) fn handle_result_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+pub(super) fn handle_result_event(
+    session: &ClaudeSession,
+    event: &Value,
+    sink: &dyn SessionSink,
+    rejected_stop: bool,
+) {
     session
         .state
         .lock_recover()
         .presentation
         .finish(event, sink);
+    acknowledge_result_inputs(event, sink);
     surface_command_error(event, sink);
     let last_usage = {
         let mut st = session.state.lock_recover();
@@ -34,14 +40,30 @@ pub(super) fn handle_result_event(session: &ClaudeSession, event: &Value, sink: 
             cache_read_input_tokens: u.cache_read_input_tokens,
         }),
         context_tokens,
-        subtype: event
-            .get("subtype")
-            .and_then(Value::as_str)
-            .map(str::to_string),
+        subtype: if rejected_stop {
+            Some("interrupted".to_owned())
+        } else {
+            event
+                .get("subtype")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        },
         result: None,
         is_error: event.get("is_error").and_then(Value::as_bool),
     });
     session.request_context_usage();
+}
+
+fn acknowledge_result_inputs(event: &Value, sink: &dyn SessionSink) {
+    // Claude can omit user replays when synthetic prompts start a turn.
+    let first = event["user_message_uuid"].as_str();
+    let batch = event["user_message_uuids"].as_array().into_iter().flatten();
+    let mut seen = std::collections::HashSet::new();
+    for uuid in first.into_iter().chain(batch.filter_map(Value::as_str)) {
+        if !uuid.is_empty() && seen.insert(uuid) {
+            sink.on_queued_processed(uuid);
+        }
+    }
 }
 
 fn result_usage(

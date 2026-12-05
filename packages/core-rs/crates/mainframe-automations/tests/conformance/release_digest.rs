@@ -1,4 +1,4 @@
-//! §12 Release digest: the `$name` fixture. A `once` schedule, a set_variable
+//! Release digest: the `$name` fixture. A `once` schedule, a set_variable
 //! reading two of the agent's expected outputs, `$item.title` per iteration,
 //! and a digest that addresses a value produced *before* a repeat block.
 

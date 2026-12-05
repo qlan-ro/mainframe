@@ -5,7 +5,7 @@
 import { prepareArtifactPreview } from '@/lib/api/artifacts';
 import { apiBase } from '@/lib/api/http';
 import { useLayoutStore } from '@/store/layout';
-import { artifactSlug } from './artifact-url';
+import { artifactSlug } from '@qlan-ro/mainframe-client-core/transcript/tools/artifact-url';
 
 export async function refreshArtifactTabs(url: string): Promise<void> {
   const marker = `/api/artifact-preview/${artifactSlug(url)}/`;

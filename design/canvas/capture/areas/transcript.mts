@@ -1,8 +1,8 @@
 // Transcript: rows, markers, times and every state of a turn. The turns are the recording `transcript-rows`.
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
-import { createTauriChat } from '../../../../packages/e2e/helpers/tauri/setup.js';
-import { parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
+import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, CaptureContext, Crop } from '../types.mts';
+import { liveGroups } from './groups/transcript-live.mts';
 import type { Locator, Page } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 
 const TURNS = [
@@ -43,51 +43,10 @@ const header = (page: Page, index: number) => page.locator('[data-testid^="chat-
 const run = (page: Page, index: number) =>
   page.locator('[data-testid^="chat-step-group-"][data-testid$="-toggle"]').nth(index);
 
-/** The plain list, folding a running turn's calls as they come: where the stand-in and the live run show. */
-async function plainList(page: Page): Promise<void> {
-  await stubUsage(page);
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      'mf:ui-prefs',
-      JSON.stringify({ state: { plainTranscript: true, showRunningSteps: false }, version: 10 }),
-    ),
-  );
-}
-
-const LIVE_PROMPT = 'Fix the capsule and run the tests.';
-/** The chat column of the default window. */
-const LIVE_COLUMN: Crop = [317, 48, 824, 852];
-
-/** One held turn: the recording stops where the state is, and nothing more comes for an hour. */
-function live(recordingKey: string, id: string, caption: string, shown: (page: Page) => Promise<void>) {
-  return {
-    board: 'Chat-States-Live',
-    launch: { recordingKey, mockMaxDelayMs: 3_600_000 },
-    before: plainList,
-    seed: async ({ page }: CaptureContext) => {
-      await seedWorkbench(page);
-    },
-    states: [
-      {
-        id,
-        caption,
-        crop: LIVE_COLUMN,
-        // A phase holds for a second before the next one shows.
-        wait: 1500,
-        setup: async ({ page }: CaptureContext) => {
-          await sendMessage(page, LIVE_PROMPT);
-          await shown(page);
-          await parkPointer(page);
-        },
-      },
-    ],
-  };
-}
-
-const workRow = (page: Page, phase: string) =>
-  page.locator('[data-testid^="chat-work-header-"]', { hasText: phase }).waitFor();
-
-/** The last turn is off screen, so the virtualized list has no row for it, until the thread is scrolled to it. */
+/**
+ * The plain list. `showRunningSteps` is Settings › Chat › "Show steps while a turn runs", on by default: a running
+ * turn's calls are a row each; off, a run of them folds into one live row.
+ */
 async function scrollBottom(page: Page): Promise<void> {
   await page.getByTestId('chat-thread-viewport').evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await page.waitForTimeout(300);
@@ -190,7 +149,7 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         const { atlas } = await seedWorkbench(page);
-        const parent = await createTauriChat(page, atlas, 'acceptEdits');
+        const parent = await createCaptureChat(page, atlas, 'chat-window', 'acceptEdits');
         await sendWhenReady(page, 'Delegate a race review of the diff to a child chat');
         await page.getByText('The child chat found no data races in the diff.').waitFor({ timeout: 60_000 });
         await waitForIdle(page, 60_000);
@@ -268,47 +227,25 @@ const area: CaptureArea = {
         await parkPointer(page);
       },
       states: [
-        { id: 'failed-tool', caption: '**A failed step.** The header counts it in rose.', crop: [317, 48, 824, 852] },
+        {
+          id: 'failed-tool',
+          caption: '**A failed step.** The record can be opened to inspect its steps.',
+          crop: [317, 48, 824, 852],
+        },
         {
           id: 'failed-tool-open',
           caption:
             '**Opened on it.** The last failure opens when the turn ends with no later success. The terminal keeps its own red.',
           crop: [317, 48, 824, 852],
           setup: async ({ page }) => {
-            await page.locator('[data-testid^="chat-work-failed-"]').first().click();
+            await openTurn(page, header(page, 0));
             await page.waitForTimeout(2400);
             await parkPointer(page);
           },
         },
       ],
     },
-    live(
-      'transcript-live-sent',
-      'sent',
-      '**Sent.** Before anything comes back, the work row to be says Thinking.',
-      (page) => page.getByTestId('chat-reply-pending').waitFor(),
-    ),
-    live(
-      'transcript-live-working',
-      'working',
-      '**Working.** A call runs. The run is one row, named by what its latest call does, the call in progress in it.',
-      async (page) => {
-        await workRow(page, 'Working');
-        await page.locator('[data-testid^="chat-step-group-"]').first().waitFor();
-      },
-    ),
-    live(
-      'transcript-live-thinking',
-      'thinking',
-      '**Thinking.** The calls are over and the model is waited on.',
-      (page) => workRow(page, 'Thinking'),
-    ),
-    live(
-      'transcript-live-writing',
-      'writing',
-      '**Writing.** The text streams; the run now says what its calls did.',
-      (page) => workRow(page, 'Writing'),
-    ),
+    ...liveGroups,
   ],
 };
 

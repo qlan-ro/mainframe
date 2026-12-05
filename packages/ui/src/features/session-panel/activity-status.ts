@@ -5,7 +5,7 @@
 import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { neutralizedRun } from '@/features/chat/workflow/workflow-agent-view';
 import { runTimeline } from '@/features/chat/workflow/workflow-phase-view';
-import { formatRunDuration } from '@/features/chat/workflow/workflow-progress';
+import { formatRunDuration } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { isOngoing, type ActivityEntry, type ActivityKind, type ActivityState } from './activity-model';
 
 export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {

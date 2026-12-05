@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { formatCaptures } from '../format-captures';
-import { parseSandboxCaptureBlock } from '@/features/chat/view-model/parse-captures';
+import { parseSandboxCaptureBlock } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-captures';
 
 it('format → parse round-trips labels, selectors, and annotations', () => {
   const { markdown, attachments } = formatCaptures([

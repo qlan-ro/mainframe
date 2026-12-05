@@ -6,7 +6,7 @@ export type AgentOutcome = 'going' | 'done' | 'failed' | 'stopped' | 'unknown';
 
 export function agentOutcome(status: RowStatus): AgentOutcome {
   if (status === 'failed') return 'failed';
-  if (status === 'stopped' || status === 'interrupted' || status === 'declined') return 'stopped';
+  if (status === 'stopped' || status === 'interrupted' || status === 'denied') return 'stopped';
   if (status === 'unknown') return 'unknown';
   return status === 'success' ? 'done' : 'going';
 }

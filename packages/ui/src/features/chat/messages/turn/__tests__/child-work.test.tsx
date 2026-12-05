@@ -1,18 +1,18 @@
 /** Child work holds its turn open (T1e), over the real transcript. */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { listBackgroundTasks } from '@/lib/api/background-tasks';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { TurnFixture, assistant, bash, running, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, bash, running, text, tool, user, chatWork, openAgentWork } from './fixtures';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
 vi.mock('@/lib/api/background-tasks', () => ({
   listBackgroundTasks: vi.fn(),
-  readBackgroundTaskOutput: vi.fn().mockResolvedValue({ text: 'output so far', truncated: false }),
+  readBackgroundTaskOutput: vi.fn(),
 }));
 
 // The task's own chat has no daemon here; its row and its Result are the real ones.
@@ -36,7 +36,7 @@ function extrasWith(backgroundTasks: Record<string, object>) {
   return buildChatExtras({} as AcpChatController, 31415, { ...state, backgroundTasks } as typeof state);
 }
 const background = { bg: { id: 'bg', kind: 'agent', description: 'x', startedAt: 1 } };
-const header = () => screen.getByTestId(/^chat-work-toggle-/);
+const header = () => chatWork()[0]!;
 const isOpen = () => header().getAttribute('aria-expanded') === 'true';
 let roots = 0;
 
@@ -53,18 +53,21 @@ it('folds a turn whose agents have finished, and still names them', () => {
   expect(screen.getByRole('button', { name: '1 agent: show it' })).toHaveTextContent('1 agent');
 });
 
-it('stays open, with a live count, while an agent runs in the background', async () => {
+it('folds once its model stopped though an agent runs in the background: only the agent’s row says so', async () => {
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 },
   ] as never);
   const messages = [user('Hi'), assistant([agent({ result: 'Async agent launched successfully.' }), text('Started')])];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith(background)} />);
-  expect(isOpen()).toBe(true);
-  await waitFor(() => expect(header()).toHaveAccessibleName('Still going: Worked, 1 agent · 1 running'));
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
+  await waitFor(() => expect(screen.getByRole('button', { name: '1 agent: show it' })).toBeVisible());
+  expect(header()).toHaveAccessibleName('Worked, 1 agent');
+  expect(header().closest('[data-work-state]')).toHaveAttribute('data-work-state', 'neutral');
+  fireEvent.click(header());
   expect(within(screen.getByTestId('chat-row-agent')).getByTestId('chat-row-agent-receipt')).toHaveTextContent(
     'running',
   );
+  fireEvent.click(header());
 
   vi.mocked(listBackgroundTasks).mockResolvedValue([
     { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'completed', startedAt: 1 },
@@ -73,7 +76,7 @@ it('stays open, with a live count, while an agent runs in the background', async
   await waitFor(() => expect(isOpen()).toBe(false));
 });
 
-it('counts an agent that waits on you first', async () => {
+it('says a running turn waits on you when its agent does, with no record yet', async () => {
   const waiting = agent({
     ...running,
     messages: [assistant([bash('inner', 'rm x', running)], 'm')] as ThreadMessage[],
@@ -83,9 +86,23 @@ it('counts an agent that waits on you first', async () => {
       rootId={`cw-${roots}`}
       messages={[user('Hi'), assistant([waiting], 'a', { running: true })]}
       pending={['inner']}
+      isRunning
     />,
   );
-  expect(await screen.findByRole('button', { name: '1 agent · 1 needs you: show the one still going' })).toBeVisible();
+  expect(await screen.findByTestId('chat-thread-running-text')).toHaveTextContent('Waiting on you');
+  expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
+});
+
+it('counts an agent of a finished turn that waits on you first', async () => {
+  const waiting = agent({
+    ...running,
+    messages: [assistant([bash('inner', 'rm x', running)], 'm')] as ThreadMessage[],
+  });
+  const messages = [user('Hi'), assistant([waiting], 'a'), user('More', 'u2'), assistant([text('Ok')], 'b')];
+  render(<TurnFixture rootId={`cw-${roots}`} messages={messages} pending={['inner']} isRunning={false} />);
+  expect(
+    await screen.findByRole('button', { name: '1 agent · 1 needs you: show the one that needs you' }),
+  ).toBeVisible();
 });
 
 it('names several agents, and several still going, in the plural', async () => {
@@ -93,8 +110,11 @@ it('names several agents, and several still going, in the plural', async () => {
   const messages = (over: object) => [user('Hi'), assistant([agent(over), agent({ ...over, ...other })], 'a')];
   const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages({})} isRunning={false} />);
   expect(screen.getByRole('button', { name: '2 agents: show them' })).toBeVisible();
+  // While they run the turn runs, and a running turn has no record to count them on. Their own cards say they run,
+  // so the status line repeats nothing.
   view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages(running)} isRunning />);
-  expect(await screen.findByRole('button', { name: '2 agents · 2 running: show the ones still going' })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^2 agents/ })).toBeNull());
+  expect(screen.getByTestId('chat-thread-running-text')).toHaveTextContent(/^$/);
 });
 
 it('opens the turn on its agent', async () => {
@@ -109,6 +129,7 @@ it('shows an agent’s prompt, its steps as rows and its answer', () => {
   render(<TurnFixture rootId={`cw-${roots}`} messages={[user('Hi'), assistant([agent(), text('Done')])]} />);
   fireEvent.click(header());
   fireEvent.click(screen.getByTestId('chat-row-agent-toggle'));
+  openAgentWork();
   expect(screen.getByTestId('chat-agent-prompt')).toHaveTextContent('Review it');
   expect(screen.getByTestId('chat-row-inner')).toHaveTextContent('git diff');
   expect(screen.getByTestId('chat-agent-result')).toHaveTextContent('Looks right.');
@@ -126,151 +147,11 @@ it('keeps the same call in two agents apart', () => {
   fireEvent.click(header());
   fireEvent.click(screen.getByTestId('chat-row-one-toggle'));
   fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
+  openAgentWork();
   const [first, second] = screen.getAllByTestId('chat-row-same-toggle');
   fireEvent.click(first!);
   expect(first).toHaveAttribute('aria-expanded', 'true');
   expect(second).toHaveAttribute('aria-expanded', 'false');
-});
-
-it('shows a background command as running and its output in its row', async () => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
-  ] as never);
-  const command = bash('cmd', 'pnpm dev', {
-    args: { command: 'pnpm dev', run_in_background: true },
-    result: 'Started bg',
-  });
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([command, text('Started')])]}
-      extras={extrasWith({ bg: { id: 'bg', kind: 'bash', description: 'x', startedAt: 1 } })}
-    />,
-  );
-  // A background command does not hold its turn open (T1e).
-  expect(isOpen()).toBe(false);
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running/));
-  fireEvent.click(screen.getByTestId('chat-row-cmd-toggle'));
-  expect(await screen.findByTestId('chat-bash-output')).toHaveTextContent('output so far');
-  await act(async () => {});
-});
-
-it('keeps a command that still runs in the background out of a folded run', async () => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
-  ] as never);
-  const command = bash('cmd', 'pnpm dev', {
-    args: { command: 'pnpm dev', run_in_background: true },
-    result: 'Started bg',
-  });
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([bash('build', 'pnpm build'), command, text('Started')])]}
-      extras={extrasWith({ bg: { id: 'bg', kind: 'bash', description: 'x', startedAt: 1 } })}
-    />,
-  );
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-cmd')).toHaveTextContent(/Running/));
-  expect(screen.getByTestId('chat-row-build')).toBeVisible();
-  expect(screen.queryByTestId('chat-step-group-build')).toBeNull();
-  await act(async () => {});
-});
-
-it('folds a command in progress into its run though the running work lists it', async () => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'fg', kind: 'bash', toolUseId: 'cmd', status: 'running', startedAt: Date.now() },
-  ] as never);
-  const waiting = bash('cmd', 'sleep 60', {
-    ...running,
-    args: { command: 'sleep 60', description: 'Wait for the check' },
-  });
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([bash('build', 'pnpm build'), waiting], 'a', { running: true })]}
-      extras={extrasWith({ fg: { id: 'fg', kind: 'bash', description: 'x', startedAt: 1 } })}
-      isRunning
-    />,
-  );
-  await act(async () => {});
-  expect(screen.getByTestId('chat-step-group-build')).toHaveTextContent('2 steps');
-  expect(screen.getByRole('button', { name: 'Wait for the check' })).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByTestId('chat-row-cmd')).toBeNull();
-});
-
-it('reads the output of a finished command the CLI moved to the background itself', async () => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'bash', toolUseId: 'cmd', status: 'completed', startedAt: 1 },
-  ] as never);
-  const launch = 'Command running in background with ID: bg. Output is being written to: /tmp/bg.output';
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([bash('cmd', 'pnpm test', { result: launch }), text('Started')])]}
-      extras={extrasWith({})}
-    />,
-  );
-  fireEvent.click(header());
-  expect(screen.getByTestId('chat-row-cmd-receipt')).toHaveTextContent('in the background');
-  fireEvent.click(screen.getByTestId('chat-row-cmd-toggle'));
-  expect(await screen.findByText('output so far')).toBeVisible();
-  await act(async () => {});
-});
-
-it.each([
-  ['stopped', 'stopped', 'Stopped'],
-  ['failed', 'failed', 'Failed'],
-] as const)('reads a background agent that %s after its call as that, never as done', async (status, word, name) => {
-  vi.mocked(listBackgroundTasks).mockResolvedValue([
-    { id: 'bg', kind: 'agent', toolUseId: 'agent', status, startedAt: 1 },
-  ] as never);
-  const launched = agent({ result: 'Async agent launched successfully.' });
-  render(
-    <TurnFixture
-      rootId={`cw-${roots}`}
-      messages={[user('Hi'), assistant([launched, text('Started')])]}
-      extras={extrasWith({})}
-    />,
-  );
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent(word));
-  expect(screen.getByTestId('chat-row-agent')).toHaveTextContent(`${name}: code-reviewer`);
-  if (status === 'failed') expect(header()).toHaveAccessibleName(/1 failed/);
-});
-
-it('asks how the last background agent ended, once nothing runs', async () => {
-  const running = { id: 'bg', kind: 'agent', toolUseId: 'agent', status: 'running', startedAt: 1 };
-  vi.mocked(listBackgroundTasks).mockResolvedValue([running] as never);
-  const messages = [user('Hi'), assistant([agent({ result: 'Async agent launched successfully.' }), text('Started')])];
-  const view = render(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith(background)} />);
-  await waitFor(() => expect(header()).toHaveAccessibleName(/Still going/));
-  vi.mocked(listBackgroundTasks).mockResolvedValue([{ ...running, status: 'stopped' }] as never);
-  view.rerender(<TurnFixture rootId={`cw-${roots}`} messages={messages} extras={extrasWith({})} />);
-  await waitFor(() => expect(isOpen()).toBe(false));
-  fireEvent.click(header());
-  await waitFor(() => expect(screen.getByTestId('chat-row-agent-receipt')).toHaveTextContent('stopped'));
-});
-
-it.each([false, true])('opens a failed delegated task only when it follows the successful task (%s)', async (last) => {
-  const task = (id: string, status: string) =>
-    tool({
-      toolCallId: id,
-      toolName: 'mcp__mainframe__delegate_task',
-      args: { task: id },
-      result: JSON.stringify({ taskId: `t-${id}`, childChatId: `kid-${id}`, status }),
-    });
-  const bad = task('bad', 'failed');
-  const good = task('good', 'completed');
-  const steps = last ? [good, bad] : [bad, good];
-  render(<TurnFixture rootId={`cw-${roots}`} messages={[user('Hi'), assistant([...steps, text('Done')])]} />);
-  expect(header()).toHaveAccessibleName(/1 failed/);
-  fireEvent.click(header());
-  const rows = screen.getAllByTestId('chat-tool-delegate-task-card-toggle');
-  expect(rows[0]).toHaveAttribute('aria-expanded', 'false');
-  expect(rows[1]).toHaveAttribute('aria-expanded', String(last));
-  if (last) expect(await screen.findByTestId('task-steps')).toBeVisible();
 });
 
 it('names the model an agent ran on in its row, when the call chose one', () => {

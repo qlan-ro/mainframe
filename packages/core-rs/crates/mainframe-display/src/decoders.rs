@@ -1,4 +1,4 @@
-use crate::message_parsing::ParsedCommand;
+pub use crate::message_parsing::ParsedCommand;
 use mainframe_types::display::AskUserQuestionAnswer;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -39,6 +39,13 @@ impl ToolResultDecoders for MainframeDecoders {
         input: Option<&HashMap<String, Value>>,
         result: Option<&Value>,
     ) -> Option<Vec<AskUserQuestionAnswer>> {
+        if result
+            .and_then(|value| value.get("questionReplyOrigin"))
+            .and_then(Value::as_str)
+            .is_some_and(|origin| matches!(origin, "synthetic" | "unverified"))
+        {
+            return Some(Vec::new());
+        }
         let questions = crate::display_helpers::extract_known_questions(input);
         let answers = result
             .and_then(|value| value.get("answers")?.as_object())
@@ -59,20 +66,7 @@ impl ToolResultDecoders for MainframeDecoders {
                         },
                         |answers| structured_answers(answers, known),
                     );
-                for entry in &mut decoded {
-                    if answers[&entry.question].get("legacy").is_none()
-                        && let Some(old) = legacy.iter().find(|old| old.question == entry.question)
-                    {
-                        entry.answer.clone_from(&old.answer);
-                        if let Some(other) = &entry.other {
-                            for value in &mut entry.answer {
-                                if value == other {
-                                    *value = other.clone();
-                                }
-                            }
-                        }
-                    }
-                }
+                keep_reply_labels(&mut decoded, answers, &legacy);
             }
             return Some(decoded);
         }
@@ -125,10 +119,8 @@ impl ToolResultDecoders for DecoderSet {
             .unwrap_or(routes.ids.len())
             .min(routes.ids.len())
             .min(messages.len());
-        while routes.ids.len() > start {
-            if let Some(id) = routes.ids.pop() {
-                routes.adapters.remove(&id);
-            }
+        for id in routes.ids.split_off(start) {
+            routes.adapters.remove(&id);
         }
         let mut adapter = routes
             .ids
@@ -161,5 +153,38 @@ impl ToolResultDecoders for DecoderSet {
                 .cloned()
                 .unwrap_or_else(|| std::sync::Arc::new(NoopDecoders)),
         )
+    }
+}
+
+/// Each decoded answer takes the labels the reply showed, unless its saved
+/// selection kept its own (`legacy`).
+fn keep_reply_labels(
+    decoded: &mut [AskUserQuestionAnswer],
+    answers: &serde_json::Map<String, Value>,
+    reply: &[AskUserQuestionAnswer],
+) {
+    for entry in decoded {
+        let key = entry
+            .question_id
+            .as_deref()
+            .filter(|id| answers.contains_key(*id))
+            .unwrap_or(&entry.question);
+        if answers.get(key).and_then(|v| v.get("legacy")).is_some() {
+            continue;
+        }
+        let Some(old) = reply.iter().find(|old| {
+            old.question == entry.question
+                && (old.question_id.is_none() || old.question_id == entry.question_id)
+        }) else {
+            continue;
+        };
+        entry.answer.clone_from(&old.answer);
+        if let Some(other) = &entry.other {
+            for value in &mut entry.answer {
+                if value == other {
+                    *value = other.clone();
+                }
+            }
+        }
     }
 }

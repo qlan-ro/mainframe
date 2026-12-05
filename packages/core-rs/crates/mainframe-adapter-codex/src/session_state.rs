@@ -63,6 +63,7 @@ pub struct CodexSessionState {
     pub resolved_turn_model: Option<String>,
     /// child thread id → delegation card.
     pub sub_agent_cards: HashMap<String, SubAgentCard>,
+    pub raw_spawn_briefs: HashMap<String, String>,
     /// child thread id → spawn prompt (captured from `spawnAgent` items).
     pub spawn_prompts: HashMap<String, String>,
     /// Per-turn dedupe: compact-done already emitted (item or legacy `thread/compacted` path).
@@ -82,6 +83,8 @@ pub struct CodexSessionState {
     pub agent_task_names: HashMap<String, String>,
     /// Child threads still working, kept past the parent turn (`child_work`).
     pub busy_children: std::collections::HashSet<String>,
+    /// Unified-exec terminals still running, by item id (`child_work`).
+    pub live_terminals: std::collections::HashSet<String>,
     /// Threads seen working before a card made them children (`child_work`).
     pub unowned_busy_threads: std::collections::HashSet<String>,
     /// A thread's work went unrecorded because `unowned_busy_threads` was
@@ -99,6 +102,9 @@ pub struct CodexSessionState {
     /// accumulation, fed to `SessionSink::on_message_partial`.
     pub agent_message_partial: AgentMessagePartialState,
     pub presentation: crate::transcript_presentation::PresentationStateByThread,
+    /// The parent thread's last started item, as `(turn id, item id)`: where
+    /// a question asked now sits in its turn (`question_log`).
+    pub last_started_item: Option<(String, String)>,
 }
 
 impl CodexSessionState {
@@ -135,6 +141,7 @@ impl CodexSessionState {
         self.command_state.clear();
         self.agent_message_partial.clear();
         self.busy_children.clear();
+        self.live_terminals.clear();
         self.unowned_busy_threads.clear();
         self.unowned_overflowed = false;
         self.children_to_reconcile.clear();

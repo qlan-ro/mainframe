@@ -11,8 +11,11 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// 4: whole-turn windows, item turn stamps and sub-agent previews change what
 /// a window holds (#467). 5: turn stamps carry the turn's facts, and a cut
-/// window keeps its oldest turn's (#467).
-pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 5;
+/// window keeps its oldest turn's (#467). 6: a delivered result and a hidden
+/// prompt's reply open turns of their own, a notification that came while a
+/// turn ran does not, and turn stamps carry the work a late result ended
+/// (`completes`).
+pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 7;
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::acp_ws::hub) struct Manifest {

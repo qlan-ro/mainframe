@@ -1,89 +1,64 @@
-/** A command and what it printed. The terminal follows the theme (T1b). */
-import { ScrollRegion } from './Surface';
-
 /**
- * Escape sequences: OSC (a window title, a hyperlink's address) up to its BEL or
- * ST, or to the line's end when it was cut; CSI (colours, cursor); the two- and
- * three-character ones.
+ * A command and what it printed, on the terminal's ground (T1b). As the Code Block docs put
+ * output in a Trace, it wraps and scrolls inside a capped block. It colours through
+ * `useHighlightedCode`'s `terminal` language, so output that grows (a background command's,
+ * re-read while it runs) colours only the lines that arrived since the last read, and the
+ * lines before keep their nodes. A foreground command's output arrives once, when it ends:
+ * neither adapter forwards it while the command runs.
  */
-const ESCAPES = /\u001b\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)?|\u001b\[[0-?]*[ -/]*[@-~]|\u001b[ -/]*[0-~]/g;
+import { memo, type ReactNode } from 'react';
+import { TerminalIcon } from 'lucide-react';
+import { stripEscapes } from '@/lib/terminal-lines';
+import { useHighlightedCode } from '@/lib/use-highlighted-code';
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from '@/components/ui/code-block';
+import { useWrap, WrapToggle } from './code-frame';
 
-function lineClass(line: string): string | undefined {
-  const exit = /^\s*exit (\d+)\s*$/.exec(line);
-  if (exit) return exit[1] === '0' ? 'text-mf-tr-term-ok' : 'text-mf-tr-term-err';
-  if (/[✓✔]/.test(line) || /\b(?:pass(?:ed|ing)?|ok)\b/i.test(line)) return 'text-mf-tr-term-ok';
-  if (/[✗✘×]/.test(line) || /\b(?:error|fail(?:ed|ure|ing)?)\b/i.test(line)) return 'text-mf-tr-term-err';
-  return undefined;
-}
+/** A printed line; rows already on screen keep their highlighted node, so they skip rendering. */
+const TerminalLine = memo(function TerminalLine({ line }: { line: ReactNode }) {
+  return <CodeBlockLine>{line}</CodeBlockLine>;
+});
 
-function testRunnerLine(line: string) {
-  const failure = /^(\s*FAIL )(.+)$/.exec(line);
-  if (failure)
-    return (
-      <>
-        <span className="font-semibold text-mf-tr-term-err">{failure[1]}</span>
-        {failure[2]}
-      </>
-    );
-  const summary = /^(\s*(?:Test Files|Tests) +)(\d+ failed)(.*)$/.exec(line);
-  if (summary)
-    return (
-      <>
-        {summary[1]}
-        <span className="text-mf-tr-term-err">{summary[2]}</span>
-        {summary[3]}
-      </>
-    );
-  if (/^\s*(?:[A-Za-z]*Error):/.test(line)) return <span className="text-mf-tr-term-err">{line}</span>;
-  if (/^\s*❯ /.test(line)) return <span className="text-mf-tr-term-muted">{line}</span>;
-  return null;
-}
-
-function terminalLine(line: string) {
-  const progress = /^( *(?:Compiling|Finished|Running)) (.+)$/.exec(line);
-  if (progress) {
-    return (
-      <>
-        <span className="font-semibold text-mf-tr-term-ok">{progress[1]}</span>
-        {` ${progress[2]}`}
-      </>
-    );
-  }
-  const result = /^(test (?:result:|.* \.\.\.) )(ok|FAILED)(.*)$/.exec(line);
-  if (result) {
-    return (
-      <>
-        {result[1]}
-        <span className={result[2] === 'ok' ? 'text-mf-tr-term-ok' : 'text-mf-tr-term-err'}>{result[2]}</span>
-        {result[3]}
-      </>
-    );
-  }
-  return testRunnerLine(line) ?? <span className={lineClass(line)}>{line}</span>;
-}
-
-export function TerminalBody({ command, output }: { command?: string; output: string }) {
-  const lines = output.replace(ESCAPES, '').replace(/\n$/, '').split('\n');
+export function TerminalBody({ id, command, output }: { id: string; command?: string; output: string }) {
+  const printed = stripEscapes(output);
+  // The hook drops the closing newline itself; Copy takes the same text.
+  const lines = useHighlightedCode(printed, 'terminal');
+  const text = printed.replace(/\n$/, '');
+  const { wrap, toggle } = useWrap(`terminal:${id}`, true);
   return (
-    <ScrollRegion
-      label="Command output"
-      testId="chat-bash-region"
-      className="bg-mf-tr-term dark:shadow-[inset_0_0_0_1px_var(--border)]"
-    >
-      <pre data-testid="chat-bash-output" className="mf-tr-mono px-3 py-2 text-mf-tr-term-ink">
+    <CodeBlock size="sm" variant="terminal" data-testid="chat-bash-region">
+      <CodeBlockHeader>
+        <CodeBlockTitle>
+          <TerminalIcon />
+          Terminal
+        </CodeBlockTitle>
+        <CodeBlockActions>
+          <WrapToggle wrap={wrap} onToggle={toggle} testId="chat-bash-wrap" />
+          <CodeBlockCopyButton value={text} disabled={!text} data-testid="chat-bash-copy" />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent
+        role="region"
+        aria-label="Command output"
+        data-testid="chat-bash-output"
+        wrap={wrap}
+        className="max-h-64"
+      >
         {command && (
-          <span className="block wrap-break-word whitespace-pre-wrap">
+          <CodeBlockLine>
             <span className="text-muted-foreground select-none">$ </span>
             {command}
-          </span>
+          </CodeBlockLine>
         )}
-        {output &&
-          lines.map((line, index) => (
-            <span key={index} className="block min-h-[19px] whitespace-pre">
-              {terminalLine(line)}
-            </span>
-          ))}
-      </pre>
-    </ScrollRegion>
+        {text && lines.map((line, index) => <TerminalLine key={index} line={line} />)}
+      </CodeBlockContent>
+    </CodeBlock>
   );
 }

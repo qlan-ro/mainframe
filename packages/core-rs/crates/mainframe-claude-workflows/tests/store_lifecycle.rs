@@ -6,13 +6,12 @@
     reason = "Test assertions and scenarios"
 )]
 
-use std::time::Duration;
-
 use mainframe_claude_workflows::store::{ClaudeWorkflowStore, ProgressUsage};
 use mainframe_types::claude_workflow::{
     ClaudeWorkflowAgentState, ClaudeWorkflowRun, ClaudeWorkflowRunSource, ClaudeWorkflowRunStatus,
 };
 use serde_json::{Value, json};
+use std::time::Duration;
 
 const CHAT: &str = "chat-1";
 const TASK: &str = "task-1";
@@ -61,6 +60,7 @@ fn record(task_id: &str, run_id: Option<&str>, phases_empty: bool) -> ClaudeWork
             duration_ms: 9_000,
             error: None,
             result_preview: None,
+            prompt_preview: None,
             last_tool_name: None,
             last_tool_summary: None,
             last_progress_at: None,

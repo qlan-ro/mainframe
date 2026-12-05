@@ -35,7 +35,9 @@ function longest(candidates, value, keyOf) {
 
 export function areaForPath(cfg, file) {
   if (cfg.ignore.some((s) => file.includes(s))) return null;
-  if (cfg.visual && !cfg.visual.some((ext) => file.endsWith(ext))) return null;
+  if (cfg.visual && !cfg.visual.some((ext) => file.endsWith(ext)) && !cfg.visualDependencies?.includes(file)) {
+    return null;
+  }
   return longest(cfg.areas, file, (a) => a.paths);
 }
 

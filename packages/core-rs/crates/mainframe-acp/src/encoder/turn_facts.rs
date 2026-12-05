@@ -53,6 +53,8 @@ pub(crate) enum Status {
     Success,
     Failed,
     Stopped,
+    /// Refused before it ran: by the user or a permission rule (#563). Never a failure.
+    Denied,
 }
 
 /// A top-level tool call, as the facts read it.
@@ -91,6 +93,8 @@ pub(crate) struct Contribution {
     pub stream_ms: Option<u64>,
     /// Its sub-agents' own items, read for their scopes (`turns_scopes.rs`).
     pub children: Vec<super::scopes::ChildItem>,
+    /// Work of an earlier turn's it says ended (`turn_facts_ends.rs`).
+    pub ends: ends::Ends,
 }
 
 pub(super) fn str_at<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
@@ -135,7 +139,11 @@ fn kind_of(items: &[EncodedItem]) -> Option<Kind> {
 
 /// Read one container's encoded `items`.
 pub(crate) fn contribution(items: &[EncodedItem]) -> Contribution {
-    let mut out = Contribution::default();
+    let ends = ends::read(items);
+    let mut out = Contribution {
+        ends,
+        ..Contribution::default()
+    };
     if let Some(kind) = kind_of(items) {
         out.kind = kind;
         return out;
@@ -214,22 +222,6 @@ pub(super) fn push_units(
     }
 }
 
-/// The name the desktop draws a call under: every sub-agent is a `Task`.
-fn tool_name<'a>(
-    title: &'a str,
-    ns: &Map<String, Value>,
-    result: &calls::ResultText<'_>,
-) -> &'a str {
-    let subagent = ns.get("subagent").and_then(Value::as_bool) == Some(true);
-    if (subagent || (title == "SendMessage" && resumed_agent(result.get())))
-        && title != "CollabAgent"
-    {
-        "Task"
-    } else {
-        title
-    }
-}
-
 fn tool(
     call_id: &str,
     title: &str,
@@ -242,6 +234,9 @@ fn tool(
     let status = match status {
         ToolCallStatus::Pending | ToolCallStatus::InProgress => Status::Running,
         ToolCallStatus::Completed => Status::Success,
+        ToolCallStatus::Failed if ns.get("toolDenied") == Some(&Value::Bool(true)) => {
+            Status::Denied
+        }
         ToolCallStatus::Failed => Status::Failed,
         _ => Status::Stopped,
     };
@@ -275,6 +270,8 @@ fn tool(
 
 #[path = "turn_facts_calls.rs"]
 mod calls;
+#[path = "turn_facts_ends.rs"]
+pub(crate) mod ends;
 #[path = "turn_facts_names.rs"]
 mod names;
 #[path = "turn_facts_presented.rs"]
@@ -285,8 +282,11 @@ use names::display_text;
 #[path = "turn_facts_tests.rs"]
 mod tests;
 #[cfg(test)]
+#[path = "turn_facts_tests_denied.rs"]
+mod tests_denied;
+#[cfg(test)]
 #[path = "turn_facts_tests_exact.rs"]
 mod tests_exact;
 pub(crate) use calls::delegate_task_id;
-use calls::{launched_only, resumed_agent, retry_key};
+use calls::{launched_only, retry_key, tool_name};
 pub(super) use mainframe_types::task_result::task_results;
