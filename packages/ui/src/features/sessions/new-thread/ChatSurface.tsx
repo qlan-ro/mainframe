@@ -53,7 +53,7 @@ import { useNewThreadAutoConfig } from './use-new-thread-auto-config';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
-import { usePendingDraftProject } from './pending-draft-project';
+import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
 function useChatBindings() {
   // Seeds the draft + marks-ready when a project pill is active (skips the picker).
@@ -80,10 +80,7 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   // scoped project, so a multi-project scope can never show "Initializing…" for
   // a seed that will not fire.
   const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
-  // Set by useStartNewSession's no-pill path between the switch and
-  // initializeDraft's synchronous ready-flip — without it that gap would show
-  // the choose-a-project welcome for a target that is already resolved.
-  const pendingProjectId = usePendingDraftProject((s) => s.projectId);
+  const switchPending = useIsNewThreadSwitchPending();
   const initialization = useNewThreadReady((s) =>
     mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
   );
@@ -92,12 +89,17 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const isNewLocal =
     mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
 
-  const isInitializing =
-    initialization.status === 'initializing' ||
-    (initialization.status === 'idle' && (filterProjectId ?? pendingProjectId) != null && draftCfg == null && !isReady);
-
-  const firstRun = isNewLocal && listed && projects.length === 0 && draftCfg?.projectId !== null;
-  const waiting = isNewLocal && (isInitializing || initialization.status === 'error');
+  const isInitializing = switchPending || initialization.status === 'initializing';
+  const initializationFailed = initialization.status === 'error';
+  const waitingForProject = initialization.status === 'idle' && filterProjectId != null && draftCfg == null && !isReady;
+  const waiting = isNewLocal && (isInitializing || initializationFailed || waitingForProject);
+  const firstRun =
+    isNewLocal &&
+    listed &&
+    projects.length === 0 &&
+    draftCfg?.projectId !== null &&
+    !isInitializing &&
+    !initializationFailed;
   return { firstRun, waiting, initialization, isNewLocal };
 }
 

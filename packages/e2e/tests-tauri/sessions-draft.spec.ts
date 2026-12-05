@@ -1,233 +1,17 @@
-/**
- * §sessions-draft — the new-session Welcome flow (app-tauri browser mode).
- *
- * THE WELCOME SCREEN OWNS THE PROJECT CHOICE, but "+" / ⌘N resolve a target
- * project silently before it ever renders (`resolveNewSessionProject`): an
- * active filter pill wins, else the project of the session that was active at
- * click time, else the draft opens projectless. Only the last case shows the
- * welcome screen's choose-project state — a `welcome-project` trigger over a
- * dropdown of `welcome-project-<id>` rows — with no draft row, no sessions or tasks
- * and no composer until one is picked (the first send needs a project to
- * create the chat in). Whenever a project resolves up front (pill OR active
- * session), the welcome screen opens with `welcome-project` already showing
- * that project's chip and the dropdown step is skipped — the chip stays a
- * picker, so a different project is still one click away.
- *
- * The rest of the surface is unchanged: DraftSessionRow (sidebar synthetic row)
- * → the empty state (NewSessionState) / FirstRunState (zero projects), the chat
- * created ONLY on first send (D3), and no cross-project draft leak on repeated
- * New cycles (the historical slot-reuse regression).
- *
- * `docs/plans/2026-07-03-tauri-e2e-test-plan.md` §6 is STALE (written against a
- * deleted NewThreadConfigPicker) — scenarios below are derived from the CURRENT
- * source: `packages/ui/src/features/sessions/new-thread/` + `DraftSessionRow.tsx`
- * + `SessionsNewButton.tsx`.
- *
- * Testid reference (verified against source; updated for the shell redesign,
- * docs/plans/2026-10-04-mainframe-redesign-adoption.md D13/D14):
- *   sidebar-action-new-thread        — the sidebar header's full-width "New session" row
- *                                      (replaced the standalone `SessionsNewButton` pill);
- *                                      one click, whether or not a project is in scope
- *   sessions-welcome                 — NewSessionState root (ChatEmptyState variant='welcome')
- *   welcome-project                  — the welcome screen's project trigger: "Choose a
- *                                      project" until one is picked, the ProjectChip after.
- *                                      Now the ONLY place a draft's project is named — the
- *                                      chat header this used to share it with is gone (D7)
- *   welcome-project-picker           — the dropdown content it opens
- *   welcome-project-<id>             — one project row inside that dropdown
- *   sessions-draft-row               — the synthetic draft row's BUTTON (DraftSessionRow.tsx).
- *                                      It renders only once the draft HAS a project.
- *   sessions-draft-row-title         — draft row's "New Session" title span
- *   sessions-draft-row-discard       — the ✕. It is a `SidebarMenuAction`, i.e. a SIBLING of
- *                                      `sessions-draft-row` inside the list item — not a
- *                                      descendant, so it can only be reached from the page.
- *   sessions-scope-avatar-<id>       — a project's avatar in the scope strip (ScopeStrip.tsx,
- *                                      replaced `ProjectScopeSelector`'s dropdown) — always
- *                                      mounted, no menu to open first. Click toggles it
- *                                      in/out of scope; never switches the active session.
- *                                      `aria-pressed` is "true"/"false" (`data-state` is the
- *                                      Hint tooltip's, not the toggle's)
- *   sessions-scope-label             — the strip's own summary: "All projects" (empty scope)
- *                                      or "N of M"
- *   sessions-row-project-tile        — the project letter that leads the draft row, as on every row.
- *                                      The draft row no longer prints the project NAME (v2
- *                                      DraftSessionRow renders a `ProjectAvatar`), so the
- *                                      project a draft belongs to is asserted on the welcome
- *                                      screen's `welcome-project` chip instead.
- *   sessions-welcome-where           — where the session will run (NewSessionState.tsx)
- *   sessions-welcome-session-<id> / sessions-welcome-task-<n> — a recent session, an open task
- *   sessions-firstrun                — FirstRunState root (zero projects)
- *   sessions-firstrun-add-project    — FirstRunState's "Add project…" CTA
- *   directory-picker                 — DirectoryPickerModal root (opened by add-project)
- *   chat-composer-input / -send      — composer (usable pre-send on the draft)
- *   composer-model-select / composer-permission-mode-select — config selectors
- *
- * The project switcher is the scope strip now (`ScopeStrip.tsx`, D14) — a row of
- * avatars, always mounted, with no menu to open before toggling one.
- *
- * Not covered here (per the plan's "does NOT cover" list / out of scope for this
- * flow): DraftSessionRow's own unit-level styling states, provider-tuning
- * inheritance defaults (title-bar.spec.ts / composer.spec.ts territory).
- */
-
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { test, expect } from '@playwright/test';
+import { closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
-import { daemonFetch } from '../fixtures/daemon.js';
-import { TOAST } from '../helpers/tauri/testids.js';
-
-/** A project's avatar in the (always-mounted) scope strip. */
-function scopeAvatar(page: Page, projectId: string): Locator {
-  return page.getByTestId(`sessions-scope-avatar-${projectId}`);
-}
-
-/**
- * Pick a project on the draft's welcome screen and wait for the dropdown to be
- * GONE, not merely closing.
- *
- * Radix keeps a closing menu's content mounted through its exit animation, and
- * while it lives the modal layer still owns `<html>`'s pointer events — so the
- * very next click (the composer's Send, in every send-from-draft test here) is
- * swallowed and retried until the test's own 60s budget runs out. `toHaveCount(0)`
- * on the menu's testid is the state that says the layer retired; asserting it here
- * (rather than pressing Escape) also keeps a menu that fails to self-close on
- * select a visible failure instead of a silently dismissed one.
- */
-async function pickProjectFromWelcome(page: Page, projectId: string): Promise<void> {
-  await page.getByTestId('welcome-project').click({ timeout: 10_000 });
-  await page.getByTestId(`welcome-project-${projectId}`).click({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0, { timeout: 10_000 });
-}
-
-/**
- * The one-click "+" when NEITHER signal exists: no project filter pill, and
- * the session active at click time is itself a projectless draft (or there is
- * none). Only then does the welcome screen fall back to its choose-project
- * state. Callers seeded through `createTauriChat` leave a project-backed
- * session active — use `openDraftInheritingProject` there instead.
- */
-async function openProjectlessDraft(page: Page): Promise<void> {
-  await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-  await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-}
-
-/**
- * The one-click "+" with a project-backed session already active and no
- * filter pill: `resolveNewSessionProject` inherits that session's project, so
- * the welcome screen opens with it already picked — draft row and composer
- * live immediately, no dropdown step.
- */
-async function openDraftInheritingProject(page: Page, project: TauriProject): Promise<void> {
-  await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-  await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-    timeout: 10_000,
-  });
-}
-
-/**
- * Close an open composer config menu and wait for its layer to retire.
- *
- * One blind `Escape` is not enough, for the same reason `pickProjectFromWelcome`
- * asserts on the menu's absence: while a Radix menu lives it owns `<html>`'s
- * pointer events, so the NEXT trigger's click is swallowed and retried until the
- * test budget runs out — which is how this read in CI, as `<html> intercepts
- * pointer events` against a still-open model menu. Retry the Escape until the
- * options are gone, so a menu that cannot be dismissed fails as itself.
- */
-async function closeConfigMenu(page: Page, options: Locator): Promise<void> {
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await expect(options).toHaveCount(0, { timeout: 1_000 });
-  }).toPass({ timeout: 15_000, intervals: [250, 500, 1_000] });
-}
-
-/**
- * Make sure a draft row is active, creating one if this test did not inherit it.
- *
- * The draft tests below document that they continue from the previous test's
- * draft. That holds on a clean pass and breaks on a RETRY: Playwright re-runs the
- * failed test alone in a fresh worker, so `beforeAll` reseeds the app but the test
- * that opened the draft never runs — turning any first failure in this describe
- * into two.
- */
-async function ensureDraftRow(page: Page, project: TauriProject): Promise<void> {
-  const draftRow = page.getByTestId('sessions-draft-row');
-  if ((await draftRow.count()) === 0) {
-    // The describe's seeded chat is the active session at this point, so "+"
-    // inherits its project directly — no dropdown step to redo.
-    await openDraftInheritingProject(page, project);
-  }
-  await expect(draftRow).toBeVisible({ timeout: 10_000 });
-}
-
-/** `GET /api/chats?project=<id>` — the same route `lib/api/chats.ts` `listChats`
- *  uses, rather than the uncovered `/api/projects/:id/chats` parity alias. */
-async function fetchProjectChatIds(projectId: string): Promise<string[]> {
-  const res = await daemonFetch(`/api/chats?project=${encodeURIComponent(projectId)}`);
-  expect(res.ok).toBe(true);
-  const body = (await res.json()) as { data?: { id: string }[] };
-  return (body.data ?? []).map((chat) => chat.id);
-}
-
-/**
- * Poll the daemon until EXACTLY ONE chat exists in `projectId` that did not exist
- * before, and return its id.
- *
- * The daemon is the authority on "a chat was created": a set-difference over the
- * sidebar's `data-chat-id`s is not. The first send triggers a thread-list reload,
- * the list is windowed, and an `evaluateAll()` taken right after a `toHaveCount`
- * assertion can land mid-remount and come back without the new row — which surfaces
- * only as `expect(undefined).toBeTruthy()`, naming neither the cause nor the
- * contract.
- */
-async function waitForCreatedChat(projectId: string, before: string[]): Promise<string> {
-  const known = new Set(before);
-  let created: string[] = [];
-  await expect
-    .poll(
-      async () => {
-        created = (await fetchProjectChatIds(projectId)).filter((id) => !known.has(id));
-        return created.length;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(1);
-  return created[0] as string;
-}
-
-/** `createTauriProject` names the project after the temp dir's basename. */
-function baseName(p: string): string {
-  const parts = p.split('/');
-  return parts[parts.length - 1] as string;
-}
-
-// ─── §sessions-draft — "All" view picker + draft row lifecycle ───────────────
-
-/**
- * Dismiss every PERSISTENT toast.
- *
- * `mfToast` gives error and permission toasts `duration: Infinity` plus a close
- * button, and the Toaster sits bottom-right (App.tsx) — exactly where the composer's
- * Send button is. So one failed agent run earlier in a describe leaves a toast parked
- * over Send for the rest of the file: measured as `chat-composer-send` reported
- * "visible, enabled and stable" while the click retried for the full test budget.
- * Auto-dismissing toasts need no help, so the closeable ones are the whole problem.
- */
-async function dismissPersistentToasts(page: Page): Promise<void> {
-  const closers = page.locator(`${TOAST.root} ${TOAST.close}`);
-  // Retried as a whole: a persistent toast can be raised WHILE this is clearing
-  // them (the failed agent run behind the last one keeps erroring), so a single
-  // pass can end holding a toast that appeared after its count was taken.
-  await expect(async () => {
-    for (let remaining = await closers.count(); remaining > 0; remaining--) {
-      await closers.first().click();
-    }
-    await expect(closers).toHaveCount(0, { timeout: 1_000 });
-  }).toPass({ timeout: 20_000, intervals: [250, 500, 1_000] });
-}
+import {
+  pickProjectFromWelcome,
+  openProjectlessDraft,
+  closeConfigMenu,
+  ensureDraftRow,
+  fetchProjectChatIds,
+  waitForCreatedChat,
+  dismissPersistentToasts,
+  launchDraftProject,
+} from './sessions-draft-helpers.js';
 
 test.describe('§sessions-draft — All view welcome picker + draft row', () => {
   let app: TauriAppFixture;
@@ -235,16 +19,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   let existingChatId: string;
 
   test.beforeAll(async () => {
-    // This describe sends real messages (first-send + first-message-visibility
-    // tests below) — without a recordingKey the mock adapter looks for the
-    // default `session.0.ndjson`, which doesn't exist, and every send fails
-    // with "fixture not found". Previously masked: the describe's own
-    // precondition helper failed before any test reached a real send.
-    app = await launchTauriApp({ recordingKey: 'messaging' });
-    project = await createTauriProject(app.page);
-    // Seed one real chat so a discard has a session to return to, and so the
-    // draft row is provably distinct from a `sessions-row`.
-    existingChatId = await createTauriChat(app.page, project.projectId, 'default');
+    ({ app, project, existingChatId } = await launchDraftProject());
   });
 
   test.afterAll(async () => {
@@ -252,10 +27,6 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await closeTauriApp(app);
   });
 
-  // With no filter pill, the seeded chat is the active session at click time,
-  // so `resolveNewSessionProject` inherits its project (acceptance criterion
-  // 6) — the draft row and composer are live immediately, no dropdown step.
-  //
   // Previously: `sessions-draft-row` never rendered after picking a project
   // in "All" view — `use-draft-row.ts`'s discard-on-navigate-away
   // effect fired on the render where the draft config had just been armed but
@@ -264,26 +35,18 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // product-bug-fix campaign: a `wasSelectedRef` gate now requires the draft
   // to have genuinely been selected (`mainThreadId === newThreadId` on some
   // earlier render) before treating a mismatch as a real navigate-away.
-  test("New (All view) inherits the active session's project without creating a chat", async () => {
+  test('New (All view) opens No project without creating a chat', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
 
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
 
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
     await expect(draftRow).toHaveAttribute('data-active', 'true');
     // The draft is a distinct synthetic row — no new sessions-row was created.
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
-    // The row marks its project with its letter, not the name; the name is on
-    // the welcome screen's project chip.
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText(
-      baseName(project.projectPath).charAt(0).toUpperCase(),
-    );
-    // The welcome screen names the inherited project up front, and the
-    // composer — which only the choose-project state would withhold — is
-    // live for the first send.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath));
+    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
   });
 
@@ -291,7 +54,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // the test above; `ensureDraftRow` re-opens one when this runs as a lone retry.
   test('composer config selectors are usable on the unsent draft', async () => {
     const { page } = app;
-    await ensureDraftRow(page, project);
+    await ensureDraftRow(page);
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
 
     const modelOptions = page.locator('[data-testid^="composer-model-select-option-"]');
@@ -315,7 +78,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // in this describe block.
   test('discarding the draft (✕) clears the row and returns to the previously active session', async () => {
     const { page } = app;
-    await ensureDraftRow(page, project);
+    await ensureDraftRow(page);
     const draftRow = page.getByTestId('sessions-draft-row');
 
     await draftRow.hover();
@@ -328,16 +91,13 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await expect(previousRow).toHaveAttribute('data-active', 'true', { timeout: 10_000 });
   });
 
-  // This test independently re-triggers "+" — the discard above left the
-  // seeded `existingChatId` active, still project-backed, so it inherits
-  // directly — see the fix note documented on the first test in this describe
-  // block.
   test('first send creates exactly one chat in the picked project (no chat exists before send)', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBefore = await fetchProjectChatIds(project.projectId);
 
-    await openDraftInheritingProject(page, project);
+    await openProjectlessDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
     // Still no new sessions-row while the draft is unsent.
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
@@ -387,20 +147,8 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     // step actually hung. This is the last test in the describe and `afterAll`
     // closes the app, so the route cannot leak into anything.
     //
-    // A project filter pill resolves the target deterministically (it wins
-    // over any active-session signal), sidestepping the previous test's
-    // freshly-handed-off chat — whether ITS custom.projectId has propagated to
-    // `useActiveIdentity()` yet is exactly the kind of client-side timing this
-    // test isn't about.
-    await scopeAvatar(page, project.projectId).click();
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
-    await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-      timeout: 10_000,
-    });
+    await openProjectlessDraft(page);
+    await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
 
     // A failed agent run earlier in this describe parks a persistent error toast
@@ -422,342 +170,5 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await expect(userMessage).toBeInViewport();
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-  });
-});
-
-// ─── §sessions-draft — selected-project skip + no cross-project leak ─────────
-
-test.describe('§sessions-draft — selected-project skip + no leak across New cycles', () => {
-  let app: TauriAppFixture;
-  let projectA: TauriProject;
-  let projectB: TauriProject;
-
-  test.beforeAll(async () => {
-    // The no-leak test sends a real message — see the recordingKey note on the
-    // describe above.
-    app = await launchTauriApp({ recordingKey: 'messaging' });
-    projectA = await createTauriProject(app.page);
-    projectB = await createTauriProject(app.page);
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(projectA);
-    cleanupTauriProject(projectB);
-    await closeTauriApp(app);
-  });
-
-  // FIXED (commit 3368d065): discard (✕) never cleared the draft row when a
-  // project filter was active. `use-draft-row.ts`'s `onDiscard` now marks
-  // the draft in a discarded-drafts suppression set before resetting, so the
-  // row clears reliably under an active project filter.
-  test('with a project selected, New skips the project pick and the draft inherits that project', async () => {
-    const { page } = app;
-    const sidebar = sessionsSidebar(page);
-
-    await scopeAvatar(page, projectA.projectId).click();
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
-
-    await sidebar.newButton().click();
-
-    const draftRow = page.getByTestId('sessions-draft-row');
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    // No dropdown step: the draft seeded the selected project, so the welcome
-    // screen opens with it already picked and the composer live.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(projectA.projectPath));
-    await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
-    await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
-    // A single-project scope keeps the letter: every row always leads with it (L3).
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText(
-      baseName(projectA.projectPath).charAt(0).toUpperCase(),
-    );
-
-    // Clean up: discard, then clear the scope for the next test — toggling A's
-    // own avatar off clears it, since scope is multi-select and empty = "All".
-    await draftRow.hover();
-    await page.getByTestId('sessions-draft-row-discard').click();
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await scopeAvatar(page, projectA.projectId).click();
-  });
-
-  test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
-    const { page } = app;
-    // Guarantee "All" view.
-    await expect(page.getByTestId('sidebar-action-new-thread')).toBeVisible();
-
-    const rowsBefore = await page.getByTestId('sessions-row').count();
-    const chatsBeforeA = await fetchProjectChatIds(projectA.projectId);
-    const chatsBeforeB = await fetchProjectChatIds(projectB.projectId);
-
-    // First New: pick project A. The draft row itself only carries a coloured
-    // initial (both e2e projects are `mf-e2e-<hex>`, so the initial cannot tell
-    // them apart) — the welcome screen's project chip is what names the draft's
-    // project (the chat header it used to share that with is gone, D7).
-    const headerProject = page.getByTestId('welcome-project');
-    await openProjectlessDraft(page);
-    await pickProjectFromWelcome(page, projectA.projectId);
-    const draftRow = page.getByTestId('sessions-draft-row');
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(headerProject).toContainText(baseName(projectA.projectPath));
-
-    // WITHOUT sending, click New again — the reused draft slot must not stack.
-    // Re-opening resets the slot's config, but the active thread at click time
-    // is now the CONFIGURED draft A itself, and `useActiveIdentity().projectId`
-    // is draft-aware — that inherited signal re-seeds the slot with A again
-    // rather than resetting to the choose-project state (acceptance criterion
-    // 6 applies here too: a resolved target is a resolved target, whatever
-    // resolved it).
-    await openDraftInheritingProject(page, projectA);
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(headerProject).toContainText(baseName(projectA.projectPath));
-
-    // Retarget through the welcome chip's own picker — the stale A config
-    // must be fully replaced, not merged.
-    await pickProjectFromWelcome(page, projectB.projectId);
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(1);
-    await expect(headerProject).toContainText(baseName(projectB.projectPath), { timeout: 10_000 });
-    await expect(headerProject).not.toContainText(baseName(projectA.projectPath));
-
-    // Commit it and verify on the daemon side: the created chat belongs to B, not A.
-    await composer(page).submit('e2e no-leak regression test');
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
-    await waitForCreatedChat(projectB.projectId, chatsBeforeB);
-    // The abandoned A draft left nothing behind on the daemon.
-    expect(await fetchProjectChatIds(projectA.projectId)).toHaveLength(chatsBeforeA.length);
-  });
-});
-
-// ─── §sessions-draft — ⌘N takes the same one-click path as the "+" ─────────
-//
-// ⌘N and the "+" share `useStartNewSession`: resolve the target project (an
-// active filter pill wins, else the project of the session active at keypress
-// time, else none), reset the stale draft, and switch — the welcome screen's
-// own picker only takes over when neither signal resolves a project. The
-// historical dead-end this block guards (a projectless draft whose first send
-// failed and rolled back via the coordinator's "no draft config" guard) is
-// now unreachable because the composer itself is withheld until a project
-// resolves.
-
-test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', () => {
-  let app: TauriAppFixture;
-  let project: TauriProject;
-
-  test.beforeAll(async () => {
-    // The ⌘N-picked draft gets sent below — see the recordingKey note on the
-    // first describe in this file.
-    app = await launchTauriApp({ recordingKey: 'messaging' });
-    project = await createTauriProject(app.page);
-    await createTauriChat(app.page, project.projectId, 'default');
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(project);
-    await closeTauriApp(app);
-  });
-
-  test("⌘N inherits the active session's project — no choose-project state, no new session yet", async () => {
-    const { page } = app;
-    const rowsBefore = await page.getByTestId('sessions-row').count();
-    // Guarantee "All" view (no project selected) — the scope strip's own
-    // summary reads "All projects" when the scope is empty.
-    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
-
-    await page.keyboard.press('ControlOrMeta+n');
-
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    // The seeded chat is the active session at keypress time, so the resolver
-    // inherits its project directly (acceptance criterion 6) — no
-    // choose-project state to gate the draft or the composer behind.
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-      timeout: 10_000,
-    });
-    await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-    // Still no new chat created — the draft is unsent.
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
-  });
-
-  test('sending from the ⌘N-picked draft creates exactly one chat tied to the picked project', async () => {
-    const { page } = app;
-    const rowsBefore = await page.getByTestId('sessions-row').count();
-    const chatsBefore = await fetchProjectChatIds(project.projectId);
-
-    // Continues from the previous test's ⌘N-picked draft.
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-    await composer(page).submit('e2e cmd-n picker test');
-
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
-    // "exactly one chat tied to the picked project" is a claim about the daemon, so
-    // read it there — see `waitForCreatedChat` for why the sidebar's ids are the
-    // wrong source (this test failed with a bare `expect(undefined).toBeTruthy()`
-    // from exactly that DOM snapshot).
-    await waitForCreatedChat(project.projectId, chatsBefore);
-  });
-
-  test('with a project selected, ⌘N skips the project pick and seeds that project directly', async () => {
-    const { page } = app;
-
-    await scopeAvatar(page, project.projectId).click();
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
-
-    await page.keyboard.press('ControlOrMeta+n');
-
-    const draftRow = page.getByTestId('sessions-draft-row');
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    // No dropdown step — the draft resolves straight from the selected project.
-    await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath));
-
-    // Clean up: discard, then clear the scope by toggling the avatar back off.
-    await draftRow.hover();
-    await page.getByTestId('sessions-draft-row-discard').click();
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await scopeAvatar(page, project.projectId).click();
-  });
-});
-
-// ─── §sessions-draft — the new session's empty state (K11) ───────────────────
-
-test.describe('§sessions-draft — empty state', () => {
-  let app: TauriAppFixture;
-  let project: TauriProject;
-  let chatId: string;
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-    project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
-    for (const title of ['Keep the retry timer', 'Round the export totals']) {
-      const res = await daemonFetch('/api/plugins/todos/todos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: project.projectId, title }),
-      });
-      expect(res.ok).toBe(true);
-    }
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(project);
-    await closeTauriApp(app);
-  });
-
-  test('asks for a project when there is none, and is about the one that is picked', async () => {
-    const { page } = app;
-    await openDraftInheritingProject(page, project);
-    const welcome = page.getByTestId('sessions-welcome');
-    await page.getByTestId('welcome-project').click();
-    await page.getByTestId('welcome-project-picker-no-project').click();
-    await expect(welcome).toContainText('Pick a project below', { timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
-
-    await pickProjectFromWelcome(page, project.projectId);
-
-    await expect(welcome.getByRole('heading')).toContainText(`What’s next for ${baseName(project.projectPath)}`, {
-      timeout: 10_000,
-    });
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('Local checkout on');
-    await expect(page.getByTestId(`sessions-welcome-session-${chatId}`)).toBeVisible();
-    await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
-  });
-
-  test('follows the branch picker', async () => {
-    const { page } = app;
-    await page.getByTestId('composer-branch-picker').click();
-    await page.getByTestId('composer-branch-new-worktree').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('New worktree from');
-  });
-
-  test('a task goes under what was typed, and replaces nothing', async () => {
-    const { page } = app;
-    const input = composer(page).input();
-    await input.fill('Careful with the cache');
-    await page.getByTestId('sessions-welcome-task-1').click();
-    await expect(input).toHaveValue('Careful with the cache\n\nWork on task #1: Keep the retry timer');
-    await expect(input).toBeFocused();
-  });
-
-  test('a recent session opens on a click', async () => {
-    const { page } = app;
-    await page.getByTestId(`sessions-welcome-session-${chatId}`).click();
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0, { timeout: 10_000 });
-    await expect(page.locator(`[data-mf-chat-id="${chatId}"]`)).toBeVisible({ timeout: 10_000 });
-  });
-});
-
-// ─── §sessions-draft — FirstRunState (zero projects) ──────────────────────────
-
-test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
-  let app: TauriAppFixture;
-
-  test.beforeAll(async () => {
-    // Deliberately no createTauriProject — a fresh workspace with zero projects.
-    app = await launchTauriApp();
-  });
-
-  test.afterAll(async () => {
-    await closeTauriApp(app);
-  });
-
-  test('a workspace with no projects shows the FirstRunState hero, not the Welcome state', async () => {
-    const { page } = app;
-    await expect(page.getByTestId('sessions-firstrun')).toBeVisible({ timeout: 15_000 });
-    // There is no project to choose, so the welcome screen (and its picker)
-    // never renders — the hero owns the whole surface.
-    await expect(page.getByTestId('sessions-welcome')).toHaveCount(0);
-    await expect(page.getByTestId('welcome-project')).toHaveCount(0);
-  });
-
-  test('the "Add project…" CTA opens the directory picker', async () => {
-    const { page } = app;
-    await page.getByTestId('sessions-firstrun-add-project').click();
-    await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('directory-picker')).toHaveCount(0);
-  });
-});
-
-// ─── §sessions-draft — zero-session boot lands on the welcome picker ───────
-//
-// Regression coverage: booting into "All" view with projects>0 but 0 sessions
-// used to strand the user on the boot draft with no project resolved (no
-// FirstRunState — projects exist — and no way to pick one either). The welcome
-// screen IS that way now: the boot draft renders its choose-project state, so
-// the workspace never lands on a dead-end surface and no modal layer has to be
-// force-opened over the sidebar to rescue it.
-
-test.describe('§sessions-draft — zero-session boot (projects>0, no sessions) lands on the welcome picker', () => {
-  let app: TauriAppFixture;
-  let project: TauriProject;
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-    // createTauriProject reloads the page after seeding the project via REST —
-    // the reload remounts the app fresh, i.e. a "boot" with 1 project, 0 chats.
-    project = await createTauriProject(app.page);
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(project);
-    await closeTauriApp(app);
-  });
-
-  test('boot lands on the welcome project picker, not a projectless dead-end surface', async () => {
-    const { page } = app;
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
-    // Unresolved, so nothing to send into and nothing to discard — and projects
-    // exist, so this is not the first-run hero either.
-    await expect(composer(page).input()).toHaveCount(0);
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0);
-    await expect(page.getByTestId('sessions-firstrun')).toHaveCount(0);
-
-    await pickProjectFromWelcome(page, project.projectId);
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-    await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
   });
 });
