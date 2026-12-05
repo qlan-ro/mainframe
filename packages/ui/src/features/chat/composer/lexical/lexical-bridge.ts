@@ -21,6 +21,7 @@ export interface ChipFieldActions {
   insertPick(request: TriggerInsertRequest): boolean;
   /** The `+` menu's Mention: an `@` at the end, caret after it, menu open. */
   openMention(): void;
+  focus(): void;
 }
 
 export interface LexicalComposerBridge {
@@ -28,6 +29,7 @@ export interface LexicalComposerBridge {
   attach(actions: ChipFieldActions): () => void;
   insertPick(request: TriggerInsertRequest): boolean;
   openMention(): void;
+  focus(): void;
   getMaskedText(): string;
   setMaskedText(text: string): void;
   subscribe(listener: () => void): () => void;
@@ -46,6 +48,7 @@ export function createLexicalComposerBridge(): LexicalComposerBridge {
     },
     insertPick: (request) => current?.insertPick(request) ?? false,
     openMention: () => current?.openMention(),
+    focus: () => current?.focus(),
     getMaskedText: () => masked,
     setMaskedText(text) {
       if (text === masked) return;
