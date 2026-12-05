@@ -45,4 +45,5 @@ jobs:
           commit-message: 'chore: version packages'
           version-script: pnpm version-packages
           github-token: ${{ secrets.GH_PAT }}
+          # Git CLI mode uses GH_PAT over checkout's credentials so the PAT owner's push triggers CI.
           push-with-git-cli: true
