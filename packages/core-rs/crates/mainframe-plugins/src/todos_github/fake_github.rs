@@ -24,6 +24,7 @@ pub(crate) enum Call {
 #[derive(Default)]
 pub(crate) struct FakeGitHub {
     pub(crate) calls: Mutex<Vec<Call>>,
+    pub(crate) pause_next_get: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     open_issues: Mutex<Vec<IssueSnapshot>>,
     issues: Mutex<HashMap<u64, IssueSnapshot>>,
     field_times: Mutex<HashMap<u64, IssueFieldTimes>>,
@@ -95,9 +96,14 @@ impl GitHubIssues for FakeGitHub {
         _credential_label: &str,
     ) -> BoxFuture<'_, Result<IssueSnapshot, GitHubPortError>> {
         self.calls.lock().unwrap().push(Call::GetIssue(number));
+        let pause = self.pause_next_get.lock().unwrap().take();
         let error = self.get_errors.lock().unwrap().get(&number).cloned();
         let issue = self.issues.lock().unwrap().get(&number).cloned();
         Box::pin(async move {
+            if let Some(started) = pause {
+                started.send(()).unwrap();
+                std::future::pending::<()>().await;
+            }
             if let Some(error) = error {
                 return Err(error);
             }

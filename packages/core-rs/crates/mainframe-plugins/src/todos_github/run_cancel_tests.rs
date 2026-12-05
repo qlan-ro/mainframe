@@ -1,7 +1,6 @@
 //! A sync whose request is dropped mid-run releases the project's run slot.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use crate::github_port::IssueState;
 use crate::todos_github::fake_github::FakeGitHub;
@@ -19,6 +18,8 @@ async fn a_dropped_run_releases_the_project() {
         IssueState::Open,
         &[],
     )));
+    let (started, waiting) = tokio::sync::oneshot::channel();
+    *fake.pause_next_get.lock().unwrap() = Some(started);
     let harness = setup(fake).await;
     let ctx = &harness.ctx;
     insert_todo(ctx, "t1", project, "Title", "body", "open", &[]).await;
@@ -37,12 +38,10 @@ async fn a_dropped_run_releases_the_project() {
     .await;
 
     let mut run = Box::pin(run_sync(ctx, project));
-    assert!(
-        tokio::time::timeout(Duration::ZERO, &mut run)
-            .await
-            .is_err(),
-        "the run waits on its database worker at least once"
-    );
+    tokio::select! {
+        result = &mut run => panic!("sync finished before cancellation: {result:?}"),
+        signal = waiting => signal.unwrap(),
+    }
     assert!(is_running(project));
 
     drop(run);
