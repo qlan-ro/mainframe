@@ -17,6 +17,7 @@ import { useTaskChat, type TaskChatView } from './use-task-chat';
 export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
   taskId: string;
+  /** Missing when the delegate result cannot be parsed. */
   onOpen?: () => void;
 }
 
