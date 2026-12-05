@@ -142,17 +142,17 @@ function ComposerCard({
         <ComposerPrimitive.AttachmentDropzone asChild>
           <InputGroup
             data-testid="composer-dropzone"
+            showControlFocus={false}
             className={cn(
               'items-stretch rounded-[16px] border-0 px-2.5 pt-2.5 pb-2 text-foreground shadow-none dark:bg-transparent',
               '@max-[400px]/composer:px-2 @max-[400px]/composer:pt-2 @max-[400px]/composer:pb-1.5',
               'data-[dragging]:bg-sidebar-selection data-[dragging]:ring-2 data-[dragging]:ring-primary data-[dragging]:ring-inset',
-              'has-[[data-slot=input-group-control]:focus-visible]:outline-none!',
             )}
           >
             <InputGroupAddon
               align="block-start"
               focusControl={chipField?.focus}
-              className="block p-0 text-[length:inherit] text-inherit leading-[inherit] font-normal [&_button]:cursor-default"
+              className="block p-0 text-sm text-inherit font-normal [&_button]:cursor-default"
             >
               <QueuedRows />
               <UnsentNotices />
@@ -176,7 +176,7 @@ function ComposerCard({
               align="block-end"
               data-testid="chat-composer-toolbar"
               focusControl={chipField?.focus}
-              className="min-w-0 gap-0.5 p-0 text-[length:inherit] text-inherit leading-[inherit] font-normal [&_button]:cursor-default @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
+              className="min-w-0 gap-0.5 p-0 text-sm text-inherit font-normal [&_button]:cursor-default @max-[360px]/composer:flex-wrap @max-[360px]/composer:gap-x-0 @max-[360px]/composer:gap-y-2"
             >
               <ComposerAddMenu textareaRef={textareaRef} onOpenMention={chipField?.openMention} />
               <ComposerToolbar ref={toolbarRef} variant={variant} />
