@@ -21,30 +21,34 @@ export interface PairingResult {
   pairingCode: string;
 }
 
-export function createRemoteAccessApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
+
+export function createRemoteAccessApi(http: Http) {
   /**
    * Whether the daemon persisted the tunnel config the action changed. A tunnel
    * can start (or stop) while that write fails: running and saved are separate
    * outcomes. An older daemon does not report it; it is taken as saved.
    */
 
-  function obj(data: unknown): Record<string, unknown> {
-    if (data == null || typeof data !== 'object') throw new Error('remote-access: expected an object response');
-    return data as Record<string, unknown>;
-  }
+  return { ...tunnelManagement(http), ...deviceManagement(http) };
+}
 
+function obj(data: unknown): Record<string, unknown> {
+  if (data == null || typeof data !== 'object') throw new Error('remote-access: expected an object response');
+  return data as Record<string, unknown>;
+}
+
+function saveOutcome(d: Record<string, unknown>): TunnelSaveOutcome {
+  const saved = d.saved !== false;
+  return saved || typeof d.saveError !== 'string' ? { saved } : { saved, saveError: d.saveError };
+}
+
+function tunnelManagement(http: Http) {
   async function getTunnelStatus(port: number): Promise<TunnelStatus> {
     const d = obj(await http.request<unknown>('GET', `${http.apiBase(port)}/api/tunnel/status`));
     if (typeof d.running !== 'boolean' || typeof d.verified !== 'boolean')
       throw new Error('remote-access: bad tunnel status');
     return { running: d.running, url: (d.url ?? null) as string | null, verified: d.verified };
-  }
-
-  function saveOutcome(d: Record<string, unknown>): TunnelSaveOutcome {
-    const saved = d.saved !== false;
-    return saved || typeof d.saveError !== 'string' ? { saved } : { saved, saveError: d.saveError };
   }
 
   async function startTunnel(port: number, config?: { token?: string; url?: string }): Promise<TunnelStartResult> {
@@ -69,6 +73,10 @@ export function createRemoteAccessApi(
     return { hasToken: d.hasToken, url: (d.url ?? null) as string | null };
   }
 
+  return { getTunnelStatus, startTunnel, stopTunnel, getTunnelConfig };
+}
+
+function deviceManagement(http: Http) {
   async function generatePairingCode(port: number): Promise<PairingResult> {
     const d = obj(await http.request<unknown>('POST', `${http.apiBase(port)}/api/auth/pair`, {}));
     if (typeof d.pairingCode !== 'string') throw new Error('remote-access: bad pairing code');
@@ -85,5 +93,5 @@ export function createRemoteAccessApi(
     return http.requestEmpty('DELETE', `${http.apiBase(port)}/api/auth/devices/${deviceId}`);
   }
 
-  return { getTunnelStatus, startTunnel, stopTunnel, getTunnelConfig, generatePairingCode, getDevices, removeDevice };
+  return { generatePairingCode, getDevices, removeDevice };
 }

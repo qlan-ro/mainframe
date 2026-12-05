@@ -52,10 +52,41 @@ export interface ResolvePathResult {
   contained: boolean;
 }
 
-export function createFilesApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>,
-  createQuery: CreateQuery,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>;
+
+export function createFilesApi(http: Http, createQuery: CreateQuery) {
+  const projectFilesApi = projectFiles(http, createQuery);
+  return {
+    ...fileDiscovery(http, createQuery),
+    ...sessionFiles(http, createQuery),
+    ...projectFilesApi,
+    ...fileView(http, projectFilesApi),
+    ...pathResolution(http, createQuery),
+  };
+}
+
+interface FileContentResponse {
+  path: string;
+  content: string;
+}
+
+const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
+
+interface WriteFileResponse {
+  path: string;
+}
+
+interface BrowseOpts {
+  includeFiles?: boolean;
+  includeHidden?: boolean;
+}
+
+interface BrowseResponseData {
+  path: string;
+  entries: FileTreeEntry[];
+}
+
+function fileDiscovery(http: Http, createQuery: CreateQuery) {
   const searchFiles = (port: number, projectId: string, query: string, chatId?: string): Promise<FileResult[]> => {
     const qs = createQuery({ q: query, limit: '30' });
     if (chatId) qs.set('chatId', chatId);
@@ -74,11 +105,36 @@ export function createFilesApi(
     );
   };
 
-  interface FileContentResponse {
-    path: string;
-    content: string;
+  async function browseFilesystem(port: number, dir: string, opts: BrowseOpts = {}): Promise<FileTreeEntry[]> {
+    const qs = createQuery({ path: dir });
+    if (opts.includeFiles !== undefined) qs.set('includeFiles', String(opts.includeFiles));
+    if (opts.includeHidden !== undefined) qs.set('includeHidden', String(opts.includeHidden));
+    const data = await http.request<BrowseResponseData>('GET', `${http.apiBase(port)}/api/filesystem/browse?${qs}`);
+    return data.entries;
   }
 
+  const searchContent = (
+    port: number,
+    projectId: string,
+    query: string,
+    scopePath: string,
+    opts: { includeIgnored?: boolean; chatId?: string } = {},
+  ): Promise<SearchContentResult[]> => {
+    const qs = createQuery({ q: query, path: scopePath });
+    if (opts.includeIgnored) qs.set('includeIgnored', 'true');
+    if (opts.chatId) qs.set('chatId', opts.chatId);
+    return http
+      .request<{ results: SearchContentResult[] }>(
+        'GET',
+        `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/search/content?${qs}`,
+      )
+      .then((data) => data.results);
+  };
+
+  return { searchFiles, getFileTree, browseFilesystem, searchContent };
+}
+
+function sessionFiles(http: Http, createQuery: CreateQuery) {
   /** A file the agent wrote or edited during a chat session. */
 
   /** Every file the agent wrote or edited during a chat session, committed or not. */
@@ -99,6 +155,10 @@ export function createFilesApi(
     );
   }
 
+  return { getSessionFiles, getSessionDiff };
+}
+
+function projectFiles(http: Http, createQuery: CreateQuery) {
   /**
    * Read a project file's UTF-8 content via the daemon (worktree-aware). Accepts
    * a repo-relative path (file tree) OR an absolute path under the project
@@ -143,18 +203,14 @@ export function createFilesApi(
     return data.content;
   }
 
-  /**
-   * Absolute-path test matching the daemon HOST's semantics (not the renderer's):
-   * POSIX (`/…`), Windows drive-letter (`C:\…` / `C:/…`), or UNC (`\\server\…`).
-   */
-  const isAbsolutePath = (p: string): boolean => p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
+  return { getProjectFile, getProjectFileBase64, getExternalFile };
+}
 
-  /**
-   * Read a file for VIEWING: tries the project route first (worktree-aware,
-   * editable), and when the daemon rejects an absolute path as outside the
-   * project, falls back to the read-only external endpoint. Relative escapes
-   * (`../..`) never fall back — only genuine absolute out-of-project paths do.
-   */
+function fileView(
+  http: Http,
+  { getProjectFile, getProjectFileBase64, getExternalFile }: ReturnType<typeof projectFiles>,
+) {
+  // Only absolute paths outside the project can fall back to the read-only endpoint.
   async function getFileForView(
     port: number,
     projectId: string,
@@ -174,10 +230,6 @@ export function createFilesApi(
       const content = await getExternalFile(port, path, encoding);
       return { content, external: true };
     }
-  }
-
-  interface WriteFileResponse {
-    path: string;
   }
 
   /**
@@ -201,6 +253,10 @@ export function createFilesApi(
     );
   }
 
+  return { getFileForView, saveProjectFile };
+}
+
+function pathResolution(http: Http, createQuery: CreateQuery) {
   /** Shape returned by GET /api/projects/:id/paths/resolve */
 
   /**
@@ -225,55 +281,5 @@ export function createFilesApi(
     );
   }
 
-  interface BrowseOpts {
-    includeFiles?: boolean;
-    includeHidden?: boolean;
-  }
-
-  /** The daemon wraps browse as `{success:true, data:{path, entries:[…]}}`. */
-  interface BrowseResponseData {
-    path: string;
-    entries: FileTreeEntry[];
-  }
-
-  async function browseFilesystem(port: number, dir: string, opts: BrowseOpts = {}): Promise<FileTreeEntry[]> {
-    const qs = createQuery({ path: dir });
-    if (opts.includeFiles !== undefined) qs.set('includeFiles', String(opts.includeFiles));
-    if (opts.includeHidden !== undefined) qs.set('includeHidden', String(opts.includeHidden));
-    const data = await http.request<BrowseResponseData>('GET', `${http.apiBase(port)}/api/filesystem/browse?${qs}`);
-    return data.entries;
-  }
-
-  const searchContent = (
-    port: number,
-    projectId: string,
-    query: string,
-    scopePath: string,
-    opts: { includeIgnored?: boolean; chatId?: string } = {},
-  ): Promise<SearchContentResult[]> => {
-    const qs = createQuery({ q: query, path: scopePath });
-    if (opts.includeIgnored) qs.set('includeIgnored', 'true');
-    if (opts.chatId) qs.set('chatId', opts.chatId);
-    return http
-      .request<{ results: SearchContentResult[] }>(
-        'GET',
-        `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/search/content?${qs}`,
-      )
-      .then((data) => data.results);
-  };
-
-  return {
-    searchFiles,
-    getFileTree,
-    getSessionFiles,
-    getSessionDiff,
-    getProjectFile,
-    getProjectFileBase64,
-    getExternalFile,
-    getFileForView,
-    saveProjectFile,
-    resolvePath,
-    browseFilesystem,
-    searchContent,
-  };
+  return { resolvePath };
 }

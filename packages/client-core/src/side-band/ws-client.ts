@@ -52,6 +52,7 @@ export class DaemonWsClient {
     this.intentionalClose = false;
 
     const baseUrl = this.endpoint.getBaseUrl();
+    // Opening a socket to the port-zero startup placeholder violates desktop CSP.
     if (!this.runtime.isSeededTarget(baseUrl)) {
       this.connectWhenSeeded();
       return;

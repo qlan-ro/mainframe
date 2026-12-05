@@ -1,3 +1,4 @@
+import { browserQuery } from './browser-query';
 import { createChatQueueApi } from '@qlan-ro/mainframe-client-core/api/chat-queue';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import * as http from './http';
@@ -30,7 +31,7 @@ export const {
   openSideChat,
   switchChatProvider,
   getChatSegments,
-} = createChatsApi(http);
+} = createChatsApi(http, browserQuery, (url) => new URL(url).toString());
 
 export type { InterruptOutcome, QueueCancelOutcome } from '@qlan-ro/mainframe-client-core/api/chat-queue';
 export const {

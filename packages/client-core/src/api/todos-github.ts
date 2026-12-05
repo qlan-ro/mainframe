@@ -91,19 +91,21 @@ export interface ImportResult {
   skipped: { issueNumber: number; reason: string }[];
 }
 
-export function createTodosGithubApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'requestPlugin' | 'requestPluginNoContent'>,
-) {
-  // ── Wire types (frozen contract — see the plan's "Wire contract" section) ──
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'requestPlugin' | 'requestPluginNoContent'>;
 
-  /** The daemon's reserved-label denylist — see `todos_github::labels` (the sole source). */
+export function createTodosGithubApi(http: Http) {
+  // ── Wire types (frozen contract — see the plan's "Wire contract" section) ──
 
   // ── URL helper ──
 
   const base = (port: number): string => `${http.apiBase(port)}/api/plugins/todos/github`;
 
-  const projectQs = (projectId: string): string => `?projectId=${encodeURIComponent(projectId)}`;
+  return { ...repositoryLink(http, base), ...issueSync(http, base) };
+}
 
+const projectQs = (projectId: string): string => `?projectId=${encodeURIComponent(projectId)}`;
+
+function repositoryLink(http: Http, base: (port: number) => string) {
   // ── API functions ──
 
   const getLink = (port: number, projectId: string): Promise<LinkStatus> =>
@@ -121,6 +123,10 @@ export function createTodosGithubApi(
   const deletePair = (port: number, todoId: string): Promise<void> =>
     http.requestPluginNoContent('DELETE', `${base(port)}/pairs/${encodeURIComponent(todoId)}`);
 
+  return { getLink, linkRepo, unlinkRepo, listPairs, deletePair };
+}
+
+function issueSync(http: Http, base: (port: number) => string) {
   const listIssues = async (port: number, projectId: string): Promise<RemoteIssue[]> =>
     expectField<RemoteIssue[]>(
       await http.requestPlugin('GET', `${base(port)}/issues${projectQs(projectId)}`),
@@ -141,16 +147,5 @@ export function createTodosGithubApi(
     return expectField<Report | null>(await http.requestPlugin('GET', `${base(port)}/report${suffix}`), 'report');
   };
 
-  return {
-    getLink,
-    linkRepo,
-    unlinkRepo,
-    listPairs,
-    deletePair,
-    listIssues,
-    importIssues,
-    publishTask,
-    runSync,
-    getReport,
-  };
+  return { listIssues, importIssues, publishTask, runSync, getReport };
 }

@@ -52,17 +52,33 @@ export interface GitHubRemote {
   repo: string;
 }
 
-export function createGitApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
-  createQuery: CreateQuery,
-) {
-  /** `{ path, branch }` shape returned by the `/worktrees` route. */
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
 
-  interface GitStatusResponse {
-    files: GitStatusFile[];
-    error?: string;
+export function createGitApi(http: Http, createQuery: CreateQuery) {
+  function projGit(port: number, projectId: string): string {
+    return `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/git`;
   }
 
+  return {
+    ...workingTree(http, createQuery, projGit),
+    ...branches(http, projGit),
+    ...remoteOperations(http, projGit),
+    ...branchChanges(http, projGit),
+    ...worktreeManagement(http, projGit),
+    ...worktreeOffers(http),
+  };
+}
+
+interface GitStatusResponse {
+  files: GitStatusFile[];
+  error?: string;
+}
+
+function chatQs(chatId?: string): string {
+  return chatId ? `?chatId=${encodeURIComponent(chatId)}` : '';
+}
+
+function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {
   /** Working-tree changes for a project (empty list when not a git repo). */
   async function getGitStatus(port: number, projectId: string, chatId?: string): Promise<GitStatusFile[]> {
     const qs = createQuery();
@@ -99,18 +115,6 @@ export function createGitApi(
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Branch helpers
-  // ---------------------------------------------------------------------------
-
-  function projGit(port: number, projectId: string): string {
-    return `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/git`;
-  }
-
-  function chatQs(chatId?: string): string {
-    return chatId ? `?chatId=${encodeURIComponent(chatId)}` : '';
-  }
-
   /** Per-file +/- counts for the working tree, plus repo-wide totals. */
   const getWorkingStat = (port: number, projectId: string, chatId?: string): Promise<WorkingStat> =>
     http.request('GET', `${projGit(port, projectId)}/working-stat${chatQs(chatId)}`);
@@ -119,6 +123,10 @@ export function createGitApi(
   const gitCommit = (port: number, projectId: string, message: string, chatId?: string): Promise<{ commit: string }> =>
     http.request('POST', `${projGit(port, projectId)}/commit${chatQs(chatId)}`, { message });
 
+  return { getGitStatus, getWorkingDiff, getWorkingStat, gitCommit };
+}
+
+function branches(http: Http, projGit: (port: number, projectId: string) => string) {
   const getGitBranch = (port: number, projectId: string, chatId?: string): Promise<{ branch: string | null }> =>
     http.request('GET', `${projGit(port, projectId)}/branch${chatQs(chatId)}`);
 
@@ -141,6 +149,15 @@ export function createGitApi(
       ...(chatId ? { chatId } : {}),
     });
 
+  // Branch diffs (Changes tab — "Branch" mode)
+
+  const getBranchDiffs = (port: number, projectId: string, chatId?: string): Promise<BranchDiffResponse> =>
+    http.request('GET', `${projGit(port, projectId)}/branch-diffs${chatQs(chatId)}`);
+
+  return { getGitBranch, getGitBranches, gitCheckout, gitCreateBranch, getBranchDiffs };
+}
+
+function remoteOperations(http: Http, projGit: (port: number, projectId: string) => string) {
   const gitFetch = (port: number, projectId: string, remote?: string, chatId?: string): Promise<FetchResult> =>
     http.request('POST', `${projGit(port, projectId)}/fetch`, {
       ...(remote ? { remote } : {}),
@@ -159,6 +176,19 @@ export function createGitApi(
     opts: { branch?: string; remote?: string; chatId?: string } = {},
   ): Promise<PushResult> => http.request('POST', `${projGit(port, projectId)}/push`, { ...opts });
 
+  /** Remotes of the project repo that resolve to a GitHub `owner/repo`; others are omitted. */
+  const listGitHubRemotes = async (port: number, projectId: string, chatId?: string): Promise<GitHubRemote[]> =>
+    (
+      await http.request<{ remotes: GitHubRemote[] }>(
+        'GET',
+        `${projGit(port, projectId)}/github-remotes${chatQs(chatId)}`,
+      )
+    ).remotes;
+
+  return { gitFetch, gitPull, gitPush, listGitHubRemotes };
+}
+
+function branchChanges(http: Http, projGit: (port: number, projectId: string) => string) {
   const gitMerge = (port: number, projectId: string, branch: string, chatId?: string): Promise<MergeResult> =>
     http.request('POST', `${projGit(port, projectId)}/merge`, { branch, ...(chatId ? { chatId } : {}) });
 
@@ -195,9 +225,11 @@ export function createGitApi(
   const gitUpdateAll = (port: number, projectId: string, chatId?: string): Promise<UpdateAllResult> =>
     http.request('POST', `${projGit(port, projectId)}/update-all`, chatId ? { chatId } : {});
 
-  // ---------------------------------------------------------------------------
+  return { gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch, gitUpdateAll };
+}
+
+function worktreeManagement(http: Http, projGit: (port: number, projectId: string) => string) {
   // Worktree helpers
-  // ---------------------------------------------------------------------------
 
   const getProjectWorktrees = async (port: number, projectId: string): Promise<WorktreeEntry[]> =>
     (await http.request<{ worktrees: WorktreeEntry[] }>('GET', `${projGit(port, projectId)}/worktrees`)).worktrees;
@@ -222,6 +254,10 @@ export function createGitApi(
       branchName,
     });
 
+  return { getProjectWorktrees, deleteWorktree, enableWorktree, attachWorktree };
+}
+
+function worktreeOffers(http: Http) {
   /** Accept a raised worktree-switch offer: rebind the session and restart the agent there. */
   const acceptWorktreeOffer = (port: number, chatId: string, worktreePath: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/accept-worktree-offer`, {
@@ -234,55 +270,5 @@ export function createGitApi(
       worktreePath,
     });
 
-  // ---------------------------------------------------------------------------
-  // Branch diffs (Changes tab — "Branch" mode)
-  // ---------------------------------------------------------------------------
-
-  /** Files differing between the active branch and its base branch. */
-
-  const getBranchDiffs = (port: number, projectId: string, chatId?: string): Promise<BranchDiffResponse> =>
-    http.request('GET', `${projGit(port, projectId)}/branch-diffs${chatQs(chatId)}`);
-
-  // ---------------------------------------------------------------------------
-  // GitHub remotes (Tasks board — repository linking)
-  // ---------------------------------------------------------------------------
-
-  /** A configured remote whose URL yields a valid GitHub `owner/repo`. */
-
-  /** Remotes of the project repo that resolve to a GitHub `owner/repo`; others are omitted. */
-  const listGitHubRemotes = async (port: number, projectId: string, chatId?: string): Promise<GitHubRemote[]> =>
-    (
-      await http.request<{ remotes: GitHubRemote[] }>(
-        'GET',
-        `${projGit(port, projectId)}/github-remotes${chatQs(chatId)}`,
-      )
-    ).remotes;
-
-  return {
-    getGitStatus,
-    getWorkingDiff,
-    getWorkingStat,
-    gitCommit,
-    getGitBranch,
-    getGitBranches,
-    gitCheckout,
-    gitCreateBranch,
-    gitFetch,
-    gitPull,
-    gitPush,
-    gitMerge,
-    gitRebase,
-    gitAbort,
-    gitRenameBranch,
-    gitDeleteBranch,
-    gitUpdateAll,
-    getProjectWorktrees,
-    deleteWorktree,
-    enableWorktree,
-    attachWorktree,
-    acceptWorktreeOffer,
-    dismissWorktreeOffer,
-    getBranchDiffs,
-    listGitHubRemotes,
-  };
+  return { acceptWorktreeOffer, dismissWorktreeOffer };
 }

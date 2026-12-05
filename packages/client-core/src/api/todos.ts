@@ -51,15 +51,19 @@ export interface AttachmentMeta {
   createdAt: string;
 }
 
-export function createTodosApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'requestPlugin' | 'requestPluginNoContent'>,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'requestPlugin' | 'requestPluginNoContent'>;
+
+export function createTodosApi(http: Http) {
   // ── Domain types (not exported from @qlan-ro/mainframe-types — defined locally) ──
 
   // ── URL helper ──
 
   const base = (port: number): string => `${http.apiBase(port)}/api/plugins/todos/todos`;
 
+  return { ...todoRequests(http, base), ...todoAttachments(http, base) };
+}
+
+function todoRequests(http: Http, base: (port: number) => string) {
   // ── API functions ──
 
   const listTodos = async (port: number, projectId: string): Promise<Todo[]> =>
@@ -94,6 +98,10 @@ export function createTodosApi(
       { projectId },
     );
 
+  return { listTodos, createTodo, updateTodo, moveTodo, deleteTodo, startTodoSession };
+}
+
+function todoAttachments(http: Http, base: (port: number) => string) {
   const listAttachments = async (port: number, id: string): Promise<AttachmentMeta[]> =>
     expectField<AttachmentMeta[]>(
       await http.requestPlugin('GET', `${base(port)}/${encodeURIComponent(id)}/attachments`),
@@ -126,16 +134,5 @@ export function createTodosApi(
       `${base(port)}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
     );
 
-  return {
-    listTodos,
-    createTodo,
-    updateTodo,
-    moveTodo,
-    deleteTodo,
-    startTodoSession,
-    listAttachments,
-    getAttachment,
-    uploadAttachment,
-    deleteAttachment,
-  };
+  return { listAttachments, getAttachment, uploadAttachment, deleteAttachment };
 }

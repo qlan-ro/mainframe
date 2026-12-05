@@ -37,11 +37,15 @@ export interface GithubDevicePollResult {
   message?: string;
 }
 
-export function createAutomationsApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
+
+export function createAutomationsApi(http: Http) {
   const b = () => `${http.apiBase()}/api`;
 
+  return { ...automationSettings(http, b), ...automationRuns(http, b), ...automationCredentials(http, b) };
+}
+
+function automationSettings(http: Http, b: () => string) {
   const listAutomations = (projectId?: string | null): Promise<AutomationSummary[]> =>
     http.request(
       'GET',
@@ -70,6 +74,18 @@ export function createAutomationsApi(
       `${b()}/automations/${encodeURIComponent(id)}/webhooks/${encodeURIComponent(triggerId)}/register`,
     );
 
+  return {
+    listAutomations,
+    createAutomation,
+    getAutomation,
+    updateAutomation,
+    deleteAutomation,
+    setAutomationEnabled,
+    registerAutomationWebhook,
+  };
+}
+
+function automationRuns(http: Http, b: () => string) {
   const startAutomationRun = (id: string): Promise<AutomationRunSummary> =>
     http.request('POST', `${b()}/automations/${encodeURIComponent(id)}/runs`);
 
@@ -91,6 +107,18 @@ export function createAutomationsApi(
 
   const listAutomationActions = (): Promise<ActionCatalogEntry[]> => http.request('GET', `${b()}/automation-actions`);
 
+  return {
+    startAutomationRun,
+    listAutomationRuns,
+    getAutomationRun,
+    cancelAutomationRun,
+    listAutomationInteractions,
+    respondAutomationInteraction,
+    listAutomationActions,
+  };
+}
+
+function automationCredentials(http: Http, b: () => string) {
   const listAutomationCredentialLabels = (): Promise<{ labels: string[] }> =>
     http.request('GET', `${b()}/automation-credentials`);
 
@@ -102,10 +130,6 @@ export function createAutomationsApi(
 
   const deleteAutomationCredential = (label: string): Promise<void> =>
     http.requestEmpty('DELETE', `${b()}/automation-credentials/${encodeURIComponent(label)}`);
-
-  /** `POST /api/automation-credentials/github/device/start` response — one device-flow session. */
-
-  /** `POST /api/automation-credentials/github/device/poll` response — one poll attempt's outcome. */
 
   /** Throws (status 501) when no OAuth App client ID is configured yet — see `github_device.rs`. */
   const startGithubDeviceFlow = (): Promise<GithubDeviceStart> =>
@@ -119,20 +143,6 @@ export function createAutomationsApi(
     http.request('GET', `${b()}/automation-credentials/github/device/status`);
 
   return {
-    listAutomations,
-    createAutomation,
-    getAutomation,
-    updateAutomation,
-    deleteAutomation,
-    setAutomationEnabled,
-    registerAutomationWebhook,
-    startAutomationRun,
-    listAutomationRuns,
-    getAutomationRun,
-    cancelAutomationRun,
-    listAutomationInteractions,
-    respondAutomationInteraction,
-    listAutomationActions,
     listAutomationCredentialLabels,
     getAutomationCredential,
     putAutomationCredential,

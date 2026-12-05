@@ -14,9 +14,13 @@ export interface TagPatch {
   color?: TagColor;
 }
 
-export function createTagsApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestNoContent'>,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestNoContent'>;
+
+export function createTagsApi(http: Http) {
+  return { ...tagManagement(http), ...chatTags(http) };
+}
+
+function tagManagement(http: Http) {
   /**
    * Patch shape for updateTag.
    * color must be a TagColor (from the palette) — not an arbitrary string.
@@ -55,6 +59,10 @@ export function createTagsApi(
   const deleteTag = (port: number, name: string): Promise<void> =>
     http.requestNoContent('DELETE', `${http.apiBase(port)}/api/tags/${name}`);
 
+  return { listTags, createTag, updateTag, deleteTag };
+}
+
+function chatTags(http: Http) {
   /** Get the tag names applied to a chat. */
   const getChatTags = (port: number, chatId: string): Promise<string[]> =>
     http.request<string[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/tags`);
@@ -67,5 +75,5 @@ export function createTagsApi(
   const setChatTags = (port: number, chatId: string, tags: string[]): Promise<string[]> =>
     http.request<string[]>('PUT', `${http.apiBase(port)}/api/chats/${chatId}/tags`, { tags });
 
-  return { listTags, createTag, updateTag, deleteTag, getChatTags, setChatTags };
+  return { getChatTags, setChatTags };
 }

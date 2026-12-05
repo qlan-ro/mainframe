@@ -1,3 +1,4 @@
+import { browserQuery } from './browser-query';
 import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
 import * as http from './http';
 export type {
@@ -22,4 +23,4 @@ export const {
   resolvePath,
   browseFilesystem,
   searchContent,
-} = createFilesApi(http, (init) => new URLSearchParams(init));
+} = createFilesApi(http, browserQuery);

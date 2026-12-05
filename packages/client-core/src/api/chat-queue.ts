@@ -4,9 +4,13 @@ import type { createHttpClient } from './http';
 export type InterruptOutcome = 'stopped' | 'forceStopped' | 'nothingToStop';
 export type QueueCancelOutcome = 'cancelled' | QueueCancelReason;
 
-export function createChatQueueApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
+
+export function createChatQueueApi(http: Http) {
+  return { ...queueControls(http), ...queueEditing(http) };
+}
+
+function queueControls(http: Http) {
   const resumeQueuedMessages = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/queue/resume`);
 
@@ -29,6 +33,10 @@ export function createChatQueueApi(
   const interruptCodex = (port: number, chatId: string): Promise<{ outcome: InterruptOutcome }> =>
     http.request('POST', `${http.apiBase(port)}/api/chats/${chatId}/interrupt`);
 
+  return { resumeQueuedMessages, sendHeldQueueNow, confirmQueuedMessage, interruptChat, interruptCodex };
+}
+
+function queueEditing(http: Http) {
   const editQueuedMessage = (port: number, chatId: string, messageId: string, content: string): Promise<void> =>
     http.requestEmpty('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/queue/${messageId}`, { content });
 
@@ -48,13 +56,5 @@ export function createChatQueueApi(
     return data.reason ?? 'unknown';
   }
 
-  return {
-    resumeQueuedMessages,
-    sendHeldQueueNow,
-    confirmQueuedMessage,
-    interruptChat,
-    interruptCodex,
-    editQueuedMessage,
-    cancelQueuedMessage,
-  };
+  return { editQueuedMessage, cancelQueuedMessage };
 }

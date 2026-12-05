@@ -1,3 +1,4 @@
+import { browserQuery } from './browser-query';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import * as http from './http';
 export type {
@@ -34,4 +35,4 @@ export const {
   dismissWorktreeOffer,
   getBranchDiffs,
   listGitHubRemotes,
-} = createGitApi(http, (init) => new URLSearchParams(init));
+} = createGitApi(http, browserQuery);

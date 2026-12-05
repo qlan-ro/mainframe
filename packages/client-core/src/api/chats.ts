@@ -1,3 +1,4 @@
+import type { CreateQuery } from './http-port';
 /**
  * Minimal subset of the daemon chat REST API needed for Phase 1.
  * All routes are unauthenticated when called from localhost (daemon auth middleware
@@ -45,9 +46,22 @@ export interface CreateChatBody {
   temporary?: boolean;
 }
 
-export function createChatsApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>,
-) {
+type ChatHttp = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
+
+export function createChatsApi(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
+  return {
+    ...chatConfiguration(http),
+    ...workflowRequests(http),
+    ...worktreeRequests(http),
+    ...chatLookup(http, createQuery, normalizeUrl),
+    ...chatControls(http),
+    ...chatDetails(http),
+    ...chatArchiving(http),
+    ...chatActions(http),
+  };
+}
+
+function chatConfiguration(http: ChatHttp) {
   /**
    * Set adapter / model / permission-mode / plan-mode (the config the daemon
    * applies to the next run). Mirrors the desktop `updateChatConfig` REST call.
@@ -59,6 +73,10 @@ export function createChatsApi(
   const getChatTurnHealth = (port: number, chatId: string): Promise<{ stalled: boolean }> =>
     http.request('GET', `${http.apiBase(port)}/api/chats/${chatId}/turn-health`);
 
+  return { setChatConfig, getChatTurnHealth };
+}
+
+function workflowRequests(http: ChatHttp) {
   /** Workflow-run seed for the facade path — the transcript itself arrives over `/acp/{profile}`. */
   const getChatWorkflowRuns = (port: number, chatId: string): Promise<ClaudeWorkflowRun[]> =>
     http.request<ClaudeWorkflowRun[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/workflow-runs`);
@@ -75,6 +93,10 @@ export function createChatsApi(
       `${http.apiBase(port)}/api/chats/${chatId}/workflow-runs/${encodeURIComponent(runId)}/agents/${encodeURIComponent(agentId)}`,
     );
 
+  return { getChatWorkflowRuns, getWorkflowAgentFiles };
+}
+
+function worktreeRequests(http: ChatHttp) {
   // ── Degraded-chat recovery (missing transcript / missing worktree) ──────────
 
   /** Forget the dead CLI session; the next send spawns fresh in the same chat row. */
@@ -89,6 +111,10 @@ export function createChatsApi(
   const continueChatInProjectRoot = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/continue-in-project-root`);
 
+  return { continueChatHere, recreateChatWorktree, continueChatInProjectRoot };
+}
+
+function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
   /** The chat record (model, effort, planMode, permissionMode, adapterId, isRunning, …). */
   const getChat = (port: number, chatId: string): Promise<Chat> =>
     http.request<Chat>('GET', `${http.apiBase(port)}/api/chats/${chatId}`);
@@ -104,6 +130,31 @@ export function createChatsApi(
     }
   }
 
+  // ── Sessions sidebar additions ─────────────────────────────────────────────
+
+  /**
+   * List all chats, with optional server-side filters.
+   * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
+   * (daemon splits on commas; repeated params would become an array and 400)
+   */
+  function listChats(
+    port: number,
+    q?: { project?: string; tags?: string[]; synthetic?: string[]; includeTemporary?: boolean },
+  ): Promise<Chat[]> {
+    const query = createQuery();
+    if (q?.project !== undefined) query.set('project', q.project);
+    if (q?.tags?.length) query.set('tags', q.tags.join(','));
+    if (q?.synthetic?.length) query.set('synthetic', q.synthetic.join(','));
+    if (q?.includeTemporary) query.set('includeTemporary', 'true');
+    const params = query.toString();
+    const url = normalizeUrl(`${http.apiBase(port)}/api/chats`);
+    return http.request<Chat[]>('GET', params ? `${url}?${params}` : url);
+  }
+
+  return { getChat, chatExists, listChats };
+}
+
+function chatControls(http: ChatHttp) {
   /**
    * Persist a tuning patch (effort + fast/ultracode/adaptiveThinking — the only
    * REST-settable config). Tri-state: undefined skips, null clears, value sets.
@@ -144,25 +195,10 @@ export function createChatsApi(
     return content;
   }
 
-  // ── Sessions sidebar additions ─────────────────────────────────────────────
+  return { setChatTuning, resumeChat, trustWorkspace, getToolResultContent };
+}
 
-  /**
-   * List all chats, with optional server-side filters.
-   * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
-   * (daemon splits on commas; repeated params would become an array and 400)
-   */
-  function listChats(
-    port: number,
-    q?: { project?: string; tags?: string[]; synthetic?: string[]; includeTemporary?: boolean },
-  ): Promise<Chat[]> {
-    const url = new URL(`${http.apiBase(port)}/api/chats`);
-    if (q?.project !== undefined) url.searchParams.set('project', q.project);
-    if (q?.tags?.length) url.searchParams.set('tags', q.tags.join(','));
-    if (q?.synthetic?.length) url.searchParams.set('synthetic', q.synthetic.join(','));
-    if (q?.includeTemporary) url.searchParams.set('includeTemporary', 'true');
-    return http.request<Chat[]>('GET', url.toString());
-  }
-
+function chatDetails(http: ChatHttp) {
   /** Create a new daemon chat session. */
   const createChat = (port: number, body: CreateChatBody): Promise<Chat> =>
     http.request<Chat>('POST', `${http.apiBase(port)}/api/chats`, body);
@@ -175,6 +211,14 @@ export function createChatsApi(
   const pinChat = (port: number, chatId: string, pinned: boolean): Promise<Chat> =>
     http.request<Chat>('PATCH', `${http.apiBase(port)}/api/chats/${chatId}/pinned`, { pinned });
 
+  /** The chat's provider segments, in order. */
+  const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
+    http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
+
+  return { createChat, renameChat, pinChat, getChatSegments };
+}
+
+function chatArchiving(http: ChatHttp) {
   /**
    * Archive a chat.
    * deleteWorktree defaults to TRUE server-side — only send the query param when false.
@@ -204,6 +248,10 @@ export function createChatsApi(
   const discardChat = (port: number, chatId: string): Promise<void> =>
     http.requestEmpty('POST', `${http.apiBase(port)}/api/chats/${chatId}/discard`);
 
+  return { archiveChat, unarchiveChat, unarchiveNativeSession, discardChat };
+}
+
+function chatActions(http: ChatHttp) {
   /**
    * Cancel a message the daemon holds for `chatId` until its turn ends (an
    * agent's `chat_send`, or a task result). 404s once it was delivered.
@@ -248,36 +296,5 @@ export function createChatsApi(
       SwitchProviderBodySchema.parse(body),
     );
 
-  /** The chat's provider segments, in order. */
-  const getChatSegments = (port: number, chatId: string): Promise<ChatSegment[]> =>
-    http.request<ChatSegment[]>('GET', `${http.apiBase(port)}/api/chats/${chatId}/segments`);
-
-  return {
-    setChatConfig,
-    getChatTurnHealth,
-    getChatWorkflowRuns,
-    getWorkflowAgentFiles,
-    continueChatHere,
-    recreateChatWorktree,
-    continueChatInProjectRoot,
-    getChat,
-    chatExists,
-    setChatTuning,
-    resumeChat,
-    trustWorkspace,
-    getToolResultContent,
-    listChats,
-    createChat,
-    renameChat,
-    pinChat,
-    archiveChat,
-    unarchiveChat,
-    unarchiveNativeSession,
-    discardChat,
-    cancelAgentOutboxEntry,
-    forkChat,
-    openSideChat,
-    switchChatProvider,
-    getChatSegments,
-  };
+  return { cancelAgentOutboxEntry, forkChat, openSideChat, switchChatProvider };
 }

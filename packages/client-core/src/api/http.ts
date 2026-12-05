@@ -98,27 +98,39 @@ export function createHttpClient(endpoint: Pick<ClientEndpoint, 'getBaseUrl' | '
     return init;
   }
 
-  async function extractError(res: ClientResponse): Promise<ApiRequestError> {
-    try {
-      const data = (await res.json()) as { error?: unknown; message?: unknown; errors?: unknown; code?: unknown };
-      const text =
-        typeof data.error === 'string'
-          ? data.error
-          : typeof data.message === 'string'
-            ? data.message
-            : describeHttpFailure(res.status);
-      return new ApiRequestError(
-        text,
-        errorDetails(data.errors),
-        res.status,
-        typeof data.code === 'string' ? data.code : undefined,
-      );
-    } catch {
-      /* not JSON */
-    }
-    return new ApiRequestError(describeHttpFailure(res.status), [], res.status);
-  }
+  return {
+    apiBase,
+    authHeaders,
+    ...envelopeRequests(fetchChecked, fetchInit),
+    ...pluginRequests(fetchChecked, fetchInit, authHeaders),
+  };
+}
 
+async function extractError(res: ClientResponse): Promise<ApiRequestError> {
+  try {
+    const data = (await res.json()) as { error?: unknown; message?: unknown; errors?: unknown; code?: unknown };
+    const text =
+      typeof data.error === 'string'
+        ? data.error
+        : typeof data.message === 'string'
+          ? data.message
+          : describeHttpFailure(res.status);
+    return new ApiRequestError(
+      text,
+      errorDetails(data.errors),
+      res.status,
+      typeof data.code === 'string' ? data.code : undefined,
+    );
+  } catch {
+    /* not JSON */
+  }
+  return new ApiRequestError(describeHttpFailure(res.status), [], res.status);
+}
+
+function envelopeRequests(
+  fetchChecked: ClientFetch,
+  fetchInit: (method: string, body?: unknown, signal?: ClientAbortSignal) => ClientRequestInit,
+) {
   /** Fetch, unwrap the `ApiResponse<T>` envelope, and return `data`. Throws on HTTP or API error. */
   async function request<T>(method: string, url: string, body?: unknown, signal?: ClientAbortSignal): Promise<T> {
     const res = await fetchChecked(url, fetchInit(method, body, signal));
@@ -142,6 +154,14 @@ export function createHttpClient(endpoint: Pick<ClientEndpoint, 'getBaseUrl' | '
     if (!res.ok) throw await extractError(res);
   }
 
+  return { request, requestEmpty, requestNoContent };
+}
+
+function pluginRequests(
+  fetchChecked: ClientFetch,
+  fetchInit: (method: string, body?: unknown, signal?: ClientAbortSignal) => ClientRequestInit,
+  authHeaders: () => Record<string, string>,
+) {
   /**
    * For builtin-plugin routes that return RAW JSON bodies (e.g. `{ todos }`),
    * NOT the `ApiResponse<T>` envelope. Throws on HTTP error; returns the parsed
@@ -159,5 +179,5 @@ export function createHttpClient(endpoint: Pick<ClientEndpoint, 'getBaseUrl' | '
     if (!res.ok) throw await extractError(res);
   }
 
-  return { apiBase, authHeaders, request, requestEmpty, requestNoContent, requestPlugin, requestPluginNoContent };
+  return { requestPlugin, requestPluginNoContent };
 }

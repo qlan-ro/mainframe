@@ -35,10 +35,9 @@ export class SkillsCliError extends Error {
   }
 }
 
-export function createSkillsCliApi(
-  http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'authHeaders'>,
-  fetchRaw: ClientFetch,
-) {
+type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'authHeaders'>;
+
+export function createSkillsCliApi(http: Http, fetchRaw: ClientFetch) {
   function fetchInit(method: string, body?: unknown): ClientRequestInit {
     const headers = { ...http.authHeaders(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) };
     const init: ClientRequestInit = { method };
@@ -47,11 +46,19 @@ export function createSkillsCliApi(
     return init;
   }
 
-  async function throwFailure(res: ClientResponse): Promise<never> {
-    const body = (await res.json()) as { error?: string; tail?: string; exitCode?: number | null };
-    throw new SkillsCliError(body.error ?? `Request failed with status ${res.status}`, body.tail, body.exitCode);
-  }
+  return { ...projectSkills(http, fetchRaw, fetchInit), ...skillRegistry(http, fetchRaw, fetchInit) };
+}
 
+async function throwFailure(res: ClientResponse): Promise<never> {
+  const body = (await res.json()) as { error?: string; tail?: string; exitCode?: number | null };
+  throw new SkillsCliError(body.error ?? `Request failed with status ${res.status}`, body.tail, body.exitCode);
+}
+
+function projectSkills(
+  http: Http,
+  fetchRaw: ClientFetch,
+  fetchInit: (method: string, body?: unknown) => ClientRequestInit,
+) {
   async function getSkillsCliManifest(projectId: string, adapterId?: string): Promise<SkillsCliManifest> {
     const qs = adapterId !== undefined ? `?adapterId=${encodeURIComponent(adapterId)}` : '';
     const url = `${http.apiBase()}/api/projects/${encodeURIComponent(projectId)}/skills-cli/manifest${qs}`;
@@ -81,6 +88,25 @@ export function createSkillsCliApi(
     if (!res.ok) await throwFailure(res);
   }
 
+  async function uninstallSkills(
+    projectId: string,
+    skills: string[],
+    scope: SkillsCliScope,
+    adapterId?: string,
+  ): Promise<void> {
+    const url = `${http.apiBase()}/api/projects/${encodeURIComponent(projectId)}/skills-cli/uninstall`;
+    const res = await fetchRaw(url, fetchInit('POST', { skills, scope, adapterId }));
+    if (!res.ok) await throwFailure(res);
+  }
+
+  return { getSkillsCliManifest, probeSkillsSource, installSkills, uninstallSkills };
+}
+
+function skillRegistry(
+  http: Http,
+  fetchRaw: ClientFetch,
+  fetchInit: (method: string, body?: unknown) => ClientRequestInit,
+) {
   /** The registry's ranked catalog. Not project-scoped — it's the same everywhere. */
   async function getSkillsCatalog(): Promise<SkillsCatalog> {
     const res = await fetchRaw(`${http.apiBase()}/api/skills-cli/catalog`, fetchInit('GET'));
@@ -98,16 +124,5 @@ export function createSkillsCliApi(
     return SkillsSearchResponseSchema.parse(data).entries;
   }
 
-  async function uninstallSkills(
-    projectId: string,
-    skills: string[],
-    scope: SkillsCliScope,
-    adapterId?: string,
-  ): Promise<void> {
-    const url = `${http.apiBase()}/api/projects/${encodeURIComponent(projectId)}/skills-cli/uninstall`;
-    const res = await fetchRaw(url, fetchInit('POST', { skills, scope, adapterId }));
-    if (!res.ok) await throwFailure(res);
-  }
-
-  return { getSkillsCliManifest, probeSkillsSource, installSkills, getSkillsCatalog, searchSkills, uninstallSkills };
+  return { getSkillsCatalog, searchSkills };
 }
