@@ -4,7 +4,7 @@ version = "2.0.0"
 description = "Mainframe Tauri shell — window lifecycle, sidecar supervision, and IPC bridge"
 authors = ["Mainframe Contributors"]
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.94"
 
 [lib]
 name = "app_tauri_lib"
@@ -18,7 +18,7 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "unstable"] }
+tauri = { version = "2.13", features = ["macos-private-api", "unstable"] }
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-updater = "2"
@@ -63,7 +63,7 @@ mcp-bridge-qa = ["mcp-bridge"]
 libc = "0.2"
 
 # macOS-only deps for the preview child-webview native snapshot (Task 5).
-# Pin to the same major versions as tauri 2.12.7 itself to avoid duplicate
+# Pin to the same major versions as Tauri 2.13 itself to avoid duplicate
 # crate copies and type-incompatibility when casting the WKWebView pointer.
 [target.'cfg(target_os = "macos")'.dependencies]
 raw-window-handle = "0.6"
