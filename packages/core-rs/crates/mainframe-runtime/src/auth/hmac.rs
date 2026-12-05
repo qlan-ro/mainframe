@@ -1,4 +1,4 @@
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 pub fn sign_sha256(secret: &[u8], data: &[u8]) -> Option<[u8; 32]> {
@@ -18,6 +18,19 @@ pub fn verify_sha256(secret: &[u8], data: &[u8], signature: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_rfc_4231_case_one() {
+        let key = [0x0b; 20];
+        let message = b"Hi There";
+        let expected =
+            hex::decode("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+                .unwrap();
+
+        assert_eq!(sign_sha256(&key, message).unwrap().as_slice(), expected);
+        assert!(verify_sha256(&key, message, &expected));
+        assert!(!verify_sha256(&key, message, &expected[..31]));
+    }
 
     #[test]
     fn signs_and_verifies_literal_sha256_vector() {

@@ -3,7 +3,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use rand::RngCore;
+use rand::Rng;
 
 const TTL: Duration = Duration::from_secs(60);
 const CAPACITY: usize = 4096;
@@ -30,7 +30,7 @@ pub(super) fn issue(chat_id: String, call_id: String, preview_id: String) -> Opt
         return None;
     }
     let mut bytes = [0; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::rng().fill_bytes(&mut bytes);
     let token = URL_SAFE_NO_PAD.encode(bytes);
     tickets.insert(
         token.clone(),
