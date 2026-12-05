@@ -25,16 +25,16 @@ hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"
 rand = "0.8"
-nanoid = "0.4"
+nanoid = "0.5"
 dashmap = "6"
 notify = "6"
 chrono = { version = "0.4", features = ["serde"] }
-dirs = "6"
+dirs = "7"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 # The OS trust store, so an HTTPS dev server is checked the way cloudflared checks it.
 rustls-native-certs = "0.8"
 # Pairing QR in the daemon's `pair` subcommand.
-qrcode = "0.14"
+qrcode = "0.15"
 # Cron parsing for the automations scheduler.
 croner = "3"
 # Test-only: temp dirs/files for db/git/fs tests (use as a dev-dependency).
@@ -56,10 +56,10 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 # integration tests (use as dev-dependencies). Versions must match what
 # async-compression already pulls in, so no second copy compiles.
 flate2 = "1"
-brotli = "8"
+brotli = "9"
 # The ACP facade's compressed replay batches: zlib-deflated
 # JSON carried as base64 text frames, so no WebSocket extension is needed.
-base64 = "0.22"
+base64 = "0.23"
 # Pure-Rust search (PR 1): pinned to the exact versions ripgrep 14.1.1 itself
 # vendors, so regex syntax and gitignore semantics match the search parity
 # oracle (search_with_ripgrep tests) that used to run against the real `rg`.
