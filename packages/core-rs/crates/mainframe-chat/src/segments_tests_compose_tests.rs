@@ -208,6 +208,13 @@ fn legacy_compacted_fork_places_new_turns_after_the_last_copied_divider() {
 #[test]
 fn full_copy_fork_removes_the_prefix_before_the_copied_marker() {
     let mut layout = c_x_c();
+    layout
+        .natives
+        .iter_mut()
+        .find(|row| row.id == "ns_c")
+        .unwrap()
+        .borrowed_from_chat_id = Some("parent-chat".into());
+    layout.segments[0].end_bound_message_id = Some("c-a1".into());
     layout.segments[2].id = "fork-target".into();
     layout.segments[2].native_session_ref = "fork-native".into();
     layout
@@ -215,7 +222,6 @@ fn full_copy_fork_removes_the_prefix_before_the_copied_marker() {
         .push(native("fork-native", "claude", Some("fork-session")));
     let mut transcripts = loaded();
     transcripts.insert("fork-native".into(), transcripts["ns_c"].clone());
-    transcripts.get_mut("ns_c").unwrap().truncate(2);
     let composed = assemble("chat_1", &layout, transcripts, &name_of);
     let active = &composed.messages[composed.active_from..];
     assert_eq!(active.len(), 2);

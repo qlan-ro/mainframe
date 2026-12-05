@@ -6,6 +6,9 @@
 //! delivered) leaves that segment empty, its messages staying with the
 //! previous one. Markers naming segments on other sessions (a pasted marker)
 //! split nothing. A copied fork opens at its inherited marker if present.
+//! A legacy owned row with no matching copied markers starts at its last copied segment.
+//! A full-copy fork of a resumed segment with no handoff marker can repeat
+//! earlier turns. Keeping the prefix also preserves markerless compaction summaries.
 
 use std::collections::HashMap;
 
@@ -53,8 +56,8 @@ pub(crate) fn strip_message_marker(message: &mut ChatMessage) {
     }
 }
 
+/// Handoffs stamp the target segment ID; forks retain that marker under a fresh ID.
 fn has_copied_marker(segment: &SegmentRecord) -> bool {
-    // Forks copy the parent marker verbatim but assign a fresh segment ID.
     segment
         .start_marker
         .as_deref()
@@ -78,7 +81,6 @@ fn initial_segment<'a>(
         .copied()
         .filter(|s| has_copied_marker(s))
         .collect();
-    // Legacy pins shared one row across copied segments, even after compaction removed their markers.
     if let Some(last) = copied.last()
         && !messages
             .iter()
