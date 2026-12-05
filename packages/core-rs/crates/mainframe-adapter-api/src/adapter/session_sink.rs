@@ -38,6 +38,13 @@ pub trait SessionSink: Send + Sync {
     ) {
     }
 
+    /// What is known of a sub-agent the session launched (status, duration,
+    /// tokens, its native agent id), keyed by the launching call: the same
+    /// facts history stamps on a reopened card (`subagentFacts`), so a card
+    /// reads the same live and reopened (#467).
+    fn on_subagent_facts(&self, _tool_use_id: &str, _facts: serde_json::Value) {}
+    fn on_effective_permission_mode(&self, _auto_refused: bool) {}
+
     fn on_init(&self, session_id: &str);
     fn on_message(&self, content: Vec<MessageContent>, metadata: Option<MessageMetadata>);
     /// `vendor_id` mirrors `on_message`'s `MessageMetadata::vendor_id` — the
@@ -52,6 +59,7 @@ pub trait SessionSink: Send + Sync {
     fn on_permission_cancelled(&self, _request_id: &str) {}
     fn on_result(&self, data: SessionResult);
     fn on_exit(&self, code: Option<i32>);
+    fn on_force_stopping(&self) {}
     fn on_error(&self, error: AdapterError);
     /// `vendor_id` is the adapter's stable id for the compaction transcript
     /// entry (Claude's JSONL `uuid`, Codex's `contextCompaction` item id) —
@@ -70,6 +78,7 @@ pub trait SessionSink: Send + Sync {
     fn on_pr_detected(&self, pr: DetectedPr);
     /// CLI-synthesized feedback text (e.g. unknown-command errors).
     fn on_cli_message(&self, text: &str);
+    fn on_stop_hook_status(&self, _status: Option<&str>) {}
     /// A skill was loaded via slash-command; render a collapsible card.
     fn on_skill_loaded(&self, entry: LoadedSkill);
     /// Inline content blocks from a subagent stream event; each block's

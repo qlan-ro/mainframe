@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SessionUpdateSchema } from '@qlan-ro/mainframe-types';
-import { AcpItemAccumulator } from '../acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
-import type { MainframeMessageMeta } from '../message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 const fixture = new URL(
   '../../../../../../core-rs/crates/mainframe-acp/fixtures/tool-first-replay.json',

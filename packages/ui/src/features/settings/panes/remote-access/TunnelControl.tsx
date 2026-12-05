@@ -16,14 +16,20 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
   const [hasNamedConfig, setHasNamedConfig] = useState<boolean | null>(null);
   const [namedSavedUrl, setNamedSavedUrl] = useState<string | null>(null);
 
+  const loadConfig = useCallback(
+    () =>
+      getTunnelConfig(port)
+        .then((cfg) => {
+          setHasNamedConfig(cfg.hasToken);
+          setNamedSavedUrl(cfg.url);
+        })
+        .catch((err) => console.warn('[settings/TunnelControl] failed to load tunnel config', err)),
+    [port],
+  );
+
   useEffect(() => {
-    getTunnelConfig(port)
-      .then((cfg) => {
-        setHasNamedConfig(cfg.hasToken);
-        setNamedSavedUrl(cfg.url);
-      })
-      .catch((err) => console.warn('[settings/TunnelControl] failed to load tunnel config', err));
-  }, [port]);
+    void loadConfig();
+  }, [loadConfig]);
 
   const handleConfigCleared = useCallback(() => {
     setHasNamedConfig(false);
@@ -45,6 +51,7 @@ export function TunnelControl({ port, tunnel }: TunnelControlProps): React.React
         savedUrl={namedSavedUrl}
         onConfigSaved={handleConfigSaved}
         onConfigCleared={handleConfigCleared}
+        onConfigReload={loadConfig}
       />
 
       {/* Quick tunnel — only relevant when no named config exists. With a token,

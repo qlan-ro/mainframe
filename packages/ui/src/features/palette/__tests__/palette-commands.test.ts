@@ -23,6 +23,7 @@ describe('palette-commands', () => {
       'workspace',
       'keyboard-shortcuts',
       'scroll-diagnostics',
+      'save-scroll-trace',
     ]);
   });
 

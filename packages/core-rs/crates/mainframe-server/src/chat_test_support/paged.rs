@@ -20,6 +20,7 @@ pub(crate) struct StubHistory {
     /// `will_page_history` says yes, then the read declines (an ambiguous cut).
     pub(crate) declines_late: bool,
     pub(crate) source: Option<PathBuf>,
+    pub(crate) fail: std::sync::atomic::AtomicBool,
     pub(crate) loads: AtomicUsize,
 }
 
@@ -58,18 +59,28 @@ impl StubAdapter {
 
 /// `load_history` for a stub session: every page, oldest first (nothing for
 /// a session without pages).
-pub(super) fn whole(history: Option<&StubHistory>) -> Vec<ChatMessage> {
-    history.map_or_else(Vec::new, |history| {
-        history.loads.fetch_add(1, Ordering::SeqCst);
-        history
-            .pages
-            .pages
-            .iter()
-            .rev()
-            .flatten()
-            .cloned()
-            .collect()
-    })
+pub(super) fn whole(
+    history: Option<&StubHistory>,
+) -> Result<Vec<ChatMessage>, mainframe_adapter_api::AdapterError> {
+    history.map_or_else(
+        || Ok(Vec::new()),
+        |history| {
+            history.loads.fetch_add(1, Ordering::SeqCst);
+            if history.fail.load(Ordering::SeqCst) {
+                return Err(mainframe_adapter_api::AdapterError::Message(
+                    "fixture history failure".into(),
+                ));
+            }
+            Ok(history
+                .pages
+                .pages
+                .iter()
+                .rev()
+                .flatten()
+                .cloned()
+                .collect())
+        },
+    )
 }
 
 /// `load_history_window` for a stub session: its pages, or "cannot page".

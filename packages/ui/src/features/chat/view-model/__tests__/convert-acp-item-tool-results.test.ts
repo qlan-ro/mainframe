@@ -4,10 +4,10 @@
  * file under the 300-line cap.
  */
 import { describe, expect, it } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
-import type { ContentPart } from '../content';
+import type { ContentPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/content';
 
 const createdAt = new Date('2026-08-28T00:00:00.000Z');
 const stampFor = () => createdAt;

@@ -4,9 +4,8 @@
  * MarkdownTextPrimitive is bound to assistant-ui message parts and can't render
  * an arbitrary buffer).
  *
- * Code blocks use the shared shiki engine via `ShikiCode` from `@/lib/shiki-tokens`.
- * They render plain until the async highlighter resolves, then swap in colored
- * token spans — no layout jank because the pre/code wrapper dimensions are stable.
+ * Code blocks are the transcript's standalone Code Block (`MarkdownCodeBlock`): the
+ * language as the title, wrap and Copy, highlighted through `useHighlightedCode`.
  *
  * The `notes` prop is optional: when a caller lifts a note set for this file
  * tab (see MarkdownEditorTab), each annotatable block (p, h1-h6, li, pre,
@@ -20,7 +19,7 @@ import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 import { useHost } from '@/lib/host';
 import { urlTransform } from '@/features/chat/parts/markdown-url-transform';
-import { ShikiCode } from '@/lib/shiki-tokens';
+import { fenceOf, MarkdownCodeBlock } from '@/features/chat/parts/markdown-code';
 import { MarkdownAnnotatedBlock } from './MarkdownAnnotatedBlock';
 import { MarkdownNotesProvider, type MarkdownNotesContextValue } from './markdown-notes-context';
 
@@ -46,25 +45,6 @@ function Anchor({ href, children, ...props }: ElProps<'a'>) {
       {children}
     </a>
   );
-}
-
-// ── Shiki code block ──────────────────────────────────────────────────────────
-
-interface CodeBlockProps {
-  className?: string;
-  children?: React.ReactNode;
-}
-
-const CODE_PRE_CLASS =
-  'my-2 overflow-x-auto rounded-md border border-border bg-mf-code-bg p-3 font-mono text-xs text-mf-code-fg';
-
-/** Fenced code block with shiki highlighting. Renders plain until shiki resolves. */
-function CodeBlock({ className, children }: CodeBlockProps) {
-  const raw = String(children ?? '').replace(/\n$/, '');
-  const langMatch = /language-(\w+)/.exec(className ?? '');
-  const langHint = langMatch?.[1];
-
-  return <ShikiCode code={raw} lang={langHint} preClass={CODE_PRE_CLASS} />;
 }
 
 // ── Component map ─────────────────────────────────────────────────────────────
@@ -122,26 +102,26 @@ const components = {
       <blockquote {...p} className="my-2 border-l-[3px] border-primary/40 pl-3 text-sm text-muted-foreground" />
     </MarkdownAnnotatedBlock>
   ),
-  code: ({ className, children, ...props }: ElProps<'code'>) => {
-    // Fenced code blocks carry a language-* class; inline code does not.
-    if (className?.startsWith('language-')) {
-      return <CodeBlock className={className}>{children}</CodeBlock>;
-    }
+  // Only inline code reaches here: `pre` reads a fence from its `code` child and never renders it.
+  code: ({ node: _node, className: _className, children, ...props }: BlockProps<'code'>) => (
+    <code
+      {...props}
+      className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-mf-code-cmt"
+    >
+      {children}
+    </code>
+  ),
+  // A fence, with or without a language, is a `pre` around one `code` element: the
+  // transcript's Code Block replaces both. The wrapper keeps the fence's source position
+  // for notes (mdast-util-to-hast puts it on the pre).
+  pre: ({ node, children }: BlockProps<'pre'>) => {
+    const fence = fenceOf(children);
     return (
-      <code
-        {...props}
-        className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-mf-code-cmt"
-      >
-        {children}
-      </code>
+      <MarkdownAnnotatedBlock node={node}>
+        {fence ? <MarkdownCodeBlock code={fence.code} language={fence.language} /> : <pre>{children}</pre>}
+      </MarkdownAnnotatedBlock>
     );
   },
-  // Suppress the default pre wrapper — CodeBlock renders its own <pre>; this
-  // one only carries the fence's source position (fact: mdast-util-to-hast
-  // patches position onto both the code node and its pre wrapper).
-  pre: ({ node, children }: BlockProps<'pre'>) => (
-    <MarkdownAnnotatedBlock node={node}>{children}</MarkdownAnnotatedBlock>
-  ),
   table: ({ node, ...p }: BlockProps<'table'>) => (
     <MarkdownAnnotatedBlock node={node}>
       <div className="my-2 overflow-x-auto">

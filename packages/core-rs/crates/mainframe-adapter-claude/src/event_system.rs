@@ -1,10 +1,28 @@
 use super::*;
 pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
     let subtype = event.get("subtype").and_then(Value::as_str);
+    if matches!(subtype, Some("init" | "status")) {
+        session.record_permission_mode(
+            reported_permission_mode(&event["permissionMode"]),
+            subtype == Some("init"),
+            sink,
+        );
+    }
     match subtype {
         Some("init") => handle_init(session, event, sink),
         Some("compact_boundary") => {
             sink.on_compact(event.get("uuid").and_then(Value::as_str));
+        }
+        Some("hook_started" | "hook_response") if event["hook_event"] == "Stop" => {
+            handle_stop_hook(session, event, sink);
+        }
+        Some("session_state_changed") if event["state"] == "idle" => {
+            let mut state = session.state.lock_recover();
+            if !state.active_stop_hooks.is_empty() {
+                state.active_stop_hooks.clear();
+                drop(state);
+                sink.on_stop_hook_status(None);
+            }
         }
         Some("api_error") => handle_retry(session, event, sink),
         Some("task_started") => handle_task_started(session, event, sink),
@@ -18,6 +36,50 @@ pub(super) fn handle_system_event(session: &ClaudeSession, event: &Value, sink: 
             crate::workflow_events::handle_task_progress(&st, event);
         }
         _ => {}
+    }
+}
+
+fn handle_stop_hook(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) {
+    let Some(id) = event["hook_id"].as_str().filter(|id| !id.is_empty()) else {
+        return;
+    };
+    let name = event["hook_name"].as_str().filter(|name| !name.is_empty());
+    let started = event["subtype"] == "hook_started";
+    let (active, finished) = {
+        let mut state = session.state.lock_recover();
+        let hooks = &mut state.active_stop_hooks;
+        let finished = if started {
+            hooks.insert(id.to_owned(), name.unwrap_or("Stop").to_owned());
+            None
+        } else {
+            hooks.remove(id)
+        };
+        (hooks.values().next().cloned(), finished)
+    };
+    let status = active.map(|name| format!("Running Stop hook {name}…"));
+    sink.on_stop_hook_status(status.as_deref());
+    let exit_code = event["exit_code"].as_i64();
+    if !started
+        && exit_code != Some(2)
+        && (event["outcome"] == "error" || exit_code.is_some_and(|code| code != 0))
+    {
+        let name = finished.as_deref().or(name).unwrap_or("Stop");
+        sink.on_cli_message(&format!("Stop hook {name} failed."));
+    }
+}
+
+pub(crate) fn reported_permission_mode(
+    value: &Value,
+) -> Option<mainframe_types::settings::PermissionMode> {
+    use mainframe_types::settings::PermissionMode;
+
+    match value.as_str()? {
+        "default" => Some(PermissionMode::Default),
+        "acceptEdits" => Some(PermissionMode::AcceptEdits),
+        "auto" => Some(PermissionMode::Auto),
+        "bypassPermissions" => Some(PermissionMode::Yolo),
+        "plan" => Some(PermissionMode::Plan),
+        _ => None,
     }
 }
 
@@ -54,6 +116,9 @@ fn handle_task_started(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
         .unwrap_or("")
         .to_string();
     let tool_use_id = event["tool_use_id"].as_str().map(str::to_owned);
+    if let Some(call) = &tool_use_id {
+        st.presentation.task_started(&task_id, call);
+    }
     let original_parent = st
         .active_tasks
         .get(&task_id)

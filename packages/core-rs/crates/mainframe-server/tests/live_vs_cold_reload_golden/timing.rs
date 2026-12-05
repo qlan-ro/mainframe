@@ -19,6 +19,10 @@ pub fn normalize(mut item: EncodedItem) -> EncodedItem {
         .and_then(Value::as_object_mut)
     {
         ns.remove("timestamp");
+        // Live observation for Claude, like tool timing: its state and timing
+        // come from the stream's `result` event, which no transcript records
+        // (`turn_parity/support.rs`).
+        ns.remove("presentationSources");
     }
     item
 }

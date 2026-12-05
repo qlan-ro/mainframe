@@ -24,6 +24,8 @@ Whatever the user sends from here moves the transcript to its bottom, even when 
 
 The read dialog has a title, a labelled scroll region at least 64 px tall, and a reserved footer row. If the request text grows while the dialog is open, the reader must reach the new end. The manual confirmation appears only when the scroll region has no client rectangles. Closing returns focus to Show or the first available answer. If the request went away, focus moves to the next gate as a whole, or to the thread when none is left, never to an answer or the composer.
 
+The chat column owns the Changes button and the review it opens. The active writable conversation has its own composer Stop. A live read-only delegated task uses the header Stop. Focusing an Agent tab leaves the composer Stop shortcut inactive.
+
 A decorative middle dot separates the environment and branch buttons. The environment opens the worktree menu and the branch opens the branch manager. A matching live branch with a recorded creation base includes `from <base>` inside the branch button and a From row in the worktree menu.
 
 ## Direction contract
@@ -43,3 +45,5 @@ None.
 Claude and Codex release the oldest queued prompt after each successful turn. Stop, interrupt, error and exit pause the queue. Each held row shows “Paused” and the reason (“Stopped”, “Interrupted”, “Error: <short>” or “Session ended”). Edit and remove stay available. One keyboard-accessible Resume action sends the oldest held prompt as the next turn and restores the usual release order. Sending while paused starts a new turn and leaves the held rows visible and paused. Use the same behavior in light and dark.
 
 If Claude exits before its echo or 30 seconds pass without an echo, the head becomes Uncertain. It says "Not confirmed by the agent. It may have been received." and offers Mark as sent, Copy to composer and Remove. Later rows say "Waiting on the message above". Mark as sent keeps the prompt in the transcript and advances the queue. Copy to composer appends the text below any draft with a blank line and adds available attachments. The row stays in place. The notice says "Copied to the composer. Remove the queued message once you've sent it." and identifies failed attachments. Remove or Mark as sent releases the block on later rows. A late echo confirms the original in place and releases the next prompt if the turn already ended. Resume stays hidden while the head is uncertain. A pending head can be resumed once the provider is ready. A rejected head offers Retry. Stop is checked at dispatch and again before Claude writes a queued prompt. Cold history still reconciles interrupted deliveries using the provider input ID.
+
+The transcript embed leaves composition to its native host. Its shared footer displays transcript gates when present. See the Chat transcript embed board on the Transcript page.

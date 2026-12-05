@@ -55,19 +55,7 @@ export async function serialise(aliases: [string, string][]): Promise<Serialised
   const hovered = new Set(document.querySelectorAll(':hover'));
   const focusWithin = new Set(document.querySelectorAll(':focus-within'));
 
-  const copyElement = (live: Element, copy: Element): void => {
-    for (const name of copy.getAttributeNames()) {
-      if (DROP.test(name) && !(name === 'id' && live.closest('svg'))) copy.removeAttribute(name);
-    }
-    if (hovered.has(live)) copy.setAttribute('data-dcb-hover', '');
-    if (live.matches(':focus')) copy.setAttribute('data-dcb-focus', '');
-    if (live.matches(':focus-visible')) copy.setAttribute('data-dcb-focus-visible', '');
-    if (focusWithin.has(live)) copy.setAttribute('data-dcb-focus-within', '');
-    if (live instanceof HTMLTextAreaElement) copy.textContent = live.value;
-    if (live instanceof HTMLInputElement) {
-      if (live.type === 'checkbox' || live.type === 'radio') copy.toggleAttribute('checked', live.checked);
-      else copy.setAttribute('value', live.value);
-    }
+  const copyMedia = (live: Element, copy: Element): boolean => {
     if (live instanceof HTMLImageElement && !live.currentSrc.startsWith('data:') && live.currentSrc) {
       copy.removeAttribute('srcset');
       jobs.push(
@@ -82,8 +70,26 @@ export async function serialise(aliases: [string, string][]): Promise<Serialised
       image.style.cssText = live.style.cssText;
       image.src = live.toDataURL();
       copy.replaceWith(image);
-      return;
+      return true;
     }
+    return false;
+  };
+
+  const copyElement = (live: Element, copy: Element): void => {
+    for (const name of copy.getAttributeNames()) {
+      if (DROP.test(name) && !(name === 'id' && live.closest('svg'))) copy.removeAttribute(name);
+    }
+    if (hovered.has(live)) copy.setAttribute('data-dcb-hover', '');
+    if (live.matches(':focus')) copy.setAttribute('data-dcb-focus', '');
+    if (live.matches(':focus-visible')) copy.setAttribute('data-dcb-focus-visible', '');
+    if (focusWithin.has(live)) copy.setAttribute('data-dcb-focus-within', '');
+    if (live instanceof HTMLTextAreaElement) copy.textContent = live.value;
+    if (live instanceof HTMLInputElement) {
+      if (live.type === 'checkbox' || live.type === 'radio') copy.toggleAttribute('checked', live.checked);
+      else copy.setAttribute('value', live.value);
+    }
+    if (live instanceof HTMLOptionElement) copy.toggleAttribute('selected', live.selected);
+    if (copyMedia(live, copy)) return;
     if (!(live instanceof HTMLElement) || !(copy instanceof HTMLElement)) return;
     const style = getComputedStyle(live);
     if (style.position === 'sticky') {

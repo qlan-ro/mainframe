@@ -21,6 +21,8 @@ use mainframe_types::acp::extensions::{BatchFrame, REPLAY_BATCH_ENCODING, Replay
 use mainframe_types::acp::jsonrpc::JsonRpcNotification;
 use mainframe_types::acp::update::SessionUpdate;
 
+use crate::rpc;
+
 /// Updates per batch — bounds the memory one frame holds on either side and
 /// lets a client start applying while later batches are still in flight.
 pub const REPLAY_BATCH_MAX_UPDATES: usize = 256;
@@ -34,10 +36,22 @@ pub fn replay_batch_notifications(
     session_id: &str,
     updates: &[SessionUpdate],
 ) -> Vec<JsonRpcNotification> {
+    replay_batch_params(session_id, updates)
+        .into_iter()
+        .map(|params| rpc::notification("_mainframe.dev/replay_batch", params))
+        .collect()
+}
+
+/// The params of each [`replay_batch_notifications`] batch, for a history
+/// response that carries them inline.
+pub(crate) fn replay_batch_params(
+    session_id: &str,
+    updates: &[SessionUpdate],
+) -> Vec<ReplayBatchParams> {
     updates
         .chunks(REPLAY_BATCH_MAX_UPDATES)
         .filter_map(|chunk| match encode_batch(chunk) {
-            Ok(data) => Some(notification(session_id, chunk.len(), data)),
+            Ok(data) => Some(batch_params(session_id, chunk.len(), data)),
             Err(err) => {
                 tracing::warn!(error = %err, session_id, count = chunk.len(), "dropped a replay batch");
                 None
@@ -57,7 +71,9 @@ pub(crate) enum EncodeBatchError {
 
 /// The zlib-deflated JSON array of one batch, the bytes both the base64 text
 /// form and a binary frame carry.
-pub(crate) fn deflate_batch(updates: &[SessionUpdate]) -> Result<Vec<u8>, EncodeBatchError> {
+pub(crate) fn deflate_batch<T: serde::Serialize>(
+    updates: &[T],
+) -> Result<Vec<u8>, EncodeBatchError> {
     let json = serde_json::to_vec(updates)?;
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(&json)?;
@@ -65,14 +81,14 @@ pub(crate) fn deflate_batch(updates: &[SessionUpdate]) -> Result<Vec<u8>, Encode
 }
 
 /// The payload for one batch: base64 of the zlib-deflated JSON array.
-pub(crate) fn encode_batch(updates: &[SessionUpdate]) -> Result<String, EncodeBatchError> {
+pub(crate) fn encode_batch<T: serde::Serialize>(updates: &[T]) -> Result<String, EncodeBatchError> {
     Ok(STANDARD.encode(deflate_batch(updates)?))
 }
 
 /// The replay `updates` as binary-frame batches, cut like
 /// [`replay_batch_notifications`]; one that fails to compress is logged and
 /// skipped.
-pub fn replay_batch_frames(session_id: &str, updates: &[SessionUpdate]) -> Vec<BatchFrame> {
+pub(crate) fn replay_batch_frames(session_id: &str, updates: &[SessionUpdate]) -> Vec<BatchFrame> {
     updates
         .chunks(REPLAY_BATCH_MAX_UPDATES)
         .filter_map(|chunk| match deflate_batch(chunk) {
@@ -88,16 +104,12 @@ pub fn replay_batch_frames(session_id: &str, updates: &[SessionUpdate]) -> Vec<B
         .collect()
 }
 
-fn notification(session_id: &str, count: usize, data: String) -> JsonRpcNotification {
-    JsonRpcNotification {
-        jsonrpc: "2.0".into(),
-        method: "_mainframe.dev/replay_batch".into(),
-        params: Some(serde_json::json!(ReplayBatchParams {
-            session_id: session_id.to_string(),
-            encoding: REPLAY_BATCH_ENCODING.to_string(),
-            count,
-            data,
-        })),
+pub(crate) fn batch_params(session_id: &str, count: usize, data: String) -> ReplayBatchParams {
+    ReplayBatchParams {
+        session_id: session_id.to_string(),
+        encoding: REPLAY_BATCH_ENCODING.to_string(),
+        count,
+        data,
     }
 }
 

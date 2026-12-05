@@ -1,6 +1,6 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import { parseDelegateResult } from '@/features/chat/orchestration/delegate-result';
+import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { isErrorResult, resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 
@@ -122,7 +122,12 @@ export function taskEntries(tasks: readonly BackgroundTask[], tools: readonly To
     const title = kind === 'workflow' ? task.workflowName || task.description : task.description || command;
     const detail =
       kind === 'subagent'
-        ? [tool?.toolName === 'CollabAgent' ? 'Codex agent' : string(args.subagent_type) || 'Agent', string(args.model)]
+        ? [
+            tool?.toolName === 'CollabAgent'
+              ? string(args.agentName) || 'Codex agent'
+              : string(args.subagent_type) || 'Agent',
+            string(args.model),
+          ]
             .filter(Boolean)
             .join(' · ')
         : kind === 'monitor'

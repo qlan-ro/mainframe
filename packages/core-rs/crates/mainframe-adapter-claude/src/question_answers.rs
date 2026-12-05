@@ -33,7 +33,7 @@ pub(crate) fn take(response: &mut ControlResponse) -> Option<Value> {
     (response.tool_name.as_deref() == Some("AskUserQuestion")
         && response.behavior == ControlBehavior::Allow
         && answers.is_object())
-    .then_some(answers)
+    .then(|| serde_json::json!({"source": "structuredReply", "answers": answers}))
 }
 
 fn answer_path(root: &Path, tool_use_id: &str) -> io::Result<PathBuf> {
@@ -120,10 +120,15 @@ mod tests {
         let path = answer_path(root.path(), "toolu_synthetic").unwrap();
         assert_eq!(read(&path).unwrap(), None);
         let answers = json!({"Color?": {"options": [], "other": "Blue, with a matte finish"}});
-        write(&path, &answers).unwrap();
+        write(
+            &path,
+            &json!({"source": "structuredReply", "answers": answers}),
+        )
+        .unwrap();
         let result = crate::history_tool_result::question_result(
             r#"The user answered: "Color?"="Blue, with a matte finish"."#.into(),
             Some(&json!({"answers": {"Color?": "Blue, with a matte finish"}})),
+            false,
             || read(&path).unwrap(),
         );
         assert_eq!(

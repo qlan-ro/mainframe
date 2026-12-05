@@ -19,6 +19,7 @@ fn operation(
             let target = SubagentHistoryParams {
                 session_id: params.session_id.clone(),
                 agent_id: params.agent_id.clone(),
+                workflow_run_id: params.workflow_run_id.clone(),
             };
             Ok((target, Operation::Page(params)))
         }
@@ -38,12 +39,7 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
             return;
         }
     };
-    let messages = match ctx
-        .chat
-        .chat_manager
-        .get_subagent_history(&target.session_id, target.agent_id.clone())
-        .await
-    {
+    let messages = match load(ctx, &target).await {
         Ok(messages) => messages,
         Err(_) => {
             connection.send_json(&rpc::error_response(
@@ -58,11 +54,10 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
         connection.send_json(&rpc::success_response(request.id, value));
         return;
     }
+    // A sub-agent's own transcript keeps the item form.
     let options = mainframe_acp::history_page::PageOptions {
-        previews: connection.is_replay_result_previews_opted_in(),
-        compressed: connection.is_compressed_replay_opted_in(),
-        lazy_tool_images: connection.is_lazy_tool_images_opted_in(),
-        binary: connection.is_binary_history_frames_opted_in(),
+        turn_rows: false,
+        ..super::rows::page_options(connection)
     };
     let result = tokio::task::spawn_blocking(move || render(&messages, op, options)).await;
     let reply = match result {
@@ -79,6 +74,30 @@ pub(super) async fn handle(request: JsonRpcRequest, ctx: &AppCtx, connection: &F
         }
     };
     connection.send_json(&reply);
+}
+
+/// A sub-agent's transcript, or a workflow agent's when the request names its run.
+async fn load(
+    ctx: &AppCtx,
+    target: &SubagentHistoryParams,
+) -> Result<Vec<DisplayMessage>, mainframe_adapter_api::AdapterError> {
+    match &target.workflow_run_id {
+        Some(run_id) => {
+            crate::routes::chat_workflow_runs::workflow_agent_messages(
+                ctx,
+                &target.session_id,
+                run_id,
+                &target.agent_id,
+            )
+            .await
+        }
+        None => {
+            ctx.chat
+                .chat_manager
+                .get_subagent_history(&target.session_id, target.agent_id.clone())
+                .await
+        }
+    }
 }
 
 async fn export_response(
@@ -208,111 +227,5 @@ fn export<
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use mainframe_types::content::LeafContent;
-    use mainframe_types::display::{DisplayContent, DisplayMessageType};
-
-    fn params_for_binary() -> SubagentHistoryPageParams {
-        SubagentHistoryPageParams {
-            session_id: "parent".into(),
-            agent_id: "tool-agent".into(),
-            before: None,
-            containers: Some(2),
-            until_item_id: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn pages_and_search_and_export_use_child_content() {
-        let messages: Vec<_> = (0..4)
-            .map(|index| DisplayMessage {
-                id: format!("child-{index}"),
-                chat_id: "parent".into(),
-                r#type: DisplayMessageType::Assistant,
-                content: vec![DisplayContent::Leaf(LeafContent::Text {
-                    text: format!("Child message {index}"),
-                    parent_tool_use_id: None,
-                })],
-                timestamp: "2026-11-26T00:00:00Z".into(),
-                metadata: None,
-            })
-            .collect();
-        let mut params = SubagentHistoryPageParams {
-            session_id: "parent".into(),
-            agent_id: "tool-agent".into(),
-            before: None,
-            containers: Some(2),
-            until_item_id: None,
-        };
-        let options = Default::default();
-        let (initial, _) = render(&messages, Operation::Page(params.clone()), options);
-        assert_eq!(initial["hasMore"], true);
-        assert_eq!(initial["updates"].as_array().unwrap().len(), 2);
-        params.before = Some(initial["floorItemId"].as_str().unwrap().into());
-        let (earlier, _) = render(&messages, Operation::Page(params), options);
-        assert_eq!(earlier["hasMore"], false);
-        assert_eq!(earlier["updates"].as_array().unwrap().len(), 2);
-        let (search, _) = render(&messages, Operation::Search("message 1".into()), options);
-        assert_eq!(search["matches"][0]["containerId"], "child-1");
-        let binary = mainframe_acp::history_page::PageOptions {
-            binary: true,
-            ..Default::default()
-        };
-        let (value, frames) = render(&messages, Operation::Page(params_for_binary()), binary);
-        assert_eq!(value["batchFrames"], 1);
-        assert!(value.get("updates").is_none() && value.get("batches").is_none());
-        assert_eq!(frames.len(), 1);
-        assert_eq!(frames[0].count, 2);
-        let mut ancestors = vec![];
-        let markdown = export(&messages, &mut ancestors, &|_| async {
-            Err::<Vec<DisplayMessage>, _>(())
-        })
-        .await;
-        assert_eq!(markdown.lines().filter(|line| !line.is_empty()).count(), 4);
-    }
-    #[tokio::test]
-    async fn export_includes_nested_saved_transcripts_and_notes_missing_children() {
-        use mainframe_types::display::DisplayNode;
-        let child = |id: &str, content, metadata| DisplayMessage {
-            id: id.into(),
-            chat_id: "parent".into(),
-            r#type: DisplayMessageType::Assistant,
-            content,
-            timestamp: "2026-11-26T00:00:00Z".into(),
-            metadata,
-        };
-        let text = |text: &str| {
-            DisplayContent::Leaf(LeafContent::Text {
-                text: text.into(),
-                parent_tool_use_id: None,
-            })
-        };
-        let agent = |id: &str| {
-            DisplayContent::Node(DisplayNode::TaskGroup {
-                timing: None,
-                agent_id: id.into(),
-                task_args: Default::default(),
-                calls: vec![],
-                result: None,
-            })
-        };
-        let root = child("root", vec![text("Before"), agent("nested"), agent("missing"), text("After")],
-            Some([("subagentFacts".into(), serde_json::json!({"nested": {"status":"completed", "nativeAgentId":"inner-native"}, "missing": {"status":"unknown", "nativeAgentId":null}}))].into()));
-        let lookup = |id| {
-            let nested = child("inner", vec![text("Nested answer")], None);
-            async move {
-                if id == "inner-native" {
-                    Ok(vec![nested])
-                } else {
-                    Err(())
-                }
-            }
-        };
-        let markdown = export(&[root], &mut vec!["outer".into()], &lookup).await;
-        assert_eq!(
-            markdown,
-            "Before\n\nNested answer\n\nSub-agent transcript unavailable\n\nAfter"
-        );
-    }
-}
+#[path = "subagent_history_tests.rs"]
+mod tests;

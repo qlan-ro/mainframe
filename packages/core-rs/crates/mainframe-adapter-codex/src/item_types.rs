@@ -36,4 +36,7 @@ pub enum ThreadItem {
     ImageView(ImageViewItem),
     Sleep(SleepItem),
     HookPrompt(HookPromptItem),
+    /// Mainframe's own record of a `requestUserInput` question, spliced into
+    /// its turn on reload; Codex never sends this type.
+    MainframeQuestion(crate::question_record::QuestionItem),
 }

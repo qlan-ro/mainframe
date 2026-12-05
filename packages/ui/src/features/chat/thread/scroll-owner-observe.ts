@@ -13,7 +13,7 @@ import {
   wantsDown,
   type OwnerState,
 } from './scroll-owner-state';
-import { startTrace, type PinReason, type ReleaseReason } from './scroll-owner-trace';
+import { registerTraceOwner, type PinReason, type ReleaseReason } from './scroll-owner-trace';
 
 interface Actions {
   publish: () => void;
@@ -125,20 +125,25 @@ export function observeScrollOwner(
   footer: HTMLElement | null = null,
 ) {
   seen(current, viewport);
-  current.trace = startTrace(viewport, current);
+  const unregisterTrace = viewport.hasAttribute('data-mf-chat-thread')
+    ? registerTraceOwner(viewport, content, current, footer)
+    : undefined;
   const onScroll = scrollHandler(viewport, current, actions);
   const stale = staleHandler(current);
-  const sample = () => {
-    sampleLayout(current, viewport);
-    current.trace?.note('sample');
+  const left = (records: MutationRecord[]) => records.some((record) => record.removedNodes.length > 0);
+  const sample = (where: 'sample' | 'footer', removed: boolean) => {
+    sampleLayout(current, viewport, removed);
+    current.trace?.note(removed ? `${where}:left` : where);
   };
-  const mutations = new MutationObserver(() => {
-    sample();
+  const mutations = new MutationObserver((records) => {
+    sample('sample', left(records));
     stale();
   });
   mutations.observe(content, { childList: true, subtree: true });
-  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519).
-  const footerMutations = new MutationObserver(sample);
+  // The footer resizes the viewport: the composer clearing, a queued row, the activity strip (#519). Nodes leaving
+  // it count as rows leaving the content do: while a strip's rows are out and their replacements not in yet, the
+  // footer is shorter, the viewport taller, and the position is clamped by what left.
+  const footerMutations = new MutationObserver((records) => sample('footer', left(records)));
   if (footer) footerMutations.observe(footer, FOOTER_CHANGES);
   const observer = new ResizeObserver(resizeHandler(viewport, content, current, actions));
   observer.observe(content);
@@ -160,8 +165,7 @@ export function observeScrollOwner(
   return () => {
     cancelRecovery(current);
     current.pressing = false;
-    current.trace?.stop();
-    current.trace = null;
+    unregisterTrace?.();
     observer.disconnect();
     mutations.disconnect();
     footerMutations.disconnect();

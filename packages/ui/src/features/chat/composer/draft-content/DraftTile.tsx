@@ -7,7 +7,15 @@
  */
 import type { ReactNode } from 'react';
 import { FileIcon, XIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+} from '@/components/ui/attachment';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { extTint, fileExtMeta } from '../../messages/file-ext-colors';
@@ -15,6 +23,7 @@ import { ComposerHint } from '../composer-card-context';
 
 interface DraftTileProps {
   testId: string;
+  state?: React.ComponentProps<typeof Attachment>['state'];
   lead: ReactNode;
   title: ReactNode;
   detail: string;
@@ -33,6 +42,7 @@ const FADE = 'data-truncated:[mask-image:linear-gradient(to_right,black_calc(100
 
 export function DraftTile({
   testId,
+  state,
   lead,
   title,
   detail,
@@ -44,31 +54,33 @@ export function DraftTile({
 }: DraftTileProps) {
   return (
     <ComposerHint label={<span className="wrap-anywhere">{full}</span>}>
-      <div
+      <Attachment
+        size="sm"
+        state={state}
         data-testid={testId}
-        className="group/tile relative flex h-10 w-43 shrink-0 items-center gap-2 rounded-[9px] bg-queue-well pr-0.5 pl-2 text-sm"
+        className="group/tile h-10 w-43 flex-nowrap gap-2 rounded-[9px] border-transparent bg-queue-well has-data-[slot=attachment-content]:px-0 has-data-[slot=attachment-content]:py-0 has-data-[slot=attachment-media]:p-[0_1px_0_7px]"
       >
         {children}
         {lead}
-        <span className="flex min-w-0 flex-1 flex-col">
+        <AttachmentContent>
           {typeof title === 'string' ? (
-            <FadeLabel className={cn(FADE, 'text-small/tight', !monoDetail && 'font-medium')}>{title}</FadeLabel>
+            <AttachmentTitle className={cn('text-small/tight', monoDetail && 'font-normal')}>
+              <FadeLabel className={cn(FADE, 'block')}>{title}</FadeLabel>
+            </AttachmentTitle>
           ) : (
             title
           )}
-          <FadeLabel
-            className={cn(
-              FADE,
-              'text-muted-foreground',
-              monoDetail ? 'font-mono text-[11px]/[1.3]' : 'text-caption/tight',
-            )}
+          <AttachmentDescription
+            className={cn('mt-0', monoDetail ? 'font-mono text-[11px]/[1.3]' : 'text-caption/tight')}
           >
-            {detail}
-          </FadeLabel>
-        </span>
-        {actions}
-        {remove}
-      </div>
+            <FadeLabel className={cn(FADE, 'block')}>{detail}</FadeLabel>
+          </AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentActions className="static">
+          {actions}
+          {remove}
+        </AttachmentActions>
+      </Attachment>
     </ComposerHint>
   );
 }
@@ -78,9 +90,9 @@ export function ExtensionLead({ name }: { name: string }) {
   const meta = fileExtMeta(name);
   const ext = name.includes('.') ? meta.ext.slice(0, 4) : '';
   return (
-    <span
+    <AttachmentMedia
       aria-hidden
-      className="grid size-7 shrink-0 place-items-center rounded-sm font-semibold uppercase"
+      className="group-data-[size=sm]/attachment:w-7 grid size-7 shrink-0 place-items-center rounded-sm font-semibold uppercase"
       // Toward the ink of the theme: the bare hue is too faint for text this small.
       style={{
         fontSize: '0.5625rem',
@@ -91,25 +103,29 @@ export function ExtensionLead({ name }: { name: string }) {
       }}
     >
       {ext || <FileIcon className="size-3.5" />}
-    </span>
+    </AttachmentMedia>
   );
 }
 
 export function ThumbLead({ src }: { src?: string }) {
   return (
-    <span
+    <AttachmentMedia
       aria-hidden
+      variant="image"
       className="size-8 shrink-0 overflow-hidden rounded-sm bg-background ring-1 ring-border ring-inset"
     >
       {src && <img src={src} alt="" className="size-full object-cover" />}
-    </span>
+    </AttachmentMedia>
   );
 }
 
 /** Above a tile's own overlay (`z-10`), so it stays the thing a press lands on. */
-export function RemoveTileButton({ label, ...props }: { label: string } & React.ComponentProps<typeof Button>) {
+export function RemoveTileButton({
+  label,
+  ...props
+}: { label: string } & React.ComponentProps<typeof AttachmentAction>) {
   return (
-    <Button
+    <AttachmentAction
       type="button"
       variant="ghost"
       size="icon-xs"
@@ -118,6 +134,6 @@ export function RemoveTileButton({ label, ...props }: { label: string } & React.
       {...props}
     >
       <XIcon className="size-4" />
-    </Button>
+    </AttachmentAction>
   );
 }

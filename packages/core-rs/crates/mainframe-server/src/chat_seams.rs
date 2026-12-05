@@ -103,7 +103,7 @@ impl ScopeTunnelStopper for NoopScopeTunnelStopper {
     }
 }
 
-/// The production impl. The registry keys tunnels by the chat that started them,
+/// The production impl. The registry records the chat each holder asked from,
 /// so each candidate's path is resolved *now* rather than compared against one
 /// captured at start — `disable_worktree` moves a chat's path afterwards, and a
 /// captured key would never match again, leaking a public URL past teardown.
@@ -155,13 +155,23 @@ impl ScopeTunnelStopper for RegistryScopeTunnelStopper {
             return None;
         }
         Some(Box::pin(async move {
+            // Release only the holders whose chat lives in this scope; a tunnel
+            // another worktree's chat still holds stays up (#438).
+            let mut by_port: Vec<(u16, Vec<String>)> = Vec::new();
             for (port, chat_id) in entries {
-                if self
+                if !self
                     .belongs_to_scope(project_id, &chat_id, effective_path)
                     .await
                 {
-                    self.registry.stop(port).await;
+                    continue;
                 }
+                match by_port.last_mut() {
+                    Some((last, chats)) if *last == port => chats.push(chat_id),
+                    _ => by_port.push((port, vec![chat_id])),
+                }
+            }
+            for (port, chats) in by_port {
+                self.registry.release_chats(port, &chats).await;
             }
         }))
     }

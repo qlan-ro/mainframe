@@ -14,8 +14,8 @@ import {
 } from '@/features/workspace-chat/agent-status';
 import { ownTasks } from '@/features/workspace-chat/use-chat-tasks';
 import { stopBackgroundTask } from '@/lib/api/background-tasks';
-import { settledStatus } from '../../view-model/turn/tool-status';
-import type { ToolPart, ToolStatus } from '../../view-model/turn/types';
+import { settledStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { agentOutcome, type AgentOutcome } from './agent-outcome';
 import type { RowStatus } from './tool-icons';
 import { useTranscriptScope } from './transcript-scope';

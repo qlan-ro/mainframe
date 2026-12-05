@@ -11,6 +11,7 @@ use crate::calls::CallCtx;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 pub(crate) use crate::test_port::FakePort;
+pub(crate) use crate::test_previews::FakePreviews;
 use crate::test_tasks::FakeTasks;
 
 pub fn chat_view(id: &str) -> ChatView {
@@ -24,6 +25,7 @@ pub fn chat_view(id: &str) -> ChatView {
         plan_mode: false,
         status: ChatStatus::Active,
         working: false,
+        background_work: false,
         queued_only: false,
         pending_permission: None,
         temporary: false,
@@ -61,9 +63,19 @@ pub(crate) fn service_with_tasks(
     tasks: FakeTasks,
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
+    service_with_stores(port, tasks, FakePreviews::default(), caller_chat_id)
+}
+
+pub(crate) fn service_with_stores(
+    port: FakePort,
+    tasks: FakeTasks,
+    previews: FakePreviews,
+    caller_chat_id: &str,
+) -> (Arc<OrchestrationService>, CallCtx) {
     let svc = Arc::new(OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),
+        Arc::new(previews),
         "test",
         1,
     ));
@@ -80,7 +92,7 @@ pub(crate) fn call_ctx(svc: &OrchestrationService, chat_id: &str) -> CallCtx {
         .credentials()
         .resolve(token.expose())
         .unwrap_or_else(|| panic!("caller"));
-    CallCtx::begin(&caller, "n:1".into())
+    CallCtx::begin(&caller, "n:1".into()).with_tool_call(Some(format!("toolu_{chat_id}")))
 }
 
 /// Delivers a plain `chat.updated` for `chat_id` to the service.

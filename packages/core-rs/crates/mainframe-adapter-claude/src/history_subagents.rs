@@ -20,6 +20,14 @@ fn object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
     }
 }
 
+/// A call's input, without the document of an `html_render` call (todo #437).
+fn tool_input(block: &Value) -> HashMap<String, Value> {
+    let mut input = object_to_map(block.get("input"));
+    let name = block.get("name").and_then(Value::as_str).unwrap_or("");
+    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+    input
+}
+
 /// Flatten a subagent assistant message's content (tool_use / text / thinking)
 /// onto the accumulated child-block list keyed by parentId.
 pub(crate) fn append_assistant_blocks(
@@ -44,7 +52,7 @@ pub(crate) fn append_assistant_blocks(
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string(),
-                input: object_to_map(block.get("input")),
+                input: tool_input(block),
                 parent_tool_use_id: Some(parent_id.to_string()),
             })),
             Some("text") => {
@@ -116,7 +124,7 @@ pub(crate) fn collect_subagent_tool_results(
         return;
     }
     let tool_use_result = entry.get("toolUseResult");
-    let blocks = build_tool_result_blocks(message, tool_use_result);
+    let blocks = build_tool_result_blocks(entry, message, tool_use_result);
     for block in blocks {
         if let MessageContent::Node(MessageContentNode::ToolResult { tool_use_id, .. }) = &block {
             results.insert(tool_use_id.clone(), block);
@@ -218,6 +226,8 @@ pub(crate) fn attach_subagent_tool_results(
                     tool_use_id,
                     content,
                     is_error,
+                    denied,
+                    interrupted,
                     structured_patch,
                     original_file,
                     modified_file,
@@ -229,6 +239,8 @@ pub(crate) fn attach_subagent_tool_results(
                     tool_use_id: tool_use_id.clone(),
                     content: content.clone(),
                     is_error: *is_error,
+                    denied: *denied,
+                    interrupted: *interrupted,
                     structured_patch: structured_patch.clone(),
                     original_file: original_file.clone(),
                     modified_file: modified_file.clone(),

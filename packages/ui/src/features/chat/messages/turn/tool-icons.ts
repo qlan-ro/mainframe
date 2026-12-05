@@ -1,5 +1,5 @@
 import {
-  Ban,
+  AppWindow,
   Bot,
   CircleHelp,
   CircleStop,
@@ -19,8 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BotFilled } from '@/lib/icons/bot-filled';
-import type { ToolKind } from '../../view-model/turn/tool-kind';
-import type { ToolStatus } from '../../view-model/turn/types';
+import type { ToolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 const WriteIcon = createLucideIcon('write', [
   ['path', { d: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', key: 'page' }],
@@ -63,6 +63,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   delegate: BotFilled,
   workflow: Workflow,
   artifact: Layers,
+  'html-preview': AppWindow,
   mcp: Plug,
   unknown: Wrench,
 };
@@ -70,11 +71,10 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
 /** How a step stands, when that outranks what it was. `queued` and `interrupted` are a delegated task's own. */
 export type RowStatus = ToolStatus | 'queued' | 'interrupted' | 'needs-you';
 
-export const STATUS_ICONS: Record<Exclude<RowStatus, 'success' | 'running'>, LucideIcon> = {
+export const STATUS_ICONS: Record<Exclude<RowStatus, 'success' | 'running' | 'denied'>, LucideIcon> = {
   failed: CircleX,
   stopped: CircleStop,
   interrupted: CircleStop,
-  declined: Ban,
   queued: Clock,
   'awaiting-approval': ShieldAlert,
   'needs-you': ShieldAlert,
@@ -87,9 +87,10 @@ export const STATUS_WORDS: Record<RowStatus, string> = {
   failed: 'Failed',
   stopped: 'Stopped',
   interrupted: 'Interrupted',
-  declined: 'Declined',
+  denied: 'Denied',
   queued: 'Queued',
-  'awaiting-approval': 'Needs approval',
+  // A plain running line (T1k): "Waiting on you" is the turn's, and the question the gate's.
+  'awaiting-approval': 'Running',
   'needs-you': 'Waiting on you',
   unknown: 'No result recorded',
 };

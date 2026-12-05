@@ -53,12 +53,15 @@ impl SessionStream {
         }
     }
 
-    /// The tool-call ids the replay that seeds this stream sent as result
-    /// previews (`ResumeReplay.preview_ids`) — set before seeding, so every
-    /// later revision of those items is trimmed the same way and never restores
-    /// a result the client only holds a preview of.
+    /// The tool-call ids the seeding replay sent as result previews: set before
+    /// seeding, so later revisions never restore a result the client only previews.
     pub fn set_previews(&mut self, ids: HashSet<String>) {
         self.state.set_previews(ids);
+    }
+
+    /// Cut sub-agent cards to their last steps (turn rows, #467); set before seeding.
+    pub fn set_subagent_preview(&mut self, on: bool) {
+        self.state.set_subagent_preview(on);
     }
 
     /// Mark `items` as already known without emitting anything — the resume
@@ -91,15 +94,8 @@ impl SessionStream {
         now_ms: i64,
         cursor: Option<RevisionCursor>,
     ) -> Vec<ThrottledFrame> {
-        let mut updates = self.state.diff(items);
-        if self.pending_retry.is_some() {
-            self.attach_retry_marker(&mut updates);
-        }
-        let mut due = self.push_all(updates, now_ms);
-        if let Some(cursor) = cursor {
-            due.extend(self.throttle.push_cursor(now_ms, cursor));
-        }
-        due
+        let updates = self.state.diff(items);
+        self.emit(updates, now_ms, cursor)
     }
 
     /// Like [`Self::on_revision`], but for a container delta: the hub encodes
@@ -116,30 +112,32 @@ impl SessionStream {
         now_ms: i64,
         cursor: Option<RevisionCursor>,
     ) -> Vec<ThrottledFrame> {
-        let delta = if self.window.is_some() {
-            match self.window_delta(delta, full) {
-                Ok(delta) => delta,
-                Err(Some(resync)) => {
-                    let mut frames = self.throttle.flush(now_ms);
-                    frames.push(ThrottledFrame::Raw(resync));
-                    return frames;
-                }
-                Err(None) => return Vec::new(),
+        if self.window.is_none() {
+            let updates = self.state.apply(delta, full);
+            return self.emit(updates, now_ms, cursor);
+        }
+        match self.window_delta(delta, full) {
+            Ok(delta) => {
+                let updates = self.state.apply(&delta, Vec::new);
+                self.emit(updates, now_ms, cursor)
             }
-        } else {
-            return self.apply_revision_delta(delta, full, now_ms, cursor);
-        };
-        self.apply_revision_delta(&delta, Vec::new, now_ms, cursor)
+            Err(Some(resync)) => {
+                let mut frames = self.throttle.flush(now_ms);
+                frames.push(ThrottledFrame::Raw(resync));
+                frames
+            }
+            Err(None) => Vec::new(),
+        }
     }
 
-    fn apply_revision_delta(
+    /// Attach any pending retry marker to `updates`, run them through the
+    /// throttle, and queue `cursor` after them.
+    fn emit(
         &mut self,
-        delta: &EncodedDelta,
-        full: impl FnOnce() -> Vec<Vec<EncodedItem>>,
+        mut updates: Vec<SessionUpdate>,
         now_ms: i64,
         cursor: Option<RevisionCursor>,
     ) -> Vec<ThrottledFrame> {
-        let mut updates = self.state.apply(delta, full);
         if self.pending_retry.is_some() {
             self.attach_retry_marker(&mut updates);
         }
@@ -236,12 +234,12 @@ impl SessionStream {
 
 /// A carrier is an upsert that already wires a FULL meta value this frame
 /// (`Some(Some(_))`) — never one whose meta patch is omitted (`None`,
-/// unchanged) or explicit `null` (`Some(None)`, a clear). Finding 8: on a
-/// full-revision upsert whose meta did not change, `meta` is `None`, and
-/// merging into that would wire `_meta` as JUST `{attempt, reason}`, which
-/// the client reads as the item's whole meta — losing `containerId` and
-/// turning the item into its own container at the tail (Bug 1's symptom). A
-/// batch with no such carrier leaves the marker pending for the next one.
+/// unchanged) or explicit `null` (`Some(None)`, a clear). On a full-revision
+/// upsert whose meta did not change, `meta` is `None`, and merging into that
+/// would wire `_meta` as JUST `{attempt, reason}`, which the client reads as
+/// the item's whole meta — losing `containerId` and turning the item into its
+/// own container at the tail. A batch with no such carrier leaves the marker
+/// pending for the next one.
 fn retry_marker_carrier(update: &mut SessionUpdate) -> Option<&mut Option<Option<Value>>> {
     match update {
         SessionUpdate::UserMessage(upsert)

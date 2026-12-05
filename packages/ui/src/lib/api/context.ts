@@ -1,8 +1,4 @@
-/**
- * Session-context REST wrapper — GET /api/chats/:id/context.
- */
-import type { SessionContext } from '@qlan-ro/mainframe-types';
-import { apiBase, request } from './http';
+import { createContextApi } from '@qlan-ro/mainframe-client-core/api/context';
+import * as http from './http';
 
-export const getSessionContext = (port: number, chatId: string): Promise<SessionContext> =>
-  request<SessionContext>('GET', `${apiBase(port)}/api/chats/${encodeURIComponent(chatId)}/context`);
+export const { getSessionContext, getContextBreakdown } = createContextApi(http);

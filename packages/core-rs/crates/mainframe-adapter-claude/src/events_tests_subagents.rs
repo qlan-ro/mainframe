@@ -270,10 +270,13 @@ fn resumed_child_survives_completion_interleavings() {
             .collect::<Vec<_>>(),
         ["first", "launch", "other-launch", "second"]
     );
+    // Every child record keeps its stdout uuid, the launch round's too.
     assert_eq!(
         sink.r().subagent_records,
         [
             ("first".into(), "late".into()),
+            ("launch".into(), "delayed".into()),
+            ("other-launch".into(), "different-parent".into()),
             ("second".into(), "current".into()),
         ]
     );

@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+mainframe-runtime = { workspace = true }
 mainframe-types = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }

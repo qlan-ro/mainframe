@@ -8,6 +8,8 @@ use mainframe_types::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use mainframe_types::adapter::InterruptOutcome;
+
 type WriteGuard = mainframe_adapter_api::adapter::QueuedWriteCheck;
 
 pub(super) struct IdleTestSession {
@@ -18,13 +20,18 @@ pub(super) struct IdleTestSession {
     pub requests: Mutex<Vec<NativeCompactionRequest>>,
     pub sent: Mutex<Vec<(String, Option<String>)>>,
     pub steered: Mutex<Vec<String>>,
+    pub task_results_steered: Mutex<Vec<String>>,
     pub sink: Mutex<Option<Arc<dyn SessionSink>>>,
     pub started: tokio::sync::Notify,
     pub finish: tokio::sync::Notify,
     pub fail: bool,
+    pub hold_compact_boundary: bool,
+    pub can_steer: bool,
+    pub force_stop: bool,
     pub legacy: bool,
     pub send_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
+    pub replay_ack: bool,
     pub capture_guard: bool,
     pub write_guard: Mutex<Option<WriteGuard>>,
     pub history: Mutex<Option<Result<Vec<ChatMessage>, AdapterError>>>,
@@ -33,42 +40,9 @@ pub(super) struct IdleTestSession {
     pub send_started: tokio::sync::Notify,
     pub quiescence: Mutex<mainframe_adapter_api::adapter::InputQuiescence>,
 }
-/// Runs a captured guard the way an adapter's writer does when the line comes
-/// up with `quiescence` and the pipe always has room; whether the line was
-/// written.
-pub(super) fn write_through(
-    guard: &mut WriteGuard,
-    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
-) -> bool {
-    attempt_write(
-        guard,
-        quiescence,
-        mainframe_adapter_api::adapter::FirstWrite::Accepted,
-    )
-}
-
-/// Runs a captured guard whose first write attempt ends in `outcome`; whether
-/// the guard attempted the write. Like an adapter, it holds the provider
-/// lock over `admit` only, and any storage call under it panics.
-pub(super) fn attempt_write(
-    guard: &mut WriteGuard,
-    quiescence: mainframe_adapter_api::adapter::InputQuiescence,
-    outcome: mainframe_adapter_api::adapter::FirstWrite,
-) -> bool {
-    let mut attempted = false;
-    {
-        let _provider_lock = crate::test_support::forbid_storage();
-        guard.admit(quiescence, &mut || {
-            attempted = true;
-            outcome
-        });
-    }
-    guard.released();
-    if attempted && outcome == mainframe_adapter_api::adapter::FirstWrite::Accepted {
-        guard.committed();
-    }
-    attempted
-}
+#[path = "idle_test_write.rs"]
+mod write;
+pub(super) use write::{attempt_write, write_through};
 
 impl IdleTestSession {
     pub fn new() -> Self {
@@ -84,13 +58,18 @@ impl IdleTestSession {
             requests: Mutex::new(Vec::new()),
             sent: Mutex::new(Vec::new()),
             steered: Mutex::new(Vec::new()),
+            task_results_steered: Mutex::new(Vec::new()),
             sink: Mutex::new(None),
             started: tokio::sync::Notify::new(),
             finish: tokio::sync::Notify::new(),
             fail: false,
+            hold_compact_boundary: false,
+            can_steer: false,
+            force_stop: false,
             legacy: false,
             send_failure: Mutex::new(None),
             acknowledge_by_echo: false,
+            replay_ack: false,
             capture_guard: false,
             write_guard: Default::default(),
             history: Default::default(),
@@ -137,13 +116,19 @@ impl AdapterSession for IdleTestSession {
             }
             metadata.before_tokens = Some(20_000);
             metadata.after_tokens = Some(2_000);
+            if self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if !self.fail
                 && let Some(sink) = self.sink.lock_recover().as_ref()
             {
                 sink.on_compact_with_metadata(metadata.clone());
             }
-            self.started.notify_one();
-            self.finish.notified().await;
+            if !self.hold_compact_boundary {
+                self.started.notify_one();
+                self.finish.notified().await;
+            }
             if self.fail {
                 return Err(AdapterError::Message("test failure".into()));
             }
@@ -208,8 +193,11 @@ impl AdapterSession for IdleTestSession {
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         self.acknowledge_by_echo
     }
+    fn supports_replay_ack(&self) -> bool {
+        self.replay_ack
+    }
     fn supports_steer(&self) -> bool {
-        self.adapter_id() == "codex"
+        self.can_steer || self.adapter_id() == "codex"
     }
     fn steer(
         &self,
@@ -220,6 +208,15 @@ impl AdapterSession for IdleTestSession {
         self.steered.lock_recover().push(message);
         Box::pin(async { Ok(()) })
     }
+    fn steer_task_result(
+        &self,
+        message: String,
+        _: Vec<ImageInput>,
+        _: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.task_results_steered.lock_recover().push(message);
+        Box::pin(async { Ok(()) })
+    }
     fn respond_to_permission(
         &self,
         response: ControlResponse,
@@ -228,6 +225,18 @@ impl AdapterSession for IdleTestSession {
     }
     fn interrupt(&self) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.interrupt()
+    }
+    fn interrupt_with_outcome(&self) -> BoxFuture<'_, Result<InterruptOutcome, AdapterError>> {
+        Box::pin(async {
+            if !self.force_stop {
+                return self.interrupt().await.map(|()| InterruptOutcome::Stopped);
+            }
+            if let Some(sink) = self.sink.lock_recover().as_ref() {
+                sink.on_force_stopping();
+                sink.on_exit(None);
+            }
+            Ok(InterruptOutcome::ForceStopped)
+        })
     }
     fn set_model(&self, model: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.set_model(model)

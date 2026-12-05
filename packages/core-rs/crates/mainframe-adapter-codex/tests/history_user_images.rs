@@ -61,7 +61,7 @@ fn reload_image_prompt(
     mainframe_adapter_codex::history::convert_thread_items(
         &[item],
         "chat",
-        &Default::default(),
+        &std::collections::HashMap::new(),
         &Default::default(),
     )
 }

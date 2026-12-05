@@ -54,6 +54,8 @@ grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 base64 = { workspace = true }
 mainframe-adapter-api = { workspace = true, features = ["test-support"] }
 mainframe-chat = { workspace = true, features = ["test-support"] }
@@ -68,3 +70,4 @@ brotli = { workspace = true }
 tracing-subscriber = { workspace = true }
 mainframe-runtime = { workspace = true, features = ["test-support"] }
 wiremock = { workspace = true }
+rusqlite = { workspace = true }

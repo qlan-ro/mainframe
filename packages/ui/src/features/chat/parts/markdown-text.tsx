@@ -1,4 +1,4 @@
-import { searchItemId } from '../find/search-item';
+import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
 import '../transcript.css';
 /**
  * Markdown for the transcript, rendered by Streamdown.
@@ -20,7 +20,10 @@ import '../transcript.css';
  */
 import { createElement, useEffect, useRef, type ComponentType, type FC } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import type { TranscriptPartStatus, TranscriptTextPart } from '../view-model/transcript-message';
+import type {
+  TranscriptPartStatus,
+  TranscriptTextPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import remarkGfm from 'remark-gfm';
 import { Streamdown } from 'streamdown';
 import type { PluggableList } from 'unified';
@@ -29,6 +32,7 @@ import { INSTRUCTION_ATTR, remarkSmartActions } from '../smart-actions/remark-sm
 import { SmartActionsProvider } from '../smart-actions/smart-actions-context';
 import { useInstructionChipForToken } from '../smart-actions/use-instruction-chip';
 import { InstructionChip } from '../smart-actions/InstructionChip';
+import { FilePreviewMessage } from '../links/FilePreview';
 import { SmartLink } from '../smart-actions/SmartLink';
 import { MarkdownImage } from './MarkdownImage';
 import { urlTransform, remarkAppLinks } from './markdown-url-transform';
@@ -168,6 +172,9 @@ export const MarkdownText = (
   const running = useAuiState((s) => s.part.status.type === 'running');
   // The part scope's identity, not its state: another part reusing this element.
   const aui = useAui();
+  // Transcript rows mount the part inside its message; a bare part scope has none to name.
+  const inMessage = aui.message.source !== null;
+  const messageId = useAuiState((s) => (inMessage ? s.message.id : undefined));
   const part = useAuiState(() => aui.part);
   // `data-text-part` marks the searchable container for in-chat Find and the
   // selection hold.
@@ -182,7 +189,9 @@ export const MarkdownText = (
   return (
     <div data-text-part data-search-item-id={searchItemId(props)} ref={containerRef}>
       <SmartActionsProvider>
-        <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        <FilePreviewMessage.Provider value={messageId}>
+          <MarkdownBody text={shown} running={running} growing={running || shown !== text} cacheParse />
+        </FilePreviewMessage.Provider>
       </SmartActionsProvider>
     </div>
   );

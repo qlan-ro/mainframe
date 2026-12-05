@@ -11,7 +11,7 @@
 import type { AcpChatController } from '../../chat/controller/acp-chat-controller';
 import { chatControllerRegistry } from './chat-controller-registry';
 
-export function useChatController(chatId: string, port: number): AcpChatController {
+export function useChatController(chatId: string, port: number, remoteId?: string): AcpChatController {
   'use no memo'; // the registry is mutable; a cached lookup outlives a dispose
-  return chatControllerRegistry.getOrCreate(chatId, port);
+  return chatControllerRegistry.getOrCreate(chatId, port, remoteId);
 }

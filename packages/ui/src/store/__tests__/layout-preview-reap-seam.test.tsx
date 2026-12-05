@@ -67,7 +67,15 @@ function PreviewTabHost({ tabs, host }: { tabs: string[]; host: FakeHostBridge }
     <ActiveDaemonProvider>
       <HostProvider host={host}>
         {tabs.map((id) => (
-          <PreviewInstance key={id} tabId={id} config="dev" visible port={3000} projectId="proj-1" />
+          <PreviewInstance
+            key={id}
+            tabId={id}
+            config="dev"
+            visible
+            scopeKey="proj-1:/ws"
+            port={3000}
+            projectId="proj-1"
+          />
         ))}
       </HostProvider>
     </ActiveDaemonProvider>

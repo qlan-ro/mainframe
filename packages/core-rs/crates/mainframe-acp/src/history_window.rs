@@ -50,20 +50,36 @@ pub fn encode_range(
     start: usize,
     end: usize,
 ) -> Vec<Vec<EncodedItem>> {
+    if start >= end {
+        return Vec::new();
+    }
     let tail = messages.iter().rposition(|message| !is_queued(message));
-    messages[start..end]
+    // Roles depend on the whole turn: encode the turns the range touches,
+    // stamp them, and hand back the range (#467).
+    let span = encoder::turns::covering(messages, start..end);
+    let mut containers: Vec<Vec<EncodedItem>> = messages[span.clone()]
         .iter()
         .enumerate()
         .map(|(offset, message)| {
-            encoder::encode_container(
-                message,
-                if tail == Some(start + offset) {
-                    streaming
-                } else {
-                    None
-                },
-            )
+            let leaf = streaming.filter(|_| tail == Some(span.start + offset));
+            encoder::encode_container(message, leaf)
         })
+        .collect();
+    let cards = encoder::turns::TaskCards::of(messages);
+    let mut rounds = encoder::turns::Rounds::of(messages);
+    for turn in encoder::turns::turn_spans(messages) {
+        // Counted over every turn: a page's rounds are the transcript's.
+        let round = rounds
+            .as_mut()
+            .map(|rounds| rounds.next(messages, turn.clone()));
+        if turn.start < span.start || turn.end > span.end {
+            continue;
+        }
+        let slice = &mut containers[turn.start - span.start..turn.end - span.start];
+        encoder::turns::annotate(messages, turn, slice, &cards, round);
+    }
+    containers
+        .drain(start - span.start..end - span.start)
         .collect()
 }
 
@@ -77,6 +93,17 @@ pub fn state(start: usize, containers: &[Vec<EncodedItem>]) -> HistoryState {
             .map(|item| item.id().to_string()),
         context_item_ids: None,
     }
+}
+
+/// The containers from the one holding `item_id` to the end of `messages`, at their ordinals in
+/// the whole list and empty before it: enough for a stream still counting a partial list to
+/// rebase before a page is prepended (`SessionStream::rebase_window`). None when the item is
+/// not in the list.
+pub fn tail_from(messages: &[DisplayMessage], item_id: &str) -> Option<Vec<Vec<EncodedItem>>> {
+    let start = find_item(messages, item_id)?;
+    let mut containers = vec![Vec::new(); start];
+    containers.extend(encode_range(messages, None, start, messages.len()));
+    Some(containers)
 }
 
 pub fn find_item(messages: &[DisplayMessage], id: &str) -> Option<usize> {
@@ -121,6 +148,10 @@ pub(super) fn matches_item(item: &EncodedItem, id: &str) -> bool {
 fn contains_id(content: &[mainframe_types::display::DisplayContent], id: &str) -> bool {
     use mainframe_types::display::{DisplayContent, DisplayNode};
     content.iter().any(|block| match block {
+        DisplayContent::Node(DisplayNode::Compaction {
+            compaction: Some(metadata),
+            ..
+        }) => encoder::idle_marker::item_id(metadata) == id,
         DisplayContent::Node(DisplayNode::ToolCall { id: tool_id, .. }) => tool_id == id,
         DisplayContent::Node(DisplayNode::ToolGroup { calls }) => contains_id(calls, id),
         DisplayContent::Node(DisplayNode::TaskGroup {
@@ -147,3 +178,7 @@ fn is_queued(message: &DisplayMessage) -> bool {
         .and_then(serde_json::Value::as_bool)
         == Some(true)
 }
+
+#[cfg(test)]
+#[path = "history_window_marker_tests.rs"]
+mod marker_tests;

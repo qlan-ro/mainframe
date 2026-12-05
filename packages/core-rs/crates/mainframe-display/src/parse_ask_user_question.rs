@@ -1,6 +1,7 @@
 use mainframe_types::display::AskUserQuestionAnswer;
 #[path = "parse_question_reply.rs"]
 mod current;
+pub use current::{KnownQuestion, KnownQuestionOption};
 pub(crate) use current::{render_question_reply, structured_answers};
 
 const PREFIXES: [&str; 2] = [
@@ -11,16 +12,6 @@ const SUFFIXES: [&str; 2] = [
     ". You can now continue with the user's answers in mind.",
     ". You can now continue with these answers in mind.",
 ];
-#[derive(Debug, Clone)]
-pub struct KnownQuestionOption {
-    pub label: String,
-}
-#[derive(Debug, Clone)]
-pub struct KnownQuestion {
-    pub question: String,
-    pub multi_select: Option<bool>,
-    pub options: Option<Vec<KnownQuestionOption>>,
-}
 fn strip_body(content: &str) -> Option<String> {
     let prefix = PREFIXES.iter().find(|p| content.starts_with(**p))?;
     let mut body = &content[prefix.len()..];
@@ -163,6 +154,7 @@ fn parse_anchored(body: &str, questions: &[KnownQuestion]) -> Option<Vec<AskUser
         let pn = extract_preview_notes(segment);
         let entry = AskUserQuestionAnswer {
             question: q.question.clone(),
+            question_id: q.id.clone(),
             answer: split_answer(&pn.answer, q.multi_select)
                 .into_iter()
                 .map(Into::into)
@@ -253,6 +245,7 @@ fn parse_legacy(body: &str) -> Vec<AskUserQuestionAnswer> {
 
         let mut entry = AskUserQuestionAnswer {
             question: cur.q.clone(),
+            question_id: None,
             answer,
             choices: None,
             other: None,

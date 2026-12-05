@@ -1,12 +1,11 @@
 //! History windows sized by whole turns.
 //!
 //! A request that sets `turns` asks for the last N turns instead of a count of
-//! containers or items. A turn is the span from one visible user message to the
-//! next: a queued prompt (not in the transcript yet) and a steered one (it joins
-//! the turn it interrupts) are not boundaries. Everything up to the next boundary,
-//! background-task replies included, counts as one turn, so a window always starts
-//! at a real user message and never mid-turn. A compaction or provider-switch
-//! marker leads the turn after it.
+//! containers or items. A turn is the span from one prompt to the next: a
+//! visible user message, a delivered task result, or the reply to a hidden
+//! prompt (a background task's notification), each of which the CLI runs as a
+//! turn of its own. Queued and steered prompts stay within their turn. A
+//! compaction or provider-switch marker leads the turn after it.
 //!
 //! One safety rule bounds the wire: when the selected turns would send more than
 //! [`MAX_WINDOW_BYTES`], whole turns drop from the top, always keeping the newest;
@@ -18,7 +17,6 @@ use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayMessageTyp
 
 use crate::EncodedItem;
 
-pub const DEFAULT_TURNS: usize = 10;
 /// About 1 MB of JSON as sent: above it the oldest whole turns drop.
 pub const MAX_WINDOW_BYTES: usize = 1_000_000;
 /// What a lazily referenced tool image costs on the wire in place of its base64.
@@ -26,15 +24,6 @@ const IMAGE_REFERENCE_BYTES: usize = 128;
 
 pub fn turn_count(turns: i64) -> usize {
     turns.clamp(1, 200) as usize
-}
-
-fn flag(message: &DisplayMessage, key: &str) -> bool {
-    message
-        .metadata
-        .as_ref()
-        .and_then(|meta| meta.get(key))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
 }
 
 fn has_node(message: &DisplayMessage, wanted: fn(&DisplayNode) -> bool) -> bool {
@@ -46,7 +35,7 @@ fn has_node(message: &DisplayMessage, wanted: fn(&DisplayNode) -> bool) -> bool 
             .all(|block| matches!(block, DisplayContent::Node(node) if wanted(node)))
 }
 
-fn is_lead_marker(message: &DisplayMessage) -> bool {
+pub(crate) fn is_lead_marker(message: &DisplayMessage) -> bool {
     has_node(message, |node| {
         matches!(
             node,
@@ -55,15 +44,14 @@ fn is_lead_marker(message: &DisplayMessage) -> bool {
     })
 }
 
+#[path = "turn_user_container.rs"]
+mod user;
+pub(crate) use user::{UserContainer, is_prompt, is_turn_start, user_container};
+
 /// Which containers of `messages` are turn boundaries.
 pub fn turn_starts(messages: &[DisplayMessage]) -> Vec<bool> {
-    messages
-        .iter()
-        .map(|message| {
-            message.r#type == DisplayMessageType::User
-                && !flag(message, "queued")
-                && !flag(message, "steered")
-        })
+    (0..messages.len())
+        .map(|index| is_turn_start(messages, index))
         .collect()
 }
 
@@ -142,12 +130,21 @@ impl<'a> TurnIndex<'a> {
         wire: &Wire,
         limit: usize,
     ) -> usize {
-        let sizes: Vec<usize> = containers
+        let mut sizes: Vec<usize> = containers
             .iter()
             .enumerate()
             .map(|(offset, items)| wire.bytes(start + offset, items))
             .collect();
         let mut total: usize = sizes.iter().sum();
+        // Roles measure by `turns_budget.rs`, at most 2 bytes off: read when it matters.
+        let items: usize = containers.iter().map(Vec::len).sum();
+        if total + 2 * items > limit {
+            let roles = crate::encoder::turns::budget_role_bytes(self.messages, start, containers);
+            for (size, delta) in sizes.iter_mut().zip(roles) {
+                *size = size.saturating_add_signed(delta);
+            }
+            total = sizes.iter().sum();
+        }
         let bytes_before = total;
         let end_all = start + containers.len();
         let turns_before = (start..end_all).filter(|&i| self.is_start(i)).count();
@@ -225,8 +222,29 @@ impl Wire {
         } else {
             (0, 0)
         };
-        encoded_bytes(item).saturating_sub(image_bytes) + images * IMAGE_REFERENCE_BYTES
+        encoded_bytes(item).saturating_sub(image_bytes + fact_bytes(item))
+            + images * IMAGE_REFERENCE_BYTES
     }
+}
+
+/// Bytes the turn facts add to an item's stamp (#467): every `turn` field
+/// but `id`, `part` and `role`. Windows are measured without them, so the
+/// facts never change which turns a window holds.
+fn fact_bytes(item: &EncodedItem) -> usize {
+    let (EncodedItem::Message { meta, .. }
+    | EncodedItem::Thought { meta, .. }
+    | EncodedItem::ToolCall { meta, .. }) = item;
+    let turn = meta
+        .as_ref()
+        .and_then(|meta| meta.get(mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE))
+        .and_then(|ns| ns.get("turn"))
+        .and_then(serde_json::Value::as_object);
+    turn.into_iter()
+        .flatten()
+        .filter(|(key, _)| !matches!(key.as_str(), "id" | "part" | "role"))
+        // `,"key":value`: removing a field drops its comma too.
+        .map(|(key, value)| encoded_bytes(key.as_str()) + encoded_bytes(value) + 2)
+        .sum()
 }
 
 fn tool_images(item: &EncodedItem) -> (usize, usize) {
@@ -267,3 +285,7 @@ pub fn encoded_bytes<T: serde::Serialize + ?Sized>(item: &T) -> usize {
 #[cfg(test)]
 #[path = "turn_window_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "turn_window_task_result_tests.rs"]
+mod task_result_tests;

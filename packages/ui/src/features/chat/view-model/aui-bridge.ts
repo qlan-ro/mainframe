@@ -26,8 +26,9 @@
  */
 import { ExportedMessageRepository, type ThreadMessage, type ThreadMessageLike } from '@assistant-ui/react';
 import { toMessagePartStatus } from '@assistant-ui/core/internal';
-import type { MainframeMessageMeta } from './message-meta';
-import type { PartSources } from './transcript-presentation';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
+import type { PartSources } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-presentation';
 import type {
   MessageTiming,
   TranscriptFilePart,
@@ -40,7 +41,7 @@ import type {
   TranscriptReasoningPart,
   TranscriptTextPart,
   TranscriptToolCallPart,
-} from './transcript-message';
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 /** The message type assistant-ui's store holds: the generic `useExternalStoreRuntime` is instantiated with. */
 export type StoreMessage = ThreadMessage;
@@ -66,18 +67,20 @@ function remapSources(original: TranscriptMessageLike, normalized: TranscriptMes
   if (
     original.role !== 'assistant' ||
     normalized.role !== 'assistant' ||
-    (!meta?.partSources && !meta?.partKeys) ||
+    (!meta?.partSources && !meta?.partKeys && !meta?.partTurns) ||
     typeof parts === 'string' ||
     parts.length === normalized.content.length
   )
     return normalized;
   const sources: Record<number, PartSources[number]> = {};
   const keys: string[] = [];
+  const turns: (TurnItemMeta | undefined)[] = [];
   let nextIndex = 0;
   for (const [index, part] of parts.entries()) {
     const count = normalizeOne({ ...original, content: [part] }).content.length;
     if (count === 1 && meta.partSources?.[index]) sources[nextIndex] = meta.partSources[index];
     if (count === 1 && meta.partKeys?.[index] !== undefined) keys[nextIndex] = meta.partKeys[index]!;
+    if (count === 1) turns[nextIndex] = meta.partTurns?.[index];
     nextIndex += count;
   }
   const aligned = nextIndex === normalized.content.length;
@@ -91,6 +94,7 @@ function remapSources(original: TranscriptMessageLike, normalized: TranscriptMes
           ...meta,
           ...(meta.partSources && { partSources: aligned ? sources : {} }),
           ...(meta.partKeys && { partKeys: aligned && keys.length === normalized.content.length ? keys : undefined }),
+          ...(meta.partTurns && { partTurns: aligned ? turns : undefined }),
         },
       },
     },

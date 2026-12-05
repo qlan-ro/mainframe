@@ -16,7 +16,10 @@ import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider, type ConnectionStatus } from '@/app/ConnectionStatusContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { createChatThreadState, type ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import {
+  createChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { RootTranscriptScope } from '@/features/chat/messages/turn/transcript-scope';
 import { TurnTranscript } from '@/features/chat/messages/turn/TurnTranscript';
 import { assistant, bash, running, text, tool, user } from '@/features/chat/messages/turn/__tests__/fixtures';
@@ -89,7 +92,7 @@ interface Scene {
 interface Drawn {
   row: string;
   tab: string | null;
-  spins: boolean;
+  shimmers: boolean;
 }
 
 /** The Stop controls in each, by their own ids. */
@@ -148,13 +151,19 @@ async function draw(scene: Scene, toolCallId = 'call-1'): Promise<Drawn> {
   if (toolCallId !== 'call-1' && outer?.getAttribute('aria-expanded') === 'false') fireEvent.click(outer);
   const line = screen.getAllByTestId(`chat-row-${toolCallId}`)[0]!.firstElementChild!;
   const tab = screen.queryByTestId(`workspace-agent-status-${toolCallId}`);
-  const word = line.querySelector('.sr-only')!.textContent!.replace(': ', '');
+  // Trace speaks the status as "Failed:", its space a node of its own.
+  const word = line.querySelector('.sr-only')!.textContent!.replace(/:\s*$/, '');
   const [row] = Object.entries(STATUS_WORDS).find(([, said]) => said === word)!;
   stops = {
     row: within(line as HTMLElement).queryAllByRole('button', { name: /^Stop / }).length,
     tab: screen.queryAllByTestId(`workspace-agent-stop-${toolCallId}`).length,
   };
-  return { row, tab: tab?.dataset.status ?? null, spins: line.querySelector('.animate-spin') !== null };
+  expect(line.querySelector('.animate-spin, [data-slot=spinner]')).toBeNull();
+  const trace = line.querySelector('[data-slot=trace-line]');
+  const shimmers =
+    trace?.getAttribute('data-status') === 'running' &&
+    trace.classList.contains('data-[status=running]:*:data-[slot=trace-title]:shimmer');
+  return { row, tab: tab?.dataset.status ?? null, shimmers };
 }
 
 const step = () => assistant([bash('t-1', 'ls', running)], 'step') as ThreadMessage;
@@ -233,7 +242,7 @@ describe.each(Object.keys(RESULTS))('a call whose result is %s', (result) => {
         ...RESULTS[result],
         ...(cancelled && { providerMetadata: { mainframe: { acpStatus: 'cancelled' } } }),
       });
-      const { row, tab, spins } = await draw({
+      const { row, tab, shimmers } = await draw({
         messages: inTurn(part, session !== 'idle'),
         session,
         pending: pending ? 't-1' : undefined,
@@ -244,7 +253,7 @@ describe.each(Object.keys(RESULTS))('a call whose result is %s', (result) => {
       if (row === 'stopped') expect(tab === 'stopped' || cancelled).toBe(true);
       else expect(AGREES[tab ?? 'none']).toContain(row);
       expect(row === 'running').toBe(tab === 'running');
-      expect(spins).toBe(tab === 'running');
+      expect(shimmers).toBe(tab === 'running');
       const stoppable = list === 'running' || list === 'mixed';
       expect(stops).toEqual(stoppable && live && connected ? { row: 1, tab: 1 } : { row: 0, tab: 0 });
     });
@@ -257,7 +266,7 @@ describe('a call that is not the last thing the session does', () => {
 
   it('runs for neither in an earlier part the run is not in', async () => {
     const messages = [...inTurn(left), ...next];
-    expect(await draw({ messages, session: 'running' })).toEqual({ row: 'unknown', tab: null, spins: false });
+    expect(await draw({ messages, session: 'running' })).toEqual({ row: 'unknown', tab: null, shimmers: false });
     cleanup();
     const run = { after: 'm-1', confirmed: true } as never;
     expect((await draw({ messages, session: 'running', run })).tab).toBeNull();
@@ -266,22 +275,23 @@ describe('a call that is not the last thing the session does', () => {
   it('runs for both in an earlier part of the run in progress', async () => {
     const run = { after: null, confirmed: true } as never;
     const both = await draw({ messages: [...inTurn(left), ...next], session: 'running', run });
-    expect(both).toEqual({ row: 'running', tab: 'running', spins: true });
+    expect(both).toEqual({ row: 'running', tab: 'running', shimmers: true });
   });
 
   it('runs for both once the list names a task of it, and for neither with the session idle', async () => {
     const launched = agent({ result: 'Async agent launched successfully.' });
     const messages = [...inTurn(launched), ...next];
     const list = { tasks: tasks('running'), live: true };
-    expect(await draw({ messages, list })).toEqual({ row: 'running', tab: 'running', spins: true });
+    expect(await draw({ messages, list })).toEqual({ row: 'running', tab: 'running', shimmers: true });
     cleanup();
-    expect(await draw({ messages: inTurn(left) })).toEqual({ row: 'unknown', tab: null, spins: false });
+    expect(await draw({ messages: inTurn(left) })).toEqual({ row: 'unknown', tab: null, shimmers: false });
   });
 });
 
-it('waits for both while the call itself asks to be allowed', async () => {
+it('runs in the row and needs you in the tab while the call itself asks to be allowed', async () => {
+  // The question is the gate's card, so the row is a plain running line (T1k); the tab still says it waits on you.
   const both = await draw({ messages: inTurn(agent(running), true), session: 'running', pending: 'call-1' });
-  expect(both).toEqual({ row: 'awaiting-approval', tab: 'needs-you', spins: false });
+  expect(both).toEqual({ row: 'running', tab: 'needs-you', shimmers: true });
 });
 
 it('offers Stop in neither for a CLI that can’t stop one agent', async () => {

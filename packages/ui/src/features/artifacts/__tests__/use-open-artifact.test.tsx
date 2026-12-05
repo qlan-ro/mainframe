@@ -24,7 +24,7 @@ vi.mock('@/lib/toast', () => ({ mfToast: { info: (title: string) => mockToast(ti
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (intent: unknown) => mockEmit(intent) }));
 
 import { useOpenArtifact } from '../use-open-artifact';
-import { isArtifactUrl } from '../artifact-url';
+import { isArtifactUrl } from '@qlan-ro/mainframe-client-core/transcript/tools/artifact-url';
 
 const URL = 'https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2';
 const READY = { status: 'ready', path: '/api/artifact-preview/V1/179/index', title: 'Coffee Pricing' };

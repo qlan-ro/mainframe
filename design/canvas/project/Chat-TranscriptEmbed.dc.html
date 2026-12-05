@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat transcript embed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/mainframe/components/bundle.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+.embed-pair { display: flex; gap: 16px; }
+.embed { box-sizing: border-box; width: 390px; height: 700px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
+.start { margin: 0 0 20px; text-align: center; }
+.start, .date, summary { color: var(--muted-foreground); }
+.date { display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.date::before, .date::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+summary { cursor: pointer; list-style: none; }
+summary::after { content: ' ›'; }
+.answer { margin-top: 12px; }
+</style>
+</helmet>
+<div class="embed-pair">
+  <section class="embed" aria-label="Light transcript">
+    <p class="start">Beginning of conversation</p>
+    <div class="date">Today, 3:05 PM</div>
+    <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
+    <p class="answer">Plant two seeds.</p>
+  </section>
+  <section class="embed dark" aria-label="Dark transcript">
+    <p class="start">Beginning of conversation</p>
+    <div class="date">Today, 3:05 PM</div>
+    <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
+    <p class="answer">Plant two seeds.</p>
+  </section>
+</div>
+</x-dc>
+</body>
+</html>

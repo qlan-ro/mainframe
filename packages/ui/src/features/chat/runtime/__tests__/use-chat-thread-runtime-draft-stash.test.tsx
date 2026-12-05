@@ -7,7 +7,7 @@
 import { renderHook } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 vi.mock('../../../sessions/runtime/new-thread-coordinator', () => ({
   createForLocal: vi.fn().mockResolvedValue({ remoteId: 'chat-77' }),
@@ -53,7 +53,7 @@ vi.mock('../../controller/transcript-projector', () => ({
 }));
 
 import { useChatThreadRuntime } from '../use-chat-thread-runtime';
-import { createChatThreadState } from '../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { markForStash, handoffDraft, takeStash } from '../draft-stash';
 
 function makeController(chatId: string): AcpChatController {

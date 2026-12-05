@@ -8,7 +8,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { PencilIcon } from '@/components/ui/glyphs';
-import { Button } from '@/components/ui/button';
+import { AttachmentAction } from '@/components/ui/attachment';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
 import { DraftTile, RemoveTileButton } from './DraftTile';
@@ -62,7 +62,7 @@ export function NoteTile({ testId, lead, subject, detail, where, note, setNote, 
         actions={
           shown ? (
             // Lies over the end of the text until it is wanted, so it takes no room from it.
-            <Button
+            <AttachmentAction
               ref={control}
               type="button"
               variant="ghost"
@@ -73,7 +73,7 @@ export function NoteTile({ testId, lead, subject, detail, where, note, setNote, 
               className="absolute top-2 right-7 z-20 size-6 rounded-sm bg-queue-well text-muted-foreground opacity-0 shadow-[-10px_0_8px_-2px_var(--queue-well)] group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
             >
               <PencilIcon className="size-4" />
-            </Button>
+            </AttachmentAction>
           ) : null
         }
         remove={

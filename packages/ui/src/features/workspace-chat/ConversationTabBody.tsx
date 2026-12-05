@@ -10,12 +10,25 @@ import type { RunTab } from '@/store/run-pane';
 import { ChatTabBody } from './ChatTabBody';
 import { SideChatTabBody } from './SideChatTabBody';
 import { SubagentTabBody } from './SubagentTabBody';
+import { WorkflowAgentTabBody } from './WorkflowAgentTabBody';
 import { ConversationVisibility } from '@/features/chat/runtime/conversation-visibility';
+import { ComposerAutofocus } from '@/features/chat/composer/composer-autofocus';
 import { useTabBodyFocus } from './tab-focus';
 
 function Body({ tab, active }: { tab: RunTab; active: boolean }) {
   // A corrupt persisted tab says so rather than mounting a chat on `undefined`.
   if (!tab.chatId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: no chat to show</p>;
+  if (tab.kind === 'agent' && tab.workflowAgent) {
+    return (
+      <WorkflowAgentTabBody
+        tabId={tab.id}
+        chatId={tab.chatId}
+        {...tab.workflowAgent}
+        title={tab.title}
+        active={active}
+      />
+    );
+  }
   if (tab.kind === 'agent') {
     if (!tab.toolCallId) return <p className="p-4 text-sm text-muted-foreground">{tab.title}: no agent to show</p>;
     return (
@@ -54,7 +67,9 @@ export function ConversationTabBody({ tab, active }: { tab: RunTab; active: bool
       )}
     >
       <ConversationVisibility.Provider value={active}>
-        <Body tab={tab} active={active} />
+        <ComposerAutofocus.Provider value={!tab.suppressComposerAutofocus}>
+          <Body tab={tab} active={active} />
+        </ComposerAutofocus.Provider>
       </ConversationVisibility.Provider>
     </div>
   );

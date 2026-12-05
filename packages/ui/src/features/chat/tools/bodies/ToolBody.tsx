@@ -1,11 +1,15 @@
 /** What a tool's row opens on, by kind. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { ToolResultImageThumbs, resolveResultText, resultImages } from '../shared';
-import { resolveToolDiff } from '../shared/diff-data';
-import { argText, createsFile, runsInBackground } from '../../view-model/turn/tool-values';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, ToolStatus } from '../../view-model/turn/types';
-import { record } from '../../view-model/turn/values';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
+import {
+  argText,
+  createsFile,
+  runsInBackground,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
 import { BackgroundOutput } from './BackgroundOutput';
 import { CodeBody } from './CodeBody';
 import { DiffBody } from './DiffBody';
@@ -14,12 +18,11 @@ import { BodyNote, KeyValue, Surface } from './Surface';
 import { TerminalBody } from './TerminalBody';
 import { WebBody } from './WebBody';
 import { parseRead, plainLines } from './code-lines';
-
+import { useOpenEdit } from '../use-open-edit';
 export interface ToolBodyProps {
   part: ToolPart;
   status: ToolStatus;
 }
-
 /** Whether there is content for the tool-specific renderer. */
 export function hasToolBody(part: ToolPart, status: ToolStatus, background = false): boolean {
   const { text } = resolveResultText(part.result);
@@ -38,13 +41,21 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
       return false;
   }
 }
-
 /** The change a call made, or tried to make. */
 function ChangeBody({ part }: { part: ToolPart }) {
   const kind = toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write';
+  const openEdit = useOpenEdit(part);
   const { hunks } = resolveToolDiff(kind, part.args, part.result);
   if (hunks?.length && !(kind === 'Write' && createsFile(part)))
-    return <DiffBody id={part.toolCallId} hunks={hunks} path={argText(part, 'file_path')} testId="chat-edit-diff" />;
+    return (
+      <DiffBody
+        id={part.toolCallId}
+        hunks={hunks}
+        path={argText(part, 'file_path')}
+        onOpenDiff={kind === 'Edit' ? openEdit : undefined}
+        testId="chat-edit-diff"
+      />
+    );
   const content = argText(part, 'content');
   if (!content) return null;
   return (
@@ -56,7 +67,6 @@ function ChangeBody({ part }: { part: ToolPart }) {
     />
   );
 }
-
 function EditBody({ part, status }: ToolBodyProps) {
   const { text } = resolveResultText(part.result);
   const { hunks } = resolveToolDiff(toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write', part.args, part.result);
@@ -69,7 +79,7 @@ function EditBody({ part, status }: ToolBodyProps) {
       </div>
     );
   if (change) return change;
-  return text ? (
+  return text && !(status === 'success' && text.trim() === 'OK') ? (
     <ResultBlock part={part} failed={false} testId="chat-edit-raw" />
   ) : (
     <BodyNote testId="chat-edit-unavailable">Diff unavailable</BodyNote>
@@ -91,9 +101,13 @@ function ShellBody({ part, status }: ToolBodyProps) {
       {background ? (
         <BackgroundOutput toolCallId={part.toolCallId} command={command} launch={text} />
       ) : truncated ? (
-        <ResultText part={part} renderPreview={(output) => <TerminalBody output={output} />} />
+        <ResultText part={part} renderPreview={(output) => <TerminalBody id={part.toolCallId} output={output} />} />
       ) : (
-        <TerminalBody command={command} output={text || (status === 'running' ? '' : '(no output)')} />
+        <TerminalBody
+          id={part.toolCallId}
+          command={command}
+          output={text || (status === 'running' ? '' : '(no output)')}
+        />
       )}
     </>
   );
@@ -226,7 +240,11 @@ function MainBody({ part, status }: ToolBodyProps) {
   if (status === 'failed' && text) return <ResultBlock part={part} failed testId="chat-tool-error" />;
   if (kind === 'fetch' || kind === 'web-search')
     return (
-      <WebBody url={argText(part, 'url') || undefined} text={truncated ? undefined : text}>
+      <WebBody
+        url={argText(part, 'url') || undefined}
+        text={truncated ? undefined : text}
+        search={kind === 'web-search'}
+      >
         {truncated && <ResultText part={part} />}
       </WebBody>
     );
@@ -243,12 +261,30 @@ function MainBody({ part, status }: ToolBodyProps) {
   );
 }
 
+/** A refused call never ran: it opens on why, never on the change or output it proposed (#563). */
+function DeniedBody({ part }: { part: ToolPart }) {
+  const { text } = resolveResultText(part.result);
+  if (!text) return <BodyNote testId="chat-tool-denied">Denied before it ran</BodyNote>;
+  return (
+    <Surface className="max-h-96 overflow-y-auto">
+      <KeyValue label="Denied" testId="chat-tool-denied">
+        <ResultText part={part} />
+      </KeyValue>
+    </Surface>
+  );
+}
+
 function imagePreview(part: ToolPart): 'file' | 'browser' | undefined {
   if (toolKind(part.toolName) === 'read') return 'file';
   return /(?:^|__)browser_take_screenshot$/.test(part.toolName) ? 'browser' : undefined;
 }
 
 export function ToolBody({ part, status }: ToolBodyProps) {
+  if (status === 'denied') return <DeniedBody part={part} />;
+  return <RanBody part={part} status={status} />;
+}
+
+function RanBody({ part, status }: ToolBodyProps) {
   const background = useBackgroundStart(part.toolCallId) !== undefined;
   const images = resultImages(part.result);
   return (

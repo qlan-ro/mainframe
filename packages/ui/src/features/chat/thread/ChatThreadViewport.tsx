@@ -9,6 +9,7 @@ import { useChatExtras } from '../runtime/chat-extras';
 import { ContextNotPreservedNotice } from './ContextNotPreservedNotice';
 import { ThreadFooter } from './ThreadFooter';
 import { useThreadBottomPin } from './use-thread-bottom-pin';
+import { ShadcnChatThreadViewport } from './ShadcnChatThreadViewport';
 import { OwnedChatThreadViewport } from './OwnedChatThreadViewport';
 import { useElementHeight } from './use-element-height';
 import { TranscriptScrollToBottom } from './TranscriptScrollToBottom';
@@ -30,8 +31,9 @@ function useViewportScroll(threadId: string | null) {
 
 /** Today's list (react-virtuoso in assistant-ui's viewport), or the plain list under one scroll owner (Settings › Chat). */
 export function ChatThreadViewport(props: { emptyState?: ReactNode; variant: ChatThreadVariant }) {
-  const plain = useUiPrefs((s) => s.plainTranscript);
-  return plain ? <OwnedChatThreadViewport {...props} /> : <VirtualChatThreadViewport {...props} />;
+  const scroller = useUiPrefs((s) => s.transcriptScroller);
+  if (scroller === 'shadcn') return <ShadcnChatThreadViewport {...props} />;
+  return scroller === 'plain' ? <OwnedChatThreadViewport {...props} /> : <VirtualChatThreadViewport {...props} />;
 }
 
 function VirtualChatThreadViewport({ emptyState, variant }: { emptyState?: ReactNode; variant: ChatThreadVariant }) {

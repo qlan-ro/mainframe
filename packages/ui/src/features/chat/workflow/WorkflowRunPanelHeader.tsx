@@ -9,7 +9,13 @@ import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import type { ViewRun } from './workflow-agent-view';
-import { formatRunDuration, formatRunTokens, runKey, statusChipLabel, summarizeRun } from './workflow-progress';
+import {
+  formatRunDuration,
+  formatRunTokens,
+  runKey,
+  statusChipLabel,
+  summarizeRun,
+} from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { currentPhase, donePhaseCount, runTimeline, type PhaseStatus, type RunTimeline } from './workflow-phase-view';
 
 /** The semantic hue rides the tint (and the running dot), never the ink. */

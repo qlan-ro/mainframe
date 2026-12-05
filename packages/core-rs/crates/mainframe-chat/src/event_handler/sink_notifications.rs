@@ -1,6 +1,57 @@
 use super::*;
 
 impl SessionSinkImpl {
+    pub(super) fn handle_effective_permission_mode(&self, auto_refused: bool) {
+        let Some(cell) = self.shared.active(&self.chat_id) else {
+            return;
+        };
+        let chat = {
+            let guard = cell.lock_recover();
+            if self.built_for_session_id.as_deref().is_some_and(|built| {
+                guard
+                    .session
+                    .as_ref()
+                    .is_none_or(|session| session.id() != built)
+            }) {
+                return;
+            }
+            guard.chat.clone()
+        };
+        self.shared
+            .emit(DaemonEvent::ChatUpdated { chat, reason: None });
+        if auto_refused {
+            self.handle_cli_message(
+                "Claude could not enable Auto. See the composer for the active mode.",
+            );
+        }
+    }
+
+    pub(super) fn handle_stop_hook_status(&self, status: Option<&str>) {
+        let Some(session_id) = &self.built_for_session_id else {
+            return;
+        };
+        let id = format!("stop-hook-status:{session_id}");
+        let mut cache = self.messages.lock_recover();
+        let removed = cache.remove_by_id(&self.chat_id, &id);
+        if let Some(text) = status {
+            let message = cache.create_transient_message_with_vendor_id(
+                &self.chat_id,
+                ChatMessageType::System,
+                vec![MessageContent::Leaf(LeafContent::Text {
+                    text: text.to_owned(),
+                    parent_tool_use_id: None,
+                })],
+                None,
+                Some(id),
+            );
+            cache.append(&self.chat_id, message);
+        }
+        drop(cache);
+        if removed || status.is_some() {
+            self.emit_display();
+        }
+    }
+
     pub(super) fn handle_cli_message(&self, text: &str) {
         if self.shared.maintenance.active(&self.chat_id) {
             return;
@@ -36,6 +87,37 @@ impl SessionSinkImpl {
         blocks: Vec<MessageContent>,
     ) {
         self.append_timed_children(parent_tool_use_id, blocks, None);
+    }
+
+    /// Stamp a launched sub-agent's facts on the message holding its call,
+    /// under `subagentFacts`, as history does.
+    pub(super) fn handle_subagent_facts(&self, tool_use_id: &str, facts: serde_json::Value) {
+        let changed = self
+            .messages
+            .lock_recover()
+            .update_in_place(&self.chat_id, |message| {
+                let holds_call = message.content.iter().any(|block| {
+                    matches!(block, MessageContent::Node(MessageContentNode::ToolUse { id, .. }) if id == tool_use_id)
+                });
+                if !holds_call {
+                    return false;
+                }
+                let meta = message.metadata.get_or_insert_default();
+                let all = meta
+                    .entry("subagentFacts".to_string())
+                    .or_insert_with(|| serde_json::json!({}));
+                let Some(all) = all.as_object_mut() else {
+                    return false;
+                };
+                if all.get(tool_use_id) == Some(&facts) {
+                    return false;
+                }
+                all.insert(tool_use_id.to_string(), facts.clone());
+                true
+            });
+        if changed {
+            self.emit_display();
+        }
     }
 
     pub(super) fn handle_trust_required(&self, project_path: &str) {

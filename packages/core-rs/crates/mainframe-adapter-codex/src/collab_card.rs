@@ -37,14 +37,17 @@ pub(crate) fn on_sub_agent_activity(
     state: &mut CodexSessionState,
 ) {
     match classify_sub_agent_kind(&item.kind) {
-        SubAgentKind::Started => open_card(
-            &item.agent_thread_id,
-            item.id.clone(),
-            item.agent_path.as_deref(),
-            None,
-            sink,
-            state,
-        ),
+        SubAgentKind::Started => {
+            let brief = state.raw_spawn_briefs.remove(&item.id);
+            open_card(
+                &item.agent_thread_id,
+                item.id.clone(),
+                item.agent_path.as_deref(),
+                brief.as_deref(),
+                sink,
+                state,
+            );
+        }
         SubAgentKind::Interrupted => {
             state.command_state.clear_thread(&item.agent_thread_id);
             resolve_card(
@@ -53,6 +56,11 @@ pub(crate) fn on_sub_agent_activity(
                 sink,
                 state,
             );
+        }
+        SubAgentKind::Completed => {
+            if let Some(card) = state.sub_agent_cards.get(&item.agent_thread_id) {
+                sink.on_subagent_facts(&card.card_id, crate::collab_protocol::completion_facts());
+            }
         }
         SubAgentKind::Interacted | SubAgentKind::Unknown => tracing::debug!(
             kind = %item.kind,
@@ -79,6 +87,7 @@ pub(crate) fn open_card(
     let ids = [child_thread_id.to_string()];
     let meta_by_thread = lookup_agent_metadata_with(&ids, state.registry_deps.as_ref());
     let title = card_title(meta_by_thread.get(child_thread_id), agent_path);
+    let name = crate::collab_identity::agent_name(meta_by_thread.get(child_thread_id));
     if let Some(name) = agent_path
         .and_then(|path| path.rsplit('/').next())
         .filter(|name| !name.is_empty())
@@ -110,6 +119,7 @@ pub(crate) fn open_card(
             &prompt_text,
             &description,
             &title,
+            name.as_deref(),
         )],
         vendor_metadata(&card_id),
     );

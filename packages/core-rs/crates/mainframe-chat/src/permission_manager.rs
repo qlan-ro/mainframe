@@ -60,6 +60,19 @@ impl PermissionManager {
         self.interrupted_chats.remove(chat_id);
     }
 
+    pub(crate) fn end_session(&mut self, chat_id: &str) -> Vec<String> {
+        self.clear_interrupted(chat_id);
+        let requests = self.pending_permissions.remove(chat_id).unwrap_or_default();
+        let request_ids = requests
+            .into_iter()
+            .map(|request| request.request_id)
+            .collect::<Vec<_>>();
+        for id in &request_ids {
+            self.remember_cancelled(chat_id, id);
+        }
+        request_ids
+    }
+
     /// Remove a pending request by id (`control_cancel_request`). Never matches an
     /// empty id, so a `restore_pending_permission` placeholder can't be cancelled.
     pub fn cancel(&mut self, chat_id: &str, request_id: &str) -> CancelOutcome {
@@ -192,7 +205,7 @@ impl PermissionManager {
                         parent_tool_use_id: None,
                         ..
                     }) => {
-                        if !answered_tool_use_ids.contains(id) {
+                        if name != "AskUserQuestion" && !answered_tool_use_ids.contains(id) {
                             self.pending_permissions.insert(
                                 chat_id.to_string(),
                                 VecDeque::from([ControlRequest {

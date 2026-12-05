@@ -10,6 +10,9 @@
 
 use super::*;
 
+pub(crate) type HistoryRead = Result<Vec<ChatMessage>, String>;
+pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
+
 impl ChatLifecycleManager {
     pub(crate) async fn claim_start(&self, chat_id: &str) -> Option<FlightClaim> {
         loop {
@@ -145,25 +148,52 @@ impl ChatLifecycleManager {
         }
     }
 
-    /// The owner holds the claim through the disk read; followers recheck cache.
     pub(crate) async fn claim_history(&self, chat_id: &str) -> Option<FlightClaim> {
+        self.claim_history_result(chat_id)
+            .await
+            .ok()
+            .map(|(claim, _)| claim)
+    }
+
+    pub(crate) async fn claim_history_result(
+        &self,
+        chat_id: &str,
+    ) -> Result<(FlightClaim, Arc<HistoryResult>), Option<HistoryRead>> {
         loop {
-            let (maintenance, claim) = {
-                let g = self.guards.lock_recover();
-                match g.maintenance.get(chat_id) {
-                    Some(waiter) => (Some(waiter), None),
-                    None => (None, Some(g.history.claim(chat_id))),
+            let (maintenance, flight) = {
+                let mut g = self.guards.lock_recover();
+                if let Some(waiter) = g.maintenance.get(chat_id) {
+                    (Some(waiter), None)
+                } else {
+                    let flight = match g.history.claim(chat_id) {
+                        Ok(claim) => {
+                            g.history_results
+                                .retain(|_, result| result.strong_count() > 0);
+                            let result = Arc::new(HistoryResult::new());
+                            g.history_results
+                                .insert(chat_id.to_owned(), Arc::downgrade(&result));
+                            Ok((claim, result))
+                        }
+                        Err(waiter) => {
+                            let result = g
+                                .history_results
+                                .get(chat_id)
+                                .and_then(std::sync::Weak::upgrade);
+                            Err((waiter, result))
+                        }
+                    };
+                    (None, Some(flight))
                 }
             };
             if let Some(waiter) = maintenance {
                 waiter.wait().await;
                 continue;
             }
-            match claim {
-                Some(Ok(claim)) => return Some(claim),
-                Some(Err(waiter)) => {
+            match flight {
+                Some(Ok(claim)) => return Ok(claim),
+                Some(Err((waiter, result))) => {
                     waiter.wait().await;
-                    return None;
+                    return Err(result.and_then(|result| result.get().cloned()));
                 }
                 None => continue,
             }

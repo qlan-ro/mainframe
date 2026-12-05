@@ -36,16 +36,36 @@ const VIEWS: readonly ViewDef[] = [
   { id: 'advisor', label: 'Setup Advisor', icon: ScanSearch },
 ];
 
-export function NavRail() {
-  const view = useUiPrefs((s) => s.sidebarView);
-  const setView = useUiPrefs((s) => s.setSidebarView);
-  const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
-  const pendingAutomations = useAutomationsStore(selectPendingInteractionCount);
+function RailPreferences({ settings, openSettings }: { settings: boolean; openSettings: () => void }) {
   const resolvedMode = useTheme((s) => s.resolvedMode);
   const toggleTheme = useTheme((s) => s.toggle);
   const settingsChord = chordHint('app.settings');
   const isDark = resolvedMode === 'dark';
 
+  return (
+    <>
+      <NavRailButton
+        testId="shell-rail-appearance"
+        label={isDark ? 'Switch to light' : 'Switch to dark'}
+        icon={isDark ? Sun : Moon}
+        onClick={toggleTheme}
+      />
+      <NavRailButton
+        testId="shell-rail-settings"
+        label={settingsChord == null ? 'Settings' : `Settings · ${settingsChord}`}
+        icon={Settings}
+        selected={settings}
+        onClick={openSettings}
+      />
+    </>
+  );
+}
+
+export function NavRail() {
+  const view = useUiPrefs((s) => s.sidebarView);
+  const setView = useUiPrefs((s) => s.setSidebarView);
+  const setSidebarVisible = useUiPrefs((s) => s.setSidebarVisible);
+  const pendingAutomations = useAutomationsStore(selectPendingInteractionCount);
   // Picking a view also shows the sidebar: a collapsed sidebar has nowhere to
   // render the list the click just asked for.
   const select = (id: SidebarView) => {
@@ -57,7 +77,7 @@ export function NavRail() {
     <nav
       data-testid="shell-rail"
       aria-label="Views"
-      className="flex w-[55px] shrink-0 flex-col items-center gap-1.5 pt-2 pb-2.5"
+      className="flex w-[55px] shrink-0 flex-col items-center gap-1.5 border-r border-(--rail-border) pt-2 pb-2.5"
     >
       <div className="flex flex-col items-center gap-1.5">
         {VIEWS.map(({ id, label, icon, tut }) => (
@@ -78,19 +98,7 @@ export function NavRail() {
       <div className="flex flex-col items-center gap-1.5">
         <RailUpdateButton />
         <DaemonSwitcher />
-        <NavRailButton
-          testId="shell-rail-appearance"
-          label={isDark ? 'Switch to light' : 'Switch to dark'}
-          icon={isDark ? Sun : Moon}
-          onClick={toggleTheme}
-        />
-        <NavRailButton
-          testId="shell-rail-settings"
-          label={settingsChord == null ? 'Settings' : `Settings · ${settingsChord}`}
-          icon={Settings}
-          selected={view === 'settings'}
-          onClick={() => select('settings')}
-        />
+        <RailPreferences settings={view === 'settings'} openSettings={() => select('settings')} />
       </div>
     </nav>
   );

@@ -5,6 +5,7 @@
  * activate.
  */
 import { create } from 'zustand';
+import { setUnread } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
 
 interface UnreadState {
   unread: Set<string>;
@@ -18,18 +19,14 @@ export const useUnreadStore = create<UnreadState>((set, get) => ({
 
   markUnread: (id) =>
     set((state) => {
-      if (state.unread.has(id)) return state;
-      const next = new Set(state.unread);
-      next.add(id);
-      return { unread: next };
+      const unread = setUnread(state.unread, id, true);
+      return unread === state.unread ? state : { unread };
     }),
 
   clearUnread: (id) =>
     set((state) => {
-      if (!state.unread.has(id)) return state;
-      const next = new Set(state.unread);
-      next.delete(id);
-      return { unread: next };
+      const unread = setUnread(state.unread, id, false);
+      return unread === state.unread ? state : { unread };
     }),
 
   isUnread: (id) => get().unread.has(id),

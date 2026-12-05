@@ -1,14 +1,21 @@
 import { ProseBlock, TextBlock } from './SubagentTextBlocks';
 import { ConversationExportButton } from './ConversationExportButton';
 import { useCallback, useMemo, useRef, type ReactNode } from 'react';
-import type { TranscriptMessage, TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptToolCallPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { Bot } from 'lucide-react';
 import { TranscriptScopeProvider } from '@/features/chat/messages/turn/transcript-scope';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useControllerState } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '@/features/chat/runtime/use-native-thread-messages';
 import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';
-import { resumedAgentId, subagentFact } from '@/features/chat/view-model/subagent-facts';
+import {
+  hasEarlierSteps,
+  resumedAgentId,
+  subagentFact,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import { AgentSteps } from '@/features/chat/messages/turn/AgentSteps';
 import {
   AgentWorldProvider,
@@ -18,7 +25,7 @@ import {
 } from '@/features/chat/messages/turn/agent-world';
 import { asToolPart, chatTurns, holderLive } from '@/features/chat/messages/turn/chat-turns';
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
-import { TurnCache } from '@/features/chat/view-model/turn/turn-cache';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { backgroundStopKey, useStop } from '@/features/session-panel/use-stop';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -34,7 +41,7 @@ import {
   stoppableTask,
 } from './agent-status';
 import { AgentStatusLabel, ConversationHeader, StopButton } from './ConversationHeader';
-import type { SubagentCall } from './find-subagent-call';
+import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
 import { ownTasks, useChatTasks } from './use-chat-tasks';
@@ -49,7 +56,6 @@ interface Place {
   partLive: boolean;
   work: AgentWork;
 }
-
 function usePlace(
   call: SubagentCall | null,
   messages: readonly TranscriptMessage[],
@@ -70,7 +76,6 @@ function usePlace(
     return { pending, partLive, work: readAgentWork(asToolPart(call.part), pending, partLive, world) };
   }, [call, turns, pending, world]);
 }
-
 function Steps({
   call,
   work,
@@ -90,7 +95,9 @@ function Steps({
   const steps = call.part.messages ?? [];
   const fact = subagentFact(call.part);
   const resumed = Boolean(resumedAgentId(call.part.result));
-  const historical = resumed || (fact && work.outcome !== 'going');
+  // The tab shows every step: a card the transcript holds only the last steps of reads them from its history (#467).
+  const earlier = hasEarlierSteps(call.part);
+  const historical = resumed || earlier || (fact && work.outcome !== 'going');
   if (!historical && steps.length === 0) return null;
   const Content = historical ? HistoricalAgentSteps : AgentSteps;
   return (
@@ -110,7 +117,15 @@ function Steps({
         messages={steps}
         messageId={call.messageId}
         toolCallId={call.part.toolCallId}
-        {...(historical ? { nativeAgentId, refreshOnOutcome: resumed } : {})}
+        {...(historical
+          ? // The same inputs as the card's row (`AgentRow`), so live steps join the pages on either list.
+            {
+              nativeAgentId,
+              refreshOnOutcome: resumed || earlier,
+              liveResume: resumed,
+              livePreview: earlier && !resumed,
+            }
+          : {})}
         outcome={work.outcome}
         prompt={text((call.part.args as Record<string, unknown>)['prompt'])}
         result={result}
@@ -118,7 +133,6 @@ function Steps({
     </>
   );
 }
-
 interface ParentScopeProps {
   chatId: string;
   state: ChatThreadState;
@@ -146,7 +160,7 @@ function ParentScope({ chatId, state, world, pending, children }: ParentScopePro
 function kindLine(call: SubagentCall | null): string {
   if (call == null) return 'Sub-agent';
   const args = call.part.args as Record<string, unknown>;
-  const name = isCodexAgent(call) ? 'Codex agent' : text(args['subagent_type']);
+  const name = isCodexAgent(call) ? text(args['agentName']) || 'Codex agent' : text(args['subagent_type']);
   return ['Sub-agent', name, text(args['model'])].filter(Boolean).join(' · ');
 }
 
@@ -171,10 +185,8 @@ export function SubagentTabBody({
   savedNestedCall,
 }: SubagentTabBodyProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The tab has no Find. While it is in front and the focus is anywhere in it, its pill included,
-  // it claims the chord so the chat's Find does not open on another transcript.
   const inTab = useCallback(() => active && focusInTab(tabId, root.current), [active, tabId]);
-  useShortcutAction('chat.find', ignore, inTab);
+  useShortcutAction('chat.stop', ignore, inTab);
   const controller = useChatController(chatId, useDaemonPort());
   useKeepAttached(controller);
   useHoldConversation(chatId);

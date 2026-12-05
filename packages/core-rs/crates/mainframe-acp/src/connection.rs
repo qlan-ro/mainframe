@@ -6,7 +6,7 @@
 //! (`session/resume`, gate-answer responses), and routes every remaining frame
 //! through [`dispatch_with_prompt`].
 
-use mainframe_types::acp::extensions::MAINFRAME_META_NAMESPACE;
+use mainframe_types::acp::extensions::{MAINFRAME_META_NAMESPACE, MainframeCapabilities};
 use mainframe_types::acp::jsonrpc::{
     JsonRpcErrorObject, JsonRpcOutcome, JsonRpcRequest, JsonRpcResponse, RequestId, error_codes,
 };
@@ -56,13 +56,12 @@ impl DispatchOutcome {
 }
 
 /// Handle one inbound WS text frame, with `session/prompt`/`session/cancel`
-/// routed through a [`PromptPort`]. `Some` is the JSON to write back;
-/// notifications and daemon-initiated-request responses never get one, per
-/// JSON-RPC 2.0 (even when the notification names an unknown method — a
-/// notification's sender does not expect an answer to be listening for).
-/// Callers that track negotiation across frames want [`dispatch_with_prompt`]'s
-/// full [`DispatchOutcome`] instead.
-pub async fn handle_frame_with_prompt(
+/// routed through a [`PromptPort`]: parse, then [`dispatch_with_prompt`].
+/// `Some` is the JSON to write back; notifications and
+/// daemon-initiated-request responses never get one, per JSON-RPC 2.0. The
+/// socket shell parses frames itself, so only tests drive whole frames.
+#[cfg(test)]
+pub(crate) async fn handle_frame_with_prompt(
     text: &str,
     daemon: &DaemonInfo,
     port: &dyn PromptPort,
@@ -78,11 +77,10 @@ pub async fn handle_frame_with_prompt(
     }
 }
 
-/// The parsed-frame half of [`handle_frame_with_prompt`], for callers that
-/// classify the frame themselves first — the live socket loop
+/// Dispatch one already-classified frame. The live socket loop
 /// (`mainframe-server`'s `acp_ws`) peels off `session/resume` and gate-answer
-/// responses before falling through to this dispatcher, and must not pay (or
-/// diverge on) a second parse.
+/// responses before falling through to this dispatcher, so it parses each
+/// frame once.
 ///
 /// `negotiated` gates every method but `initialize`: the handshake is
 /// load-bearing, not advisory — a peer that never negotiated (or negotiated an
@@ -167,6 +165,7 @@ fn handle_initialize(
     let Some(params) = params else {
         return rpc::error_response(id, rpc::invalid_params("initialize requires params"));
     };
+    let turn_rows = crate::capabilities::client_opts_into_turn_rows(Some(&params));
     let request: InitializeRequest = match serde_json::from_value(params) {
         Ok(request) => request,
         Err(err) => return rpc::error_response(id, rpc::invalid_params(&err.to_string())),
@@ -185,7 +184,10 @@ fn handle_initialize(
         capabilities: Some(json!({ "session": {} })),
         auth_methods: None,
         meta: Some(json!({
-            MAINFRAME_META_NAMESPACE: mainframe_capabilities(daemon.heartbeat_interval_ms),
+            MAINFRAME_META_NAMESPACE: MainframeCapabilities {
+                turn_rows: turn_rows.then_some(true),
+                ..mainframe_capabilities(daemon.heartbeat_interval_ms)
+            },
         })),
     };
     let result = serde_json::to_value(response).unwrap_or(Value::Null);

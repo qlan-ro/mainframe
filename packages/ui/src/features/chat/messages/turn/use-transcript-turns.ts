@@ -4,20 +4,20 @@
  * they can show the same chat at once from another projection, and one shared entry would thrash.
  */
 import { useContext, useEffect, useMemo } from 'react';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
-import type { ChatThreadState } from '../../controller/chat-thread-state';
-import { buildTurns } from '../../view-model/turn/build-turns';
-import { TurnCache } from '../../view-model/turn/turn-cache';
-import { TranscriptViewModels } from '../../view-model/turn/transcript-view-models';
-import type { TurnModel, TurnScope } from '../../view-model/turn/types';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import { TranscriptViewModels } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/transcript-view-models';
+import type { TurnModel, TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 type Prefs = ReturnType<typeof useUiPrefs.getState>;
 
 /** The display settings a cached transcript was drawn with. */
-const presentationOf = (prefs: Prefs) => `${prefs.finishedWork}|${prefs.plainTranscript}|${prefs.historyTurns}`;
+const presentationOf = (prefs: Prefs) => `${prefs.finishedWork}|${prefs.transcriptScroller}|${prefs.historyTurns}`;
 
 /** What the window is: an older page lowers its floor, a trim raises it, a jump window replaces it. */
 function windowOf(state: ChatThreadState): readonly unknown[] {

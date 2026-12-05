@@ -1,5 +1,6 @@
 use super::*;
 use crate::session::ClaudeSession;
+use mainframe_adapter_api::AdapterSession as _;
 use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_claude_workflows::store::ClaudeWorkflowStore;
 use mainframe_types::adapter::SessionOptions;
@@ -10,6 +11,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub(super) struct Rec {
+    pub(super) auto_permission_fallbacks: usize,
     pub(super) init: Vec<String>,
     pub(super) messages: usize,
     pub(super) message_content: Vec<Vec<MessageContent>>,
@@ -18,6 +20,7 @@ pub(super) struct Rec {
     pub(super) last_tool_result_vendor_id: Option<String>,
     pub(super) skill_files: Vec<SkillFileEntry>,
     pub(super) skill_loaded: Vec<mainframe_adapter_api::LoadedSkill>,
+    pub(super) stop_hook_status: Vec<Option<String>>,
     pub(super) cli_messages: Vec<String>,
     pub(super) subagent_records: Vec<(String, String)>,
     pub(super) subagent: Vec<(String, Vec<MessageContent>)>,
@@ -25,6 +28,7 @@ pub(super) struct Rec {
     pub(super) errors: usize,
     pub(super) trust: Vec<String>,
     pub(super) results: usize,
+    pub(super) result_subtype: Option<String>,
     pub(super) compact: usize,
     pub(super) compact_start: usize,
     pub(super) context_usage: Vec<ContextUsage>,
@@ -40,10 +44,14 @@ pub(super) struct Rec {
 }
 
 #[derive(Default)]
-pub(super) struct RecordingSink {
+pub(crate) struct RecordingSink {
     pub(super) rec: Mutex<Rec>,
 }
 impl RecordingSink {
+    pub(crate) fn auto_refusals(&self) -> usize {
+        self.r().auto_permission_fallbacks
+    }
+
     pub(super) fn r(&self) -> std::sync::MutexGuard<'_, Rec> {
         self.rec.lock().unwrap()
     }
@@ -51,6 +59,9 @@ impl RecordingSink {
 impl SessionSink for RecordingSink {
     mainframe_adapter_api::forward_session_sink!(on_exit);
 
+    fn on_effective_permission_mode(&self, auto_refused: bool) {
+        self.r().auto_permission_fallbacks += usize::from(auto_refused);
+    }
     fn on_init(&self, session_id: &str) {
         self.r().init.push(session_id.to_string());
     }
@@ -71,8 +82,10 @@ impl SessionSink for RecordingSink {
     fn on_permission_cancelled(&self, request_id: &str) {
         self.r().cancelled.push(request_id.to_string());
     }
-    fn on_result(&self, _data: SessionResult) {
-        self.r().results += 1;
+    fn on_result(&self, data: SessionResult) {
+        let mut rec = self.r();
+        rec.results += 1;
+        rec.result_subtype = data.subtype;
     }
     fn on_error(&self, _error: AdapterError) {
         self.r().errors += 1;
@@ -100,6 +113,9 @@ impl SessionSink for RecordingSink {
     }
     fn on_pr_detected(&self, pr: DetectedPr) {
         self.r().prs.push(pr);
+    }
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.r().stop_hook_status.push(status.map(str::to_owned));
     }
     fn on_cli_message(&self, text: &str) {
         self.r().cli_messages.push(text.to_string());
@@ -197,3 +213,12 @@ mod subagents;
 
 #[path = "events_tests_stdout.rs"]
 mod stdout;
+
+#[path = "events_tests_quota.rs"]
+mod quota;
+
+#[path = "events_tests_task_todos.rs"]
+mod task_todos;
+
+#[path = "events_tests_stop_hooks.rs"]
+mod stop_hooks;

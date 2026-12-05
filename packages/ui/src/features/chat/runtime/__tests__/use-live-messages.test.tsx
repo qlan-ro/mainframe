@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
-import { createChatThreadState } from '../../controller/chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 const f = vi.hoisted(() => ({
   shown: [{ id: 'window-1' }] as Array<{ id: string }>,

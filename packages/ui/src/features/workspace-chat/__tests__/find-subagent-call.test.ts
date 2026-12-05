@@ -1,6 +1,9 @@
 import type { ThreadMessage } from '@assistant-ui/react';
 import { describe, expect, it } from 'vitest';
-import { findSubagentCall, toolCallIdsOf } from '../find-subagent-call';
+import {
+  findSubagentCall,
+  toolCallIdsOf,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 
 function message(id: string, ...calls: { id: string; messages?: ThreadMessage[] }[]): ThreadMessage {
   return {

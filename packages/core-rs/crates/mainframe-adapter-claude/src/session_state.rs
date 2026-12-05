@@ -21,14 +21,17 @@ pub(crate) fn child_call<'a>(
         .unwrap_or(parent)
 }
 
+/// A child record's blocks under `parent`, with the record's identity and
+/// role when stdout names it: the launch round's as a resumed round's, so a
+/// child's prompt and the task results handed to it read as its user records
+/// (#467).
 pub(crate) fn emit_child(
     sink: &dyn mainframe_adapter_api::SessionSink,
     event: &Value,
     parent: &str,
-    resumed: bool,
     blocks: Vec<mainframe_types::chat::MessageContent>,
 ) {
-    if resumed && let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
+    if let Some(uuid) = event["uuid"].as_str().filter(|id| !id.is_empty()) {
         sink.on_subagent_record(parent, uuid, event["type"] == "user", blocks);
     } else {
         sink.on_subagent_child(parent, blocks);
@@ -40,6 +43,17 @@ pub(super) struct SharedSurface {
     pub(super) status: AtomicU8,
     pub(super) last_activity_ms: AtomicI64,
     pub(super) endpoint: AtomicBool,
+}
+
+impl SharedSurface {
+    pub(super) fn starting() -> Self {
+        Self {
+            pid: AtomicU32::new(0),
+            status: AtomicU8::new(status_to_u8(AdapterProcessStatus::Starting)),
+            last_activity_ms: AtomicI64::new(now_ms()),
+            endpoint: AtomicBool::new(false),
+        }
+    }
 }
 
 pub(super) fn status_to_u8(s: AdapterProcessStatus) -> u8 {
@@ -64,16 +78,21 @@ pub(super) fn u8_to_status(v: u8) -> AdapterProcessStatus {
 pub(super) use mainframe_types::time::now_ms;
 pub struct ClaudeSessionState {
     pub(crate) presentation: crate::transcript_presentation::ClaudePresentation,
+    pub(crate) agent_facts: crate::live_agent_facts::LiveAgentFacts,
     pub chat_id: String,
     pub mainframe_chat_id: String,
     pub real_project_path: String,
     pub buffer: Vec<u8>,
     pub last_assistant_usage: Option<MessageUsage>,
+    pub(crate) rejection_stop: crate::tool_denial::RejectionStop,
     pub child: Option<ChildHandle>,
+    pub active_stop_hooks: std::collections::BTreeMap<String, String>,
     pub active_tasks: HashMap<String, ActiveTask>,
     pub interrupt_timer: Option<tokio::task::JoinHandle<()>>,
     pub skill_path_cache: HashMap<String, String>,
     pub task_v2_events: Vec<Value>,
+    /// The last todo list published from `task_v2_events` had items.
+    pub task_v2_list_shown: bool,
     pub task_events: ClaudeTaskEvents,
     pub partial: crate::partial_stream::PartialMessageState,
     pub seen_api_message_ids: std::collections::HashSet<String>,

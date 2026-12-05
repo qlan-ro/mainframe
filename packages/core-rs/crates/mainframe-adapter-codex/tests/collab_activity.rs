@@ -146,9 +146,9 @@ fn entry_description_uses_task_name_even_when_card_has_nickname() {
     let subagent_type = cards[0]["input"]["subagent_type"]
         .as_str()
         .expect("subagent_type is a string");
-    let live = tracker.list_live(CHAT_ID);
-    assert_eq!(subagent_type, "Maxwell");
-    assert_eq!(live[0].description, "compute_sum");
+    assert_eq!(subagent_type, "compute sum"); // task first, nickname as label (#467)
+    assert_eq!(cards[0]["input"]["agentName"], json!("Maxwell"));
+    assert_eq!(tracker.list_live(CHAT_ID)[0].description, "compute_sum");
 }
 
 #[test]

@@ -73,3 +73,28 @@ fn an_unknown_event_type_touches_no_sink_callback() {
     assert_eq!(rec.results, 0);
     assert_eq!(rec.errors, 0);
 }
+
+#[test]
+fn a_new_spawn_or_resume_rearms_the_notice_guard() {
+    use mainframe_types::settings::PermissionMode;
+    let session = session();
+    let sink = RecordingSink::default();
+    for (index, native_id) in ["", "prior-session"].into_iter().enumerate() {
+        session.reset_permission_report("auto", false);
+        for subtype in ["init", "init", "status"] {
+            feed(
+                &session,
+                &sink,
+                serde_json::json!({
+                    "type": "system", "subtype": subtype, "session_id": native_id,
+                    "permissionMode": "plan",
+                }),
+            );
+            assert_eq!(sink.r().auto_permission_fallbacks, index + 1);
+        }
+        assert_eq!(
+            session.permission_report.lock_recover().effective,
+            Some(PermissionMode::Plan)
+        );
+    }
+}

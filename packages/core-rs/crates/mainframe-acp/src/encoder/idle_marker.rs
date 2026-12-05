@@ -1,14 +1,19 @@
 use super::*;
+use mainframe_types::compaction::CompactionMetadata;
+
+pub(crate) fn item_id(metadata: &CompactionMetadata) -> &str {
+    metadata
+        .vendor_id
+        .as_deref()
+        .unwrap_or(&metadata.request_id)
+}
 
 pub(super) fn idle_marker(
-    metadata: &mainframe_types::compaction::CompactionMetadata,
+    metadata: &CompactionMetadata,
     container: &Container<'_>,
     out: &mut Vec<EncodedItem>,
 ) {
-    let id = metadata
-        .vendor_id
-        .clone()
-        .unwrap_or_else(|| metadata.request_id.clone());
+    let id = item_id(metadata).to_owned();
     out.push(EncodedItem::Message {
         id: id.clone(),
         role: ItemRole::Agent,

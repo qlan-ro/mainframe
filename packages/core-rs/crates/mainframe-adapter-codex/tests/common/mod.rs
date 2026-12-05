@@ -39,6 +39,8 @@ pub struct Recorded {
     pub errors: Vec<String>,
     /// Every `on_api_retry(attempt, reason)` call, in order.
     pub retries: Vec<(i64, Option<String>)>,
+    /// Every `on_subagent_facts(call, facts)` call, in order.
+    pub subagent_facts: Vec<(String, Value)>,
 }
 
 #[derive(Clone, Default)]
@@ -53,6 +55,9 @@ impl Recorder {
     }
     pub fn messages(&self) -> Vec<Vec<MessageContent>> {
         self.0.lock().unwrap().messages.clone()
+    }
+    pub fn subagent_facts(&self) -> Vec<(String, Value)> {
+        self.0.lock().unwrap().subagent_facts.clone()
     }
     pub fn tool_results(&self) -> Vec<Vec<MessageContent>> {
         self.0.lock().unwrap().tool_results.clone()
@@ -129,6 +134,13 @@ impl Recorder {
 struct RecordingSink(Arc<Mutex<Recorded>>);
 
 impl SessionSink for RecordingSink {
+    fn on_subagent_facts(&self, tool_use_id: &str, facts: Value) {
+        self.0
+            .lock()
+            .unwrap()
+            .subagent_facts
+            .push((tool_use_id.to_string(), facts));
+    }
     mainframe_adapter_api::forward_session_sink!(
         on_exit,
         on_plan_file,

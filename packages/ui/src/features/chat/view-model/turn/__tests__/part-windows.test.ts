@@ -1,72 +1,99 @@
 /**
  * A part says the same of its end through every window on the transcript and
- * from every moment somebody subscribes: nothing of an outcome is kept.
+ * from every moment somebody subscribes: the daemon's facts ride the turn's
+ * first item, and the row carries them for a window that cut it (todo #467).
  */
 import { expect, it } from 'vitest';
-import type { ThreadMessage } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TurnEnd } from '@qlan-ro/mainframe-types';
+import type {
+  TranscriptMessage,
+  TranscriptMessageLike,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   createChatThreadState,
   reduceChatThreadState,
   type ChatStateEvent,
   type ChatThreadState,
-} from '../../../controller/chat-thread-state';
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { TurnRows } from '@qlan-ro/mainframe-client-core/controller/turn-row-book';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { chatTurnScope } from '../../../messages/turn/chat-turns';
-import { buildTurns, partState } from '../build-turns';
-import { TurnCache } from '../turn-cache';
-import { assistant, bash, presented, sources, system, text, user } from './fixtures';
+import { buildTurns, partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import {
+  assistant,
+  bash,
+  prompt,
+  stamp,
+  stamped,
+  system,
+  text,
+} from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
 
-type Said = Parameters<typeof presented>[0];
-const turn = (state: NonNullable<Said>['state'], turnId: string) => presented({ state, turnId });
-const placed = (...args: Parameters<typeof turn>) => ({ partSources: sources(1, turn(...args)) });
 const open = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } };
+type Reply = [id: string, parts: Parameters<typeof assistant>[1], custom?: object];
+
+/** A turn: its prompt (with the end the daemon read), what came after it, stamped with its id. */
+function turn(id: string, end: TurnEnd | undefined, replies: Reply[], between: TranscriptMessage[] = []) {
+  const facts = end ? { end } : undefined;
+  const reply = ([reply, parts, custom]: Reply) =>
+    assistant(
+      reply,
+      parts,
+      stamped(
+        parts.map(() => stamp(id, 'work')),
+        custom,
+      ),
+    );
+  return [
+    prompt(id, id, facts && { facts }),
+    ...replies.slice(0, 1).map(reply),
+    ...between,
+    ...replies.slice(1).map(reply),
+  ];
+}
 
 /** Every kind of part, one under the other. */
-const TRANSCRIPT: ThreadMessage[] = [
-  user('u0'),
-  assistant('finished', [bash('ls')], placed('completed', 't0')),
-  user('u1'),
-  assistant('nothing-said', [bash('ls'), text('Done')]),
-  user('u2'),
-  assistant('erred', [bash('ls')]),
-  assistant('e2', [text('Boom')], { errorText: 'Boom' }),
-  user('steer'),
-  assistant('e3', [text('Boom')], { errorText: 'Boom' }),
-  user('u3'),
-  assistant('invalid-1', [bash('ls')], placed('invalid', 't3')),
-  system('compacted', { isCompacted: true }),
-  assistant('invalid', [text('Done')], placed('invalid', 't3')),
-  user('u4'),
-  assistant('cut-then-completed', [bash('ls'), text('Done')], {
-    partSources: { 0: sources(1, turn('cancelled', 't4'))[0], 1: sources(1, turn('completed', 't5'))[0] },
-  }),
-  user('u5'),
-  assistant('open', [bash('sleep', open)]),
-  user('u6'),
-  assistant('got-over-1', [bash('ls')], placed('completed', 't6')),
-  assistant('e6', [text('Boom')], { errorText: 'Boom' }),
-  assistant('got-over', [text('Done')], placed('completed', 't6')),
-  user('u7'),
-  assistant('stopped', [bash('ls')], placed('cancelled', 't7')),
-  assistant('follow-up', [text('It came back')], placed('completed', 't8')),
-  user('u8'),
-  assistant('half', [text('I will now ch')], undefined, { status: { type: 'incomplete', reason: 'cancelled' } }),
-  user('u9'),
-  assistant('failed', [bash('ls')], placed('failed', 't9')),
+const TRANSCRIPT: TranscriptMessage[] = [
+  ...turn('u0', 'finished', [['finished', [bash('ls')]]]),
+  ...turn('u1', undefined, [['nothing-said', [bash('ls'), text('Done')]]]),
+  ...turn(
+    'u2',
+    'error',
+    [
+      ['erred', [bash('ls')]],
+      ['e2', [text('Boom')], { errorText: 'Boom' }],
+    ],
+    [prompt('steer', 'u2', { part: 1 })],
+  ),
+  ...turn(
+    'u3',
+    'finished',
+    [
+      ['compacted-1', [bash('ls')]],
+      ['compacted', [text('Done')]],
+    ],
+    [system('compaction', { isCompacted: true, turn: stamp('u3', 'marker') })],
+  ),
+  ...turn('u4', undefined, [['open', [bash('sleep', open)]]]),
+  ...turn('u5', 'stopped', [['stopped', [bash('ls')]]]),
 ];
 const EXPECTED = {
   finished: 'finished',
   'nothing-said': 'neutral',
   erred: 'error',
-  invalid: 'neutral',
-  'cut-then-completed': 'neutral',
+  compacted: 'finished',
   open: 'neutral',
-  'got-over': 'finished',
   stopped: 'stopped',
-  half: 'stopped',
-  failed: 'error',
 } as const;
+
+/** The row book as the daemon's rows fill it: each turn's facts. */
+const ROWS = new Map(
+  TRANSCRIPT.flatMap((message) => {
+    const stamp = (message.metadata.custom.mainframe as { turn?: { id: string; role: string; facts?: object } })?.turn;
+    return stamp?.role === 'prompt' && stamp.facts ? [[stamp.id, { facts: stamp.facts }]] : [];
+  }),
+) as unknown as TurnRows;
 
 /** As the converter hands them on: only an assistant message has a status, and a system one has its text. */
 const LIKES = new Map(
@@ -75,14 +102,15 @@ const LIKES = new Map(
     return [rest.id, (rest.role === 'assistant' ? { ...like, status } : like) as TranscriptMessageLike];
   }),
 );
-const shows = (messages: readonly ThreadMessage[]): ChatStateEvent => ({
+const shows = (messages: readonly TranscriptMessage[]): ChatStateEvent => ({
   type: 'transcript.updated',
   messages: messages.map(({ id }) => LIKES.get(id)!),
+  turnRows: ROWS,
 });
 const START: ChatStateEvent = { type: 'run.started' };
 const REPLAYED: ChatStateEvent = { type: 'run.started', replayed: true };
 const STOPPED: ChatStateEvent = { type: 'run.stopped' };
-const loaded = (messages: readonly ThreadMessage[]): ChatThreadState =>
+const loaded = (messages: readonly TranscriptMessage[]): ChatThreadState =>
   reduceChatThreadState(
     { ...createChatThreadState('chat'), authoritativeItemStreaming: true, loadState: { type: 'ready' } },
     shows(messages),
@@ -96,13 +124,7 @@ function statesOf(state: ChatThreadState, projector = new TranscriptProjector(),
 const size = TRANSCRIPT.length;
 function within(from: number, to = size) {
   const ids = new Set(TRANSCRIPT.slice(from, to).map(({ id }) => id));
-  const expected: Record<string, string> = Object.fromEntries(Object.entries(EXPECTED).filter(([id]) => ids.has(id)));
-  // A follow-up shares the cancelled reply's turn when both messages are loaded.
-  if (ids.has('follow-up')) {
-    expected['follow-up'] = ids.has('stopped') ? 'neutral' : 'finished';
-    delete expected.stopped;
-  }
-  return expected;
+  return Object.fromEntries(Object.entries(EXPECTED).filter(([id]) => ids.has(id)));
 }
 
 /** How the client learns of the run it finds when it subscribes. */

@@ -20,7 +20,12 @@ fn assert_next_turn_streaming(kind: mainframe_types::display::StreamingLeafKind,
     assert_eq!(waiting[0]["params"]["update"]["state"], "running");
 
     hub.on_chat_surface_event(next_turn_revision(kind, true));
-    let partial = drain(&mut rx);
+    // A step after it may move the earlier prose's turn role (#467); only
+    // the new item's frames matter here.
+    let partial: Vec<_> = drain(&mut rx)
+        .into_iter()
+        .filter(|frame| frame["params"]["update"]["messageId"] == item_id)
+        .collect();
     assert_eq!(partial.len(), 1);
     assert_eq!(partial[0]["params"]["update"]["messageId"], item_id);
     assert_eq!(
@@ -35,6 +40,10 @@ fn assert_next_turn_streaming(kind: mainframe_types::display::StreamingLeafKind,
         committed[0]["params"]["update"]["_meta"]["_mainframe.dev"],
         json!({
             "containerId": "next", "timestamp": "2026-08-28T00:00:00.000Z",
+            "turn": {"id": "turn:m1", "part": 0, "role": match kind {
+                mainframe_types::display::StreamingLeafKind::Text => "answer",
+                mainframe_types::display::StreamingLeafKind::Thinking => "work",
+            }},
         })
     );
 }

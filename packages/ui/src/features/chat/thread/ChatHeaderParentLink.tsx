@@ -13,17 +13,27 @@ export function ChatHeaderParentLink() {
   if (link == null) return null;
   const Glyph = LINEAGE_GLYPH[link.relation];
 
-  return (
-    <span
-      data-testid="chat-header-parent-link"
-      className={cn(
-        'inline-flex min-w-0 shrink items-center gap-1 text-xs text-muted-foreground',
-        link.onActivate != null && 'cursor-pointer hover:text-foreground',
-      )}
-      onClick={link.onActivate}
-    >
+  const content = (
+    <>
       <Glyph aria-hidden className={cn('size-3 shrink-0', link.relation === 'fork' && 'rotate-90')} />
       <span className="truncate">{link.text}</span>
+    </>
+  );
+  const classes = 'inline-flex min-w-0 shrink items-center gap-1 text-xs text-muted-foreground';
+
+  return link.onActivate ? (
+    <button
+      type="button"
+      data-testid="chat-header-parent-link"
+      className={cn(classes, 'cursor-pointer hover:text-foreground')}
+      data-no-drag
+      onClick={link.onActivate}
+    >
+      {content}
+    </button>
+  ) : (
+    <span data-testid="chat-header-parent-link" className={classes}>
+      {content}
     </span>
   );
 }

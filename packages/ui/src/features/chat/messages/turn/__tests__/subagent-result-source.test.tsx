@@ -6,7 +6,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage, ToolCallMessagePart } from '@assistant-ui/react';
-import { TurnFixture, assistant, text, tool, user } from './fixtures';
+import { TurnFixture, assistant, chatWork, openAgentWork, prompt as asked, stamps, text, tool, user } from './fixtures';
 import { historyKey, releaseSubagentHistory, useSubagentHistoryStore } from '../subagent-history-store';
 
 vi.mock('../../AssistantForkAction', () => ({ AssistantForkAction: () => null }));
@@ -46,6 +46,8 @@ function loaded(toolCallId: string, messages: readonly ThreadMessage[], before?:
 }
 
 const open = (id: string) => {
+  // A finished agent's steps fold into its own record.
+  openAgentWork();
   const toggle = screen.getByTestId(`chat-row-${id}-toggle`);
   if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
 };
@@ -53,7 +55,7 @@ const source = (toolCallId: string) => screen.getByTestId(`expand-${toolCallId}`
 
 function show(parent: ToolCallMessagePart, rootId: string, followups: ThreadMessage[] = []) {
   render(<TurnFixture rootId={rootId} messages={[user('Hi'), assistant([parent], 'parent-m'), ...followups]} />);
-  const header = screen.getByTestId(/^chat-work-toggle-/);
+  const header = chatWork()[0]!;
   if (header.getAttribute('aria-expanded') === 'false') fireEvent.click(header);
   open(parent.toolCallId);
 }
@@ -89,7 +91,7 @@ it('reads steps an older parent kept inline from the chat, before any child page
 });
 
 it('shows the final answer of an agent whose opening prompt is on an older page', () => {
-  loaded('outer', [assistant([text('Final report')], 'final-answer')], 'older');
+  loaded('outer', [assistant([text('Final report')], 'final-answer', { stamps: stamps('go', ['answer']) })], 'older');
   show({ ...agent('outer', 'worker'), result: undefined }, 'paged-result');
   expect(screen.getByTestId('chat-agent-result').textContent).toBe('ResultFinal report');
 });
@@ -123,13 +125,15 @@ it.each([
   ['resume-two', 'Check the second change', 'Second resume report'],
   ['resume-unknown', 'Missing prompt', undefined],
 ])('shows only the report for %s', (id, prompt, report) => {
+  // The child's page, stamped as one transcript of its own: each resumed round starts at its prompt.
+  const answer = (turn: string) => ({ stamps: stamps(turn, ['answer']) });
   loaded(id, [
-    user('Go'),
-    assistant([text('Original report')], 'original-answer'),
-    user('Check the first change', 'first-prompt'),
-    assistant([text('First resume report')], 'first-answer'),
-    user('Check the second change', 'second-prompt'),
-    assistant([text('Second resume report')], 'second-answer'),
+    asked('Go', 'go'),
+    assistant([text('Original report')], 'original-answer', answer('go')),
+    asked('Check the first change', 'first-prompt'),
+    assistant([text('First resume report')], 'first-answer', answer('first-prompt')),
+    asked('Check the second change', 'second-prompt'),
+    assistant([text('Second resume report')], 'second-answer', answer('second-prompt')),
   ]);
   const call = agent(id, 'worker');
   show(

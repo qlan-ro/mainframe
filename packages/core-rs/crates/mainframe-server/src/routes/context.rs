@@ -29,6 +29,17 @@ async fn context(
     Ok(ok(cm.get_session_context(&id, &effective_path).await?))
 }
 
+/// The breakdown behind the composer's context card, fetched when the card
+/// opens. `null` when the adapter reported none (Codex, or no turn since the
+/// chat was loaded).
+async fn context_breakdown(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    ctx.require_chat(&id).await?;
+    Ok(ok(ctx.chat.chat_manager.get_context_breakdown(&id)))
+}
+
 #[derive(Deserialize)]
 struct SessionFileQuery {
     path: Option<String>,
@@ -103,6 +114,7 @@ async fn add_mention(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/chats/{id}/context", get(context))
+        .route("/api/chats/{id}/context-breakdown", get(context_breakdown))
         .route("/api/chats/{id}/session-file", get(session_file))
         .route("/api/chats/{id}/mentions", post(add_mention))
 }
@@ -139,6 +151,48 @@ mod tests {
         )
         .await;
         assert_eq!(read(resp).await.unwrap().0, StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn context_breakdown_missing_chat_404() {
+        let ctx = AppCtx::test_ctx();
+        let resp = context_breakdown(State(ctx.clone()), Path("nope".into())).await;
+        let (status, body) = read(resp).await.unwrap();
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"], "Chat not found");
+    }
+
+    #[tokio::test]
+    async fn context_breakdown_is_null_before_any_report() {
+        std::fs::create_dir_all("/tmp/context-breakdown-route").unwrap();
+        let ctx = AppCtx::test_ctx();
+        ctx.core
+            .adapter_registry
+            .register(crate::chat_test_support::StubAdapter::new("claude", false));
+        let project = ctx
+            .core
+            .db
+            .call(|db| db.projects.create("/tmp/context-breakdown-route", None))
+            .await
+            .unwrap();
+        let chat = ctx
+            .chat
+            .chat_manager
+            .create_chat_with_defaults(
+                mainframe_types::chat::NewChat {
+                    project_id: project.id.clone(),
+                    adapter_id: "claude".to_string(),
+                    ..Default::default()
+                },
+                None,
+                None,
+            )
+            .await
+            .unwrap();
+        let resp = context_breakdown(State(ctx.clone()), Path(chat.id)).await;
+        let (status, body) = read(resp).await.unwrap();
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["data"], serde_json::Value::Null);
     }
 
     #[tokio::test]

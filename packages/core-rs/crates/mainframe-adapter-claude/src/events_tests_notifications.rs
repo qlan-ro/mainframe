@@ -188,48 +188,6 @@ fn no_push_notification_tool_records_nothing() {
 }
 
 #[test]
-fn rate_limit_event_emits_a_normalized_provider_quota_via_on_provider_quota() {
-    let s = session();
-    let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({
-            "type": "rate_limit_event",
-            "rate_limit_info": { "rateLimitType": "five_hour", "utilization": 0.42, "resetsAt": 1_789_999_999i64 },
-        }),
-    );
-    let rec = sink.r();
-    assert_eq!(rec.provider_quota.len(), 1);
-    let (adapter_id, quota) = &rec.provider_quota[0];
-    assert_eq!(adapter_id, "claude");
-    let session = quota.session.as_ref().unwrap();
-    assert_eq!(
-        session.kind,
-        mainframe_types::adapter::QuotaWindowKind::Session
-    );
-    assert_eq!(session.used_percent, 42.0);
-    assert_eq!(session.resets_at, Some(1_789_999_999_000));
-    assert_eq!(session.label, None);
-    assert!(session.observed_at.is_some());
-}
-
-#[test]
-fn rate_limit_event_without_usable_utilization_emits_nothing() {
-    let s = session();
-    let sink = RecordingSink::default();
-    feed(
-        &s,
-        &sink,
-        serde_json::json!({
-            "type": "rate_limit_event",
-            "rate_limit_info": { "status": "allowed", "rateLimitType": "five_hour" },
-        }),
-    );
-    assert!(sink.r().provider_quota.is_empty());
-}
-
-#[test]
 fn non_todo_write_does_not_fire_todo_update() {
     let s = session();
     let sink = RecordingSink::default();
@@ -277,17 +235,52 @@ fn task_started_lands_in_tracker_under_mainframe_chat_id() {
 }
 
 #[test]
-fn rate_limit_event_from_an_endpoint_session_is_not_reported_as_claude_quota() {
-    let s = session();
-    s.set_endpoint_for_test();
+fn init_with_default_permission_mode_after_auto_was_requested_reports_the_fallback() {
+    let session = session();
+    session.reset_permission_report("auto", false);
+    let sink = RecordingSink::default();
+    for (subtype, notices) in [("status", 0), ("init", 1), ("init", 1)] {
+        feed(
+            &session,
+            &sink,
+            serde_json::json!({
+                "type": "system", "subtype": subtype, "session_id": "s1",
+                "permissionMode": "default"
+            }),
+        );
+        assert_eq!(sink.r().auto_permission_fallbacks, notices);
+    }
+    assert_eq!(
+        session.permission_report.lock_recover().effective,
+        Some(mainframe_types::settings::PermissionMode::Default)
+    );
+}
+
+#[test]
+fn matching_init_consumes_spawn_request() {
+    let session = session();
+    session.reset_permission_report("auto", false);
     let sink = RecordingSink::default();
     feed(
-        &s,
+        &session,
         &sink,
         serde_json::json!({
-            "type": "rate_limit_event",
-            "rate_limit_info": { "rateLimitType": "five_hour", "utilization": 0.42, "resetsAt": 1_789_999_999i64 },
+            "type": "system", "subtype": "init", "session_id": "s1",
+            "permissionMode": "auto"
         }),
     );
-    assert!(sink.r().provider_quota.is_empty());
+    assert_eq!(sink.r().auto_permission_fallbacks, 0);
+    feed(
+        &session,
+        &sink,
+        serde_json::json!({
+            "type": "system", "subtype": "init", "session_id": "s1",
+            "permissionMode": "default"
+        }),
+    );
+    assert_eq!(sink.r().auto_permission_fallbacks, 0);
+    assert_eq!(
+        session.permission_report.lock_recover().effective,
+        Some(mainframe_types::settings::PermissionMode::Default)
+    );
 }

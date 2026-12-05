@@ -18,6 +18,7 @@ use crate::tracker::BackgroundTaskTracker;
 
 #[path = "recovery_transcript.rs"]
 mod recovery_transcript;
+pub use recovery_transcript::background_launch;
 use recovery_transcript::{BashCall, read_tasks};
 
 /// The database state reconcile reads.

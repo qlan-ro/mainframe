@@ -4,7 +4,7 @@
  * workspace as the artifact it is.
  */
 import { useCallback, useMemo } from 'react';
-import { isArtifactUrl } from '@/features/artifacts/artifact-url';
+import { isArtifactUrl } from '@qlan-ro/mainframe-client-core/transcript/tools/artifact-url';
 import { useOpenArtifact } from '@/features/artifacts/use-open-artifact';
 import { useHost } from '@/lib/host';
 import { useUiPrefs, type LinkTarget } from '@/store/ui-prefs';

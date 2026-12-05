@@ -4,7 +4,7 @@
  * file under the 300-line cap.
  */
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatStateEvent } from '../chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { AcpSessionPlane, type AcpSessionPlaneHost } from '../acp-session-plane';
 import { CHAT_ID, makeFakeAcpClient } from './acp-test-kit';
 

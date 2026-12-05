@@ -133,7 +133,7 @@ describe('through the tunnel, on a remote daemon', () => {
     pendingStart();
     renderLink();
     await userEvent.click(link());
-    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 5173, chatId: 'chat-1' });
+    expect(startPortTunnel).toHaveBeenCalledWith(31415, { port: 5173, chatId: 'chat-1', scheme: 'http' });
     expect(link()).toHaveAttribute('aria-busy', 'true');
 
     emit({ state: 'ready', label: 'port:5173', url: TUNNEL_URL });
@@ -284,7 +284,7 @@ describe('outside a reply', () => {
       </TooltipProvider>,
     );
     await userEvent.click(link());
-    expect(startPortTunnel).toHaveBeenCalledWith(LOCAL_DAEMON_PORT, { port: 5173, chatId: 'chat-1' });
+    expect(startPortTunnel).toHaveBeenCalledWith(LOCAL_DAEMON_PORT, { port: 5173, chatId: 'chat-1', scheme: 'http' });
     expect(openExternal).not.toHaveBeenCalled();
   });
 
@@ -295,4 +295,16 @@ describe('outside a reply', () => {
     expect(openExternal).toHaveBeenCalledWith(HREF);
     expect(startPortTunnel).not.toHaveBeenCalled();
   });
+});
+
+it('previews the actual destination without starting a tunnel', () => {
+  renderLink();
+  expect(link()).toHaveAccessibleDescription('Opens through a tunnel');
+  fireEvent.focus(link());
+  const card = screen.getByRole('tooltip', { name: 'Server destination' });
+  expect(card).toHaveTextContent('Opens through a tunnel');
+  emit({ state: 'ready', label: 'port:5173', url: TUNNEL_URL });
+  expect(card).toHaveTextContent(TUNNEL_URL);
+  expect(link()).toHaveAccessibleDescription(TUNNEL_URL);
+  expect(startPortTunnel).not.toHaveBeenCalled();
 });

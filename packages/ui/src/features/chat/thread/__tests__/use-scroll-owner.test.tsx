@@ -280,6 +280,17 @@ describe('a page above a reader near the top', () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 
+  it('says a landing is pending from the record until its resize', () => {
+    readNearTop();
+    expect(owner.controller.landing?.()).toBe(false);
+    act(() => owner.controller.beforePrepend?.());
+    expect(owner.controller.landing?.()).toBe(true);
+    layout.height += 840;
+    rowTop += 840;
+    act(() => resize());
+    expect(owner.controller.landing?.()).toBe(false);
+  });
+
   it('re-anchors a slice of the opening window the same way', () => {
     readNearTop();
     act(() => owner.controller.beforePrepend?.());

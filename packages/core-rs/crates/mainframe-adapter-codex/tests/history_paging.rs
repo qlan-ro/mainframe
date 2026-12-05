@@ -7,6 +7,7 @@
     reason = "Test assertions and scenarios"
 )]
 
+mod common;
 mod fork_support;
 
 use std::sync::Arc;
@@ -194,28 +195,8 @@ fn shape(messages: &[ChatMessage]) -> Vec<serde_json::Value> {
         .collect()
 }
 
-#[tokio::test]
-async fn a_sub_agent_spanning_pages_is_one_card_equal_to_the_whole_read() {
-    let dir = tempdir().unwrap();
-    let capture = dir.path().join("capture.jsonl");
-    let fake = write_fake_app_server(dir.path(), &capture, COLLAB_SERVER);
-    let session = session(Some("thread-1"), None, &fake);
-
-    // The first page names the child without opening it, so paging goes on
-    // to the turn that does, even though the caller was already satisfied.
-    let page = window(&session, |_| true).await.expect("the CLI pages");
-    let whole = session.load_history().await.unwrap();
-
-    assert!(!page.older);
-    let rendered = serde_json::to_string(&page.messages).unwrap();
-    assert!(rendered.contains("CHILD STEP"), "{rendered}");
-    assert_eq!(shape(&page.messages), shape(&whole));
-    let requests = captured_requests(&capture);
-    assert_eq!(
-        requests_with_method(&requests, "thread/turns/list").len(),
-        3
-    );
-}
+#[path = "history_paging/subagent.rs"]
+mod subagent;
 
 #[tokio::test]
 async fn a_sub_agent_whose_opening_turn_is_out_of_reach_reads_the_whole_thread() {
@@ -254,5 +235,41 @@ async fn a_server_that_dies_on_the_first_page_does_not_mark_the_cli() {
         requests_with_method(&requests, "thread/turns/list").len(),
         2,
         "a dead server says nothing about the CLI, so the next open asks again"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_thread_read_distinguishes_a_deleted_rollout_from_a_moved_one() {
+    use mainframe_adapter_codex::{CodexScanDeps, rollout_reader::RolloutReaderDeps};
+
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("sessions");
+    let archived = dir.path().join("archived_sessions");
+    std::fs::create_dir(&archived).unwrap();
+    let stale = root.join("rollout-2026-11-27-thread-1.jsonl");
+    let (_db, registry) = common::temp_registry(&[("thread-1", None, None, stale.to_str())]);
+    let capture = dir.path().join("capture.jsonl");
+    let fake = write_fake_app_server(dir.path(), &capture, PAGED_SERVER);
+    let session = session(Some("thread-1"), None, &fake);
+    session.set_scan_deps(CodexScanDeps {
+        question_records: None,
+        registry,
+        rollout: RolloutReaderDeps {
+            sessions_root: Some(root),
+        },
+    });
+
+    assert!(session.load_history().await.unwrap().is_empty());
+    let rollout = archived.join("rollout-2026-11-27-thread-1.jsonl.zst");
+    std::fs::write(rollout, []).unwrap();
+    let error = session.load_history().await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("a paged read must never hydrate the thread")
+    );
+    assert_eq!(
+        requests_with_method(&captured_requests(&capture), "thread/read").len(),
+        2
     );
 }

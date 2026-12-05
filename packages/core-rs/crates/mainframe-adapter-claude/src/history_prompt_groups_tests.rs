@@ -140,10 +140,10 @@ fn a_duplicate_uuid_keeps_its_first_record() {
     let mut groups = PromptGroups::default();
     let prompt =
         |id: &str| serde_json::json!({"type":"user","uuid":"u","promptId":id,"sessionId":"s"});
-    groups.observe(&prompt("first"), "fallback");
-    groups.observe(&prompt("second"), "fallback");
+    groups.observe(&prompt("first"), "fallback", false);
+    groups.observe(&prompt("second"), "fallback", false);
     let reply = serde_json::json!({"type":"assistant","uuid":"a","parentUuid":"u"});
-    groups.observe(&reply, "fallback");
+    groups.observe(&reply, "fallback", false);
     groups.track(0, &reply);
     let mut messages = vec![ChatMessage {
         id: "a".into(),
@@ -189,3 +189,6 @@ fn notification_uses_native_summary() {
         Some("Checks failed")
     );
 }
+
+#[path = "history_prompt_ends_tests.rs"]
+mod ends;

@@ -143,6 +143,8 @@ export const MainframeCapabilitiesSchema = z
      * `BINARY_HISTORY_FRAMES_OPT_IN_KEY`.
      */
     binaryHistoryFrames: z.boolean().optional(),
+    /** Present (`true`) only in the reply to an `initialize` that opted in with `TURN_ROWS_OPT_IN_KEY`. */
+    turnRows: z.boolean().optional(),
   })
   .loose();
 export type MainframeCapabilities = z.infer<typeof MainframeCapabilitiesSchema>;

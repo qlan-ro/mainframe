@@ -1,6 +1,6 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { describe, expect, it } from 'vitest';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { mergeSteps } from '../merge-steps';
 
 type Spec = { key: string; part: Record<string, unknown>; source?: string };
@@ -68,6 +68,14 @@ describe('mergeSteps', () => {
     expect([0, 1, 2, 3].map((index) => sourceOf(merged!, index))).toEqual(['src-s1', 'src-s2', 'src-t1', 'src-s3']);
   });
 
+  it('moves each part’s turn stamp with it', () => {
+    const turn = (role: 'work' | 'answer') => ({ id: 'turn:t', part: 0, role }) as const;
+    const fetched = steps([call('s1'), call('s2')], { partTurns: [turn('work'), turn('work')] });
+    const live = steps([call('s2'), text('m', 0, 'Done')], { partTurns: [turn('work'), turn('answer')] });
+    const [merged] = mergeSteps([fetched], [live]);
+    expect(meta(merged!).partTurns?.map((stamp) => stamp?.role)).toEqual(['work', 'work', 'answer']);
+  });
+
   it('puts older stream steps before the fetched ones when the fetch was cut to the newest', () => {
     const fetched = steps([call('s3'), call('s4')]);
     const live = steps([call('s1'), call('s2'), call('s3'), call('s4'), call('s5')]);
@@ -100,9 +108,9 @@ describe('mergeSteps', () => {
 
   it('keeps the stream’s other metadata and drops a source table that no longer fits', () => {
     const fetched = steps([call('s1')]);
-    const live = steps([call('s2', 'src-s2')], { cost: 2 });
+    const live = steps([call('s2', 'src-s2')], { hiddenPromptEvent: 'Checks finished' });
     const [merged] = mergeSteps([fetched], [live]);
-    expect(meta(merged!).cost).toBe(2);
+    expect(meta(merged!).hiddenPromptEvent).toBe('Checks finished');
     expect(sourceOf(merged!, 0)).toBeUndefined();
     expect(sourceOf(merged!, 1)).toBe('src-s2');
   });

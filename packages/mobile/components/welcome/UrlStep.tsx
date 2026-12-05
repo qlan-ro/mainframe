@@ -1,0 +1,63 @@
+import { View } from 'react-native';
+import { Text, TextInput } from '../ui/text';
+import { WifiOff } from 'lucide-react-native';
+import { Btn } from '../ui/btn';
+import { Spin } from '../ui/spin';
+import { MV_LIGHT } from '../../theme/tokens';
+import { BrandMark } from './BrandMark';
+
+interface UrlStepProps {
+  url: string;
+  onChangeUrl: (next: string) => void;
+  error: string;
+  loading: boolean;
+  onConnect: () => void;
+}
+
+export function UrlStep({ url, onChangeUrl, error, loading, onConnect }: UrlStepProps) {
+  return (
+    <View className="flex-1 items-center justify-center px-7">
+      <BrandMark />
+      <View className="w-full">
+        <Text className="px-4 pb-[7px] text-mv-13 uppercase text-mv-text-3" style={{ letterSpacing: 0.03 * 13 }}>
+          Daemon address
+        </Text>
+        <View
+          className={`rounded-r11 bg-mv-content px-4 py-[13px] ${
+            error ? 'border-2 border-mv-red' : 'border-hairline border-mv-border'
+          }`}
+        >
+          <TextInput
+            testID="welcome-url-input"
+            className="text-mv-15 font-mono text-mv-text"
+            placeholder="https://your-tunnel.trycloudflare.com"
+            placeholderTextColor={MV_LIGHT.text4}
+            value={url}
+            onChangeText={onChangeUrl}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            editable={!loading}
+          />
+        </View>
+        {error ? (
+          <View className="flex-row items-center gap-1.5 px-4 pt-2">
+            <WifiOff size={13} color={MV_LIGHT.red} />
+            <Text testID="welcome-url-error" className="flex-1 text-mv-13" style={{ color: MV_LIGHT.red }}>
+              {error}
+            </Text>
+          </View>
+        ) : (
+          <Text className="px-4 pt-[7px] text-mv-13 leading-[18px] text-mv-text-3">
+            Paste the URL shown by <Text className="font-mono text-mv-12">mainframe serve</Text> on your desktop.
+          </Text>
+        )}
+        <View className="mt-5">
+          <Btn testID="welcome-connect-button" kind="primary" onPress={onConnect} disabled={loading}>
+            {loading ? <Spin testID="welcome-connect-spin" color="white" size={18} /> : 'Connect'}
+          </Btn>
+        </View>
+      </View>
+    </View>
+  );
+}

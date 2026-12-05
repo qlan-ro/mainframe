@@ -104,13 +104,29 @@ async fn interrupt(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Re
         Err(resp) => return resp.into_response(),
     }
     let cm = &ctx.chat.chat_manager;
+    let codex = cm
+        .get_chat(&id)
+        .is_some_and(|chat| chat.adapter_id == "codex");
     match cm.stop_chat(&id).await {
-        Ok(()) => ok_empty(),
+        Ok(outcome) if codex => ok(serde_json::json!({"outcome": outcome})),
+        Ok(_) => ok_empty(),
         Err(err) => crate::respond::fail_internal(
             format!("interrupt failed chat_id={id}"),
             &err,
-            "Could not save the queue before stopping.",
+            if codex {
+                "Could not stop the chat."
+            } else {
+                "Could not save the queue before stopping."
+            },
         ),
+    }
+}
+
+async fn turn_health(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
+    match chat_exists(&ctx, &id).await {
+        Ok(true) => ok(serde_json::json!({"stalled": ctx.chat.chat_manager.turn_is_stalled(&id)})),
+        Ok(false) => crate::respond::ApiError::chat_not_found().into_response(),
+        Err(response) => response.into_response(),
     }
 }
 
@@ -251,6 +267,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(queue_recovery),
         )
         .route("/api/chats/{id}/config", patch(update_config))
+        .route(
+            "/api/chats/{id}/turn-health",
+            axum::routing::get(turn_health),
+        )
         .route("/api/chats/{id}/interrupt", post(interrupt))
         .route("/api/chats/{id}/resume", post(resume))
         .route("/api/chats/{id}/queue/resume", post(queue_resume))

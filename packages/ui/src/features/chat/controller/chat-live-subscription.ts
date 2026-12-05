@@ -7,7 +7,7 @@
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { ChatWsSubscription } from './chat-ws-subscription';
 import { routeDaemonEvent } from './chat-event-router';
-import type { ChatStateEvent } from './chat-thread-state';
+import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export interface ChatLiveSubscriptionHost {
   isLocalOnly(): boolean;
@@ -22,6 +22,7 @@ export interface ChatLiveSubscriptionHost {
 
 export class ChatLiveSubscription {
   private liveRefs = 0;
+  private transcriptRefs = 0;
   private wsSub: ChatWsSubscription | null = null;
 
   constructor(private readonly host: ChatLiveSubscriptionHost) {}
@@ -39,9 +40,10 @@ export class ChatLiveSubscription {
     } while (current !== this.wsSub);
   }
 
-  subscribe(): () => void {
+  subscribe(warmTranscript = true): () => void {
     if (this.host.isLocalOnly()) return () => {};
     this.liveRefs += 1;
+    if (warmTranscript) this.transcriptRefs += 1;
     if (this.liveRefs === 1) {
       this.wsSub = new ChatWsSubscription({
         chatId: this.host.getChatId(),
@@ -55,13 +57,16 @@ export class ChatLiveSubscription {
           }),
         isDisposed: () => this.host.isDisposed(),
       });
-      this.wsSub.attach();
+      this.wsSub.attach(warmTranscript);
+    } else if (warmTranscript) {
+      this.wsSub?.setTranscriptWarmup(true);
     }
     let released = false;
     return () => {
       if (released) return;
       released = true;
       this.liveRefs -= 1;
+      if (warmTranscript && --this.transcriptRefs === 0) this.wsSub?.setTranscriptWarmup(false);
       if (this.liveRefs === 0) {
         this.wsSub?.detach();
         this.wsSub = null;

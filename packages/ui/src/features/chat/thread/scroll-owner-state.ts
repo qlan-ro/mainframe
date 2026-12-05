@@ -94,11 +94,18 @@ export function seen(current: OwnerState, el: HTMLElement) {
 /**
  * Rows or the footer changed: while following, remember how low the content and the bottom position went before
  * the next scroll or resize.
+ *
+ * `removed`: nodes left the content or the footer in this change. WebKit can lay out while they are gone and what
+ * replaces them is not in yet, which clamps the position by their height, and no sample sees that layout: by now the
+ * content is as high as before, or higher (a run of steps folding into one row, a turn ending, #519), and the footer
+ * as high as before (the task strip's rows being swapped). So the position found now is one a layout could have made,
+ * unless a held pointer moved it.
  */
-export function sampleLayout(current: OwnerState, el: HTMLElement) {
+export function sampleLayout(current: OwnerState, el: HTMLElement, removed = false) {
   if (!current.following) return;
   current.minHeight = Math.min(current.minHeight, el.scrollHeight);
   current.lowest = Math.min(current.lowest, el.scrollHeight - el.clientHeight);
+  if (removed && !current.pressing) current.lowest = Math.min(current.lowest, el.scrollTop);
 }
 
 /**

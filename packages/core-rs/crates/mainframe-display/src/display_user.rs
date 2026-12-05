@@ -67,19 +67,15 @@ fn convert_user_text(
     }
 
     let parsed = parse_attached_file_path_tags(text);
-    if !parsed.files.is_empty() {
-        let files: Vec<Value> = parsed
-            .files
-            .iter()
-            .map(|f| json!({ "name": f.name }))
-            .collect();
-        metadata.insert("attachedFiles".to_string(), Value::Array(files));
-    }
-
-    let text_to_store = if !parsed.files.is_empty() {
-        parsed.clean_text
-    } else {
+    let text_to_store = if parsed.files.is_empty() {
         text.to_string()
+    } else {
+        if let Some(Value::Array(files)) = metadata.get_mut("attachedFiles") {
+            files.extend(parsed.files);
+        } else {
+            metadata.insert("attachedFiles".into(), Value::Array(parsed.files));
+        }
+        parsed.clean_text
     };
 
     if !text_to_store.is_empty() {

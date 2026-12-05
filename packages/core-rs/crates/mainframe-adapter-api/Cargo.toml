@@ -12,6 +12,7 @@ workspace = true
 test-support = []
 
 [dependencies]
+url = "2"
 mainframe-display = { workspace = true }
 mainframe-runtime = { workspace = true }
 thiserror = { workspace = true }
@@ -23,5 +24,6 @@ serde_json = { workspace = true }
 mainframe-types = { workspace = true }
 
 [dev-dependencies]
+mainframe-runtime = { workspace = true, features = ["test-support"] }
 mainframe-adapter-api = { path = ".", features = ["test-support"] }
 tempfile = { workspace = true }

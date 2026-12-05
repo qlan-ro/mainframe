@@ -46,7 +46,7 @@ pub struct DaemonCliUpdateEnv {
     pub registry: Arc<AdapterRegistry>,
     pub resolved_path: ResolvedPath,
     pub broadcast: broadcast::Sender<DaemonEvent>,
-    pub http: reqwest::Client,
+    pub http: Option<reqwest::Client>,
 }
 
 impl CliUpdateEnv for DaemonCliUpdateEnv {
@@ -95,7 +95,7 @@ impl CliUpdateEnv for DaemonCliUpdateEnv {
     }
 
     fn fetch_latest(&self, source: LatestSource) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async move { super::latest::fetch_latest(&self.http, &source).await })
+        Box::pin(async move { super::latest::fetch_latest(self.http.as_ref()?, &source).await })
     }
 
     fn run_update(&self, command: CommandSpec, sink: OutputSink) -> BoxFuture<'_, RunOutcome> {
@@ -129,10 +129,10 @@ impl super::CliUpdateManager {
         let http = mainframe_runtime::http::builder()
             .user_agent(concat!("mainframe-daemon/", env!("CARGO_PKG_VERSION")))
             .build()
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "CLI update HTTP client fell back to defaults");
-                reqwest::Client::new()
-            });
+            .inspect_err(|error| {
+                tracing::warn!(%error, "CLI update version lookup is unavailable");
+            })
+            .ok();
         Arc::new(Self::new(Arc::new(DaemonCliUpdateEnv {
             db: core.db.clone(),
             registry: core.adapter_registry.clone(),

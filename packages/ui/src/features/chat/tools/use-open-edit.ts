@@ -1,9 +1,9 @@
 import { useCallback } from 'react';
 import { isStructuredResult, reconstructFromHunks } from './shared';
-import { resolveToolDiff } from './shared/diff-data';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 import { useOpenFile } from './chat-tool-context';
-import { argText } from '../view-model/turn/tool-values';
-import type { ToolPart } from '../view-model/turn/types';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 /** Opens an edit in the diff editor: the whole files when the daemon kept them, else what its hunks show. */
 export function useOpenEdit(part: ToolPart): () => void {

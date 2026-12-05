@@ -17,6 +17,9 @@ mod plan_exit;
 #[path = "approval_handler/ask_user_question.rs"]
 mod ask_user_question;
 
+#[path = "approval_handler/multi_question.rs"]
+mod multi_question;
+
 #[path = "approval_handler/approvals.rs"]
 mod approvals;
 

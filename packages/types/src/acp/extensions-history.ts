@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import { SessionUpdateSchema } from './update.js';
 import { ReplayBatchParamsSchema } from './extensions-notifications.js';
+import { TurnRowSchema } from './extensions-turns.js';
+
+/**
+ * A history answer as turn rows, for a connection that opted into `turnRows`:
+ * `rows` instead of `updates`, `rowBatches` instead of `batches`, and
+ * `rowFrames: true` when `batchFrames` carry rows rather than updates.
+ */
+const RowFieldsSchema = {
+  rows: z.array(TurnRowSchema).optional(),
+  rowBatches: z.array(ReplayBatchParamsSchema).optional(),
+  rowFrames: z.boolean().optional(),
+};
 
 export const WINDOWED_HISTORY_OPT_IN_KEY = 'windowedHistory';
 export const HistoryWindowSchema = z
@@ -52,6 +64,7 @@ export const HistoryPageResultSchema = HistoryStateSchema.extend({
   /** Binary frames carrying this result's batches (opt-in); the transport turns it into `inflatedBatches`. */
   batchFrames: z.number().int().nonnegative().optional(),
   inflatedBatches: z.array(InflatedBatchSchema).optional(),
+  ...RowFieldsSchema,
   stale: z.boolean().optional(),
 });
 export type HistoryPageResult = z.infer<typeof HistoryPageResultSchema>;
@@ -88,6 +101,7 @@ export const HistoryAroundResultSchema = z
     batches: z.array(ReplayBatchParamsSchema).optional(),
     batchFrames: z.number().int().nonnegative().optional(),
     inflatedBatches: z.array(InflatedBatchSchema).optional(),
+    ...RowFieldsSchema,
     hasBefore: z.boolean(),
     hasAfter: z.boolean(),
     firstItemId: z.string().optional(),
@@ -108,6 +122,8 @@ export const HistoryMatchSchema = z
     containerId: z.string(),
     itemId: z.string(),
     occurrence: z.number().int().nonnegative(),
+    /** The turn row holding the item, for a connection that opted into `turnRows`. */
+    turnId: z.string().optional(),
   })
   .loose();
 export type HistoryMatch = z.infer<typeof HistoryMatchSchema>;
@@ -124,6 +140,8 @@ export const SubagentHistoryParamsSchema = z
   .object({
     sessionId: z.string(),
     agentId: z.string(),
+    /** Names a Claude workflow run: `agentId` is one of its agents, whose transcript sits in the run's own directory. */
+    workflowRunId: z.string().optional(),
   })
   .loose();
 export type SubagentHistoryParams = z.infer<typeof SubagentHistoryParamsSchema>;

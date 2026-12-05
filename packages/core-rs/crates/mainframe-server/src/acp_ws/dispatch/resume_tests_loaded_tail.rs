@@ -290,3 +290,6 @@ async fn a_resume_without_windowed_history_asks_for_no_tail() {
     plain.ctx.chat.chat_manager.dispose();
     windowed.ctx.chat.chat_manager.dispose();
 }
+
+#[path = "resume_tests_history_retry.rs"]
+mod history_retry;
