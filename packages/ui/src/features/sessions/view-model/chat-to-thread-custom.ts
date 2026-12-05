@@ -80,6 +80,7 @@ export interface SessionCustom {
   createdByChatId?: string;
   /** Set on a delegated child (a task chat): its task. Task chats have no sidebar row and never count as forks. */
   delegation?: Chat['delegation'];
+  hiddenAutomationChat?: boolean;
   /** A task chat anywhere below this chat waits on a gate — ORed into the badge like `sideChatWaiting`. */
   delegatedWaiting?: boolean;
   /** Messages the daemon holds for this chat until its turn ends. */

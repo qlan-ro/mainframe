@@ -185,12 +185,15 @@ describe('the row', () => {
     expect(workspaceTabs().map((tab) => tab.chatId)).toEqual(['kid']);
   });
 
-  it('falls back to the call’s result while the child is not in the list', () => {
+  it('opens the child by ID when it is absent from the session list', async () => {
     setSessions(entry('parent'));
     render(row({ result: RESULT }));
     expect(screen.getByTestId('chat-tool-delegate-task-card')).toHaveTextContent('Task: Review');
     expect(status()).toHaveAttribute('data-status', 'running');
-    expect(screen.queryByTestId('chat-tool-delegate-task-open-task_kid')).toBeNull();
+    await userEvent.click(screen.getByTestId('chat-tool-delegate-task-open-task_kid'));
+    expect(workspaceTabs()).toEqual([
+      { id: 'chat-kid', kind: 'chat', title: 'Task: Review', chatId: 'kid', role: 'task' },
+    ]);
   });
 });
 

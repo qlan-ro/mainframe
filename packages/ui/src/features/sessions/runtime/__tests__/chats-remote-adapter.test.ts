@@ -290,6 +290,20 @@ describe('chats-remote-adapter — list maps archived chat status', () => {
 // ---------------------------------------------------------------------------
 
 describe('chats-remote-adapter — fetch maps one chat', () => {
+  it('can open an automation chat without listing it, and respects a later orphan listing', async () => {
+    const chat = { ...FIXTURE, automationRunId: 'run-1', parentChatId: 'parent' };
+    mockGetChat.mockResolvedValueOnce(chat);
+    mockListChats.mockResolvedValueOnce([chat]);
+    const adapter = makeChatsRemoteAdapter(31415);
+
+    await expect(adapter.fetch(chat.id)).resolves.toMatchObject({
+      remoteId: chat.id,
+      custom: { hiddenAutomationChat: true },
+    });
+    const { threads } = await adapter.list();
+    expect(threads[0]?.custom).not.toHaveProperty('hiddenAutomationChat');
+  });
+
   it('returns remoteId chat-1', async () => {
     mockGetChat.mockResolvedValueOnce(FIXTURE);
     const adapter = makeChatsRemoteAdapter(31415);

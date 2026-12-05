@@ -17,7 +17,6 @@ import { useTaskChat, type TaskChatView } from './use-task-chat';
 export interface TaskChatStepsProps extends Omit<AgentStepsProps, 'messages' | 'before' | 'after' | 'startsLate'> {
   chatId: string;
   taskId: string;
-  /** Opens the child chat; absent while its list row has not loaded. */
   onOpen?: () => void;
 }
 
