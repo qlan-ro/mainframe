@@ -36,7 +36,7 @@ rustls-native-certs = "0.8"
 # Pairing QR in the daemon's `pair` subcommand.
 qrcode = "0.15"
 # Cron parsing for the automations scheduler.
-croner = "3"
+croner = "5"
 # Test-only: temp dirs/files for db/git/fs tests (use as a dev-dependency).
 tempfile = "3"
 # Safe `getuid(2)` for the Claude CLI's per-user spool root (`/tmp/claude-<uid>`);
