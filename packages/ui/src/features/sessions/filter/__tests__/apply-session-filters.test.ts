@@ -129,16 +129,16 @@ describe('applySessionFilters — cross-dimension AND-match', () => {
   });
 });
 
-describe('applySessionFilters — a project pill hides non-project chats (todo #346)', () => {
-  it('excludes a non-project chat once a project scope is active, needing no dedicated code', () => {
+describe('applySessionFilters — No project alongside selected projects (todo #572)', () => {
+  it.each([['proj-a'], ['proj-a', 'proj-b']].map((ids) => [ids]))('keeps No project with scope %j', (ids) => {
     const np = noProjectItem('np1');
-    const result = applySessionFilters([s1, np], {
-      filterProjectIds: new Set(['proj-a']),
+    const result = applySessionFilters([s1, np, s4], {
+      filterProjectIds: new Set(ids),
       statusFilter: 'all',
       selectedTags: new Set(),
       selectedSynthetic: new Set(),
     });
-    expect(result.map((i) => i.id)).toEqual(['s1']);
+    expect(result.map((i) => i.id)).toEqual(['s1', 'np1']);
   });
 
   it('keeps a non-project chat when no project scope is active', () => {
