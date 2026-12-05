@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { embedConfig, embedCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { embedConfig, embedCommand } from '../../src/embed/bridge';
 
 describe('transcript embed bridge', () => {
   it('accepts a LAN endpoint and rejects endpoint credentials and paths', () => {

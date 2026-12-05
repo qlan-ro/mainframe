@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const EMBED_VERSION = 1;
 const version = z.literal(EMBED_VERSION);
-const requestId = z.string().min(1).max(128);
+export const embedRequestId = z.string().min(1).max(128);
 
 export function httpUrl(value: string): URL | undefined {
   try {
@@ -13,13 +13,16 @@ export function httpUrl(value: string): URL | undefined {
   }
 }
 
+const requestId = embedRequestId;
+const chatId = z.string().regex(/^[a-zA-Z0-9_-]+$/);
+
 export const embedConfig = z.object({
   version,
   endpoint: z.string().refine((value) => {
     const url = httpUrl(value);
     return url != null && url.href === url.origin + '/';
   }),
-  chatId: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+  chatId,
   token: z.string().min(1),
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
@@ -28,6 +31,8 @@ export const embedConfig = z.object({
 export const embedCommand = z.discriminatedUnion('type', [
   z.object({ version, requestId, type: z.literal('send'), text: z.string().refine((text) => text.trim() !== '') }),
   z.object({ version, requestId, type: z.literal('stop') }),
+  z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
+  z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
 ]);
 
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
@@ -39,7 +44,7 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       type: 'chat-state';
       chatId: string;
       load: 'idle' | 'loading' | 'ready' | 'error';
-      running: boolean;
+      runState: 'idle' | 'running' | 'cancelling' | 'error';
       queuedCount: number;
       gatePending: boolean;
       canSend: boolean;

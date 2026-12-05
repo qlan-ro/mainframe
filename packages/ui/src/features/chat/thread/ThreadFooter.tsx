@@ -1,4 +1,4 @@
-import type { RefCallback } from 'react';
+import { useContext, type RefCallback } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
@@ -9,6 +9,7 @@ import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
 import { ChatGateMount } from '../gates/ChatGateMount';
 import { useChatExtras } from '../runtime/chat-extras';
 import { DegradedChatCard } from './DegradedChatCard';
+import { NativeComposerContext } from './native-composer-context';
 import type { ChatThreadVariant } from './ChatThread';
 
 const useDirectoryMissing = (): boolean => useChatExtras()?.state.chatConfig?.directoryMissing ?? false;
@@ -38,7 +39,7 @@ export function ThreadFooter({
   sticky?: boolean;
 }) {
   const directoryMissing = useDirectoryMissing();
-  const nativeComposer = import.meta.env.MODE === 'transcript-embed';
+  const nativeComposer = useContext(NativeComposerContext);
   // A plain div, not `ThreadPrimitive.ViewportFooter`: from 0.15.38 aui counts a
   // registered footer's height as "at bottom", which hid the scroll-to-bottom
   // button until the reader was a whole composer-height up.

@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -24,7 +25,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
     <DaemonPortProvider port={port}>
       <AssistantRuntimeProvider runtime={runtime}>
         <TooltipProvider>
-          <ChatThread />
+          <ChatThread nativeComposer />
         </TooltipProvider>
       </AssistantRuntimeProvider>
     </DaemonPortProvider>
@@ -32,30 +33,43 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
 }
 
 function boot() {
-  const parsed = embedConfig.safeParse(window.mainframeTranscriptConfig);
+  const injected = window.mainframeTranscriptConfig;
   delete window.mainframeTranscriptConfig;
   const root = createRoot(document.getElementById('root')!);
-  if (!parsed.success) {
-    post({ type: 'error', code: 'invalid-config' });
-    root.render(
-      <p role="alert" className="p-4 text-sm">
-        The transcript could not be opened.
-      </p>,
-    );
-    return;
-  }
-  const { endpoint, token, chatId, theme, fontScale } = parsed.data;
-  const url = new URL(endpoint);
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-  restrictNavigation(url, (href) => post({ type: 'open-link', url: href }));
-  document.documentElement.classList.toggle('dark', theme === 'dark');
-  document.documentElement.style.fontSize = `${fontScale * 100}%`;
-  setActiveDaemon({ id: 'embed', kind: 'remote', label: 'Paired daemon', baseUrl: url.origin, token });
-  daemonWs.setPort(port);
-  daemonWs.connect();
-  const controller = new AcpChatController(chatId, port, daemonWs);
-  installBridge(controller);
-  root.render(<Transcript controller={controller} port={port} />);
+  let current: AcpChatController | undefined;
+  let port: number;
+  const openChat = (chatId: string) => {
+    const previous = current;
+    const controller = new AcpChatController(chatId, port, daemonWs);
+    flushSync(() => root.render(<Transcript key={chatId} controller={controller} port={port} />));
+    previous?.dispose();
+    current = controller;
+    return controller;
+  };
+  const parsed = embedConfig.safeParse(injected);
+  if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
+  installBridge({
+    initialConfig: parsed.success ? parsed.data : undefined,
+    openChat: (chatId) => (current?.getState().chatId === chatId ? current : openChat(chatId)),
+    init: (config) => {
+      const url = new URL(config.endpoint);
+      port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+      restrictNavigation(url, (href) => post({ type: 'open-link', url: href }));
+      document.documentElement.classList.toggle('dark', config.theme === 'dark');
+      document.documentElement.style.fontSize = `${config.fontScale * 100}%`;
+      setActiveDaemon({
+        id: 'embed',
+        kind: 'remote',
+        label: 'Paired daemon',
+        baseUrl: url.origin,
+        token: config.token,
+      });
+      daemonWs.setPort(port);
+      daemonWs.connect();
+      return openChat(config.chatId);
+    },
+  });
+  post({ type: 'ready' });
 }
 
 boot();
