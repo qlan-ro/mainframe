@@ -187,21 +187,11 @@ Desktop-app dev/build/package commands now live in `packages/app-tauri` (Tauri C
 
 ## Releasing
 
-Bump the version across all workspace packages and create a git tag:
+The npm package needs a GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/) for `qlan-ro/mainframe` with workflow filename `release.yml`. Keep `publish-types.yml` registered for manual recovery runs.
 
-```bash
-npm version patch   # 0.2.1 → 0.2.2
-npm version minor   # 0.2.2 → 0.3.0
-npm version major   # 0.3.0 → 1.0.0
-```
-
-This runs `pnpm -r version --no-git-tag-version <version>` to update all `package.json` files, stages them, creates a commit, and tags it (`v<version>`). Push the tag to trigger the release workflow:
-
-```bash
-git push origin <branch> --follow-tags
-```
-
-Do **not** manually edit version strings in `package.json` files — `npm version` keeps all packages in sync.
+1. Merge the changesets version PR once it passes review and CI. The version-merge workflow pushes the release tag.
+2. Check that the Release workflow publishes the GitHub release and then publishes `@qlan-ro/mainframe-types` from the same tag. Stable packages use npm's `latest` tag and prereleases use `next`.
+3. Verify the exact package version on npm with `npm view @qlan-ro/mainframe-types@<version> version`.
 
 ## Development Workflow
 
