@@ -106,6 +106,7 @@ async fn load_scan_records_reconstructs_a_pr_create_pair_from_the_rollout() {
         std::sync::Arc::new(BackgroundTaskTracker::new()),
     );
     session.set_scan_deps(CodexScanDeps {
+        question_records: None,
         registry,
         rollout: RolloutReaderDeps {
             sessions_root: Some(root.path().to_path_buf()),
@@ -175,6 +176,7 @@ async fn load_scan_records_falls_back_to_load_history_without_a_registry_row() {
         std::sync::Arc::new(BackgroundTaskTracker::new()),
     );
     session.set_scan_deps(CodexScanDeps {
+        question_records: None,
         registry,
         rollout: RolloutReaderDeps {
             sessions_root: Some(root.path().to_path_buf()),

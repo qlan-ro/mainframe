@@ -1,0 +1,45 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../auth', () => ({
+  getActiveToken: vi.fn().mockResolvedValue('tok'),
+  getActiveBaseUrl: vi.fn().mockResolvedValue('https://s.example.com'),
+}));
+vi.mock('../daemon-client', () => ({ daemonClient: { markAuthRejected: vi.fn() } }));
+
+import { cancelAgentOutboxEntry, cancelDelegatedTask } from '../api';
+
+const okEmpty = () => ({ ok: true, status: 200, json: async () => ({ success: true }) }) as Response;
+const notFound = () => ({ ok: false, status: 404, json: async () => ({}) }) as Response;
+
+beforeEach(() => vi.unstubAllGlobals());
+
+describe('cancelDelegatedTask', () => {
+  it('POSTs the parent chat delegated-task cancel route', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okEmpty());
+    vi.stubGlobal('fetch', fetchMock);
+
+    await cancelDelegatedTask('parent1', 'task9');
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://s.example.com/api/chats/parent1/delegated-tasks/task9/cancel');
+    expect(init.method).toBe('POST');
+  });
+
+  it('rejects when the daemon no longer knows the task', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(notFound()));
+    await expect(cancelDelegatedTask('parent1', 'gone')).rejects.toThrow('HTTP 404');
+  });
+});
+
+describe('cancelAgentOutboxEntry', () => {
+  it('DELETEs the outbox entry', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(okEmpty());
+    vi.stubGlobal('fetch', fetchMock);
+
+    await cancelAgentOutboxEntry('chat1', 'ob7');
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('https://s.example.com/api/chats/chat1/agent-outbox/ob7');
+    expect(init.method).toBe('DELETE');
+  });
+});

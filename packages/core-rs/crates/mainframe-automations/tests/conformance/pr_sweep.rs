@@ -1,4 +1,4 @@
-//! §12 Morning PR sweep: a list action's output drives a Repeat that opens one
+//! Morning PR sweep: a list action's output drives a Repeat that opens one
 //! agent session per PR, each with ⟨Current PR → URL⟩ rendered per iteration.
 
 use crate::harness::Rig;

@@ -17,7 +17,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import type { LoadedSkill, TurnModel } from '../../view-model/turn/types';
+import type { LoadedSkill, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import type { LiveChildren } from './live-children';
 
 export interface TurnContextValue {

@@ -133,11 +133,14 @@ pub(crate) fn image_block(media_type: &str, data: &str) -> MessageContent {
     })
 }
 
+/// A call as the transcript holds it; an `html_render` call (todo #437)
+/// keeps its size but not its document, on the live stream and on replay.
 pub(crate) fn tool_use_block(
     id: &str,
     name: &str,
-    input: HashMap<String, Value>,
+    mut input: HashMap<String, Value>,
 ) -> MessageContent {
+    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolUse {
         timing: None,
         command_execution: None,
@@ -155,6 +158,8 @@ pub(crate) fn tool_result_block(
     structured_patch: Option<Vec<DiffHunk>>,
 ) -> MessageContent {
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolResult {
+        denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: content.to_string(),
         is_error,
@@ -242,6 +247,8 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             tool_use_id,
             content,
             is_error,
+            denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,
@@ -251,6 +258,8 @@ pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
             tool_use_id,
             content,
             is_error,
+            denied,
+            interrupted,
             structured_patch,
             original_file,
             modified_file,

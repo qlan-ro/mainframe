@@ -63,7 +63,7 @@ export function BackgroundOutput({
   return (
     <div data-testid={`chat-background-output-${toolCallId}`}>
       {/* A task the daemon no longer holds leaves what the CLI said when it started it. */}
-      <TerminalBody command={command} output={output?.text ?? launch} />
+      <TerminalBody id={toolCallId} command={command} output={output?.text ?? launch} />
       {output?.truncated && <BodyNote testId="chat-background-output-truncated">The last 1 MB of its output.</BodyNote>}
       {error && <BodyNote testId="chat-background-output-error">Couldn’t read the output: {error}</BodyNote>}
     </div>

@@ -14,6 +14,7 @@ afterEach(() => vi.useRealTimers());
 function renderCard() {
   return render(
     <ContentCard>
+      <button data-testid="header-action">Search</button>
       <textarea data-testid="composer" data-mf-composer-input />
     </ContentCard>,
   );
@@ -40,12 +41,15 @@ describe('ContentCard — boot restore hold', () => {
     expect(card).not.toHaveAttribute('aria-busy');
   });
 
-  it('keeps an autofocused composer focused under the cover', () => {
+  it('excludes the covered header from keyboard focus until handing off to the composer', () => {
     beginBootRestore();
     renderCard();
-    screen.getByTestId('composer').focus();
-    expect(document.activeElement).toBe(screen.getByTestId('composer'));
+    const headerAction = screen.getByTestId('header-action');
+    expect(headerAction.closest('[inert]')).not.toBeNull();
+
     act(() => decideBootRestore(null));
+
+    expect(headerAction.closest('[inert]')).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId('composer'));
   });
 

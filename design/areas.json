@@ -3,6 +3,7 @@
   "proposalsPage": "proposals",
   "proposalBoardPrefix": "Proposal-",
   "visual": [".tsx", ".css"],
+  "visualDependencies": ["packages/ui/src/features/sessions/sidebar/project-color.ts"],
   "ignore": ["/__tests__/", ".test.ts", ".test.tsx", ".stories.tsx", "/test-utils/", ".d.ts"],
   "areas": [
     {
@@ -26,6 +27,7 @@
       "page": "shell",
       "boards": [
         "Shell-TitleBar",
+        "Shell-Graphite",
         "Shell-Window",
         "Shell-States",
         "Shell-Flow",
@@ -85,9 +87,9 @@
       "id": "transcript",
       "name": "Transcript",
       "page": "transcript",
-      "boards": ["Chat-Thread", "Chat-Window", "Chat-States"],
+      "boards": ["Chat-Thread", "Chat-Window", "Chat-States", "Chat-TranscriptEmbed"],
       "brief": "packages/ui/.impeccable/surfaces/src-features-chat-thread.md",
-      "paths": ["packages/ui/src/features/chat/"]
+      "paths": ["packages/ui/src/features/chat/", "packages/ui/src/embed/"]
     },
     {
       "id": "session-panel",

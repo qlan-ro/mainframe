@@ -1,11 +1,10 @@
-//! `encode_content` and its per-leaf-kind helpers, split out of `encoder.rs` —
-//! the 125-line match this module breaks up was itself the single biggest
-//! function in the crate (`cargo clippy -- -W clippy::too_many_lines`).
+//! `encode_content` and its per-leaf-kind and per-node-kind helpers.
 
 use mainframe_types::display::{StreamingLeafKind, has_attachment_evidence};
 
 use super::accum::{Accum, AccumKind};
 use super::idle_marker::idle_marker;
+use super::tool_call::{ToolCallInput, visible_tool_call};
 use super::*;
 
 /// Append text to a block list, coalescing into a trailing text block — the
@@ -140,10 +139,6 @@ fn handle_leaf(
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "exhaustive dispatch table for display node variants"
-)]
 fn handle_node(
     node: &DisplayNode,
     container: &Container<'_>,
@@ -152,30 +147,7 @@ fn handle_node(
     out: &mut Vec<EncodedItem>,
 ) {
     match node {
-        DisplayNode::ToolCall {
-            id,
-            name,
-            input,
-            category,
-            result,
-            timing,
-            command_execution,
-            ..
-        } => {
-            if *category != ToolCategory::Hidden {
-                out.push(tool_call_item(crate::encoder::tool_call::ToolCallInput {
-                    id,
-                    name,
-                    input,
-                    category: *category,
-                    result,
-                    container,
-                    group_id: None,
-                    timing: *timing,
-                    command_execution,
-                }));
-            }
-        }
+        DisplayNode::ToolCall { .. } => out.extend(visible_tool_call(node, container, None)),
         DisplayNode::ToolGroup { calls } => encode_tool_group(calls, container, out),
         DisplayNode::TaskGroup {
             agent_id,
@@ -271,7 +243,7 @@ fn handle_task_progress(
         let mut source_container = container.clone();
         source_container.path.push(index);
         if item.category != ToolCategory::Hidden {
-            out.push(tool_call_item(crate::encoder::tool_call::ToolCallInput {
+            out.push(tool_call_item(ToolCallInput {
                 id: &item.id,
                 name: &item.name,
                 input: &item.input,

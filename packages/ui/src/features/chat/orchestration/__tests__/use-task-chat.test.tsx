@@ -1,8 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 /** The slice of `AcpChatController` the hook drives. */
@@ -13,6 +17,8 @@ class FakeController {
   readonly holdActive = vi.fn(() => this.release);
   readonly unsubscribe = vi.fn();
   readonly subscribeLive = vi.fn(() => this.unsubscribe);
+  readonly liveHistory = { hasMore: false };
+  readonly loadEarlierLive = vi.fn(async () => true);
   getState = () => this.state;
   subscribeState = (listener: () => void) => {
     this.listeners.add(listener);

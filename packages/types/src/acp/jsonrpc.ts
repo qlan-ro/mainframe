@@ -69,5 +69,9 @@ const JsonRpcResponseErrorSchema = z
   .loose();
 
 /** The response body is exactly one of `result`/`error` — distinguished by which key is present. */
-export const JsonRpcResponseSchema = z.union([JsonRpcResponseResultSchema, JsonRpcResponseErrorSchema]);
+export const JsonRpcResponseSchema = z
+  .union([JsonRpcResponseResultSchema, JsonRpcResponseErrorSchema])
+  .refine((response) => Object.hasOwn(response, 'result') !== Object.hasOwn(response, 'error'), {
+    message: 'A JSON-RPC response must contain exactly one of result and error',
+  });
 export type JsonRpcResponse = z.infer<typeof JsonRpcResponseSchema>;

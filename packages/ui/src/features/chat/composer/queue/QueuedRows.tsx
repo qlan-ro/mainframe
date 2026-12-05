@@ -11,7 +11,7 @@ import { mfToast } from '@/lib/toast';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { sendErrorMessage, sendRefusal } from '../../controller/describe-send-error';
-import { visibleMessageText } from '../../markers/message-markers';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
 import { useComposerEdit } from '../edit/composer-edit-context';
 import { appendQueuedDraft, copyQueuedToComposer } from './copy-queued-to-composer';

@@ -1,47 +1,16 @@
 use super::*;
 use std::path::PathBuf;
 
-/// Plan and skill paths a full history read collected on the way, with the
-/// parent-transcript stamps they were read at. Kept in the history snapshot so
-/// a cache hit does not re-read the transcript to find them again.
-#[derive(Default, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct CollectedHistoryFiles {
-    pub plans: Vec<String>,
-    pub skill_names: Vec<String>,
-    pub sources: Option<Vec<crate::HistoryDependency>>,
-}
-
-/// The newest part of an adapter's paginated history, oldest first. `older` is
-/// whether turns before it remain.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HistoryPage {
-    pub messages: Vec<ChatMessage>,
-    pub older: bool,
-}
-
-/// What a window read is asked for: the page size, and when to stop paging.
-#[derive(Clone, Copy)]
-pub struct WindowRequest<'a> {
-    pub turns: usize,
-    pub enough: &'a (dyn Fn(&[ChatMessage]) -> bool + Send + Sync),
-}
-
-/// What `AdapterSession::load_history_window` resolves to.
-pub type HistoryPageFuture<'a> = BoxFuture<'a, Result<Option<HistoryPage>, AdapterError>>;
-
-#[derive(Default, Debug)]
-pub struct HistoryFiles {
-    pub plans: Vec<String>,
-    pub skills: Vec<mainframe_types::context::SkillFileEntry>,
-}
+#[path = "session_history.rs"]
+mod session_history;
+pub use session_history::*;
 
 #[path = "queued_input.rs"]
 mod queued_input;
 pub use queued_input::{FirstWrite, InputQuiescence, QueuedWriteCheck, QueuedWriteGuard};
 
-/// A live adapter session. Trait object stored
-/// as `Arc<dyn AdapterSession>`; read-only props are getters, everything async is
-/// a hand-rolled `BoxFuture`.
+/// A live adapter session, stored as `Arc<dyn AdapterSession>`. Everything
+/// async returns a hand-rolled `BoxFuture`.
 pub trait AdapterSession: Send + Sync {
     fn supports_native_compaction(&self) -> bool {
         false
@@ -59,6 +28,11 @@ pub trait AdapterSession: Send + Sync {
         InputQuiescence::Quiet
     }
     fn turn_quiescence(&self) -> InputQuiescence {
+        self.input_quiescence()
+    }
+    /// Also busy for work outliving a turn (a background shell, a Codex
+    /// terminal) and its follow-up turn: a delegated task is done once quiet.
+    fn work_quiescence(&self) -> InputQuiescence {
         self.input_quiescence()
     }
     fn native_compact(
@@ -81,13 +55,14 @@ pub trait AdapterSession: Send + Sync {
         false
     }
 
-    /// `supportsReplayAck?` — default `false` (adapter consumes the message
-    /// synchronously, so the chat-manager never enrolls it in `queuedRefs`).
+    /// Whether the session acknowledges a queued message when the CLI
+    /// processes it (`SessionSink::on_queued_processed`). `false` means the
+    /// message is consumed on send, so the chat never tracks it as queued.
     fn supports_replay_ack(&self) -> bool {
         false
     }
-    /// `lastActivityAt?` — epoch ms of last protocol activity; `None` means the
-    /// idle-eviction scanner treats the session as always-active.
+    /// Epoch ms of the last protocol activity; `None` means the idle-eviction
+    /// scanner treats the session as always active.
     fn last_activity_at(&self) -> Option<i64> {
         None
     }
@@ -118,6 +93,15 @@ pub trait AdapterSession: Send + Sync {
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         let _ = (message, images, uuid);
         Box::pin(async { Err(AdapterError::Unsupported("steer a running turn")) })
+    }
+
+    fn steer_task_result(
+        &self,
+        message: String,
+        images: Vec<ImageInput>,
+        uuid: Option<String>,
+    ) -> BoxFuture<'_, Result<(), AdapterError>> {
+        self.steer(message, images, uuid)
     }
 
     fn spawn(
@@ -157,7 +141,6 @@ pub trait AdapterSession: Send + Sync {
     fn model_requires_restart(&self, _model: &str) -> bool {
         false
     }
-
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async { None })
     }
@@ -218,7 +201,6 @@ pub trait AdapterSession: Send + Sync {
     ) -> BoxFuture<'_, Result<std::sync::Arc<Vec<ChatMessage>>, AdapterError>> {
         Box::pin(async { Err(AdapterError::Unsupported("read sub-agent history")) })
     }
-
     // Codex overrides this because its PR scan reconstructs tool output from rollout files.
     fn load_scan_records<'a>(
         &'a self,
@@ -270,16 +252,13 @@ pub trait AdapterSession: Send + Sync {
     fn history_sources(&self) -> BoxFuture<'_, Vec<PathBuf>> {
         Box::pin(async { Vec::new() })
     }
-
     /// Dependencies observed during the last load; `None` disables snapshot writes.
     fn history_dependencies(&self) -> Option<Vec<crate::HistoryDependency>> {
         Some(Vec::new())
     }
-
     fn history_state(&self) -> serde_json::Value {
         serde_json::Value::Null
     }
-
     fn validate_history_state<'a>(&'a self, state: &'a serde_json::Value) -> BoxFuture<'a, bool> {
         Box::pin(async move { state.is_null() })
     }

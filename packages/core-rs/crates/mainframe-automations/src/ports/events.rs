@@ -1,5 +1,5 @@
 //! Event port: every engine transition the UI must see leaves through this
-//! sink. The payload shapes are the contract §4 WS bodies; mainframe-server
+//! sink. The payload shapes are the WebSocket bodies; mainframe-server
 //! maps `AutomationEvent` onto `DaemonEvent` variants 1:1.
 
 use serde::Serialize;
@@ -15,12 +15,12 @@ pub use mainframe_types::automation::{
 };
 
 /// Engine-side event union (notification rides the Notifier port). Serde
-/// names are the §4 wire truth so the DaemonEvent mapping cannot drift
+/// names match the wire fields so the DaemonEvent mapping cannot drift
 /// silently.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum AutomationEvent {
-    /// A6 — emitted on run start, EVERY leaf-step terminal transition, park,
+    /// Emitted on run start, EVERY leaf-step terminal transition, park,
     /// and finalize, so consecutive deterministic steps stream to the run view.
     #[serde(rename = "automation.run.updated")]
     RunUpdated { run: RunSummary },
@@ -31,7 +31,7 @@ pub enum AutomationEvent {
         interaction_id: String,
         run_id: String,
     },
-    /// One WS event serves both chaining selectors (contract §4): the
+    /// One WS event serves both chaining selectors: the
     /// `automation.finished`/`automation.failed` triggers filter this by
     /// `status` — they are NOT separate events.
     #[serde(rename = "automation.completed", rename_all = "camelCase")]
@@ -49,7 +49,7 @@ pub trait EventSink: Send + Sync {
 }
 
 /// App events the trigger router consumes. Carries app events only —
-/// GitHub PR opened/merged are webhook presets, not events (contract §1) —
+/// GitHub PR opened/merged are webhook presets, not events —
 /// and `automation.completed` for chaining, which the CompletionEmitter
 /// feeds without a round-trip through the daemon bus.
 #[derive(Debug, Clone, PartialEq)]

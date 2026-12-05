@@ -1,15 +1,7 @@
 //! `session/prompt` / `session/cancel` dispatch.
 //!
-//! [`PromptPort`] is a narrow surface over a live `ChatManager` — deliberately
-//! not a dependency on `mainframe-chat` itself. That crate is `mainframe-acp`'s
-//! prospective consumer, not the other way around, and pulling it in (plus
-//! `mainframe-adapter-*` for a runnable session) to exercise one trait would
-//! mean hand-building a second copy of `mainframe-chat`'s own
-//! `ChatManagerDeps` test fake (a ~40-method trait) with no reuse of the
-//! existing one (private to `mainframe-chat::chat_manager::tests`). The
-//! end-to-end proof that `ChatManager::send_message`/`interrupt_chat` produce
-//! the right chat-surface events instead lives in
-//! `mainframe-chat/src/chat_manager/tests/chat_surface_wiring.rs`; this
+//! [`PromptPort`] is a narrow surface over a live `ChatManager`, so this crate
+//! does not depend on `mainframe-chat` (which depends on this one). This
 //! module's tests cover the wire-frame shape (the acceptance payload with no
 //! `queue.*` fields, cancel routing, the dead-session edge case) against a
 //! hand-written [`PromptPort`] fake.
@@ -59,9 +51,8 @@ impl PromptError {
 }
 
 /// The chat-manager surface `session/prompt`/`session/cancel` dispatch needs.
-/// A production implementation wraps a live `ChatManager`
-/// (`send_message`/`interrupt_chat`) — owned by `mainframe-server`, outside
-/// this crate's file list.
+/// `mainframe-server` implements it over a live `ChatManager`
+/// (`send_message`/`interrupt_chat`).
 pub trait PromptPort: Send + Sync {
     fn send_prompt<'a>(
         &'a self,

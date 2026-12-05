@@ -56,13 +56,12 @@ impl DispatchOutcome {
 }
 
 /// Handle one inbound WS text frame, with `session/prompt`/`session/cancel`
-/// routed through a [`PromptPort`]. `Some` is the JSON to write back;
-/// notifications and daemon-initiated-request responses never get one, per
-/// JSON-RPC 2.0 (even when the notification names an unknown method — a
-/// notification's sender does not expect an answer to be listening for).
-/// Callers that track negotiation across frames want [`dispatch_with_prompt`]'s
-/// full [`DispatchOutcome`] instead.
-pub async fn handle_frame_with_prompt(
+/// routed through a [`PromptPort`]: parse, then [`dispatch_with_prompt`].
+/// `Some` is the JSON to write back; notifications and
+/// daemon-initiated-request responses never get one, per JSON-RPC 2.0. The
+/// socket shell parses frames itself, so only tests drive whole frames.
+#[cfg(test)]
+pub(crate) async fn handle_frame_with_prompt(
     text: &str,
     daemon: &DaemonInfo,
     port: &dyn PromptPort,
@@ -78,11 +77,10 @@ pub async fn handle_frame_with_prompt(
     }
 }
 
-/// The parsed-frame half of [`handle_frame_with_prompt`], for callers that
-/// classify the frame themselves first — the live socket loop
+/// Dispatch one already-classified frame. The live socket loop
 /// (`mainframe-server`'s `acp_ws`) peels off `session/resume` and gate-answer
-/// responses before falling through to this dispatcher, and must not pay (or
-/// diverge on) a second parse.
+/// responses before falling through to this dispatcher, so it parses each
+/// frame once.
 ///
 /// `negotiated` gates every method but `initialize`: the handshake is
 /// load-bearing, not advisory — a peer that never negotiated (or negotiated an

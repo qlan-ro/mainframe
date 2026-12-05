@@ -127,12 +127,7 @@ async fn the_external_session_sweep_reconciles_an_unopened_chat() {
     mainframe_runtime::test_support::poll_until(
         std::time::Duration::from_secs(10),
         std::time::Duration::from_millis(5),
-        async || {
-            if persisted_missing(&h) == Some(true) {
-                return true;
-            }
-            false
-        },
+        async || persisted_missing(&h) == Some(true),
     )
     .await
     .expect("expected state before timeout");

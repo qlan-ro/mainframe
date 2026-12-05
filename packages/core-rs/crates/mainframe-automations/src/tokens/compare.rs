@@ -1,7 +1,6 @@
-//! Typed comparator matrix for If blocks (contract §1, A3). `contains` is
-//! polymorphic (text substring / list membership); `is_one_of` is the
-//! opposite direction (a scalar operand tested against an array value). An
-//! unset token never throws — every comparator evaluates it as false.
+//! Typed comparator matrix for If blocks. `contains` is polymorphic (text substring / list
+//! membership); `is_one_of` is the opposite direction (a scalar operand tested against an array
+//! value). An unset token never throws — every comparator evaluates it as false.
 
 use crate::domain::{Comparator, ConditionMatch, ConditionRow, ConditionValue, ScalarValue};
 

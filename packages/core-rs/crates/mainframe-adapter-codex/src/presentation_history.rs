@@ -131,6 +131,7 @@ fn source_ids(item: &ThreadItem, value: &serde_json::Value) -> Vec<String> {
         ThreadItem::SubAgentActivity(a) if a.kind == "started" && !a.id.is_empty() => {
             vec![a.id.clone()]
         }
+        ThreadItem::MainframeQuestion(q) => vec![q.id.clone()],
         _ => Vec::new(),
     }
 }

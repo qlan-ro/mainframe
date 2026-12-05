@@ -106,6 +106,9 @@ fn exit_plan_response(
 
 fn no_session_chat(chat_id: &str) -> (Arc<FakeDeps>, ChatManager) {
     let deps = FakeDeps::arc();
+    deps.set_project_path("/tmp");
+    deps.set_spawn_ok(true);
+    deps.set_history(Vec::new());
     let mgr = ChatManager::new(deps.clone());
     let mut chat = test_chat(chat_id);
     chat.plan_mode = Some(true);
@@ -248,4 +251,37 @@ async fn clear_context_follow_up_send_fails_closed_when_chatmanager_is_never_att
 
     let result = mgr.respond_to_permission("c1", response).await;
     assert!(result.is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn failed_replacement_spawn_ends_the_approved_plan_turn() {
+    let mut chat = test_chat("c1");
+    chat.process_state = Some(Some(ProcessState::Working));
+    let deps = FakeDeps::with_chats(vec![chat.clone()]);
+    deps.set_project_path("/tmp");
+    deps.set_session_to_return(Arc::new(mainframe_adapter_api::test_support::FakeSession {
+        spawn_errno: Some(24),
+        ..Default::default()
+    }));
+    *deps.adapters.plan_handler.lock().unwrap() = Some(Arc::new(
+        mainframe_adapter_claude::plan_mode_handler::ClaudePlanModeHandler,
+    ));
+    let mgr = Arc::new(ChatManager::new(deps.clone()));
+    mgr.attach_self();
+    seed_active(&mgr, "c1", chat, RecSession::new("plan", false, true));
+
+    let mut response = exit_plan_response("r1", Some(ExecutionMode::Default), Some(true));
+    response.updated_input = Some([("plan".into(), serde_json::json!("Implement it"))].into());
+    let error = mgr.respond_to_permission("c1", response).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("Stop unused sessions and retry.")
+    );
+    assert!(deps.events().iter().any(|event| matches!(
+        event,
+        DaemonEvent::ChatUpdated { chat, reason: Some(mainframe_types::events::ChatUpdatedReason::Error) }
+            if chat.id == "c1" && !crate::chat_manager::is_working(chat)
+    )));
 }

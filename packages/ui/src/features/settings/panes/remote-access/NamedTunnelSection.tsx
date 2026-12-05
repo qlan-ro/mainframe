@@ -6,12 +6,18 @@ import { Label } from '@/components/ui/label';
 import { TunnelStatusRow } from './TunnelStatusRow';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
 
+function notSavedMessage(what: string, saveError: string | undefined): string {
+  return saveError ? `${what}: ${saveError}` : `${what}.`;
+}
+
 interface NamedTunnelSectionProps {
   tunnel: UseTunnelStatusResult;
   hasConfig: boolean;
   savedUrl: string | null;
   onConfigSaved: (url: string) => void;
   onConfigCleared: () => void;
+  /** Read the saved configuration back from the daemon after an uncertain clear. */
+  onConfigReload: () => Promise<void>;
 }
 
 export function NamedTunnelSection({
@@ -20,6 +26,7 @@ export function NamedTunnelSection({
   savedUrl,
   onConfigSaved,
   onConfigCleared,
+  onConfigReload,
 }: NamedTunnelSectionProps): React.ReactElement {
   const [token, setToken] = useState('');
   const [url, setUrl] = useState(savedUrl ?? '');
@@ -33,26 +40,50 @@ export function NamedTunnelSection({
     if (!token.trim() || !url.trim()) return;
     setSaveError(null);
     const result = await tunnel.start({ token: token.trim(), url: url.trim() });
-    if (result) {
-      onConfigSaved(url.trim());
-      setToken('');
-    } else {
-      setSaveError(tunnel.errorMsg ?? 'Failed to save and start named tunnel');
+    if (!result.ok) {
+      setSaveError(result.error);
+      return;
     }
+    // Running is not saved: keep the form, token included, so Save & Start
+    // can be pressed again.
+    if (!result.saved) {
+      setSaveError(notSavedMessage('The tunnel is running, but its configuration wasn’t saved', result.saveError));
+      return;
+    }
+    onConfigSaved(url.trim());
+    setToken('');
   }, [token, url, tunnel, onConfigSaved]);
 
   const handleClear = useCallback(async () => {
     setSaveError(null);
-    await tunnel.stop({ clearConfig: true });
+    const result = await tunnel.stop({ clearConfig: true });
+    // Only a clear the daemon saved removes the configuration. After any
+    // other outcome, show what the daemon actually kept, read back from it.
+    if (!result.ok || !result.saved) {
+      setSaveError(
+        result.ok
+          ? notSavedMessage('The tunnel stopped, but its configuration wasn’t cleared', result.saveError)
+          : result.error,
+      );
+      await onConfigReload();
+      return;
+    }
     onConfigCleared();
     setUrl('');
-  }, [tunnel, onConfigCleared]);
+  }, [tunnel, onConfigCleared, onConfigReload]);
 
   const handleStartStop = useCallback(async () => {
+    setSaveError(null);
     if (tunnel.running) {
-      await tunnel.stop();
+      const result = await tunnel.stop();
+      if (result.ok && !result.saved) {
+        setSaveError(notSavedMessage('Stopped, but it will start again when the daemon restarts', result.saveError));
+      }
     } else if (savedUrl) {
-      await tunnel.start();
+      const result = await tunnel.start();
+      if (result.ok && !result.saved) {
+        setSaveError(notSavedMessage('Started, but it won’t start again when the daemon restarts', result.saveError));
+      }
     }
   }, [tunnel, savedUrl]);
 

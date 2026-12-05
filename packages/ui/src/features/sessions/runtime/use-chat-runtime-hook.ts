@@ -6,9 +6,8 @@
  * resolves its own chatId from context. It returns synchronously (invariant 2):
  * a suspending/throwing hook leaves switchToThread stuck.
  *
- * - chatId = item.id (S1: stable for life — __LOCALID_* for a new thread until
- *   the controller learns its remote id via setRemoteId; the daemon id for a
- *   pre-existing thread). NEVER item.remoteId — there is no id-flip.
+ * - chatId = item.id, which stays stable after creation. On remount, reuse a
+ *   controller under item.remoteId or adopt that id before effects load history.
  * - active = this thread is mainThreadId AND it has a daemon chat (remoteId set);
  *   only then does the controller open a live WS sub (D4). A brand-new local
  *   thread with no remoteId is never live.
@@ -26,8 +25,10 @@
  *   composer still holds the draft, and stashing it there made a later offload
  *   overwrite the real draft with an emptied one (#178).
  */
+import { useLayoutEffect } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { AssistantRuntime } from '@assistant-ui/react';
+import { chatControllerRegistry } from './chat-controller-registry';
 import { useChatController } from './use-chat-controller';
 import { useDaemonPort } from './daemon-port-context';
 import { useChatThreadRuntime } from '../../chat/runtime/use-chat-thread-runtime';
@@ -45,9 +46,15 @@ export function useChatRuntimeHook(): AssistantRuntime {
   const isActive = useAuiState(
     (s) => s.threads.mainThreadId === s.threadListItem.id && s.threadListItem.remoteId != null,
   );
+  const remoteId = useAuiState((s) => s.threadListItem.remoteId);
   const port = useDaemonPort();
 
-  const controller = useChatController(chatId, port);
+  const controller = useChatController(chatId, port, remoteId ?? undefined);
+  useLayoutEffect(() => {
+    if (remoteId != null && !controller.hasRemoteId()) {
+      chatControllerRegistry.adopt(controller, remoteId);
+    }
+  }, [controller, remoteId]);
 
   // A boolean about THIS chat only, for the same reason as `isActive`.
   const shownInTab = useMountedConversations((s) => s.composing.has(chatId));

@@ -10,7 +10,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Bot } from 'lucide-react';
 import type { ClaudeWorkflowAgent, ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AgentOutcome } from '@/features/chat/messages/turn/agent-outcome';
 import { AgentWorldProvider } from '@/features/chat/messages/turn/agent-world';
 import { HistoricalAgentSteps } from '@/features/chat/messages/turn/HistoricalAgentSteps';

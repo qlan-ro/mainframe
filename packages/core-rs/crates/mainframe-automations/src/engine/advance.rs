@@ -1,5 +1,5 @@
-//! Serialized per-run advance loop (contract §2 restart-mid-action policy +
-//! A8). `advance()` is safe to call repeatedly (wake, boot reconcile, retry);
+//! Serialized per-run advance loop and the restart-mid-action policy.
+//! `advance()` is safe to call repeatedly (wake, boot reconcile, retry);
 //! concurrent calls for one run serialize on a per-run lock so a step never
 //! executes twice from a race.
 
@@ -76,7 +76,7 @@ impl Interpreter {
         self.advance_inner(run_id).await
     }
 
-    /// A8 — cancellation is authoritative: abort the in-flight walk, then
+    /// Cancellation is authoritative: abort the in-flight walk, then
     /// finalize `cancelled` + cancel pending interactions in ONE store
     /// transaction (`RunStore::finalize`), then purge agent-wait
     /// registrations so a chat that finishes later finds nothing to wake.
@@ -157,7 +157,7 @@ impl Interpreter {
     ) -> Result<(), StoreError> {
         match walk_result {
             Ok(result) => {
-                // A8 — cancel_run can finalize while the walk is mid-flight;
+                // `cancel_run` can finalize while the walk is mid-flight;
                 // re-check before trusting the walk's own verdict.
                 if self.is_now_terminal(run_id).await? {
                     return Ok(());
@@ -196,7 +196,8 @@ impl Interpreter {
     /// means a previous engine died mid-action. Idempotent run_action steps are
     /// left as-is (the walk re-executes them); everything else fails with
     /// "effect unknown", and without `keepGoing` the whole run fails right
-    /// here.
+    /// here. That includes a step inside a `retry`: the effect may already
+    /// have happened, and another attempt would apply it twice.
     async fn resolve_stale_running(&self, run: &RunRecord) -> Result<Option<String>, StoreError> {
         for (step_ref, entry) in &run.checkpoint.steps {
             if entry.status != StepStatus::Running {

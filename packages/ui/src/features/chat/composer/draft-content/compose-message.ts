@@ -9,7 +9,7 @@
 import type { CompleteAttachment } from '@assistant-ui/react';
 import { formatReview } from '@/lib/editor/format-line-comment';
 import { formatCaptures } from '@/features/run/format-captures';
-import { SANDBOX_CAPTURE_SENTINEL } from '../../markers/message-markers';
+import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import type { DraftCapture, DraftCodeNote, DraftItem } from './draft-content-store';
 
 const CODE_NOTES_HEADING = '**Code annotations**';

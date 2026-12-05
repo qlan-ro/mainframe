@@ -7,10 +7,16 @@
  * tab (`useOwnSubagentCall`) and is never merged into the parent transcript.
  */
 import { useMemo, useState } from 'react';
-import type { TranscriptMessage, TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptToolCallPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import type { ChatThreadState } from '@/features/chat/controller/chat-thread-state';
-import { findSubagentCall, type SubagentCall } from './find-subagent-call';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import {
+  findSubagentCall,
+  type SubagentCall,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { mergeSteps } from './merge-steps';
 import { useLoadParentCall } from './use-load-parent-call';
 import { useOwnSubagentCall } from './use-own-subagent-call';

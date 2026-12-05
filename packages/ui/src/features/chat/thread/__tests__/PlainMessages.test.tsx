@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
-import {
-  AssistantRuntimeProvider,
-  MessagePrimitive,
-  ThreadPrimitive,
-  useExternalStoreRuntime,
-  type ThreadMessageLike,
-} from '@assistant-ui/react';
+import type { ThreadMessageLike } from '@assistant-ui/react';
+import { components, controller, Harness, make } from './plain-messages-fixture';
 import { FIRST_ROWS } from '../use-tail-first-rows';
 import { TranscriptScrollProvider } from '../transcript-scroll-context';
 
@@ -23,49 +17,6 @@ vi.mock('../use-folded-away-rows', () => ({ useFoldedAwayRows: () => foldedAway.
 import { PlainMessages } from '../PlainMessages';
 import { TranscriptList } from '../TranscriptList';
 import { markFirstTranscriptShown } from '@/lib/after-first-paint';
-
-const Row = () => (
-  <MessagePrimitive.Root data-testid="row">
-    <MessagePrimitive.Parts />
-  </MessagePrimitive.Root>
-);
-const components = { UserMessage: Row, AssistantMessage: Row, SystemMessage: Row };
-
-const make = (count: number): ThreadMessageLike[] =>
-  Array.from({ length: count }, (_, i) => ({
-    id: `m${i}`,
-    role: i % 2 === 0 ? 'user' : 'assistant',
-    content: `text ${i}`,
-  }));
-
-function Harness({
-  messages,
-  children,
-  isRunning = false,
-}: {
-  messages: ThreadMessageLike[];
-  children: ReactNode;
-  isRunning?: boolean;
-}) {
-  const runtime = useExternalStoreRuntime<ThreadMessageLike>({
-    messages,
-    convertMessage: (message) => message,
-    isRunning,
-    onNew: async () => {},
-  });
-  return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <ThreadPrimitive.Root>{children}</ThreadPrimitive.Root>
-    </AssistantRuntimeProvider>
-  );
-}
-
-const controller = {
-  owned: true,
-  viewportElement: { current: null },
-  isFollowing: () => true,
-  beginInteraction: () => () => undefined,
-};
 
 beforeEach(() => {
   vi.mocked(markFirstTranscriptShown).mockClear();

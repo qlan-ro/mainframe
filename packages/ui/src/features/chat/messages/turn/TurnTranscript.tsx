@@ -3,19 +3,21 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { DisclosureScope } from '@/components/ui/disclosure-state';
 import { useMessageId, useMessageSelector, useThreadMessages } from '../../view-model/message-data';
-import { messageMeta } from '../../view-model/transcript-message';
+import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { ACTIVITY_JUMP_EVENT, type ActivityJump } from '@/features/session-panel/activity-source';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { TranscriptList } from '../../thread/TranscriptList';
-import type { TurnModel } from '../../view-model/turn/types';
-import { isPlaceholder } from '../../view-model/placeholder';
+import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { isPlaceholder } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AssistantMessage } from '../AssistantMessage';
 import { AgentWorldProvider } from './agent-world';
 import { ReplyPending } from './ReplyPending';
 import { TaskResultOpener, isDeliveredResult } from './LateResults';
+import { TurnProgressProvider } from './TurnProgress';
+import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TurnSlice } from './TurnSlice';
 import { useTranscriptScope } from './transcript-scope';
 import { TurnProvider, useTurnSelector, type TurnContextValue } from './turn-context';
@@ -68,7 +70,8 @@ function UserSlice() {
   // A delivered result opens the turn it wakes: never drawn as the viewer's message. Its task's row, when loaded,
   // still shows what came back, and Find goes there through the absorbed message's place.
   const delivered = useMessageSelector(isDeliveredResult);
-  if (delivered)
+  const steered = useMessageSelector((message) => messageMeta(message)?.steered === true);
+  if (delivered && !steered)
     return (
       <>
         {calls && <Absorbed calls={calls} />}
@@ -107,6 +110,7 @@ function useTurnRunning(): boolean {
 }
 
 export function TurnTranscript() {
+  const owned = useTranscriptScroll()?.owned === true;
   const messages = useThreadMessages();
   const isRunning = useTurnRunning();
   const runAfter = useChatExtrasSelector((extras) => extras?.state.run?.after);
@@ -124,11 +128,12 @@ export function TurnTranscript() {
   useJumps(model, chatId);
   const state = useTurnState(model, children, root);
   const value: TurnContextValue = { model, children, ...state };
+  const list = <TranscriptList components={components} />;
   return (
     <TurnProvider value={value}>
       <AgentWorldProvider value={world}>
         <div ref={root} data-testid="chat-transcript">
-          <TranscriptList components={components} />
+          {owned ? <TurnProgressProvider>{list}</TurnProgressProvider> : list}
         </div>
       </AgentWorldProvider>
     </TurnProvider>

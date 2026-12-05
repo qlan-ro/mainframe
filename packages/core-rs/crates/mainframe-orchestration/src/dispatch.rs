@@ -8,7 +8,7 @@ use tracing::Instrument as _;
 
 use mainframe_types::acp::jsonrpc::error_codes;
 
-use crate::calls::CallCtx;
+use crate::calls::{CallCtx, provider_tool_call_id};
 use crate::credentials::Caller;
 use crate::errors::{ToolError, tool_failure, tool_success};
 use crate::protocol::{Incoming, RpcReply, classify, initialize_result, rpc_error, rpc_result};
@@ -66,7 +66,8 @@ impl OrchestrationService {
             );
         };
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
-        let ctx = CallCtx::begin(caller, request_key(&id));
+        let ctx =
+            CallCtx::begin(caller, request_key(&id)).with_tool_call(provider_tool_call_id(&params));
         let _abandon = ctx.abandon_on_drop();
         let svc = Arc::clone(self);
         let call = async move { svc.run_tool(&ctx, tool, args).await }.in_current_span();

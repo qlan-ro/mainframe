@@ -92,6 +92,9 @@ pub(crate) async fn build_history(
     // `CodexSession::set_scan_deps`).
     deps: Option<&CodexScanDeps>,
 ) -> Result<LoadedHistory, AdapterError> {
+    let spliced = crate::session::question_records_root(deps)
+        .and_then(|root| crate::question_record::splice(turns, &root));
+    let turns = spliced.as_deref().unwrap_or(turns);
     let all_items: Vec<ThreadItem> = turns.iter().flat_map(|t| t.items.iter().cloned()).collect();
 
     let child_thread_ids = collect_child_thread_ids(&all_items);

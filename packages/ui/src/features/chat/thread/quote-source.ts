@@ -1,5 +1,5 @@
 /** Where a quote is from, as its block in the composer says it (C14). */
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 function when(date: Date, now: Date): string {
   const clock = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });

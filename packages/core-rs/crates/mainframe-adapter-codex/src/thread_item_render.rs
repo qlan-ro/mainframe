@@ -11,10 +11,11 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::CodexSessionState;
 use crate::history::{
-    file_change_input, is_exec_error, mcp_result_content, parse_unified_diff, reasoning_text,
-    text_block, thinking_block, tool_result_block, tool_use_block, vendor_metadata,
+    file_change_input, mcp_result_content, parse_unified_diff, reasoning_text, text_block,
+    thinking_block, tool_result_block, tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
+use crate::item_outcome::item_result_block;
 use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
@@ -51,6 +52,8 @@ pub(crate) fn render_completed_item(
         ThreadItem::ImageView(_) => skip_item("imageView"),
         ThreadItem::Sleep(_) => skip_item("sleep"),
         ThreadItem::HookPrompt(_) => skip_item("hookPrompt"),
+        // Codex never sends one; `question_log` draws the question live.
+        ThreadItem::MainframeQuestion(_) => skip_item("mainframeQuestion"),
         ThreadItem::SubAgentActivity(a) => collab_card::on_sub_agent_activity(&a, sink, state),
         ThreadItem::WebSearch(w) => render_web_search(&w, sink),
         ThreadItem::UserMessage(_) => {
@@ -125,20 +128,14 @@ fn render_command_execution(c: &CommandExecutionItem, sink: &Arc<dyn SessionSink
         vec![crate::command_metadata::tool_block(c)],
         vendor_metadata(&c.id),
     );
-    sink.on_tool_result(
-        vec![tool_result_block(
-            &c.id,
-            &c.aggregated_output,
-            is_exec_error(c.exit_code),
-            None,
-        )],
-        Some(format!("{}:result", c.id)),
-    );
+    if let Some(result) = crate::command_metadata::result_block(c) {
+        sink.on_tool_result(vec![result], Some(format!("{}:result", c.id)));
+    }
 }
 
 fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
     let is_completed = f.status != "inProgress";
-    let is_error = f.status == "failed" || f.status == "declined";
+    let is_error = f.status == "failed";
     for (index, change) in f.changes.iter().enumerate() {
         let tool_id = format!("{}:{}", f.id, index);
         let is_add = matches!(change.kind, crate::item_types::PatchChangeKind::Add);
@@ -152,7 +149,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
             let sp = parse_unified_diff(&change.diff);
             let sp = if sp.is_empty() { None } else { Some(sp) };
             sink.on_tool_result(
-                vec![tool_result_block(&tool_id, "OK", is_error, sp)],
+                vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                 Some(format!("{tool_id}:result")),
             );
         }

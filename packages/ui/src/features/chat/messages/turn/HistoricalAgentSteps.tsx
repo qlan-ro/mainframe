@@ -1,6 +1,6 @@
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { useContext } from 'react';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { AgentSteps, type AgentStepsProps } from './AgentSteps';
 import { historyKey, useSubagentHistoryStore } from './subagent-history-store';
 import { BottomEdge, TopEdge } from './SubagentStepsEdges';
@@ -30,7 +30,7 @@ export function HistoricalAgentSteps({
   liveKey,
   ...props
 }: HistoricalAgentStepsProps) {
-  const plain = useUiPrefs((state) => state.plainTranscript);
+  const plain = useUiPrefs(usesMountedTranscript);
   const mergeLive = livePreview === true || (plain && liveResume === true);
   const { toolCallId } = props;
   // A workflow agent's attempts each have their own steps: a retry at the same index is another agent.

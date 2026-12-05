@@ -56,3 +56,37 @@ fn keeps_warning_shaped_prompt_and_restores_transcript_only_unknown_skill() {
         ));
     }
 }
+
+#[tokio::test]
+async fn synthetic_task_result_remains_available_for_receipt_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("orchard.jsonl");
+    let result = r#"<mainframe-task-result task="orchard" chat="child" status="completed">Done.</mainframe-task-result>"#;
+    let entry = |uuid, text| {
+        json!({
+            "type": "user", "uuid": uuid, "isMeta": true,
+            "origin": {"kind": "agent"},
+            "message": {"role": "user", "content": [{"type": "text", "text": text}]}
+        })
+    };
+    std::fs::write(
+        &path,
+        format!(
+            "{}\n{}\n",
+            entry("relay", result),
+            entry("hidden", "hidden")
+        ),
+    )
+    .unwrap();
+
+    let history = load_history("orchard", "/orchard", path.to_str())
+        .await
+        .unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].id, "relay");
+    assert!(matches!(
+        history[0].content.as_slice(),
+        [MessageContent::Leaf(mainframe_types::content::LeafContent::Text { text, .. })]
+            if text == result
+    ));
+}

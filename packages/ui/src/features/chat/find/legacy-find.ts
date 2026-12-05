@@ -6,7 +6,7 @@
  * Delete this file and `search-messages.ts` together with the old list.
  */
 import { useEffect } from 'react';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { useFindInChatStore } from './find-in-chat-store';
 import { searchMessages, rangeFromOffsets } from './search-messages';
 
@@ -66,7 +66,7 @@ function paintHighlights(matches: ReturnType<typeof searchMessages>, activeIndex
 }
 
 export function useLegacyFind() {
-  const plain = useUiPrefs((s) => s.plainTranscript);
+  const plain = useUiPrefs(usesMountedTranscript);
   const { query, isOpen, daemon, matches, activeIndex, setMatches } = useFindInChatStore();
   useEffect(() => {
     if (!isOpen || daemon || plain) return;

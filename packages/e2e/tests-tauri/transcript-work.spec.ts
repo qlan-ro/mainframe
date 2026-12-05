@@ -41,9 +41,9 @@ async function openAppearance(page: Page) {
 async function usePlainList(page: Page) {
   await openAppearance(page);
   await page.getByTestId('settings-nav-chat').click();
-  const toggle = page.getByTestId('settings-chat-plain-transcript');
-  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  const plain = page.getByTestId('settings-chat-scroller-plain');
+  await plain.click();
+  await expect(plain).toHaveAttribute('data-state', 'on');
   await page.getByTestId('shell-rail-chats').click();
   await waitForDialogScrimsGone(page);
 }
@@ -101,7 +101,8 @@ test.describe('§transcript-work — permission requests', () => {
     await expect(page.getByTestId('chat-permission-gate')).toBeVisible({ timeout: 45_000 });
     await expect(progressText(page)).toHaveText('Waiting on you');
     await expect(workRows(page)).toHaveCount(0);
-    await expect(toolRow(page, 'Write').last()).toContainText('needs approval');
+    // The step that waits is a plain running line (T1k); the question is the gate's card.
+    await expect(toolRow(page, 'Write').last()).toContainText('Writing');
     await page.getByTestId('chat-permission-option-reject-once').click();
     await waitForIdle(page, 60_000);
     await expect(workRows(page)).toHaveCount(1);

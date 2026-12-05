@@ -1,15 +1,14 @@
-/**
- * SurfaceHost — the workspace reports its resting left edge for the title bar,
- * takes its share of the row, and slides in and out beside the chat (W4).
- */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openSubagentTab } from '@/features/workspace-chat/conversation-tabs';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { shortcutAction } from '@/features/shortcuts/action-store';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { useLayoutStore } from '@/store/layout';
 import { useWorkspaceSlide } from '@/store/workspace-slide';
-
+vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBarWorkspace', () => ({ TitleBarWorkspace: () => null }));
+vi.mock('@/features/chat/thread/ChatColumnHeader', () => ({ ChatColumnHeader: () => null }));
 vi.mock('@/features/sessions/new-thread/ChatSurface', () => ({
   ChatSurface: () => (
     <div data-testid="chat-surface-stub">
@@ -28,48 +27,44 @@ vi.mock('@/store/terminal-intent-subscriber', () => ({
 vi.mock('@/store/url-tab-intent-subscriber', () => ({
   subscribeToUrlTabIntents: () => () => {},
 }));
-
-import { useColumnEdges } from '../column-edges';
+import { SurfaceRail } from '../SurfaceRail';
+import { useSurfaceShortcuts } from '../surface-navigation';
 import { SurfaceHost } from '../SurfaceHost';
-
+import { observeSurfaceWidth } from './observe-surface-width';
 const place = (top: ('chat' | 'workspace')[], topFlex: Partial<Record<'chat' | 'workspace', number>> = {}) =>
   useLayoutStore.setState({ layout: { top, topFlex } });
 const workspace = () => document.querySelector<HTMLElement>('[data-surface="workspace"]');
 const slide = () => workspace()?.dataset.slide ?? null;
-
 beforeEach(() => {
   useLayoutStore.setState({ layout: { top: ['chat'], topFlex: {} }, activeSessionId: 'chat-1' });
 });
-
 afterEach(() => {
+  act(() => useUiPrefs.getState().setSidebarView('chats'));
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-
-describe('SurfaceHost — workspace edge', () => {
-  it('reports the edge while the workspace sits beside the chat', () => {
-    place(['chat', 'workspace']);
-    render(<SurfaceHost />);
-    expect(useColumnEdges.getState().workspace).toBe(0);
-  });
-
-  it('reports none while it is alone', () => {
-    place(['workspace']);
-    render(<SurfaceHost />);
-    expect(useColumnEdges.getState().workspace).toBeNull();
-  });
-
-  it('drops the edge when the workspace closes', () => {
-    place(['chat', 'workspace']);
-    render(<SurfaceHost />);
-    act(() => place(['chat']));
-    expect(useColumnEdges.getState().workspace).toBeNull();
-  });
+it('toggles both surfaces independently and guards the last one', () => {
+  render(
+    <>
+      <SurfaceRail />
+      <SurfaceHost />
+    </>,
+  );
+  const chat = screen.getByRole('button', { name: 'Chat' });
+  const workspace = screen.getByRole('button', { name: 'Workspace' });
+  expect(chat).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(chat);
+  expect(chat).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(workspace);
+  expect(workspace).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(chat);
+  expect(chat).toHaveAttribute('aria-pressed', 'false');
+  expect(workspace).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(workspace);
+  expect(workspace).toHaveAttribute('aria-pressed', 'true');
 });
-
 describe('SurfaceHost — share of the row', () => {
   const share = () => workspace()?.parentElement?.style.getPropertyValue('--mf-workspace-frac');
-
   it('gives the workspace half the row until it is dragged', () => {
     place(['chat', 'workspace']);
     render(<SurfaceHost />);
@@ -77,7 +72,6 @@ describe('SurfaceHost — share of the row', () => {
     act(() => useLayoutStore.getState().setTopFrac(0.3));
     expect(share()).toBe('0.7');
   });
-
   it('gives the survivor the whole row', () => {
     place(['workspace'], { chat: 0.3, workspace: 0.7 });
     render(<SurfaceHost />);
@@ -85,13 +79,11 @@ describe('SurfaceHost — share of the row', () => {
     expect(screen.queryByTestId('surf-divider-x')).toBeNull();
   });
 });
-
 describe('SurfaceHost — slide (W4)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
   });
-
   it('slides in beside the chat and settles', () => {
     render(<SurfaceHost />);
     act(() => place(['chat', 'workspace']));
@@ -192,45 +184,17 @@ describe('SurfaceHost — slide (W4)', () => {
   });
 });
 
-function observeWidth() {
-  const observers: ResizeObserverCallback[] = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: ResizeObserverCallback) {
-        observers.push(callback);
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  return (value: number) =>
-    act(() =>
-      observers.forEach((resize) =>
-        resize(
-          [
-            {
-              target: screen.getByTestId('chat-surface-stub').parentElement?.parentElement,
-              contentRect: { width: value },
-            } as unknown as ResizeObserverEntry,
-          ],
-          {} as ResizeObserver,
-        ),
-      ),
-    );
-}
-
 it('switches between mounted panes below their combined minimum width', () => {
-  const width = observeWidth();
+  const width = observeSurfaceWidth();
   place(['chat', 'workspace']);
-  render(<SurfaceHost />);
+  render(<SurfaceView collapsed />);
   const chat = screen.getByTestId('chat-surface-stub');
   const work = screen.getByTestId('workspace-surface-stub');
   const draft = screen.getByRole('textbox', { name: 'Draft' });
   fireEvent.change(draft, { target: { value: 'half a draft' } });
   width(640);
   expect(work.closest('[inert]')).not.toBeNull();
-  fireEvent.click(screen.getByTestId('chat-show-workspace'));
+  act(() => shortcutAction('workspace.toggle-workspace')?.(0));
   expect(chat.closest('[inert]')).not.toBeNull();
   expect(work.closest('[inert]')).toBeNull();
   act(() => shortcutAction('workspace.toggle-chat')?.(0));
@@ -253,13 +217,79 @@ it('switches between mounted panes below their combined minimum width', () => {
 });
 
 it.each(['open-file', 'open-diff'] as const)('reveals the workspace when %s reopens the selected tab', (type) => {
-  const width = observeWidth();
-  render(<SurfaceHost />);
+  const width = observeSurfaceWidth();
+  render(<SurfaceView collapsed />);
   width(640);
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();
-  fireEvent.click(screen.getByTestId('workspace-show-chat'));
+  act(() => shortcutAction('workspace.toggle-chat')?.(0));
   expect(workspace()?.closest('[inert]')).not.toBeNull();
   act(() => emitSurfaceIntent({ type, path: 'README.md' }));
   expect(workspace()?.closest('[inert]')).toBeNull();
+});
+
+it.each(['switch', 'shortcut', 'reveal-file'] as const)('shows Workspace on the first narrow %s action', (action) => {
+  const width = observeSurfaceWidth();
+  render(<SurfaceView collapsed />);
+  width(640);
+  render(<SurfaceRail />);
+
+  if (action === 'switch') fireEvent.click(screen.getByTestId('surface-rail-workspace'));
+  if (action === 'shortcut') act(() => shortcutAction('workspace.toggle-workspace')?.(0));
+  if (action === 'reveal-file') act(() => emitSurfaceIntent({ type: 'reveal-file', path: 'README.md' }));
+
+  expect(workspace()).toBeInTheDocument();
+  expect(workspace()).not.toHaveAttribute('inert');
+  expect(screen.getByTestId('chat-surface-stub').closest('[inert]')).not.toBeNull();
+});
+
+function SurfaceView({ collapsed = false }: { collapsed?: boolean }) {
+  useSurfaceShortcuts();
+  const view = useUiPrefs((state) => state.sidebarView);
+  return (
+    <>
+      {!collapsed && <SurfaceRail />}
+      {view === 'chats' && <SurfaceHost />}
+    </>
+  );
+}
+
+it.each([false, true])('returns from Settings to Workspace on one click (already open: %s)', (open) => {
+  const width = observeSurfaceWidth();
+  if (open) place(['chat', 'workspace']);
+  useUiPrefs.getState().setSidebarView('settings');
+  render(<SurfaceView />);
+  const button = screen.getByRole('button', { name: 'Workspace' });
+  fireEvent.click(button);
+  expect(useUiPrefs.getState().sidebarView).toBe('chats');
+  width(640);
+  expect(workspace()).toBeInTheDocument();
+  expect(workspace()).not.toHaveAttribute('inert');
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+});
+
+it('brings the hidden open pane forward without closing it', () => {
+  const width = observeSurfaceWidth();
+  place(['chat', 'workspace']);
+  render(<SurfaceView />);
+  width(640);
+  const button = screen.getByRole('button', { name: 'Workspace' });
+  fireEvent.click(button);
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(workspace()).not.toHaveAttribute('inert');
+});
+
+it.each(['chat', 'workspace'] as const)('opens %s from collapsed Settings via its shortcut', (surface) => {
+  const width = observeSurfaceWidth();
+  place(['chat', 'workspace']);
+  render(<SurfaceView collapsed />);
+  act(() => useUiPrefs.getState().setSidebarView('settings'));
+  expect(screen.queryByTestId('chat-thread-area')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Workspace' })).not.toBeInTheDocument();
+
+  act(() => shortcutAction(`workspace.toggle-${surface}`)?.(0));
+
+  expect(useUiPrefs.getState().sidebarView).toBe('chats');
+  width(640);
+  expect(screen.getByTestId(`${surface}-surface-stub`).closest('[inert]')).toBeNull();
 });

@@ -1,4 +1,4 @@
-//! Chip text (contract §1): `ChipPart = string | {token: TokenRef}` — a flat
+//! Chip text: `ChipPart = string | {token: TokenRef}` — a flat
 //! untagged union, NOT a tagged `Text{text}|Token{token}` pair.
 
 use serde::{Deserialize, Serialize};

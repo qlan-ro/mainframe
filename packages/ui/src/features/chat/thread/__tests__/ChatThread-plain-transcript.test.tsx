@@ -57,7 +57,7 @@ function Harness({ children, messages }: { children: ReactNode; messages: Thread
 }
 
 beforeEach(() => {
-  useUiPrefs.setState({ plainTranscript: true });
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -67,7 +67,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
-  useUiPrefs.setState({ plainTranscript: false });
+  useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   vi.unstubAllGlobals();
 });
 
@@ -112,6 +112,18 @@ describe('ChatThread — plain transcript list', () => {
     expect(viewport.className).toContain('overflow-y-auto');
   });
 
+  it('switches the live viewport between the plain owner and shadcn', () => {
+    const plain = renderViewport();
+    act(() => useUiPrefs.getState().setTranscriptScroller('shadcn'));
+    const scroller = screen.getByRole('region', { name: 'Messages' });
+    expect(scroller).toHaveAttribute('data-transcript-scroller', 'shadcn');
+    expect(plain).not.toBeInTheDocument();
+    expect(scroller).not.toContainElement(screen.getByTestId('chat-thread-footer'));
+    act(() => useUiPrefs.getState().setTranscriptScroller('plain'));
+    expect(scroller).not.toBeInTheDocument();
+    expect(screen.getByTestId('chat-thread-viewport')).toHaveAttribute('data-transcript-scroller', 'plain');
+  });
+
   it('puts the composer below the scroller, not inside it', () => {
     const viewport = renderViewport();
     const footer = screen.getByTestId('chat-thread-footer');
@@ -125,6 +137,35 @@ describe('ChatThread — plain transcript list', () => {
     readerScrollsTo(viewport, 300);
     act(() => emitUserSent(['thread-1']));
     expect(viewport.scrollTop).toBe(BOTTOM);
+  });
+
+  it('re-pins shadcn after this thread sends while a downward wheel is parked at the bottom', async () => {
+    useUiPrefs.setState({ transcriptScroller: 'shadcn' });
+    const viewport = renderViewport();
+    Object.defineProperties(viewport, {
+      scrollTop: { writable: true, value: BOTTOM },
+      scrollTo: {
+        value: ({ top }: ScrollToOptions) => {
+          viewport.scrollTop = top ?? 0;
+        },
+      },
+    });
+    fireEvent.wheel(viewport, { deltaY: 105 });
+    const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
+    emitUserSent(['other-thread']);
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(BOTTOM);
+
+    emitUserSent(['thread-1']);
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: SCROLL_HEIGHT + 104 });
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(BOTTOM + 104);
+
+    readerScrollsTo(viewport, 300);
+    emitUserSent(['other-thread']);
+    await nextFrame();
+    expect(viewport.scrollTop).toBe(300);
   });
 
   it('draws the edge fades as strips, not a mask on the scroller', () => {

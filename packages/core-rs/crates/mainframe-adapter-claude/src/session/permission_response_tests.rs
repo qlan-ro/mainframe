@@ -119,3 +119,29 @@ async fn failed_sidecar_write_still_sends_unchanged_question_input() {
     assert_eq!(forwarded["updatedInput"], input);
     assert!(forwarded.get("questionAnswers").is_none());
 }
+
+#[tokio::test]
+async fn reject_edit_sends_a_deny_without_interrupting_the_turn() {
+    let s = session();
+    let mut rx = spawned_with_stdin(&s);
+    let mut rejection = response(vec![]);
+    rejection.behavior = ControlBehavior::Deny;
+
+    s.respond_to_permission(rejection).await.unwrap();
+
+    assert_eq!(
+        read_json(&mut rx),
+        serde_json::json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "success",
+                "request_id": "req-1",
+                "response": {
+                    "behavior": "deny",
+                    "toolUseID": "tu-1",
+                    "message": "User denied permission"
+                }
+            }
+        })
+    );
+}

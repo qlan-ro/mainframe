@@ -75,6 +75,7 @@ vi.mock('../../layout/TitleBar', () => ({ TitleBar: counted('TitleBar') }));
 vi.mock('../../layout/NavRail', () => ({ NavRail: counted('NavRail') }));
 vi.mock('../../layout/AppSidebar', () => ({ AppSidebar: counted('AppSidebar') }));
 vi.mock('../../layout/ContentCard', () => ({ ContentCard: counted('ContentCard') }));
+vi.mock('@/features/session-tabs/use-session-tabs-sync', () => ({ useSessionTabsSync: () => {} }));
 vi.mock('../../layout/SurfaceHost', () => ({ SurfaceHost: counted('SurfaceHost') }));
 vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: counted('DirectoryPickerModal') }));
 vi.mock('@/features/files/FindInPathModal', () => ({ FindInPathModal: counted('FindInPathModal') }));

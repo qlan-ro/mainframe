@@ -1,7 +1,7 @@
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useMemo } from 'react';
 import { useTurnSelector, type TurnContextValue } from '../messages/turn/turn-context';
-import { foldsAway, leftOut } from '../view-model/turn/folded-away';
+import { foldsAway, leftOut } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/folded-away';
 
 /** Ids of the messages whose folded turn draws nothing for them, joined by `\0` (a string, so the selector compares by value). */
 function foldedAwayIds({ model, open }: TurnContextValue): string {

@@ -1,43 +1,73 @@
 export interface AskQuestion {
+  /** Codex's question id; a Claude question has none. */
+  id?: string;
   question: string;
   header?: string;
   options: { label: string; description?: string }[];
   multiSelect?: boolean;
 }
 
-export const OTHER = '__other__';
+/**
+ * The key a question's answer travels under: its Codex id when it has one
+ * (Codex may ask two questions with the same text), else its text, which is
+ * what the Claude CLI reads and which it keeps unique within a call.
+ */
+export const answerKey = (question: { id?: string; question: string }) => question.id || question.question;
 
+/** One question's answer as the daemon stores it (`claude-question-answers/<toolUseId>.json`). */
 export interface QuestionSelection {
   options: string[];
   other?: string;
   otherIndex?: number;
 }
 
-export function selectedAnswer(selections: ReadonlySet<string> | undefined, otherText: string): QuestionSelection {
-  const picks = [...(selections ?? [])].filter(Boolean);
-  const options = picks.filter((label) => label !== OTHER);
-  const other = selections?.has(OTHER) ? otherText.trim() : '';
-  if (!other) return { options };
-  const otherIndex = picks.indexOf(OTHER);
-  return otherIndex < options.length ? { options, other, otherIndex } : { options, other };
+/**
+ * What the questionnaire holds for one question: the chosen options and the
+ * typed answer. There is no separate note: the owner writes one in "Other".
+ */
+export interface QuestionPick {
+  options: string[];
+  other: string;
 }
 
-export function assembleAnswers(
-  questions: AskQuestion[],
-  selections: ReadonlyMap<number, ReadonlySet<string>>,
-  otherText: ReadonlyMap<number, string>,
-) {
-  const entries = questions.map((q, i) => {
-    const selected = selections.get(i);
-    const selection = selectedAnswer(selected, otherText.get(i) ?? '');
-    const chosen = [...(selected ?? [])]
-      .map((label) => (label === OTHER ? (selection.other ?? '') : label))
-      .filter(Boolean);
-    return { question: q.question, multiSelect: q.multiSelect, chosen, selection };
+/** The form field each question's answer controls share. */
+export const questionField = (index: number) => `q${index}`;
+
+/**
+ * Reads each question's answer from the questionnaire's form. A choice counts
+ * when its native control is checked; the typed answer counts only while the
+ * primitive gives it the field name, which it does only while it is selected
+ * (a single-choice question selects either a choice or the typed answer).
+ */
+export function readPicks(form: HTMLFormElement, count: number): QuestionPick[] {
+  return Array.from({ length: count }, (_, index) => {
+    const field = questionField(index);
+    const checked = form.querySelectorAll<HTMLInputElement>(
+      `input[type=radio][name="${field}"]:checked, input[type=checkbox][name="${field}"]:checked`,
+    );
+    const typed = form.querySelector<HTMLInputElement>(`input[type=text][name="${field}"]`);
+    return {
+      options: Array.from(checked, (input) => input.value),
+      other: typed?.value.trim() ?? '',
+    };
   });
-  const structured = Object.fromEntries(entries.map(({ question, selection }) => [question, selection]));
-  const answers = Object.fromEntries(
-    entries.map(({ question, multiSelect, chosen }) => [question, multiSelect ? chosen : (chosen[0] ?? '')]),
-  );
+}
+
+/**
+ * The CLI's answer map and the saved answers, each keyed by `answerKey`. A
+ * question with no choice and no typed answer (skipped, or left open) is in neither.
+ */
+export function assembleAnswers(questions: readonly AskQuestion[], picks: readonly (QuestionPick | undefined)[]) {
+  const answers: Record<string, string | string[]> = {};
+  const structured: Record<string, QuestionSelection> = {};
+  questions.forEach((question, index) => {
+    const pick = picks[index];
+    if (!pick) return;
+    const chosen = pick.other ? [...pick.options, pick.other] : pick.options;
+    if (!chosen.length) return;
+    const key = answerKey(question);
+    answers[key] = question.multiSelect ? chosen : chosen[0]!;
+    structured[key] = { options: pick.options, ...(pick.other && { other: pick.other }) };
+  });
   return { answers, structured };
 }

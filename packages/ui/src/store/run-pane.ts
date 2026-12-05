@@ -1,4 +1,4 @@
-import type { TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptToolCallPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { sameAgentTab, type WorkflowAgentTab } from './agent-tab-identity';
 
 /**

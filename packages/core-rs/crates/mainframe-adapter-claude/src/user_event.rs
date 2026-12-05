@@ -13,19 +13,21 @@ use crate::skill_path::{read_skill_content, resolve_existing_skill_path, resolve
 const COMPACT_SUMMARY_PREAMBLE: &str =
     "This session is being continued from a previous conversation that ran out of context";
 
-fn is_local_command_wrapper(trimmed: &str) -> bool {
-    const OPENS: [&str; 3] = [
-        "<local-command-stdout>",
-        "<local-command-stderr>",
-        "<local-command-caveat>",
-    ];
-    const CLOSES: [&str; 3] = [
-        "</local-command-stdout>",
-        "</local-command-stderr>",
-        "</local-command-caveat>",
-    ];
-    OPENS.iter().any(|o| trimmed.starts_with(o)) && CLOSES.iter().any(|c| trimmed.ends_with(c))
+pub(crate) fn is_local_command_wrapper(text: &str) -> bool {
+    let text = text.trim();
+    [
+        ("<local-command-stdout>", "</local-command-stdout>"),
+        ("<local-command-stderr>", "</local-command-stderr>"),
+        ("<local-command-caveat>", "</local-command-caveat>"),
+    ]
+    .iter()
+    .any(|(open, close)| {
+        text.strip_prefix(open)
+            .and_then(|body| body.split_once(close))
+            .is_some_and(|(_, rest)| rest.is_empty())
+    })
 }
+
 fn is_interrupt_marker(trimmed: &str) -> bool {
     const PREFIX: &str = "[Request interrupted by user";
     trimmed.starts_with(PREFIX)
@@ -137,7 +139,10 @@ fn handle_user_text(
     }
     if !is_replay && !is_meta {
         let trimmed = text.trim();
-        if !trimmed.is_empty() && !trimmed.starts_with(COMPACT_SUMMARY_PREAMBLE) {
+        if !trimmed.is_empty()
+            && !is_local_command_wrapper(trimmed)
+            && !trimmed.starts_with(COMPACT_SUMMARY_PREAMBLE)
+        {
             sink.on_cli_message(trimmed);
         }
     }
@@ -156,7 +161,7 @@ fn handle_user_blocks(
     let tur = event
         .get("tool_use_result")
         .or_else(|| event.get("toolUseResult"));
-    let tool_result_content = build_tool_result_blocks(message, tur);
+    let tool_result_content = build_tool_result_blocks(event, message, tur);
     if !tool_result_content.is_empty() {
         let vendor_id = event
             .get("uuid")

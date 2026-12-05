@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { hasTraceEvents, noteScrollTrace } from '../../thread/scroll-trace-events';
-import type { Step } from '../../view-model/turn/group-steps';
-import type { TurnModel } from '../../view-model/turn/types';
+import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useTranscriptScope } from './transcript-scope';
 
 export function useTraceTurnState(model: TurnModel, open: (key: string) => boolean) {

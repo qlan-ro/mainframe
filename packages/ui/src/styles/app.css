@@ -9,6 +9,7 @@
 @import './globals.css';
 @import './domain-tokens.css';
 @import './toasts.css';
+@import './graphite.css';
 
 /* Source detection roots at the entry sheet's directory (which would scan only
    styles/); the v2 sheet points at its own tree, this points at the rest. */

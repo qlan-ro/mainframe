@@ -184,3 +184,67 @@ fn synthesizes_setup_disabled_command_error() {
                        "content":"/artifacts isn't available while DISABLE_TELEMETRY is set."}});
     assert!(synthesize_command_error(&prompt, "c1").is_none());
 }
+
+/// History replays an `html_render` call (todo #437) without its document,
+/// as the live stream does.
+#[test]
+fn drops_the_document_from_an_html_render_call_in_history() {
+    let entry = json!({
+        "type": "assistant",
+        "uuid": "a1",
+        "timestamp": "2026-12-01T00:00:01Z",
+        "message": { "content": [{
+            "type": "tool_use", "id": "toolu_1", "name": "mcp__mainframe__html_render",
+            "input": { "html": "<p>x</p>", "title": "Chart" }
+        }]}
+    });
+    let msg = convert_history_entry(&entry, "c1", &mut std::collections::HashSet::new()).unwrap();
+    assert_eq!(
+        serde_json::to_value(&msg.content[0]).unwrap()["input"],
+        json!({ "title": "Chart", "htmlBytes": 8 })
+    );
+}
+
+#[test]
+fn compact_stdout_echo_is_hidden_in_history() {
+    let stdout = "<local-command-stdout>Compacted </local-command-stdout>";
+    let prompt = format!("Explain {stdout} in the transcript.");
+    let mut seen = std::collections::HashSet::new();
+    for content in [json!(stdout), json!([{"type": "text", "text": stdout}])] {
+        let entry = json!({"type": "user", "message": {"role": "user", "content": content}});
+        assert!(convert_history_entry(&entry, "test-chat", &mut seen).is_none());
+    }
+    let entry = json!({
+        "type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}
+    });
+    let message = convert_history_entry(&entry, "test-chat", &mut seen).unwrap();
+    assert_eq!(message.content, vec![text_block(prompt)]);
+}
+
+#[test]
+fn keeps_wrapper_only_string_prompt_in_history() {
+    assert_wrapper_only_prompt_survives_history(false);
+}
+
+#[test]
+fn keeps_wrapper_only_text_block_prompt_in_history() {
+    assert_wrapper_only_prompt_survives_history(true);
+}
+
+fn assert_wrapper_only_prompt_survives_history(text_block_content: bool) {
+    let stdout = "<local-command-stdout>Example</local-command-stdout>";
+    let content = if text_block_content {
+        json!([{"type": "text", "text": stdout}])
+    } else {
+        json!(stdout)
+    };
+    for (field, value) in [
+        ("promptSource", json!("sdk")),
+        ("origin", json!({"kind": "human"})),
+    ] {
+        let mut entry = json!({"type": "user", "message": {"role": "user", "content": content}});
+        entry[field] = value;
+        let message = convert_history_entry(&entry, "test-chat", &mut Default::default()).unwrap();
+        assert_eq!(message.content, vec![text_block(stdout.to_string())]);
+    }
+}

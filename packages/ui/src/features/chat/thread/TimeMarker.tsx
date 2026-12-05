@@ -1,8 +1,8 @@
 import { Checkpoint } from '../messages/Checkpoint';
 import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useChatExtrasSelector } from '../runtime/chat-extras';
-import { isPlaceholder } from '../view-model/placeholder';
-import { timeMarker } from '../view-model/time-markers';
+import { isPlaceholder } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
+import { timeMarker } from '@qlan-ro/mainframe-client-core/transcript/view-model/time-markers';
 
 /** The centred time above a message, where the conversation starts or resumes (T1b). */
 export function TimeMarker({ index }: { index: number }) {

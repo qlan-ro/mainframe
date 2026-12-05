@@ -142,6 +142,12 @@ export function resolveOklch(value: string, lookup: (token: string) => string, s
     };
   }
 
+  const srgb = v.match(/^color-mix\(in srgb, (var\(--[\w-]+\)) ([\d.]+)%, (var\(--[\w-]+\))\)$/);
+  if (srgb) {
+    const fg = toRgba(resolveOklch(srgb[1]!, lookup, seen));
+    const bg = toRgba(resolveOklch(srgb[3]!, lookup, seen));
+    return rgbToOklch(composite({ ...fg, a: Number(srgb[2]) / 100 }, bg));
+  }
   const mix = v.match(/^color-mix\(\s*in\s+oklch\s*,\s*(.+)\)$/i);
   if (mix) return mixOklch(splitTop(mix[1]!), lookup, seen);
 

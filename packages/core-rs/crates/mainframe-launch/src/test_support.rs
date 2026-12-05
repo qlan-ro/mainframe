@@ -101,16 +101,16 @@ pub(crate) fn write_ready_term_ignoring_cloudflared(dir: &Path) -> String {
     )
 }
 
-/// Like [`write_fake_cloudflared`], but appends one line to `spawns.log` and
-/// mints a distinct URL per invocation, so tests can count spawns and tell a
-/// reused tunnel from a respawned one.
+/// Like [`write_fake_cloudflared`], but appends one line to `spawns.log` (its
+/// arguments, see [`spawn_args`]) and mints a distinct URL per invocation, so
+/// tests can count spawns and tell a reused tunnel from a respawned one.
 pub(crate) fn write_counting_cloudflared(dir: &Path) -> String {
     let log = dir.join("spawns.log");
     write_script(
         dir,
         "counting-cloudflared.sh",
         &format!(
-            "echo spawn >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
+            "echo \"spawn $*\" >> {log}\nn=$(wc -l < {log} | tr -d ' ')\necho \"https://abc-def$n.trycloudflare.com\"\necho 'Registered tunnel connection'\nsleep 100\n",
             log = log.to_string_lossy()
         ),
     )
@@ -124,6 +124,17 @@ pub(crate) fn write_slow_cloudflared(dir: &Path) -> String {
         "slow-cloudflared.sh",
         "sleep 0.3\necho 'https://abc-def.trycloudflare.com'\necho 'Registered tunnel connection'\nsleep 100\n",
     )
+}
+
+/// The arguments of each [`write_counting_cloudflared`] spawn, in order.
+pub(crate) fn spawn_args(dir: &Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("spawns.log"))
+        .map(|s| {
+            s.lines()
+                .map(|line| line.trim_start_matches("spawn").trim().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Number of times a [`write_counting_cloudflared`] script has been spawned.

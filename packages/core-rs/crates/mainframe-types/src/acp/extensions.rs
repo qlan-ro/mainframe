@@ -94,6 +94,9 @@ pub struct ItemMeta {
     /// its `title` is the task description, not a tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<bool>,
+    /// On a failed tool call: it never ran, because it was refused (#563).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_denied: Option<bool>,
     /// On a sub-agent card: it has more steps than the preview it carries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent_earlier_steps: Option<bool>,

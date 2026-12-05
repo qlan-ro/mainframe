@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ChatPermissionEntry } from '../chat/controller/chat-thread-state';
+import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
   tool: 'Tool Request',
@@ -19,6 +19,7 @@ export function gateKind(entry: ChatPermissionEntry): GateKind {
 
 const simpleQuestionSchema = z.tuple([
   z.object({
+    id: z.string().optional(),
     question: z.string().min(1),
     multiSelect: z.literal(false).optional(),
     options: z.array(z.object({ label: z.string().min(1) })).min(1),

@@ -23,6 +23,16 @@ describe('ChatSurface conversation', () => {
     expect(screen.queryByTestId('chat-thread')).toBeNull();
   });
 
+  it('shows initialization after starting a draft with no projects configured', () => {
+    state.projects = [];
+    state.draftMap = new Map();
+    state.initialization = { status: 'initializing' };
+    render(<ChatSurface />);
+
+    expect(screen.getByText('Initializing session…')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-firstrun')).toBeNull();
+  });
+
   it('does not show the first-run hero once the draft is set to "No project" (todo #346)', () => {
     state.projects = [];
     state.listed = true;
@@ -123,17 +133,6 @@ describe('ChatSurface conversation', () => {
   it('hides ChatThread during the initial idle render for a project-filtered draft', () => {
     state.draftMap = new Map();
     state.filterProjectIds = new Set(['proj-a']);
-    state.initialization = { status: 'idle' };
-    render(<ChatSurface />);
-
-    expect(screen.getByText('Initializing session…')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-thread')).toBeNull();
-  });
-
-  it('waits on a pending target instead of flashing choose-a-project on the no-pill path', () => {
-    state.draftMap = new Map();
-    state.filterProjectIds = new Set();
-    state.pendingProjectId = 'proj-a';
     state.initialization = { status: 'idle' };
     render(<ChatSurface />);
 

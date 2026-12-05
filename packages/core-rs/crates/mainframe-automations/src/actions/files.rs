@@ -1,4 +1,4 @@
-//! files.append / files.write / files.read. Contract §5: append/write have no
+//! Files.append / files.write / files.read. Append/write have no
 //! outputs; read exposes `content` only (text, or trimmed non-empty lines with
 //! `outputAs: "lines"`).
 

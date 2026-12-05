@@ -110,8 +110,9 @@ function TraceCollapsible({
 function TraceCollapsibleTrigger({
   className,
   children,
+  quietChevron = false,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild'>) {
+}: Omit<React.ComponentProps<typeof CollapsibleTrigger>, 'asChild'> & { quietChevron?: boolean }) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
@@ -122,7 +123,13 @@ function TraceCollapsibleTrigger({
       {...props}
     >
       {children}
-      <TraceIcon className="transition-transform motion-reduce:transition-none group-aria-expanded/trace-collapsible-trigger:rotate-90">
+      <TraceIcon
+        className={cn(
+          'transition-transform motion-reduce:transition-none group-aria-expanded/trace-collapsible-trigger:rotate-90',
+          quietChevron &&
+            'opacity-0 group-hover/trace-collapsible-trigger:opacity-100 group-focus-visible/trace-collapsible-trigger:opacity-100 group-aria-expanded/trace-collapsible-trigger:opacity-100',
+        )}
+      >
         <ChevronRightIcon />
       </TraceIcon>
     </CollapsibleTrigger>
@@ -130,18 +137,31 @@ function TraceCollapsibleTrigger({
 }
 
 function TraceCollapsibleContent({
+  keepMounted = false,
   inset = true,
+  guide = true,
+  animate = true,
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & { inset?: boolean }) {
+}: Omit<React.ComponentProps<typeof CollapsibleContent>, 'asChild'> & {
+  keepMounted?: boolean;
+  inset?: boolean;
+  /** The guide line beside an inset list of steps; off for a body that carries its own border (code, a diff, a terminal). */
+  guide?: boolean;
+  /** The height animation; off where something else holds the row in place (the transcript's row anchor). */
+  animate?: boolean;
+}) {
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
+      forceMount={keepMounted ? true : undefined}
       className={cn(
         'min-w-0',
+        keepMounted && 'data-closed:hidden',
         !inset && className,
         inset &&
+          animate &&
           'overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] motion-safe:data-open:animate-accordion-down motion-safe:data-closed:animate-accordion-up',
       )}
       {...props}
@@ -150,7 +170,8 @@ function TraceCollapsibleContent({
         <div
           data-slot="trace-collapsible-content-inner"
           className={cn(
-            'mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground',
+            'mt-2 mb-1 min-w-0 pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground',
+            guide ? 'ml-[calc(--spacing(2)-1px)] border-l' : 'ml-2',
             className,
           )}
         >

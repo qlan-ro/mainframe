@@ -68,6 +68,8 @@ mod handoff_send;
 mod history;
 mod history_refresh;
 mod idle_maintenance;
+mod input_receipts;
+pub use input_receipts::{InputReceipt, SteerHandoff};
 mod initial_history;
 mod lifecycle_api;
 #[cfg(test)]
@@ -159,6 +161,10 @@ pub(crate) mod tests;
 
 #[cfg(test)]
 mod idle_compaction_tests;
+
+#[cfg(test)]
+#[path = "chat_manager/abandoned_compaction_tests.rs"]
+mod abandoned_compaction_tests;
 #[cfg(test)]
 mod idle_test_session;
 

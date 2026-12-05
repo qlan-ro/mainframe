@@ -129,3 +129,17 @@ fn run_status_maps_paused_distinctly_from_stopped_while_the_tracker_still_ends_i
 fn run_status_returns_none_for_an_unrecognized_status() {
     assert_eq!(run_status("nonsense"), None);
 }
+
+#[test]
+fn unknown_status_warning_omits_cli_text() {
+    let output = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(output.reopen().unwrap())
+        .finish();
+    tracing::subscriber::with_default(subscriber, || {
+        task_update_action("private-cli-status");
+    });
+    let log = std::fs::read_to_string(output.path()).unwrap();
+    assert!(log.contains("unknown claude workflow task status"));
+    assert!(!log.contains("private-cli-status"));
+}

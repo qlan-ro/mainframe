@@ -34,6 +34,12 @@ export const failed = {
   result: 'Exit code 1\nboom',
   providerMetadata: { mainframe: { acpStatus: 'failed' } },
 } as const;
+/** Refused before it ran (#563): ACP says `failed`, the daemon's `toolDenied` says why. */
+export const denied = {
+  isError: true,
+  result: 'User denied permission',
+  providerMetadata: { mainframe: { acpStatus: 'failed', denied: true } },
+} as const;
 
 export const text = (value: string) => ({ type: 'text', text: value }) as const;
 
@@ -102,7 +108,7 @@ export const prompt = (
   const { turn = id, ...rest } = more;
   return user(value, id, { ...custom, turn: stamp(turn, 'prompt', rest) });
 };
-export const user = (value: string, id = 'user', custom: object = {}): ThreadMessage =>
+export const user = (value: string, id = 'user', custom: object = {}): Extract<ThreadMessage, { role: 'user' }> =>
   ({
     id,
     role: 'user',
@@ -110,7 +116,7 @@ export const user = (value: string, id = 'user', custom: object = {}): ThreadMes
     content: [{ type: 'text', text: value }],
     attachments: [],
     metadata: { custom: { mainframe: custom } },
-  }) as unknown as ThreadMessage;
+  }) as unknown as Extract<ThreadMessage, { role: 'user' }>;
 export const system = (id: string, custom: object): ThreadMessage =>
   ({
     id,

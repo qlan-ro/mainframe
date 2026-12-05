@@ -9,7 +9,7 @@
  * Anatomy:
  *   Header row: Sparkles icon (text-primary) + "Review comment" + range label
  *     (mono) + close button
- *   Snippet block (when lineContent provided): bg-muted, SnippetLines rows
+ *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
  *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
  *   Textarea: ⌘↩ to submit
  *   Footer: "⌘↩ to add" hint + Cancel + "Add context" + Send
@@ -28,6 +28,7 @@
 import { useEffect, useRef } from 'react';
 import { Send, Sparkles, X } from 'lucide-react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
+import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Textarea } from '@/components/ui/textarea';
@@ -110,13 +111,16 @@ export function InlineCommentWidget({
           </Hint>
         </div>
 
-        {/* Code snippet preview */}
+        {/* Code snippet preview: a standalone Code Block, capped as the docs' Height example caps one. */}
         {lineContent && (
-          <div
-            data-testid="editor-comment-widget-snippet"
-            className="max-h-30 overflow-auto border-b border-border bg-muted py-1"
-          >
-            <SnippetLines lines={lineContent.split('\n')} start={lineNumber ?? 1} />
+          <div data-testid="editor-comment-widget-snippet" className="border-b border-border p-2">
+            <CodeBlock size="sm">
+              <SnippetLines
+                className="max-h-30 scroll-fade-y"
+                lines={lineContent.split('\n')}
+                start={lineNumber ?? 1}
+              />
+            </CodeBlock>
           </div>
         )}
 

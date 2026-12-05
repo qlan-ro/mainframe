@@ -171,6 +171,7 @@ async fn owed_results_survive_a_restart_but_wake_the_parent_only_after_it_spawns
     let restarted = Arc::new(crate::service::OrchestrationService::new(
         Arc::new(port.clone()),
         Arc::new(f.tasks.clone()),
+        Arc::new(crate::test_support::FakePreviews::default()),
         "test",
         1,
     ));
@@ -232,7 +233,7 @@ async fn a_task_is_not_finished_while_its_subtasks_result_is_being_delivered() {
         let (svc, lead_id) = (Arc::clone(&svc), lead_id.clone());
         Box::pin(async move {
             // Not awaited: ending the task flushes, which waits for this send.
-            tokio::spawn(async move { svc.advance(&lead_id, false).await });
+            tokio::spawn(async move { svc.advance(&lead_id, None).await });
             for _ in 0..10 {
                 tokio::task::yield_now().await;
             }
@@ -257,4 +258,32 @@ async fn a_read_nobody_is_left_to_receive_acknowledges_nothing() {
     run(&f, &f.ctx, Tool::TaskStatus, json!({ "taskId": task.id })).await;
     assert_eq!(f.tasks.find(&task.id).unwrap().delivery, TaskDelivery::Owed);
     assert!(f.svc.outbox.has_for("parent"));
+}
+
+#[tokio::test]
+async fn idle_child_with_background_work_waits_for_the_follow_up_turn() {
+    let f = fixture();
+    f.port.lock().steer_fails = false;
+    let task = delegated(&f).await;
+    let child = &task.child_chat_id;
+    f.port.update(child, |c| c.background_work = true);
+    finish(&f, child, "interim").await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Running);
+    assert!(f.port.lock().steered.is_empty());
+
+    f.port.update(child, |c| {
+        c.background_work = false;
+        c.working = true;
+    });
+    announce(&f.svc, child).await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Running);
+    finish(&f, child, "final answer").await;
+    assert_eq!(status_of(&f, &task.id), TaskStatus::Completed);
+    assert_eq!(
+        f.tasks.find(&task.id).unwrap().delivery,
+        TaskDelivery::Delivered
+    );
+    let state = f.port.lock();
+    assert_eq!(state.steered.len(), 1);
+    assert!(state.steered[0].1.contains("final answer"));
 }

@@ -11,6 +11,7 @@ type TraceEvents = {
   'history.tail': [replaced: number];
   'history.trim': [floor: string];
   'history.floor': [floor: string];
+  'history.request': [];
 };
 
 export type TraceEventKind = keyof TraceEvents;

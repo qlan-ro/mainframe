@@ -29,7 +29,8 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 /// mode is the slowest legitimate call, and fixtures bound it far below this.
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(reqwest::Client::new);
+static CLIENT: LazyLock<Result<reqwest::Client, reqwest::Error>> =
+    LazyLock::new(mainframe_runtime::http::client);
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -82,7 +83,13 @@ pub async fn call_tool(
         "method": "tools/call",
         "params": { "name": tool, "arguments": arguments },
     });
-    let response = CLIENT
+    let client = match CLIENT.as_ref() {
+        Ok(client) => client,
+        Err(error) => {
+            return McpOutcome::failed(format!("mcp client initialization failed: {error}"));
+        }
+    };
+    let response = client
         .post(&launch.url)
         .timeout(CALL_TIMEOUT)
         .bearer_auth(launch.token.expose())

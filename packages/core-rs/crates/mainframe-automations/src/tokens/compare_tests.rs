@@ -1,6 +1,5 @@
-//! Comparator matrix (contract §1/A3). Unset tokens are false, never
-//! an error; scalar comparators reject array operands/values outright
-//! (a joined-string coincidence must not match).
+//! Comparator matrix. Unset tokens are false, never an error; scalar comparators reject array
+//! operands/values outright (a joined-string coincidence must not match).
 
 use std::sync::Arc;
 

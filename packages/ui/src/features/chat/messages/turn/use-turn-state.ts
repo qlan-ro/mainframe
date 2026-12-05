@@ -20,7 +20,7 @@ import {
 } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
-import type { Turn, TurnModel } from '../../view-model/turn/types';
+import type { Turn, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { disclosureStore } from './disclosure-store';
 import { turnState, turnUnclear, type LiveChildren } from './live-children';
 import { turnDisclosureStore } from './turn-disclosure-store';

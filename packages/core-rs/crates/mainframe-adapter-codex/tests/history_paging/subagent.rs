@@ -15,6 +15,7 @@ async fn a_sub_agent_spanning_pages_is_one_card_equal_to_the_whole_read() {
     std::fs::write(&rollout, format!("{spawn}\n")).unwrap();
     let (_db, registry) = common::temp_registry(&[("thread-1", None, None, rollout.to_str())]);
     session.set_scan_deps(mainframe_adapter_codex::CodexScanDeps {
+        question_records: None,
         registry,
         rollout: mainframe_adapter_codex::rollout_reader::RolloutReaderDeps {
             sessions_root: Some(dir.path().into()),

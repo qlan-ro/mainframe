@@ -4,7 +4,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { buildChatExtras } from '../../../runtime/chat-extras';
-import { createChatThreadState } from '../../../controller/chat-thread-state';
+import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import { installGateLayout } from '../../../gates/__tests__/gate-layout';
 import { ChatGateMount } from '../../../gates/ChatGateMount';
@@ -71,7 +71,12 @@ it('never reads as finished: no record, its progress waits on you, and the step 
   expect(screen.queryByTestId(/^chat-work-toggle-/)).toBeNull();
   expect(screen.getByTestId('chat-turn-progress')).toHaveAttribute('data-phase', 'needs-you');
   expect(screen.getByTestId('chat-turn-progress-text')).toHaveTextContent('Waiting on you');
-  expect(screen.getByTestId('chat-row-guarded-receipt')).toHaveTextContent('needs approval');
+  // The step that waits is a plain running line; the question is the gate's card, outside the steps (T1k).
+  const row = screen.getByTestId('chat-row-guarded');
+  expect(row.querySelector('[data-slot="trace-line"]')).toHaveAttribute('data-status', 'running');
+  expect(row.querySelector('[data-status="warn"]')).toBeNull();
+  expect(screen.queryByTestId('chat-row-guarded-receipt')).toBeNull();
+  expect(row.closest('[data-testid="chat-thread-gate-slot"]')).toBeNull();
   // The reply isn't done, so it offers no copy of itself; the viewer's own message does.
   expect(screen.getAllByTestId('chat-message-copy')).toHaveLength(1);
 });

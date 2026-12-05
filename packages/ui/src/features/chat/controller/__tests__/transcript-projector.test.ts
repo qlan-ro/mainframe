@@ -6,10 +6,14 @@
  * queued/pending turns still follow the transcript in a linear parent chain.
  */
 import { describe, expect, it } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
-import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../chat-thread-state';
+import {
+  createChatThreadState,
+  reduceChatThreadState,
+  type ChatThreadState,
+} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { projectChatThreadRepository } from '../project-messages';
 import { TranscriptProjector } from '../transcript-projector';
 import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';

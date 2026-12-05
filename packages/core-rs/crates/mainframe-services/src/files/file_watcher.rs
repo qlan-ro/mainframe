@@ -5,7 +5,7 @@
 //! keep each watcher alive until its final subscriber leaves.
 //!
 //! A watcher is never dropped while the map lock is held. On macOS, dropping
-//! an FSEvents watcher waits for its run loop to go idle, and the run loop's
+//! an FSEvents watcher joins its run-loop thread, and the run loop's
 //! event callback takes the map lock, so dropping under the lock can hang.
 
 use mainframe_types::sync::LockExt as _;
@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use mainframe_types::events::DaemonEvent;
-use notify::{RecursiveMode, Watcher};
+use notify::{Config, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
@@ -132,7 +132,10 @@ impl FileWatcherService {
             target_name,
         );
 
-        let mut watcher = match notify::recommended_watcher(handler) {
+        // Preserve close-after-write events without triggering a reload on reads.
+        let config =
+            Config::default().with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE);
+        let mut watcher = match RecommendedWatcher::new(handler, config) {
             Ok(watcher) => watcher,
             Err(err) => {
                 tracing::warn!(error = ?err,

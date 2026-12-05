@@ -1,6 +1,6 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { describe, expect, it } from 'vitest';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { mergeSteps } from '../merge-steps';
 
 type Spec = { key: string; part: Record<string, unknown>; source?: string };

@@ -58,6 +58,8 @@ fn tool_use(id: &str, name: &str, command: Option<&str>) -> MessageContent {
 
 fn tool_result(tool_use_id: &str, is_error: bool) -> MessageContent {
     MessageContent::Node(MessageContentNode::ToolResult {
+        denied: false,
+        interrupted: false,
         tool_use_id: tool_use_id.to_string(),
         content: "done".to_string(),
         is_error,

@@ -1,9 +1,7 @@
-//! The webhook ingest pipeline end-to-end over a real store: valid+matching
-//! starts a run with the payload Record + captures the in-memory sample; bad
-//! signature 401s; preset mismatch 204s; a replayed delivery id is a 200 no-op;
-//! stale deliveries drop; disabled automations accept silently without a run
-//! (A7 + contract §4). Also covers the durable delivery stamp the editor's
-//! registration panel reads.
+//! The webhook ingest pipeline end-to-end over a real store: valid+matching starts a run with the
+//! payload Record + captures the in-memory sample; bad signature 401s; preset mismatch 204s; a
+//! replayed delivery id is a 200 no-op; stale deliveries drop; disabled automations accept silently
+//! without a run. It also covers the durable delivery stamp the editor's registration panel reads.
 
 use serde_json::json;
 
@@ -15,7 +13,7 @@ use super::webhook_ingest_test_support::{NOW_MS, harness, headers, opened_body};
 use super::webhook_tests::sign;
 
 #[tokio::test]
-async fn valid_matching_delivery_starts_a_run_with_payload_and_sample() {
+async fn valid_matching_delivery_starts_a_run_with_its_payload() {
     let h = harness(Some(WebhookPreset::GithubPrOpened)).await;
     let body = opened_body();
 
@@ -40,13 +38,6 @@ async fn valid_matching_delivery_starts_a_run_with_payload_and_sample() {
         "X-GitHub-Event is merged into the payload"
     );
     assert_eq!(payload["pull_request"]["html_url"], "https://x/pr/1");
-
-    // The latest matching payload is sampled in-memory (R3).
-    let automation_id = h.automations.list().await.unwrap()[0].id.clone();
-    assert_eq!(
-        h.processor.latest_sample(&automation_id, "wt").unwrap(),
-        payload
-    );
 }
 
 #[tokio::test]
@@ -67,7 +58,6 @@ async fn bad_signature_is_rejected_before_anything_else() {
             .unwrap()
             .is_empty()
     );
-    assert!(h.processor.latest_sample(&automation_id, "wt").is_none());
 }
 
 #[tokio::test]
@@ -147,7 +137,7 @@ async fn replayed_delivery_id_is_a_silent_no_op() {
         WebhookDecision::Accepted { run_id: Some(_) }
     ));
 
-    // Same X-GitHub-Delivery again: dedup on `wt|d-1` → 200 no-op (A7).
+    // Same X-GitHub-Delivery again: dedup on `wt|d-1` → 200 no-op.
     let replay = h
         .processor
         .process("hook-1", &headers(&h, &body, "d-1"), &body, NOW_MS)
@@ -173,7 +163,7 @@ async fn stale_deliveries_drop_and_missing_timestamps_are_accepted() {
     let h = harness(Some(WebhookPreset::GithubPrOpened)).await;
     let body = opened_body();
 
-    // 11 minutes old — beyond the A7 window.
+    // 11 minutes old — beyond the 10-minute window.
     let mut stale = headers(&h, &body, "d-1");
     stale.timestamp = Some(((NOW_MS - 11 * 60_000) / 1000).to_string());
     let decision = h.processor.process("hook-1", &stale, &body, NOW_MS).await;
@@ -228,8 +218,6 @@ async fn disabled_automation_accepts_silently_without_a_run() {
             .unwrap()
             .is_empty()
     );
-    // The sample still captures — the editor can use it once re-enabled.
-    assert!(h.processor.latest_sample(&automation_id, "wt").is_some());
 }
 
 #[tokio::test]

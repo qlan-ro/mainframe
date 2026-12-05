@@ -1,6 +1,6 @@
-//! run_action verb: renders every ChipText param into one joined string
+//! Run_action verb: renders every ChipText param into one joined string
 //! (literal substitution) EXCEPT run_command's `script`, which keeps chip
-//! boundaries as raw `{literal}|{chip}` parts so A1's per-chip env-var
+//! boundaries as raw `{literal}|{chip}` parts so per-chip env-var
 //! injection applies.
 
 use std::sync::Arc;
@@ -119,7 +119,7 @@ impl RunActionVerb {
 }
 
 /// Every param renders to one string; run_command's `script` keeps chip
-/// boundaries (A1). `outputAs` is merged only for the two actions that
+/// boundaries. `outputAs` is merged only for the two actions that
 /// declare it — injecting it into every action would corrupt e.g.
 /// notion.add_row's catchall property schema.
 pub(crate) fn build_action_input(
@@ -145,7 +145,7 @@ pub(crate) fn build_action_input(
     Value::Object(input)
 }
 
-/// A1: each token part becomes its own `{chip}` entry — never spliced into a
+/// Each token part becomes its own `{chip}` entry — never spliced into a
 /// shared string with literal text. Unset tokens render empty.
 fn script_parts(chip_text: &ChipText, scope: &Scope<'_>) -> Value {
     Value::Array(

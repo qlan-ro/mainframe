@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Linking } from 'react-native';
+import type { WebView } from 'react-native-webview';
+import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
+import { decodeEmbedEvent, embedExternalLink } from '../../../lib/transcript-bridge';
+
+type ChatCommand = { type: 'send'; text: string } | { type: 'stop' };
+type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
+type CommandOutcome = 'accepted' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+
+function commandDiagnostic(command: Command, outcome: CommandOutcome, started: number) {
+  if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
+    console.info('[shared transcript]', command.type, outcome, Date.now() - started);
+  }
+  return outcome === 'accepted';
+}
+
+const emptyState = { chatId: '', load: 'idle', canSend: false, running: false, queuedCount: 0 };
+
+export function useTranscriptBridge(
+  document: string,
+  chatId: string | undefined,
+  theme: string,
+  fontScale: number,
+  generation: string,
+) {
+  const [readyGeneration, setReadyGeneration] = useState('');
+  const ready = readyGeneration === generation;
+  const [state, setState] = useState(emptyState);
+  const [failed, setFailed] = useState(false);
+  const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const { endpoint, opened } = useChatSelection({
+    chatId: ready && !failed ? chatId : undefined,
+    theme,
+    fontScale,
+    generation,
+    request,
+    setFailed,
+  });
+
+  useEffect(() => {
+    setReadyGeneration('');
+    setState(emptyState);
+    setFailed(false);
+  }, [generation]);
+
+  useEffect(() => {
+    if (!document || ready || failed) return;
+    const timeout = setTimeout(() => setFailed(true), 15000);
+    return () => clearTimeout(timeout);
+  }, [document, generation, ready, failed]);
+
+  return {
+    web,
+    state: ready ? state : emptyState,
+    failed,
+    receive,
+    chatRequest: (id: string, command: ChatCommand) => request(command, () => ready && id === opened.current),
+  };
+
+  function receive(data: string) {
+    const event = decodeEmbedEvent(data);
+    if (!event) return;
+    if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1' && event.type === 'chat-state') {
+      console.info('[shared transcript]', event.load, event.runState);
+    }
+    if (event.type === 'ready') {
+      if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
+      setReadyGeneration(generation);
+    }
+    if (event.type === 'error') setFailed(true);
+    if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : 'rejected');
+    if (event.type === 'chat-state') {
+      setState({
+        chatId: event.chatId,
+        load: event.load,
+        canSend: event.canSend,
+        running: event.runState === 'running',
+        queuedCount: event.queuedCount,
+      });
+    }
+    if (event.type === 'open-link' && endpoint.current) {
+      const url = embedExternalLink(event.url, document, endpoint.current);
+      if (url) void Linking.openURL(url).catch(() => undefined);
+    }
+  }
+}
+
+type Selection = {
+  chatId?: string;
+  theme: string;
+  fontScale: number;
+  generation: string;
+  request: ReturnType<typeof useBridgeRequests>['request'];
+  setFailed: (failed: boolean) => void;
+};
+
+function useChatSelection({ chatId, theme, fontScale, generation, request, setFailed }: Selection) {
+  const page = useRef(generation);
+  const opened = useRef('');
+  const endpoint = useRef('');
+  const switching = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    page.current = generation;
+    opened.current = '';
+    endpoint.current = '';
+    switching.current = Promise.resolve();
+  }, [generation]);
+
+  useEffect(() => {
+    if (!chatId) return;
+    let active = true;
+    switching.current = switching.current
+      .then(async () => {
+        if (!active || opened.current === chatId) return;
+        const config = opened.current ? undefined : await daemonConnection();
+        if (!active) return;
+        if (config) endpoint.current = config.endpoint;
+        const ok = await request(
+          config
+            ? { type: 'init', config: { version: 1, ...config, chatId, theme, fontScale } }
+            : { type: 'open-chat', chatId },
+          () => active,
+        );
+        if (ok && page.current === generation) opened.current = chatId;
+        if (active && !ok) setFailed(true);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [chatId, theme, fontScale, request, generation, setFailed]);
+
+  return { endpoint, opened };
+}
+
+async function daemonConnection() {
+  const [baseUrl, token] = await Promise.all([getActiveBaseUrl(), getActiveToken()]);
+  if (!baseUrl || !token) throw new Error('Pairing required');
+  const url = new URL(baseUrl);
+  if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
+    throw new Error('Invalid daemon origin');
+  }
+  return { endpoint: url.origin, token };
+}
+
+function useBridgeRequests(document: string, generation: string) {
+  const web = useRef<WebView>(null);
+  const sequence = useRef(0);
+  const pending = useRef<{ id: string; resolve: (outcome: CommandOutcome) => void; done: Promise<boolean> } | null>(
+    null,
+  );
+
+  useEffect(
+    () => () => {
+      pending.current?.resolve('page-reset');
+      pending.current = null;
+    },
+    [generation],
+  );
+
+  const acknowledge = (id: string, outcome: CommandOutcome) => {
+    if (pending.current?.id !== id) return;
+    const { resolve } = pending.current;
+    pending.current = null;
+    resolve(outcome);
+  };
+
+  const request = useCallback(
+    async (command: Command, active: () => boolean = () => true): Promise<boolean> => {
+      while (pending.current && active()) await pending.current.done;
+      const started = Date.now();
+      if (!web.current || !active()) return commandDiagnostic(command, 'unavailable', started);
+      const id = String(++sequence.current);
+      const message = JSON.stringify({ ...command, version: 1, requestId: id });
+      let finish!: (ok: boolean) => void;
+      const done = new Promise<boolean>((resolve) => {
+        finish = resolve;
+      });
+      const timeout = setTimeout(() => acknowledge(id, 'timeout'), 35000);
+      pending.current = {
+        id,
+        done,
+        resolve: (outcome) => {
+          clearTimeout(timeout);
+          finish(commandDiagnostic(command, outcome, started));
+        },
+      };
+      web.current.injectJavaScript(
+        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
+      );
+      return done;
+    },
+    [document],
+  );
+
+  return { web, request, acknowledge };
+}

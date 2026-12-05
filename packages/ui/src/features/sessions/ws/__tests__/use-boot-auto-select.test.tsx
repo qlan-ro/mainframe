@@ -117,6 +117,13 @@ it('decides once: a later list change does not settle or switch again', () => {
 });
 
 describe('boot hold decisions', () => {
+  it('keeps an active committed local item when the list arrives', () => {
+    useLastSessionStore.setState({ lastSessionId: 'old' });
+    boot([item('old', 1), { ...item('current', 2), id: '__LOCALID_current' }], '__LOCALID_current');
+    expect(switchToThread).not.toHaveBeenCalled();
+    expect(decide).toHaveBeenCalledWith('current');
+  });
+
   it('names the remembered chat, so the app waits for it instead of showing the welcome', () => {
     useLastSessionStore.setState({ lastSessionId: 'old' });
     boot([item('old', 1), item('new', 9)]);

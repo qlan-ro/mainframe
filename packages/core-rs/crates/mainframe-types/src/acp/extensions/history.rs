@@ -189,8 +189,11 @@ pub struct HistorySearchResult {
 pub struct SubagentHistoryPageParams {
     pub session_id: String,
     pub agent_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub containers: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_item_id: Option<String>,
     /// Names a Claude workflow run: `agent_id` is then one of its agents,
     /// whose transcript sits under the run's own directory.

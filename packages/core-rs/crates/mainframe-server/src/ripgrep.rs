@@ -1,6 +1,6 @@
 //! Content and file-name search reimplemented in-process on ripgrep's own
 //! library crates (`ignore` + `grep-searcher` + `grep-regex`, pinned to the
-//! versions ripgrep 14.1.1 itself vendors) instead of shelling out to a
+//! versions shipped in ripgrep 16.0.0) instead of shelling out to a
 //! resolved `rg` binary. Search therefore always works; no route needs a
 //! fallback for a missing `rg` binary.
 

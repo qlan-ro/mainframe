@@ -24,8 +24,6 @@ export interface DraftInitialization {
   retry?: () => Promise<DraftCfg>;
   error?: unknown;
   attempt?: number;
-  /** The target project this attempt is resolving for — the in-flight value a
-   *  second New-session trigger reads when the draft has no config yet. */
   projectId?: string | null;
 }
 
@@ -81,7 +79,7 @@ export const useNewThreadReady = create<NewThreadReadyState>((set, get) => ({
     set((state) => {
       const initializations = new Map(state.initializations);
       const current = initializations.get(localId);
-      initializations.set(localId, { status: 'ready', retry: current?.retry, attempt, projectId: current?.projectId });
+      initializations.set(localId, { status: 'ready', retry: current?.retry, attempt });
       return { initializations };
     });
     return true;
@@ -96,7 +94,6 @@ export const useNewThreadReady = create<NewThreadReadyState>((set, get) => ({
         retry: current.retry,
         error,
         attempt,
-        projectId: current.projectId,
       });
       return { initializations };
     }),

@@ -22,9 +22,8 @@ impl From<ActionOutputType> for TokenType {
     }
 }
 
-/// Named outputs for an action id: an `mcp:*` tool yields `{result: text}`
-/// (contract §5); unknown ids produce nothing, so the ref checker reports
-/// their tokens as unavailable.
+/// Named outputs for an action id: an `mcp:*` tool yields `{result: text}`. Unknown ids produce
+/// nothing, so the ref checker reports their tokens as unavailable.
 pub(crate) fn action_outputs(action_id: &str) -> Vec<(String, TokenType)> {
     if action_id.starts_with("mcp:") {
         return vec![("result".to_string(), TokenType::Text)];

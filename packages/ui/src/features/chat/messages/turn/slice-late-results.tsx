@@ -4,9 +4,11 @@
  */
 import type { ReactNode } from 'react';
 import { Marker, MarkerContent } from '@/components/ui/marker';
-import type { Step } from '../../view-model/turn/group-steps';
-import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { cn } from '@/lib/utils';
 import { CompletedRow, FinishedOpener } from './LateResults';
+import { TRACE_GUIDE } from './RowDisclosure';
 
 /**
  * The calls of the steps a slice draws whose work ended after their turn, as one string, so a row re-renders only when
@@ -41,7 +43,11 @@ export function completedRows(step: Step, ended: string, turnKey: string): React
   return (step.type === 'single' ? [step.unit] : step.units).flatMap(({ part }) =>
     part.type === 'tool-call' && calls.has(part.toolCallId)
       ? [
-          <div key={`completed:${part.toolCallId}`} data-work-turn={turnKey} className="min-w-0 pl-5.5">
+          <div
+            key={`completed:${part.toolCallId}`}
+            data-work-turn={turnKey}
+            className={cn('min-w-0 py-0.5', TRACE_GUIDE)}
+          >
             <CompletedRow call={part.toolCallId} />
           </div>,
         ]

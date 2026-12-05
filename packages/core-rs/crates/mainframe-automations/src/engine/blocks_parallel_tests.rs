@@ -127,10 +127,7 @@ async fn settling_one_branch_leaves_the_other_parked_and_the_run_waiting() {
 #[tokio::test]
 async fn wait_for_all_failure_reports_the_lowest_indexed_branch_regardless_of_settle_order() {
     // Real out-of-band settles (`agent_rig`), not a synthetic checkpoint
-    // edit: `walk_frame` treats an already-`failed` step as settled and
-    // continues past it, so a raw leaf-status flip skips the branch driver's
-    // own marker write entirely — only the settle path's `fail_enclosing_branch`
-    // keeps a replay from laundering the branch into `Succeeded`.
+    // edit, so the branch verdict comes from the replay of each failed leaf.
     let rig = agent_rig(FakePorts::default()).await;
     let def = definition(vec![split(vec![
         vec![ask_agent_step("agentA", false)],

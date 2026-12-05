@@ -9,26 +9,31 @@
 import type { ReactNode } from 'react';
 import { Bot, Check, CircleStop, CircleX, ListChecks, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { CompletionStatus, TurnCompletion } from '@qlan-ro/mainframe-types';
-import { cn } from '@/lib/utils';
+import { TraceIcon, TraceLine, TraceTitle, type TraceStatus } from '@/components/ui/trace';
 import { MarkerPill } from '../../tools/markers/MarkerPill';
-import { parseDelegateResult } from '../../orchestration/delegate-result';
+import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { useChatTitle } from '../../orchestration/use-session-items';
-import { subagentFact } from '../../view-model/subagent-facts';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import { argText, toolTarget } from '../../view-model/turn/tool-values';
-import type { ToolPart } from '../../view-model/turn/types';
+import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { argText, toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useMessageSelector } from '../../view-model/message-data';
-import { taskResultsIn } from '../../markers/task-results';
-import type { TaskResultMarker } from '../../markers/agent-message';
+import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { Prose } from './Prose';
 import { useTurnSelector } from './turn-context';
 
 const WORDS: Record<CompletionStatus, string> = { completed: 'Completed', failed: 'Failed', stopped: 'Stopped' };
 const ENDED: Record<CompletionStatus, string> = { completed: 'finished', failed: 'failed', stopped: 'stopped' };
-const GLYPHS: Record<CompletionStatus, { icon: LucideIcon; tone: string }> = {
+const GLYPHS: Record<CompletionStatus, { icon: LucideIcon; tone?: string }> = {
   completed: { icon: Check, tone: 'text-mf-tr-ok' },
-  failed: { icon: CircleX, tone: 'text-fail' },
-  stopped: { icon: CircleStop, tone: 'text-muted-foreground' },
+  failed: { icon: CircleX },
+  stopped: { icon: CircleStop },
+};
+const TONES: Record<CompletionStatus, TraceStatus | undefined> = {
+  completed: undefined,
+  failed: 'error',
+  stopped: 'stopped',
 };
 
 /** A command's work is a command; an agent's, a delegated task's and a workflow's is an agent's. */
@@ -69,17 +74,16 @@ export function CompletedRow({ call }: { call: string }) {
   if (!status) return null;
   const { icon: Icon, tone } = GLYPHS[status];
   return (
-    <div
-      data-testid={`chat-completed-${call}`}
-      data-status={status}
-      className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-sm/[22px] text-(--mf-tr-secondary)"
-    >
-      <span className="grid size-4 shrink-0 place-items-center">
-        <Icon aria-hidden className={cn('size-3.5', tone)} />
-      </span>
-      <span className="min-w-0 truncate">
-        <span className="font-medium text-(--mf-tr-ink)">{WORDS[status]}:</span> {title ?? 'background work'}
-      </span>
+    <div data-testid={`chat-completed-${call}`} data-status={status} className="flex min-h-6 min-w-0 items-center">
+      {/* The words say how it ended: Trace speaks no status of its own before them. */}
+      <TraceLine status={TONES[status]} statusLabel="">
+        <TraceIcon>
+          <Icon aria-hidden className={tone} />
+        </TraceIcon>
+        <TraceTitle>
+          <span className="font-medium">{WORDS[status]}:</span> {title ?? 'background work'}
+        </TraceTitle>
+      </TraceLine>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { RefCallback } from 'react';
+import { useContext, type RefCallback } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { useDraftConfigStore } from '@/features/sessions/runtime/draft-config';
@@ -9,6 +9,7 @@ import { AgentOutboxChip } from '../orchestration/AgentOutboxChip';
 import { ChatGateMount } from '../gates/ChatGateMount';
 import { useChatExtras } from '../runtime/chat-extras';
 import { DegradedChatCard } from './DegradedChatCard';
+import { NativeComposerContext } from './native-composer-context';
 import type { ChatThreadVariant } from './ChatThread';
 
 const useDirectoryMissing = (): boolean => useChatExtras()?.state.chatConfig?.directoryMissing ?? false;
@@ -38,33 +39,38 @@ export function ThreadFooter({
   sticky?: boolean;
 }) {
   const directoryMissing = useDirectoryMissing();
+  const nativeComposer = useContext(NativeComposerContext);
   // A plain div, not `ThreadPrimitive.ViewportFooter`: from 0.15.38 aui counts a
   // registered footer's height as "at bottom", which hid the scroll-to-bottom
   // button until the reader was a whole composer-height up.
   return (
     <div
       ref={footerRef}
-      className={`flex max-h-[calc(100cqh-2rem)] shrink-0 flex-col bg-background${sticky ? ' sticky bottom-0 mt-auto' : ''}`}
+      // The footer leaves a strip of transcript above it; a pending question may take that
+      // strip too, so a short window still shows it whole (ChatGateMount).
+      className={`flex max-h-[calc(100cqh-2rem)] shrink-0 flex-col bg-background has-data-[gate-kind=question]:max-h-[100cqh]${sticky ? ' sticky bottom-0 mt-auto' : ''}`}
     >
       <div
         data-testid="chat-thread-footer"
         data-chat-footer
-        className="mx-auto flex w-[calc(100%-0.5rem)] min-h-0 max-w-(--mf-transcript-width) flex-col px-5 pb-4"
+        className={`mx-auto flex w-[calc(100%-0.5rem)] min-h-0 max-w-(--mf-transcript-width) flex-col px-5 ${nativeComposer ? 'has-[*]:pb-4' : 'pb-4'}`}
       >
         <ChatGateMount />
-        <div className="flex min-h-0 flex-col">
-          {readOnly ? (
-            <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
-              Delegated task transcript · read-only
-            </p>
-          ) : (
-            <>
-              {variant !== 'side' && <AgentOutboxChip />}
-              <ThreadFooterInput variant={variant} />
-            </>
-          )}
-          {variant === 'main' && <BottomStrip fixed={readOnly || directoryMissing} />}
-        </div>
+        {!nativeComposer && (
+          <div className="flex min-h-0 flex-col">
+            {readOnly ? (
+              <p data-testid="chat-read-only-note" className="py-2 text-center text-xs text-muted-foreground">
+                Delegated task transcript · read-only
+              </p>
+            ) : (
+              <>
+                {variant !== 'side' && <AgentOutboxChip />}
+                <ThreadFooterInput variant={variant} />
+              </>
+            )}
+            {variant === 'main' && <BottomStrip fixed={readOnly || directoryMissing} />}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,22 +1,14 @@
-/**
- * The running turn's progress indicator, at its bottom: the sign that a turn runs when nothing else on screen shows
- * it. It shows from the moment a message is sent (the optimistic `run.started`), before anything comes back, and says what the
- * turn does now (`use-turn-progress.ts`): Thinking, at once after the send and after a quiet second between steps.
- * While anything on screen shows the turn works (its streaming text, a running row) it shows nothing and takes no
- * space, so it never repeats a step's words or leaves a blank band under the text. A request that waits on the
- * viewer reads "Waiting on you". Once the turn is over the indicator is gone and the turn's record says how it went.
- *
- * One element for the whole list (`PlainMessages` keeps it after the newest sent message), kept while hidden: a phase
- * change re-renders it alone and never rebuilds it.
- */
+import { createContext, useContext, type ReactNode } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
-import { Spinner } from './RowGlyph';
+import { TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace';
 import { useTurnSelector } from './turn-context';
 import { useTurnProgress } from './use-turn-progress';
-import type { TurnPhase } from '../../thread/turn-phase';
+import { QUIET_MS, THINKING, visibleTailId, type TurnPhase } from '../../thread/turn-phase';
+import { useThreadMessagesSelector } from '../../view-model/message-data';
+import { useTailStep } from './use-slice-steps';
 
 /** A turn runs: the agent works, stops, or waits on the viewer inside its turn. */
 function useTurnLive(): boolean {
@@ -26,31 +18,85 @@ function useTurnLive(): boolean {
   return running || waiting || runState === 'running' || runState === 'cancelling';
 }
 
-export function TurnProgress() {
+const TailPhase = createContext<TurnPhase | null>(null);
+const TakeoverCandidate = createContext<string | undefined>(undefined);
+const ThinkingOwner = createContext<string | undefined>(undefined);
+
+export function TurnProgressProvider({ children }: { children: ReactNode }) {
   const live = useTurnLive();
-  const phase = useTurnProgress(live);
-  return live ? <ProgressLine phase={phase} /> : null;
+  const step = useTailStep();
+  const turn = useTurnSelector(({ model }) => model.runningKey, undefined);
+  const anchor = useThreadMessagesSelector(visibleTailId);
+  const last = step?.type === 'group' ? step.units[step.units.length - 1] : step?.unit;
+  const candidate = last?.messageId === anchor ? step : undefined;
+  const row = candidate && (candidate.type === 'group' ? `group:${candidate.key}` : candidate.key);
+  const source = row && live ? JSON.stringify([turn, row]) : undefined;
+  const phase = useTurnProgress(live, {
+    delay: source ? 5000 : QUIET_MS,
+    key: source ?? anchor,
+  });
+  const owner = source && phase.kind === 'label' && phase.identity === 'Thinking' ? row : undefined;
+  return (
+    <TailPhase.Provider value={live && !owner ? phase : null}>
+      <TakeoverCandidate.Provider value={source ? row : undefined}>
+        <ThinkingOwner.Provider value={owner}>{children}</ThinkingOwner.Provider>
+      </TakeoverCandidate.Provider>
+    </TailPhase.Provider>
+  );
+}
+
+export function useStepThinking(stepKey: string) {
+  const thinkingCandidate = useContext(TakeoverCandidate) === stepKey;
+  const thinking = useContext(ThinkingOwner) === stepKey;
+  return {
+    thinking,
+    thinkingCandidate,
+    announcement: thinking ? 'Thinking' : '',
+    statusLine: thinking ? <ProgressLine phase={THINKING} inline /> : undefined,
+  };
+}
+
+export function TurnProgress() {
+  const phase = useContext(TailPhase);
+  return phase ? <ProgressLine phase={phase} className="py-0.5" /> : null;
 }
 
 /**
  * The indicator's line for a phase; one element whatever the phase, of no height while hidden. It sits on the
  * assistant column's left edge with a row's glyph size, where the turn's text and rows start, and states no time.
  */
-export function ProgressLine({ phase, testId = 'chat-turn-progress' }: { phase: TurnPhase; testId?: string }) {
+export function ProgressLine({
+  phase,
+  testId = 'chat-turn-progress',
+  inline = false,
+  className,
+}: {
+  phase: TurnPhase;
+  testId?: string;
+  inline?: boolean;
+  className?: string;
+}) {
+  const Container = inline ? 'span' : 'div';
   if (phase.kind !== 'label' && phase.kind !== 'needs-you')
-    return <div data-testid={testId} data-phase="hidden" aria-hidden className="h-0" />;
+    return <Container data-testid={testId} data-phase="hidden" aria-hidden className="block h-0" />;
   const needsYou = phase.kind === 'needs-you';
   return (
-    <div data-testid={testId} data-phase={phase.kind} className="pt-2">
-      <div role="status" className="flex min-h-6.5 min-w-0 items-center gap-2 text-sm/[22px]">
-        {needsYou ? <ShieldAlert aria-hidden className="size-3.5 shrink-0 text-warning" /> : <Spinner />}
-        <span
-          data-testid={`${testId}-text`}
-          className={cn('min-w-0 truncate font-medium', needsYou ? 'text-warning' : 'text-(--mf-tr-ink)')}
-        >
+    <Container data-testid={testId} data-phase={phase.kind} className={className}>
+      <TraceLine
+        role={inline ? undefined : 'status'}
+        status={needsYou ? 'warn' : 'running'}
+        statusLabel=""
+        className="min-h-6.5 text-sm/[22px]"
+      >
+        {needsYou && (
+          <TraceIcon>
+            <ShieldAlert />
+          </TraceIcon>
+        )}
+        <TraceTitle data-testid={`${testId}-text`} className={cn('font-medium', !needsYou && 'text-(--mf-tr-ink)')}>
           {needsYou ? 'Waiting on you' : phase.text}
-        </span>
-      </div>
-    </div>
+        </TraceTitle>
+      </TraceLine>
+    </Container>
   );
 }

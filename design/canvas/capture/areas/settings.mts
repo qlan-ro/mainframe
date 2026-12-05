@@ -1,4 +1,4 @@
-// Settings & dialogs: errors and field focus. The other Settings-* boards are not captured by this tool yet (README).
+import { addStaticState } from '../static-states.mts';
 import { fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
 
@@ -7,7 +7,7 @@ const area: CaptureArea = {
     {
       file: 'Settings-Chat',
       title: 'Settings — Chat',
-      subtitle: 'What Enter does while a turn runs, and the chip composer preview.',
+      subtitle: 'Composer and transcript preferences.',
       width: 2400,
     },
     {
@@ -38,14 +38,15 @@ const area: CaptureArea = {
         {
           id: 'queue',
           caption: '**Queue** (the default): Enter sends when the agent finishes; ⌥↵ steers (C9).',
-          crop: [0, 48, 1440, 420],
+          crop: [0, 48, 1440, 484],
         },
         {
           id: 'steer',
-          caption: '**Steer**: Enter adds the message to the running turn; ⌥↵ queues.',
-          crop: [0, 48, 1440, 420],
+          caption: 'Steer sends input to the running turn. The transcript uses shadcn Message Scroller.',
+          crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-enter-running-steer').click();
+            await page.getByTestId('settings-chat-scroller-shadcn').click();
             await parkPointer(page);
           },
         },
@@ -53,7 +54,7 @@ const area: CaptureArea = {
           id: 'chips',
           caption:
             '**Mentions and commands as chips** (preview, off by default): the composer shows `@` and `/` tokens as atomic chips; the sent text is unchanged.',
-          crop: [0, 48, 1440, 420],
+          crop: [0, 48, 1440, 484],
           setup: async ({ page }) => {
             await page.getByTestId('settings-chat-chip-composer').click();
             await parkPointer(page);
@@ -121,5 +122,26 @@ const area: CaptureArea = {
     },
   ],
 };
+
+for (const [file, title, pane] of [
+  ['Settings-Surface', 'Settings', 'general'],
+  ['Settings-Controls', 'Settings controls', 'general'],
+  ['Settings-Panes', 'Settings panes', 'providers'],
+]) {
+  addStaticState(area, file, title, async ({ page }) => {
+    await page.getByTestId('shell-rail-settings').click();
+    if (pane !== 'general') await page.getByTestId('settings-nav-' + pane).click();
+    await page.getByTestId('settings-pane-' + pane).waitFor();
+  });
+}
+
+addStaticState(area, 'Settings-SetupAdvisor', 'Setup Advisor', async ({ page }) => {
+  await page.getByTestId('shell-rail-advisor').click();
+});
+
+addStaticState(area, 'Settings-Palette', 'Search palette', async ({ page }) => {
+  await page.getByTestId('main-toolbar-search').click();
+  await page.getByTestId('search-palette-input').waitFor();
+});
 
 export default area;

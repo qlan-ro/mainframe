@@ -1,4 +1,4 @@
-//! DB open + contract DDL (contract §3).
+//! DB open + contract DDL.
 
 use rusqlite::Connection;
 use tempfile::TempDir;

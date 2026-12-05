@@ -6,8 +6,16 @@
  * The turn is grouped once per model, whichever of its slices asks first. A slice re-renders only when its own
  * steps changed: the array it got before is handed back while every step and unit in it is the same object.
  */
-import { groupTurnSteps, type Step } from '../../view-model/turn/group-steps';
-import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import {
+  groupTurnSteps,
+  canShowToolProgress,
+  type Step,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
+import { endedIn } from './slice-late-results';
+import { inlinePreviewReference } from './inline-preview-reference';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector, type TurnContextValue } from './turn-context';
@@ -87,4 +95,34 @@ export function useSliceSteps(slice: MessageSlice): readonly Step[] {
     lastSteps.set(slice, next);
     return next;
   }, NO_STEPS);
+}
+
+export function useTailStep(): Step | undefined {
+  const { pendingToolIds } = useTranscriptScope();
+  return useTurnSelector((value) => {
+    const key = value.model.runningKey;
+    if (key === undefined) return undefined;
+    let tail: Step | undefined;
+    const grouped = turnSteps(value, key, pendingToolIds, true);
+    for (const slice of slicesOf(value.model, key)) {
+      if (slice.opens || slice.hiddenPromptEvent) tail = undefined;
+      const steps = grouped.get(slice.messageId);
+      const last = steps?.[steps.length - 1];
+      if (last) tail = endedIn(value.model, key, [last]) ? undefined : last;
+    }
+    if (tail?.type === 'group') return tail.live ? tail : undefined;
+    const part = tail?.unit.part;
+    if (
+      part?.type === 'tool-call' &&
+      toolKind(part.toolName) === 'html-preview' &&
+      inlinePreviewReference(part, resolveToolStatus(part, pendingToolIds))
+    )
+      return undefined;
+    if (
+      tail &&
+      canShowToolProgress(tail.unit, { pending: pendingToolIds, background: value.children.background, open: true })
+    )
+      return tail;
+    return undefined;
+  }, undefined);
 }

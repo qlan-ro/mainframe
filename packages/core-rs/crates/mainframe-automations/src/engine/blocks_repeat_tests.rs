@@ -118,8 +118,8 @@ async fn parks_mid_iteration_and_resumes_the_same_iteration_after_wake() {
     assert_eq!(*calls.lock().unwrap(), 2);
     let checkpoint = h.store.get_run(&run.id).await.unwrap().unwrap().checkpoint;
     assert_eq!(checkpoint.steps["ask#0"].status, StepStatus::Succeeded);
-    // ask_me never sets a wakeAt (interactions don't expire) — the run still
-    // reports waiting because a checkpoint step waits (A5).
+    // Ask_me never sets a wakeAt (interactions don't expire) — the run still
+    // reports waiting because a checkpoint step waits.
     assert_eq!(checkpoint.steps["ask#1"].status, StepStatus::Waiting);
     assert_eq!(
         h.store.get_run(&run.id).await.unwrap().unwrap().status,

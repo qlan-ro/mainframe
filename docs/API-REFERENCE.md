@@ -321,6 +321,8 @@ through the `ChatManager` facade (enriched with `displayStatus` /
 | `PATCH /api/chats/{id}/effort` | Set effort level | `{ effort }` | `ok_empty` |
 | `GET /api/chats/{id}/session-files` | List files touched by the session | — | File list |
 | `GET /api/chats/{id}/tool-result/{toolUseId}` | Fetch one tool call's full result by id | — | Tool result payload |
+| `POST /api/chats/{id}/html-previews/{previewId}?toolCallId=` | Issue a preview document ticket for the publishing chat and tool call. Returns 400 for invalid IDs and 404 for a missing or mismatched preview. | Standard daemon authentication (bearer token for remote callers). No body. | `{ ticket }` in the API response envelope |
+| `GET /api/html-preview-document/{previewId}?ticket=` | Redeem a ticket for its preview. Returns 404 for a missing, invalid, expired, used or mismatched ticket, or a missing preview. | Single-use ticket valid for 60 seconds. No bearer token required. | Raw `text/html; charset=utf-8` with a sandboxing CSP and `Cache-Control: no-store` |
 
 ### Chats — Commands
 
@@ -553,11 +555,13 @@ tunnel, kept in its own file).
 |---|---|---|---|
 | `GET /api/tunnel/status` | Whether the daemon's cloudflared tunnel is running, and its verified URL | — | `{ running, url, verified }` |
 | `GET /api/tunnel/config` | Whether a tunnel token is configured, and the last known URL | — | `{ hasToken, url }` |
-| `POST /api/tunnel/start` | Start the daemon tunnel | Optional config overrides | `ok_empty` |
-| `POST /api/tunnel/stop` | Stop the daemon tunnel | — | `ok_empty` |
-| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | Port tunnel list |
-| `POST /api/tunnel/ports/start` | Start a quick tunnel for a local port | `{ port, chatId }` | Tunnel info |
-| `POST /api/tunnel/ports/stop` | Stop a quick tunnel | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/start` | Start the daemon tunnel | Optional `{ token, url }` | `{ url, saved, saveError? }`: `saved: false` when the tunnel runs but its config was not persisted |
+| `POST /api/tunnel/stop` | Stop the daemon tunnel | Optional `{ clearConfig }` | `{ saved, saveError? }`; the disabled flag and, with `clearConfig`, the cleared credentials are one atomic write; 500 when `clearConfig` is set and that write fails (the tunnel is already stopped, and the saved config is unchanged) |
+| `GET /api/tunnel/ports` | List active per-port quick tunnels | — | `{ tunnels: [{ port, url, state, scheme, dnsVerified }], daemonPort, httpsOrigins: true }`; `dnsVerified` is `false` after a timed-out DNS check, `null` while starting |
+| `POST /api/tunnel/ports/start` | Start (or join) a quick tunnel for a local port | `{ port, chatId, consumerId?, scheme? }`: `scheme` is `http` (default) or `https`; a `consumerId` holds the tunnel until released, none pins it until a stop | `{ url, port, scheme }`; 409 when the port is already tunnelled over the other scheme; 422 when an `https` dev server's certificate is not trusted by the daemon's machine (checked before launch; cloudflared keeps verifying it); 429 when the tunnel already has 256 holders |
+| `POST /api/tunnel/ports/stop` | Stop a quick tunnel for every consumer | `{ port }` | `ok_empty` |
+| `POST /api/tunnel/ports/release` | One consumer stops showing the tunnel; it stops when no consumer or pin is left | `{ port, consumerId }` | `{ released, stopped }` |
+| `POST /api/tunnel/ports/verify` | Re-check a ready tunnel's DNS and broadcast the outcome | `{ port }` | `{ dnsVerified, url }`: `url` is the tunnel the check was about, so a reply for a replaced tunnel can be discarded; 404 without a ready tunnel |
 
 ### Automations v2
 
@@ -762,7 +766,7 @@ adapter/provider/automation-level events) also reaches everyone.
 | `worktree.offer.resolved` | `worktreePath`, `outcome` |
 | `worktree.offer.snapshot` | `offers: WorktreeSwitchOffer[]` |
 | `chat.trustRequired` | `projectPath` |
-| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?` |
+| `tunnel:status` (no `chatId`; legacy colon) | `state`, `label`, `url?`, `dnsVerified?`, `error?`, `scheme?` (a quick tunnel's origin scheme, on its start events). A `dns_verified` event names the tunnel it checked in `url`, and goes out before that tunnel can be stopped or replaced; a client discards one whose `url` differs from the port's current tunnel. A Run preview's label is `preview:` plus the JSON array `[projectId, effectivePath, name]` |
 | `file:changed` (no `chatId`; legacy colon) | `path` |
 | `subscribe:file:ack` (no `chatId`; legacy colon) | `requestedPath`, `resolvedPath` |
 | `subscribe:ack` | — |

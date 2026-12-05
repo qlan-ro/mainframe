@@ -273,6 +273,7 @@ pub async fn run_history_with(
     );
     session.set_history_executable(fake.to_str().unwrap());
     session.set_scan_deps(CodexScanDeps {
+        question_records: None,
         registry,
         rollout: RolloutReaderDeps {
             sessions_root: sessions.map(Path::to_path_buf),

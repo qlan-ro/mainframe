@@ -105,7 +105,7 @@ async fn a_send_the_adapter_refuses_restores_idle_and_drops_the_message() {
     let deps = FakeDeps::arc();
     let mgr = ChatManager::new(deps.clone());
     let session = RecSession::new("c1", false, true);
-    *session.send_err.lock().unwrap() = Some("session t1 is archived".to_string());
+    *session.send_err.lock().unwrap() = Some(AdapterError::Message("session t1 is archived".into()));
     seed_active(
         &mgr,
         "c1",

@@ -1,13 +1,10 @@
-//! Webhook ingest pipeline: sequences the webhook.rs primitives into
-//! one HTTP-agnostic decision — signature → JSON → preset predicate → A7
-//! staleness → delivery-id replay dedup → in-memory sample → run. The
-//! route maps decisions onto statuses: UnknownHook 404, InvalidSignature
-//! 401, InvalidJson/MissingDeliveryId 400, PresetMismatch/StaleDelivery 204,
-//! Duplicate/Accepted 200, StartFailed 500 (sender retries — A7).
+//! Webhook ingest pipeline: sequences the webhook.rs primitives into one HTTP-agnostic decision —
+//! signature → JSON → preset predicate → staleness → delivery-id replay dedup → run. The route maps
+//! decisions onto statuses: UnknownHook 404, InvalidSignature 401, InvalidJson/MissingDeliveryId
+//! 400, PresetMismatch/StaleDelivery 204, Duplicate/Accepted 200, StartFailed 500 (the sender
+//! retries).
 
-use mainframe_types::sync::LockExt as _;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -45,18 +42,18 @@ pub enum WebhookDecision {
     InvalidJson,
     /// Signature valid but the preset's predicate says no → 204, no run.
     PresetMismatch,
-    /// A7: derivable timestamp beyond the 10-minute window → 204, dropped.
+    /// Derivable timestamp beyond the 10-minute window → 204, dropped.
     StaleDelivery,
     /// No `X-GitHub-Delivery` and no payload `id` → 400 (malformed, never
     /// a silent no-dedup pass).
     MissingDeliveryId,
-    /// A7: replayed delivery id lost the dedup-index race → 200 no-op.
+    /// Replayed delivery id lost the dedup-index race → 200 no-op.
     Duplicate,
     /// Delivery accepted → 200. `run_id` is None for a disabled automation
     /// (deliberately indistinguishable on the wire, so a disabled
     /// automation's hook does not leak its existence).
     Accepted { run_id: Option<String> },
-    /// A7: the run could not be started → 500, the sender retries.
+    /// The run could not be started → 500, the sender retries.
     StartFailed { error: String },
 }
 
@@ -76,9 +73,6 @@ pub struct WebhookProcessor {
     credentials: Arc<dyn CredentialStore>,
     interpreter: Arc<Interpreter>,
     state: WebhookStateStore,
-    /// Latest matching payload per (automationId, triggerId) — in-memory
-    /// (R3); feeds the editor's "use a sample" affordance once routed.
-    samples: Mutex<HashMap<(String, String), Value>>,
 }
 
 impl WebhookProcessor {
@@ -93,15 +87,7 @@ impl WebhookProcessor {
             credentials,
             interpreter,
             state,
-            samples: Mutex::new(HashMap::new()),
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn latest_sample(&self, automation_id: &str, trigger_id: &str) -> Option<Value> {
-        self.lock_samples()
-            .get(&(automation_id.to_string(), trigger_id.to_string()))
-            .cloned()
     }
 
     pub async fn process(
@@ -138,9 +124,6 @@ impl WebhookProcessor {
             Err(decision) => return decision,
         };
 
-        self.lock_samples()
-            .insert((automation.id.clone(), trigger.id.clone()), payload.clone());
-
         // Disabled stays a silent accept (TriggerFirer's enabled check made
         // loud here would leak the automation's existence via the status).
         if !automation.enabled {
@@ -172,7 +155,7 @@ impl WebhookProcessor {
     }
 
     /// Bypasses TriggerFirer so a duplicate (200 no-op) and a start failure
-    /// (500, sender retries) stay distinguishable (A7).
+    /// (500, sender retries) stay distinguishable.
     async fn start_run(
         &self,
         automation: AutomationRecord,
@@ -254,15 +237,10 @@ impl WebhookProcessor {
         }
         Ok(None)
     }
-
-    /// Poisoned-map recovery matches advance.rs's lock_map rationale.
-    fn lock_samples(&self) -> std::sync::MutexGuard<'_, HashMap<(String, String), Value>> {
-        self.samples.lock_recover()
-    }
 }
 
 /// The screens a verified delivery still has to clear before it may run: the
-/// preset predicate, the A7 staleness window, and the replay-dedup key it
+/// preset predicate, the 10-minute staleness window, and the replay-dedup key it
 /// yields on success.
 fn screen(
     hook_id: &str,

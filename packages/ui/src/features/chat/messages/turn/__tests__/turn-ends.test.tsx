@@ -46,27 +46,26 @@ const turn = (presentation: Said, ...content: ThreadMessage['content']): ThreadM
   ended('u1', presentation?.state),
   assistant(content as never, 'a1', { presentation }),
 ];
-const claude = (state: 'running' | 'invalid' | 'completed') => ({ provider: 'claude', turnId: 't1', state }) as const;
+const claude = (state: 'running' | 'cancelled' | 'invalid' | 'completed') =>
+  ({ provider: 'claude', turnId: 't1', state }) as const;
 const codex = (state: 'running' | 'cancelled' | 'completed') => ({ provider: 'codex', turnId: 't1', state }) as const;
 const settled = bash('b', 'ls');
 const cut = bash('cut', 'sleep 60', running);
 const half = text('I will now ch');
 
 /** What each provider says while the turn runs, once it was cut, and what is stored of that. */
-const CUT: [string, Said, Said, Said, string][] = [
-  ['claude', claude('running'), claude('invalid'), undefined, 'Worked'],
-  ['codex', codex('running'), codex('cancelled'), codex('cancelled'), 'Stopped'],
+const CUT: [string, Said, Said][] = [
+  ['claude', claude('running'), claude('cancelled')],
+  ['codex', codex('running'), codex('cancelled')],
 ];
 
-describe.each(CUT)('a turn of %s', (_name, runs, over, stored, word) => {
+describe.each(CUT)('a turn of %s', (_name, runs, over) => {
   const cuts: [string, Content][] = [
     ['in the middle of its words', [settled, half]],
     ['while it thought', [settled]],
     ['in the middle of a step', [settled, cut]],
     ['in a step the interrupt failed', [bash('b', 'sleep 60', failed)]],
   ];
-  // Neutral with a step whose outcome is unknown: it doesn't fold.
-  const stays = (content: Content) => word === 'Worked' && content.includes(cut);
   it.each(cuts)('reads the same when interrupted %s, live and after a reload', async (_at, content) => {
     const session = Session.open([]);
     await session.apply(START, transcript(turn(runs, ...content)));
@@ -74,10 +73,13 @@ describe.each(CUT)('a turn of %s', (_name, runs, over, stored, word) => {
     await session.apply({ type: 'run.cancelling' });
     expect(names()).toEqual(['Running']);
     await session.apply(transcript(turn(over, ...content)), IDLE);
-    expect([names(), opened()]).toEqual([[word], [stays(content)]]);
+    expect([names(), opened()]).toEqual([['Stopped'], [false]]);
     session.close();
-    Session.open(turn(stored, ...content));
-    expect(names()).toEqual([word]);
+    Session.open(turn(over, ...content));
+    expect(names()).toEqual(['Stopped']);
+    const line = screen.getByTestId(/^chat-work-toggle-/).querySelector('[data-slot=trace-line]');
+    expect(line).toHaveTextContent('Stopped: Worked');
+    expect(line).toHaveAttribute('data-status', 'stopped');
   });
 
   it.each([
@@ -148,7 +150,8 @@ describe.each(PROVIDERS)('a reload while %s runs', (_name, presentation) => {
 });
 
 it.each([
-  ['cancelled', codex('cancelled'), 'Stopped', 'stopped'],
+  ['Codex cancelled', codex('cancelled'), 'Stopped', 'stopped'],
+  ['Claude cancelled', claude('cancelled'), 'Stopped', 'stopped'],
   ['cut without a word', claude('invalid'), 'No result recorded', 'no result'],
   ['never placed', undefined, 'No result recorded', 'no result'],
 ] as const)('reads an open step as its turn says: %s', (_what, said, word, receipt) => {
@@ -160,15 +163,16 @@ it.each([
 });
 
 it.each([
-  ['cancelled', codex('cancelled'), 'stopped', 'stopped, not answered'],
-  ['cut without a word', claude('invalid'), 'no result', 'not answered'],
+  ['cancelled', codex('cancelled'), 'stopped', 'Stopped, not answered'],
+  ['cut without a word', claude('invalid'), 'no result', 'Not answered'],
 ] as const)('reads an open pill and question as its turn says: %s', (_what, said, pill, question) => {
   const worktree = tool({ ...running, toolCallId: 'wt', toolName: 'EnterWorktree', args: { name: 'x' } });
   const ask = { question: 'Which?', header: 'Order', options: [] };
   const asked = tool({ ...running, toolCallId: 'q', toolName: 'AskUserQuestion', args: { questions: [ask] } });
   Session.open(turn(said, settled, worktree, asked));
   expect(screen.getByTestId('chat-marker-enterworktree')).toHaveTextContent(pill);
-  expect(screen.getByTestId('chat-ask-header').textContent).toBe(`Order · ${question}`);
+  expect(screen.getByTestId('chat-ask-header').textContent).toBe('Order');
+  expect(screen.getByTestId('chat-ask-status').textContent).toBe(question);
 });
 
 describe('an error', () => {

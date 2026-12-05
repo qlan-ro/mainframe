@@ -208,12 +208,12 @@ def leaks(text, names=None, hosts=None):
     return sorted(set(found))
 
 
-def write_board(stem, text):
+def write_board(stem, text, directory=PROJECT):
     """The only way a board is written, whichever builder drew it, so none can write a leak."""
     found = leaks(text)
     if found:
         sys.exit(f"{stem}: the board names this machine, not written: {', '.join(found[:10])}")
-    with open(os.path.join(PROJECT, stem + ".dc.html"), "w") as f:
+    with open(os.path.join(directory, stem + ".dc.html"), "w", encoding="utf-8") as f:
         f.write(text)
 
 

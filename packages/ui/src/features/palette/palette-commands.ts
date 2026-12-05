@@ -83,7 +83,7 @@ export function getPaletteCommands(): PaletteCommand[] {
           mfToast.info('No active scroll trace', {
             description: hasScrollTraceOwner()
               ? 'To turn on diagnostics, open ⌘K, then type >scroll.'
-              : 'Scroll diagnostics only work on the plain transcript list (Settings › Chat).',
+              : 'Open a chat transcript to record a scroll trace.',
           });
       },
     },

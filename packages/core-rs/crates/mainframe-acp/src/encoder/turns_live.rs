@@ -22,9 +22,12 @@ use mainframe_types::display::{DisplayMessage, StreamingLeafKind};
 
 use super::cards::{CardIndex, Cards, TaskCards, cards_in, index};
 use super::turn_facts::Kind;
-use super::{Contribution, EncodedItem, Fact, contribution, fact, stamp, stamp_of, stamps};
+use super::{
+    Contribution, EncodedItem, Fact, Rounds, contribution, fact, is_delegated, stamp, stamp_of,
+    stamps,
+};
 use crate::encoder::{encode_container, is_queued};
-use crate::turn_window::{is_lead_marker, is_turn_start};
+use crate::turn_window::{is_lead_marker, is_prompt, is_turn_start};
 
 /// One chat's live stamp state: what the clients were last sent.
 #[derive(Debug, Default)]
@@ -33,6 +36,8 @@ pub struct LiveTurns {
     contributions: Vec<Contribution>,
     sent: Vec<Vec<TurnItemMeta>>,
     prompts: BTreeSet<usize>,
+    /// The containers that open a round (`Rounds`).
+    rounds: BTreeSet<usize>,
     leads: Vec<bool>,
     /// Each container's task cards, and their index.
     cards: Vec<Cards>,
@@ -55,6 +60,9 @@ impl LiveTurns {
                 .collect(),
             prompts: (0..messages.len())
                 .filter(|&i| is_turn_start(messages, i))
+                .collect(),
+            rounds: (0..messages.len())
+                .filter(|&i| is_prompt(&messages[i]))
                 .collect(),
             leads: messages.iter().map(is_lead_marker).collect(),
             cards: Vec::new(),
@@ -142,6 +150,7 @@ impl LiveTurns {
         let mut recard = len < self.cards.len();
         self.cards.resize_with(len, Vec::new);
         drop(self.prompts.split_off(&len));
+        drop(self.rounds.split_off(&len));
         let mut fresh: BTreeMap<usize, Vec<EncodedItem>> = BTreeMap::new();
         for ordinal in changed.into_iter().filter(|&o| o < len) {
             let items = encode(ordinal);
@@ -152,6 +161,7 @@ impl LiveTurns {
         }
         let holders = if recard { self.reindex() } else { Vec::new() };
         let anchors: Vec<usize> = fresh.keys().copied().chain(holders).collect();
+        let delegated = is_delegated(messages);
         let mut out = Vec::new();
         for span in self.spans_to_read(anchors, moved) {
             let span_stamps = stamps(
@@ -160,6 +170,7 @@ impl LiveTurns {
                 &self.facts[span.clone()],
                 &self.contributions[span.clone()],
                 &TaskCards::Kept(&self.index),
+                delegated.then(|| Rounds::at(&self.rounds, span.end)),
             );
             for (ordinal, container_stamps) in span.zip(span_stamps) {
                 let items = match fresh.remove(&ordinal) {
@@ -192,6 +203,11 @@ impl LiveTurns {
             self.prompts.insert(ordinal);
         } else {
             self.prompts.remove(&ordinal);
+        }
+        if is_prompt(message) {
+            self.rounds.insert(ordinal);
+        } else {
+            self.rounds.remove(&ordinal);
         }
         self.leads[ordinal] = lead;
         self.facts[ordinal] = items.iter().map(fact).collect();

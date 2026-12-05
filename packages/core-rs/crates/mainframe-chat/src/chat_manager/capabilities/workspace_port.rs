@@ -20,13 +20,11 @@ pub trait WorkspacePort: Send + Sync {
         project: &'a str,
         path: &'a str,
         branch: &'a str,
-    ) -> BoxFuture<'a, ()> {
+    ) -> BoxFuture<'a, Result<(), SeamError>> {
         Box::pin(async move {
-            if let Err(error) =
-                mainframe_services::workspace::add_worktree_for_branch(project, path, branch).await
-            {
-                tracing::warn!(%error, path, "recovery could not recreate worktree");
-            }
+            mainframe_services::workspace::add_worktree_for_branch(project, path, branch)
+                .await
+                .map_err(SeamError::new)
         })
     }
 

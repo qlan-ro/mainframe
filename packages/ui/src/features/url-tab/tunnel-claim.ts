@@ -47,7 +47,8 @@ export type ClaimSignal =
   | { type: 'start-issued'; httpPort: number; port: number; attempt: number; entryExisted: boolean }
   | { type: 'start-rejected'; httpPort: number; port: number; attempt: number }
   | { type: 'daemon-state'; httpPort: number; port: number; state: DaemonPortState }
-  | { type: 'local-clear'; httpPort: number; port: number };
+  | { type: 'local-clear'; httpPort: number; port: number }
+  | { type: 'replaced'; httpPort: number; port: number };
 
 export function entryDaemonState(entry: PortTunnelEntry | undefined): DaemonPortState {
   if (entry === undefined) return 'absent';
@@ -104,6 +105,11 @@ export function claimReducer(claim: TunnelClaim | null, signal: ClaimSignal): Tu
           return claim;
       }
     }
+
+    case 'replaced':
+      // Another tunnel took the port: whatever this tab started is gone, and
+      // the new one is someone else's (#438).
+      return owns(claim, signal.httpPort, signal.port) ? null : claim;
 
     case 'local-clear':
       // Retry cleared the entry locally; the daemon was told nothing, so the

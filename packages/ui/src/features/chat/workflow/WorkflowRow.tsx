@@ -8,7 +8,7 @@ import { PanelRight } from 'lucide-react';
 import type { ClaudeWorkflowRunStatus } from '@qlan-ro/mainframe-types';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useNow } from '@/lib/use-now';
-import { RowDisclosure } from '../messages/turn/RowDisclosure';
+import { RowDisclosure, traceStatus } from '../messages/turn/RowDisclosure';
 import { RowGlyph } from '../messages/turn/RowGlyph';
 import { KIND_ICONS, STATUS_WORDS, type RowStatus } from '../messages/turn/tool-icons';
 import { useToolFacts, type ToolRowProps } from '../messages/turn/ToolRow';
@@ -18,10 +18,14 @@ import { useTurnSelector } from '../messages/turn/turn-context';
 import { ResultBlock } from '../tools/bodies/ResultText';
 import { KeyValue, Surface } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
-import type { ToolPart } from '../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { openWorkflowAgentTab } from '@/features/workspace-chat/workflow-agent-tabs';
 import { neutralizedRun, type ViewAgent } from './workflow-agent-view';
-import { parseWorkflowLaunch, runMetaString, unavailableRun } from './workflow-progress';
+import {
+  parseWorkflowLaunch,
+  runMetaString,
+  unavailableRun,
+} from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { useWorkflowRun } from './use-workflow-run';
 import { WorkflowRunPanel } from './WorkflowRunPanel';
 
@@ -83,12 +87,13 @@ export function WorkflowRow({ unit, part, turnKey }: ToolRowProps) {
       target={name}
       mono
       receipt={receipt}
-      tone={status === 'failed' ? 'fail' : undefined}
+      status={traceStatus(status)}
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
       press={effective && <LauncherPress runId={launch.runId} name={name} />}
-      trailing={effective && <PanelGlyph />}
+      trailing={effective && <PanelRight />}
       defaultOpen={failedOpen || launch.error !== undefined}
+      output
     >
       {said ? <LaunchBody part={part} failed={status === 'failed'} error={launch.error} /> : undefined}
     </RowDisclosure>
@@ -134,13 +139,5 @@ function LauncherPress({ runId, name }: { runId: string | undefined; name: strin
         aria-label={`Open the run of ${name}`}
       />
     </PopoverTrigger>
-  );
-}
-
-function PanelGlyph() {
-  return (
-    <span aria-hidden className="pointer-events-none flex w-9 shrink-0 items-center pl-px text-(--mf-tr-muted)">
-      <PanelRight className="size-3.5" />
-    </span>
   );
 }

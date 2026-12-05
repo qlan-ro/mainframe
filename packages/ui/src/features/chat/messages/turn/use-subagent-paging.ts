@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { SCROLLBAR_DRAG_EVENT } from '@/lib/overlay-scrollbars/thumb';
-import { useUiPrefs } from '@/store/ui-prefs';
+import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useSubagentHistoryStore } from './subagent-history-store';
 
@@ -80,7 +80,7 @@ export function useEdgePaging(
  */
 export function useAnnounceSubagentPages(key: string) {
   const scroll = useTranscriptScroll();
-  const plain = useUiPrefs((s) => s.plainTranscript);
+  const plain = useUiPrefs(usesMountedTranscript);
   const beforePrepend = plain && scroll?.owned ? scroll.beforePrepend : undefined;
   useEffect(() => {
     if (!beforePrepend) return;

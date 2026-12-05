@@ -142,7 +142,7 @@ export interface ControlRequest {
 export type PermissionScope = 'once' | 'session';
 
 export interface ControlResponse {
-  questionAnswers?: Record<string, { options: string[]; other?: string; otherIndex?: number }>;
+  questionAnswers?: Record<string, { options: string[]; other?: string; otherIndex?: number; notes?: string }>;
   requestId: string;
   toolUseId: string;
   toolName?: string;

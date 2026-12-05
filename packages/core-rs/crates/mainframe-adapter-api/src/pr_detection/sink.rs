@@ -30,7 +30,7 @@ impl PrDetectionSink {
     pub fn new(inner: Arc<dyn SessionSink>) -> Self {
         Self {
             inner,
-            state: Mutex::new(LivePrScanner::new()),
+            state: Mutex::new(LivePrScanner::default()),
         }
     }
 
@@ -183,6 +183,9 @@ impl SessionSink for PrDetectionSink {
         self.inner.on_pr_detected(pr);
     }
 
+    fn on_stop_hook_status(&self, status: Option<&str>) {
+        self.inner.on_stop_hook_status(status);
+    }
     fn on_cli_message(&self, text: &str) {
         self.inner.on_cli_message(text);
     }

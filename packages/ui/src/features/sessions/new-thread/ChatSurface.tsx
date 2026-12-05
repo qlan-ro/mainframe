@@ -45,7 +45,7 @@ import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { ChatThread } from '../../chat/thread/ChatThread';
-import { ChatColumnHeader } from '../../chat/thread/ChatColumnHeader';
+
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { ChatEmptyState } from './ChatEmptyState';
@@ -53,9 +53,9 @@ import { useNewThreadAutoConfig } from './use-new-thread-auto-config';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
-import { usePendingDraftProject } from './pending-draft-project';
+import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
-export function ChatSurface() {
+function useChatBindings() {
   // Seeds the draft + marks-ready when a project pill is active (skips the picker).
   useNewThreadAutoConfig();
   const aui = useAui();
@@ -69,7 +69,72 @@ export function ChatSurface() {
   // The daemon's id for the conversation, which is also its workspace's key. Absent for a draft.
   const chatId = useChatExtrasSelector((extras) => extras?.state.chatConfig?.id ?? null);
   useSideChatTab({ parentChatId: chatId, sessionId: chatId });
+}
 
+function useDraftSurface(mainThreadId: string | null | undefined) {
+  const itemStatus = useAuiState((s) => s.threadListItem?.status);
+  const messageCount = useAuiState((s) => s.thread.messages.length);
+  const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
+  const { projects, listed } = useProjects();
+  // Paired with use-new-thread-auto-config's seed condition: both read the SOLE
+  // scoped project, so a multi-project scope can never show "Initializing…" for
+  // a seed that will not fire.
+  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
+  const switchPending = useIsNewThreadSwitchPending();
+  const initialization = useNewThreadReady((s) =>
+    mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
+  );
+  const isReady = useNewThreadReady((s) => (mainThreadId ? s.readyIds.has(mainThreadId) : false));
+
+  const isNewLocal =
+    mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
+
+  const isInitializing = switchPending || initialization.status === 'initializing';
+  const initializationFailed = initialization.status === 'error';
+  const waitingForProject = initialization.status === 'idle' && filterProjectId != null && draftCfg == null && !isReady;
+  const waiting = isNewLocal && (isInitializing || initializationFailed || waitingForProject);
+  const firstRun =
+    isNewLocal &&
+    listed &&
+    projects.length === 0 &&
+    draftCfg?.projectId !== null &&
+    !isInitializing &&
+    !initializationFailed;
+  return { firstRun, waiting, initialization, isNewLocal };
+}
+
+function DraftInitializationView({ initialization }: Pick<ReturnType<typeof useDraftSurface>, 'initialization'>) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6">
+        <p>{initialization.status !== 'error' ? 'Initializing session…' : 'Couldn’t initialize session'}</p>
+        {initialization.status === 'error' && (
+          <button
+            type="button"
+            data-testid="new-session-initialization-retry"
+            className="rounded-md border px-3 py-1.5 text-sm"
+            onClick={() => void initialization.retry?.().catch(() => undefined)}
+          >
+            Retry
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FirstRunChat() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
+        <ChatEmptyState variant="firstrun" />
+      </div>
+    </div>
+  );
+}
+
+export function ChatSurface() {
+  useChatBindings();
   const panelState = useSessionPanelState('main');
 
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
@@ -80,80 +145,13 @@ export function ChatSurface() {
   useEffect(() => {
     useFindInChatStore.getState().close();
   }, [mainThreadId]);
-  // s.threadListItem is the native active ThreadListItemState; its `status`
-  // ('new' | 'regular' | 'archived' | 'deleted') is read directly — the
-  // SessionItem projection would collapse 'new' to 'regular' and break the
-  // new-thread surface, so it is NOT used here.
-  const itemStatus = useAuiState((s) => s.threadListItem?.status);
-  const messageCount = useAuiState((s) => s.thread.messages.length);
-  const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
-  const { projects, listed } = useProjects();
-  // Paired with use-new-thread-auto-config's seed condition: both read the SOLE
-  // scoped project, so a multi-project scope can never show "Initializing…" for
-  // a seed that will not fire.
-  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
-  // Set by useStartNewSession's no-pill path between the switch and
-  // initializeDraft's synchronous ready-flip — without it that gap would show
-  // the choose-a-project welcome for a target that is already resolved.
-  const pendingProjectId = usePendingDraftProject((s) => s.projectId);
-  const initialization = useNewThreadReady((s) =>
-    mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
-  );
-  const isReady = useNewThreadReady((s) => (mainThreadId ? s.readyIds.has(mainThreadId) : false));
-
-  const isNewLocal =
-    mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
-
-  // A draft explicitly set to "No project" (the firstrun hero's secondary CTA)
-  // must fall through to the normal welcome + live composer below, even with
-  // zero real projects — the hero is only for a draft that hasn't been
-  // pointed at "No project" (undecided, or resolved to a real project id).
-  if (isNewLocal && listed && projects.length === 0 && draftCfg?.projectId !== null) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto p-6">
-          <ChatEmptyState variant="firstrun" />
-        </div>
-      </div>
-    );
-  }
-
-  const isInitializing =
-    initialization.status === 'initializing' ||
-    (initialization.status === 'idle' && (filterProjectId ?? pendingProjectId) != null && draftCfg == null && !isReady);
-
-  if (isNewLocal && (isInitializing || initialization.status === 'error')) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto p-6">
-          <p>{isInitializing ? 'Initializing session…' : 'Couldn’t initialize session'}</p>
-          {initialization.status === 'error' && (
-            <button
-              type="button"
-              data-testid="new-session-initialization-retry"
-              className="rounded-md border px-3 py-1.5 text-sm"
-              onClick={() => void initialization.retry?.().catch(() => undefined)}
-            >
-              Retry
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
+  const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
+  if (firstRun) return <FirstRunChat />;
+  if (waiting) return <DraftInitializationView initialization={initialization} />;
   const welcome = isNewLocal ? <ChatEmptyState variant="welcome" /> : undefined;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The chat's title row (ChatColumnHeader) sits INSIDE the transcript
-          column, so the docked panel runs the full height beside it. Its old controls
-          live in the title bar (D7). `hostRef` is the hook's state-backed
-          callback ref: on a cold boot the initializing branch renders first and
-          this row arrives on a later commit, so a RefObject would measure null
-          once and leave the panel hidden for good. The row is measured BEFORE
-          the docked panel takes its width; `data-chat-column` is where the
-          footer publishes its height for the overlay. */}
       <div
         ref={panelState.hostRef}
         data-chat-column
@@ -161,12 +159,6 @@ export function ChatSurface() {
         className="relative flex min-h-0 flex-1 overflow-hidden"
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ChatColumnHeader />
-          {/* The thread is h-full: it needs a box that is "the rest", not the column. The
-              box is a column of its own and the thread FLEXES to fill it: `h-full` alone is
-              a percentage of a flex item, which WebKit can resolve to auto on an early layout
-              pass, collapsing the transcript viewport to nothing and drawing the composer
-              (the viewport's sticky footer) right under the header. */}
           <PanelColumnContext.Provider value="main">
             <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
               <ChatThread
