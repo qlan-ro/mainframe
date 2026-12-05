@@ -19,9 +19,9 @@ pub struct SessionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub usage: Option<MessageUsage>,
     /// Tokens occupying the context window at the turn's last model call
-    /// (input + cache of the final parent assistant message). `null`/absent both
-    /// deserialize to `None`; the producing side (event-handler) distinguishes
-    /// absent (fall back to `usage`) from explicit null (keep stored size).
+    /// (input + cache of the final parent assistant message). `null` and absent
+    /// both deserialize to `None`, which the chat layer reads as "keep the
+    /// stored size".
     ///
     /// `contextTokens` is camelCase on the wire even though this struct's other
     /// keys are snake_case (they mirror the CLI usage payload) — hence the rename.
@@ -308,8 +308,9 @@ pub struct AdapterInfo {
 
 /// Full union across both CLIs. Codex ReasoningEffort = none..xhigh, plus
 /// `ultra` on some models; Claude adds `max`. The per-model `supportedEfforts`
-/// array is the runtime gate.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// array is the runtime gate. Variants are declared lowest to highest, which
+/// is the order `Ord` compares them in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EffortLevel {
     None,
@@ -400,19 +401,6 @@ pub const TUNABLE_FEATURES: [TunableFeature; 3] = [
     },
 ];
 
-fn effort_rank(effort: EffortLevel) -> u8 {
-    match effort {
-        EffortLevel::None => 0,
-        EffortLevel::Minimal => 1,
-        EffortLevel::Low => 2,
-        EffortLevel::Medium => 3,
-        EffortLevel::High => 4,
-        EffortLevel::Xhigh => 5,
-        EffortLevel::Max => 6,
-        EffortLevel::Ultra => 7,
-    }
-}
-
 /// Clamp a requested effort to what a model supports — the single source of
 /// truth used by both the core resolver and the renderer.
 ///
@@ -425,9 +413,6 @@ pub fn clamp_effort_to_supported(
     supported: &[EffortLevel],
     default_effort: Option<EffortLevel>,
 ) -> Option<EffortLevel> {
-    if supported.is_empty() {
-        return None;
-    }
     if supported.contains(&requested) {
         return Some(requested);
     }
@@ -436,18 +421,12 @@ pub fn clamp_effort_to_supported(
     {
         return Some(def);
     }
-    let mut below: Vec<EffortLevel> = supported
+    supported
         .iter()
         .copied()
-        .filter(|e| effort_rank(*e) <= effort_rank(requested))
-        .collect();
-    below.sort_by_key(|e| std::cmp::Reverse(effort_rank(*e)));
-    if let Some(first) = below.first() {
-        return Some(*first);
-    }
-    let mut ascending: Vec<EffortLevel> = supported.to_vec();
-    ascending.sort_by_key(|e| effort_rank(*e));
-    ascending.first().copied()
+        .filter(|&effort| effort <= requested)
+        .max()
+        .or_else(|| supported.iter().copied().min())
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

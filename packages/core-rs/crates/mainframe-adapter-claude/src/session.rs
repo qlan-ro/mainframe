@@ -109,6 +109,7 @@ impl ClaudeSession {
                 interrupt_timer: None,
                 skill_path_cache: HashMap::new(),
                 task_v2_events: Vec::new(),
+                task_v2_list_shown: false,
                 task_events: ClaudeTaskEvents::new(background_tasks, workflow_store),
                 partial: crate::partial_stream::PartialMessageState::default(),
                 seen_api_message_ids: std::collections::HashSet::new(),
