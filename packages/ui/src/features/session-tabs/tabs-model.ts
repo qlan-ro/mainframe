@@ -228,12 +228,13 @@ export function nextBesideId(
   displayed: readonly string[],
   activeId: string,
   opened: (id: string) => boolean = () => false,
+  items: Parameters<typeof canOpenBeside>[2] = [],
 ): string | null {
   const start = displayed.indexOf(activeId);
   if (start === -1) return null;
   for (let step = 1; step < displayed.length; step++) {
     const candidate = displayed[(start + step) % displayed.length] as string;
-    if (canOpenBeside(activeId, candidate) && !opened(candidate)) return candidate;
+    if (canOpenBeside(activeId, candidate, items) && !opened(candidate)) return candidate;
   }
   return null;
 }

@@ -264,36 +264,37 @@ describe('new-thread create-once — one POST /api/chats per New+send', () => {
     clearDraftConfig(localId);
     unmount();
   });
-});
 
-it('loads and sends to the same daemon chat after detaching and disposing its runtime', async () => {
-  const { aui, localId, unmount } = await newThreadFirstSend();
-  const remoteId = 'chat-server-1';
-  const original = chatControllerRegistry.get(localId);
-  await act(async () => {
-    await aui().threads.switchToNewThread();
-    aui().threads.item({ id: localId }).detach();
+  it.each([false, true])('loads and sends after offload with a preexisting controller: %s', async (preexisting) => {
+    const { aui, localId, unmount } = await newThreadFirstSend();
+    const remoteId = 'chat-server-1';
+    const original = chatControllerRegistry.get(localId);
+    await act(async () => {
+      await aui().threads.switchToNewThread();
+      aui().threads.item({ id: localId }).detach();
+    });
+    chatControllerRegistry.dispose(remoteId);
+    expect(chatControllerRegistry.get(localId)).toBeUndefined();
+    const existing = preexisting ? chatControllerRegistry.getOrCreate(remoteId, PORT) : undefined;
+    vi.mocked(getChat).mockClear();
+    await act(async () => {
+      await aui().threads.switchToThread(localId);
+    });
+    await flush();
+
+    const reopened = chatControllerRegistry.get(localId);
+    expect(reopened).not.toBe(original);
+    if (existing) expect(reopened).toBe(existing);
+    expect(reopened?.hasRemoteId()).toBe(true);
+    expect(reopened?.getDaemonId()).toBe(remoteId);
+    expect(getChat).toHaveBeenCalledWith(PORT, remoteId);
+
+    await act(async () => {
+      await aui().threads.thread('main').append('follow-up');
+    });
+    expect(createChat).toHaveBeenCalledTimes(1);
+    expect(sentPrompts).toHaveLength(2);
+    expect(sentPrompts[1]).toMatchObject({ sessionId: remoteId });
+    unmount();
   });
-  chatControllerRegistry.dispose(remoteId);
-  expect(chatControllerRegistry.get(localId)).toBeUndefined();
-  vi.mocked(getChat).mockClear();
-
-  await act(async () => {
-    await aui().threads.switchToThread(localId);
-  });
-  await flush();
-
-  const reopened = chatControllerRegistry.get(localId);
-  expect(reopened).not.toBe(original);
-  expect(reopened?.hasRemoteId()).toBe(true);
-  expect(reopened?.getDaemonId()).toBe(remoteId);
-  expect(getChat).toHaveBeenCalledWith(PORT, remoteId);
-
-  await act(async () => {
-    await aui().threads.thread('main').append('follow-up');
-  });
-  expect(createChat).toHaveBeenCalledTimes(1);
-  expect(sentPrompts).toHaveLength(2);
-  expect(sentPrompts[1]).toMatchObject({ sessionId: remoteId });
-  unmount();
 });

@@ -31,9 +31,15 @@ class ChatControllerRegistry {
     return this.controllers.get(chatId);
   }
 
-  getOrCreate(chatId: string, port: number): AcpChatController {
+  getOrCreate(chatId: string, port: number, remoteId?: string): AcpChatController {
     const existing = this.controllers.get(chatId);
     if (existing) return existing;
+
+    const remote = remoteId == null ? undefined : this.controllers.get(remoteId);
+    if (remote) {
+      this.controllers.set(chatId, remote);
+      return remote;
+    }
 
     const controller = new AcpChatController(chatId, port, daemonWs);
     this.controllers.set(chatId, controller);

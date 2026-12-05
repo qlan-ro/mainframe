@@ -20,6 +20,7 @@ import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { forkChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
+import { isDraftThread } from '@/features/workspace-chat/open-session';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { useDaemonPort } from './runtime/daemon-port-context';
 
@@ -40,8 +41,8 @@ export function useForkChat(): ForkChatFn {
         const chat = await (from == null
           ? forkChat(port, chatId)
           : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
-        const { mainThreadId } = aui.threads.getState();
-        const beside = mainThreadId != null && !mainThreadId.startsWith('__LOCALID_');
+        const { mainThreadId, threadItems } = aui.threads.getState();
+        const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
         if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' });
         else aui.threads.switchToThread(chat.id);
         void aui.threads.reload();
