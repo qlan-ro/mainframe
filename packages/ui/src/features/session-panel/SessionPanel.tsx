@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useUiPrefs, type SessionPanelSectionKey } from '@/store/ui-prefs';
+import { BookmarksSection } from './BookmarksSection';
 import { ActivitySection } from './ActivitySection';
 import {
   AttachmentsSection,
@@ -48,6 +49,8 @@ function renderSection(key: SessionPanelSectionKey, state: SessionPanelState, po
       return <PlanSection key={key} open={state.isSectionOpen('plan')} onToggle={() => state.toggleSection('plan')} />;
     case 'activity':
       return <ActivitySection key={key} columnId={state.columnId} />;
+    case 'bookmarks':
+      return <BookmarksSection key={key} columnId={state.columnId} />;
     case 'launch':
       return <LaunchSection key={key} port={port} />;
     case 'memory':
