@@ -31,18 +31,12 @@ pub(super) async fn until(mut done: impl FnMut() -> bool) {
 
 /// Reports every adapter installed, so the launch tools may pick it.
 struct Installed;
-impl mainframe_adapter_api::RefreshDeps for Installed {
-    fn resolve_executable_path(
-        &self,
-        _: String,
-    ) -> mainframe_adapter_api::BoxFuture<'_, Option<String>> {
-        Box::pin(async { None })
-    }
+impl mainframe_adapter_api::Runner for Installed {
     fn run(
         &self,
         _: String,
         _: Vec<String>,
-        _: Option<u64>,
+        _: std::time::Duration,
     ) -> mainframe_adapter_api::BoxFuture<'_, mainframe_adapter_api::RunResult> {
         Box::pin(async {
             mainframe_adapter_api::RunResult {
@@ -50,6 +44,14 @@ impl mainframe_adapter_api::RefreshDeps for Installed {
                 stdout: "1.0.0".into(),
             }
         })
+    }
+}
+impl mainframe_adapter_api::RefreshDeps for Installed {
+    fn resolve_executable_path(
+        &self,
+        _: String,
+    ) -> mainframe_adapter_api::BoxFuture<'_, Option<String>> {
+        Box::pin(async { None })
     }
     fn emit_event(&self, _: mainframe_types::events::DaemonEvent) {}
 }
