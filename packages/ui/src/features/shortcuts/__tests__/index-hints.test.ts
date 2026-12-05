@@ -86,7 +86,14 @@ describe('useIndexHintReveal', () => {
   });
 
   it.each([
-    ['pointerdown', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+    [
+      'pointerdown',
+      () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, metaKey: false })),
+    ],
+    [
+      'pointermove',
+      () => document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, metaKey: false })),
+    ],
     ['visibilitychange', () => document.dispatchEvent(new Event('visibilitychange'))],
     ['keydown without Command', () => window.dispatchEvent(new KeyboardEvent('keydown', { metaKey: false }))],
     ['keyup without Command', () => window.dispatchEvent(new KeyboardEvent('keyup', { metaKey: false }))],
@@ -98,6 +105,28 @@ describe('useIndexHintReveal', () => {
     expect(useIndexHintsStore.getState().revealed).toBe(true);
 
     act(() => void dismiss());
+    expect(useIndexHintsStore.getState().revealed).toBe(false);
+  });
+
+  it.each(['pointerdown', 'pointermove'])('keeps hints visible on %s while Command is held', (type) => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    renderHook(() => useIndexHintReveal());
+    act(() => hold('metaKey'));
+    act(() => void vi.advanceTimersByTime(INDEX_HINT_DELAY_MS));
+
+    act(() => void document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, metaKey: true })));
+    expect(useIndexHintsStore.getState().revealed).toBe(true);
+  });
+
+  it.each([0, INDEX_HINT_DELAY_MS])('clears reveal state on unmount after %i ms', (elapsed) => {
+    const { unmount } = renderHook(() => useIndexHintReveal());
+    act(() => hold('ctrlKey'));
+    act(() => void vi.advanceTimersByTime(elapsed));
+    expect(useIndexHintsStore.getState().revealed).toBe(elapsed === INDEX_HINT_DELAY_MS);
+
+    unmount();
+    expect(useIndexHintsStore.getState().revealed).toBe(false);
+    act(() => void vi.advanceTimersByTime(INDEX_HINT_DELAY_MS));
     expect(useIndexHintsStore.getState().revealed).toBe(false);
   });
 

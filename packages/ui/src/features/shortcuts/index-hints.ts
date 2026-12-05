@@ -70,22 +70,24 @@ export function useIndexHintReveal(): void {
       }, INDEX_HINT_DELAY_MS);
     };
 
-    const onKeyUp = (event: KeyboardEvent) => {
+    const onModifierCheck = (event: KeyboardEvent | PointerEvent) => {
       if (!hintModifierHeld(event, isMac)) hide();
     };
 
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('keyup', onModifierCheck);
     // ⌘⇥ and any chord that moves focus out of the window swallow the keyup,
     // which would otherwise leave the badges painted over every tab.
     window.addEventListener('blur', hide);
-    window.addEventListener('pointerdown', hide, true);
+    window.addEventListener('pointerdown', onModifierCheck, true);
+    window.addEventListener('pointermove', onModifierCheck, true);
     document.addEventListener('visibilitychange', hide);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('keyup', onModifierCheck);
       window.removeEventListener('blur', hide);
-      window.removeEventListener('pointerdown', hide, true);
+      window.removeEventListener('pointerdown', onModifierCheck, true);
+      window.removeEventListener('pointermove', onModifierCheck, true);
       document.removeEventListener('visibilitychange', hide);
       hide();
     };
