@@ -159,7 +159,11 @@ impl ChatManager {
             .await
         {
             if let Err(cleanup) = self.discard_chat(&new_chat_id).await {
-                tracing::warn!(chat_id = new_chat_id, error = %cleanup, "failed to discard fork after worktree setup failed");
+                tracing::warn!(
+                    chat_id = new_chat_id,
+                    error = %cleanup,
+                    "failed to discard fork after worktree setup failed"
+                );
             }
             return Err(error.into());
         }
