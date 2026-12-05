@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveToolDiff } from '../diff-data';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
 
 const patch = [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 3, lines: ['-before', '+one', '+two', '+three'] }];
 

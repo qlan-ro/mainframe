@@ -1,5 +1,5 @@
 import { ItemMetaSchema, MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-types';
-import type { AccumulatedItem } from '../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 
 /** A visible user message the person sent: it opens a turn. A steered one and a sub-agent's prompt do not. */
 function startsTurn(item: AccumulatedItem): boolean {

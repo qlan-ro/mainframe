@@ -8,7 +8,7 @@ import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import type { ControlResponse, PromptSendMeta, SessionUpdate } from '@qlan-ro/mainframe-types';
 import { MAINFRAME_META_NAMESPACE, UsageMetaSchema } from '@qlan-ro/mainframe-types';
 import { TranscriptConverter } from '../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import type { ChatStateEvent } from './chat-thread-state';
 import { AcpSessionAttachment, type AcpSessionClientPort } from './acp-session-attachment';
 import { AcpTranscriptStore } from './acp-transcript-store';

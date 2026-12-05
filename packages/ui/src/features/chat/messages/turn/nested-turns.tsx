@@ -9,8 +9,8 @@
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
-import type { TurnModel } from '../../view-model/turn/types';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { turnPhase } from '../../thread/turn-phase';
 import { runningRows, type LiveChildren } from './live-children';
 import { ProgressLine } from './TurnProgress';

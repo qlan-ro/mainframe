@@ -63,9 +63,15 @@ importers:
       '@qlan-ro/mainframe-types':
         specifier: workspace:*
         version: link:../types
+      diff:
+        specifier: ^9.0.0
+        version: 9.0.0
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       vitest:
         specifier: ^5.1.2

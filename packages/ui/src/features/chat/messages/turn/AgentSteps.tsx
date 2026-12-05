@@ -9,16 +9,21 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { ReadonlyThreadProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { toAuiMessages } from '../../view-model/aui-bridge';
 import { useMessageId, useMessageSelector } from '../../view-model/message-data';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
-import { buildTurns } from '../../view-model/turn/build-turns';
-import { draftKey } from '../../view-model/turn/turn-drafts';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { draftKey } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-drafts';
 import { NestedFailedOpen } from './use-failed-open';
 import { useNestedLiveChildren } from './use-live-children';
-import { taskResultsIn } from '../../markers/task-results';
-import { messageMeta, messageUnits } from '../../view-model/turn/turn-units';
-import type { LoadedSkill, TurnModel, TurnScope, TurnUnit } from '../../view-model/turn/types';
-import { visibleMessageText } from '../../markers/message-markers';
-import { parseAgentMessage } from '../../markers/agent-message';
+import { taskResultsIn } from '@qlan-ro/mainframe-client-core/transcript/markers/task-results';
+import { messageMeta, messageUnits } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units';
+import type {
+  LoadedSkill,
+  TurnModel,
+  TurnScope,
+  TurnUnit,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
+import { parseAgentMessage } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { boundedMessageComponents } from '../bounded-messages';
 import { MessageRenderBoundary } from '../MessageRenderBoundary';
 import { AgentMessageCard } from '../AgentMessageCard';

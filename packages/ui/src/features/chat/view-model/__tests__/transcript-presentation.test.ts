@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import type { PresentationSource, TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { convertAcpItems } from '../convert-acp-item';
-import type { AccumulatedItem } from '../acp-item-accumulator';
-import type { MainframeMessageMeta } from '../message-meta';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 
 const work: TranscriptPresentation = {
   version: 1,

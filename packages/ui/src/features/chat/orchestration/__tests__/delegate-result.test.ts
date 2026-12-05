@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseDelegateResult } from '../delegate-result';
+import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 
 describe('parseDelegateResult', () => {
   it('reads the TaskResult the MCP server returns as text', () => {

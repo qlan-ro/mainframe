@@ -9,7 +9,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useUiPrefs } from '@/store/ui-prefs';
-import type { TranscriptMessage } from '../../../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { HistoricalAgentSteps } from '../HistoricalAgentSteps';
 import { releaseSubagentHistory } from '../subagent-history-store';
 

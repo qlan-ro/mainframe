@@ -1,8 +1,8 @@
 import { toFileRef, type FileBases } from '@/lib/files/file-ref';
-import { resolveToolDiff } from '../tools/shared/diff-data';
-import { toolKind } from '../view-model/turn/tool-kind';
-import { argText } from '../view-model/turn/tool-values';
-import type { TurnModel } from '../view-model/turn/types';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import type { TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { asToolPart } from '../messages/turn/chat-turns';
 
 export function findTurnDiff(model: TurnModel | undefined, turn: string, path: string, bases: FileBases) {

@@ -15,7 +15,7 @@ import { ReasoningText } from '../ReasoningText';
 import { toAuiLikes } from '../../view-model/aui-bridge';
 import { TranscriptScopeProvider } from '../../messages/turn/transcript-scope';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { createChatThreadState, reduceChatThreadState } from '../../controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';
 

@@ -11,7 +11,7 @@ import type { MainframeCapabilities } from '@qlan-ro/mainframe-types';
 import { AcpSessionAttachment } from '../acp-session-attachment';
 import { makeHost } from './acp-attachment-support';
 import { makeFakeAcpClient } from './acp-test-kit';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { reduceChatThreadState, createChatThreadState } from '../chat-thread-state.js';
 import { projectChatThreadMessages } from '../project-messages.js';
 

@@ -10,8 +10,11 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { ContentBlock } from '@qlan-ro/mainframe-types';
-import { coerceUserMeta, convertUserContainer } from '../convert-acp-user';
-import { SANDBOX_CAPTURE_SENTINEL } from '../../markers/message-markers';
+import {
+  coerceUserMeta,
+  convertUserContainer,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/convert-acp-user';
+import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 
 const BASE = { id: 'u1', createdAt: new Date('2026-08-28T00:00:00.000Z') };
 

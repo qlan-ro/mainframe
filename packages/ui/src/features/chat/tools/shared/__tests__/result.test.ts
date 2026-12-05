@@ -8,7 +8,12 @@
  * No logic from the implementation is re-derived here.
  */
 import { describe, it, expect } from 'vitest';
-import { resolveResultText, isErrorResult, extractResultContent, resultImages } from '../result';
+import {
+  resolveResultText,
+  isErrorResult,
+  extractResultContent,
+  resultImages,
+} from '@qlan-ro/mainframe-client-core/transcript/tools/shared/result';
 
 // ---------------------------------------------------------------------------
 // isErrorResult

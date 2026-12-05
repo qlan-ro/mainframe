@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { resumeIndex } from '../../../view-model/subagent-resume-index';
-import type { TranscriptMessage } from '../../../view-model/transcript-message';
+import { resumeIndex } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-resume-index';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 
 it('shares the resume index for every row until the message list changes', () => {
   const messages: readonly TranscriptMessage[] = [

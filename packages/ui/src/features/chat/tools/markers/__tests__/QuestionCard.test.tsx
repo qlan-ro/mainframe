@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it } from 'vitest';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TranscriptScopeProvider, type TranscriptScope } from '../../../messages/turn/transcript-scope';
 import { QuestionCard } from '../QuestionCard';
 

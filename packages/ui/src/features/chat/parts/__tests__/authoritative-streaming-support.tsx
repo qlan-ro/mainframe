@@ -15,7 +15,7 @@ import {
 } from '@assistant-ui/react';
 import { MarkdownText } from '../markdown-text';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { projectChatThreadRepository } from '../../controller/project-messages';
 import { useNativeThreadMessages } from '../../runtime/use-native-thread-messages';

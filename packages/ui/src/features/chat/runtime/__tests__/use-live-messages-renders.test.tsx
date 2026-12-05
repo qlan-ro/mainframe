@@ -8,7 +8,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { toAuiMessages } from '../../view-model/aui-bridge';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
 import {

@@ -4,7 +4,7 @@
  * to keep that file under the 300-line cap.
  */
 import { describe, it, expect } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 import { projectChatThreadMessages } from '../project-messages';

@@ -1,6 +1,6 @@
 /** Result strings are the CLI's wording from a real `/design` run (CLI 2.1.318). */
 import { describe, expect, it } from 'vitest';
-import { describeArtifactCall } from '../artifact-call';
+import { describeArtifactCall } from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 
 const ARTIFACT = 'https://claude.ai/artifact/V1LAdjrXoKC7jVLpHnV1D2';
 const TYPE = 'https://claude.ai/artifact/QKN21svewxgyPb6SYRqWnd';

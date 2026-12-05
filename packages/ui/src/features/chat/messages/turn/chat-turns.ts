@@ -1,10 +1,13 @@
 /** A chat's turns, for what shows a part of it where no turn transcript is drawn. Pure. */
-import type { TranscriptMessage, TranscriptToolCallPart } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptToolCallPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
 import type { ChatThreadState } from '../../controller/chat-thread-state';
-import { buildTurns } from '../../view-model/turn/build-turns';
-import type { TurnCache } from '../../view-model/turn/turn-cache';
-import type { ToolPart, TurnModel, TurnScope } from '../../view-model/turn/types';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import type { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import type { ToolPart, TurnModel, TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { readAgentWork, type AgentWorld } from './agent-world';
 
 /** The scope the chat's own transcript builds its turns in. */

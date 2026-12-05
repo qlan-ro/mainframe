@@ -41,15 +41,15 @@ import { ReadMoreBubble } from './ReadMoreBubble';
 import { UserBubble } from './UserBubble';
 import { InlineImageThumbs } from './InlineImageThumbs';
 import { userMarkdownComponents } from './user-directive-renderers';
-import { visibleMessageText } from '../markers/message-markers';
+import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatSkills, resolveSkillName } from '@/features/skills/use-chat-skills';
 import { UserAttachments } from './UserAttachments';
 import { ReviewCommentCard } from './ReviewCommentCard';
 import { PlanApprovedMarker } from './PlanApprovedMarker';
-import { parsePlanUserMessage } from './plan-message';
+import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 import { AgentMessageCard } from './AgentMessageCard';
 import { SendFailureNotice } from './SendFailureNotice';
-import { parseAgentText } from '../markers/agent-message';
+import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)

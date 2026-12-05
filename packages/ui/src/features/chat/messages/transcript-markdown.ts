@@ -1,6 +1,6 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
-import { subagentFact } from '../view-model/subagent-facts';
+import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import { normalizeMessage } from '../view-model/aui-bridge';
 
 export function downloadMarkdown(content: string, name: string): void {

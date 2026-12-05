@@ -1,6 +1,6 @@
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
-import { parseDelegateResult } from '@/features/chat/orchestration/delegate-result';
+import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { isErrorResult, resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 

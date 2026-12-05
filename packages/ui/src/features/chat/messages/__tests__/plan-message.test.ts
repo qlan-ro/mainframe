@@ -8,7 +8,10 @@
  *    ExitPlanMode result path, including the shared nullish/blank-body guards.
  */
 import { describe, it, expect } from 'vitest';
-import { parsePlanUserMessage, parseApprovedPlanResult } from '../plan-message';
+import {
+  parsePlanUserMessage,
+  parseApprovedPlanResult,
+} from '@qlan-ro/mainframe-client-core/transcript/messages/plan-message';
 
 // ---------------------------------------------------------------------------
 // parsePlanUserMessage — clear-context path

@@ -1,8 +1,11 @@
-import { searchItemId } from '../../find/search-item';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
-import { mergeOrderedRecords } from '../../view-model/merge-ordered-records';
-import type { TranscriptMessage } from '../../view-model/transcript-message';
-import type { NativePartSource, PartSources } from '../../view-model/transcript-presentation';
+import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { mergeOrderedRecords } from '@qlan-ro/mainframe-client-core/transcript/view-model/merge-ordered-records';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type {
+  NativePartSource,
+  PartSources,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-presentation';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 
 export function mergeResumedRecords(

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ToolRow } from '@/features/chat/messages/turn/ToolRow';
-import type { ToolPart, TurnUnit } from '@/features/chat/view-model/turn/types';
+import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { registerSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
 import { OwnFiles } from '@/features/workspace-chat/OwnFiles';

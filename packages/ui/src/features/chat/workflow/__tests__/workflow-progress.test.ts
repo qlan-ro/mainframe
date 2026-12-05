@@ -28,7 +28,7 @@ import {
   runMetaString,
   statusChipLabel,
   summarizeRun,
-} from '../workflow-progress';
+} from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 
 const NOW = 100_000;
 

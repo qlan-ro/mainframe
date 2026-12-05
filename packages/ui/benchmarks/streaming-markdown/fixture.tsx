@@ -12,7 +12,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { MessagePartState } from '@assistant-ui/react';
 import { TextUnit } from '../../src/features/chat/messages/turn/TextUnit';
-import type { TurnUnit } from '../../src/features/chat/view-model/turn/types';
+import type { TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { LONG_REPLY, LONG_REPLY_FOOTNOTE, VISUAL_REPLY } from './content';
 import '../../src/styles/app.css';
 

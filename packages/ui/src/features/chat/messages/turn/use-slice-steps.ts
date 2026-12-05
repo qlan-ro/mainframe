@@ -6,12 +6,16 @@
  * The turn is grouped once per model, whichever of its slices asks first. A slice re-renders only when its own
  * steps changed: the array it got before is handed back while every step and unit in it is the same object.
  */
-import { groupTurnSteps, canShowToolProgress, type Step } from '../../view-model/turn/group-steps';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import { resolveToolStatus } from '../../view-model/turn/tool-status';
+import {
+  groupTurnSteps,
+  canShowToolProgress,
+  type Step,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import { endedIn } from './slice-late-results';
 import { inlinePreviewReference } from './inline-preview-reference';
-import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { useTranscriptScope } from './transcript-scope';
 import { useTurnSelector, type TurnContextValue } from './turn-context';

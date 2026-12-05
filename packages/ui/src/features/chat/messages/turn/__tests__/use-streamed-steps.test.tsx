@@ -4,7 +4,7 @@
  */
 import { renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import type { TranscriptMessage } from '../../../view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useStreamedSteps } from '../use-streamed-steps';
 
 function step(id: string, text = id): TranscriptMessage {

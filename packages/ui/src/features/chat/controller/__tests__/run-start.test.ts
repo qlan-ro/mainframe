@@ -1,6 +1,6 @@
 /** Where the run in progress began, from the events the controller reduces. */
 import { describe, expect, it } from 'vitest';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ChatStateEvent, ChatThreadState } from '../chat-thread-state';
 import { createChatThreadState, reduceChatThreadState } from '../chat-thread-state';
 

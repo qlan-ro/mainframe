@@ -4,9 +4,11 @@
  * first item, and the row carries them for a window that cut it (todo #467).
  */
 import { expect, it } from 'vitest';
-import type { ThreadMessage } from '@assistant-ui/react';
 import type { TurnEnd } from '@qlan-ro/mainframe-types';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type {
+  TranscriptMessage,
+  TranscriptMessageLike,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import {
   createChatThreadState,
   reduceChatThreadState,
@@ -16,15 +18,23 @@ import {
 import type { TurnRows } from '../../../controller/turn-row-book';
 import { TranscriptProjector } from '../../../controller/transcript-projector';
 import { chatTurnScope } from '../../../messages/turn/chat-turns';
-import { buildTurns, partState } from '../build-turns';
-import { TurnCache } from '../turn-cache';
-import { assistant, bash, prompt, stamp, stamped, system, text } from './fixtures';
+import { buildTurns, partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
+import {
+  assistant,
+  bash,
+  prompt,
+  stamp,
+  stamped,
+  system,
+  text,
+} from '../../../../../../../client-core/tests/transcript/view-model/turn/__tests__/fixtures';
 
 const open = { result: undefined, providerMetadata: { mainframe: { acpStatus: 'in_progress' } } };
 type Reply = [id: string, parts: Parameters<typeof assistant>[1], custom?: object];
 
 /** A turn: its prompt (with the end the daemon read), what came after it, stamped with its id. */
-function turn(id: string, end: TurnEnd | undefined, replies: Reply[], between: ThreadMessage[] = []) {
+function turn(id: string, end: TurnEnd | undefined, replies: Reply[], between: TranscriptMessage[] = []) {
   const facts = end ? { end } : undefined;
   const reply = ([reply, parts, custom]: Reply) =>
     assistant(
@@ -44,7 +54,7 @@ function turn(id: string, end: TurnEnd | undefined, replies: Reply[], between: T
 }
 
 /** Every kind of part, one under the other. */
-const TRANSCRIPT: ThreadMessage[] = [
+const TRANSCRIPT: TranscriptMessage[] = [
   ...turn('u0', 'finished', [['finished', [bash('ls')]]]),
   ...turn('u1', undefined, [['nothing-said', [bash('ls'), text('Done')]]]),
   ...turn(
@@ -92,7 +102,7 @@ const LIKES = new Map(
     return [rest.id, (rest.role === 'assistant' ? { ...like, status } : like) as TranscriptMessageLike];
   }),
 );
-const shows = (messages: readonly ThreadMessage[]): ChatStateEvent => ({
+const shows = (messages: readonly TranscriptMessage[]): ChatStateEvent => ({
   type: 'transcript.updated',
   messages: messages.map(({ id }) => LIKES.get(id)!),
   turnRows: ROWS,
@@ -100,7 +110,7 @@ const shows = (messages: readonly ThreadMessage[]): ChatStateEvent => ({
 const START: ChatStateEvent = { type: 'run.started' };
 const REPLAYED: ChatStateEvent = { type: 'run.started', replayed: true };
 const STOPPED: ChatStateEvent = { type: 'run.stopped' };
-const loaded = (messages: readonly ThreadMessage[]): ChatThreadState =>
+const loaded = (messages: readonly TranscriptMessage[]): ChatThreadState =>
   reduceChatThreadState(
     { ...createChatThreadState('chat'), authoritativeItemStreaming: true, loadState: { type: 'ready' } },
     shows(messages),

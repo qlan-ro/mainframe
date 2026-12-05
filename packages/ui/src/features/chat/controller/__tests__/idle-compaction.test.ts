@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MainframeMessageMeta } from '../../view-model/message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import type { ChatStateEvent } from '../chat-thread-state';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import { AcpSessionPlane } from '../acp-session-plane';

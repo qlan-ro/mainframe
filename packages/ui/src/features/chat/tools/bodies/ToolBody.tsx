@@ -1,11 +1,15 @@
 /** What a tool's row opens on, by kind. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { ToolResultImageThumbs, resolveResultText, resultImages } from '../shared';
-import { resolveToolDiff } from '../shared/diff-data';
-import { argText, createsFile, runsInBackground } from '../../view-model/turn/tool-values';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, ToolStatus } from '../../view-model/turn/types';
-import { record } from '../../view-model/turn/values';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
+import {
+  argText,
+  createsFile,
+  runsInBackground,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
 import { BackgroundOutput } from './BackgroundOutput';
 import { CodeBody } from './CodeBody';
 import { DiffBody } from './DiffBody';

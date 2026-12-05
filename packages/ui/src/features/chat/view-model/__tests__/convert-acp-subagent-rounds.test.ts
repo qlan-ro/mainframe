@@ -4,14 +4,14 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { normalizeMessages } from '../aui-bridge';
 import { convertAcpItems } from '../convert-acp-item';
-import type { TranscriptMessage } from '../transcript-message';
-import { buildTurns } from '../turn/build-turns';
-import { groupSteps } from '../turn/group-steps';
-import { messageUnits } from '../turn/turn-units';
-import { scope } from '../turn/__tests__/fixtures';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { groupSteps } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import { messageUnits } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-units';
+import { scope } from '../../../../../../client-core/tests/transcript/view-model/turn/__tests__/fixtures';
 
 const meta = (fields: Record<string, unknown>) => ({ '_mainframe.dev': fields });
 const turn = (role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({

@@ -2,7 +2,7 @@
  * Elapsed-time readings for the panel's Background Activity section. Kept apart
  * from `activity-view.ts`, which is deliberately React-free — `useNow` is a hook.
  */
-import { formatRunDuration } from '@/features/chat/workflow/workflow-progress';
+import { formatRunDuration } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 
 /** Re-renders every 30s so elapsed times stay fresh while work is live. */
 export { useNow } from '@/lib/use-now';

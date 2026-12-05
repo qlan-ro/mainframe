@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { AcpHistory } from '../acp-history';
 import { isHeldHistoryItem } from '../acp-history-items';
 import { makeFakeAcpClient } from './acp-test-kit';
