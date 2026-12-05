@@ -11,6 +11,7 @@ import { useAui } from '@assistant-ui/react';
 import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
 import { openTaskTab } from '@/features/workspace-chat/open-session';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { useAdaptersStore } from '@/store/adapters';
@@ -68,12 +69,22 @@ const NOTES: Partial<Record<RowStatus, string>> = {
  * how to open it: as a workspace tab beside the parent, which stays the
  * conversation (W8). Opening an archived child restores it.
  */
-function useTaskChild(childChatId: string | undefined) {
+function useTaskChild(parsed: DelegateResult | null) {
   const aui = useAui();
   const items = useSessionItems();
+  const childChatId = parsed?.childChatId;
   const child = childChatId == null ? undefined : findSession(items, childChatId);
   const needsYou = child != null && (child.custom.hasPending || child.custom.delegatedWaiting === true);
-  const openChild = child == null ? undefined : () => openTaskTab(aui.threads, child.id);
+  const openChild =
+    parsed == null
+      ? undefined
+      : () => {
+          if (child) {
+            openTaskTab(aui.threads, child.id);
+          } else {
+            openChatTab({ chatId: parsed.childChatId, role: 'task', title: parsed.title ?? 'Task' });
+          }
+        };
   return { child, needsYou, openChild };
 }
 
@@ -165,7 +176,7 @@ function TaskBody(props: TaskBodyProps) {
 export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const facts = useToolFacts({ unit, part });
   const parsed = part.isError ? null : parseDelegateResult(resolveResultText(part.result).text);
-  const { child, needsYou, openChild } = useTaskChild(parsed?.childChatId);
+  const { child, needsYou, openChild } = useTaskChild(parsed);
   const result = useTaskResult(parsed?.taskId);
   const live = useTranscriptScope().live !== false;
   const task = taskStatusOf({

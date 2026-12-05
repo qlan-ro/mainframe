@@ -3,9 +3,7 @@
 //! values are copied verbatim (dotted / colon-delimited) via per-variant
 //! `#[serde(rename = ...)]`, and struct-variant fields are camelCased via
 //! `rename_all_fields`. The chat transcript/gate dialect that used to live
-//! here (`display.message.*`, `message.added`/`.updated`, `permission.*`,
-//! `message.send`, `permission.respond`) is retired — the ACP facade
-//! (`crate::acp`, `/acp/{profile}`) is the only chat wire protocol.
+//! here is retired. Only the ACP facade (`crate::acp`, `/acp/{profile}`) carries chat traffic.
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +46,8 @@ pub enum DaemonEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         reason: Option<ChatUpdatedReason>,
     },
+    #[serde(rename = "chat.bookmarks_changed")]
+    ChatBookmarksChanged { chat_id: String },
     #[serde(rename = "chat.ended")]
     ChatEnded { chat_id: String },
     /// Idle whole-chat offload: the daemon released the chat's CLI process, cached history,

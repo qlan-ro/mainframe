@@ -21,6 +21,7 @@ import { useTurnSelector } from './turn/turn-context';
 import { useReplyText } from './use-reply-text';
 import { ActionIconButton } from './action-icon-button';
 import { AssistantForkAction } from './AssistantForkAction';
+import { TurnBookmarkButton, TurnBookmarkMenuItem, useTurnBookmarkAction } from './TurnBookmarkAction';
 
 // ── Copy button — shows check icon while in copied state ─────────────────────
 
@@ -89,7 +90,7 @@ function QuoteItem() {
   );
 }
 
-const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
+const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {
   const replyText = useReplyText();
   return (
     <ActionBarMorePrimitive.Root>
@@ -116,6 +117,7 @@ const MoreMenu: FC<{ user: boolean }> = ({ user }) => {
         )}
       >
         <QuoteItem />
+        {bookmark && <TurnBookmarkMenuItem action={bookmark} className={ITEM_CLASS} />}
         {!user && (
           <ActionBarPrimitive.ExportMarkdown asChild onExport={() => downloadMarkdown(replyText(), 'message')}>
             <ActionBarMorePrimitive.Item data-testid="chat-message-export" className={ITEM_CLASS}>
@@ -139,12 +141,14 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
     const key = model.slices.get(id)?.turnKey;
     return key !== undefined && model.turns.get(key)?.running === true;
   }, false);
+  const bookmark = useTurnBookmarkAction();
   if (running || (!user && going)) return null;
   return (
     <ActionBarPrimitive.Root autohide="never" className="flex items-center gap-0.5 text-muted-foreground">
       <CopyButton />
       {!user && <AssistantForkAction />}
-      <MoreMenu user={user} />
+      {bookmark && <TurnBookmarkButton action={bookmark} />}
+      <MoreMenu user={user} bookmark={bookmark} />
     </ActionBarPrimitive.Root>
   );
 };

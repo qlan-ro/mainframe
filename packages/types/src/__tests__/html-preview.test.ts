@@ -24,6 +24,12 @@ describe('parseHtmlPreviewRef', () => {
     });
   });
 
+  it('counts the title in characters, as the daemon does', () => {
+    const ref = (title: string) => JSON.stringify({ previewId: 'hp_1', title, bytes: 1 });
+    expect(parseHtmlPreviewRef(ref('😀'.repeat(120)))?.title).toBe('😀'.repeat(120));
+    expect(parseHtmlPreviewRef(ref('😀'.repeat(121)))).toBeNull();
+  });
+
   it('rejects errors, prose and malformed references', () => {
     for (const text of [
       'html is 300000 bytes; the limit is 262144',

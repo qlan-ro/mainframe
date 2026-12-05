@@ -36,9 +36,13 @@ function matchesSynthetic(item: SessionItem, selectedSynthetic: Set<SyntheticTag
   return true;
 }
 
+export function matchesProjectScope(item: SessionItem, projectIds: ReadonlySet<string>): boolean {
+  return projectIds.size === 0 || item.custom.noProject || projectIds.has(item.custom.projectId);
+}
+
 export function applySessionFilters(items: SessionItem[], f: SessionFilters): SessionItem[] {
   return items.filter((item) => {
-    if (f.filterProjectIds.size > 0 && !f.filterProjectIds.has(item.custom.projectId)) return false;
+    if (!matchesProjectScope(item, f.filterProjectIds)) return false;
     if (f.statusFilter !== 'all' && sessionStatus(item.custom) !== f.statusFilter) return false;
     if (!matchesTags(item, f.selectedTags)) return false;
     if (!matchesSynthetic(item, f.selectedSynthetic)) return false;
