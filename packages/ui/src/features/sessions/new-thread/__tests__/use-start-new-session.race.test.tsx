@@ -1,47 +1,12 @@
-/**
- * Exercises double New triggers through the real draft initialization and stores.
- * Daemon settings/model reads and the assistant-ui threads scope are controlled.
- */
 import { draftRowVisible } from '../draft-row';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 
-const DRAFT_ID = '__LOCALID_1';
-const SOURCE_THREAD_ID = 'chat-7';
+import { createThreadsDouble, DRAFT_ID, SOURCE_THREAD_ID, type ThreadsDouble } from './new-session-threads-double';
+import type { OpenNewThreadDraftArgs } from '../open-new-thread-draft';
+
 const SOURCE_PROJECT_ID = 'proj-source';
-
-interface ThreadsDouble {
-  selectExistingThread: () => void;
-  getState: () => { mainThreadId: string | null; newThreadId: string | null };
-  switchToNewThread: () => void | Promise<void>;
-}
-
-function createThreadsDouble(kind: 'boot' | 'empty'): ThreadsDouble {
-  let mainThreadId: string | null = SOURCE_THREAD_ID;
-  let settled = kind === 'boot';
-
-  return {
-    selectExistingThread: () => {
-      mainThreadId = SOURCE_THREAD_ID;
-    },
-    getState: () => ({ mainThreadId, newThreadId: settled ? DRAFT_ID : kind === 'boot' ? DRAFT_ID : null }),
-    switchToNewThread: () => {
-      mainThreadId = DRAFT_ID;
-      if (kind === 'boot') {
-        settled = true;
-        return;
-      }
-      // Empty slot: switchToNewThread's own await resolves fast, but the slot
-      // stays unobservable (newThreadId null) until a later macrotask.
-      return Promise.resolve().then(() => {
-        setTimeout(() => {
-          settled = true;
-        }, 0);
-      });
-    },
-  };
-}
 
 let currentDouble: ThreadsDouble = createThreadsDouble('boot');
 let filterProjectIds: Set<string> = new Set();
@@ -70,34 +35,37 @@ const setText = vi.fn();
 const mfToastError = vi.fn();
 const clearProjectFilter = vi.fn();
 
-vi.mock('../use-open-new-thread-draft', () => ({
-  useOpenNewThreadDraft: () => (args: { projectId: string | null; adapterId?: string }) =>
-    realOpenNewThreadDraft(args, {
-      filterProjectIds,
-      clearProjectFilter,
-      runtimeThreads: currentDouble,
-      setReturnTarget: (id: string | null) => realUseDraftReturnTarget.getState().setReturnTarget(id),
-      resetNewThreadDraft: realResetNewThreadDraft,
-      initializeDraft: ({
+function openDraft(args: OpenNewThreadDraftArgs) {
+  return realOpenNewThreadDraft(args, {
+    filterProjectIds,
+    clearProjectFilter,
+    runtimeThreads: currentDouble,
+    setReturnTarget: (id: string | null) => realUseDraftReturnTarget.getState().setReturnTarget(id),
+    resetNewThreadDraft: realResetNewThreadDraft,
+    initializeDraft: ({
+      localId,
+      projectId,
+      adapterId,
+    }: {
+      localId: string;
+      projectId: string | null;
+      adapterId?: string;
+    }) =>
+      realInitializeDraft({
         localId,
         projectId,
+        port: 31415,
+        defaultAdapterId: null,
+        adapters: TEST_ADAPTERS,
         adapterId,
-      }: {
-        localId: string;
-        projectId: string | null;
-        adapterId?: string;
-      }) =>
-        realInitializeDraft({
-          localId,
-          projectId,
-          port: 31415,
-          defaultAdapterId: null,
-          adapters: TEST_ADAPTERS,
-          adapterId,
-        }),
-      setText,
-      mfToastError,
-    }),
+      }),
+    setText,
+    mfToastError,
+  });
+}
+
+vi.mock('../use-open-new-thread-draft', () => ({
+  useOpenNewThreadDraft: () => openDraft,
 }));
 
 import { getDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
@@ -119,10 +87,6 @@ const TEST_ADAPTERS: AdapterInfo[] = [
   },
 ];
 
-/** Waits for the empty-slot double's newThreadId to become observable (the
- *  same macrotask gap #359's `waitForSwitchedDraft` bridges). `vi.waitFor`
- *  only stops retrying once the callback does NOT throw — a bare boolean
- *  return is not enough. */
 async function waitForSlotSettled(): Promise<void> {
   await vi.waitFor(() => {
     if (currentDouble.getState().newThreadId == null) throw new Error('slot not settled yet');
@@ -179,6 +143,41 @@ it('replaces a pending filtered boot draft with No project', async () => {
   expect(filterProjectIds).toEqual(new Set([SOURCE_PROJECT_ID]));
 });
 
+it('supersedes a project switch before a draft ID is observable', async () => {
+  currentDouble = createThreadsDouble('empty');
+  getProviderSettings.mockResolvedValue({});
+  const { result } = renderHook(() => useStartNewSession());
+  const project = openDraft({ projectId: SOURCE_PROJECT_ID, prefill: 'Project prompt' });
+  expect(currentDouble.getState().newThreadId).toBeNull();
+  act(() => {
+    result.current();
+    result.current();
+  });
+  await project;
+  await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+  expect(getProviderSettings).toHaveBeenCalledOnce();
+  expect(setText).not.toHaveBeenCalled();
+  expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
+});
+
+it('preserves typed text when a superseded project model lookup finishes', async () => {
+  const model = deferred<string>();
+  getProviderSettings.mockResolvedValue({});
+  getEffectiveModel.mockReturnValueOnce(model.promise);
+  const { result } = renderHook(() => useStartNewSession());
+  const project = openDraft({ projectId: SOURCE_PROJECT_ID, prefill: 'Project prompt' });
+  try {
+    await vi.waitFor(() => expect(getEffectiveModel).toHaveBeenCalledOnce());
+    act(() => result.current());
+    await vi.waitFor(() => expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull());
+    setText('Typed after New Session');
+  } finally {
+    model.resolve('sonnet');
+    await project;
+  }
+  expect(setText.mock.calls).toEqual([['Typed after New Session']]);
+});
+
 describe.each([
   ['a boot draft already occupying the slot', 'boot'],
   ['an empty slot right after a committed chat', 'empty'],
@@ -200,7 +199,6 @@ describe.each([
       expect(useNewThreadReady.getState().getInitialization(DRAFT_ID).status).toBe('initializing'),
     );
 
-    // Second trigger, still before the fetch resolves.
     act(() => result.current());
     rerender();
     await vi.waitFor(() =>
@@ -210,7 +208,6 @@ describe.each([
     request.resolve({ claude: { defaultMode: 'acceptEdits' } });
     await act(async () => vi.waitFor(() => expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true)));
     expect(getDraftConfig(DRAFT_ID)?.projectId).toBeNull();
-    expect(useNewThreadReady.getState().isReady(DRAFT_ID)).toBe(true);
     expect(realUseDraftReturnTarget.getState().returnThreadId).toBe(SOURCE_THREAD_ID);
   });
 
