@@ -104,7 +104,8 @@ async function replay(name: string, full: boolean) {
   let completed = false;
   client.onReplayComplete((id, aborted) => {
     if (id !== sessionId || aborted) return;
-    if (full) store.publish(stage);
+    const published = store.publish(stage);
+    if (!full) expect(published).toBeNull();
     completed = true;
   });
   try {
@@ -114,15 +115,19 @@ async function replay(name: string, full: boolean) {
     socket.receive(frames.at(-1));
     expect(completed).toBe(true);
     expect(outcomes).not.toContain('needs-replay');
-    return { beforeComplete, afterComplete: model(store) };
+    return { beforeComplete, afterComplete: model(store), turnRows: store.turnRows };
   } finally {
     client.disconnect();
   }
 }
 
 describe('ACP recordings through the shared turn model', () => {
-  it('publishes the continued row with whole-turn facts even when the prompt is above the window', async () => {
-    const { beforeComplete, afterComplete } = await replay('continued-turn', true);
+  it('preserves initial facts and itemsBefore when publishing a continued turn', async () => {
+    const { beforeComplete, afterComplete, turnRows } = await replay('continued-turn', true);
+    expect(turnRows.get('turn:seed')).toMatchObject({
+      itemsBefore: 1,
+      facts: { end: 'finished', durationMs: 120 },
+    });
     expect(beforeComplete).toEqual({ runningKey: null, turns: [], slices: [] });
     const key = '["fictional-garden",[],"steps"]';
     expect(afterComplete).toEqual({
