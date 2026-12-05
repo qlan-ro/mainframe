@@ -163,7 +163,6 @@ impl ChatManager {
         }
         Ok(())
     }
-
     pub(super) async fn send_plain_text(
         &self,
         post: &Arc<Mutex<ActiveChat>>,
@@ -194,6 +193,7 @@ impl ChatManager {
                     message,
                     message_uuid,
                     is_queued,
+                    task_result: delivery.input_id().is_some(),
                     text: outgoing.text,
                     images: outgoing.images,
                 };
