@@ -20,8 +20,8 @@ impl QuotaSource for Source {
     }
     fn identity(&self) -> BoxFuture<'_, Option<String>> {
         Box::pin(async {
-            let identity = crate::read_codex_account_identity_from_disk().await;
-            (identity != crate::CODEX_IDENTITY_TRANSIENT).then_some(identity)
+            let identity = crate::quota_identity::read_codex_account_identity_from_disk().await;
+            (identity != crate::quota_identity::CODEX_IDENTITY_TRANSIENT).then_some(identity)
         })
     }
 }

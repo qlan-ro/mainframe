@@ -60,8 +60,23 @@ pub(crate) fn handle_turn_started(params: TurnStartedParams, state: &mut CodexSe
     state.agent_message_partial.clear();
 }
 
+/// Plan text describes the parent's current turn only: the approval card for
+/// leaving plan mode shows it, so a child's or a finished turn's delta must not
+/// replace it.
 pub(crate) fn handle_plan_delta(params: PlanDeltaParams, state: &mut CodexSessionState) {
-    let PlanDeltaParams { item_id, delta } = params;
+    let PlanDeltaParams {
+        thread_id,
+        turn_id,
+        item_id,
+        delta,
+    } = params;
+    if !matches!(resolve_owner(thread_id.as_deref(), state), Owner::Parent)
+        || turn_id
+            .as_ref()
+            .is_some_and(|turn| state.current_turn_id.as_ref() != Some(turn))
+    {
+        return;
+    }
     let text = match &state.current_turn_plan {
         Some(prev) if prev.id == item_id => format!("{}{}", prev.text, delta),
         _ => delta,
@@ -242,3 +257,7 @@ fn resolve_context_window(
         .filter(|w| *w > 0);
     wire_window.or_else(|| known_context_window(state.resolved_turn_model.as_deref()))
 }
+
+#[cfg(test)]
+#[path = "turn_lifecycle_tests.rs"]
+mod tests;

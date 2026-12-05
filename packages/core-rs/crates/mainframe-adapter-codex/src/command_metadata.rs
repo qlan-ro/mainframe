@@ -60,7 +60,7 @@ pub(crate) fn result_block(item: &CommandExecutionItem) -> Option<MessageContent
             &item.id,
             &item.aggregated_output,
             &item.status,
-            crate::history::is_exec_error(item.exit_code),
+            item.status == "failed" || item.exit_code.is_some_and(|code| code != 0),
             None,
         )
     })

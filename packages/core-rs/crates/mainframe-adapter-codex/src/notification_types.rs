@@ -148,6 +148,10 @@ impl TokenUsageUpdatedParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanDeltaParams {
+    #[serde(default)]
+    pub thread_id: Option<String>,
+    #[serde(default)]
+    pub turn_id: Option<String>,
     pub item_id: String,
     pub delta: String,
 }

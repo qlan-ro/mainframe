@@ -40,8 +40,8 @@ pub(crate) fn register_unified_exec(p: &RolloutPayload, pending: &mut HashMap<St
 
 /// Consumes a pending unified-exec command and its output into a
 /// `CommandExecution` item. The output carries no exit code — unified exec
-/// never reports one — so `exit_code` is `None`; `is_exec_error(None)` is
-/// `false`, which the ungated history scan (`history_convert.rs`) reads as a
+/// never reports one — so `exit_code` is `None` and the status `completed`,
+/// which the ungated history scan (`history_convert.rs`) reads as a
 /// successful command.
 pub(crate) fn build_unified_exec_item(
     call_id: &str,

@@ -53,10 +53,6 @@ pub(crate) fn reasoning_text(summary: &[String], content: &[String]) -> String {
     if s.is_empty() { content.join("\n") } else { s }
 }
 
-pub(crate) fn is_exec_error(exit_code: Option<i64>) -> bool {
-    exit_code.map(|c| c != 0).unwrap_or(false)
-}
-
 pub(crate) fn bash_input(command: &str) -> HashMap<String, Value> {
     let mut m = HashMap::new();
     m.insert("command".to_string(), json!(command));

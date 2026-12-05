@@ -1,5 +1,6 @@
 //! A declined Codex call never ran (#563): live and in history, its result is
-//! a refusal that says so, never the item's "OK" or the patch it proposed.
+//! a refusal that says so, never the item's "OK" or the patch it proposed. A
+//! command that failed before it could exit is still an error.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,4 +65,32 @@ fn declined_calls_reload_as_refusals_that_never_ran() {
         .collect();
     assert_eq!(results.len(), 2);
     results.iter().for_each(assert_refusal);
+}
+
+/// Fails before it runs: `failed` with no exit code.
+fn unstarted_command() -> Value {
+    json!({
+        "type": "commandExecution", "id": "c", "command": "missing-tool", "status": "failed",
+        "aggregatedOutput": "", "exitCode": null,
+    })
+}
+
+#[test]
+fn a_command_that_failed_without_an_exit_code_is_an_error_live_and_reloaded() {
+    let rec = Recorder::new();
+    handle_notification(
+        "item/completed",
+        &json!({ "threadId": "t", "turnId": "turn", "item": unstarted_command() }),
+        &rec.sink(),
+        &mut CodexSessionState::default(),
+    );
+    let live = serde_json::to_value(&rec.tool_results()[0][0]).unwrap();
+    let items: Vec<ThreadItem> = serde_json::from_value(json!([unstarted_command()])).unwrap();
+    let history = convert_thread_items(&items, "chat", &HashMap::new(), &HashMap::new());
+    let reloaded = serde_json::to_value(&history[1].content[0]).unwrap();
+
+    for result in [live, reloaded] {
+        assert_eq!(result["isError"], json!(true), "{result}");
+        assert_ne!(result["denied"], json!(true), "{result}");
+    }
 }

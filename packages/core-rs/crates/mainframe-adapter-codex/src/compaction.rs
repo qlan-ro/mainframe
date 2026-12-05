@@ -166,3 +166,7 @@ fn idle_item(
         handle_compaction_completed(sink, state, id);
     }
 }
+
+#[cfg(test)]
+#[path = "compaction_tests.rs"]
+mod tests;

@@ -79,3 +79,30 @@ async fn a_missing_file_reads_as_no_result() {
         None
     );
 }
+
+#[tokio::test]
+async fn reads_a_rollout_codex_compressed_after_its_path_was_stored() {
+    use async_compression::tokio::write::ZstdEncoder;
+    use tokio::io::AsyncWriteExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("rollout.jsonl");
+    let record = output_record("function_call_output", "call_1", serde_json::json!("FULL"));
+    let mut writer = ZstdEncoder::new(
+        tokio::fs::File::create(dir.path().join("rollout.jsonl.zst"))
+            .await
+            .unwrap(),
+    );
+    writer
+        .write_all(format!("{record}\n").as_bytes())
+        .await
+        .unwrap();
+    writer.shutdown().await.unwrap();
+
+    assert_eq!(
+        read_tool_result_from_rollout(plain.to_str().unwrap(), "call_1")
+            .await
+            .as_deref(),
+        Some("FULL")
+    );
+}
