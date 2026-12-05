@@ -79,11 +79,15 @@ export function useIndexHintReveal(): void {
     // ⌘⇥ and any chord that moves focus out of the window swallow the keyup,
     // which would otherwise leave the badges painted over every tab.
     window.addEventListener('blur', hide);
+    window.addEventListener('pointerdown', hide, true);
+    document.addEventListener('visibilitychange', hide);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', hide);
-      if (timer !== null) clearTimeout(timer);
+      window.removeEventListener('pointerdown', hide, true);
+      document.removeEventListener('visibilitychange', hide);
+      hide();
     };
   }, []);
 }

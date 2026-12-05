@@ -85,6 +85,22 @@ describe('useIndexHintReveal', () => {
     expect(useIndexHintsStore.getState().revealed).toBe(false);
   });
 
+  it.each([
+    ['pointerdown', () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))],
+    ['visibilitychange', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['keydown without Command', () => window.dispatchEvent(new KeyboardEvent('keydown', { metaKey: false }))],
+    ['keyup without Command', () => window.dispatchEvent(new KeyboardEvent('keyup', { metaKey: false }))],
+  ])('hides macOS hints on %s after a missed Command release', (_event, dismiss) => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    renderHook(() => useIndexHintReveal());
+    act(() => hold('metaKey'));
+    act(() => void vi.advanceTimersByTime(INDEX_HINT_DELAY_MS));
+    expect(useIndexHintsStore.getState().revealed).toBe(true);
+
+    act(() => void dismiss());
+    expect(useIndexHintsStore.getState().revealed).toBe(false);
+  });
+
   it('ignores a modifier the platform does not bind', () => {
     renderHook(() => useIndexHintReveal());
     // ⌘ off macOS is not the `mod` key, so it must not reveal.
