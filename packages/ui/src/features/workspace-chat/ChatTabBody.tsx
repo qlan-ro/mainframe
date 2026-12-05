@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { resumed } from '@/features/chat/orchestration/task-standing';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
+import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
@@ -136,6 +137,24 @@ function useKindLine(role: ChatTabRole, custom: SessionCustom | undefined): Reac
   return provider ?? 'Session';
 }
 
+function PromoteChat({ chatId, itemId }: { chatId: string; itemId: string }) {
+  const aui = useAui();
+  return (
+    <Hint label="Open in the chat column">
+      <Button
+        data-testid={`workspace-chat-promote-${chatId}`}
+        aria-label="Open in the chat column"
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        onClick={() => aui.threads.switchToThread(itemId)}
+      >
+        <ArrowLeftToLine className="size-4" />
+      </Button>
+    </Hint>
+  );
+}
+
 function ThreadHeader({
   tab,
   chatId,
@@ -147,7 +166,6 @@ function ThreadHeader({
   itemId: string;
   controller: ReturnType<typeof useChatController>;
 }) {
-  const aui = useAui();
   const title = useAuiState((s) => s.threadListItem?.title) || tab.title;
   const custom = useAuiState((s) => s.threadListItem?.custom as SessionCustom | undefined);
   const role = tab.role === 'side' ? 'session' : (tab.role ?? 'session');
@@ -166,18 +184,7 @@ function ThreadHeader({
         load={() => exportConversation(controller)}
         name="chat"
       />
-      <Hint label="Open in the chat column">
-        <Button
-          data-testid={`workspace-chat-promote-${chatId}`}
-          aria-label="Open in the chat column"
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          onClick={() => aui.threads.switchToThread(itemId)}
-        >
-          <ArrowLeftToLine className="size-4" />
-        </Button>
-      </Hint>
+      <PromoteChat chatId={chatId} itemId={itemId} />
     </ConversationHeader>
   );
 }
@@ -208,11 +215,40 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
   );
 }
 
+function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
+  if (!useIsConnected()) return <Notice chatId={chatId} text="Waiting for the connection…" />;
+  return (
+    <>
+      <ConversationHeader
+        testId={`workspace-chat-header-${chatId}`}
+        glyph={GLYPH.task}
+        title={tab.title}
+        kind="Delegated task"
+      >
+        <PromoteChat chatId={chatId} itemId={chatId} />
+      </ConversationHeader>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <TaskChatSteps
+          chatId={chatId}
+          taskId={chatId}
+          messageId={tab.id}
+          toolCallId={tab.id}
+          outcome="done"
+          fullTranscript
+          bare
+        />
+      </div>
+    </>
+  );
+}
+
 export function ChatTabBody(props: ChatTabBodyProps) {
   const { chatId } = props;
   const itemId = useAuiState((s) => findByChatId(s.threads.threadItems, chatId)?.id ?? null);
   const isConversation = useAuiState((s) => itemId != null && s.threads.mainThreadId === itemId);
   if (isConversation) return null;
-  if (itemId == null) return <Unlisted chatId={chatId} />;
+  if (itemId == null) {
+    return props.tab.role === 'task' ? <UnlistedTask key={chatId} {...props} /> : <Unlisted chatId={chatId} />;
+  }
   return <Conversation key={itemId} {...props} itemId={itemId} />;
 }

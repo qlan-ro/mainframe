@@ -26,14 +26,17 @@ import { isNestedTaskChat, loadedChatIds } from './task-chats';
 
 export function pickInitialSession(items: readonly SessionItem[], preferredRemoteId?: string | null): string | null {
   if (preferredRemoteId != null) {
-    const restored = items.find((item) => item.status !== 'archived' && item.remoteId === preferredRemoteId);
+    const restored = items.find(
+      (item) => item.status !== 'archived' && !item.custom.hiddenAutomationChat && item.remoteId === preferredRemoteId,
+    );
     if (restored != null) return restored.id;
   }
 
   const loadedIds = loadedChatIds(items);
   let best: SessionItem | null = null;
   for (const item of items) {
-    if (item.status === 'archived' || isNestedTaskChat(item.custom, loadedIds)) continue;
+    if (item.status === 'archived' || item.custom.hiddenAutomationChat || isNestedTaskChat(item.custom, loadedIds))
+      continue;
     if (best === null || item.custom.updatedAt > best.custom.updatedAt) {
       best = item;
     }

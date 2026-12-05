@@ -10,7 +10,7 @@ use mainframe_orchestration::ports::{
     PendingPermissionView, SteerOutcome, SteerReceipt,
 };
 use mainframe_types::adapter::ControlRequest;
-use mainframe_types::chat::{Chat, ChatMessage, NO_PROJECT_ID, ProcessState};
+use mainframe_types::chat::{Chat, ChatMessage, ChatStatus, NO_PROJECT_ID, ProcessState};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::ExecutionMode;
 use tokio::sync::broadcast;
@@ -79,6 +79,9 @@ fn permission_view(request: &ControlRequest) -> PendingPermissionView {
 /// CLI still holds in its own queue. Provenance comes off the `Chat` itself.
 fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) -> ChatView {
     let turn_running = chat.process_state == Some(Some(ProcessState::Working));
+    let parent_chat_id = chat.parent_chat_id.flatten();
+    let delegated =
+        parent_chat_id.is_some() && parent_chat_id == chat.orchestration.created_by_chat_id;
     ChatView {
         id: chat.id,
         project_id: chat.project_id,
@@ -93,8 +96,8 @@ fn chat_view(chat: Chat, pending: Option<PendingPermissionView>, queued: usize) 
         queued_only: !turn_running && queued > 0,
         pending_permission: pending,
         temporary: chat.temporary,
-        automation: chat.automation_run_id.is_some(),
-        parent_chat_id: chat.parent_chat_id.flatten(),
+        automation: chat.automation_run_id.is_some() && !delegated,
+        parent_chat_id,
         created_by_chat_id: chat.orchestration.created_by_chat_id,
         task_id: chat.orchestration.delegation.map(|d| d.task_id),
         worktree_path: chat.worktree_path,
@@ -126,11 +129,16 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         Box::pin(async move {
             let chats = self
                 .chats
-                .list_filtered(Some(project_id), None, false, include_archived, false)
+                .list_chats(project_id)
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             let mut views = Vec::with_capacity(chats.len());
             for chat in chats {
-                views.push(self.view(chat).await);
+                if !chat.temporary && (include_archived || chat.status != ChatStatus::Archived) {
+                    let view = self.view(chat).await;
+                    if view.is_agent_addressable() {
+                        views.push(view);
+                    }
+                }
             }
             Ok(views)
         })
