@@ -1,10 +1,4 @@
-/**
- * Skills REST wrapper — lists an adapter's skills for a given project path.
- */
-import type { Skill } from '@qlan-ro/mainframe-types';
-import { apiBase, request } from './http';
+import { createSkillsApi } from '@qlan-ro/mainframe-client-core/api/skills';
+import * as http from './http';
 
-export const getSkills = (port: number, adapterId: string, projectPath: string): Promise<Skill[]> => {
-  const qs = new URLSearchParams({ projectPath });
-  return request<Skill[]>('GET', `${apiBase(port)}/api/adapters/${encodeURIComponent(adapterId)}/skills?${qs}`);
-};
+export const { getSkills } = createSkillsApi(http, (init) => new URLSearchParams(init));
