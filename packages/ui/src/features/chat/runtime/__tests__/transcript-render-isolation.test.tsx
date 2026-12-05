@@ -20,7 +20,7 @@ import {
   type ExportedMessageRepository,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import { AcpItemAccumulator } from '../../view-model/acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../../view-model/convert-acp-item';
 import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { TranscriptProjector } from '../../controller/transcript-projector';

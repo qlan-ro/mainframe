@@ -29,9 +29,9 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { toAuiLikes } from '../../view-model/aui-bridge';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { MarkdownText } from '../markdown-text';
-import type { AccumulatedItem } from '../../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
 import { createChatThreadState, reduceChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { projectChatThreadMessages } from '../../controller/project-messages';

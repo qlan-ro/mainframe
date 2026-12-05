@@ -1,5 +1,5 @@
 import { ItemMetaSchema, MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-types';
-import type { AccumulatedItem } from '../view-model/acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 
 export function isHeldHistoryItem(items: readonly AccumulatedItem[], id: string, floor?: string): boolean {
   const position = items.findIndex((item) => {

@@ -1,7 +1,7 @@
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ExportedMessageRepository } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { normalizeRepository, toAuiLikes } from '../../view-model/aui-bridge';
 import { createChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { projectChatThreadRepository } from '../../controller/project-messages';

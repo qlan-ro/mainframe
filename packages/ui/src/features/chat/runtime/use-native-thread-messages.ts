@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ChatThreadState } from '../controller/chat-thread-state';
 import { TranscriptProjector } from '../controller/transcript-projector';
 

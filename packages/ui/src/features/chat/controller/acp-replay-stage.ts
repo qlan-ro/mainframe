@@ -15,7 +15,7 @@
  * status, so nothing ever reads it.
  */
 import type { RevisionCursor } from '@qlan-ro/mainframe-types';
-import type { AcpItemAccumulator } from '../view-model/acp-item-accumulator';
+import type { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import type { RunSnapshot } from './acp-run-state';
 import { TurnRowBook } from './turn-row-book';
 

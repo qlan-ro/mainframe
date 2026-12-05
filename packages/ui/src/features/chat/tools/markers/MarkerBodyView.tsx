@@ -1,5 +1,5 @@
 import { Prose } from '../../messages/turn/Prose';
-import type { MarkerBody } from '../../view-model/turn/marker-facts';
+import type { MarkerBody } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/marker-facts';
 import { BackgroundOutput } from '../bodies/BackgroundOutput';
 import { CodeBody } from '../bodies/CodeBody';
 import { BodyNote, KeyValue, Surface } from '../bodies/Surface';

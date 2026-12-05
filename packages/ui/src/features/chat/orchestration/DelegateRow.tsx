@@ -25,13 +25,17 @@ import { useFailedOpen } from '../messages/turn/use-failed-open';
 import { useRowOpen } from '../messages/turn/use-row-open';
 import { BodyNote } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
-import { argText } from '../view-model/turn/tool-values';
-import { rowName } from '../view-model/turn/tool-row';
-import type { ToolPart } from '../view-model/turn/types';
-import { isTaskStatus, parseDelegateResult, type DelegateResult } from './delegate-result';
+import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import {
+  isTaskStatus,
+  parseDelegateResult,
+  type DelegateResult,
+} from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
 import { resumed, taskStatusOf } from './task-standing';
 import { useTaskResult } from './use-task-result';
-import type { TaskResultMarker } from '../markers/agent-message';
+import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { agentOutcome } from '../messages/turn/agent-outcome';
 import { ResultText } from '../tools/bodies/ResultText';
 import { useTranscriptScope } from '../messages/turn/transcript-scope';

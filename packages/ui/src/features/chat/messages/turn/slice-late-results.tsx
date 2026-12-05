@@ -4,8 +4,8 @@
  */
 import type { ReactNode } from 'react';
 import { Marker, MarkerContent } from '@/components/ui/marker';
-import type { Step } from '../../view-model/turn/group-steps';
-import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { cn } from '@/lib/utils';
 import { CompletedRow, FinishedOpener } from './LateResults';
 import { TRACE_GUIDE } from './RowDisclosure';

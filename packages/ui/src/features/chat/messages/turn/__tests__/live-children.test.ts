@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BackgroundActivityTask, BackgroundTask } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import type { TurnChild, TurnModel } from '../../../view-model/turn/types';
+import type { TurnChild, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import {
   NO_CHILDREN,
   childCounts,

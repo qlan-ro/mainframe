@@ -11,7 +11,7 @@ import { act, render } from '@testing-library/react';
 import { Profiler } from 'react';
 import { createChatThreadState, type ChatThreadState } from '../../controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { TurnFixture } from '../../messages/turn/__tests__/fixtures';
 
 class FakeController {

@@ -14,7 +14,7 @@ import {
   type AccumulatedItem,
   type AcpItemAccumulatorOptions,
   type ApplyOutcome,
-} from '../view-model/acp-item-accumulator';
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
 import type { TurnRowInfo } from '@qlan-ro/mainframe-client-core';
 import { ReplayStage } from './acp-replay-stage';

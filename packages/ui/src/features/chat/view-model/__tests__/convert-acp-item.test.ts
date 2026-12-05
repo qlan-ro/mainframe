@@ -6,7 +6,7 @@
  * plan task 37, R2.13 — split to keep each file under the 300-line cap).
  */
 import { describe, expect, it } from 'vitest';
-import type { AccumulatedItem } from '../acp-item-accumulator';
+import type { AccumulatedItem } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 
 const createdAt = new Date('2026-08-28T00:00:00.000Z');

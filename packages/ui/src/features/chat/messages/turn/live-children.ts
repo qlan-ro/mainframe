@@ -7,8 +7,13 @@ import { ownTasks } from '@/features/workspace-chat/use-chat-tasks';
 import { resumed, taskStatusOf } from '../../orchestration/task-standing';
 import { findSession } from '../../orchestration/use-session-items';
 import { agentWork } from './agent-world';
-import { partState } from '../../view-model/turn/build-turns';
-import type { PartState, Turn, TurnChild, TurnModel } from '../../view-model/turn/types';
+import { partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import type {
+  PartState,
+  Turn,
+  TurnChild,
+  TurnModel,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 
 type ChildOutcome = BackgroundTask['status'] | TaskStatus | ClaudeWorkflowRun['status'] | 'checking';
 

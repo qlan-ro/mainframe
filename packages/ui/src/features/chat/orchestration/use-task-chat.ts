@@ -12,7 +12,7 @@
  * read its background tasks.
  */
 import { useEffect, useMemo } from 'react';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { pendingCalls, sessionRuns } from '@/features/workspace-chat/agent-status';
@@ -22,7 +22,7 @@ import { chatTurns, overCalls } from '../messages/turn/chat-turns';
 import { useAgentWorld } from '../messages/turn/use-live-children';
 import { useControllerState } from '../runtime/use-chat-thread-runtime';
 import { useNativeThreadMessages } from '../runtime/use-native-thread-messages';
-import { TurnCache } from '../view-model/turn/turn-cache';
+import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import { latestMessages } from './task-chat-window';
 
 export interface TaskChatView {

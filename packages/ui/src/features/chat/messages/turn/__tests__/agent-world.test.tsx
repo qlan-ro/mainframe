@@ -9,7 +9,7 @@ import { createChatThreadState } from '../../../controller/chat-thread-state';
 import { OwnChatStateProvider } from '../../../runtime/own-chat-state';
 import { ChatFileBasesContext } from '../../../tools/chat-file-bases';
 import { useWorkflowRun } from '../../../workflow/use-workflow-run';
-import type { ToolPart } from '../../../view-model/turn/types';
+import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { AgentSteps } from '../AgentSteps';
 import { AgentWorldProvider, useAgentWork, type AgentWorld } from '../agent-world';
 import { TranscriptScopeProvider } from '../transcript-scope';

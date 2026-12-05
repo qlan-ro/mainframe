@@ -1,4 +1,4 @@
-import { searchItemId } from '../find/search-item';
+import { searchItemId } from '@qlan-ro/mainframe-client-core/transcript/find/search-item';
 import '../transcript.css';
 /**
  * Markdown for the transcript, rendered by Streamdown.
@@ -20,7 +20,10 @@ import '../transcript.css';
  */
 import { createElement, useEffect, useRef, type ComponentType, type FC } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import type { TranscriptPartStatus, TranscriptTextPart } from '../view-model/transcript-message';
+import type {
+  TranscriptPartStatus,
+  TranscriptTextPart,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import remarkGfm from 'remark-gfm';
 import { Streamdown } from 'streamdown';
 import type { PluggableList } from 'unified';

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { AcpItemAccumulator } from '../acp-item-accumulator';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { TranscriptConverter } from '../convert-acp-item';
-import type { MainframeMessageMeta } from '../message-meta';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
 import { normalizeMessage } from '../aui-bridge';
 
 const META = '_mainframe.dev';

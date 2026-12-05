@@ -6,7 +6,7 @@ import { ReplayCancelledError } from './acp-replay-window';
 import { ReplayWindowCoordinator } from './acp-replay-coordinator';
 import { SnapshotRejectionRecovery } from './acp-snapshot-rejection';
 import { wireAcpSessionListeners } from './acp-session-listeners';
-import type { ApplyOutcome } from '../view-model/acp-item-accumulator';
+import type { ApplyOutcome } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import type { ReplayStage } from './acp-replay-stage';
 import type { AcpSessionAttachmentHost, AcpSessionClientPort } from './acp-session-attachment-types';
 

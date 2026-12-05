@@ -22,7 +22,7 @@ import type { HistoryLoadState } from './acp-history';
  *    worktree offers) — side-band `/` WS events, reduced in
  *    `chat-environment-state.ts`
  */
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ControlRequest, PermissionOption, PromptSendMeta, QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { createEnvironmentSlice, type ChatEnvironmentSlice, type EnvironmentEvent } from './chat-environment-state';
 import type { LocalMessageEvent } from './chat-reconcile';

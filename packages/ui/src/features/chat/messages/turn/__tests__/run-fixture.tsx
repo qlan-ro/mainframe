@@ -11,7 +11,7 @@ import {
   useExternalStoreRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import type { TranscriptMessageLike } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { TranscriptPresentation } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';

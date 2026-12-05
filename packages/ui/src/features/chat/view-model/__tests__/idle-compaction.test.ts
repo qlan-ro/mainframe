@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionUpdate } from '@qlan-ro/mainframe-types';
-import type { MainframeMessageMeta } from '../message-meta';
-import { AcpItemAccumulator } from '../acp-item-accumulator';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { convertAcpItems } from '../convert-acp-item';
 
 const compaction = {

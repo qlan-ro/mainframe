@@ -1,11 +1,15 @@
 /** What a tool's row opens on, by kind. */
 import { useBackgroundStart } from '../../messages/turn/use-background-start';
 import { ToolResultImageThumbs, resolveResultText, resultImages } from '../shared';
-import { resolveToolDiff } from '../shared/diff-data';
-import { argText, createsFile, runsInBackground } from '../../view-model/turn/tool-values';
-import { toolKind } from '../../view-model/turn/tool-kind';
-import type { ToolPart, ToolStatus } from '../../view-model/turn/types';
-import { record } from '../../view-model/turn/values';
+import { resolveToolDiff } from '@qlan-ro/mainframe-client-core/transcript/tools/shared/diff-data';
+import {
+  argText,
+  createsFile,
+  runsInBackground,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
+import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import type { ToolPart, ToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import { record } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/values';
 import { BackgroundOutput } from './BackgroundOutput';
 import { CodeBody } from './CodeBody';
 import { DiffBody } from './DiffBody';
@@ -15,12 +19,10 @@ import { TerminalBody } from './TerminalBody';
 import { WebBody } from './WebBody';
 import { parseRead, plainLines } from './code-lines';
 import { useOpenEdit } from '../use-open-edit';
-
 export interface ToolBodyProps {
   part: ToolPart;
   status: ToolStatus;
 }
-
 /** Whether there is content for the tool-specific renderer. */
 export function hasToolBody(part: ToolPart, status: ToolStatus, background = false): boolean {
   const { text } = resolveResultText(part.result);
@@ -39,7 +41,6 @@ export function hasToolBody(part: ToolPart, status: ToolStatus, background = fal
       return false;
   }
 }
-
 /** The change a call made, or tried to make. */
 function ChangeBody({ part }: { part: ToolPart }) {
   const kind = toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write';
@@ -66,7 +67,6 @@ function ChangeBody({ part }: { part: ToolPart }) {
     />
   );
 }
-
 function EditBody({ part, status }: ToolBodyProps) {
   const { text } = resolveResultText(part.result);
   const { hunks } = resolveToolDiff(toolKind(part.toolName) === 'edit' ? 'Edit' : 'Write', part.args, part.result);

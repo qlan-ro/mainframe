@@ -1,7 +1,7 @@
 /** Opens a turn on one of its steps, whose row may not exist yet: the turn is folded, or its message is not drawn. */
 import { useCallback } from 'react';
 import { showActivityRow } from '@/features/session-panel/activity-source';
-import type { MessageSlice, TurnModel } from '../../view-model/turn/types';
+import type { MessageSlice, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useTurnActions } from './turn-context';
 import { useTranscriptScope } from './transcript-scope';
 

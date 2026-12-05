@@ -5,7 +5,7 @@
  * its sub-agents' (they arrive in the same queue) and its delegated tasks'.
  */
 import { useMemo } from 'react';
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { ExecutionMode } from '@qlan-ro/mainframe-types';
 import type { ActivityEntry } from '@/features/session-panel/activity-model';
 import { useAdapters } from '@/store/adapters';

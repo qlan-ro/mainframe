@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
 import { errorMessage } from '@/lib/error-message';
-import { messageCount } from '../view-model/placeholder';
+import { messageCount } from '@qlan-ro/mainframe-client-core/transcript/view-model/placeholder';
 
 export function LoadErrorBanner() {
   const extras = useChatExtras();

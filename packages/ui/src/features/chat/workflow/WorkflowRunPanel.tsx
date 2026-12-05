@@ -11,7 +11,7 @@ import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 import { useNow } from '@/lib/use-now';
 import { neutralizedRun } from './workflow-agent-view';
 import { WorkflowAgentOpenerProvider, type OpenWorkflowAgent } from './workflow-agent-opener';
-import { runKey } from './workflow-progress';
+import { runKey } from '@qlan-ro/mainframe-client-core/transcript/workflow/workflow-progress';
 import { WorkflowPhaseList } from './WorkflowPhaseList';
 import { WorkflowRunPanelHeader } from './WorkflowRunPanelHeader';
 import { WorkflowRunUnavailable } from './WorkflowRunUnavailable';

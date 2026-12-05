@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { expect, it, vi } from 'vitest';
 import { REPLAY_BATCH_ENCODING, type SessionUpdate } from '@qlan-ro/mainframe-types';
-import { binaryFrame, deflateBatch } from '../../../../../client-core/tests/synthetic-history';
+import { binaryFrame, deflateBatch } from '@qlan-ro/mainframe-client-core/test/synthetic-history';
 import { connectedClient } from './acp-client-test-kit';
 
 it('decodes a binary history frame and compressed replay through the desktop client', async () => {

@@ -19,7 +19,7 @@ import { userEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ReviewCommentCard } from '../ReviewCommentCard';
-import type { ReviewComment } from '../../view-model/parse-review-comment';
+import type { ReviewComment } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-review-comment';
 
 // ReviewCommentCard uses the v2 Hint, which requires the v2 TooltipProvider
 // (an app-root concern; the real app mounts it once at the root).

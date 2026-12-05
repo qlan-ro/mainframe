@@ -5,9 +5,12 @@
  * (`partKeys`). The part-source and turn-stamp tables are rebuilt for the joined parts, for
  * readers that look a part's source or stamp up by its position.
  */
-import type { TranscriptMessage } from '@/features/chat/view-model/transcript-message';
-import type { MainframeMessageMeta } from '@/features/chat/view-model/message-meta';
-import type { NativePartSource, PartSources } from '@/features/chat/view-model/transcript-presentation';
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
+import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/message-meta';
+import type {
+  NativePartSource,
+  PartSources,
+} from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-presentation';
 import type { TurnItemMeta } from '@qlan-ro/mainframe-types';
 
 type Part = TranscriptMessage['content'][number];

@@ -2,7 +2,10 @@ import { useRef, useState } from 'react';
 import { ChevronRight, ShieldIcon, TerminalIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { PermissionOption } from '@qlan-ro/mainframe-types';
-import { artifactPermissionInput, describeArtifactCall } from '@/features/chat/tools/cards/artifact-call';
+import {
+  artifactPermissionInput,
+  describeArtifactCall,
+} from '@qlan-ro/mainframe-client-core/transcript/tools/cards/artifact-call';
 import type { ChatPermissionEntry } from '../controller/chat-thread-state';
 import { GateCardShell, GateHead, GATE_BODY_INSET } from './shared/GateShell';
 import { buildOptionResponse } from './build-control-response';

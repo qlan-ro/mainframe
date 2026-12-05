@@ -1,13 +1,13 @@
+import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { ThreadMessage } from '@assistant-ui/react';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../../controller/acp-chat-controller';
 import type { ChatThreadState } from '../../../controller/chat-thread-state';
-import { assistant, bash, scope, text, user } from '../../../view-model/turn/__tests__/fixtures';
-import type { TurnScope } from '../../../view-model/turn/types';
+import { assistant, bash, scope, text, user } from '@qlan-ro/mainframe-client-core/test/turn-fixtures';
+import type { TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { releaseTranscriptViewModels, transcriptViewModels, useTranscriptTurns } from '../use-transcript-turns';
 
 /** Just what the cache reads of a controller: its window, and a way to hear it change. */
@@ -35,9 +35,9 @@ const column = ({ children }: { children: ReactNode }) => (
   <PanelColumnContext.Provider value="main">{children}</PanelColumnContext.Provider>
 );
 const ROOT = scope({ rootThreadId: 'chat-1' });
-const tail = (): ThreadMessage[] => [user('u5', 'latest'), assistant('a5', [text('Latest reply')])];
+const tail = (): TranscriptMessage[] => [user('u5', 'latest'), assistant('a5', [text('Latest reply')])];
 
-function mount(controller: AcpChatController, messages: readonly ThreadMessage[]) {
+function mount(controller: AcpChatController, messages: readonly TranscriptMessage[]) {
   return renderHook(({ list }) => useTranscriptTurns(list, ROOT, () => controller), {
     initialProps: { list: messages },
     wrapper: column,

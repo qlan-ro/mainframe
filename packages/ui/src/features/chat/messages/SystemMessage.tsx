@@ -9,7 +9,7 @@ import { Checkpoint } from './Checkpoint';
 import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
-import type { LoadedSkill } from '../view-model/turn/types';
+import type { LoadedSkill } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { IdleCompactionMarker } from './IdleCompactionMarker';
 import { ProviderSwitchMarker } from './ProviderSwitchMarker';
 

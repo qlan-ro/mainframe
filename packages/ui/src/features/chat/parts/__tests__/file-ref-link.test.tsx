@@ -27,7 +27,7 @@ import { FilePreviewMessage } from '../../links/FilePreview';
 import { NestedTurnsProvider } from '../../messages/turn/nested-turns';
 import { NestedTranscriptScope } from '../../messages/turn/transcript-scope';
 import { NO_CHILDREN } from '../../messages/turn/live-children';
-import { buildTurns } from '../../view-model/turn/build-turns';
+import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { normalizeMessages } from '../../view-model/aui-bridge';
 import { SmartLink } from '../../smart-actions/SmartLink';
 import { useActiveBasesStore } from '@/store/active-bases-store';
