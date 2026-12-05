@@ -29,7 +29,7 @@ export function ChatThread({
             >
               {header}
               <ChatThreadViewport emptyState={emptyState} variant={variant} />
-              <ChatSelectionToolbar scopeRef={rootRef} />
+              {import.meta.env.MODE !== 'transcript-embed' && <ChatSelectionToolbar scopeRef={rootRef} />}
             </ThreadPrimitive.Root>
           </RootTranscriptScope>
         </SkillsProvider>
