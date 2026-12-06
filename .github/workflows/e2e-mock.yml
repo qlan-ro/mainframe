@@ -53,8 +53,9 @@ jobs:
       # The changesets version PR is force-pushed after every merge to main,
       # so pr-release-gate.yml passes `require-manual` there instead of running the suite
       # on every update. This step passes when the suite already succeeded on
-      # this exact head (a `run-e2e` run, then the release gate was re-run) and otherwise fails with a pointer to the label. A satisfied
-      # check sets `satisfied`, and every later step checks it: a step's
+      # this exact head (a `run-e2e` run, then the release gate was re-run)
+      # and otherwise fails with a pointer to the label. A satisfied check
+      # sets `satisfied`, and every later step checks it: a step's
       # `exit 0` does not end the job, so without the guard the job would go
       # on to rebuild everything and run the whole suite again.
       - name: Require a manual run on the version PR

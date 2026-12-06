@@ -1,4 +1,3 @@
-# .github/workflows/design.yml
 name: PR design
 
 # Keeps the design source in design/ consistent and in step with UI code (design/README.md).

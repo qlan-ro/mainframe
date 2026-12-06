@@ -89,7 +89,7 @@ updates:
       - dependency-name: '@tauri-apps/*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
-  # The daemon workspace only: PRs that touch it run rust-port.yml. The Tauri
+  # The PR workflow's daemon job checks this workspace. The Tauri
   # shell (packages/app-tauri/src-tauri) is not listed because no PR check
   # compiles it, so its updates would arrive green without being built.
   - package-ecosystem: 'cargo'
