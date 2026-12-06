@@ -13,7 +13,7 @@ vi.mock('../../../store/projects', () => ({
 vi.mock('./TranscriptHost', () => ({
   useTranscriptHost: () => ({
     request,
-    unavailable: false,
+    failure: null,
     state: {
       chatId: 'chat-1',
       canSend: true,

@@ -17,6 +17,8 @@ function commandDiagnostic(command: Command, outcome: CommandOutcome, started: n
   return outcome === 'accepted';
 }
 
+type BridgeFailure = 'startup-timeout' | 'runtime' | 'connection-settings' | 'initialization' | 'open-chat';
+
 const emptyState = {
   chatId: '',
   load: 'idle',
@@ -38,33 +40,33 @@ export function useTranscriptBridge(
   const [readyGeneration, setReadyGeneration] = useState('');
   const ready = readyGeneration === generation;
   const [state, setState] = useState(emptyState);
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<BridgeFailure | null>(null);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
   const { endpoint, opened } = useChatSelection({
-    chatId: ready && !failed ? chatId : undefined,
+    chatId: ready && !failure ? chatId : undefined,
     theme,
     fontScale,
     generation,
     request,
-    setFailed,
+    setFailure,
   });
 
   useEffect(() => {
     setReadyGeneration('');
     setState(emptyState);
-    setFailed(false);
+    setFailure(null);
   }, [generation]);
 
   useEffect(() => {
-    if (!document || ready || failed) return;
-    const timeout = setTimeout(() => setFailed(true), 15000);
+    if (!document || ready || failure) return;
+    const timeout = setTimeout(() => setFailure('startup-timeout'), 15000);
     return () => clearTimeout(timeout);
-  }, [document, generation, ready, failed]);
+  }, [document, generation, ready, failure]);
 
   return {
     web,
     state: ready ? state : emptyState,
-    failed,
+    failure,
     receive,
     chatRequest: (id: string, command: ChatCommand) =>
       request({ ...command, chatId: id }, () => ready && id === opened.current),
@@ -80,7 +82,7 @@ export function useTranscriptBridge(
       if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
       setReadyGeneration(generation);
     }
-    if (event.type === 'error') setFailed(true);
+    if (event.type === 'error') setFailure((current) => current ?? 'runtime');
     if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
     if (event.type === 'chat-state' && event.chatId === chatId) {
       setState({
@@ -110,10 +112,10 @@ type Selection = {
   fontScale: number;
   generation: string;
   request: ReturnType<typeof useBridgeRequests>['request'];
-  setFailed: (failed: boolean) => void;
+  setFailure: (failure: BridgeFailure) => void;
 };
 
-function useChatSelection({ chatId, theme, fontScale, generation, request, setFailed }: Selection) {
+function useChatSelection({ chatId, theme, fontScale, generation, request, setFailure }: Selection) {
   const page = useRef(generation);
   const opened = useRef('');
   const endpoint = useRef('');
@@ -132,7 +134,11 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
     switching.current = switching.current
       .then(async () => {
         if (!active || opened.current === chatId) return;
-        const config = opened.current ? undefined : await daemonConnection();
+        const config = opened.current ? undefined : await daemonConnection().catch(() => null);
+        if (config === null) {
+          if (active) setFailure('connection-settings');
+          return;
+        }
         if (!active) return;
         if (config) endpoint.current = config.endpoint;
         const ok = await request(
@@ -142,15 +148,15 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
           () => active,
         );
         if (ok && page.current === generation) opened.current = chatId;
-        if (active && !ok) setFailed(true);
+        if (active && !ok) setFailure(config ? 'initialization' : 'open-chat');
       })
       .catch(() => {
-        if (active) setFailed(true);
+        if (active) setFailure('runtime');
       });
     return () => {
       active = false;
     };
-  }, [chatId, theme, fontScale, request, generation, setFailed]);
+  }, [chatId, theme, fontScale, request, generation, setFailure]);
 
   return { endpoint, opened };
 }

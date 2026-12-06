@@ -8,10 +8,20 @@ import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { useChatsStore } from '../../../store/chats';
 import { useTranscriptHost } from './TranscriptHost';
 
+const failureMessages = {
+  assets: 'The bundled transcript could not be prepared.',
+  document: 'The transcript page could not load.',
+  'startup-timeout': 'The transcript page took too long to start.',
+  runtime: 'The transcript encountered an error.',
+  'connection-settings': 'Check your paired server in Settings.',
+  initialization: 'The transcript could not connect. Check that your server is running.',
+  'open-chat': 'The transcript could not open this chat.',
+};
+
 export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const placeholder = useRef<View>(null);
-  const { activate, position, state, unavailable, retry } = useTranscriptHost();
+  const { activate, position, state, failure, retry } = useTranscriptHost();
   const navigation = useNavigation<{
     addListener(event: 'transitionEnd', callback: () => void): () => void;
   }>();
@@ -30,10 +40,16 @@ export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: b
     <View className="flex-1 bg-mv-window-bg">
       <ChatHeader chat={chat} isWorking={state.chatId === chatId && state.running} />
       <View ref={placeholder} collapsable={false} onLayout={position} className="flex-1 bg-white dark:bg-[#171717]">
-        {unavailable && (
-          <Pressable onPress={retry} className="flex-1 items-center justify-center">
-            <Text className="text-mv-text">Transcript unavailable. Tap to reload.</Text>
-          </Pressable>
+        {failure && (
+          <View className="flex-1 items-center justify-center gap-2 px-6">
+            <Text accessibilityRole="alert" className="text-center text-mv-text">
+              Transcript unavailable
+            </Text>
+            <Text className="text-center text-mv-text">{failureMessages[failure]}</Text>
+            <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center px-4">
+              <Text className="font-semibold text-mv-text">Retry</Text>
+            </Pressable>
+          </View>
         )}
       </View>
       {readOnly ? <ReadOnlyFooter /> : <EmbeddedComposer chatId={chatId} chat={chat} />}

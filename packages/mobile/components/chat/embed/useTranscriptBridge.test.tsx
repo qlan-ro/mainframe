@@ -54,7 +54,7 @@ it('replays the same send after an ACK timeout and accepts a late result', async
     expect(injectJavaScript.mock.calls[2]).toEqual(injectJavaScript.mock.calls[1]);
     await act(async () => emit({ type: 'result', requestId: '2', ok: true }));
     expect(await delivery).toBe(true);
-    expect(result.current.failed).toBe(false);
+    expect(result.current.failure).toBeNull();
     expect(result.current.state.canSend).toBe(true);
     await act(async () =>
       emit({
@@ -116,4 +116,22 @@ it('initializes the same chat with the replacement token and sends through the n
   expect(injectJavaScript.mock.calls[2][0]).toContain('"type":"send"');
   await act(async () => emit({ type: 'result', requestId: '3', ok: true }));
   expect(await delivery).toBe(true);
+});
+
+it('reports when the transcript page does not start and clears the reason on retry', async () => {
+  vi.useFakeTimers();
+  try {
+    const { result, rerender, unmount } = renderHook(
+      ({ generation }) =>
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, generation),
+      { initialProps: { generation: 'first-attempt' } },
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(15000));
+    expect(result.current).toMatchObject({ failure: 'startup-timeout' });
+    rerender({ generation: 'retry' });
+    expect(result.current).toMatchObject({ failure: null });
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });

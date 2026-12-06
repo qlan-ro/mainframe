@@ -8,11 +8,11 @@ import { Composer } from '../Composer';
 import { useTranscriptHost } from './TranscriptHost';
 
 export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat }) {
-  const { request, state, unavailable } = useTranscriptHost();
+  const { request, state, failure } = useTranscriptHost();
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(null);
   const [prefill, setPrefill] = useState<string | null>(null);
-  const current = state.chatId === chatId && !unavailable;
+  const current = state.chatId === chatId && !failure;
 
   async function issue(command: EmbedComposerCommand) {
     if (!(await request(chatId, command))) throw new Error('The transcript could not confirm the command.');
