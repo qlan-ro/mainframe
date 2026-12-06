@@ -18,7 +18,9 @@ it('uses the prototype inks in both themes', () => {
 it('matches the frame, work header, and marker geometry', () => {
   const header = chat('messages/turn/WorkHeader.tsx');
   // The record is Trace's turn level (T1h, #471): a 28 px line around Trace's trigger, with no frame of its own.
-  expect(header).toMatch(/<div className="flex min-h-7 [^"]*">\s*<TraceCollapsibleTrigger/);
+  expect(header).toMatch(
+    /<div(?: data-transcript-work-line)? className="flex min-h-7 [^"]*">\s*<TraceCollapsibleTrigger/,
+  );
   expect(header).not.toMatch(/rounded-\[7px\]/);
   const table = chat('parts/markdown-table.tsx');
   expect(table).toContain('mf-tr-table');
