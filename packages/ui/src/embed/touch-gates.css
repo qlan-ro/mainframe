@@ -47,12 +47,13 @@
 }
 
 [data-transcript-density='touch'] [data-chat-gate] :is([data-gate-actions], [data-slot='questionnaire-actions']) {
+  position: static;
   flex-wrap: wrap;
   background: var(--card);
   padding-top: 0.5rem;
 }
 
-[data-transcript-density='touch'] [data-slot='questionnaire-actions'] > div {
+[data-transcript-density='touch'] [data-chat-gate] [data-gate-action-spacer] {
   display: none;
 }
 
@@ -115,10 +116,21 @@
   display: none;
 }
 
-@media (min-height: 500px) {
+@container (min-height: 26rem) {
   [data-transcript-density='touch'] [data-chat-gate] :is([data-gate-actions], [data-slot='questionnaire-actions']) {
     position: sticky;
     z-index: 20;
     bottom: -0.25rem;
   }
+}
+
+[data-transcript-density='touch'] [data-chat-gate] [data-testid='gate-head-title'] {
+  font-size: 1.0625rem;
+}
+
+[data-transcript-density='touch']
+  [data-chat-gate]
+  [data-gate-answers]
+  > button:not([data-permission-kind='allow_always']) {
+  flex-basis: calc((100% - 0.5rem) / 2);
 }

@@ -93,17 +93,21 @@ function ActionRow({
   onKeepPlanning: () => void;
   onReject: () => void;
 }) {
+  const touch = document.documentElement.dataset.transcriptDensity === 'touch';
+  const approve = (
+    <Button
+      size="sm"
+      ref={approveRef}
+      data-testid="chat-plan-approve"
+      onClick={onApprove}
+      className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
+    >
+      Approve &amp; run
+    </Button>
+  );
   return (
     <GateActions className="flex-nowrap">
-      <Button
-        size="sm"
-        ref={approveRef}
-        data-testid="chat-plan-approve"
-        onClick={onApprove}
-        className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
-      >
-        Approve &amp; run
-      </Button>
+      {!touch && approve}
       <Button
         variant="outline"
         size="sm"
@@ -122,6 +126,7 @@ function ActionRow({
       >
         Reject
       </Button>
+      {touch && approve}
     </GateActions>
   );
 }
