@@ -3,6 +3,8 @@
  * Registered into markdownComponents' `table`/`thead`/`th`/`td`/`tr` slots.
  */
 import type { ComponentProps } from 'react';
+import { cn } from '@/lib/utils';
+import { isTouchTranscript } from '../transcript-density';
 
 export function MarkdownTable({ children, ...props }: ComponentProps<'table'>) {
   return (
@@ -12,7 +14,10 @@ export function MarkdownTable({ children, ...props }: ComponentProps<'table'>) {
       aria-label="Table"
       tabIndex={0}
       data-testid="chat-markdown-table-scroll"
-      className="mf-tr-table my-3 overflow-x-auto [[data-transcript-density=touch]_&]:scroll-fade-x rounded-[8px] focus-visible:focus-line-inset"
+      className={cn(
+        'mf-tr-table my-3 overflow-x-auto rounded-[8px] focus-visible:focus-line-inset',
+        isTouchTranscript() && 'scroll-fade-x',
+      )}
     >
       <table className="w-full border-collapse text-sm/5" {...props}>
         {children}

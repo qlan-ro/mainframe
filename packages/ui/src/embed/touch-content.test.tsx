@@ -28,7 +28,8 @@ it.each(['desktop', 'touch'])('sets the %s wrap default and lets readers overrid
   }
 });
 
-it('marks a focusable table scroll region and preserves long links and image sizing hooks', () => {
+it.each(['desktop', 'touch'])('sets table overflow in %s density and preserves link and image hooks', (density) => {
+  if (density === 'touch') document.documentElement.dataset.transcriptDensity = density;
   const url = 'https://example.test/' + 'a'.repeat(160);
   const { container } = render(
     <TooltipProvider>
@@ -40,6 +41,7 @@ it('marks a focusable table scroll region and preserves long links and image siz
   const region = screen.getByRole('region', { name: 'Table' });
   expect(region).toHaveAttribute('data-slot', 'markdown-table-scroll');
   expect(region).toHaveAttribute('tabindex', '0');
+  expect(region.classList.contains('scroll-fade-x')).toBe(density === 'touch');
   expect(screen.getByRole('link', { name: url })).toHaveAttribute('href', url);
   expect(container.querySelector('[data-image-frame]')).toContainElement(screen.getByAltText('Garden'));
 });
