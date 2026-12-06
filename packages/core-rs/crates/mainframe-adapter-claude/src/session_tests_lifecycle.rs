@@ -103,10 +103,13 @@ async fn kill_falls_back_to_sigkill_after_3s() {
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_millis(3000)).await;
     tokio::task::yield_now().await;
+    assert!(!handle.is_finished());
+    assert_eq!(
+        *ctrl.signals.lock().unwrap(),
+        vec![Signal::Term, Signal::Kill]
+    );
+    ctrl.trigger_close();
     handle.await.unwrap().unwrap();
-    let signals = ctrl.signals.lock().unwrap();
-    assert!(signals.contains(&Signal::Term));
-    assert!(signals.contains(&Signal::Kill));
 }
 
 #[tokio::test(start_paused = true)]

@@ -26,6 +26,10 @@ impl ClaudeSession {
                 if !child.exited() {
                     child.signal(Signal::Kill);
                 }
+                let closed = tokio::time::timeout(Duration::from_secs(2), child.wait_closed());
+                if closed.await.is_err() {
+                    tracing::warn!(session_id = %self.id, "child did not close after termination");
+                }
             }
         }
         self.state().child = None;
