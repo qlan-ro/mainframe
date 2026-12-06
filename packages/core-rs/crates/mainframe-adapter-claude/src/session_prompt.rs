@@ -168,10 +168,18 @@ impl ClaudeSession {
                 SendAwaitingOpts {
                     label: "cancel_async_message".to_string(),
                     timeout_ms: None,
-                    is_terminal: Some(Box::new(has_cancelled_flag)),
+                    is_terminal: Some(Box::new(|raw| {
+                        has_cancelled_flag(raw) || super::controls::is_control_error(raw)
+                    })),
                 },
             )
             .await;
+        if super::controls::is_control_error(&raw) {
+            return Err(super::controls::control_failure(
+                raw.as_ref(),
+                "cancel_async_message",
+            ));
+        }
         Ok(raw
             .as_ref()
             .and_then(|v| v.get("response"))

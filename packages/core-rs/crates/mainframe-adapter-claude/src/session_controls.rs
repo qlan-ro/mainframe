@@ -173,15 +173,7 @@ impl ClaudeSession {
         {
             return Ok(());
         }
-        let err = raw
-            .as_ref()
-            .and_then(|v| v.get("error"))
-            .and_then(Value::as_str)
-            .unwrap_or("timeout");
-        Err(AdapterError::ControlFailed {
-            subtype: subtype.to_string(),
-            reason: err.to_string(),
-        })
+        Err(control_failure(raw.as_ref(), subtype))
     }
     pub async fn set_model(&self, model: String) -> Result<(), AdapterError> {
         if !self.is_spawned() {
@@ -240,4 +232,20 @@ pub(super) fn execution_mode_cli(mode: ExecutionMode) -> &'static str {
         ExecutionMode::Auto => "auto",
         ExecutionMode::Yolo => "bypassPermissions",
     }
+}
+
+pub(super) fn control_failure(raw: Option<&Value>, subtype: &str) -> AdapterError {
+    let err = raw
+        .as_ref()
+        .and_then(|v| v.get("error"))
+        .and_then(Value::as_str)
+        .unwrap_or("timeout");
+    AdapterError::ControlFailed {
+        subtype: subtype.to_string(),
+        reason: err.to_string(),
+    }
+}
+
+pub(super) fn is_control_error(raw: &Option<Value>) -> bool {
+    raw.as_ref().and_then(|value| value["subtype"].as_str()) == Some("error")
 }

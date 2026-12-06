@@ -232,3 +232,7 @@ mod tests_permission_delivery;
 #[cfg(test)]
 #[path = "session_tests_controls_tests_mode_delivery.rs"]
 mod tests_mode_delivery;
+
+#[cfg(test)]
+#[path = "session_tests_controls_tests_cancel_error.rs"]
+mod tests_cancel_error;
