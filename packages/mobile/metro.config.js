@@ -3,6 +3,8 @@ const { withNativeWind } = require('nativewind/metro');
 const { existsSync } = require('fs');
 const path = require('path');
 
+require('./scripts/generate-theme.cjs').generateTheme();
+
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, '../..');
 const monorepoRoot = existsSync(path.join(workspaceRoot, 'pnpm-workspace.yaml'))

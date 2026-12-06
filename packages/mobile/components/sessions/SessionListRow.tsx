@@ -31,15 +31,15 @@ export const SessionListRow = memo(
     onToggle,
   }: Props) {
     const hasTasks = (session.taskCount ?? 0) > 0;
-    const top = header ? 'rounded-t-r11 border-t-hairline' : '';
-    const bottom = last ? 'rounded-b-r11 border-b-hairline' : '';
+    const top = header ? 'rounded-t-xl border-t-hairline' : '';
+    const bottom = last ? 'rounded-b-xl border-b-hairline' : '';
 
     return (
       <View className={last ? 'mx-4 mb-[22px]' : 'mx-4'}>
         {header ? (
           <Text
             testID={`${groupTestID}-header`}
-            className="px-4 pb-[7px] text-mv-13 uppercase text-mv-text-3"
+            className="px-4 pb-[7px] text-mv-13 font-medium text-mv-text-3"
             style={{ letterSpacing: 0.03 * 13 }}
           >
             {header}

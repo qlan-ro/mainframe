@@ -19,7 +19,8 @@
     "^design/redesign/DECISIONS\\.md$"
   ],
   "mobile": [
-    "^packages/(types|client-core|mobile)(/|$)"
+    "^packages/(types|client-core|mobile)(/|$)",
+    "^packages/ui/src/styles/(globals|domain-tokens)\\.css$"
   ],
   "e2e": [
     "^packages/(ui|e2e)/",

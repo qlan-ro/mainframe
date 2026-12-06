@@ -7,7 +7,7 @@ const base = { timestamp: 0 };
 
 describe('logLineColor', () => {
   it('colors error-level lines red', () => {
-    expect(logLineColor(t, { ...base, level: 'error', text: 'boom' })).toBe('#dc3545');
+    expect(logLineColor(t, { ...base, level: 'error', text: 'boom' })).toBe(t.red);
   });
 
   it('colors warn-level lines amber', () => {

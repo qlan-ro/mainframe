@@ -25,7 +25,7 @@ export function Group({ header, footer, children, testID = 'group' }: GroupProps
           {header}
         </Text>
       ) : null}
-      <View className="overflow-hidden rounded-r11 border-hairline border-mv-border bg-mv-content">{children}</View>
+      <View className="overflow-hidden rounded-xl border-hairline border-mv-border bg-mv-content">{children}</View>
       {footer ? (
         <Text testID={`${testID}-footer`} className="px-4 pt-[7px] text-mv-13 text-mv-text-3">
           {footer}

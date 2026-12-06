@@ -1,8 +1,7 @@
 import { memo } from 'react';
-import { View, Pressable, Platform } from 'react-native';
+import { View, Pressable, StyleSheet } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurView } from 'expo-blur';
 import { useColorScheme } from 'nativewind';
 import { ChevronLeft, Play, Search } from 'lucide-react-native';
 import { router } from 'expo-router';
@@ -27,78 +26,74 @@ function ChromeBtn({
   color,
   onPress,
   testID,
+  label,
 }: {
   icon: typeof Play;
   color: string;
   onPress?: () => void;
   testID: string;
+  label: string;
 }) {
-  const { colorScheme } = useColorScheme();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
-      hitSlop={7}
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: 15,
-        backgroundColor: t.chipBg,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className="h-11 w-11 items-center justify-center"
     >
-      <Icon color={color} size={15} />
+      <Icon color={color} size={19} />
     </Pressable>
   );
 }
 
-// The title is centred over the whole bar, so it clears the wider side on both sides:
-// bar padding (10) + cluster padding (4) + one 30pt chrome button per action, 8pt apart.
-const CHROME_BTN = 30;
-const CHROME_GAP = 8;
-const SIDE_PAD = 14;
-
-/** Symmetric title inset that clears `actions` trailing chrome buttons (min 52, the back button side). */
-export function titleInset(actions: number): number {
-  return Math.max(52, SIDE_PAD + actions * CHROME_BTN + (actions - 1) * CHROME_GAP + 8);
-}
+const BUTTON_SIZE = 44;
+const SIDE_PADDING = 8;
 
 export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch }: ChatHeaderProps) {
   const insets = useSafeAreaInsets();
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const back = useChatsStore((s) => backHref(chat, s.chats));
-  const inset = titleInset(onSearch ? 2 : 1);
+  const actionWidth = BUTTON_SIZE * (onSearch ? 2 : 1);
+  const pending = useChatsStore((s) => chat !== undefined && s.pendingPermissions.has(chat.id));
+  const waiting = pending || chat?.displayStatus === 'waiting';
 
-  const bar = (
+  return (
     <View
       style={{
         paddingTop: insets.top + 6,
-        backgroundColor: t.glass,
-        borderBottomWidth: 0.5,
-        borderBottomColor: t.border,
+        backgroundColor: t.windowBg,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: t.hairline,
       }}
     >
-      <View className="min-h-11 flex-row items-center justify-between px-2.5">
-        <Pressable
-          testID="chat-header-back"
-          onPress={() => router.dismissTo(back)}
-          hitSlop={10}
-          className="px-1.5 py-1.5"
-        >
-          <ChevronLeft size={24} strokeWidth={2.5} color={t.accent} />
-        </Pressable>
+      <View className="min-h-11 flex-row items-center" style={{ paddingHorizontal: SIDE_PADDING }}>
+        <View style={{ width: actionWidth }}>
+          <Pressable
+            testID="chat-header-back"
+            onPress={() => router.dismissTo(back)}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            className="h-11 w-11 items-center justify-center"
+          >
+            <ChevronLeft size={24} strokeWidth={2.5} color={t.accentInk} />
+          </Pressable>
+        </View>
 
         <View
           testID="chat-header-title"
           pointerEvents="none"
-          className="absolute items-center"
-          style={{ left: inset, right: inset }}
+          className="min-w-0 flex-1 items-center px-1"
         >
           <View className="flex-row items-center" style={{ gap: 6 }}>
-            {isWorking ? <Spin size={14} /> : null}
+            {waiting ? (
+              <View
+                accessible
+                accessibilityLabel="Waiting on you"
+                style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }}
+              />
+            ) : isWorking ? <Spin size={14} color={t.live} /> : null}
             <Text numberOfLines={1} style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}>
               {title ?? chat?.title ?? 'Untitled session'}
             </Text>
@@ -106,14 +101,15 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
           <ChatWorktreeLine chat={chat} />
         </View>
 
-        <View className="flex-row items-center gap-2 pr-1">
+        <View className="flex-row items-center" style={{ width: actionWidth }}>
           {onSearch ? (
-            <ChromeBtn testID="chat-header-search" icon={Search} color={t.accent} onPress={onSearch} />
+            <ChromeBtn testID="chat-header-search" label="Find in chat" icon={Search} color={t.accentInk} onPress={onSearch} />
           ) : null}
           <ChromeBtn
             testID="chat-header-sandbox"
+            label="Sandbox"
             icon={Play}
-            color={t.accent}
+            color={t.accentInk}
             onPress={() => {
               if (chat?.projectId) {
                 router.push({ pathname: '/sandbox', params: { projectId: chat.projectId } });
@@ -123,12 +119,5 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
         </View>
       </View>
     </View>
-  );
-
-  if (Platform.OS !== 'ios') return bar;
-  return (
-    <BlurView intensity={40} tint={colorScheme === 'dark' ? 'dark' : 'light'} className="overflow-hidden">
-      {bar}
-    </BlurView>
   );
 });

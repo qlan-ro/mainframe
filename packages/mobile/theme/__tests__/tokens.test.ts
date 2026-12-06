@@ -1,34 +1,12 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MV_ADAPTERS, MV_DARK, MV_LIGHT, MV_SERVER_TINTS, serverTint } from '../tokens';
+import { MV_ADAPTERS, MV_SERVER_TINTS, serverTint } from '../tokens';
 
-describe('MV_LIGHT', () => {
-  it.each([
-    ['accent', '#0a84ff'],
-    ['windowBg', '#e9e7e2'],
-    ['content', '#ffffff'],
-    ['text', '#1c1c1e'],
-    ['text3', '#92918d'],
-    ['termGreen', '#30d158'],
-    ['red', '#dc3545'],
-    ['umInk', '#1b1e26'],
-  ] as const)('%s matches the artboard value', (key, value) => {
-    expect(MV_LIGHT[key]).toBe(value);
-  });
-});
-
-describe('MV_DARK', () => {
-  it.each([
-    ['accent', '#0a84ff'],
-    ['windowBg', '#1b1c25'],
-    ['content', '#262835'],
-    ['text', '#f2f2f8'],
-    ['text3', '#7d8099'],
-    ['termGreen', '#5af78e'],
-    ['red', '#ff6272'],
-    ['umInk', '#ebeefb'],
-  ] as const)('%s matches the artboard value', (key, value) => {
-    expect(MV_DARK[key]).toBe(value);
-  });
+it('keeps the native and NativeWind palettes in sync with desktop CSS', () => {
+  const script = fileURLToPath(new URL('../../scripts/generate-theme.cjs', import.meta.url));
+  expect(() => execFileSync(process.execPath, [script, '--check'])).not.toThrow();
 });
 
 describe('MV_ADAPTERS', () => {
