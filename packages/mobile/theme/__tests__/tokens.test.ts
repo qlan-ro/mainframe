@@ -1,9 +1,12 @@
+// @vitest-environment node
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MV_ADAPTERS, MV_SERVER_TINTS, serverTint } from '../tokens';
 
 it('keeps the native and NativeWind palettes in sync with desktop CSS', () => {
-  expect(() => execFileSync(process.execPath, ['scripts/generate-theme.cjs', '--check'])).not.toThrow();
+  const script = fileURLToPath(new URL('../../scripts/generate-theme.cjs', import.meta.url));
+  expect(() => execFileSync(process.execPath, [script, '--check'])).not.toThrow();
 });
 
 describe('MV_ADAPTERS', () => {

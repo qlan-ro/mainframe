@@ -88,7 +88,11 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
         >
           <View className="flex-row items-center" style={{ gap: 6 }}>
             {waiting ? (
-              <View accessibilityLabel="Waiting on you" style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }} />
+              <View
+                accessible
+                accessibilityLabel="Waiting on you"
+                style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: t.amber }}
+              />
             ) : isWorking ? <Spin size={14} color={t.live} /> : null}
             <Text numberOfLines={1} style={{ color: t.text, fontSize: 17, fontWeight: '600', flexShrink: 1 }}>
               {title ?? chat?.title ?? 'Untitled session'}
