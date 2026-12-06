@@ -97,6 +97,7 @@ impl HistorySourceIndex {
             order.push(name.clone());
             files.insert(name, header);
         }
+        order.sort_unstable();
         if !before.is_current().await {
             return None;
         }
