@@ -35,7 +35,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: run | skip | require-manual
+        description: run | skip | require-manual | block
         type: string
         default: run
         required: false
@@ -50,6 +50,12 @@ jobs:
     if: ${{ inputs.mode != 'skip' }}
     runs-on: ubuntu-latest
     steps:
+      - name: Require full suites to pass
+        if: inputs.mode == 'block'
+        run: |
+          echo "::error::Full suites failed. Fix the failures and rerun the release gate."
+          exit 1
+
       # The changesets version PR is force-pushed after every merge to main,
       # so pr-release-gate.yml passes `require-manual` there instead of running the suite
       # on every update. This step passes when the suite already succeeded on
