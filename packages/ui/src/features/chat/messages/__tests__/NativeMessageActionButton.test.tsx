@@ -2,13 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { NativeMessageActionButton } from '../NativeMessageActionButton';
 
+const { replyText } = vi.hoisted(() => ({ replyText: vi.fn() }));
+
 vi.mock('../use-reply-text', () => ({
-  useReplyText: () => () => 'First **answer**\n\nSecond answer',
+  useReplyText: () => replyText,
 }));
 
 afterEach(() => vi.useRealTimers());
 
-function setup() {
+function setup(markdown = 'First **answer**\n\nSecond answer') {
+  replyText.mockReturnValue(markdown);
   vi.useFakeTimers();
   const show = vi.fn();
   render(
@@ -57,4 +60,25 @@ it('cancels the hold when the finger moves and supports a regular tap', () => {
   fireEvent.pointerUp(button);
   fireEvent.click(button, { detail: 1 });
   expect(show).toHaveBeenCalledTimes(1);
+});
+
+it('copies tables as tab-separated rows and preserves ordered list numbering', () => {
+  const markdown = [
+    '| Name | Value |',
+    '| --- | --- |',
+    '| Alpha | **One** |',
+    '| Beta | Two |',
+    '',
+    '3. First',
+    '4. Second',
+    '',
+    'Done.',
+  ].join('\n');
+  const { button, show } = setup(markdown);
+  fireEvent.click(button);
+  expect(show).toHaveBeenCalledExactlyOnceWith({
+    text: 'Name\tValue\nAlpha\tOne\nBeta\tTwo\n\n3. First\n4. Second\nDone.',
+    markdown,
+    bookmark: undefined,
+  });
 });

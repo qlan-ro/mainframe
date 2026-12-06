@@ -50,13 +50,24 @@ function markdownText(nodes: ReactNode): string {
   return Children.toArray(nodes)
     .map((node) => {
       if (typeof node === 'string') return node;
-      if (!isValidElement<{ children?: ReactNode; alt?: string }>(node)) return '';
+      if (!isValidElement<{ children?: ReactNode; alt?: string; start?: number }>(node)) return '';
       if (node.type === 'br') return '\n';
       if (node.type === 'img') return node.props.alt ?? '';
-      const text = markdownText(node.props.children);
-      return node.type === 'td' || node.type === 'th' ? text + '\t' : text;
+      const { children, start } = node.props;
+      if (node.type === 'tr') {
+        return Children.toArray(children).map(markdownText).join('\t') + '\n';
+      }
+      if (node.type === 'ol') return orderedListText(children, start ?? 1);
+      return markdownText(children);
     })
     .join('');
+}
+
+function orderedListText(children: ReactNode, start: number): string {
+  return Children.toArray(children)
+    .filter((child) => isValidElement(child) && child.type === 'li')
+    .map((item, index) => `${start + index}. ${markdownText(item).trim()}`)
+    .join('\n');
 }
 
 function useMessagePress(open: () => void) {
