@@ -7,11 +7,12 @@ import type { ComponentProps } from 'react';
 export function MarkdownTable({ children, ...props }: ComponentProps<'table'>) {
   return (
     <div
+      data-slot="markdown-table-scroll"
       role="region"
       aria-label="Table"
       tabIndex={0}
       data-testid="chat-markdown-table-scroll"
-      className="mf-tr-table my-3 overflow-x-auto rounded-[8px] focus-visible:focus-line-inset"
+      className="mf-tr-table my-3 overflow-x-auto [[data-transcript-density=touch]_&]:scroll-fade-x rounded-[8px] focus-visible:focus-line-inset"
     >
       <table className="w-full border-collapse text-sm/5" {...props}>
         {children}
