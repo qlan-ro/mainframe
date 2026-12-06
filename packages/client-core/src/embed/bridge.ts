@@ -49,14 +49,19 @@ const send = z.object({
 
 export const embedQueueRows = z.array(z.object({ messageId: z.string(), content: z.string() }));
 
-export const embedCommand = z.discriminatedUnion('type', [
-  send,
-  z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
-  z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
-  z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
-  z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
-  z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
-]);
+export const embedCommand = z
+  .discriminatedUnion('type', [
+    send,
+    z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
+    z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
+    z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
+    z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+  ])
+  .refine((command) => command.type !== 'send' || command.text.trim().length > 0 || Boolean(command.images?.length), {
+    message: 'Send requires text or an image',
+    path: ['text'],
+  });
 
 type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;

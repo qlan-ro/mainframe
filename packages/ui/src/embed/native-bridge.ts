@@ -81,7 +81,6 @@ async function act(controller: Controller, command: EmbedComposerCommand) {
     await controller.editQueued(command.messageId, command.text);
     return true;
   }
-  if (!command.text.trim() && !command.images?.length) return false;
   await controller.sendMessage(
     {
       role: 'user',
