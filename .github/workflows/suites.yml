@@ -100,12 +100,12 @@ jobs:
 
   mobile:
     if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
-    name: 'Mobile: unit tests (${{ matrix.project }})'
+    name: 'Mobile: unit tests (${{ matrix.shard }}/2)'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        project: [node, dom]
+        shard: [1, 2]
 
     steps:
       - uses: actions/checkout@v7
@@ -118,7 +118,7 @@ jobs:
         run: pnpm build:types
 
       - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4 --project=${{ matrix.project }}
+        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4 --shard=${{ matrix.shard }}/2
 
   e2e:
     if: inputs.full || contains(fromJSON(inputs.areas), 'e2e')
