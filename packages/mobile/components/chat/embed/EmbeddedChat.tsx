@@ -12,10 +12,11 @@ const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
   document: 'The transcript page could not load.',
   'startup-timeout': 'The transcript page took too long to start.',
-  runtime: 'The transcript encountered an error.',
   'connection-settings': 'Check your paired server in Settings.',
-  initialization: 'The transcript could not connect. Check that your server is running.',
-  'open-chat': 'The transcript could not open this chat.',
+  'init-rejected': 'The transcript page rejected the startup request.',
+  'init-timeout': 'The transcript page took too long to answer the startup request.',
+  'init-unavailable': 'The app could not send the startup request.',
+  'open-chat': 'The transcript could not switch chats.',
 };
 
 export function EmbeddedChat({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {

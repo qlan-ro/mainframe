@@ -14,10 +14,11 @@ function commandDiagnostic(command: Command, outcome: CommandOutcome, started: n
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
     console.info('[shared transcript]', command.type, outcome, Date.now() - started);
   }
-  return outcome === 'accepted';
+  return outcome;
 }
 
-type BridgeFailure = 'startup-timeout' | 'runtime' | 'connection-settings' | 'initialization' | 'open-chat';
+type BridgeFailure =
+  'startup-timeout' | 'connection-settings' | 'init-rejected' | 'init-timeout' | 'init-unavailable' | 'open-chat';
 
 const emptyState = {
   chatId: '',
@@ -68,8 +69,8 @@ export function useTranscriptBridge(
     state: ready ? state : emptyState,
     failure,
     receive,
-    chatRequest: (id: string, command: ChatCommand) =>
-      request({ ...command, chatId: id }, () => ready && id === opened.current),
+    chatRequest: async (id: string, command: ChatCommand) =>
+      (await request({ ...command, chatId: id }, () => ready && id === opened.current)) === 'accepted',
   };
 
   function receive(data: string) {
@@ -81,8 +82,8 @@ export function useTranscriptBridge(
     if (event.type === 'ready') {
       if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') console.info('[shared transcript] page ready');
       setReadyGeneration(generation);
+      setFailure((current) => (current === 'startup-timeout' ? null : current));
     }
-    if (event.type === 'error') setFailure((current) => current ?? 'runtime');
     if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
     if (event.type === 'chat-state' && event.chatId === chatId) {
       setState({
@@ -131,34 +132,39 @@ function useChatSelection({ chatId, theme, fontScale, generation, request, setFa
   useEffect(() => {
     if (!chatId) return;
     let active = true;
-    switching.current = switching.current
-      .then(async () => {
-        if (!active || opened.current === chatId) return;
-        const config = opened.current ? undefined : await daemonConnection().catch(() => null);
-        if (config === null) {
-          if (active) setFailure('connection-settings');
-          return;
-        }
-        if (!active) return;
-        if (config) endpoint.current = config.endpoint;
-        const ok = await request(
-          config
-            ? { type: 'init', config: { version: 1, ...config, chatId, theme, fontScale } }
-            : { type: 'open-chat', chatId },
-          () => active,
-        );
-        if (ok && page.current === generation) opened.current = chatId;
-        if (active && !ok) setFailure(config ? 'initialization' : 'open-chat');
-      })
-      .catch(() => {
-        if (active) setFailure('runtime');
-      });
+    switching.current = switching.current.then(async () => {
+      if (!active || opened.current === chatId) return;
+      const config = opened.current ? undefined : await daemonConnection().catch(() => null);
+      if (config === null) {
+        if (active) setFailure('connection-settings');
+        return;
+      }
+      if (!active) return;
+      if (config) endpoint.current = config.endpoint;
+      const outcome = await request(
+        config
+          ? { type: 'init', config: { version: 1, ...config, chatId, theme, fontScale } }
+          : { type: 'open-chat', chatId },
+        () => active,
+      ).catch(() => 'unavailable' as const);
+      if (outcome === 'accepted') {
+        if (page.current === generation) opened.current = chatId;
+      } else if (active) {
+        setFailure(config ? initFailure(outcome) : 'open-chat');
+      }
+    });
     return () => {
       active = false;
     };
   }, [chatId, theme, fontScale, request, generation, setFailure]);
 
   return { endpoint, opened };
+}
+
+function initFailure(outcome: CommandOutcome): BridgeFailure {
+  if (outcome === 'rejected') return 'init-rejected';
+  if (outcome === 'timeout') return 'init-timeout';
+  return 'init-unavailable';
 }
 
 async function daemonConnection() {
@@ -196,7 +202,7 @@ function useBridgeRequests(document: string, generation: string) {
   };
 
   const request = useCallback(
-    async (command: Command, active: () => boolean = () => true): Promise<boolean> => {
+    async (command: Command, active: () => boolean = () => true): Promise<CommandOutcome> => {
       while (pending.current && active()) await pending.current.done;
       const started = Date.now();
       if (!web.current || !active()) return commandDiagnostic(command, 'unavailable', started);
@@ -221,7 +227,11 @@ function useBridgeRequests(document: string, generation: string) {
           finish(outcome);
         },
       };
-      inject();
+      try {
+        inject();
+      } catch {
+        acknowledge(id, 'unavailable');
+      }
       const outcome = await done;
       if (outcome === 'queued_message_gone') throw new ApiRequestError(409, 'Conflict', outcome);
       if (outcome === 'page-reset' && command.type === 'send') {
