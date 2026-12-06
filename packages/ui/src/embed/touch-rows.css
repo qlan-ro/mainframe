@@ -56,13 +56,6 @@
     min-height: 1.75rem;
   }
 
-  & [data-slot='trace-collapsible-content'] [data-slot='code-block'] > [data-slot='code-block-actions'] {
-    position: static;
-    justify-content: flex-end;
-    padding: 0.25rem 0.5rem;
-    opacity: 1;
-  }
-
   & [data-transcript-desktop-action] {
     display: none;
   }

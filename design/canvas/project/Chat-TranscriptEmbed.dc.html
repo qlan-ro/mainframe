@@ -22,8 +22,11 @@ summary { cursor: pointer; list-style: none; }
 summary::after { content: ' ›'; }
 .tool-output { margin: 0; border: 1px solid var(--border); border-radius: 6px; }
 .tool-output pre { margin: 0; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tool-output footer { display: flex; justify-content: flex-end; padding: 4px 8px; }
-.tool-output button { min-width: 44px; min-height: 44px; font: inherit; }
+.tool-output header { display: flex; align-items: center; gap: 4px; padding: 8px 8px 0; }
+.tool-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.tool-output button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; }
+.tool-output button svg { width: 14px; height: 14px; vertical-align: middle; }
+.line-number { color: var(--muted-foreground); margin-right: 8px; }
 .answer { margin-top: 12px; }
 .gate { margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
 .gate h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
@@ -50,12 +53,21 @@ summary::after { content: ' ›'; }
           <summary class="work-row">Read 2 files</summary>
           <div class="work-steps">
             <details open>
-              <summary class="work-row">Searched garden/north-bed/planting-calendar.txt</summary>
+              <summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary>
               <div class="tool-output">
-                <pre>Plant two seeds.</pre>
-                <footer><button>Copy</button></footer>
+                <header>
+                  <span class="tool-file">garden/north-bed/planting-calendar.txt</span>
+                  <button type="button" aria-label="Wrap lines" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4m3-3-3 3 3 3M3 18h7"/></svg>
+                  </button>
+                  <button type="button" aria-label="Copy">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg>
+                  </button>
+                </header>
+                <pre><span class="line-number">1</span>Plant two seeds.</pre>
               </div>
             </details>
+            <details><summary class="work-row">Read garden/north-bed/soil-notes.txt</summary><p>Check the soil.</p></details>
           </div>
         </details>
       </div>
@@ -105,12 +117,21 @@ summary::after { content: ' ›'; }
           <summary class="work-row">Read 2 files</summary>
           <div class="work-steps">
             <details open>
-              <summary class="work-row">Searched garden/north-bed/planting-calendar.txt</summary>
+              <summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary>
               <div class="tool-output">
-                <pre>Plant two seeds.</pre>
-                <footer><button>Copy</button></footer>
+                <header>
+                  <span class="tool-file">garden/north-bed/planting-calendar.txt</span>
+                  <button type="button" aria-label="Wrap lines" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4m3-3-3 3 3 3M3 18h7"/></svg>
+                  </button>
+                  <button type="button" aria-label="Copy">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg>
+                  </button>
+                </header>
+                <pre><span class="line-number">1</span>Plant two seeds.</pre>
               </div>
             </details>
+            <details><summary class="work-row">Read garden/north-bed/soil-notes.txt</summary><p>Check the soil.</p></details>
           </div>
         </details>
       </div>
