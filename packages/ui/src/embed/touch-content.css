@@ -1,0 +1,56 @@
+[data-transcript-density='touch'] {
+  & :is(.aui-md, [data-slot='message-content']) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  & .aui-md {
+    font-size: 1.0625rem;
+    line-height: 1.5;
+  }
+
+  & .aui-md .mf-tr-h1 {
+    font-size: 1.1875rem;
+  }
+
+  & .aui-md :is(.mf-tr-h2, .mf-tr-h3) {
+    font-size: 1.0625rem;
+  }
+
+  & [data-slot='markdown-table-scroll'] {
+    max-width: 100%;
+  }
+
+  & [data-slot='markdown-table-scroll'] table {
+    font-size: 0.9375rem;
+    overflow-wrap: normal;
+  }
+
+  & [data-slot='markdown-table-scroll'] :is(th, td) {
+    min-width: 5rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  & [data-slot='code-block-content'] {
+    font-size: 0.8125rem;
+  }
+
+  & [data-slot='code-block-content'][data-wrap] {
+    overflow-wrap: anywhere;
+  }
+
+  & [data-slot='code-block-actions'] button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  & [data-image-frame] {
+    width: 100%;
+    justify-content: center;
+  }
+
+  & :is([data-image-frame] img, [data-slot='image-zoom-trigger'], [data-transcript-tool-image]) {
+    min-width: 0;
+    max-width: 100%;
+  }
+}

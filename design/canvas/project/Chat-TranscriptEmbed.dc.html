@@ -11,7 +11,7 @@
 <helmet>
 <style>
 .embed-pair { display: flex; gap: 16px; }
-.embed { box-sizing: border-box; width: 390px; height: 1340px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
+.embed { box-sizing: border-box; width: 390px; height: 1940px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
 .start { margin: 0 0 20px; text-align: center; }
 .start, .date, summary { color: var(--muted-foreground); }
 .date { display: flex; align-items: center; gap: 12px; font-size: 12px; }
@@ -27,7 +27,14 @@ summary::after { content: ' ›'; }
 .tool-output button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; }
 .tool-output button svg { width: 14px; height: 14px; vertical-align: middle; }
 .line-number { color: var(--muted-foreground); margin-right: 8px; }
-.answer { margin-top: 12px; }
+.answer { margin-top: 12px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.answer h3 { font-size: 19px; margin: 0 0 8px; }
+.answer pre, .tool-output pre { font-size: 13px; }
+.answer pre { padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; }
+.answer img { display: block; max-width: 100%; height: auto; margin: 12px 0; border-radius: 8px; }
+.answer-table { overflow-x: auto; }
+.answer-table table { border-collapse: collapse; font-size: 15px; }
+.answer-table th, .answer-table td { min-width: 80px; padding: 8px 10px; text-align: start; border-bottom: 1px solid var(--border); }
 .gate { margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
 .gate h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
 .gate p { margin: 0 0 8px; }
@@ -72,7 +79,16 @@ summary::after { content: ' ›'; }
         </details>
       </div>
     </details>
-    <p class="answer">Plant two seeds.</p>
+    <div class="answer">
+      <h3>North bed schedule</h3>
+      <p>Plant two seeds. See <a href="https://example.test/garden/north-bed-daily-watering-schedule">https://example.test/garden/north-bed-daily-watering-schedule</a>.</p>
+      <pre><code>printf '%s\n' garden/north-bed/spring-seedlings &gt; north-bed-watering-schedule.txt</code></pre>
+      <img src="./assets/transcript-garden.png" alt="Garden bed watering plan">
+      <div class="answer-table" role="region" aria-label="Table" tabindex="0">
+        <table><thead><tr><th>Bed</th><th>Water</th><th>Frequency</th><th>Last serviced</th></tr></thead>
+        <tbody><tr><td>North</td><td>10 L</td><td>Daily</td><td>Monday</td></tr></tbody></table>
+      </div>
+    </div>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
       <h3>Which label should we print?</h3>
@@ -136,7 +152,16 @@ summary::after { content: ' ›'; }
         </details>
       </div>
     </details>
-    <p class="answer">Plant two seeds.</p>
+    <div class="answer">
+      <h3>North bed schedule</h3>
+      <p>Plant two seeds. See <a href="https://example.test/garden/north-bed-daily-watering-schedule">https://example.test/garden/north-bed-daily-watering-schedule</a>.</p>
+      <pre><code>printf '%s\n' garden/north-bed/spring-seedlings &gt; north-bed-watering-schedule.txt</code></pre>
+      <img src="./assets/transcript-garden.png" alt="Garden bed watering plan">
+      <div class="answer-table" role="region" aria-label="Table" tabindex="0">
+        <table><thead><tr><th>Bed</th><th>Water</th><th>Frequency</th><th>Last serviced</th></tr></thead>
+        <tbody><tr><td>North</td><td>10 L</td><td>Daily</td><td>Monday</td></tr></tbody></table>
+      </div>
+    </div>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
       <h3>Which label should we print?</h3>

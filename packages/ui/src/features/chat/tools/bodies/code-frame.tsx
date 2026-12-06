@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { CodeBlockFooter, CodeBlockTitle } from '@/components/ui/code-block';
 import { useRetainedValue } from '@/components/ui/disclosure-state';
 import { useFileBases } from '../chat-file-bases';
+import { isTouchTranscript } from '../../transcript-density';
 
 /**
  * Show More's cap while collapsed: the content's top padding in the small size beside a
@@ -82,7 +83,7 @@ export function ShowMoreFooter({
 }
 
 /** Whether a body wraps its lines, kept by `key` like Show More. */
-export function useWrap(key: string, initial = false) {
+export function useWrap(key: string, initial = isTouchTranscript()) {
   const [wrap, setWrap] = useRetainedValue(`wrap-lines:${key}`, initial);
   return { wrap, toggle: () => setWrap(!wrap) };
 }

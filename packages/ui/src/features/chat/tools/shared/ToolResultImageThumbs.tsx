@@ -26,6 +26,7 @@ function ToolResultImageThumb({ image, testId, onOpen, active, onResolve, onRetr
 
   return (
     <Attachment
+      data-transcript-tool-image
       ref={ref}
       data-testid={testId}
       state={error ? 'error' : state === 'pending' ? 'processing' : state}

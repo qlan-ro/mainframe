@@ -32,6 +32,7 @@ export function ZoomableImage({ src, alt = '', className, onLoad, onError }: Zoo
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button
+          data-slot="image-zoom-trigger"
           type="button"
           data-testid="chat-image-zoom-trigger"
           aria-label="View image full size"

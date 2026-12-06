@@ -20,6 +20,7 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from '@/components/ui/code-block';
+import { isTouchTranscript } from '../transcript-density';
 import { WrapToggle } from '../tools/bodies/code-frame';
 import { InstructionChip } from '../smart-actions/InstructionChip';
 import { useInstructionChipForLine } from '../smart-actions/use-instruction-chip';
@@ -50,7 +51,7 @@ export function MarkdownCodeBlock({ code, language }: { code: string; language?:
   const large = isLargeCode(code);
   // No language for a large block: the hook then never loads or runs Shiki.
   const lines = useHighlightedCode(code, large ? '' : (language ?? ''));
-  const [wrap, setWrap] = useState(false);
+  const [wrap, setWrap] = useState(isTouchTranscript);
   return (
     <CodeBlock size="sm" className="my-3" data-testid="chat-code-block">
       <CodeBlockHeader>
