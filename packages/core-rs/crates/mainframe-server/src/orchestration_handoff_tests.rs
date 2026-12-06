@@ -12,22 +12,24 @@ use super::support::{Handoff, until};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn compaction_refuses_the_steer_and_the_result_reaches_the_parent_once_after_it() {
-    let (h, task) = Handoff::start(false).await;
+    let (mut h, task) = Handoff::start(false).await;
     let hold = h.hold_maintenance().await;
+    h.stop_event_pump().await;
 
     h.end_turn(&task.child_chat_id);
-    h.task_until(&task.id, |t| t.status == TaskStatus::Completed)
-        .await;
+    let chats = &h.ctx.chat.chat_manager;
+    until(|| chats.get_chat(&task.child_chat_id).unwrap().is_running != Some(true)).await;
+    // The child's completion event awaits the parent flush that attempts the steer.
+    h.announce(&task.child_chat_id).await;
+    assert_eq!(h.task(&task.id).await.status, TaskStatus::Completed);
     let svc = h.ctx.chat.orchestration.clone();
-    // Back in the outbox once the steer was tried and refused.
-    until(|| svc.agent_outbox(&h.parent).len() == 1).await;
-    h.announce(&h.parent).await;
     // The maintenance guard refused the steer: owed, kept, nothing written.
     assert_eq!(h.task(&task.id).await.delivery, TaskDelivery::Owed);
     assert!(h.result_steers().is_empty());
     assert!(h.store.owed_steer_attempts().await.unwrap().is_empty());
     assert_eq!(svc.agent_outbox(&h.parent).len(), 1);
 
+    h.start_event_pump();
     drop(hold);
     // A refused result waits for idle; it is not steered on a later event.
     h.announce(&h.parent).await;
