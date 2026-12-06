@@ -72,6 +72,7 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
       <RowAction
         hoverOnly
         label={`Open ${target} in the editor`}
+        desktopOnly
         testId={`chat-row-open-file-${part.toolCallId}`}
         onClick={() => {
           openFile(path);
@@ -83,6 +84,7 @@ function FileActions({ part, kind, target, diff }: { part: ToolPart; kind: strin
       {kind === 'edit' && diff && (
         <RowAction
           label={`Open ${target} in the diff editor`}
+          desktopOnly
           testId={`chat-row-open-diff-${part.toolCallId}`}
           onClick={openEdit}
         >

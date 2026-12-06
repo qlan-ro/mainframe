@@ -211,6 +211,7 @@ describe('the row', () => {
     withChild({}, 'archived');
     render(row({ result: RESULT }));
     const open = screen.getByTestId('chat-tool-delegate-task-open-task_kid');
+    expect(open).toHaveAttribute('data-transcript-desktop-action');
     expect(open).toHaveAccessibleName('Restore Race review and open it in the workspace');
     await userEvent.click(open);
     expect(unarchive).toHaveBeenCalledOnce();

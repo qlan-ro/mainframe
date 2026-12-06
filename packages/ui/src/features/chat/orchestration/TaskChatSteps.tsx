@@ -30,6 +30,7 @@ function EarlierMessages({ count, taskId, onOpen }: { count: number; taskId: str
         {count} earlier {count === 1 ? 'message' : 'messages'}
       </span>
       <Button
+        data-transcript-desktop-action
         data-testid={`chat-tool-delegate-task-open-full-${taskId}`}
         variant="ghost"
         size="xs"
@@ -76,6 +77,7 @@ function EarlierSteps({
   return (
     <>
       <Button
+        data-transcript-row-action
         data-testid={`chat-tool-delegate-task-earlier-${taskId}`}
         variant="ghost"
         size="sm"

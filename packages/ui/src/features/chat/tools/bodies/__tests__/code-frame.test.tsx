@@ -31,7 +31,10 @@ describe('a read in Code Block', () => {
     expect(screen.getByTestId('read').querySelector('[data-slot=code-block-title]')).toHaveTextContent('src/total.ts');
     expect(screen.getByTestId('read-language')).toHaveTextContent('ts');
 
-    fireEvent.click(screen.getByTestId('read-open'));
+    const open = screen.getByTestId('read-open');
+    expect(open).toHaveAttribute('data-transcript-desktop-action');
+    expect(screen.getByRole('button', { name: 'Copy' })).not.toHaveAttribute('data-transcript-desktop-action');
+    fireEvent.click(open);
     expect(files.openFile).toHaveBeenCalledWith('src/total.ts', { line: 40, character: 0 });
     expect(files.revealFile).toHaveBeenCalledWith('src/total.ts');
 
@@ -101,7 +104,9 @@ describe('an edit in Code Block', () => {
   it('opens the change in the diff editor, and copies it as a patch', async () => {
     const openDiff = vi.fn();
     render(<DiffBody id="d" hunks={hunks} path="a.ts" onOpenDiff={openDiff} testId="diff" />);
-    fireEvent.click(screen.getByTestId('diff-open-diff'));
+    const open = screen.getByTestId('diff-open-diff');
+    expect(open).toHaveAttribute('data-transcript-desktop-action');
+    fireEvent.click(open);
     expect(openDiff).toHaveBeenCalled();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Copy' }));

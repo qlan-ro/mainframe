@@ -223,6 +223,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
             )}
             <RowAction
               label={archived ? `Restore ${title} and open it in the workspace` : `Open ${title} in the workspace`}
+              desktopOnly
               testId={`chat-tool-delegate-task-open-${parsed.taskId}`}
               onClick={openChild}
             >

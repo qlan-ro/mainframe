@@ -19,6 +19,7 @@ export function OpenInEditor({ path, line, testId }: { path: string; line?: numb
   const { openFile, revealFile } = useOpenFile();
   return (
     <CodeAction
+      desktopOnly
       label="Open in editor"
       testId={testId}
       onClick={() => {
