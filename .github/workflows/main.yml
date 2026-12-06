@@ -8,6 +8,9 @@ concurrency:
   group: main
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   suites:
     uses: ./.github/workflows/suites.yml

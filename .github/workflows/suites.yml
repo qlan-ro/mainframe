@@ -11,17 +11,18 @@ on:
         default: false
 
 jobs:
-  typecheck:
-    if: inputs.full || contains(fromJSON(inputs.areas), 'static')
-    name: "JS: typecheck and lint"
+  changelog:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'changelog')
+    name: "Changelog watch: helper tests and citations"
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup-workspace
+      - uses: actions/setup-node@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          node-version: 24
+          package-manager-cache: false
 
       # `node --test <dir>` treats a directory argument as a module path and
       # doesn't recurse (Node 22/24, verified), and a glob that matches nothing
@@ -36,6 +37,18 @@ jobs:
           fi
           node --test "${tests[@]}"
           node .claude/skills/changelog-watch/scripts/check-surface.mjs
+
+  typecheck:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'static')
+    name: "JS: typecheck and lint"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # types/dist is an import target for the other packages — a plain tsc
       # emit, no bundling.

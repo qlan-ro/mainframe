@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, normalize } from 'node:path';
+import { dirname, join, normalize, relative, resolve } from 'node:path';
 import test from 'node:test';
+import { PAIRS, checklistRows, citationsIn, resolveCitation } from '../../.agents/skills/changelog-watch/scripts/check-surface.mjs';
 import { changedPaths, selectAreas } from './ci-areas.mjs';
 
 const cases = {
   'docs/guide.md': [],
-  'packages/core-rs/crates/mainframe-server/src/lib.rs': ['daemon'],
+  'docs/research/adapters/claude/CONSUMED-SURFACE.md': ['changelog'],
+  '.agents/skills/changelog-watch/SKILL.md': ['changelog'],
+  'packages/core-rs/crates/mainframe-server/src/lib.rs': ['daemon', 'changelog'],
   'packages/ui/src/App.tsx': ['static', 'ui', 'e2e'],
   'packages/mobile/App.tsx': ['static', 'mobile'],
   'packages/client-core/src/index.ts': ['static', 'ui', 'mobile'],
-  'packages/core-rs/crates/mainframe-display/src/question_reply_vectors.json': ['ui', 'daemon'],
+  'packages/core-rs/crates/mainframe-display/src/question_reply_vectors.json': ['ui', 'daemon', 'changelog'],
   'packages/types/fixtures/automations/cases.json': ['static', 'ui', 'mobile', 'daemon'],
   'packages/e2e/fixtures/recordings/sample.ndjson': ['e2e', 'daemon'],
   'packages/app-tauri/src-tauri/Cargo.toml': ['ui', 'shell'],
   'pnpm-lock.yaml': ['static', 'ui', 'mobile', 'e2e'],
-  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'daemon', 'shell'],
+  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'daemon', 'shell', 'changelog'],
 };
 
 for (const [file, areas] of Object.entries(cases)) {
@@ -26,8 +29,8 @@ for (const [file, areas] of Object.entries(cases)) {
 }
 
 test('invalid or unavailable change collection fails the gate', () => {
-  assert.throws(() => changedPaths('--help', ''), /Expected base and head/);
-  assert.throws(() => changedPaths('0'.repeat(40), '1'.repeat(40)), /merge commit parents/);
+  assert.throws(() => changedPaths('--help'), /Expected the PR head/);
+  assert.throws(() => changedPaths('1'.repeat(40)), /merge commit parents/);
 });
 
 test('merge diff selects both sides of a rename and preserves unusual file names', (t) => {
@@ -42,21 +45,46 @@ test('merge diff selects both sides of a rename and preserves unusual file names
   writeFileSync(join(cwd, 'old file'), 'rename me');
   git('add', '--', 'old file');
   git('commit', '-qm', 'base');
-  const base = git('rev-parse', 'HEAD');
   git('switch', '-qc', 'topic');
   git('mv', 'old file', 'new\nfile');
   git('commit', '-qm', 'rename');
   const head = git('rev-parse', 'HEAD');
   git('switch', '-q', 'base');
+  writeFileSync(join(cwd, 'base-only'), 'base advanced');
+  git('add', '--', 'base-only');
+  git('commit', '-qm', 'base advanced');
   git('merge', '-q', '--no-ff', '-m', 'merge', 'topic');
 
   const modulePath = fileURLToPath(new URL('./ci-areas.mjs', import.meta.url));
   const result = execFileSync(process.execPath, [
     '--input-type=module', '-e',
-    'const { changedPaths } = await import(process.argv[1]); console.log(JSON.stringify(changedPaths(...process.argv.slice(2))));',
-    modulePath, base, head,
+    'const { changedPaths } = await import(process.argv[2]); console.log(JSON.stringify(changedPaths(process.argv[3])));',
+    'fixture', modulePath, head,
   ], { cwd, encoding: 'utf8' });
   assert.deepEqual(JSON.parse(result).sort(), ['new\nfile', 'old file']);
+  const output = join(cwd, 'actions-output');
+  const env = { ...process.env, HEAD_SHA: head, GITHUB_OUTPUT: output };
+  execFileSync(process.execPath, [modulePath], { cwd, env });
+  assert.equal(readFileSync(output, 'utf8'), 'areas=[]\n');
+
+  const wrongHead = spawnSync(process.execPath, [modulePath], {
+    cwd,
+    env: { ...env, HEAD_SHA: git('rev-parse', 'HEAD^1') },
+    encoding: 'utf8',
+  });
+  assert.equal(wrongHead.status, 1);
+  assert.match(wrongHead.stderr, /merge commit parents/);
+  assert.equal(readFileSync(output, 'utf8'), 'areas=[]\n');
+});
+
+test('direct invocation requires the Actions output file', () => {
+  const script = fileURLToPath(new URL('./ci-areas.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script], {
+    env: { ...process.env, GITHUB_OUTPUT: '' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /GITHUB_OUTPUT is required/);
 });
 
 const testAreas = {
@@ -66,6 +94,7 @@ const testAreas = {
   mobile: ['mobile'],
   e2e: ['e2e'],
   'core-rs': ['daemon'],
+  'app-tauri': ['shell'],
 };
 
 function crossPackageReferences(file, pkg) {
@@ -83,12 +112,13 @@ function crossPackageReferences(file, pkg) {
   });
 }
 
-test('tracked test files select their suites when cross-package inputs change', () => {
+test('tracked source and test files select their suites when cross-package inputs change', () => {
   const files = execFileSync('git', ['ls-files', '-z', 'packages']).toString().split('\0');
   const missing = new Set();
   for (const file of files) {
     const pkg = file.split('/')[1];
-    if (!testAreas[pkg] || !/(?:\.test\.[cm]?[jt]sx?$|\/tests\/.*\.rs$|_tests?\.rs$)/.test(file)) continue;
+    if (!testAreas[pkg] || !/(?:\.rs$|\.(?:test|spec)\.[cm]?[jt]sx?$)/.test(file)) continue;
+    if (pkg === 'e2e' && /\.spec\.[cm]?[jt]sx?$/.test(file)) continue;
     for (const path of crossPackageReferences(file, pkg)) {
       for (const area of testAreas[pkg]) {
         if (!selectAreas([path]).includes(area)) missing.add(`${file}: ${path} requires ${area}`);
@@ -96,4 +126,19 @@ test('tracked test files select their suites when cross-package inputs change', 
     }
   }
   assert.deepEqual([...missing], []);
+});
+
+test('every consumed-surface citation selects the changelog check', () => {
+  for (const { doc, crate } of PAIRS) {
+    const rows = checklistRows(readFileSync(doc, 'utf8'));
+    assert.ok(rows.length, doc);
+    for (const { id, line } of rows) {
+      const citations = citationsIn(line);
+      assert.ok(citations.length, id);
+      for (const { file } of citations) {
+        const path = relative(process.cwd(), resolveCitation(file, resolve(crate)));
+        assert.ok(selectAreas([path]).includes('changelog'), `${id}: ${path}`);
+      }
+    }
+  }
 });
