@@ -1,5 +1,5 @@
 # .github/workflows/design.yml
-name: Design
+name: PR design
 
 # Keeps the design source in design/ consistent and in step with UI code (design/README.md).
 on:
@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   check:
+    name: "Design: canvas and coverage"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
