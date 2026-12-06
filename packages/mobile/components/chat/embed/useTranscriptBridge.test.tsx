@@ -54,7 +54,7 @@ it('replays the same send after an ACK timeout and accepts a late result', async
     expect(injectJavaScript.mock.calls[2]).toEqual(injectJavaScript.mock.calls[1]);
     await act(async () => emit({ type: 'result', requestId: '2', ok: true }));
     expect(await delivery).toBe(true);
-    expect(result.current.failed).toBe(false);
+    expect(result.current.failure).toBeNull();
     expect(result.current.state.canSend).toBe(true);
     await act(async () =>
       emit({
@@ -116,4 +116,83 @@ it('initializes the same chat with the replacement token and sends through the n
   expect(injectJavaScript.mock.calls[2][0]).toContain('"type":"send"');
   await act(async () => emit({ type: 'result', requestId: '3', ok: true }));
   expect(await delivery).toBe(true);
+});
+
+it('reports when the transcript page does not start and clears the reason on retry', async () => {
+  vi.useFakeTimers();
+  try {
+    const { result, rerender, unmount } = renderHook(
+      ({ generation }) =>
+        useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, generation),
+      { initialProps: { generation: 'first-attempt' } },
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(15000));
+    expect(result.current).toMatchObject({ failure: 'startup-timeout' });
+    rerender({ generation: 'retry' });
+    expect(result.current).toMatchObject({ failure: null });
+    unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('starts initialization when the page becomes ready after the startup timeout', async () => {
+  vi.useFakeTimers();
+  try {
+    const { result } = renderHook(() =>
+      useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+    );
+    const injectJavaScript = vi.fn();
+    result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
+    await act(async () => vi.advanceTimersByTimeAsync(15000));
+    expect(result.current.failure).toBe('startup-timeout');
+    await act(async () => result.current.receive(JSON.stringify({ version: 1, type: 'ready' })));
+    expect(result.current.failure).toBeNull();
+    expect(injectJavaScript.mock.calls[0][0]).toContain('"type":"init"');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reports when the ready page has no WebView to receive init', async () => {
+  const { result } = renderHook(() =>
+    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+  );
+  expect(result.current.web.current).toBeNull();
+  await act(async () => result.current.receive(JSON.stringify({ version: 1, type: 'ready' })));
+  expect(result.current.failure).toBe('init-unavailable');
+});
+
+it.each([
+  { command: 'init', reply: false, expected: 'init-rejected' },
+  { command: 'init', reply: undefined, expected: 'init-timeout' },
+  { command: 'open-chat', reply: false, expected: 'open-chat' },
+  { command: 'open-chat', reply: undefined, expected: 'open-chat' },
+])('reports $expected for $command with reply $reply', async ({ command, reply, expected }) => {
+  vi.useFakeTimers();
+  try {
+    const { result, rerender } = renderHook(
+      ({ chatId }) => useTranscriptBridge('http://127.0.0.1:39827/transcript.html', chatId, 'light', 1, 'page'),
+      { initialProps: { chatId: 'first' } },
+    );
+    const injectJavaScript = vi.fn();
+    result.current.web.current = { injectJavaScript } as unknown as NonNullable<typeof result.current.web.current>;
+    const emit = (event: object) => result.current.receive(JSON.stringify({ version: 1, ...event }));
+    await act(async () => emit({ type: 'ready' }));
+    let requestId = '1';
+    if (command === 'open-chat') {
+      await act(async () => emit({ type: 'result', requestId, ok: true }));
+      await act(async () => rerender({ chatId: 'second' }));
+      requestId = '2';
+    }
+    expect(injectJavaScript.mock.lastCall?.[0]).toContain(`"type":"${command}"`);
+    if (reply === undefined) {
+      await act(async () => vi.advanceTimersByTimeAsync(35000));
+    } else {
+      await act(async () => emit({ type: 'result', requestId, ok: reply }));
+    }
+    expect(result.current.failure).toBe(expected);
+  } finally {
+    vi.useRealTimers();
+  }
 });

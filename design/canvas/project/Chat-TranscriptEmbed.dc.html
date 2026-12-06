@@ -12,6 +12,10 @@
 <style>
 .embed-pair { display: flex; gap: 16px; }
 .embed { box-sizing: border-box; width: 390px; height: 1940px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
+.embed-failures { display: flex; flex-direction: column; gap: 16px; }
+.embed-failure { box-sizing: border-box; width: 390px; height: 470px; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: white; color: #171717; text-align: center; font: 14px/20px system-ui, sans-serif; }
+.embed-failure p { margin: 0; }
+.embed-failure button { min-height: 44px; padding: 0 16px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; }
 .start { margin: 0 0 20px; text-align: center; }
 .start, .date, summary { color: var(--muted-foreground); }
 .date { display: flex; align-items: center; gap: 12px; font-size: 12px; }
@@ -195,6 +199,28 @@ summary::after { content: ' ›'; }
       </div>
     </section>
   </section>
+  <div class="embed-failures">
+  <section class="embed-failure" aria-label="Transcript startup timeout">
+    <p role="alert">Transcript unavailable</p>
+    <p>The transcript page took too long to start.</p>
+    <button>Retry</button>
+  </section>
+  <section class="embed-failure" aria-label="Transcript startup rejected">
+    <p role="alert">Transcript unavailable</p>
+    <p>The transcript page rejected the startup request.</p>
+    <button>Retry</button>
+  </section>
+  <section class="embed-failure" aria-label="Transcript startup response timeout">
+    <p role="alert">Transcript unavailable</p>
+    <p>The transcript page took too long to answer the startup request.</p>
+    <button>Retry</button>
+  </section>
+  <section class="embed-failure" aria-label="Transcript chat switch failure">
+    <p role="alert">Transcript unavailable</p>
+    <p>The transcript could not switch chats.</p>
+    <button>Retry</button>
+  </section>
+  </div>
 </div>
 </x-dc>
 </body>

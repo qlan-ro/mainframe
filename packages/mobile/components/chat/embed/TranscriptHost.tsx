@@ -19,7 +19,7 @@ type Host = {
   activate: (chatId: string, placeholder: Target['placeholder']) => () => void;
   position: () => void;
   state: ReturnType<typeof useTranscriptBridge>['state'];
-  unavailable: boolean;
+  failure: ReturnType<typeof useTranscriptBridge>['failure'] | 'assets' | 'document';
   retry: () => void;
   request: ReturnType<typeof useTranscriptBridge>['chatRequest'];
 };
@@ -144,8 +144,8 @@ function TranscriptPage({
   const bridge = useTranscriptBridge(document, target?.chatId, theme, scale, generation);
   const [failedDocument, setFailedDocument] = useState(-1);
   const fail = () => setFailedDocument(attempt);
-  const unavailable = failed || bridge.failed || failedDocument === attempt;
-  const visible = Boolean(target && bounds?.target === target && !unavailable && bridge.state.chatId === target.chatId);
+  const failure = failed ? 'assets' : failedDocument === attempt ? 'document' : bridge.failure;
+  const visible = Boolean(target && bounds?.target === target && !failure && bridge.state.chatId === target.chatId);
   const { left = 0, top = 0, width = 1, height = 1 } = bounds ?? {};
   // The native stack can receive edge swipes only outside the root WebView.
   const backGestureInset = Platform.OS === 'ios' && width > 12 ? 12 : 0;
@@ -187,9 +187,7 @@ function TranscriptPage({
   }, [document, retry, failedDocument, attempt]);
 
   return (
-    <Context.Provider
-      value={{ activate, position, state: bridge.state, unavailable, retry, request: bridge.chatRequest }}
-    >
+    <Context.Provider value={{ activate, position, state: bridge.state, failure, retry, request: bridge.chatRequest }}>
       {children}
       {document && (
         <View
