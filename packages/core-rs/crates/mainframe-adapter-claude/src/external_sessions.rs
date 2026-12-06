@@ -157,7 +157,7 @@ pub async fn list_external_sessions(
     let exclude_set: HashSet<String> = exclude_session_ids.iter().cloned().collect();
     let candidates = scan_lite_candidates(project_path, &exclude_set).await;
 
-    let total = candidates.len() as i64;
+    let total = i64::try_from(candidates.len()).unwrap_or(i64::MAX);
     if limit <= 0 {
         return ExternalSessionPage {
             sessions: Vec::new(),
@@ -166,15 +166,16 @@ pub async fn list_external_sessions(
         };
     }
 
-    let start = (offset as usize).min(candidates.len());
-    let end = ((offset + limit) as usize).min(candidates.len());
+    let start = usize::try_from(offset)
+        .unwrap_or(usize::MAX)
+        .min(candidates.len());
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let end = start.saturating_add(limit).min(candidates.len());
     let window: Vec<Candidate> = candidates[start..end].to_vec();
     let sessions = enrich_window(window, project_path, cache).await;
-    let next_offset = if offset + limit < total {
-        Some(offset + limit)
-    } else {
-        None
-    };
+    let next_offset = (end < candidates.len())
+        .then(|| i64::try_from(end).ok())
+        .flatten();
     ExternalSessionPage {
         sessions,
         total,
@@ -240,3 +241,7 @@ mod tests {
         assert_eq!(page.next_offset, None);
     }
 }
+
+#[cfg(test)]
+#[path = "external_sessions_tests_pagination.rs"]
+mod external_sessions_tests_pagination;
