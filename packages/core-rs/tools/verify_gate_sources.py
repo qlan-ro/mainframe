@@ -141,6 +141,21 @@ def test_only_files(root: Path) -> set[Path]:
     return {path for path in files if test_only(path, frozenset())}
 
 
+def integration_test_roots(crate: Path, targets: list[dict]) -> set[Path]:
+    roots = set()
+    for target in targets:
+        if "path" in target:
+            roots.add((crate / target["path"]).resolve())
+            continue
+        tests = crate / "tests"
+        name = target["name"]
+        candidates = [tests / f"{name}.rs", tests / name / "main.rs"]
+        existing = [path for path in candidates if path.is_file()]
+        if len(existing) == 1:
+            roots.add(existing[0].resolve())
+    return roots
+
+
 def check_integration_sources(crates_dir: Path) -> list[str]:
     violations = []
     for manifest in sorted(crates_dir.glob("*/Cargo.toml")):
@@ -148,7 +163,7 @@ def check_integration_sources(crates_dir: Path) -> list[str]:
         if data.get("package", {}).get("autotests") is not False:
             continue
         crate = manifest.parent.resolve()
-        roots = {(crate / test["path"]).resolve() for test in data.get("test", [])}
+        roots = integration_test_roots(crate, data.get("test", []))
         pending = list(roots)
         registered = set()
         while pending:
