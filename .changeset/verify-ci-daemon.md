@@ -1,0 +1,4 @@
+---
+---
+
+Verify CI path selection.
