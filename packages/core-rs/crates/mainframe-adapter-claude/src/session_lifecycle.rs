@@ -45,6 +45,7 @@ impl ClaudeSession {
         let child = self.state().child.clone();
         let Some(child) = child else { return Ok(()) };
 
+        self.install_interrupt_timer(child);
         let stdin = self.stdin_clone();
         self.send_control(stdin.as_ref(), &json!({ "subtype": "interrupt" }));
         let task_ids: Vec<String> = self
@@ -61,18 +62,24 @@ impl ClaudeSession {
             );
         }
         self.state().active_tasks.retain(|_, task| task.completed);
+        Ok(())
+    }
+    fn install_interrupt_timer(&self, child_for_timer: ChildHandle) {
         let state = self.state.clone();
-        let child_for_timer = child.clone();
         let session_id = self.id.clone();
+        let mut current = self.state();
         let handle = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(10_000)).await;
             let mut st = state.lock_recover();
+            let timer_id = st.interrupt_timer.as_ref().map(|timer| timer.id());
+            if timer_id != Some(tokio::task::id()) {
+                return;
+            }
             st.interrupt_timer = None;
             let same = st
                 .child
                 .as_ref()
-                .map(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited))
-                .unwrap_or(false);
+                .is_some_and(|c| Arc::ptr_eq(&c.exited, &child_for_timer.exited));
             if same && !child_for_timer.exited() {
                 tracing::warn!(
                     session_id = %session_id,
@@ -81,8 +88,9 @@ impl ClaudeSession {
                 child_for_timer.signal(Signal::Int);
             }
         });
-        self.state().interrupt_timer = Some(handle);
-        Ok(())
+        if let Some(previous) = current.interrupt_timer.replace(handle) {
+            previous.abort();
+        }
     }
     pub(crate) fn clear_interrupt_timer(&self) {
         if let Some(h) = self.state().interrupt_timer.take() {

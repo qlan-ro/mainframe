@@ -162,3 +162,7 @@ async fn a_message_the_full_stdin_queue_cannot_take_is_an_error() {
         format!("Session {} stdin queue is full", s.id)
     );
 }
+
+#[cfg(test)]
+#[path = "session_tests_lifecycle_tests_interrupt.rs"]
+mod tests_interrupt;
