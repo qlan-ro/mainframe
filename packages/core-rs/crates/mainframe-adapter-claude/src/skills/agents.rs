@@ -72,9 +72,7 @@ pub async fn create_agent(
     fs::create_dir_all(&base).await?;
     let file_path = base.join(format!("{}.md", input.name));
     let content = format!("# {}\n\n{}", input.name, input.content);
-    mainframe_runtime::fs::write_atomic(&file_path, content.as_bytes(), false)
-        .await
-        .map_err(std::io::Error::other)?;
+    super::write_definition(&file_path, content.as_bytes()).await?;
 
     let id = format!(
         "{ADAPTER_ID}:{}:agent:{}",
@@ -105,9 +103,7 @@ pub async fn update_agent(
         .find(|a| a.id == agent_id)
         .ok_or_else(|| SkillsError::AgentNotFound(agent_id.to_string()))?;
 
-    mainframe_runtime::fs::write_atomic(Path::new(&agent.file_path), content.as_bytes(), false)
-        .await
-        .map_err(std::io::Error::other)?;
+    super::write_definition(Path::new(&agent.file_path), content.as_bytes()).await?;
 
     let derived = derive_agent_description(content);
     Ok(AgentConfig {
@@ -134,3 +130,7 @@ mod tests;
 #[cfg(test)]
 #[path = "agents_tests_atomic.rs"]
 mod atomic_tests;
+
+#[cfg(test)]
+#[path = "agents_tests_create.rs"]
+mod create_tests;
