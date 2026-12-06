@@ -14,6 +14,7 @@ vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-crypto', () => ({}));
 
 vi.mock('expo-router', () => ({ router: {}, useLocalSearchParams: route }));
+vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/api', () => ({}));
 vi.mock('../../../lib/daemon-client', () => ({ daemonClient: {} }));
 vi.mock('../../../lib/acp/sessions', () => ({ detachChatSession: vi.fn() }));

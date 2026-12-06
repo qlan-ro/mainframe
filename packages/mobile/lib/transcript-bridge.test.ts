@@ -65,3 +65,18 @@ it('validates queue rows and context usage on chat state events', () => {
   expect(decode({ ...state, contextPercent: '12.5' })).toBeUndefined();
   expect(decode({ ...state, contextPercent: null })).toBeUndefined();
 });
+
+it('validates message actions including the optional bookmark command', () => {
+  const event = {
+    type: 'message-actions',
+    chatId: 'chat-1',
+    text: 'Reply',
+    markdown: '**Reply**',
+    bookmark: { id: '1', label: 'Bookmark turn' },
+  };
+  expect(decode(event)).toMatchObject(event);
+  expect(decode({ ...event, bookmark: undefined })).toMatchObject({ text: event.text });
+  expect(decode({ ...event, chatId: undefined })).toBeUndefined();
+  expect(decode({ ...event, markdown: 42 })).toBeUndefined();
+  expect(decode({ ...event, bookmark: { id: '1', label: 'Unknown action' } })).toBeUndefined();
+});

@@ -1,8 +1,7 @@
 'use client';
 
-import { useContext } from 'react';
-import { NativeComposerContext } from '../thread/native-composer-context';
-import type { AnchorHTMLAttributes, MouseEvent, ReactElement } from 'react';
+import { useContext, type AnchorHTMLAttributes, type MouseEvent, type ReactElement } from 'react';
+import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -76,7 +75,7 @@ interface FileRefLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 export function FileRefLink({ href, fileTarget, className, children, ...props }: FileRefLinkProps): ReactElement {
-  const touch = useContext(NativeComposerContext);
+  const touch = useContext(NativeMessageActions) !== null;
   const bases = useFileBases();
   const { openFile } = useOpenFile();
   const copyFeedback = useMenuCopyFeedback();

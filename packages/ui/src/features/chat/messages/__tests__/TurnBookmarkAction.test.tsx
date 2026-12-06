@@ -8,7 +8,13 @@ const data = vi.hoisted(() => {
   return { bookmark, rows: [] as (typeof bookmark)[], change: vi.fn(), read: vi.fn(), text: ' Draft a menu ' };
 });
 vi.mock('@/features/turn-bookmarks/use-bookmarks', () => ({
-  useBookmarks: () => ({ rows: data.rows, pending: new Set(), change: data.change, ready: true }),
+  useBookmarks: () => ({
+    rows: data.rows,
+    pending: new Set(),
+    change: data.change,
+    ready: true,
+    read: () => ({ rows: data.rows, pending: new Set(), ready: true }),
+  }),
 }));
 vi.mock('../turn/transcript-scope', () => ({ useTranscriptScope: () => ({ chatId: 'session', ancestors: [] }) }));
 vi.mock('../../view-model/message-data', () => {
@@ -59,4 +65,13 @@ it.each([
   render(<Action />);
   fireEvent.click(screen.getByRole('button', { name: 'Bookmark turn' }));
   expect(data.change).toHaveBeenLastCalledWith({ ...data.bookmark, excerpt }, true);
+});
+
+it('ignores a saved action when the bookmark changed while the sheet was open', () => {
+  data.rows = [];
+  data.change.mockClear();
+  render(<Action />);
+  data.rows = [data.bookmark];
+  fireEvent.click(screen.getByRole('button', { name: 'Bookmark turn' }));
+  expect(data.change).not.toHaveBeenCalled();
 });

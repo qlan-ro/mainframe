@@ -1,4 +1,15 @@
-import { useEffect, useRef, type ContextType, type PointerEvent } from 'react';
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useRef,
+  type ContextType,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkBreaks from 'remark-breaks';
 import { MoreHorizontalIcon } from 'lucide-react';
 import type { NativeMessageActions } from './native-message-actions';
 import { useReplyText } from './use-reply-text';
@@ -12,23 +23,14 @@ export function NativeMessageActionButton({
   bookmark: ReturnType<typeof useTurnBookmarkAction>;
 }) {
   const replyText = useReplyText();
-  const button = useRef<HTMLButtonElement>(null);
   const open = () => {
     const markdown = replyText();
-    const row = button.current?.closest('[data-tr-message]');
-    const text =
-      Array.from(row?.querySelectorAll<HTMLElement>('.aui-md') ?? [])
-        .map((part) => part.innerText)
-        .filter(Boolean)
-        .join('\n\n') || markdown;
-    if (markdown.trim() || (bookmark && !bookmark.disabled)) {
-      show({ text, markdown, bookmark: bookmark?.disabled ? undefined : bookmark });
-    }
+    if (!markdown.trim() && (!bookmark || bookmark.disabled)) return;
+    show({ text: plainReply(markdown), markdown, bookmark: bookmark?.disabled ? undefined : bookmark });
   };
   const pressEvents = useMessagePress(open);
   return (
     <button
-      ref={button}
       type="button"
       aria-label="Message actions"
       data-testid="chat-native-message-actions"
@@ -40,6 +42,23 @@ export function NativeMessageActionButton({
   );
 }
 
+function plainReply(markdown: string) {
+  return markdownText(Markdown({ children: markdown, remarkPlugins: [remarkGfm, remarkBreaks] })).trim();
+}
+
+function markdownText(nodes: ReactNode): string {
+  return Children.toArray(nodes)
+    .map((node) => {
+      if (typeof node === 'string') return node;
+      if (!isValidElement<{ children?: ReactNode; alt?: string }>(node)) return '';
+      if (node.type === 'br') return '\n';
+      if (node.type === 'img') return node.props.alt ?? '';
+      const text = markdownText(node.props.children);
+      return node.type === 'td' || node.type === 'th' ? text + '\t' : text;
+    })
+    .join('');
+}
+
 function useMessagePress(open: () => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
@@ -48,6 +67,7 @@ function useMessagePress(open: () => void) {
   useEffect(() => () => clearTimeout(timer.current), []);
   return {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+      cancel();
       held.current = false;
       if (event.pointerType !== 'touch' || !event.isPrimary) return;
       start.current = { x: event.clientX, y: event.clientY };

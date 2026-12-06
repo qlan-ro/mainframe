@@ -102,6 +102,7 @@ export function useBookmarks(chatId?: string) {
   const snapshot = useSyncExternalStore(subscribe, get);
   return {
     ...snapshot,
+    read: get,
     change: (bookmark: TurnBookmark, save: boolean) => url && entries.get(url)?.change(bookmark, save),
   };
 }

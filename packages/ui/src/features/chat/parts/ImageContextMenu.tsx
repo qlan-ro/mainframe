@@ -16,9 +16,8 @@
  * `closest('[data-file-path]')`, and the lightbox image's DOM ancestry is the
  * portal on `document.body`, not the message.
  */
-import { useContext } from 'react';
-import { NativeComposerContext } from '../thread/native-composer-context';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, ContextMenuGroup } from '@/components/ui/context-menu';
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
 import { useMenuCopyFeedback } from '@/lib/ui/use-menu-copy-feedback';
@@ -32,7 +31,7 @@ interface ImageContextMenuProps {
 }
 
 export function ImageContextMenu({ src, children }: ImageContextMenuProps) {
-  const touch = useContext(NativeComposerContext);
+  const touch = useContext(NativeMessageActions) !== null;
   const { statusFor, handleOpenChange, onCopySelect } = useMenuCopyFeedback();
 
   if (touch || !canCopyImage(src)) return <>{children}</>;

@@ -2,9 +2,8 @@
  * The one link of a reply (T1d): blue, underlined, its address in a tooltip and
  * the ways to open it in the context menu. A raw URL is set in mono.
  */
-import { useContext } from 'react';
-import { NativeComposerContext } from '../thread/native-composer-context';
 import {
+  useContext,
   useRef,
   useState,
   type AnchorHTMLAttributes,
@@ -13,6 +12,7 @@ import {
   type Ref,
   type ReactNode,
 } from 'react';
+import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
@@ -170,7 +170,7 @@ function WebAddress({
 
 export function LinkAnchor({ onOpen, onOpenIn, menu, destination, ...anchor }: LinkAnchorProps): ReactElement {
   const feedback = useMenuCopyFeedback();
-  const touch = useContext(NativeComposerContext);
+  const touch = useContext(NativeMessageActions) !== null;
   if (touch) {
     return (
       <a
