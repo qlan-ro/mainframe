@@ -90,3 +90,19 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
   expect(getByText('Auto')).toBeTruthy();
   expect(queryByTestId('permission-mode-mismatch')).toBeNull();
 });
+
+it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
+  const onSteer = vi.fn();
+  const { getByRole, onSend } = toolbar({ isWorking: true, hasContent: true, onSteer, sendDisabled });
+  const steer = getByRole('button', { name: 'Steer' });
+  const queue = getByRole('button', { name: 'Queue message' });
+
+  expect(steer).toHaveProperty('disabled', sendDisabled);
+  expect(queue).toHaveProperty('disabled', sendDisabled);
+  fireEvent.click(steer);
+  expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
+  expect(onSend).not.toHaveBeenCalled();
+  fireEvent.click(queue);
+  expect(onSend).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
+  expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
+});

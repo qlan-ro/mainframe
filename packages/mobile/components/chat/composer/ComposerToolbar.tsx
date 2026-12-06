@@ -106,7 +106,7 @@ export function ComposerToolbar({
 
       {contextPercent !== undefined && (
         <Text
-          accessibilityRole="button"
+          accessibilityRole="text"
           accessibilityLabel={`Context used: ${Math.round(contextPercent)} percent`}
           className="text-xs text-mv-text"
         >

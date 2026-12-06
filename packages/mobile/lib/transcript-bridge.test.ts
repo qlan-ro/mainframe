@@ -29,3 +29,39 @@ it('ignores malformed and incompatible bridge events', () => {
   expect(decodeEmbedEvent('{"version":2,"type":"ready"}')).toBeUndefined();
   expect(decodeEmbedEvent('{"version":1,"type":"ready"}')).toEqual({ version: 1, type: 'ready' });
 });
+
+function decode(event: object) {
+  return decodeEmbedEvent(JSON.stringify({ version: 1, ...event }));
+}
+
+it('requires a chat ID and text for quote events', () => {
+  const quote = { type: 'quote', chatId: 'chat-1', text: 'Quoted text' };
+  expect(decode(quote)).toMatchObject(quote);
+  expect(decode({ ...quote, chatId: undefined })).toBeUndefined();
+  expect(decode({ ...quote, text: 42 })).toBeUndefined();
+});
+
+it('accepts the queued message conflict code only on failure', () => {
+  const result = { type: 'result', requestId: '1', ok: false, code: 'queued_message_gone' };
+  expect(decode(result)).toMatchObject(result);
+  expect(decode({ ...result, ok: true })).toBeUndefined();
+  expect(decode({ ...result, code: 'unknown' })).toBeUndefined();
+});
+
+it('validates queue rows and context usage on chat state events', () => {
+  const state = {
+    type: 'chat-state',
+    chatId: 'chat-1',
+    canSend: true,
+    load: 'ready',
+    runState: 'running',
+    queuedCount: 1,
+    queueRows: [{ messageId: 'message-1', content: 'Queued text' }],
+    contextPercent: 12.5,
+  };
+  expect(decode(state)).toMatchObject(state);
+  expect(decode({ ...state, queueRows: {} })).toBeUndefined();
+  expect(decode({ ...state, queueRows: [{ messageId: 'message-1' }] })).toBeUndefined();
+  expect(decode({ ...state, contextPercent: '12.5' })).toBeUndefined();
+  expect(decode({ ...state, contextPercent: null })).toBeUndefined();
+});

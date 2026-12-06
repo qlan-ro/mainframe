@@ -22,13 +22,14 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
     <>
       {current && state.queueRows.length > 0 && (
         <ScrollView style={{ maxHeight: 132, flexGrow: 0 }} keyboardShouldPersistTaps="handled">
-          {state.queueRows.map((row) => (
+          {state.queueRows.map((row, index) => (
             <View key={row.messageId} className="mx-2 flex-row items-center rounded-lg bg-mv-content px-2">
               <Text numberOfLines={1} className="flex-1 text-mv-text">
                 {row.content || 'Image attachment'}
               </Text>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`Edit queued message ${index + 1}`}
                 className="min-h-11 min-w-11 items-center justify-center px-2"
                 onPress={() => {
                   setEditing(row);
@@ -39,6 +40,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
               </Pressable>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`Remove queued message ${index + 1}`}
                 className="min-h-11 min-w-11 items-center justify-center px-2"
                 onPress={() => {
                   void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
