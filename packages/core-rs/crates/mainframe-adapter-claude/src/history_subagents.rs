@@ -123,7 +123,7 @@ pub(crate) fn collect_subagent_tool_results(
     if !matches!(message.get("content"), Some(Value::Array(_))) {
         return;
     }
-    let tool_use_result = entry.get("toolUseResult");
+    let tool_use_result = tool_use_result(entry);
     let blocks = build_tool_result_blocks(entry, message, tool_use_result);
     for block in blocks {
         if let MessageContent::Node(MessageContentNode::ToolResult { tool_use_id, .. }) = &block {
@@ -138,9 +138,7 @@ pub(crate) fn capture_agent_id_mapping(entry: &Value, map: &mut HashMap<String, 
     if entry.get("type").and_then(Value::as_str) != Some("user") {
         return;
     }
-    let tur = entry
-        .get("toolUseResult")
-        .or_else(|| entry.get("tool_use_result"));
+    let tur = tool_use_result(entry);
     let agent_id = match tur.and_then(|t| t.get("agentId")).and_then(Value::as_str) {
         Some(a) => a.to_string(),
         None => return,
@@ -285,3 +283,9 @@ pub fn inject_agent_children(
 #[cfg(test)]
 #[path = "history_subagents_tests.rs"]
 mod tests;
+
+pub(crate) fn tool_use_result(entry: &Value) -> Option<&Value> {
+    entry
+        .get("toolUseResult")
+        .or_else(|| entry.get("tool_use_result"))
+}

@@ -43,11 +43,7 @@ impl AgentFacts {
                 }
             }
         }
-        // The live stream spells it `tool_use_result`; transcripts, `toolUseResult`.
-        let Some(result) = entry
-            .get("toolUseResult")
-            .or_else(|| entry.get("tool_use_result"))
-        else {
+        let Some(result) = crate::history_subagents::tool_use_result(entry) else {
             return;
         };
         let Some(blocks) = entry.pointer("/message/content").and_then(Value::as_array) else {

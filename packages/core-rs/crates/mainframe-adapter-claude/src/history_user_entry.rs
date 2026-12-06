@@ -11,7 +11,7 @@ pub(super) fn convert_user_entry(
         entry.get("promptSource").is_none() && entry.get("origin").is_none();
     let raw_content = message.get("content");
     let mut content_blocks: Vec<MessageContent> = Vec::new();
-    let tool_use_result = entry.get("toolUseResult");
+    let tool_use_result = crate::history_subagents::tool_use_result(entry);
     match raw_content {
         Some(Value::String(s)) => {
             if s.starts_with("<task-notification>")
@@ -113,3 +113,7 @@ fn queued_command_metadata(attachment: &Value) -> HashMap<String, Value> {
     }
     metadata
 }
+
+#[cfg(test)]
+#[path = "history_user_entry_tests_sidecar.rs"]
+mod sidecar_tests;
