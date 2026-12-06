@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { attachChatSession } from '../../lib/acp/sessions';
 import { useChatsStore } from '../../store/chats';

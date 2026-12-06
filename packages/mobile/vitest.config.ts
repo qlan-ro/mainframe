@@ -30,11 +30,28 @@ export default defineConfig({
   plugins: [rnMarkdownJsxCompatPlugin()],
   test: {
     globals: true,
-    environment: 'jsdom',
     env: { NODE_ENV: 'development' },
-    setupFiles: [path.resolve(__dirname, 'vitest.setup.ts')],
-    include: ['**/__tests__/**/*.test.{ts,tsx}', '**/*.test.{ts,tsx}'],
     exclude: ['node_modules/**', 'android/**', 'ios/**'],
+    // Browser-dependent .test.ts files opt into jsdom with a file pragma.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          environment: 'jsdom',
+          include: ['**/*.test.tsx'],
+          setupFiles: [path.resolve(__dirname, 'vitest.setup.ts')],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          include: ['**/*.test.ts'],
+        },
+      },
+    ],
   },
   resolve: {
     alias: {
