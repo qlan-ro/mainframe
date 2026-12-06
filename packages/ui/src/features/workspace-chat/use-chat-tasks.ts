@@ -3,14 +3,9 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { BackgroundActivityTask } from '@qlan-ro/mainframe-types';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { AgentTasks } from './agent-status';
 import { findChatTasks, NOTHING_LISTED, openChatTasks, type ChatTasksState } from './chat-tasks';
 
 const activeDaemonId = () => getActiveDaemon().id;
-
-/** The tasks of one call, null while none are listed. */
-export const ownTasks = (tasks: AgentTasks, toolCallId: string): AgentTasks =>
-  tasks?.filter((task) => task.toolUseId === toolCallId) ?? null;
 
 export function useChatTasks(
   chatId: string,

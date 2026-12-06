@@ -2,11 +2,10 @@
 import type { BackgroundActivityTask, BackgroundTask, ClaudeWorkflowRun, TaskStatus } from '@qlan-ro/mainframe-types';
 import { isTerminalTaskStatus } from '@qlan-ro/mainframe-types';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { agentStanding, type AgentCallFacts } from '@/features/workspace-chat/agent-status';
-import { ownTasks } from '@/features/workspace-chat/use-chat-tasks';
+import { agentStanding, ownTasks, type AgentCallFacts } from '@/features/workspace-chat/agent-status';
 import { resumed, taskStatusOf } from '../../orchestration/task-standing';
 import { findSession } from '../../orchestration/use-session-items';
-import { agentWork } from './agent-world';
+import { agentWork } from './agent-work';
 import { partState } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import type {
   PartState,

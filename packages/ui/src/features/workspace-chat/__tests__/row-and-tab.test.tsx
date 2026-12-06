@@ -12,7 +12,6 @@ import {
   type ThreadMessage,
   type ToolCallMessagePart,
 } from '@assistant-ui/react';
-import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider, type ConnectionStatus } from '@/app/ConnectionStatusContext';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
@@ -78,6 +77,7 @@ vi.mock('../chat-tasks', async (importOriginal) => ({
 }));
 
 import { SubagentTabBody } from '../SubagentTabBody';
+import { caseInputs, expectAgreement, matrix, renderedCases, tasks } from './row-and-tab-cases';
 
 interface Scene {
   messages: readonly ThreadMessage[];
@@ -182,38 +182,6 @@ const inTurn = (part: ToolCallMessagePart, isRunning = false) => [
   assistant([part], 'm-1', { running: isRunning }),
 ];
 
-type Status = BackgroundTask['status'];
-const tasks = (...statuses: Status[]) =>
-  statuses.map(
-    (status, id) => ({ id: `bg-${id}`, kind: 'agent', toolUseId: 'call-1', status, startedAt: id }) as never,
-  );
-const LISTS: Record<string, BackgroundTask[] | null> = {
-  null: null,
-  empty: [],
-  running: tasks('running'),
-  completed: tasks('completed'),
-  failed: tasks('failed'),
-  stopped: tasks('stopped'),
-  mixed: tasks('failed', 'running', 'completed', 'running'),
-  'mixed, settled': tasks('completed', 'stopped', 'failed', 'stopped'),
-};
-const RESULTS: Record<string, Partial<ToolCallMessagePart>> = {
-  none: {},
-  text: { result: 'Two races.' },
-  error: { result: 'It broke.', isError: true },
-  'error, no result yet': { isError: true },
-};
-const BOTH = [true, false];
-
-/** What a row may say next to each word of its tab's. A silent tab leaves the row anything that claims no work. */
-const AGREES: Record<string, readonly string[]> = {
-  running: ['running'],
-  'needs-you': ['needs-you', 'awaiting-approval'],
-  failed: ['failed'],
-  stopped: ['stopped'],
-  none: ['success', 'unknown', 'failed'],
-};
-
 beforeEach(() => {
   useUiPrefs.setState({ finishedWork: 'open' });
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -223,41 +191,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe.each(Object.keys(RESULTS))('a call whose result is %s', (result) => {
-  describe.each(Object.keys(LISTS))('with the list %s', (list) => {
-    it.each(
-      (
-        [
-          { live: true, connected: true },
-          { live: false, connected: true },
-          { live: true, connected: false },
-        ] as const
-      ).flatMap((list) =>
-        (['idle', 'running', 'cancelling'] as const).flatMap((session) =>
-          BOTH.flatMap((pending) => BOTH.map((cancelled) => ({ ...list, session, pending, cancelled }))),
-        ),
-      ),
-    )('%j', async ({ live, connected, session, pending, cancelled }) => {
-      const part = agent({
-        ...RESULTS[result],
-        ...(cancelled && { providerMetadata: { mainframe: { acpStatus: 'cancelled' } } }),
-      });
-      const { row, tab, shimmers } = await draw({
-        messages: inTurn(part, session !== 'idle'),
-        session,
-        pending: pending ? 't-1' : undefined,
-        list: { tasks: LISTS[list]!, live },
-        connected,
-      });
-      // Only a cancelled call says so on its own.
-      if (row === 'stopped') expect(tab === 'stopped' || cancelled).toBe(true);
-      else expect(AGREES[tab ?? 'none']).toContain(row);
-      expect(row === 'running').toBe(tab === 'running');
-      expect(shimmers).toBe(tab === 'running');
-      const stoppable = list === 'running' || list === 'mixed';
-      expect(stops).toEqual(stoppable && live && connected ? { row: 1, tab: 1 } : { row: 0, tab: 0 });
-    });
+const cases = process.env.MF_FULL_ROW_AND_TAB_MATRIX === '1' ? matrix : renderedCases;
+
+it.each(cases)('%j', async (entry) => {
+  const { session, pending, cancelled, connected, live } = entry;
+  const inputs = caseInputs(entry);
+  const { row, tab, shimmers } = await draw({
+    messages: inTurn(agent(inputs.result), session !== 'idle'),
+    session,
+    pending: pending ? 't-1' : undefined,
+    list: { tasks: inputs.tasks, live },
+    connected,
   });
+  expectAgreement(row, tab, cancelled);
+  expect(shimmers).toBe(tab === 'running');
+  expect(stops).toEqual(inputs.stoppable ? { row: 1, tab: 1 } : { row: 0, tab: 0 });
 });
 
 describe('a call that is not the last thing the session does', () => {

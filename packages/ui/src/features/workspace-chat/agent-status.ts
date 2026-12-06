@@ -19,6 +19,10 @@ import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/vie
 /** The tasks the daemon lists for a call, which can be several. Null until it has listed them. */
 export type AgentTasks = readonly BackgroundTask[] | null;
 
+/** The tasks of one call, null while none are listed. */
+export const ownTasks = (tasks: AgentTasks, toolCallId: string): AgentTasks =>
+  tasks?.filter((task) => task.toolUseId === toolCallId) ?? null;
+
 /** Text that is not the call's own result, and where it is from. */
 export interface AgentReport {
   source: 'Task summary' | 'Final answer';

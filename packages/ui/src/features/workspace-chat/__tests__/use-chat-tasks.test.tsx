@@ -22,7 +22,8 @@ vi.mock('@/lib/api/background-tasks', () => ({
 }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { ownTasks, useChatTasks } from '../use-chat-tasks';
+import { ownTasks } from '../agent-status';
+import { useChatTasks } from '../use-chat-tasks';
 
 const row = (status: BackgroundTask['status'], overrides: Partial<BackgroundTask> = {}) =>
   ({ id: 'bg-1', toolUseId: 'call-1', status, startedAt: 1, ...overrides }) as BackgroundTask;

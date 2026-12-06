@@ -8,7 +8,7 @@ import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import type { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
 import type { ToolPart, TurnModel, TurnScope } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
-import { readAgentWork, type AgentWorld } from './agent-world';
+import { readAgentWork, type AgentWorld } from './agent-work';
 
 /** The scope the chat's own transcript builds its turns in. */
 export function chatTurnScope(
