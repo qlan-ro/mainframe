@@ -17,12 +17,8 @@ import {
   subagentFact,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
 import { AgentSteps } from '@/features/chat/messages/turn/AgentSteps';
-import {
-  AgentWorldProvider,
-  readAgentWork,
-  type AgentWork,
-  type AgentWorld,
-} from '@/features/chat/messages/turn/agent-world';
+import { AgentWorldProvider } from '@/features/chat/messages/turn/agent-world';
+import { readAgentWork, type AgentWork, type AgentWorld } from '@/features/chat/messages/turn/agent-work';
 import { asToolPart, chatTurns, holderLive } from '@/features/chat/messages/turn/chat-turns';
 import { OwnChatStateProvider } from '@/features/chat/runtime/own-chat-state';
 import { TurnCache } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/turn-cache';
@@ -36,6 +32,7 @@ import {
   isBackgroundLaunch,
   isCodexAgent,
   isFailed,
+  ownTasks,
   pendingCalls,
   sessionRuns,
   stoppableTask,
@@ -44,7 +41,7 @@ import { AgentStatusLabel, ConversationHeader, StopButton } from './Conversation
 import type { SubagentCall } from '@qlan-ro/mainframe-client-core/transcript/view-model/find-subagent-call';
 import { useHoldConversation } from './mounted-conversations';
 import { OwnFiles } from './OwnFiles';
-import { ownTasks, useChatTasks } from './use-chat-tasks';
+import { useChatTasks } from './use-chat-tasks';
 import { useKeepAttached } from './use-conversation-thread';
 import { useSubagentCall } from './use-subagent-call';
 import { focusInTab } from './tab-focus';
