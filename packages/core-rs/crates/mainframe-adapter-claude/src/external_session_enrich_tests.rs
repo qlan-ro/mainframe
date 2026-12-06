@@ -99,3 +99,27 @@ async fn keeps_empty_session_with_synthetic_title() {
     let s = enrich_session(&c, "/p").await.unwrap();
     assert_eq!(s.title.as_deref(), Some(SYNTHETIC_TITLE));
 }
+
+#[tokio::test]
+async fn latest_custom_title_wins() {
+    let filler = "x".repeat(2 * usize::try_from(READ_BYTES).unwrap());
+    let (_dir, candidate) = write_temp(&format!(
+        "{}\n{filler}\n{}",
+        r#"{"cwd":"/p","customTitle":"old"}"#,
+        concat!(
+            r#"{"customTitle":"new"}"#,
+            "\n",
+            r#"{"customTitle":" "}"#,
+            "\n",
+        ),
+    ))
+    .await;
+    assert_eq!(
+        enrich_session(&candidate, "/p")
+            .await
+            .unwrap()
+            .title
+            .as_deref(),
+        Some("new")
+    );
+}
