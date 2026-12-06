@@ -2,6 +2,8 @@
  * The one link of a reply (T1d): blue, underlined, its address in a tooltip and
  * the ways to open it in the context menu. A raw URL is set in mono.
  */
+import { useContext } from 'react';
+import { NativeComposerContext } from '../thread/native-composer-context';
 import {
   useRef,
   useState,
@@ -166,15 +168,32 @@ function WebAddress({
   );
 }
 
-export function LinkAnchor({ onOpenIn, menu, destination, ...anchor }: LinkAnchorProps): ReactElement {
+export function LinkAnchor({ onOpen, onOpenIn, menu, destination, ...anchor }: LinkAnchorProps): ReactElement {
   const feedback = useMenuCopyFeedback();
+  const touch = useContext(NativeComposerContext);
+  if (touch) {
+    return (
+      <a
+        {...anchor}
+        draggable={false}
+        data-testid="chat-link"
+        className={cn(
+          'mf-link rounded-sm focus-visible:focus-line',
+          isRaw(anchor.children, anchor.href) && 'font-mono mf-link-mono',
+          anchor.className,
+        )}
+      />
+    );
+  }
   const menuContent = <LinkMenu href={anchor.href} onOpenIn={onOpenIn} menu={menu} feedback={feedback} />;
   return (
     <ContextMenu onOpenChange={feedback.handleOpenChange}>
       {destination ? (
-        <AnchorTrigger {...anchor} destination={destination} />
+        <AnchorTrigger {...anchor} onOpen={onOpen} destination={destination} />
       ) : (
-        <WebAddress href={anchor.href}>{(triggerProps) => <AnchorTrigger {...anchor} {...triggerProps} />}</WebAddress>
+        <WebAddress href={anchor.href}>
+          {(triggerProps) => <AnchorTrigger {...anchor} onOpen={onOpen} {...triggerProps} />}
+        </WebAddress>
       )}
       {menuContent}
     </ContextMenu>

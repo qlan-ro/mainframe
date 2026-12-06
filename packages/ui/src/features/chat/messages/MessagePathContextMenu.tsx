@@ -10,6 +10,8 @@
  * Search are the only useful actions there, and this wrapper spans the whole
  * message. See `suppressRadixTrigger` for how that fall-through is kept.
  */
+import { useContext } from 'react';
+import { NativeComposerContext } from '../thread/native-composer-context';
 import { useState, type ReactNode } from 'react';
 import { FolderOpen } from 'lucide-react';
 import {
@@ -45,6 +47,7 @@ function suppressRadixTrigger(event: React.MouseEvent): void {
 }
 
 export function MessagePathContextMenu({ children }: { children: ReactNode }) {
+  const touch = useContext(NativeComposerContext);
   const [path, setPath] = useState<string | null>(null);
   const bases = useFileBases();
   const { openFile } = useOpenFile();
@@ -67,6 +70,8 @@ export function MessagePathContextMenu({ children }: { children: ReactNode }) {
   const handleOpen = () => {
     if (path != null) openFile(path);
   };
+
+  if (touch) return <div className="flex min-w-0 flex-col">{children}</div>;
 
   return (
     <ContextMenu onOpenChange={handleOpenChange}>

@@ -16,6 +16,8 @@
  * `closest('[data-file-path]')`, and the lightbox image's DOM ancestry is the
  * portal on `document.body`, not the message.
  */
+import { useContext } from 'react';
+import { NativeComposerContext } from '../thread/native-composer-context';
 import type { ReactNode } from 'react';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger, ContextMenuGroup } from '@/components/ui/context-menu';
 import { CopyMenuItem } from '@/lib/ui/CopyMenuItem';
@@ -30,9 +32,10 @@ interface ImageContextMenuProps {
 }
 
 export function ImageContextMenu({ src, children }: ImageContextMenuProps) {
+  const touch = useContext(NativeComposerContext);
   const { statusFor, handleOpenChange, onCopySelect } = useMenuCopyFeedback();
 
-  if (!canCopyImage(src)) return <>{children}</>;
+  if (touch || !canCopyImage(src)) return <>{children}</>;
 
   // No `await` before the call: WebKit only honors a clipboard write inside the
   // click's user activation.

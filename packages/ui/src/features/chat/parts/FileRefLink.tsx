@@ -1,5 +1,7 @@
 'use client';
 
+import { useContext } from 'react';
+import { NativeComposerContext } from '../thread/native-composer-context';
 import type { AnchorHTMLAttributes, MouseEvent, ReactElement } from 'react';
 import { FolderOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -74,6 +76,7 @@ interface FileRefLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
 }
 
 export function FileRefLink({ href, fileTarget, className, children, ...props }: FileRefLinkProps): ReactElement {
+  const touch = useContext(NativeComposerContext);
   const bases = useFileBases();
   const { openFile } = useOpenFile();
   const copyFeedback = useMenuCopyFeedback();
@@ -92,6 +95,8 @@ export function FileRefLink({ href, fileTarget, className, children, ...props }:
     if (e && endedDrag()) return;
     openFile(fileTarget.path, position);
   };
+
+  if (touch) return <span className={className}>{children ?? href}</span>;
 
   return (
     <ContextMenu onOpenChange={copyFeedback.handleOpenChange}>

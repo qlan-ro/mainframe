@@ -14,6 +14,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 const emitSurfaceIntent = vi.fn();
 vi.mock('@/store/surface-intents', () => ({ emitSurfaceIntent: (intent: unknown) => emitSurfaceIntent(intent) }));
 
+import { NativeComposerContext } from '../../thread/native-composer-context';
 import { ChatFileBasesContext } from '../../tools/chat-file-bases';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { useActiveBasesStore } from '@/store/active-bases-store';
@@ -238,4 +239,14 @@ describe('MessagePathContextMenu — in a chat tab of another worktree', () => {
     await flushCopy();
     expect(writeText).toHaveBeenLastCalledWith('src/a.ts');
   });
+});
+
+it('lets WebKit handle a touch-mode press on a file path', () => {
+  render(
+    <NativeComposerContext.Provider value>
+      <Fixture filePath="/example/garden.md" />
+    </NativeComposerContext.Provider>,
+  );
+  expect(fireEvent.contextMenu(screen.getByText('nested text'))).toBe(true);
+  expect(screen.queryByRole('menu')).toBeNull();
 });

@@ -32,6 +32,7 @@ summary::after { content: ' ›'; }
 .tool-output button svg { width: 14px; height: 14px; vertical-align: middle; }
 .line-number { color: var(--muted-foreground); margin-right: 8px; }
 .answer { margin-top: 12px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.message-actions { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; background: transparent; border: 0; color: var(--muted-foreground); }
 .answer h3 { font-size: 19px; margin: 0 0 8px; }
 .answer pre, .tool-output pre { font-size: 13px; }
 .answer pre { padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 8px; }
@@ -93,6 +94,9 @@ summary::after { content: ' ›'; }
         <tbody><tr><td>North</td><td>10 L</td><td>Daily</td><td>Monday</td></tr></tbody></table>
       </div>
     </div>
+    <button class="message-actions" type="button" aria-label="Message actions">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+    </button>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
       <h3>Which label should we print?</h3>
@@ -166,6 +170,9 @@ summary::after { content: ' ›'; }
         <tbody><tr><td>North</td><td>10 L</td><td>Daily</td><td>Monday</td></tr></tbody></table>
       </div>
     </div>
+    <button class="message-actions" type="button" aria-label="Message actions">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+    </button>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
       <h3>Which label should we print?</h3>

@@ -1,3 +1,4 @@
+import { useNativeMessageActions } from './useNativeMessageActions';
 import { ApiRequestError } from '../../../lib/api';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -64,6 +65,8 @@ export function useTranscriptBridge(
     return () => clearTimeout(timeout);
   }, [document, generation, ready, failure]);
 
+  const showActions = useNativeMessageActions(document, generation, opened, web, chatId);
+
   return {
     web,
     state: ready ? state : emptyState,
@@ -97,6 +100,7 @@ export function useTranscriptBridge(
         queueRows: event.queueRows ?? [],
       });
     }
+    if (event.type === 'message-actions' && ready) showActions(event);
     if (event.type === 'quote' && ready && event.chatId === chatId && chatId === opened.current) {
       setComposerQuote(event.text);
     }

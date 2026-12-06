@@ -3,6 +3,8 @@ import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
+vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
+
 vi.mock('../../../lib/api', () => ({
   ApiRequestError: class extends Error {
     constructor(

@@ -1,4 +1,9 @@
-import { EMBED_VERSION, embedQueueRows, httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import {
+  EMBED_VERSION,
+  embedMessageActions,
+  embedQueueRows,
+  httpUrl,
+} from '@qlan-ro/mainframe-client-core/embed/bridge';
 
 export const transcriptEmbedEnabled = process.env.EXPO_PUBLIC_TRANSCRIPT_EMBED === '1';
 
@@ -18,6 +23,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 }
 
 type BridgeEvent =
+  | ReturnType<typeof embedMessageActions.parse>
   | { type: 'ready' | 'error' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
   | { type: 'open-link'; url: string }
@@ -41,6 +47,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'ready':
       case 'error':
         return event;
+      case 'message-actions':
+        return embedMessageActions.safeParse(event).data;
       case 'quote':
         return typeof event.chatId === 'string' && typeof event.text === 'string' ? event : undefined;
       case 'open-link':
