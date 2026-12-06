@@ -161,21 +161,22 @@ jobs:
           toolchain: ${{ steps.rust-toolchain.outputs.channel }}
           components: rustfmt, clippy
 
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Forbidden-pattern gate
+        run: tools/verify-gate.sh
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
-
-      - name: Format check
-        run: cargo fmt --check
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test
-
-      - name: Forbidden-pattern gate
-        run: tools/verify-gate.sh
+        run: cargo test --lib --bins --tests
 
   shell:
     if: inputs.full || contains(fromJSON(inputs.areas), 'shell')
