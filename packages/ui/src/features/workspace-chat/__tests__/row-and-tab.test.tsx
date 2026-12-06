@@ -197,7 +197,7 @@ it.each(cases)('%j', async (entry) => {
   const { session, pending, cancelled, connected, live } = entry;
   const inputs = caseInputs(entry);
   const { row, tab, shimmers } = await draw({
-    messages: inTurn(agent(inputs.result), session !== 'idle'),
+    messages: [user('Go', 'u1'), inputs.message],
     session,
     pending: pending ? 't-1' : undefined,
     list: { tasks: inputs.tasks, live },
