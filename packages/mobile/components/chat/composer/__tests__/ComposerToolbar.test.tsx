@@ -106,3 +106,37 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   expect(onSend).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
   expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
 });
+
+it('keeps context usage with the primary action on touch layouts', () => {
+  const { getByTestId, getByText } = toolbar({ touch: true, contextPercent: 28.4 });
+
+  const actions = getByTestId('composer-primary-actions');
+  expect(actions.contains(getByText('28%'))).toBe(true);
+  expect(actions.contains(getByTestId('composer-send'))).toBe(true);
+});
+
+it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
+  'uses a fixed-width permission icon with an accessible label when Plan and context usage are visible (%s)',
+  (modelLabel) => {
+    const config = {
+      ...CONFIG,
+      modelLabel,
+      effortLabel: 'High',
+      effectivePermissionLabel: 'Unattended',
+      requestedPermissionLabel: 'Auto',
+      planSupported: true,
+    };
+    const { getByRole, getByText, onOpenSheet } = toolbar({ config, touch: true, contextPercent: 28 });
+    const model = getByRole('button', { name: `${modelLabel} · High` });
+    const permission = getByRole('button', { name: 'Permission mode: Unattended · Requested: Auto' });
+
+    expect(model.style.flexShrink).toBe('1');
+    expect(permission.style.width).toBe('44px');
+    expect(permission.textContent).toBe('');
+    fireEvent.click(permission);
+    expect(onOpenSheet).toHaveBeenCalledWith('perm');
+    expect(getByText('· High').parentElement?.textContent).toBe(`${modelLabel} · High`);
+    expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
+    expect(getByText('28%')).toBeTruthy();
+  },
+);

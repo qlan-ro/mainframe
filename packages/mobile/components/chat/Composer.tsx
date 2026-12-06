@@ -198,8 +198,8 @@ export const Composer = memo(function Composer({
             style={{
               borderRadius: shared ? 16 : 18,
               backgroundColor: t.content,
-              borderWidth: shared && focused ? 2 : 0.5,
-              borderColor: shared && focused ? t.accent : isEditing ? hexAlpha(t.amber, 0.67) : t.borderH,
+              borderWidth: shared ? 1 : 0.5,
+              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? t.text3 : t.borderH,
               shadowColor: shadow.shadowColor,
               shadowOffset: { width: 0, height: 8 },
               shadowOpacity: shadow.shadowOpacity * 0.5,
@@ -221,7 +221,7 @@ export const Composer = memo(function Composer({
               <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
             ) : null}
 
-            <View style={{ paddingHorizontal: 16, paddingTop: 11, paddingBottom: 7 }}>
+            <View style={{ paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 2 : 7 }}>
               <PasteInputWrapper onPaste={handlePaste}>
                 <TextInput
                   ref={inputRef}
@@ -231,8 +231,8 @@ export const Composer = memo(function Composer({
                     lineHeight: 22,
                     minHeight: 22,
                     maxHeight: shared ? 132 : 110,
-                    paddingTop: 3,
-                    paddingBottom: 5,
+                    paddingTop: shared ? 0 : 3,
+                    paddingBottom: shared ? 0 : 5,
                     color: t.text,
                     textAlignVertical: 'top',
                   }}
@@ -248,7 +248,7 @@ export const Composer = memo(function Composer({
               </PasteInputWrapper>
             </View>
 
-            <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />
+            {!shared && <View className="h-hairline bg-mv-hairline" style={{ marginHorizontal: 2 }} />}
 
             <ComposerToolbar
               config={config}
