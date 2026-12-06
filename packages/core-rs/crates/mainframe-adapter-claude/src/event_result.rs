@@ -70,24 +70,13 @@ fn result_usage(
     last_usage: Option<MessageUsage>,
     event: &Value,
 ) -> (Option<i64>, Option<MessageUsage>, i64, i64) {
-    let context_tokens: Option<i64> = last_usage.as_ref().map(|u| {
-        u.input_tokens.unwrap_or(0)
-            + u.cache_creation_input_tokens.unwrap_or(0)
-            + u.cache_read_input_tokens.unwrap_or(0)
-    });
+    let context_tokens = last_usage.as_ref().map(total_input_tokens);
     let usage: Option<MessageUsage> = last_usage.or_else(|| {
         event
             .get("usage")
             .and_then(|u| serde_json::from_value::<MessageUsage>(u.clone()).ok())
     });
-    let tokens_input = usage
-        .as_ref()
-        .map(|u| {
-            u.input_tokens.unwrap_or(0)
-                + u.cache_creation_input_tokens.unwrap_or(0)
-                + u.cache_read_input_tokens.unwrap_or(0)
-        })
-        .unwrap_or(0);
+    let tokens_input = usage.as_ref().map(total_input_tokens).unwrap_or(0);
     let tokens_output = usage.as_ref().and_then(|u| u.output_tokens).unwrap_or(0);
     (context_tokens, usage, tokens_input, tokens_output)
 }
@@ -105,3 +94,15 @@ fn surface_command_error(event: &Value, sink: &dyn SessionSink) {
         }
     }
 }
+
+fn total_input_tokens(usage: &MessageUsage) -> i64 {
+    usage
+        .input_tokens
+        .unwrap_or(0)
+        .saturating_add(usage.cache_creation_input_tokens.unwrap_or(0))
+        .saturating_add(usage.cache_read_input_tokens.unwrap_or(0))
+}
+
+#[cfg(test)]
+#[path = "event_result_tests_usage.rs"]
+mod tests_usage;
