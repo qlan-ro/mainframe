@@ -108,13 +108,14 @@ function RowLine(props: RowDisclosureProps) {
 }
 
 /** Trace's nested list (`TraceCollapsibleContent`): its guide line and indent, for steps drawn per entry across messages. */
-export const TRACE_GUIDE = 'ml-[calc(--spacing(2)-1px)] border-l pl-4';
+export const TRACE_GUIDE = 'mf-tr-work-guide ml-[calc(--spacing(2)-1px)] border-l pl-4';
 
 function Line({ props, trigger }: { props: RowDisclosureProps; trigger?: ReactNode }) {
   return (
     // A right-click on the row, not on its body, offers the file's paths.
     <div
       data-file-path={props.filePath}
+      data-transcript-row-line
       className={cn(
         'relative flex w-full min-w-0 items-center gap-1',
         props.thinkingCandidate ? 'min-h-6.5' : 'min-h-6',

@@ -98,3 +98,8 @@ history and desktop rendering.
 The touch gate uses a solid action footer and native scrolling. A scroll fade
 needs to track the active scroll edge separately from permission read progress,
 with coverage for short viewports, keyboard resize and reaching the end.
+
+In touch mode, work, thought and tool disclosures have 44 px targets. Tool
+titles wrap to keep long paths readable. Inset nested groups by 10 px per
+level and let code and output use the row width. Hide editor and task
+navigation controls that require desktop routes.

@@ -1,4 +1,5 @@
 import './touch-gates.css';
+import './touch-rows.css';
 
 function revealFocusedGateField() {
   const field = document.activeElement;

@@ -11,11 +11,13 @@
 <helmet>
 <style>
 .embed-pair { display: flex; gap: 16px; }
-.embed { box-sizing: border-box; width: 390px; height: 1160px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
+.embed { box-sizing: border-box; width: 390px; height: 1340px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
 .start { margin: 0 0 20px; text-align: center; }
 .start, .date, summary { color: var(--muted-foreground); }
 .date { display: flex; align-items: center; gap: 12px; font-size: 12px; }
 .date::before, .date::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.work-row { display: flex; align-items: center; min-height: 44px; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.work-steps { border-left: 1px solid var(--border); padding-left: 10px; }
 summary { cursor: pointer; list-style: none; }
 summary::after { content: ' ›'; }
 .answer { margin-top: 12px; }
@@ -36,7 +38,18 @@ summary::after { content: ' ›'; }
   <section class="embed" aria-label="Light transcript">
     <p class="start">Beginning of conversation</p>
     <div class="date">Today, 3:05 PM</div>
-    <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
+    <details open>
+      <summary class="work-row">Worked for 1s</summary>
+      <div class="work-steps">
+        <details><summary class="work-row">Thought</summary><p>Check the soil.</p></details>
+        <details open>
+          <summary class="work-row">Read 2 files</summary>
+          <div class="work-steps">
+            <details><summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary><p>Plant two seeds.</p></details>
+          </div>
+        </details>
+      </div>
+    </details>
     <p class="answer">Plant two seeds.</p>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
@@ -74,7 +87,18 @@ summary::after { content: ' ›'; }
   <section class="embed dark" aria-label="Dark transcript">
     <p class="start">Beginning of conversation</p>
     <div class="date">Today, 3:05 PM</div>
-    <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
+    <details open>
+      <summary class="work-row">Worked for 1s</summary>
+      <div class="work-steps">
+        <details><summary class="work-row">Thought</summary><p>Check the soil.</p></details>
+        <details open>
+          <summary class="work-row">Read 2 files</summary>
+          <div class="work-steps">
+            <details><summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary><p>Plant two seeds.</p></details>
+          </div>
+        </details>
+      </div>
+    </details>
     <p class="answer">Plant two seeds.</p>
     <section class="gate" aria-label="Pending question">
       <span class="count">2 of 2</span>
