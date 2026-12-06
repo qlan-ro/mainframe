@@ -71,3 +71,5 @@ pub mod worktree_offer;
 
 /// A boxed `Send` future, the return type of the daemon's async trait methods.
 pub type BoxFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+// CI path selection verification.
