@@ -11,7 +11,7 @@ export function PlanClearContextCheck({ checked, onChange }: PlanClearContextChe
   const id = useId();
 
   return (
-    <div className="flex items-center gap-2">
+    <div data-gate-clear-context className="flex items-center gap-2">
       <Checkbox
         id={id}
         data-testid="chat-plan-clear-context"

@@ -47,3 +47,10 @@ Claude and Codex release the oldest queued prompt after each successful turn. St
 If Claude exits before its echo or 30 seconds pass without an echo, the head becomes Uncertain. It says "Not confirmed by the agent. It may have been received." and offers Mark as sent, Copy to composer and Remove. Later rows say "Waiting on the message above". Mark as sent keeps the prompt in the transcript and advances the queue. Copy to composer appends the text below any draft with a blank line and adds available attachments. The row stays in place. The notice says "Copied to the composer. Remove the queued message once you've sent it." and identifies failed attachments. Remove or Mark as sent releases the block on later rows. A late echo confirms the original in place and releases the next prompt if the turn already ended. Resume stays hidden while the head is uncertain. A pending head can be resumed once the provider is ready. A rejected head offers Retry. Stop is checked at dispatch and again before Claude writes a queued prompt. Cold history still reconciles interrupted deliveries using the provider input ID.
 
 The transcript embed leaves composition to its native host. Its shared footer displays transcript gates when present. See the Chat transcript embed board on the Transcript page.
+
+## Touch mode
+
+Live gates inside the transcript embed use the full card width for choices and
+request details. Actions wrap, primary question and plan actions get a full row,
+and interactive controls have a minimum 44 CSS pixel target. The Other field and
+plan feedback use at least 16 CSS pixels to avoid WebKit focus zoom.

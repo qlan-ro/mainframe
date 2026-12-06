@@ -12,6 +12,7 @@ import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { installBridge, post } from './native-bridge';
 import { restrictNavigation } from './navigation';
 import '../styles/app.css';
+import { installTouchTranscript } from './touch-transcript';
 
 declare global {
   interface Window {
@@ -33,6 +34,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
 }
 
 function boot() {
+  installTouchTranscript();
   const injected = window.mainframeTranscriptConfig;
   delete window.mainframeTranscriptConfig;
   const root = createRoot(document.getElementById('root')!);

@@ -190,6 +190,21 @@ describe('PermissionGate', () => {
     expect(buttons.map((b) => b.textContent)).toEqual(['Allow once', 'Always allow', 'Reject']);
   });
 
+  it('places the persistent permission after the one-time decisions in touch tab order', () => {
+    document.documentElement.dataset.transcriptDensity = 'touch';
+    try {
+      wrap(<PermissionGate entry={makeEntry()} reply={reply} />);
+      const options = screen.getByTestId('chat-permission-options');
+      expect(Array.from(options.querySelectorAll('button'), (button) => button.textContent)).toEqual([
+        'Allow once',
+        'Reject',
+        'Always allow',
+      ]);
+    } finally {
+      delete document.documentElement.dataset.transcriptDensity;
+    }
+  });
+
   it('renders the options in a different order when the request supplies a different order', () => {
     const reordered: PermissionOption[] = [
       { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },

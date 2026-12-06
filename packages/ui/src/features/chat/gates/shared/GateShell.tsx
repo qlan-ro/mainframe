@@ -20,7 +20,7 @@ const ACCENT_RING: Record<GateAccent, string> = {
  * the px-4 gutter + the size-6 tile + the gap-2.5 between them. One constant so
  * the two consumers cannot drift from the head.
  */
-export const GATE_BODY_INSET = 'pl-[calc(1rem+1.5rem+0.625rem)]';
+export const GATE_BODY_INSET = 'gate-body-inset pl-[calc(1rem+1.5rem+0.625rem)]';
 
 /** A gate's primary answer: white text needs the deeper blue (DESIGN.md, Deep Blue Fill). */
 export const GATE_PRIMARY = 'bg-accent-fill text-white hover:brightness-108';
@@ -70,6 +70,7 @@ export function GateHead({
   eyebrow,
   eyebrowClassName = 'text-muted-foreground',
   title,
+  titleClassName,
   subtitle,
   tileClassName,
   right,
@@ -78,6 +79,7 @@ export function GateHead({
   eyebrow: string;
   eyebrowClassName?: string;
   title: string;
+  titleClassName?: string;
   subtitle?: ReactNode;
   tileClassName?: string;
   right?: ReactNode;
@@ -102,7 +104,7 @@ export function GateHead({
         <ItemTitle
           data-testid="gate-head-title"
           dir="ltr"
-          className="stored-order block w-auto text-title/[1.3] font-semibold text-foreground"
+          className={cn('stored-order block w-auto text-title/[1.3] font-semibold text-foreground', titleClassName)}
         >
           {visibleLine(title)}
         </ItemTitle>
@@ -117,6 +119,7 @@ export function GateHead({
 export function GateActions({ className, ...props }: ComponentProps<'div'>) {
   return (
     <ItemActions
+      data-gate-actions
       className={cn('basis-full flex-wrap justify-start gap-2 bg-card px-4 pt-1 pb-3', className)}
       {...props}
     />

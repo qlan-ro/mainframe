@@ -122,6 +122,7 @@ function PermissionAnswer({
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100',
         KIND_CLASS[option.kind as PermissionOptionKind],
       )}
+      data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
       aria-disabled={blocked || undefined}
       aria-describedby={blocked ? lockedId : undefined}
@@ -142,6 +143,13 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
   const thread = useRef<HTMLElement | null>(null);
   const [readingId, setReadingId] = useState<string>();
   const reading = parts.find((part) => part.id === readingId);
+  const orderedOptions =
+    document.documentElement.dataset.transcriptDensity === 'touch'
+      ? [
+          ...options.filter((option) => option.kind !== 'allow_always'),
+          ...options.filter((option) => option.kind === 'allow_always'),
+        ]
+      : options;
   return (
     // Stays in view while a long list scrolls behind it, unless the window is too short to spare
     // the room. `-bottom-1` reaches past the slot's own padding, so nothing shows under it.
@@ -175,7 +183,7 @@ export function OptionsFooter({ options, grants, parts, shown, onSelect }: Foote
           Not available until you have seen the end of {rest?.name ?? 'the request'}.
         </span>
       )}
-      {options.map((option) => (
+      {orderedOptions.map((option) => (
         <PermissionAnswer
           key={option.optionId}
           option={option}

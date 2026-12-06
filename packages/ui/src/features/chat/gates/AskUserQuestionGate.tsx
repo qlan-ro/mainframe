@@ -85,7 +85,7 @@ function GateActions({ several, waiting, onSkipAll }: { several: boolean; waitin
       <QuestionnairePrevious className={OUTLINE} data-testid="chat-question-back">
         Back
       </QuestionnairePrevious>
-      <div className="flex-1" />
+      <div data-gate-action-spacer className="flex-1" />
       <QuestionnaireNext className={PRIMARY} data-testid="chat-question-next" disabled={waiting}>
         Next
       </QuestionnaireNext>

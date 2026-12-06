@@ -41,7 +41,10 @@ export interface PlanGateProps {
 
 function PlanBody({ plan }: { plan: string }) {
   return (
-    <div className="aui-md max-h-[300px] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!">
+    <div
+      data-gate-plan-body
+      className="aui-md max-h-[300px] overflow-auto border-t border-border px-4 py-3 text-transcript text-foreground [&_:is(h1,h2,h3,h4)]:mt-0! [&_:is(h1,h2,h3,h4)]:mb-1.5! [&_:is(h1,h2,h3,h4)]:text-transcript! [&_:is(h1,h2,h3,h4)]:font-semibold! [&_:is(h1,h2,h3,h4)]:text-foreground! [&_li]:my-0! [&_li+li]:mt-0.5! [&_ol]:my-0! [&_ol]:pl-5!"
+    >
       <Markdown remarkPlugins={REMARK_PLUGINS} urlTransform={urlTransform} components={markdownComponents}>
         {plan}
       </Markdown>
@@ -90,17 +93,21 @@ function ActionRow({
   onKeepPlanning: () => void;
   onReject: () => void;
 }) {
+  const touch = document.documentElement.dataset.transcriptDensity === 'touch';
+  const approve = (
+    <Button
+      size="sm"
+      ref={approveRef}
+      data-testid="chat-plan-approve"
+      onClick={onApprove}
+      className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
+    >
+      Approve &amp; run
+    </Button>
+  );
   return (
     <GateActions className="flex-nowrap">
-      <Button
-        size="sm"
-        ref={approveRef}
-        data-testid="chat-plan-approve"
-        onClick={onApprove}
-        className={cn('flex-1', GATE_BUTTON, GATE_PRIMARY)}
-      >
-        Approve &amp; run
-      </Button>
+      {!touch && approve}
       <Button
         variant="outline"
         size="sm"
@@ -119,6 +126,7 @@ function ActionRow({
       >
         Reject
       </Button>
+      {touch && approve}
     </GateActions>
   );
 }
