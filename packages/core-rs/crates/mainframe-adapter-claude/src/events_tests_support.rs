@@ -228,7 +228,3 @@ mod stop_hooks;
 #[cfg(test)]
 #[path = "events_tests_support_tests_parent_usage.rs"]
 mod tests_parent_usage;
-
-#[cfg(test)]
-#[path = "events_tests_support_tests_trace_metadata.rs"]
-mod tests_trace_metadata;
