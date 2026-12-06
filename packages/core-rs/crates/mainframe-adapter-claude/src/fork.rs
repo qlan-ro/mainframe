@@ -97,11 +97,12 @@ async fn copy_transcript(
 /// directory) into `dest_dir`, if `source_dir` exists. A missing source is not
 /// an error — most sessions have no subagents.
 async fn copy_subagents_dir(source_dir: &Path, dest_dir: &Path) -> std::io::Result<()> {
-    if fs::metadata(source_dir).await.is_err() {
-        return Ok(());
-    }
+    let mut entries = match fs::read_dir(source_dir).await {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
     fs::create_dir_all(dest_dir).await?;
-    let mut entries = fs::read_dir(source_dir).await?;
     while let Some(entry) = entries.next_entry().await? {
         if entry.file_type().await?.is_file() {
             fs::copy(entry.path(), dest_dir.join(entry.file_name())).await?;

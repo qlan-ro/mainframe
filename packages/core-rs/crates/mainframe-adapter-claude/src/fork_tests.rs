@@ -224,3 +224,21 @@ async fn pin_maps_a_missing_transcript_to_transcript_missing() {
         ForkPinError::TranscriptMissing
     );
 }
+
+#[tokio::test]
+async fn copy_subagents_only_ignores_missing_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("regular");
+    std::fs::write(&file, "").unwrap();
+    let dest = dir.path().join("dest");
+    assert!(
+        copy_subagents_dir(&file.join("subagents"), &dest)
+            .await
+            .is_err()
+    );
+    assert!(
+        copy_subagents_dir(&dir.path().join("missing"), &dest)
+            .await
+            .is_ok()
+    );
+}
