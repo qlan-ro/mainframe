@@ -22,7 +22,7 @@ article p { margin: 0 0 16px; }
 .placeholder { color: #77777c; }
 .toolbar, .config, .actions { display: flex; align-items: center; gap: 2px; }
 .toolbar { padding: 0 4px; }
-.config { flex: 1; min-width: 0; }
+.config { flex: 1; min-width: 0; gap: 4px; }
 .chip, .actions { height: 44px; }
 .chip { min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 6px; font-size: 13px; font-weight: 600; }
 .model-chip { flex: 0 1 auto; }
@@ -34,7 +34,9 @@ article p { margin: 0 0 16px; }
 .icon { flex: none; width: 44px; font-size: 22px; color: #525259; }
 .send { color: #0a84ff; }
 .send-disabled { color: #98989f; }
-.stop { color: #c13131; font-size: 15px; }
+.stop { color: #c70016; }
+.plan-selected { color: #0a84ff; }
+.steer { flex: none; font-size: 15px; font-weight: 400; }
 .gauge { width: 18px; height: 18px; margin: 0 4px; }
 .keyboard { height: 228px; background: #d3d5db; padding: 30px 6px 0; display: grid; align-content: start; gap: 8px; }
 .keys { display: flex; justify-content: center; gap: 4px; }
@@ -80,7 +82,20 @@ article p { margin: 0 0 16px; }
 <div class="toolbar">
 <div class="chip icon">+</div>
 <div class="config"><div class="chip model-chip"><span class="model">Opus 5.5 <span class="effort">· High</span></span><span class="chevron">⌄</span></div><div class="chip permission" aria-label="Unattended"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#525259" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div><div class="chip icon" aria-label="Plan mode">▤</div></div>
-<div class="actions"><svg class="gauge" viewBox="0 0 18 18" aria-label="Context used: 28 percent"><circle cx="9" cy="9" r="7" fill="none" stroke="#cfcfd4" stroke-width="2"/><circle cx="9" cy="9" r="7" fill="none" stroke="#525259" stroke-width="2" stroke-dasharray="12.3 44" transform="rotate(-90 9 9)"/></svg><div class="chip icon stop" aria-label="Stop">■</div></div>
+<div class="actions"><svg class="gauge" viewBox="0 0 18 18" aria-label="Context used: 28 percent"><circle cx="9" cy="9" r="7" fill="none" stroke="#cfcfd4" stroke-width="2"/><circle cx="9" cy="9" r="7" fill="none" stroke="#525259" stroke-width="2" stroke-dasharray="12.3 44" transform="rotate(-90 9 9)"/></svg><div class="chip icon stop" aria-label="Stop"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg></div></div>
+</div>
+</div>
+</section>
+<section style="width: 375px" aria-label="375 point running chat with draft">
+<header>‹ &nbsp; Market schedule</header>
+<article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
+<div class="card">
+<div class="input">Add a note about the rain plan.</div>
+<div class="toolbar">
+<div class="chip icon">+</div>
+<div class="config"><div class="chip model-chip"><span class="model">Opus 5.5</span><span class="chevron">⌄</span></div><div class="chip permission" aria-label="Unattended"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#525259" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.68-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/></svg></div><div class="chip icon plan-selected" aria-label="Plan mode, selected"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m1 10 2 2 4-4"/></svg></div></div>
+<div class="chip steer">Steer</div>
+<div class="actions"><svg class="gauge" viewBox="0 0 18 18" aria-label="Context used: 95 percent"><circle cx="9" cy="9" r="7" fill="none" stroke="#cfcfd4" stroke-width="2"/><circle cx="9" cy="9" r="7" fill="none" stroke="#c70016" stroke-width="2" stroke-dasharray="41.8 44" transform="rotate(-90 9 9)"/></svg><div class="chip icon send" aria-label="Queue message">↑</div></div>
 </div>
 </div>
 </section>

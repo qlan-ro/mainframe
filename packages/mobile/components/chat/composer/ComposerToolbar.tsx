@@ -1,7 +1,7 @@
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
-import { ArrowUp, Check, Plus, Shield, ClipboardList, Square } from 'lucide-react-native';
+import { ArrowUp, Check, Plus, Shield, ClipboardCheck, ClipboardList, Square } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 import { ComposerChip } from './ComposerChip';
@@ -46,7 +46,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       accessibilityRole="button"
       onPress={onSteer}
       disabled={sendDisabled}
-      className="min-h-11 justify-center px-2"
+      className="min-h-11 min-w-11 items-center justify-center"
     >
       <Text className="text-mv-text">Steer</Text>
     </Pressable>
@@ -57,7 +57,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       className="flex-row items-center"
       style={{ gap: touch ? 2 : 7, paddingHorizontal: touch ? 4 : 10, paddingVertical: touch ? 0 : 8 }}
     >
-      <ToolbarControls {...props} />
+      <ToolbarControls {...props} compactModel={Boolean(steer)} />
       {steer}
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
       <View testID="composer-primary-actions">
@@ -87,7 +87,7 @@ function ContextGauge({ percent }: { percent: number }) {
             cy={9}
             r={7}
             fill="none"
-            stroke={t.text2}
+            stroke={usage >= 95 ? t.red : usage >= 80 ? t.amber : t.text2}
             strokeWidth={2}
             strokeDasharray={`${(circumference * usage) / 100} ${circumference}`}
             rotation={-90}
@@ -104,7 +104,8 @@ function ToolbarControls({
   touch,
   onAttach,
   onOpenSheet,
-}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'>) {
+  compactModel,
+}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'> & { compactModel: boolean }) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
@@ -129,7 +130,7 @@ function ToolbarControls({
 
       {touch ? (
         <View className="flex-1 flex-row items-center" style={{ minWidth: 0, gap: 4 }}>
-          <ConfigChips config={config} touch={touch} onOpenSheet={onOpenSheet} />
+          <ConfigChips config={config} touch={touch} compactModel={compactModel} onOpenSheet={onOpenSheet} />
         </View>
       ) : (
         <ScrollView
@@ -146,12 +147,18 @@ function ToolbarControls({
   );
 }
 
-function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onOpenSheet'>) {
+function ConfigChips({
+  config,
+  touch,
+  onOpenSheet,
+  compactModel,
+}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onOpenSheet'> & { compactModel?: boolean }) {
   return (
     <>
       <ComposerChip
         touch={touch}
         shrink
+        hideSuffix={compactModel}
         testID="composer-chip-model"
         dot={touch ? undefined : config.providerColor}
         label={config.modelLabel}
@@ -172,7 +179,7 @@ function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 
         <ComposerChip
           touch={touch}
           testID="composer-chip-plan"
-          icon={ClipboardList}
+          icon={touch && config.planMode ? ClipboardCheck : ClipboardList}
           active={config.planMode}
           onPress={config.togglePlan}
         />
@@ -243,7 +250,7 @@ function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 't
         backgroundColor: touch ? undefined : hexAlpha(t.red, 0.12),
       }}
     >
-      {isStopping ? <Spin size={15} color={t.red} /> : <Square size={13} color={t.red} fill={t.red} />}
+      {isStopping ? <Spin size={touch ? 20 : 15} color={t.red} /> : <Square size={touch ? 19 : 13} color={t.red} fill={t.red} />}
     </Pressable>
   );
 }

@@ -9,6 +9,7 @@ interface ComposerChipProps {
   touch?: boolean;
   shrink?: boolean;
   hideLabel?: boolean;
+  hideSuffix?: boolean;
   dot?: string;
   icon?: LucideIcon;
   iconColor?: string;
@@ -97,6 +98,7 @@ function ChipLabel({
   active,
   label,
   suffix,
+  hideSuffix,
   tokens: t,
 }: ComposerChipProps & { tokens: ChipTokens }) {
   const canShrink = touch && shrink;
@@ -115,7 +117,7 @@ function ChipLabel({
           }}
         >
           {label}
-          {canShrink && suffix ? <Text style={suffixStyle}>{` ${suffix}`}</Text> : null}
+          {canShrink && suffix && !hideSuffix ? <Text style={suffixStyle}>{` ${suffix}`}</Text> : null}
         </Text>
       ) : null}
       {!touch && suffix ? (

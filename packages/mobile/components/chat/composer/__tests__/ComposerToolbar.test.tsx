@@ -6,10 +6,11 @@ vi.mock('nativewind', () => ({ useColorScheme: () => ({ colorScheme: 'light' }) 
 vi.mock('../../../ui/spin', () => ({ Spin: () => null }));
 vi.mock('lucide-react-native', () => {
   const Icon = ({ testID }: { testID?: string }) => React.createElement('span', { 'data-testid': testID });
-  return { ArrowUp: Icon, Check: Icon, Plus: Icon, Shield: Icon, ClipboardList: Icon, Square: Icon, ChevronDown: Icon };
+  return { ArrowUp: Icon, Check: Icon, Plus: Icon, Shield: Icon, ClipboardList: Icon, ClipboardCheck: () => React.createElement('span', { 'data-testid': 'plan-check' }), Square: Icon, ChevronDown: Icon };
 });
 
 import { ComposerToolbar } from '../ComposerToolbar';
+import { MV_LIGHT } from '../../../../theme/tokens';
 import type { ComposerConfig } from '../useComposerConfig';
 
 const CONFIG = {
@@ -142,3 +143,25 @@ it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
     expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
   },
 );
+
+it('keeps the full model label accessible while freeing toolbar space for Steer', () => {
+  const config = { ...CONFIG, modelLabel: 'Opus 5.5', effortLabel: 'High', planSupported: true, planMode: true };
+  const { getByRole, getByTestId, queryByText } = toolbar({
+    config, touch: true, isWorking: true, hasContent: true, onSteer: vi.fn(),
+  });
+
+  expect(getByRole('button', { name: 'Opus 5.5 · High' })).toBeTruthy();
+  expect(queryByText('· High')).toBeNull();
+  expect(getByTestId('plan-check')).toBeTruthy();
+});
+
+it.each([
+  [79.9, MV_LIGHT.text2],
+  [80, MV_LIGHT.amber],
+  [94.9, MV_LIGHT.amber],
+  [95, MV_LIGHT.red],
+])('uses the context threshold color at %s percent', (contextPercent, stroke) => {
+  const { container } = toolbar({ touch: true, contextPercent });
+
+  expect(container.querySelector('svg circle:last-child')).toHaveAttribute('stroke', stroke);
+});
