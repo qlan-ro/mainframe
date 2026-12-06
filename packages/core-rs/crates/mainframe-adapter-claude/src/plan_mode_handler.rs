@@ -21,14 +21,17 @@ impl PlanModeActionHandler for ClaudePlanModeHandler {
     ) -> BoxFuture<'a, Result<(), AdapterError>> {
         Box::pin(async move {
             let exec = response.execution_mode.unwrap_or(ExecutionMode::Default);
+            let spawned = ctx.session_is_spawned();
+            if spawned {
+                ctx.session_set_permission_mode(exec).await?;
+            }
             ctx.update_chat(PlanChatUpdate {
                 plan_mode: Some(false),
                 permission_mode: Some(exec),
                 clear_vendor_session_id: false,
             })?;
 
-            if ctx.session_is_spawned() {
-                ctx.session_set_permission_mode(exec).await?;
+            if spawned {
                 ctx.session_respond_to_permission(response).await?;
             }
             Ok(())
