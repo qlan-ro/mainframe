@@ -210,7 +210,7 @@ jobs:
           key: daemon-tests
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
         with:
           tool: cargo-nextest@0.9.152
           fallback: none
