@@ -9,8 +9,8 @@
 npx lint-staged --no-stash
 
 # The core-rs gate (forbidden patterns and the file-length ratchet in
-# packages/core-rs/tools/file_length_ratchet.json) otherwise only runs in CI's
-# Rust port check, so its failures surfaced after every push. It reads the
+# packages/core-rs/tools/file_length_ratchet.json) also runs in the daemon
+# job in pr.yml. The local gate reads the
 # working tree, not the index, and needs Python 3.11+; without one it exits 3
 # and the commit goes ahead, since CI still enforces the gate.
 if git diff --cached --name-only --diff-filter=ACMRD \
