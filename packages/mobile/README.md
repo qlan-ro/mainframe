@@ -62,6 +62,10 @@ Then start the dev server: `npx expo start --dev-client`.
 
 ## Run on iOS Simulator
 
+If building with `EXPO_PUBLIC_TRANSCRIPT_EMBED=1`, put CMake on the build
+shell's `PATH` before running Expo or Xcode. The static-server pod requires
+CMake 3.22.1 or later and excludes 3.30.0 and 3.30.1.
+
 ```bash
 pnpm ios                        # development build on the Simulator
 ```
@@ -109,6 +113,10 @@ For Todo #582, see [iPhone Release validation](docs/iphone-release-validation.md
    Credentials, or `eas credentials`.
 
 ### Every release
+
+The production profiles enable the shared transcript. For local builds, run
+`cmake --version` in the shell that will launch EAS. You can install CMake
+in a Python virtual environment and prepend its `bin` directory to `PATH`.
 
 Start from a checkout containing current `origin/main`; build 1.0.0 (4)
 crashed because its older source omitted the merged iOS 27 scene fix:

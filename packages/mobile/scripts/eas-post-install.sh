@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ "${EXPO_PUBLIC_TRANSCRIPT_EMBED:-}" == 1 && "${EAS_BUILD_PLATFORM:-}" == ios ]] && ! command -v cmake >/dev/null; then
+  echo "The iOS shared transcript requires CMake on PATH to build the static-server pod. See packages/mobile/README.md." >&2
+  exit 1
+fi
+
 cd "$(dirname "$0")/../../.."
 pnpm build:types
 
