@@ -12,7 +12,10 @@
   ],
   "ui": [
     "^packages/(types|client-core|ui|app-tauri)(/|$)",
-    "^packages/core-rs/crates/(?!.*\\.rs$)",
+    "^packages/core-rs/crates/mainframe-acp/fixtures/",
+    "^packages/core-rs/crates/mainframe-types/tests/fixtures/acp/",
+    "^packages/core-rs/crates/mainframe-display/src/question_reply_vectors\\.json$",
+    "^packages/core-rs/crates/mainframe-server/src/routes/artifact_preview/(canvas|picker)\\.js$",
     "^design/redesign/DECISIONS\\.md$"
   ],
   "mobile": [
