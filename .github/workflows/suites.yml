@@ -100,8 +100,12 @@ jobs:
 
   mobile:
     if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
-    name: 'Mobile: unit tests'
+    name: 'Mobile: unit tests (${{ matrix.project }})'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [node, dom]
 
     steps:
       - uses: actions/checkout@v7
@@ -114,7 +118,7 @@ jobs:
         run: pnpm build:types
 
       - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4
+        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4 --project=${{ matrix.project }}
 
   e2e:
     if: inputs.full || contains(fromJSON(inputs.areas), 'e2e')

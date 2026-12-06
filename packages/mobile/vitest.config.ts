@@ -32,7 +32,6 @@ export default defineConfig({
     globals: true,
     env: { NODE_ENV: 'development' },
     exclude: ['node_modules/**', 'android/**', 'ios/**'],
-    // Browser-dependent .test.ts files opt into jsdom with a file pragma.
     projects: [
       {
         extends: true,
