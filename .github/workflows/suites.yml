@@ -134,9 +134,9 @@ jobs:
       - name: Test
         run: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
 
-  daemon:
+  daemon-lint:
     if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
-    name: 'Daemon: fmt, clippy, tests and gate'
+    name: 'Daemon: fmt, clippy, gate'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -174,13 +174,49 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
+          key: daemon-lint
           save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
+  daemon-tests:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
+    name: 'Daemon: tests'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core-rs
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core-rs
+          key: daemon-tests
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
+        with:
+          tool: cargo-nextest@0.9.152
+          fallback: none
+
       - name: Test
-        run: cargo test --lib --bins --tests
+        run: cargo nextest run --lib --bins --tests --no-fail-fast
 
   shell:
     if: inputs.full || contains(fromJSON(inputs.areas), 'shell')
