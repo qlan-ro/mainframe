@@ -18,7 +18,10 @@
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_TRANSCRIPT_EMBED": "1"
+      }
     },
     "production-local": {
       "extends": "production",

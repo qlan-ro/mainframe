@@ -62,6 +62,10 @@ Then start the dev server: `npx expo start --dev-client`.
 
 ## Run on iOS Simulator
 
+If building with `EXPO_PUBLIC_TRANSCRIPT_EMBED=1`, put CMake on the build
+shell's `PATH` before running Expo or Xcode. The static-server pod requires
+CMake 3.22.1 or later and excludes 3.30.0 and 3.30.1.
+
 ```bash
 pnpm ios                        # development build on the Simulator
 ```
@@ -110,12 +114,24 @@ For Todo #582, see [iPhone Release validation](docs/iphone-release-validation.md
 
 ### Every release
 
+The production profiles enable the shared transcript. For local builds, run
+`cmake --version` in the shell that will launch EAS. You can install CMake
+in a Python virtual environment and prepend its `bin` directory to `PATH`.
+
 Start from a checkout containing current `origin/main`; build 1.0.0 (4)
 crashed because its older source omitted the merged iOS 27 scene fix:
 
 ```bash
 git fetch origin
 git merge-base --is-ancestor origin/main HEAD
+```
+
+For a simulator smoke test of the store configuration, run these two commands
+from `packages/mobile` before prebuild:
+
+```bash
+export EXPO_PUBLIC_TRANSCRIPT_EMBED=1
+pnpm run eas-build-post-install
 ```
 
 Before uploading, build Release for a booted iOS 27 simulator and check
@@ -183,6 +199,6 @@ pnpm --filter @qlan-ro/mainframe-ui build:embed
 python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcript-embed "$(git rev-parse HEAD)"
 ```
 
-Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. The archive and checksum manifest are generated locally.
+Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. The regular app uses the native transcript by default. Opt in under **Settings → Shared transcript**.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.
