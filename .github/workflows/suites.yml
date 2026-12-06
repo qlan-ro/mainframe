@@ -1,0 +1,202 @@
+name: Test suites
+
+on:
+  workflow_call:
+    inputs:
+      areas:
+        type: string
+        default: '[]'
+      full:
+        type: boolean
+        default: false
+
+jobs:
+  changelog:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'changelog')
+    name: "Changelog watch: helper tests and citations"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # `node --test <dir>` treats a directory argument as a module path and
+      # doesn't recurse (Node 22/24, verified), and a glob that matches nothing
+      # exits 0 — so the files are expanded and counted before running, or a
+      # moved test file would silently disable this gate.
+      - name: Skill helper tests and consumed-surface citations
+        run: |
+          tests=(.claude/skills/changelog-watch/scripts/*.test.mjs)
+          if [ ! -e "${tests[0]}" ]; then
+            echo "no changelog-watch helper tests found — the gate would pass vacuously" >&2
+            exit 1
+          fi
+          node --test "${tests[@]}"
+          node .claude/skills/changelog-watch/scripts/check-surface.mjs
+
+  typecheck:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'static')
+    name: "JS: typecheck and lint"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # types/dist is an import target for the other packages — a plain tsc
+      # emit, no bundling.
+      - name: Build workspace dependencies
+        run: pnpm build:types
+
+      - name: Type check
+        run: pnpm --filter @qlan-ro/mainframe-ui typecheck
+
+      - name: Lint UI
+        run: pnpm --filter @qlan-ro/mainframe-ui lint
+
+      - name: Test shared types
+        run: pnpm --filter @qlan-ro/mainframe-types exec vitest run --maxWorkers=4
+
+      - name: Check client core
+        run: |
+          pnpm --filter @qlan-ro/mainframe-client-core typecheck
+          pnpm --filter @qlan-ro/mainframe-client-core lint
+
+      - name: Check mobile
+        run: pnpm --filter @qlan-ro/mainframe-mobile typecheck
+
+      - name: Security audit
+        run: pnpm audit --audit-level=high
+        continue-on-error: true
+
+  ui:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'ui')
+    name: "UI: unit tests"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build workspace dependencies
+        run: pnpm build:types
+
+      - name: Test
+        run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4
+
+  mobile:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
+    name: "Mobile: unit tests"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build workspace dependencies
+        run: pnpm build:types
+
+      - name: Test
+        run: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4
+
+  e2e:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'e2e')
+    name: "E2E tooling: unit tests"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build workspace dependencies
+        run: pnpm build:types
+
+      - name: Test
+        run: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
+
+  daemon:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
+    name: "Daemon: fmt, clippy, tests and gate"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core-rs
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # `keyring`'s secret-service backend links libdbus, so without the dev
+      # package every cargo step below dies in libdbus-sys' build.rs before
+      # anything compiles.
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/core-rs/rust-toolchain.toml)
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/core-rs
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test
+
+      - name: Forbidden-pattern gate
+        run: tools/verify-gate.sh
+
+  shell:
+    if: inputs.full || contains(fromJSON(inputs.areas), 'shell')
+    name: "Tauri shell: cargo check"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: System dependencies
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
+
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' packages/core-rs/rust-toolchain.toml >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+
+      - name: Check shell
+        working-directory: packages/app-tauri/src-tauri
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]},"build":{"frontendDist":null}}'
+        run: cargo check --locked --all-targets

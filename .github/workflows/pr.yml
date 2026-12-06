@@ -1,8 +1,5 @@
 name: PR
 
-# PR-only: merges re-landing on main were already tested on the PR, and main
-# only moves via PRs (plus the release-prep bot commit, which touches only
-# changelogs/docs). Re-running the suite post-merge doubled every run.
 on:
   pull_request:
     branches: [main]
@@ -13,85 +10,42 @@ concurrency:
   group: pr-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  typecheck:
-    name: "JS: typecheck and lint"
+  changes:
+    name: Changed areas
     runs-on: ubuntu-latest
-
+    outputs:
+      areas: ${{ steps.select.outputs.areas }}
     steps:
       - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-workspace
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 2
 
-      # `node --test <dir>` treats a directory argument as a module path and
-      # doesn't recurse (Node 22/24, verified), and a glob that matches nothing
-      # exits 0 — so the files are expanded and counted before running, or a
-      # moved test file would silently disable this gate.
-      - name: Skill helper tests and consumed-surface citations
-        run: |
-          tests=(.claude/skills/changelog-watch/scripts/*.test.mjs)
-          if [ ! -e "${tests[0]}" ]; then
-            echo "no changelog-watch helper tests found — the gate would pass vacuously" >&2
-            exit 1
-          fi
-          node --test "${tests[@]}"
-          node .claude/skills/changelog-watch/scripts/check-surface.mjs
-
-      # types/dist is an import target for the other packages — a plain tsc
-      # emit, no bundling.
-      - name: Build workspace dependencies
-        run: pnpm build:types
-
-      - name: Type check
-        run: pnpm --filter @qlan-ro/mainframe-ui typecheck
-
-      - name: Test shared types
-        run: pnpm --filter @qlan-ro/mainframe-types exec vitest run --maxWorkers=4
-
-      - name: Check client core
-        run: |
-          pnpm --filter @qlan-ro/mainframe-client-core typecheck
-          pnpm --filter @qlan-ro/mainframe-client-core lint
-
-      - name: Check mobile
-        run: pnpm --filter @qlan-ro/mainframe-mobile typecheck
-
-      - name: Security audit
-        run: pnpm audit --audit-level=high
-        continue-on-error: true
-
-  test:
-    runs-on: ubuntu-latest
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: "UI: unit tests"
-            command: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4
-          - name: "Mobile: unit tests"
-            command: pnpm --filter @qlan-ro/mainframe-mobile test --maxWorkers=4
-          - name: "E2E tooling: unit tests"
-            command: pnpm --filter @qlan-ro/mainframe-e2e run test:tools
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-workspace
+      - uses: actions/setup-node@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          node-version: 24
 
-      - name: Build workspace dependencies
-        run: pnpm build:types
+      - run: node --test .github/scripts/ci-areas.test.mjs
 
-      - name: Test
-        run: ${{ matrix.command }}
+      - name: Select areas
+        id: select
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/scripts/ci-areas.mjs
+
+  suites:
+    needs: changes
+    if: github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository
+    uses: ./.github/workflows/suites.yml
+    with:
+      areas: ${{ needs.changes.outputs.areas }}
 
   changeset-check:
     name: Changeset present
-    if: github.head_ref != 'changeset-release/main' && !startsWith(github.head_ref, 'release/')
+    if: (github.head_ref != 'changeset-release/main' || github.event.pull_request.head.repo.full_name != github.repository) && !startsWith(github.head_ref, 'release/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -120,57 +74,11 @@ jobs:
   required-checks:
     name: Required checks
     if: ${{ always() }}
-    needs: [typecheck, test, changeset-check, daemon]
+    needs: [changes, suites, changeset-check]
     runs-on: ubuntu-latest
     steps:
       - name: Check dependency results
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS"
-
-  daemon:
-    name: "Daemon: fmt, clippy, tests and gate"
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/core-rs
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      # `keyring`'s secret-service backend links libdbus, so without the dev
-      # package every cargo step below dies in libdbus-sys' build.rs before
-      # anything compiles.
-      - name: System dependencies
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
-
-      - name: Read pinned Rust toolchain
-        id: rust-toolchain
-        working-directory: ${{ github.workspace }}
-        shell: bash
-        run: |
-          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' packages/core-rs/rust-toolchain.toml)
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/core-rs
-
-      - name: Format check
-        run: cargo fmt --check
-
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-
-      - name: Test
-        run: cargo test
-
-      - name: Forbidden-pattern gate
-        run: tools/verify-gate.sh
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS"

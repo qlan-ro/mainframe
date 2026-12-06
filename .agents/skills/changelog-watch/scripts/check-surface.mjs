@@ -5,6 +5,7 @@
  * symbol must still exist. Without this the checklists rot invisibly — a
  * renamed symbol leaves a row that reads as covered while nothing consumes it.
  */
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '../../../..');
 
-const PAIRS = [
+export const PAIRS = [
   { doc: 'docs/research/adapters/claude/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-claude' },
   { doc: 'docs/research/adapters/codex/CONSUMED-SURFACE.md', crate: 'packages/core-rs/crates/mainframe-adapter-codex' },
 ];
@@ -36,7 +37,7 @@ function parseArgs(argv) {
   return args.doc ? [args] : PAIRS;
 }
 
-function citationsIn(cell) {
+export function citationsIn(cell) {
   const citations = [];
   for (const match of cell.matchAll(CITATION_RE)) {
     const [, file, braced, single] = match;
@@ -46,7 +47,7 @@ function citationsIn(cell) {
   return citations;
 }
 
-function resolveCitation(file, crateDir) {
+export function resolveCitation(file, crateDir) {
   return file.startsWith('packages/') ? path.resolve(repoRoot, file) : path.resolve(crateDir, file);
 }
 
@@ -83,14 +84,18 @@ async function checkRow(row, crateDir, cache) {
   return problems;
 }
 
+export function checklistRows(source) {
+  return source
+    .split('\n')
+    .map((line) => ({ line, id: ROW_RE.exec(line)?.[1] }))
+    .filter((row) => row.id);
+}
+
 async function checkPair({ doc, crate }) {
   const docPath = path.resolve(repoRoot, doc);
   const crateDir = path.resolve(repoRoot, crate);
   const label = path.isAbsolute(doc) ? doc : path.relative(repoRoot, docPath);
-  const rows = (await readFile(docPath, 'utf8'))
-    .split('\n')
-    .map((line) => ({ line, id: ROW_RE.exec(line)?.[1] }))
-    .filter((row) => row.id);
+  const rows = checklistRows(await readFile(docPath, 'utf8'));
   if (rows.length === 0) {
     return { label, problems: [`NO ROWS matched the checklist schema in ${label} — the table format changed`] };
   }
@@ -114,7 +119,7 @@ async function main() {
   if (failed) process.exitCode = 1;
 }
 
-main().catch((err) => {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((err) => {
   console.error(err.message);
   process.exitCode = 1;
 });

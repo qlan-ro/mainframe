@@ -1,0 +1,45 @@
+{
+  "all": [
+    "^\\.github/"
+  ],
+  "sharedJs": [
+    "^(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|tsconfig\\.base\\.json|eslint\\.config\\.mjs|\\.npmrc|\\.nvmrc)$",
+    "^patches/"
+  ],
+  "static": [
+    "^packages/(types|client-core|ui|mobile)/",
+    "^packages/core-rs/crates/mainframe-types/tests/fixtures/"
+  ],
+  "ui": [
+    "^packages/(types|client-core|ui|app-tauri)(/|$)",
+    "^packages/core-rs/crates/mainframe-acp/fixtures/",
+    "^packages/core-rs/crates/mainframe-types/tests/fixtures/acp/",
+    "^packages/core-rs/crates/mainframe-display/src/question_reply_vectors\\.json$",
+    "^packages/core-rs/crates/mainframe-server/src/routes/artifact_preview/(canvas|picker)\\.js$",
+    "^design/redesign/DECISIONS\\.md$"
+  ],
+  "mobile": [
+    "^packages/(types|client-core|mobile)(/|$)"
+  ],
+  "e2e": [
+    "^packages/(ui|e2e)/",
+    "^design/canvas/capture(/|$)"
+  ],
+  "daemon": [
+    "^packages/core-rs/",
+    "^docs/ARCHITECTURE\\.md$",
+    "^packages/types/fixtures/automations(/|$)",
+    "^packages/e2e/fixtures/recordings/",
+    "^packages/ui/src/features/chat/composer/config-toolbar/__fixtures__/context-breakdown-claude\\.json$"
+  ],
+  "shell": [
+    "^packages/app-tauri/",
+    "^packages/core-rs/rust-toolchain\\.toml$"
+  ],
+  "changelog": [
+    "^packages/core-rs/",
+    "^docs/research/adapters/",
+    "^\\.(agents|claude)/skills/changelog-watch(/|$)",
+    "^packages/ui/src/features/(chat/gates/build-control-response\\.ts|settings/panes/providers/CodexTuningDefaults\\.tsx)$"
+  ]
+}
