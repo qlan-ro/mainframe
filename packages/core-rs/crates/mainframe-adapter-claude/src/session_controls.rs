@@ -48,18 +48,20 @@ impl ClaudeSession {
             return Err(AdapterError::NotSpawned(self.id.clone()));
         }
         let cli_mode = execution_mode_cli(mode).to_string();
+        if mode != ExecutionMode::Auto {
+            let mut base_mode = self.base_permission_mode.lock_recover();
+            self.write_cli_permission_mode(&cli_mode)?;
+            *base_mode = cli_mode;
+            return Ok(());
+        }
         let previous = std::mem::replace(
             &mut *self.base_permission_mode.lock_recover(),
             cli_mode.clone(),
         );
-        if mode == ExecutionMode::Auto {
-            let fallback = crate::events::reported_permission_mode(&json!(previous))
-                .filter(|mode| *mode != PermissionMode::Auto)
-                .unwrap_or(PermissionMode::Default);
-            self.request_live_auto(fallback).await;
-        } else {
-            self.write_cli_permission_mode(&cli_mode);
-        }
+        let fallback = crate::events::reported_permission_mode(&json!(previous))
+            .filter(|mode| *mode != PermissionMode::Auto)
+            .unwrap_or(PermissionMode::Default);
+        self.request_live_auto(fallback).await;
         Ok(())
     }
     async fn request_live_auto(&self, fallback: PermissionMode) {
@@ -120,16 +122,28 @@ impl ClaudeSession {
         if mode == "auto" {
             self.request_live_auto(PermissionMode::Plan).await;
         } else {
-            self.write_cli_permission_mode(&mode);
+            self.write_cli_permission_mode(&mode)?;
         }
         Ok(())
     }
-    pub(super) fn write_cli_permission_mode(&self, cli_mode: &str) {
-        let stdin = self.stdin_clone();
-        self.send_control(
-            stdin.as_ref(),
-            &json!({ "subtype": "set_permission_mode", "mode": cli_mode }),
-        );
+    fn write_cli_permission_mode(&self, cli_mode: &str) -> Result<(), AdapterError> {
+        let stdin = self
+            .stdin_clone()
+            .ok_or_else(|| AdapterError::NotSpawned(self.id.clone()))?;
+        self.control
+            .send(
+                Some(&stdin),
+                &json!({ "subtype": "set_permission_mode", "mode": cli_mode }),
+            )
+            .map_err(|error| match error {
+                crate::session_control::StdinWriteError::Full => {
+                    AdapterError::StdinFull(self.id.clone())
+                }
+                crate::session_control::StdinWriteError::Closed => {
+                    AdapterError::NotSpawned(self.id.clone())
+                }
+            })?;
+        Ok(())
     }
     pub(super) async fn await_terminal(&self, request: Value, label: &str) -> Option<Value> {
         let stdin = self.stdin_clone();

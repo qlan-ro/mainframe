@@ -228,3 +228,7 @@ async fn leaving_planning_tracks_the_auto_response() {
 #[cfg(test)]
 #[path = "session_tests_controls_tests_permission_delivery.rs"]
 mod tests_permission_delivery;
+
+#[cfg(test)]
+#[path = "session_tests_controls_tests_mode_delivery.rs"]
+mod tests_mode_delivery;
