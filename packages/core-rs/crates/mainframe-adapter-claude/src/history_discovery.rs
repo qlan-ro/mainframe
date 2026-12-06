@@ -90,11 +90,11 @@ async fn scan_siblings(directory: &str, session: &str) -> (Vec<String>, bool) {
         return (Vec::new(), false);
     };
     let mut files = Vec::new();
-    loop {
+    let complete = loop {
         let entry = match entries.next_entry().await {
             Ok(Some(entry)) => entry,
-            Ok(None) => return (files, true),
-            Err(_) => return (files, false),
+            Ok(None) => break true,
+            Err(_) => break false,
         };
         let path = entry.path();
         if path
@@ -106,7 +106,13 @@ async fn scan_siblings(directory: &str, session: &str) -> (Vec<String>, bool) {
                 files.push(path);
             }
         }
-    }
+    };
+    sort_siblings(&mut files);
+    (files, complete)
+}
+
+fn sort_siblings(files: &mut [String]) {
+    files.sort_unstable_by(|a, b| Path::new(a).file_name().cmp(&Path::new(b).file_name()));
 }
 
 async fn subagent_files(directory: &str, session: &str) -> (Vec<String>, bool) {
@@ -141,3 +147,7 @@ async fn belongs_to_session(path: &str, session: &str) -> bool {
         .ok()
         .is_some_and(|first| first.get("sessionId").and_then(Value::as_str) == Some(session))
 }
+
+#[cfg(test)]
+#[path = "history_discovery_tests_order.rs"]
+mod history_discovery_tests_order;

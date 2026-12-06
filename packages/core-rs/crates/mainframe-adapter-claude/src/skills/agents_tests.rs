@@ -25,6 +25,8 @@ async fn create_and_list_agent_derives_description_from_heading() {
         .expect("planner");
     // First non-blank line "# planner" → heading prefix stripped.
     assert_eq!(planner.description, "planner");
+    assert_eq!(agent.description, planner.description);
+    assert_eq!(agent.full_description, planner.full_description);
 }
 
 #[tokio::test]

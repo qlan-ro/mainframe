@@ -211,3 +211,13 @@ fn a_delivered_task_result_is_a_fork_point_even_without_a_reply() {
         assert_eq!(&text[..len], transcript(&[PROMPT_1, REPLY_1]));
     }
 }
+
+#[test]
+fn sidechain_reply_does_not_allow_cutting_before_first_prompt() {
+    let sidechain = r#"{"type":"assistant","uuid":"side","isSidechain":true}"#;
+    let text = transcript(&[sidechain, PROMPT_1]);
+    assert!(matches!(
+        prefix_len_before_message(text.as_bytes(), "u1"),
+        Err(ForkPinError::PointNotFound(_))
+    ));
+}

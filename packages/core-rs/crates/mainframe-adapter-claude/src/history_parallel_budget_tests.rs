@@ -19,9 +19,14 @@ fn mode(budget: &'static Budget, threads: usize) -> ParseMode {
 
 fn lines(mode: ParseMode, bytes: &[u8]) -> Vec<String> {
     let mut seen = Vec::new();
-    read_parsed(BufReader::new(Cursor::new(bytes.to_vec())), mode, |l, _| {
-        seen.push(l.to_owned());
-    })
+    read_parsed(
+        BufReader::new(Cursor::new(bytes.to_vec())),
+        "test",
+        mode,
+        |l, _| {
+            seen.push(l.to_owned());
+        },
+    )
     .unwrap();
     seen
 }
@@ -108,7 +113,7 @@ fn workers_return_after_an_error() {
         }
     }
     let budget = leaked_budget(4);
-    let result = read_parsed(BufReader::new(Fails), mode(budget, 4), |_, _| {});
+    let result = read_parsed(BufReader::new(Fails), "test", mode(budget, 4), |_, _| {});
     assert!(result.is_err());
     assert_eq!(budget.free(), 4);
 }
@@ -120,6 +125,7 @@ fn workers_return_after_a_panic() {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         let _ = read_parsed(
             BufReader::new(Cursor::new(bytes.clone())),
+            "test",
             mode(budget, 4),
             |_, _| panic!("visitor failed"),
         );
@@ -148,6 +154,7 @@ fn a_background_load_holds_at_most_its_cap_and_a_foreground_load_gets_the_rest()
     // The foreground load runs while the background one still holds its permit.
     read_parsed(
         BufReader::new(Cursor::new(bytes.clone())),
+        "test",
         background,
         |line, _| {
             seen.push(line.to_owned());

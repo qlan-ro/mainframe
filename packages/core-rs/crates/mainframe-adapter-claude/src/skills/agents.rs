@@ -72,21 +72,20 @@ pub async fn create_agent(
     fs::create_dir_all(&base).await?;
     let file_path = base.join(format!("{}.md", input.name));
     let content = format!("# {}\n\n{}", input.name, input.content);
-    fs::write(&file_path, &content).await?;
+    super::write_definition(&file_path, content.as_bytes()).await?;
 
     let id = format!(
         "{ADAPTER_ID}:{}:agent:{}",
         agent_scope_str(input.scope),
         input.name
     );
+    let derived = derive_agent_description(&content);
     Ok(AgentConfig {
         id,
         adapter_id: ADAPTER_ID.to_string(),
         name: input.name.clone(),
-        description: input.description.clone(),
-        // No frontmatter is written for a freshly created agent, so there is
-        // nothing declared to carry as the complete value.
-        full_description: None,
+        description: derived.summary,
+        full_description: derived.full,
         scope: input.scope,
         file_path: file_path.to_string_lossy().into_owned(),
         content,
@@ -104,7 +103,7 @@ pub async fn update_agent(
         .find(|a| a.id == agent_id)
         .ok_or_else(|| SkillsError::AgentNotFound(agent_id.to_string()))?;
 
-    fs::write(&agent.file_path, content).await?;
+    super::write_definition(Path::new(&agent.file_path), content.as_bytes()).await?;
 
     let derived = derive_agent_description(content);
     Ok(AgentConfig {
@@ -121,13 +120,17 @@ pub async fn delete_agent(agent_id: &str, project_path: &str) -> Result<(), Skil
         .into_iter()
         .find(|a| a.id == agent_id)
         .ok_or_else(|| SkillsError::AgentNotFound(agent_id.to_string()))?;
-    // `rm(file, { force: true })` — force ignores a missing file.
-    if let Err(error) = fs::remove_file(&agent.file_path).await {
-        tracing::warn!(%error, path = %agent.file_path, "failed to remove agent file");
-    }
-    Ok(())
+    super::crud::ignore_missing(fs::remove_file(&agent.file_path).await)
 }
 
 #[cfg(test)]
 #[path = "agents_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_tests_atomic.rs"]
+mod atomic_tests;
+
+#[cfg(test)]
+#[path = "agents_tests_create.rs"]
+mod create_tests;

@@ -179,7 +179,7 @@ fn collapse_ws(s: &str) -> String {
     out
 }
 
-fn pick_string(entries: &[Value], key: &str) -> Option<String> {
+fn pick_string<'a>(entries: impl IntoIterator<Item = &'a Value>, key: &str) -> Option<String> {
     for e in entries {
         if let Some(v) = e.get(key).and_then(Value::as_str) {
             let t = v.trim();
@@ -236,9 +236,9 @@ pub(crate) async fn enrich_session(
     let first_prompt = first_prompt(&head_entries);
 
     // Title precedence: customTitle > aiTitle > summary > firstPrompt > synthetic.
-    let title = pick_string(&all, "customTitle")
-        .or_else(|| pick_string(&all, "aiTitle"))
-        .or_else(|| pick_string(&all, "summary"))
+    let title = pick_string(all.iter().rev(), "customTitle")
+        .or_else(|| pick_string(all.iter().rev(), "aiTitle"))
+        .or_else(|| pick_string(all.iter().rev(), "summary"))
         .or_else(|| first_prompt.clone())
         .unwrap_or_else(|| SYNTHETIC_TITLE.to_string());
 

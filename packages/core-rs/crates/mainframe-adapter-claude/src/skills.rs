@@ -87,3 +87,24 @@ pub(crate) async fn read_dir_names(dir: &Path) -> Option<Vec<String>> {
 pub(crate) fn nonempty_attr(attributes: &HashMap<String, String>, key: &str) -> Option<String> {
     attributes.get(key).filter(|v| !v.is_empty()).cloned()
 }
+
+async fn write_definition(path: &Path, content: &[u8]) -> std::io::Result<()> {
+    let resolved;
+    let destination = match fs::symlink_metadata(path).await {
+        Ok(metadata) if metadata.is_symlink() => {
+            resolved = fs::canonicalize(path).await?;
+            resolved.as_path()
+        }
+        Ok(_) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path,
+        Err(error) => return Err(error),
+    };
+    mainframe_runtime::fs::write_atomic(destination, content, false)
+        .await
+        .map_err(std::io::Error::other)
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "skills_tests_symlink.rs"]
+mod symlink_tests;

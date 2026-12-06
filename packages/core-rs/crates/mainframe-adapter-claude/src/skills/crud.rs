@@ -32,7 +32,7 @@ pub async fn create_skill(
         &input.content,
     );
     let file_path = skill_dir.join("SKILL.md");
-    fs::write(&file_path, &content).await?;
+    super::write_definition(&file_path, content.as_bytes()).await?;
 
     let id = format!(
         "{ADAPTER_ID}:{}:{}",
@@ -64,7 +64,7 @@ pub async fn update_skill(
         .find(|s| s.id == skill_id)
         .ok_or_else(|| SkillsError::SkillNotFound(skill_id.to_string()))?;
 
-    fs::write(&skill.file_path, content).await?;
+    super::write_definition(Path::new(&skill.file_path), content.as_bytes()).await?;
 
     let attributes = parse_frontmatter(content).attributes;
     Ok(Skill {
@@ -89,11 +89,15 @@ pub async fn delete_skill(skill_id: &str, project_path: &str) -> Result<(), Skil
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    // `rm(dir, { recursive: true, force: true })` — force ignores a missing dir.
-    if let Err(error) = fs::remove_dir_all(&skill_dir).await {
-        tracing::warn!(%error, path = %skill_dir.display(), "failed to remove skill directory");
+    ignore_missing(fs::remove_dir_all(&skill_dir).await)
+}
+
+pub(super) fn ignore_missing(result: std::io::Result<()>) -> Result<(), SkillsError> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -147,3 +151,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "crud_tests_delete.rs"]
+mod delete_tests;

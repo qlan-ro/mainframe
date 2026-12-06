@@ -13,8 +13,6 @@ use nanoid::nanoid;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
-/// `Raw = Record<string, unknown> | undefined` — a control_response object, or
-/// absent (timeout / drained).
 pub type Raw = Option<Value>;
 
 /// The stdin write handle the session hands to `send`/`send_awaiting` (`None`
@@ -45,6 +43,18 @@ pub struct SendAwaitingOpts {
 pub struct ControlRequestChannel {
     pending: Arc<Mutex<HashMap<String, Pending>>>,
     session_id: String,
+}
+
+struct PendingRequest<'a> {
+    channel: &'a ControlRequestChannel,
+    id: &'a str,
+}
+
+impl Drop for PendingRequest<'_> {
+    fn drop(&mut self) {
+        let entry = self.channel.pending.lock_recover().remove(self.id);
+        drop(entry);
+    }
 }
 
 impl ControlRequestChannel {
@@ -114,8 +124,11 @@ impl ControlRequestChannel {
                 on_response,
             },
         );
+        let _pending = PendingRequest {
+            channel: self,
+            id: &request_id,
+        };
         if let Err(error) = Self::write(stdin, request, &request_id) {
-            self.pending.lock_recover().remove(&request_id);
             tracing::warn!(
                 session_id = %self.session_id,
                 label = %opts.label,
@@ -129,11 +142,8 @@ impl ControlRequestChannel {
         let timeout = Duration::from_millis(opts.timeout_ms.unwrap_or(5_000));
         match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(raw)) => raw,
-            // Sender dropped without sending (drainAllAsFailed already ran, or the
-            // entry was removed) — the caller treats this as failure, like undefined.
             Ok(Err(_)) => None,
             Err(_) => {
-                self.pending.lock_recover().remove(&request_id);
                 tracing::warn!(
                     session_id = %self.session_id,
                     request_id = %request_id,
@@ -189,3 +199,7 @@ impl ControlRequestChannel {
 #[cfg(test)]
 #[path = "session_control_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "session_control_tests_cancellation.rs"]
+mod tests_cancellation;

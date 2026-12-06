@@ -109,12 +109,11 @@ fn handle_retry(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink) 
 }
 
 fn handle_task_started(session: &ClaudeSession, event: &Value, _sink: &dyn SessionSink) {
+    let Some(task_id) = task_event_id(session, event) else {
+        return;
+    };
+    let task_id = task_id.to_owned();
     let mut st = session.state.lock_recover();
-    let task_id = event
-        .get("task_id")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
     let tool_use_id = event["tool_use_id"].as_str().map(str::to_owned);
     if let Some(call) = &tool_use_id {
         st.presentation.task_started(&task_id, call);
@@ -168,7 +167,18 @@ fn handle_task_updated(session: &ClaudeSession, event: &Value, _sink: &dyn Sessi
     }
 }
 
+fn task_event_id<'a>(session: &ClaudeSession, event: &'a Value) -> Option<&'a str> {
+    let task_id = event["task_id"].as_str().filter(|id| !id.is_empty());
+    if task_id.is_none() {
+        tracing::debug!(session_id = %session.id, "task event missing task id");
+    }
+    task_id
+}
+
 fn handle_task_notification(session: &ClaudeSession, event: &Value) {
+    let Some(task_id) = task_event_id(session, event) else {
+        return;
+    };
     let text = |key| event.get(key).and_then(Value::as_str).map(str::to_string);
     let usage = event.get("usage").map(|u| TaskNotificationUsage {
         total_tokens: u.get("total_tokens").and_then(Value::as_i64).unwrap_or(0),
@@ -178,7 +188,7 @@ fn handle_task_notification(session: &ClaudeSession, event: &Value) {
     finish_task(
         session,
         TaskNotificationPayload {
-            task_id: text("task_id").unwrap_or_default(),
+            task_id: task_id.to_owned(),
             status: text("status").unwrap_or_default(),
             output_file: text("output_file"),
             summary: text("summary"),
@@ -275,3 +285,7 @@ pub(crate) fn handle_synthetic_task_notification(session: &ClaudeSession, event:
         field("<tool-use-id>", "</tool-use-id>"),
     );
 }
+
+#[cfg(test)]
+#[path = "event_system_tests_task_id.rs"]
+mod tests_task_id;

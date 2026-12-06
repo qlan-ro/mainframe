@@ -98,8 +98,7 @@ fn fold(lines: &[String], header: &Header) -> String {
     };
     match header.chomp {
         Chomp::Strip => body,
-        Chomp::Keep if trailing_blanks > 0 => format!("{body}\n"),
-        Chomp::Keep => body,
+        Chomp::Keep => body + &"\n".repeat(trailing_blanks),
     }
 }
 

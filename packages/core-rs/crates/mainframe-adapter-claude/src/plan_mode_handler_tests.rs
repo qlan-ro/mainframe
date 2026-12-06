@@ -20,6 +20,7 @@ struct Recorded {
 
 struct MockCtx {
     has_session: bool,
+    reject_mode: bool,
     rec: Mutex<Recorded>,
 }
 
@@ -27,6 +28,7 @@ impl MockCtx {
     fn new(has_session: bool) -> Self {
         Self {
             has_session,
+            reject_mode: false,
             rec: Mutex::new(Recorded::default()),
         }
     }
@@ -55,6 +57,9 @@ impl PlanActionContext for MockCtx {
         mode: ExecutionMode,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.rec().set_permission_mode.push(mode);
+        if self.reject_mode {
+            return Box::pin(async { Err(AdapterError::StdinFull("c1".into())) });
+        }
         Box::pin(async { Ok(()) })
     }
     fn session_respond_to_permission(
@@ -225,3 +230,6 @@ async fn on_approve_and_clear_context_works_when_session_null() {
     assert_eq!(rec.started, 1);
     assert_eq!(rec.kills, 0);
 }
+
+#[path = "plan_mode_handler_tests_delivery.rs"]
+mod delivery_tests;

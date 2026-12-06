@@ -28,6 +28,7 @@ pub(super) struct Rec {
     pub(super) errors: usize,
     pub(super) trust: Vec<String>,
     pub(super) results: usize,
+    pub(super) context_tokens: Option<i64>,
     pub(super) result_subtype: Option<String>,
     pub(super) compact: usize,
     pub(super) compact_start: usize,
@@ -85,6 +86,7 @@ impl SessionSink for RecordingSink {
     fn on_result(&self, data: SessionResult) {
         let mut rec = self.r();
         rec.results += 1;
+        rec.context_tokens = data.context_tokens;
         rec.result_subtype = data.subtype;
     }
     fn on_error(&self, _error: AdapterError) {
@@ -222,3 +224,7 @@ mod task_todos;
 
 #[path = "events_tests_stop_hooks.rs"]
 mod stop_hooks;
+
+#[cfg(test)]
+#[path = "events_tests_support_tests_parent_usage.rs"]
+mod tests_parent_usage;

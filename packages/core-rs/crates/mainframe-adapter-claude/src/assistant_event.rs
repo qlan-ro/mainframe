@@ -103,26 +103,26 @@ pub(crate) fn handle_assistant_event(
     let mut guard = session.state.lock_recover();
     let st: &mut ClaudeSessionState = &mut guard;
 
-    if let Some(u) = usage {
-        st.last_assistant_usage = serde_json::from_value::<MessageUsage>(u.clone()).ok();
-    }
-    let Some(content) = message
+    let content = message
         .and_then(|m| m.get("content"))
-        .and_then(Value::as_array)
-    else {
-        return;
-    };
+        .and_then(Value::as_array);
     if let Some(parent) = event
         .get("parent_tool_use_id")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
     {
-        let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
-        let blocks = subagent_assistant_blocks(content, &parent);
-        drop(guard);
-        crate::session::emit_child(sink, event, &parent, blocks);
+        if let Some(content) = content {
+            let parent = crate::session::child_call(&st.active_tasks, event, parent).to_owned();
+            let blocks = subagent_assistant_blocks(content, &parent);
+            drop(guard);
+            crate::session::emit_child(sink, event, &parent, blocks);
+        }
         return;
     }
+    if let Some(u) = usage {
+        st.last_assistant_usage = serde_json::from_value::<MessageUsage>(u.clone()).ok();
+    }
+    let Some(content) = content else { return };
     st.partial.clear_block();
 
     tools::scan_tools(session, st, content, sink);

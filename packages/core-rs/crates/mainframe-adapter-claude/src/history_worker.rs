@@ -129,7 +129,7 @@ pub(super) async fn load_with_reader<R: std::io::BufRead + Send>(
                 ..mode
             };
             let result = open(&path).and_then(|reader| {
-                parallel::read_parsed(reader, mode, |line, entry| {
+                parallel::read_parsed(reader, &path, mode, |line, entry| {
                     let Some(entry) = entry else {
                         paths.observe_plan(line, &base);
                         return;

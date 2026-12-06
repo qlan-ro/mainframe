@@ -96,7 +96,7 @@ pub fn build_frontmatter(attrs: &[(&str, &str)], body: &str) -> String {
 /// emitted as a `|-`/`|+` literal block scalar (`-` when it has no trailing
 /// newline, `+` when it does) so `parse_frontmatter` reads it back unchanged.
 fn build_attribute_line(key: &str, value: &str) -> String {
-    if !value.contains('\n') {
+    if !value.contains('\n') && block_scalar::parse_header(value).is_none() {
         return format!("{key}: {value}");
     }
 
@@ -152,3 +152,7 @@ mod tests {
         assert_eq!(out, "---\nname: PDF\ndescription: d\n---\n\n# Body");
     }
 }
+
+#[cfg(test)]
+#[path = "frontmatter_tests_round_trip.rs"]
+mod frontmatter_tests_round_trip;

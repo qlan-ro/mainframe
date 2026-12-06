@@ -15,20 +15,20 @@ use crate::task_events::{
 use crate::user_event::handle_user_event;
 
 pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSink) {
-    let lines: Vec<String> = {
+    let lines: Vec<(String, usize)> = {
         let mut st = session.state.lock_recover();
         st.buffer.extend_from_slice(chunk);
         let mut parts = st.buffer.split(|byte| *byte == b'\n').collect::<Vec<_>>();
         let pending = parts.pop().unwrap_or_default().to_vec();
         let lines = parts
             .into_iter()
-            .map(|line| String::from_utf8_lossy(line).into_owned())
+            .map(|line| (String::from_utf8_lossy(line).into_owned(), line.len()))
             .collect();
         st.buffer = pending;
         lines
     };
 
-    for line in lines {
+    for (line, bytes) in lines {
         if line.trim().is_empty() {
             continue;
         }
@@ -37,7 +37,13 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
                 event["subtype"].as_str(),
                 Some("hook_started" | "hook_progress" | "hook_response")
             ) {
-                tracing::trace!(session_id = %session.id, line = %line, "stream-json line");
+                tracing::trace!(
+                    session_id = %session.id,
+                    event_type = event["type"].as_str(),
+                    subtype = event["subtype"].as_str(),
+                    bytes,
+                    "stream-json line"
+                );
             }
             if !session.maintenance.suppressing() && !session.is_retired_maintenance_event(&event) {
                 session.bump_last_activity();
