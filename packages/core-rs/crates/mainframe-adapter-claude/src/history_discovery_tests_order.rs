@@ -8,3 +8,6 @@ fn sibling_order_is_independent_of_enumeration() {
         assert_eq!(files, ["a.jsonl", "z.jsonl"]);
     }
 }
+
+#[path = "history_discovery_tests_entries.rs"]
+mod entries;
