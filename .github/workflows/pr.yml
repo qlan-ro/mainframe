@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: node --test .github/scripts/ci-areas.test.mjs
+      - run: node --test .github/scripts/*.test.mjs
 
       - name: Select areas
         id: select

@@ -1,0 +1,85 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mock:
+    name: "Nightly: mock E2E"
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/e2e-mock.yml
+    with:
+      nightly: true
+
+  row-and-tab:
+    name: "Nightly: full row and tab matrix"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: pnpm build:types
+      - run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 src/features/workspace-chat/__tests__/row-and-tab.test.tsx
+        env:
+          MF_FULL_ROW_AND_TAB_MATRIX: '1'
+
+  benchmark:
+    name: "Nightly: Rust projection benchmark"
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core-rs
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Read pinned Rust toolchain
+        id: rust-toolchain
+        run: sed -n 's/^channel = "\(.*\)"/channel=\1/p' rust-toolchain.toml >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust-toolchain.outputs.channel }}
+      - run: >-
+          cargo test --locked --release -p mainframe-server --test integration display_projection_bench:: -- --ignored --nocapture
+
+  report:
+    name: "Nightly: report failures"
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    needs: [mock, row-and-tab, benchmark]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        with:
+          script: |
+            const { reportNightlyFailure } = await import(process.env.GITHUB_WORKSPACE + '/.github/scripts/report-nightly-failure.mjs');
+            await reportNightlyFailure(github, {
+              ...context.repo,
+              run_id: context.runId,
+              attempt_number: Number(process.env.RUN_ATTEMPT),
+              serverUrl: process.env.GITHUB_SERVER_URL,
+            });
