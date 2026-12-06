@@ -4,7 +4,7 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-mod model_support;
+use crate::model_support;
 
 use mainframe_adapter_api::Adapter;
 use mainframe_adapter_codex::CodexAdapter;

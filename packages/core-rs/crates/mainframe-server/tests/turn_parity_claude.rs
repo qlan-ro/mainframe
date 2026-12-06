@@ -16,12 +16,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "turn_parity/claude_runs.rs"]
-mod claude_runs;
-#[path = "turn_parity/claude_scenarios.rs"]
-mod claude_scenarios;
-#[path = "turn_parity/support.rs"]
-mod support;
+use crate::claude_scenarios;
+use crate::parity_support as support;
 
 use claude_scenarios::{golden, prompt_groups, subagent};
 use serde_json::{Value, json};

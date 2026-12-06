@@ -45,7 +45,7 @@
   "mainframe-server/tests/routes_settings.rs": 550,
   "mainframe-server/tests/routes_tags.rs": 339,
   "mainframe-server/tests/routes_tunnel_ports.rs": 317,
-  "mainframe-server/tests/skills_cli_unit.rs": 961,
+  "mainframe-server/tests/skills_cli_unit.rs": 959,
   "mainframe-server/tests/support/mod.rs": 418,
   "mainframe-server/tests/workflow_runs_history.rs": 391,
   "mainframe-services/src/quota/manager.rs": 363,

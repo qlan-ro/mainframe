@@ -7,9 +7,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "../src/test_support/git_fixture.rs"]
-mod git_fixture;
-mod support;
+use crate::git_fixture;
+use crate::support;
 
 use reqwest::StatusCode;
 use serde_json::json;

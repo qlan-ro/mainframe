@@ -5,7 +5,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod model_support;
+use crate::model_support;
 
 use mainframe_adapter_api::{Adapter, AdapterSession};
 use mainframe_adapter_codex::CodexAdapter;

@@ -4,7 +4,7 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-#![allow(clippy::too_many_lines, dead_code, reason = "Shared test helpers")]
+#![allow(clippy::too_many_lines, reason = "Shared test helpers")]
 
 pub mod barrier_adapter;
 pub mod facade;

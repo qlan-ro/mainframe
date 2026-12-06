@@ -9,7 +9,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod temporary_chat_lifecycle_support;
+use crate::temporary_chat_lifecycle_support;
 
 use mainframe_types::chat::Chat;
 use mainframe_types::chat_patch::ChatPatch;

@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
-mod support;
+use crate::support;
 use serde_json::{Value, json};
 use support::spawn_test_server;
 

@@ -1,4 +1,15 @@
 //! Integration test modules for this crate.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test assertions and fixtures"
+)]
+
+mod common;
+#[cfg(unix)]
+mod fork_support;
+#[cfg(unix)]
+mod model_support;
 
 #[path = "agent_message_delta.rs"]
 mod agent_message_delta;

@@ -11,16 +11,13 @@
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
-    dead_code,
-    reason = "Test assertions and scenarios; shared parity helpers this suite does not call"
+    reason = "Test assertions and scenarios"
 )]
 
-#[path = "turn_parity/codex_history.rs"]
-mod codex_history;
-#[path = "turn_parity/support.rs"]
-mod support;
+use crate::codex_history;
+use crate::parity_support as support;
 
-use codex_history::{Recording, registry, run_history};
+use codex_history::{Recording, daemon_id, registry, run_history};
 use mainframe_acp::EncodedItem;
 use mainframe_adapter_codex::event_mapper::{CodexSessionState, handle_notification};
 use mainframe_adapter_codex::thread_registry::ThreadRegistryDeps;
@@ -39,11 +36,6 @@ const PARENT_TURN: &str = "019fafe0-148a-7311-8a8d-b6a554b81148";
 const CHILD: &str = "019fafe0-42b0-7703-91ae-1900bf8f1805";
 const CHILD_TURN: &str = "019fafe0-42e3-7be3-b90e-c3557e0b9072";
 const CARD: &str = "call_4Sektr7DEdLzGCaKGNEcUVl4";
-
-/// The id the daemon mints for a prompt it sends (`codex_history` reads it).
-pub(crate) fn daemon_id(item: &Value) -> String {
-    format!("daemon-sent-{}", item["id"].as_str().unwrap())
-}
 
 fn completed(thread: &str, turn: &str, item: Value) -> Value {
     json!({"method": "item/completed", "params": {"item": item, "threadId": thread, "turnId": turn}})
@@ -162,7 +154,7 @@ async fn a_reopened_sub_agent_card_reads_each_round_as_a_turn_live_and_from_hist
     let dir = tempfile::tempdir().unwrap();
     let deps = registry(dir.path(), &[(CHILD, "Kant")]);
     let live = run_live(&recording, deps.clone());
-    let history = run_history(&recording, deps).await;
+    let history = run_history(&recording, deps, CHAT_ID).await;
 
     let (live_turns, history_turns) = (
         without_prompts(stream_turns(&live, Level::Full)),
@@ -217,7 +209,7 @@ async fn a_late_step_of_an_earlier_child_turn_stays_in_its_round_live_and_from_h
     let dir = tempfile::tempdir().unwrap();
     let deps = registry(dir.path(), &[(CHILD, "Kant")]);
     let live = run_live(&recording, deps.clone());
-    let history = run_history(&recording, deps).await;
+    let history = run_history(&recording, deps, CHAT_ID).await;
 
     let late_sources = |display: &[DisplayMessage]| {
         serde_json::to_string(display)

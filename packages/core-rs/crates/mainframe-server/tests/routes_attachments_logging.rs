@@ -12,6 +12,10 @@
     reason = "Test assertions and scenarios"
 )]
 
+#[expect(
+    dead_code,
+    reason = "This standalone target uses a subset of the shared helpers"
+)]
 mod support;
 
 use std::io;

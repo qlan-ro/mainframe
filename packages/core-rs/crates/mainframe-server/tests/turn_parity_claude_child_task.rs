@@ -10,12 +10,8 @@
     reason = "Test assertions and scenarios; shared parity helpers this suite does not call"
 )]
 
-#[path = "turn_parity/claude_runs.rs"]
-mod claude_runs;
-#[path = "turn_parity/claude_scenarios.rs"]
-mod claude_scenarios;
-#[path = "turn_parity/support.rs"]
-mod support;
+use crate::claude_scenarios;
+use crate::parity_support as support;
 
 use claude_scenarios::{SUBAGENT_TASK, subagent_with};
 use mainframe_acp::EncodedItem;

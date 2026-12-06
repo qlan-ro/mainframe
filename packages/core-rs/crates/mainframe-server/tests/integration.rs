@@ -1,5 +1,28 @@
 //! Integration test modules for this crate.
 #![recursion_limit = "256"]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "Test assertions and fixtures"
+)]
+
+#[path = "turn_parity/claude_runs.rs"]
+mod claude_runs;
+#[path = "turn_parity/claude_scenarios.rs"]
+mod claude_scenarios;
+#[cfg(unix)]
+#[path = "turn_parity/codex_history.rs"]
+mod codex_history;
+#[path = "../src/test_support/git_fixture.rs"]
+mod git_fixture;
+#[path = "turn_parity/support.rs"]
+mod parity_support;
+#[path = "support/presentation.rs"]
+mod presentation_support;
+mod support;
+mod temporary_chat_lifecycle_support;
+#[path = "image_wire/transcript.rs"]
+mod transcript;
 
 #[path = "acp_ws_binary_history.rs"]
 mod acp_ws_binary_history;

@@ -10,7 +10,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use common::{Recorder, capture_path, replay_capture, temp_registry};
 use mainframe_adapter_codex::event_mapper::CodexSessionState;

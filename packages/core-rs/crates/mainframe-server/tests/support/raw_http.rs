@@ -11,7 +11,6 @@ use tokio::net::TcpStream;
 
 pub struct RawResponse {
     pub status: u16,
-    pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
 }
 
@@ -80,9 +79,5 @@ async fn read_response(reader: &mut (impl AsyncReadExt + Unpin)) -> RawResponse 
         reader.read_exact(&mut body).await.unwrap();
     }
 
-    RawResponse {
-        status,
-        headers,
-        body,
-    }
+    RawResponse { status, body }
 }

@@ -6,7 +6,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 #[path = "approval_handler/routing.rs"]
 mod routing;

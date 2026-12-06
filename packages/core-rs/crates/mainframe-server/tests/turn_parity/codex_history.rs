@@ -18,7 +18,7 @@ use mainframe_types::adapter::SessionOptions;
 use mainframe_types::display::DisplayMessage;
 use serde_json::{Value, json};
 
-use super::support::{codex_categories, remap};
+use crate::parity_support::{codex_categories, remap};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -82,7 +82,7 @@ impl Recording {
                     // The daemon sends its prompt id as `clientUserMessageId`;
                     // the app-server records it as the item's `clientId`.
                     if item["type"] == "userMessage" && thread == self.parent {
-                        item["clientId"] = json!(super::daemon_id(&item));
+                        item["clientId"] = json!(daemon_id(&item));
                     }
                     if let Some(index) = order.iter().position(|t| t == turn) {
                         turns.get_mut(&index).unwrap().2.push(item);
@@ -238,8 +238,9 @@ pub fn registry_with_rollouts(
 pub async fn run_history(
     recording: &Recording,
     registry: ThreadRegistryDeps,
+    chat_id: &str,
 ) -> Vec<DisplayMessage> {
-    run_history_with(recording, registry, None).await
+    run_history_with(recording, registry, chat_id, None).await
 }
 
 /// `run_history` with child rollouts read under `sessions` (the stand-in for
@@ -247,6 +248,7 @@ pub async fn run_history(
 pub async fn run_history_with(
     recording: &Recording,
     registry: ThreadRegistryDeps,
+    chat_id: &str,
     sessions: Option<&Path>,
 ) -> Vec<DisplayMessage> {
     let dir = tempfile::tempdir().unwrap();
@@ -263,7 +265,7 @@ pub async fn run_history_with(
         SessionOptions {
             project_path: std::env::temp_dir().to_string_lossy().into_owned(),
             chat_id: Some(recording.parent.clone()),
-            mainframe_chat_id: super::CHAT_ID.to_string(),
+            mainframe_chat_id: chat_id.to_string(),
             session_file_path: None,
             fork_source: None,
         },
@@ -284,5 +286,9 @@ pub async fn run_history_with(
         !raw.is_empty(),
         "the fake app-server must serve the history"
     );
-    prepare_messages_for_client(&remap(raw, super::CHAT_ID), Some(&codex_categories()))
+    prepare_messages_for_client(&remap(raw, chat_id), Some(&codex_categories()))
+}
+
+pub fn daemon_id(item: &Value) -> String {
+    format!("daemon-sent-{}", item["id"].as_str().unwrap())
 }

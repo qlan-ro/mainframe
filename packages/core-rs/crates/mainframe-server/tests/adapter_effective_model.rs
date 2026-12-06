@@ -4,7 +4,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use mainframe_adapter_claude::adapter::ClaudeAdapter;
 use serde_json::Value;

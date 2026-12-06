@@ -7,8 +7,8 @@
     reason = "Test assertions and scenarios"
 )]
 
+use crate::support;
 use mainframe_types::sync::LockExt as _;
-mod support;
 
 use std::sync::Arc;
 use std::time::Duration;

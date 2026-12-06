@@ -26,7 +26,7 @@ from verify_gate_lexer import mask_code
 from arch_tiers import check_document
 from verify_gate_ratchet import check_ratchet
 from verify_gate_rules import check_retired_sources, scan_conventions, check_lengths
-from verify_gate_sources import source_root, test_only_files, test_spans, in_test_span
+from verify_gate_sources import check_integration_sources, source_root, test_only_files, test_spans, in_test_span
 
 
 ALWAYS_FORBIDDEN = [
@@ -106,7 +106,7 @@ def main() -> int:
         print(f"crates dir not found: {crates_dir}", file=sys.stderr)
         return 2
 
-    all_violations: list[str] = []
+    all_violations = check_integration_sources(crates_dir)
     test_files = test_only_files(crates_dir)
     sleep_allowed = set(json.loads((Path(__file__).parent / "test_sleep_allowlist.json").read_text()))
     for path in sorted(crates_dir.rglob("*.rs")):

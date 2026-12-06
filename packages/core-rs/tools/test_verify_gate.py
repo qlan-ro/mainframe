@@ -19,6 +19,18 @@ class GateTests(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def test_disabled_autodiscovery_flags_unregistered_sources(self):
+        from verify_gate_sources import check_integration_sources
+
+        self.write('crate/Cargo.toml', '[package]\nautotests=false\n'
+                   '[[test]]\npath="tests/integration.rs"\n')
+        self.write('crate/tests/integration.rs', 'mod registered;')
+        self.write('crate/tests/registered.rs', '')
+        orphan = self.write('crate/tests/orphan.rs', '')
+        self.assertEqual(check_integration_sources(self.root), [
+            f"{orphan.resolve()}: register this integration source in a test target",
+        ])
+
     def test_explicit_test_module_and_its_descendant(self):
         self.write('src/lib.rs', '#[cfg(test)]\n#[path="support.rs"] mod checks;')
         parent = self.write('src/support.rs', 'mod child; fn check() { x.unwrap(); }')

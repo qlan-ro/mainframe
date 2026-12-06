@@ -3,8 +3,7 @@
     clippy::expect_used,
     reason = "Test assertions and scenarios"
 )]
-#[path = "support/presentation.rs"]
-mod support;
+use crate::presentation_support as support;
 use mainframe_acp::encoder::{EncodedItem, encode_revision};
 use mainframe_adapter_api::SessionSink;
 use mainframe_adapter_claude::{events::handle_stdout, session::ClaudeSession};

@@ -12,8 +12,8 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
-mod fork_support;
+use crate::common;
+use crate::fork_support;
 
 use common::Recorder;
 use fork_support::{options, spawn_options, write_fake_app_server};

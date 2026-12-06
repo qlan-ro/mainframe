@@ -34,8 +34,6 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
-
 use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

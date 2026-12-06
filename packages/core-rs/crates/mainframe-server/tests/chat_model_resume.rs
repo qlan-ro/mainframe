@@ -6,6 +6,10 @@
 
 #[path = "support/model_session.rs"]
 mod model_session;
+#[expect(
+    dead_code,
+    reason = "This standalone target uses a subset of the shared helpers"
+)]
 mod support;
 
 use std::time::Duration;

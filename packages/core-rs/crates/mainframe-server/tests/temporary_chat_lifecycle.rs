@@ -8,7 +8,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod temporary_chat_lifecycle_support;
+use crate::temporary_chat_lifecycle_support;
 
 use temporary_chat_lifecycle_support as support;
 

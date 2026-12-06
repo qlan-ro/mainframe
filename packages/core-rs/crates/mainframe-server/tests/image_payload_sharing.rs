@@ -6,8 +6,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-#[path = "image_wire/transcript.rs"]
-mod transcript;
+use crate::transcript;
 
 use mainframe_acp::{RevisionLog, encode};
 use mainframe_display::incremental::IncrementalProjector;

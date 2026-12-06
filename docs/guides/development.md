@@ -22,7 +22,8 @@ Run pnpm commands from the repository root unless a directory is specified. The 
 | Mock-adapter Playwright suite | `pnpm test:e2e` |
 
 The server, Codex adapter, and database crates register their shared integration tests in
-`tests/integration.rs`. Add new test modules there. To run one module, use
+`tests/integration.rs`. Add new test modules there. Declare shared helpers once in the target
+root and import them through `crate::`. To run one module, use
 `cargo test -p mainframe-server --test integration routes_auth::` from `packages/core-rs`.
 Register a separate `[[test]]` target in the crate's manifest when tests need process isolation.
 

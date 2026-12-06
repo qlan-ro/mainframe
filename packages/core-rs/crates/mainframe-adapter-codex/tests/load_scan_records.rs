@@ -13,7 +13,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod common;
+use crate::common;
 
 use mainframe_adapter_api::AdapterSession;
 use mainframe_adapter_codex::rollout_reader::RolloutReaderDeps;

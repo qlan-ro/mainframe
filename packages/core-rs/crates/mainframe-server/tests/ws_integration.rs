@@ -7,7 +7,7 @@
     reason = "Test assertions and scenarios"
 )]
 
-mod support;
+use crate::support;
 
 use std::time::Duration;
 

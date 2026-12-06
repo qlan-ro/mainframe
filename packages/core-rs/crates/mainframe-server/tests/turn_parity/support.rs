@@ -15,7 +15,6 @@
 //!   receipt; history carries the provider's) and the daemon-observed tool
 //!   timing (live-only by design, see `live_vs_cold_reload_golden.rs`) are
 //!   dropped.
-#![allow(dead_code, reason = "Each parity test binary uses a subset")]
 
 use mainframe_acp::encoder::{EncodedItem, encode_containers};
 use mainframe_acp::turn_window::turn_starts;
@@ -57,6 +56,7 @@ pub fn claude_categories() -> ToolCategories {
 }
 
 /// `CodexAdapter::get_tool_categories`, restated.
+#[cfg(unix)]
 pub fn codex_categories() -> ToolCategories {
     ToolCategories {
         explore: HashSet::new(),
@@ -178,11 +178,13 @@ pub fn without_live_presentation(turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<Encode
 
 /// The turns with user prompts left out, for comparisons where the prompt's
 /// id is a known, separately tested divergence.
+#[cfg(unix)]
 pub fn agent_turns(display: &[DisplayMessage], level: Level) -> Vec<Vec<EncodedItem>> {
     without_prompts(turns(display, level))
 }
 
 /// `turns` (or `stream_turns`) with user prompts left out.
+#[cfg(unix)]
 pub fn without_prompts(turns: Vec<Vec<EncodedItem>>) -> Vec<Vec<EncodedItem>> {
     turns
         .into_iter()
