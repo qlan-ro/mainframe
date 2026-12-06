@@ -154,11 +154,21 @@ it('starts initialization when the page becomes ready after the startup timeout'
   }
 });
 
+it('reports when the ready page has no WebView to receive init', async () => {
+  const { result } = renderHook(() =>
+    useTranscriptBridge('http://127.0.0.1:39827/transcript.html', 'first', 'light', 1, 'page'),
+  );
+  expect(result.current.web.current).toBeNull();
+  await act(async () => result.current.receive(JSON.stringify({ version: 1, type: 'ready' })));
+  expect(result.current.failure).toBe('init-unavailable');
+});
+
 it.each([
   { command: 'init', reply: false, expected: 'init-rejected' },
   { command: 'init', reply: undefined, expected: 'init-timeout' },
   { command: 'open-chat', reply: false, expected: 'open-chat' },
-])('reports $expected for a failed $command request', async ({ command, reply, expected }) => {
+  { command: 'open-chat', reply: undefined, expected: 'open-chat' },
+])('reports $expected for $command with reply $reply', async ({ command, reply, expected }) => {
   vi.useFakeTimers();
   try {
     const { result, rerender } = renderHook(
