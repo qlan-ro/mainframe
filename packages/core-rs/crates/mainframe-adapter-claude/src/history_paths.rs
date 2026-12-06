@@ -54,18 +54,7 @@ async fn plan_file_paths_from(
                 if line.trim().is_empty() {
                     return;
                 }
-                let entry: PlanEntry = match serde_json::from_slice(line.as_bytes()) {
-                    Ok(v) => v,
-                    Err(_) => return,
-                };
-                if entry.kind.as_deref() != Some("user") {
-                    return;
-                }
-                if let Some(PlanResult {
-                    plan: Some(_),
-                    file_path: Some(path),
-                }) = entry.tool_use_result
-                {
+                if let Some(path) = plan_path(line) {
                     plan_files.push(path_resolve(&project_dir, &path));
                 }
             });
@@ -164,16 +153,7 @@ pub(super) struct PathCollector {
 
 impl PathCollector {
     pub(super) fn observe_plan(&mut self, line: &str, base: &str) {
-        if let Ok(PlanEntry {
-            kind: Some(kind),
-            tool_use_result:
-                Some(PlanResult {
-                    plan: Some(_),
-                    file_path: Some(path),
-                }),
-        }) = serde_json::from_slice(line.as_bytes())
-            && kind == "user"
-        {
+        if let Some(path) = plan_path(line) {
             self.files.plans.push(path_resolve(base, &path));
         }
     }
@@ -184,9 +164,6 @@ impl PathCollector {
             }
             Some("assistant") => {
                 for skill in skill_names_from(entry) {
-                    if serde_json::from_slice::<EntryKind>(line.as_bytes()).is_err() {
-                        break;
-                    }
                     let name = skill.trim();
                     if !name.is_empty() && self.seen.insert(name.to_owned()) {
                         self.files.skill_names.push(name.to_owned());
@@ -196,6 +173,23 @@ impl PathCollector {
             _ => {}
         }
     }
+}
+
+fn plan_path(line: &str) -> Option<String> {
+    let PlanEntry {
+        kind,
+        tool_use_result,
+    } = serde_json::from_slice(line.as_bytes()).ok()?;
+    let PlanResult {
+        plan: Some(_),
+        file_path,
+    } = tool_use_result?
+    else {
+        return None;
+    };
+    (kind.as_deref() == Some("user"))
+        .then_some(file_path)
+        .flatten()
 }
 
 fn push_skill_file(
