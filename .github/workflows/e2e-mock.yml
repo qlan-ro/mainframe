@@ -34,6 +34,10 @@ on:
   #                    suite on its current head (the changesets version PR)
   workflow_call:
     inputs:
+      nightly:
+        description: Isolate nightly concurrency and disable cache writes
+        type: boolean
+        default: false
       mode:
         description: run | skip | require-manual | block
         type: string
@@ -42,7 +46,7 @@ on:
 
 # One run per ref; cancel superseded runs so PR pushes don't pile up jobs.
 concurrency:
-  group: e2e-mock-${{ github.ref }}
+  group: e2e-mock-${{ github.ref }}${{ inputs.nightly && '-nightly' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -98,7 +102,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: 'pnpm'
+          cache: ${{ !inputs.nightly && 'pnpm' || '' }}
+          package-manager-cache: ${{ !inputs.nightly }}
 
       - if: ${{ steps.manual.outputs.satisfied != 'true' }}
         uses: dtolnay/rust-toolchain@stable
@@ -109,6 +114,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/core-rs
+          save-if: ${{ !inputs.nightly }}
 
       - if: ${{ steps.manual.outputs.satisfied != 'true' }}
         run: pnpm install --frozen-lockfile
