@@ -13,7 +13,7 @@ on:
 jobs:
   changelog:
     if: inputs.full || contains(fromJSON(inputs.areas), 'changelog')
-    name: "Changelog watch: helper tests and citations"
+    name: 'Changelog watch: helper tests and citations'
     runs-on: ubuntu-latest
 
     steps:
@@ -40,7 +40,7 @@ jobs:
 
   typecheck:
     if: inputs.full || contains(fromJSON(inputs.areas), 'static')
-    name: "JS: typecheck and lint"
+    name: 'JS: typecheck and lint'
     runs-on: ubuntu-latest
 
     steps:
@@ -78,8 +78,12 @@ jobs:
 
   ui:
     if: inputs.full || contains(fromJSON(inputs.areas), 'ui')
-    name: "UI: unit tests"
+    name: 'UI: unit tests (${{ matrix.shard }}/4)'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - uses: actions/checkout@v7
@@ -92,11 +96,11 @@ jobs:
         run: pnpm build:types
 
       - name: Test
-        run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4
+        run: pnpm --filter @qlan-ro/mainframe-ui exec vitest run --maxWorkers=4 --shard=${{ matrix.shard }}/4
 
   mobile:
     if: inputs.full || contains(fromJSON(inputs.areas), 'mobile')
-    name: "Mobile: unit tests"
+    name: 'Mobile: unit tests'
     runs-on: ubuntu-latest
 
     steps:
@@ -114,7 +118,7 @@ jobs:
 
   e2e:
     if: inputs.full || contains(fromJSON(inputs.areas), 'e2e')
-    name: "E2E tooling: unit tests"
+    name: 'E2E tooling: unit tests'
     runs-on: ubuntu-latest
 
     steps:
@@ -132,7 +136,7 @@ jobs:
 
   daemon:
     if: inputs.full || contains(fromJSON(inputs.areas), 'daemon')
-    name: "Daemon: fmt, clippy, tests and gate"
+    name: 'Daemon: fmt, clippy, tests and gate'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -180,7 +184,7 @@ jobs:
 
   shell:
     if: inputs.full || contains(fromJSON(inputs.areas), 'shell')
-    name: "Tauri shell: cargo check"
+    name: 'Tauri shell: cargo check'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
