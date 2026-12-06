@@ -35,10 +35,15 @@ pub(crate) fn append_assistant_blocks(
     content: &[Value],
     agent_tools: &mut HashMap<String, Vec<MessageContent>>,
 ) {
-    let mut existing = agent_tools.get(parent_id).cloned().unwrap_or_default();
+    let mut push = |block| {
+        agent_tools
+            .entry(parent_id.to_owned())
+            .or_default()
+            .push(block);
+    };
     for block in content {
         match block.get("type").and_then(Value::as_str) {
-            Some("tool_use") => existing.push(MessageContent::Node(MessageContentNode::ToolUse {
+            Some("tool_use") => push(MessageContent::Node(MessageContentNode::ToolUse {
                 timing: None,
                 command_execution: None,
                 id: block
@@ -58,7 +63,7 @@ pub(crate) fn append_assistant_blocks(
             Some("text") => {
                 let text = block.get("text").and_then(Value::as_str).unwrap_or("");
                 if !text.trim().is_empty() {
-                    existing.push(MessageContent::Leaf(LeafContent::Text {
+                    push(MessageContent::Leaf(LeafContent::Text {
                         text: text.to_string(),
                         parent_tool_use_id: Some(parent_id.to_string()),
                     }));
@@ -67,7 +72,7 @@ pub(crate) fn append_assistant_blocks(
             Some("thinking") => {
                 let t = block.get("thinking").and_then(Value::as_str).unwrap_or("");
                 if !t.trim().is_empty() {
-                    existing.push(MessageContent::Leaf(LeafContent::Thinking {
+                    push(MessageContent::Leaf(LeafContent::Thinking {
                         thinking: t.to_string(),
                         parent_tool_use_id: Some(parent_id.to_string()),
                     }));
@@ -75,9 +80,6 @@ pub(crate) fn append_assistant_blocks(
             }
             _ => {}
         }
-    }
-    if !existing.is_empty() {
-        agent_tools.insert(parent_id.to_string(), existing);
     }
 }
 
