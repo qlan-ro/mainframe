@@ -72,21 +72,22 @@ pub async fn create_agent(
     fs::create_dir_all(&base).await?;
     let file_path = base.join(format!("{}.md", input.name));
     let content = format!("# {}\n\n{}", input.name, input.content);
-    fs::write(&file_path, &content).await?;
+    mainframe_runtime::fs::write_atomic(&file_path, content.as_bytes(), false)
+        .await
+        .map_err(std::io::Error::other)?;
 
     let id = format!(
         "{ADAPTER_ID}:{}:agent:{}",
         agent_scope_str(input.scope),
         input.name
     );
+    let derived = derive_agent_description(&content);
     Ok(AgentConfig {
         id,
         adapter_id: ADAPTER_ID.to_string(),
         name: input.name.clone(),
-        description: input.description.clone(),
-        // No frontmatter is written for a freshly created agent, so there is
-        // nothing declared to carry as the complete value.
-        full_description: None,
+        description: derived.summary,
+        full_description: derived.full,
         scope: input.scope,
         file_path: file_path.to_string_lossy().into_owned(),
         content,
