@@ -27,7 +27,7 @@ pnpm build:types
 cd packages/mobile
 pnpm list @qlan-ro/mainframe-types
 pnpm typecheck
-pnpm test gallery/transcript-bench/replay.test.ts \
+pnpm test gallery/transcript-bench/replay.test.tsx \
   lib/__tests__/daemon-client-resume.test.ts \
   lib/acp/__tests__/facade-wake-recovery.test.ts \
   lib/acp/__tests__/rpc-connection-lifecycle.test.ts
