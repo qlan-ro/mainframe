@@ -122,6 +122,7 @@ function PermissionAnswer({
         'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:brightness-100',
         KIND_CLASS[option.kind as PermissionOptionKind],
       )}
+      data-permission-kind={option.kind}
       data-testid={`chat-permission-option-${option.optionId}`}
       aria-disabled={blocked || undefined}
       aria-describedby={blocked ? lockedId : undefined}

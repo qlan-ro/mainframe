@@ -46,6 +46,7 @@ export function PlanExecModeControl({ value, onChange, autoAllowed }: PlanExecMo
 
   return (
     <div
+      data-gate-exec-modes
       role="group"
       aria-label="Run the plan in"
       className="inline-flex flex-wrap gap-0.5 rounded-md border border-border bg-chrome-chip p-0.5"

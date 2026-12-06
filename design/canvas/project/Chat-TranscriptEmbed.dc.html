@@ -11,7 +11,7 @@
 <helmet>
 <style>
 .embed-pair { display: flex; gap: 16px; }
-.embed { box-sizing: border-box; width: 390px; height: 700px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
+.embed { box-sizing: border-box; width: 390px; height: 1160px; padding: 32px 24px; background: var(--background); color: var(--foreground); font: 14px/22px system-ui, sans-serif; }
 .start { margin: 0 0 20px; text-align: center; }
 .start, .date, summary { color: var(--muted-foreground); }
 .date { display: flex; align-items: center; gap: 12px; font-size: 12px; }
@@ -19,6 +19,17 @@
 summary { cursor: pointer; list-style: none; }
 summary::after { content: ' ›'; }
 .answer { margin-top: 12px; }
+.gate { margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
+.gate h3 { margin: 0 0 8px; font-size: 16px; }
+.gate p { margin: 0 0 8px; }
+.gate .choice, .gate input:not([type=checkbox]), .gate button { box-sizing: border-box; min-height: 44px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); font: inherit; }
+.gate .choice { display: flex; align-items: center; padding: 8px; margin-bottom: 4px; }
+.gate input:not([type=checkbox]) { width: 100%; padding: 8px; font-size: 17px; }
+.gate .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.gate button { flex: 1 1 auto; padding: 8px; }
+.gate .primary, .gate .full { flex-basis: 100%; }
+.gate .primary { background: var(--accent-fill); color: white; }
+.gate .count { float: right; color: var(--muted-foreground); }
 </style>
 </helmet>
 <div class="embed-pair">
@@ -27,12 +38,76 @@ summary::after { content: ' ›'; }
     <div class="date">Today, 3:05 PM</div>
     <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
     <p class="answer">Plant two seeds.</p>
+    <section class="gate" aria-label="Pending question">
+      <span class="count">2 of 2</span>
+      <h3>Which label should we print?</h3>
+      <div class="choice">Spring seedlings · Include the planting date</div>
+      <div class="choice">Herbs · Include the variety and bed number</div>
+      <input aria-label="Other answer" placeholder="Other: write your own answer">
+      <div class="actions">
+        <button>Skip all</button><button>Skip question</button><button>Back</button>
+        <button class="primary">Submit</button>
+      </div>
+    </section>
+    <section class="gate" aria-label="Pending permission">
+      <h3>Permission required</h3>
+      <p><code>printf '%s' spring-seedlings &gt; labels.txt</code></p>
+      <button>Details</button>
+      <div class="actions">
+        <button>Allow once</button><button>Reject</button>
+        <button class="full">Always allow</button>
+      </div>
+    </section>
+    <section class="gate" aria-label="Pending plan approval">
+      <h3>Ready to implement</h3>
+      <p>Prepare the beds and print labels for the spring seedlings.</p>
+      <div class="actions">
+        <button>Interactive</button><button>Auto-Edits</button><button>Unattended</button>
+      </div>
+      <p><label><input type="checkbox"> Clear context</label></p>
+      <div class="actions">
+        <button class="primary">Approve &amp; run</button>
+        <button>Keep planning</button><button>Reject</button>
+      </div>
+    </section>
   </section>
   <section class="embed dark" aria-label="Dark transcript">
     <p class="start">Beginning of conversation</p>
     <div class="date">Today, 3:05 PM</div>
     <details><summary>Worked for 1s</summary><p>Check the soil.</p></details>
     <p class="answer">Plant two seeds.</p>
+    <section class="gate" aria-label="Pending question">
+      <span class="count">2 of 2</span>
+      <h3>Which label should we print?</h3>
+      <div class="choice">Spring seedlings · Include the planting date</div>
+      <div class="choice">Herbs · Include the variety and bed number</div>
+      <input aria-label="Other answer" placeholder="Other: write your own answer">
+      <div class="actions">
+        <button>Skip all</button><button>Skip question</button><button>Back</button>
+        <button class="primary">Submit</button>
+      </div>
+    </section>
+    <section class="gate" aria-label="Pending permission">
+      <h3>Permission required</h3>
+      <p><code>printf '%s' spring-seedlings &gt; labels.txt</code></p>
+      <button>Details</button>
+      <div class="actions">
+        <button>Allow once</button><button>Reject</button>
+        <button class="full">Always allow</button>
+      </div>
+    </section>
+    <section class="gate" aria-label="Pending plan approval">
+      <h3>Ready to implement</h3>
+      <p>Prepare the beds and print labels for the spring seedlings.</p>
+      <div class="actions">
+        <button>Interactive</button><button>Auto-Edits</button><button>Unattended</button>
+      </div>
+      <p><label><input type="checkbox"> Clear context</label></p>
+      <div class="actions">
+        <button class="primary">Approve &amp; run</button>
+        <button>Keep planning</button><button>Reject</button>
+      </div>
+    </section>
   </section>
 </div>
 </x-dc>

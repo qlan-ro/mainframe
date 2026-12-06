@@ -236,6 +236,7 @@ export function PermissionGate({ entry, reply, context }: PermissionGateProps) {
           tileClassName="bg-warning-surface text-warning"
           eyebrow={gateEyebrow('Permission required', context)}
           title={context?.title ?? 'Permission Required'}
+          titleClassName={context?.title == null ? 'gate-default-permission-title' : undefined}
         />
         <ToolNameRow toolName={name} command={command} />
         <DetailsDisclosure text={detailsText} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />

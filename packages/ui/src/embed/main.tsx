@@ -12,6 +12,7 @@ import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { installBridge, post } from './native-bridge';
 import { restrictNavigation } from './navigation';
 import '../styles/app.css';
+import './touch-gates.css';
 
 declare global {
   interface Window {
@@ -32,7 +33,19 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
   );
 }
 
+function revealFocusedGateField() {
+  const field = document.activeElement;
+  if (
+    field instanceof HTMLElement &&
+    field.matches('[data-chat-gate] :is([data-slot=questionnaire-input], textarea)')
+  ) {
+    requestAnimationFrame(() => field.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  }
+}
+
 function boot() {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  window.visualViewport?.addEventListener('resize', revealFocusedGateField);
   const injected = window.mainframeTranscriptConfig;
   delete window.mainframeTranscriptConfig;
   const root = createRoot(document.getElementById('root')!);

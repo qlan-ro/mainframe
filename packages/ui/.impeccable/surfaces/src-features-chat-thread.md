@@ -83,3 +83,9 @@ An agent's card draws its last three steps, watched live or reopened alike (its 
 Claude resume cards open the original agent’s transcript. Each inline Result shows the report for that card’s round when the saved prompts identify it. A resume with no matched round leaves the report in the transcript.
 
 When Codex reports no activity for ten minutes, the running status reads "No activity from Codex for 10 min". Stop remains available.
+
+## Touch mode
+
+The embed opts into touch density at the document root. Live gates can use the
+available viewport height with a strip of transcript above. Actions pin to the
+bottom on taller viewports and scroll with the card when space is limited.
