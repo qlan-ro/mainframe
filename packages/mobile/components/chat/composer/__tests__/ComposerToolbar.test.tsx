@@ -114,3 +114,25 @@ it('keeps context usage with the primary action on touch layouts', () => {
   expect(actions.contains(getByText('28%'))).toBe(true);
   expect(actions.contains(getByTestId('composer-send'))).toBe(true);
 });
+
+it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
+  'gives only the model chip room to shrink with Plan and context usage visible (%s)',
+  (modelLabel) => {
+    const config = {
+      ...CONFIG,
+      modelLabel,
+      effortLabel: 'High',
+      effectivePermissionLabel: 'Unattended',
+      planSupported: true,
+    };
+    const { getByRole, getByText } = toolbar({ config, touch: true, contextPercent: 28 });
+    const model = getByRole('button', { name: `${modelLabel} · High` });
+    const permission = getByRole('button', { name: 'Unattended' });
+
+    expect(model.style.flexShrink).toBe('1');
+    expect(permission.style.flexShrink).toBe('0');
+    expect(getByText('· High').parentElement?.textContent).toBe(`${modelLabel} · High`);
+    expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
+    expect(getByText('28%')).toBeTruthy();
+  },
+);

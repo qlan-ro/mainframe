@@ -7,6 +7,7 @@ import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 
 interface ComposerChipProps {
   touch?: boolean;
+  shrink?: boolean;
   dot?: string;
   icon?: LucideIcon;
   iconColor?: string;
@@ -21,6 +22,7 @@ interface ComposerChipProps {
 /** A single toolbar selector chip: dot/icon + label + optional dim suffix (VCChip). */
 export function ComposerChip({
   touch,
+  shrink,
   dot,
   icon: Icon,
   iconColor,
@@ -34,6 +36,8 @@ export function ComposerChip({
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const iconOnly = !label;
+  const canShrink = touch && shrink;
+  const suffixStyle = { color: t.text3, fontSize: 13, fontWeight: '500' as const };
 
   return (
     <Pressable
@@ -47,7 +51,7 @@ export function ComposerChip({
       style={{
         gap: iconOnly ? 0 : 5,
         height: touch ? 44 : 30,
-        flexShrink: touch && !iconOnly ? 1 : 0,
+        flexShrink: canShrink ? 1 : 0,
         minWidth: touch ? 44 : undefined,
         width: iconOnly ? (touch ? 44 : 30) : undefined,
         justifyContent: 'center',
@@ -65,7 +69,7 @@ export function ComposerChip({
         <Text
           numberOfLines={1}
           style={{
-            flexShrink: touch ? 1 : 0,
+            flexShrink: canShrink ? 1 : 0,
             color: active ? t.accent : t.text,
             fontSize: 13,
             fontWeight: '600',
@@ -73,11 +77,11 @@ export function ComposerChip({
           }}
         >
           {label}
-          {touch && suffix ? ` ${suffix}` : null}
+          {canShrink && suffix ? <Text style={suffixStyle}>{` ${suffix}`}</Text> : null}
         </Text>
       ) : null}
       {!touch && suffix ? (
-        <Text numberOfLines={1} style={{ color: t.text3, fontSize: 13, fontWeight: '500' }}>
+        <Text numberOfLines={1} style={suffixStyle}>
           {suffix}
         </Text>
       ) : null}
@@ -88,8 +92,8 @@ export function ComposerChip({
           style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.amber }}
         />
       ) : null}
-      {!iconOnly && !touch ? (
-        <ChevronDown size={12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} />
+      {!iconOnly ? (
+        <ChevronDown size={touch ? 10 : 12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} />
       ) : null}
     </Pressable>
   );

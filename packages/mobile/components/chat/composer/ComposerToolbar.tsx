@@ -150,6 +150,7 @@ function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 
     <>
       <ComposerChip
         touch={touch}
+        shrink
         testID="composer-chip-model"
         dot={config.providerColor}
         label={config.modelLabel}
