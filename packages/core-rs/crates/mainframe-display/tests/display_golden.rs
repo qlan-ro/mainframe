@@ -4,7 +4,8 @@
     reason = "Test assertions and scenarios"
 )]
 // Capture at 5cb0933b: copy fixtures/display/capture_base.rs to the base worktree's
-// crates/mainframe-server/tests/r2_capture.rs, seed its target, then from packages/core-rs:
+// crates/mainframe-server/tests/r2_capture.rs and register it as a temporary [[test]] target in
+// the server Cargo.toml. Seed its target, then run from packages/core-rs:
 // CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 R2_GOLDEN_DIR=<absolute fixtures/display> cargo test -p mainframe-server --test r2_capture
 // Claude inputs combine baseline ask-question/task-subagent/todo-write/composer-attachments recordings
 // with slash-command and TaskProgress cases; mock uses text-tool-text-stream. Codex uses thread/read shapes.

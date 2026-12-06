@@ -3,7 +3,7 @@
 //! (`IncrementalProjector` + per-container `encode_container`/`apply`/
 //! `record_delta`) per-partial cost, same active turn at 100/1,000/10,000
 //! settled messages. Run `cargo test --release -p mainframe-server --test
-//! display_projection_bench -- --ignored --nocapture` and paste the table
+//! integration display_projection_bench:: -- --ignored --nocapture` and paste the table
 //! (with machine/OS/rustc/profile/iteration counts) into the PR description
 //! — this file is evidence, not a pass/fail gate. Wall time only: counting
 //! allocations needs a `#[global_allocator]`, and `unsafe` is forbidden

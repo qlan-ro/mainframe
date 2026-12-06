@@ -4,6 +4,19 @@ edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
 publish.workspace = true
+autotests = false
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "chat_model_resume"
+path = "tests/chat_model_resume.rs"
+
+[[test]]
+name = "routes_attachments_logging"
+path = "tests/routes_attachments_logging.rs"
 
 [lints]
 workspace = true
