@@ -3,7 +3,10 @@ import {
   embedCommand,
   embedRequestId,
   type EmbedEvent,
+  type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { ApiRequestError } from '@/lib/api/http';
+import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
 import type { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -20,7 +23,12 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Controller = Pick<AcpChatController, 'getState' | 'subscribeState' | 'cancel' | 'sendMessage'>;
+type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
+
+type Controller = Pick<
+  AcpChatController,
+  'getState' | 'subscribeState' | 'cancel' | 'sendMessage' | 'editQueued' | 'cancelQueued'
+>;
 
 function canSend({ chatConfig, loadState }: ReturnType<Controller['getState']>): boolean {
   return (
@@ -41,7 +49,11 @@ function observe(controller: Controller): () => void {
       chatId: state.chatId,
       load: state.loadState.type,
       runState: state.runState.type,
+      contextPercent: state.contextUsage?.percentage,
       queuedCount: Object.keys(state.interactions.queued).length,
+      queueRows: Object.values(state.interactions.queued)
+        .filter((row) => !row.steered)
+        .map(({ messageId, content }) => ({ messageId, content })),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -55,24 +67,40 @@ function observe(controller: Controller): () => void {
   return unsubscribe;
 }
 
-async function act(controller: Controller, command: { type: 'stop' } | { type: 'send'; text: string }) {
+async function act(controller: Controller, command: EmbedComposerCommand) {
   const state = controller.getState();
+  if (command.chatId && state.chatId !== command.chatId) return false;
   if (command.type === 'stop') {
     if (state.runState.type !== 'running') return false;
     await controller.cancel();
-  } else {
-    if (!canSend(state)) return false;
-    await controller.sendMessage({
+    return true;
+  }
+  if (!canSend(state)) return false;
+  if (command.type === 'remove-queued') return controller.cancelQueued(command.messageId);
+  if (command.type === 'edit-queued') {
+    await controller.editQueued(command.messageId, command.text);
+    return true;
+  }
+  await controller.sendMessage(
+    {
       role: 'user',
       content: [{ type: 'text', text: command.text }],
-      attachments: [],
+      attachments: (command.images ?? []).map(({ name, mediaType, base64 }, index) => ({
+        id: String(index),
+        type: 'image',
+        name,
+        contentType: mediaType,
+        status: { type: 'complete' },
+        content: [{ type: 'image', image: `data:${mediaType};base64,${base64}` }],
+      })),
       createdAt: new Date(),
       metadata: { custom: {} },
       parentId: null,
       sourceId: null,
-      runConfig: undefined,
-    });
-  }
+      runConfig: command.steer ? withSteer(undefined) : undefined,
+    },
+    command.command,
+  );
   return true;
 }
 
@@ -92,31 +120,42 @@ export function installBridge({
     controller = next;
     unsubscribe = observe(next);
   };
+  let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
     if (!id.success) return;
     const parsed = embedCommand.safeParse(input);
+    const command = parsed.success ? parsed.data : undefined;
+    if (command?.type === 'send') {
+      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(command) };
+      post({ type: 'result', requestId: id.data, ...(await lastSend.result) });
+      return;
+    }
+    post({ type: 'result', requestId: id.data, ...(await execute(command)) });
+  };
+  if (initialConfig) attach(init(initialConfig));
+
+  async function execute(command: z.output<typeof embedCommand> | undefined): Promise<Result> {
     let ok = false;
     try {
-      if (parsed.success) {
-        const command = parsed.data;
+      if (command) {
         if (command.type === 'init' && !controller) {
           attach(init(command.config));
           ok = true;
         } else if (command.type === 'open-chat' && controller) {
           attach(openChat(command.chatId));
           ok = true;
-        } else if (controller && (command.type === 'send' || command.type === 'stop')) {
+        } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
           ok = await act(controller, command);
         }
       }
-    } catch {
-      ok = false;
-    } finally {
-      post({ type: 'result', requestId: id.data, ok });
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409 && error.code === 'queued_message_gone') {
+        return { ok: false, code: 'queued_message_gone' };
+      }
     }
-  };
-  if (initialConfig) attach(init(initialConfig));
+    return { ok };
+  }
 }

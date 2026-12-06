@@ -28,24 +28,58 @@ export const embedConfig = z.object({
   fontScale: z.number().min(0.75).max(2).default(1),
 });
 
-export const embedCommand = z.discriminatedUnion('type', [
-  z.object({ version, requestId, type: z.literal('send'), text: z.string().refine((text) => text.trim() !== '') }),
-  z.object({ version, requestId, type: z.literal('stop') }),
-  z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
-  z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
-]);
+const image = z.object({
+  name: z.string().min(1),
+  mediaType: z.string().regex(/^image\/[a-zA-Z0-9.+-]+$/),
+  base64: z
+    .string()
+    .min(1)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+});
+const send = z.object({
+  version,
+  requestId,
+  type: z.literal('send'),
+  chatId: chatId.optional(),
+  text: z.string(),
+  images: z.array(image).max(5).optional(),
+  steer: z.boolean().optional(),
+  command: z.object({ name: z.string().min(1), source: z.string().min(1), args: z.string().optional() }).optional(),
+});
+
+export const embedQueueRows = z.array(z.object({ messageId: z.string(), content: z.string() }));
+
+export const embedCommand = z
+  .discriminatedUnion('type', [
+    send,
+    z.object({ version, requestId, type: z.literal('stop'), chatId: chatId.optional() }),
+    z.object({ version, requestId, type: z.literal('edit-queued'), chatId, messageId: z.string(), text: z.string() }),
+    z.object({ version, requestId, type: z.literal('remove-queued'), chatId, messageId: z.string() }),
+    z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
+    z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+  ])
+  .refine((command) => command.type !== 'send' || command.text.trim().length > 0 || Boolean(command.images?.length), {
+    message: 'Send requires text or an image',
+    path: ['text'],
+  });
+
+type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
+export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean }
+  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
   | { type: 'open-link'; url: string }
+  | { type: 'quote'; chatId: string; text: string }
   | {
       type: 'chat-state';
       chatId: string;
       load: 'idle' | 'loading' | 'ready' | 'error';
       runState: 'idle' | 'running' | 'cancelling' | 'error';
       queuedCount: number;
+      contextPercent?: number;
+      queueRows?: z.output<typeof embedQueueRows>;
       gatePending: boolean;
       canSend: boolean;
     }

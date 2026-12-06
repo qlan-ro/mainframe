@@ -103,3 +103,16 @@ In touch mode, work, thought and tool disclosures have 44 px targets. Tool
 titles wrap to keep long paths readable. Inset nested groups by 10 px per
 level and let code and output use the row width. Hide editor and task
 navigation controls that require desktop routes.
+
+## Composer on iOS
+
+The Shared transcript screen places the native composer below the embedded
+transcript. It uses a 17 pt input and scrollable model and permission controls.
+Attachment, send and stop targets are 44 pt. The queue sits above the composer
+in a capped scroll area with 44 pt Edit and Remove targets. During a run, an
+empty composer offers Stop. A draft can be queued or steered into the run.
+
+Quotes from the embedded transcript appear in the native draft. If a queued
+message leaves the queue before an edit is saved, the composer exits edit mode
+and keeps the edited text in the draft. The Transcript Embed artboard covers
+the WebView boundary. The composer and queue sit outside that boundary.

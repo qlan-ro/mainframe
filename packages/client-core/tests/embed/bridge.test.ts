@@ -10,11 +10,22 @@ describe('transcript embed bridge', () => {
     }
   });
 
-  it('checks protocol version, request ID, and nonblank prompt text', () => {
+  it('checks protocol version, and request ID', () => {
     const send = { version: 1, type: 'send', requestId: '1', text: 'Hello' };
     expect(embedCommand.safeParse(send).success).toBe(true);
     expect(embedCommand.safeParse({ ...send, version: 2 }).success).toBe(false);
-    expect(embedCommand.safeParse({ ...send, text: '  ' }).success).toBe(false);
     expect(embedCommand.safeParse({ version: 1, type: 'stop' }).success).toBe(false);
+  });
+
+  it('accepts an image-only send', () => {
+    const images = [{ name: 'fixture.png', mediaType: 'image/png', base64: 'Zg==' }];
+    const send = { version: 1, type: 'send', requestId: '1', text: '', images };
+    expect(embedCommand.safeParse(send)).toEqual({ success: true, data: send });
+  });
+
+  it('rejects whitespace-only sends without images', () => {
+    const send = { version: 1, type: 'send', requestId: '1', text: '  ' };
+    expect(embedCommand.safeParse(send).success).toBe(false);
+    expect(embedCommand.safeParse({ ...send, images: [] }).success).toBe(false);
   });
 });

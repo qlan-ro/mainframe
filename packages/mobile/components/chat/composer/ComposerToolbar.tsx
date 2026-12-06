@@ -1,3 +1,4 @@
+import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
 import { ArrowUp, Check, Plus, Shield, ClipboardList, Square } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
@@ -9,11 +10,15 @@ import type { ComposerSheetView } from './ComposerSheets';
 
 interface ComposerToolbarProps {
   config: ComposerConfig;
+  touch?: boolean;
   hasContent: boolean;
   isEditing: boolean;
   onAttach: () => void;
   onOpenSheet: (view: ComposerSheetView) => void;
   onSend: () => void;
+  onSteer?: () => void;
+  sendDisabled?: boolean;
+  contextPercent?: number;
   /** A turn is running: with nothing typed the send slot becomes Stop. */
   isWorking?: boolean;
   /** Stop was tapped and the run has not settled yet. */
@@ -24,11 +29,15 @@ interface ComposerToolbarProps {
 /** Bottom row of the composer card: attach button, config chips, send (or Stop) button. */
 export function ComposerToolbar({
   config,
+  touch = false,
   hasContent,
   isEditing,
   onAttach,
   onOpenSheet,
   onSend,
+  onSteer,
+  sendDisabled,
+  contextPercent,
   isWorking = false,
   isStopping = false,
   onStop,
@@ -43,10 +52,18 @@ export function ComposerToolbar({
     <View className="flex-row items-center" style={{ gap: 7, paddingHorizontal: 10, paddingVertical: 8 }}>
       <Pressable
         testID="composer-attach"
+        accessibilityRole="button"
+        accessibilityLabel="Add attachment"
         onPress={onAttach}
         hitSlop={7}
         className="items-center justify-center"
-        style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.chipBg, flexShrink: 0 }}
+        style={{
+          width: touch ? 44 : 30,
+          height: touch ? 44 : 30,
+          borderRadius: 15,
+          backgroundColor: t.chipBg,
+          flexShrink: 0,
+        }}
       >
         <Plus size={18} color={t.text2} />
       </Pressable>
@@ -60,6 +77,7 @@ export function ComposerToolbar({
         keyboardShouldPersistTaps="handled"
       >
         <ComposerChip
+          touch={touch}
           testID="composer-chip-model"
           dot={config.providerColor}
           label={config.modelLabel}
@@ -67,6 +85,7 @@ export function ComposerToolbar({
           onPress={() => onOpenSheet('model')}
         />
         <ComposerChip
+          touch={touch}
           testID="composer-chip-permission"
           icon={Shield}
           label={config.effectivePermissionLabel}
@@ -76,6 +95,7 @@ export function ComposerToolbar({
         />
         {config.planSupported ? (
           <ComposerChip
+            touch={touch}
             testID="composer-chip-plan"
             icon={ClipboardList}
             active={config.planMode}
@@ -84,16 +104,36 @@ export function ComposerToolbar({
         ) : null}
       </ScrollView>
 
+      {contextPercent !== undefined && (
+        <Text
+          accessibilityRole="text"
+          accessibilityLabel={`Context used: ${Math.round(contextPercent)} percent`}
+          className="text-xs text-mv-text"
+        >
+          {Math.round(contextPercent)}%
+        </Text>
+      )}
+      {onSteer && isWorking && hasContent && !isEditing && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onSteer}
+          disabled={sendDisabled}
+          className="min-h-11 justify-center px-2"
+        >
+          <Text className="text-mv-text">Steer</Text>
+        </Pressable>
+      )}
       {showStop ? (
         <Pressable
           testID={isStopping ? 'composer-stopping' : 'composer-stop'}
+          accessibilityRole="button"
           accessibilityLabel={isStopping ? 'Stopping' : 'Stop'}
           onPress={onStop}
           disabled={isStopping}
           className="items-center justify-center"
           style={{
-            width: 32,
-            height: 32,
+            width: touch ? 44 : 32,
+            height: touch ? 44 : 32,
             borderRadius: 16,
             flexShrink: 0,
             backgroundColor: hexAlpha(t.red, 0.12),
@@ -104,12 +144,15 @@ export function ComposerToolbar({
       ) : (
         <Pressable
           testID="composer-send"
+          accessibilityRole="button"
+          accessibilityLabel={isWorking && onSteer && !isEditing ? 'Queue message' : 'Send message'}
+          hitSlop={6}
           onPress={onSend}
-          disabled={!hasContent}
+          disabled={!hasContent || sendDisabled}
           className="items-center justify-center"
           style={{
-            width: 32,
-            height: 32,
+            width: touch ? 44 : 32,
+            height: touch ? 44 : 32,
             borderRadius: 16,
             flexShrink: 0,
             backgroundColor: isEditing ? t.green : hasContent ? t.accent : t.chipBg,

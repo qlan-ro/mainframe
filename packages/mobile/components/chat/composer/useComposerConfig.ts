@@ -74,7 +74,10 @@ export interface ComposerConfig {
   togglePlan: () => void;
 }
 
-export function useComposerConfig(chatId: string): ComposerConfig {
+export function useComposerConfig(
+  chatId: string,
+  activity?: { queuedCount: number; running: boolean },
+): ComposerConfig {
   // A draft session holds its pre-send config locally; writes stay off the daemon
   // until the first send creates the chat and seeds it (see persistDraftConfig).
   const isDraft = chatId === DRAFT_CHAT_ID;
@@ -232,7 +235,7 @@ export function useComposerConfig(chatId: string): ComposerConfig {
   const switchBlocked = switchSupported
     ? providerSwitchBlockedReason(
         realChat,
-        { queuedCount, running },
+        activity ?? { queuedCount, running },
         provider?.name ?? chat?.adapterId ?? 'The current provider',
       )
     : null;
