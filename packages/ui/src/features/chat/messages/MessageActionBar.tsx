@@ -9,7 +9,7 @@
  * More quotes the message into the composer and exports it as Markdown.
  */
 
-import { useEffect, useRef, useState, type FC } from 'react';
+import { useContext, useEffect, useRef, useState, type FC } from 'react';
 import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react';
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
@@ -22,6 +22,9 @@ import { useReplyText } from './use-reply-text';
 import { ActionIconButton } from './action-icon-button';
 import { AssistantForkAction } from './AssistantForkAction';
 import { TurnBookmarkButton, TurnBookmarkMenuItem, useTurnBookmarkAction } from './TurnBookmarkAction';
+
+import { NativeMessageActions } from './native-message-actions';
+import { NativeMessageActionButton } from './NativeMessageActionButton';
 
 // ── Copy button — shows check icon while in copied state ─────────────────────
 
@@ -134,6 +137,7 @@ const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkA
 // ── Root export ──────────────────────────────────────────────────────────────
 
 export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
+  const nativeActions = useContext(NativeMessageActions);
   const running = useIsMessageRunning(!user);
   const id = useMessageId();
   // A turn that waits on a request has not ended, though the thread reports itself idle.
@@ -143,6 +147,7 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   }, false);
   const bookmark = useTurnBookmarkAction();
   if (running || (!user && going)) return null;
+  if (nativeActions) return <NativeMessageActionButton show={nativeActions} bookmark={bookmark} />;
   return (
     <ActionBarPrimitive.Root autohide="never" className="flex items-center gap-0.5 text-muted-foreground">
       <CopyButton />

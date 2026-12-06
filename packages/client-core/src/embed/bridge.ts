@@ -66,7 +66,17 @@ export const embedCommand = z
 type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' } ? never : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
 
+export const embedMessageActions = z.object({
+  version,
+  type: z.literal('message-actions'),
+  chatId,
+  text: z.string(),
+  markdown: z.string(),
+  bookmark: z.object({ id: requestId, label: z.enum(['Bookmark turn', 'Remove turn bookmark']) }).optional(),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
+  | z.output<typeof embedMessageActions>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
   | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }

@@ -19,8 +19,12 @@ export function useTurnBookmarkAction() {
     label: saved ? 'Remove turn bookmark' : 'Bookmark turn',
     disabled: bookmarks.pending.has(messageId),
     toggle: () => {
-      if (saved) {
-        void bookmarks.change(saved, false);
+      const current = bookmarks.read();
+      if (!current.ready || current.pending.has(messageId)) return;
+      const savedNow = current.rows.find((row) => row.messageId === messageId);
+      if (Boolean(savedNow) !== Boolean(saved)) return;
+      if (savedNow) {
+        void bookmarks.change(savedNow, false);
         return;
       }
 

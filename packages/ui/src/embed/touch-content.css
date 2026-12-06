@@ -54,3 +54,13 @@
     max-width: 100%;
   }
 }
+
+:root[data-transcript-density='touch'] ::selection {
+  background: revert;
+  color: revert;
+}
+
+:root[data-transcript-density='touch'] [data-testid='chat-native-message-actions'] {
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}

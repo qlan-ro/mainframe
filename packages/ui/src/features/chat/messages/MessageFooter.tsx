@@ -3,6 +3,8 @@
  * on hover or keyboard focus and keeps its height, so nothing moves. The
  * tooltip has the full date, and for an agent's reply what it took.
  */
+import { useContext } from 'react';
+import { NativeMessageActions } from './native-message-actions';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { formatTurnDuration } from '../format-step';
@@ -66,14 +68,19 @@ export function MessageTime({ user = false }: { user?: boolean }) {
 }
 
 export function MessageFooter({ user = false, hideTime = false }: { user?: boolean; hideTime?: boolean }) {
+  const touch = useContext(NativeMessageActions) !== null;
   return (
     <div
       data-testid="chat-message-footer"
-      className={cn('mf-tr-footer mt-1 flex h-6 items-center gap-0.5 empty:hidden', user && 'justify-end')}
+      className={cn(
+        'mt-1 flex items-center gap-0.5 empty:hidden',
+        touch ? 'min-h-11' : 'mf-tr-footer h-6',
+        user && 'justify-end',
+      )}
     >
-      {!user && !hideTime && <MessageTime />}
+      {!touch && !user && !hideTime && <MessageTime />}
       <MessageActionBar user={user} />
-      {user && <MessageTime user />}
+      {!touch && user && <MessageTime user />}
     </div>
   );
 }

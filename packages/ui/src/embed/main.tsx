@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+import { NativeMessageActions } from '@/features/chat/messages/native-message-actions';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -18,11 +20,26 @@ import { installTouchTranscript } from './touch-transcript';
 declare global {
   interface Window {
     mainframeTranscriptConfig?: unknown;
+    mainframeTranscriptBookmark?: (id: string) => void;
   }
 }
 
+let actionSequence = 0;
+
 function Transcript({ controller, port }: { controller: AcpChatController; port: number }) {
   const runtime = useChatThreadRuntime(controller, port, { active: true, ownsComposer: false });
+  const pending = useRef<{ id: string; toggle: () => void } | undefined>(undefined);
+  useEffect(() => {
+    window.mainframeTranscriptBookmark = (id) => {
+      if (pending.current?.id !== id) return;
+      const { toggle } = pending.current;
+      pending.current = undefined;
+      toggle();
+    };
+    return () => {
+      delete window.mainframeTranscriptBookmark;
+    };
+  }, []);
   return (
     <DaemonPortProvider port={port}>
       <AssistantRuntimeProvider runtime={runtime}>
@@ -30,7 +47,23 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
           <TranscriptQuoteContext.Provider
             value={(text) => post({ type: 'quote', chatId: controller.getState().chatId, text })}
           >
-            <ChatThread nativeComposer />
+            <NativeMessageActions.Provider
+              value={({ text, markdown, bookmark }) => {
+                const id = String(++actionSequence);
+                pending.current = bookmark ? { id, toggle: bookmark.toggle } : undefined;
+                post({
+                  type: 'message-actions',
+                  chatId: controller.getState().chatId,
+                  text,
+                  markdown,
+                  bookmark: bookmark
+                    ? { id, label: bookmark.label === 'Bookmark turn' ? 'Bookmark turn' : 'Remove turn bookmark' }
+                    : undefined,
+                });
+              }}
+            >
+              <ChatThread nativeComposer />
+            </NativeMessageActions.Provider>
           </TranscriptQuoteContext.Provider>
         </TooltipProvider>
       </AssistantRuntimeProvider>
