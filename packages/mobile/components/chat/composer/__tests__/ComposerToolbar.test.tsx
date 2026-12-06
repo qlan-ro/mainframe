@@ -93,7 +93,7 @@ it('shows Auto without a marker when Claude confirms requested Auto', () => {
 
 it.each([false, true])('routes Steer and Queue message separately (disabled: %s)', (sendDisabled) => {
   const onSteer = vi.fn();
-  const { getByRole, onSend } = toolbar({ isWorking: true, hasContent: true, onSteer, sendDisabled });
+  const { getByRole, onSend } = toolbar({ touch: true, isWorking: true, hasContent: true, onSteer, sendDisabled });
   const steer = getByRole('button', { name: 'Steer' });
   const queue = getByRole('button', { name: 'Queue message' });
 
@@ -107,12 +107,15 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
 });
 
-it('keeps context usage with the primary action on touch layouts', () => {
-  const { getByTestId, getByText } = toolbar({ touch: true, contextPercent: 28.4 });
-
-  const actions = getByTestId('composer-primary-actions');
-  expect(actions.contains(getByText('28%'))).toBe(true);
-  expect(actions.contains(getByTestId('composer-send'))).toBe(true);
+it('renders a borderless touch toolbar with a disabled send and an accessible gauge', () => {
+  const { getByTestId, container } = toolbar({ touch: true, contextPercent: 28.4 });
+  for (const id of ['composer-attach', 'composer-chip-model', 'composer-chip-permission', 'composer-send']) {
+    const button = getByTestId(id);
+    expect(button.style.backgroundColor).toBe('');
+    expect(button.style.height).toBe('44px');
+  }
+  expect(getByTestId('composer-send')).toBeDisabled();
+  expect(container.querySelector('[data-accessibility-label="Context used: 28 percent"] svg')).toBeTruthy();
 });
 
 it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
@@ -137,6 +140,5 @@ it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
     expect(onOpenSheet).toHaveBeenCalledWith('perm');
     expect(getByText('· High').parentElement?.textContent).toBe(`${modelLabel} · High`);
     expect(getByRole('button', { name: 'Plan mode' })).toBeTruthy();
-    expect(getByText('28%')).toBeTruthy();
   },
 );

@@ -25,4 +25,8 @@ export const Polyline = ({ points, fill, stroke }: SvgProps & { points?: string 
   <polyline points={points} fill={fill} stroke={stroke} />
 );
 
+export const Circle = ({ cx, cy, r, fill, stroke }: React.ComponentProps<'circle'>) => (
+  <circle cx={cx} cy={cy} r={r} fill={fill} stroke={stroke} />
+);
+
 export default Svg;

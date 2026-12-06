@@ -33,8 +33,8 @@ function chipStyle(t: ChipTokens, { touch, shrink, active, hideLabel }: Composer
     paddingLeft: iconOnly ? 0 : touch ? 6 : 8,
     paddingRight: iconOnly ? 0 : touch ? 6 : 9,
     borderRadius: iconOnly && !hideLabel ? 15 : 9,
-    backgroundColor: active ? `rgba(${t.accentRGB},0.12)` : t.chipBg,
-    borderWidth: 0.5,
+    backgroundColor: touch ? undefined : active ? `rgba(${t.accentRGB},0.12)` : t.chipBg,
+    borderWidth: touch ? 0 : 0.5,
     borderColor: active ? `rgba(${t.accentRGB},0.28)` : 'transparent',
   };
 }
@@ -63,13 +63,14 @@ export function ComposerChip(props: ComposerChipProps) {
     <Pressable
       testID={testID}
       accessibilityRole="button"
+      accessibilityState={active === undefined ? undefined : { selected: active }}
       accessibilityLabel={testID === 'composer-chip-plan' ? 'Plan mode' : touch ? touchLabel : undefined}
       onPress={onPress}
       className="flex-row items-center"
       style={chipStyle(t, props, iconOnly)}
     >
       {dot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} /> : null}
-      {Icon ? <Icon size={iconOnly ? 16 : 13} color={active ? t.accent : (iconColor ?? t.text2)} /> : null}
+      {Icon ? <Icon size={touch ? 20 : iconOnly ? 16 : 13} color={active ? t.accent : (iconColor ?? t.text2)} /> : null}
       <ChipLabel {...props} tokens={t} />
       {permissionMismatch ? <MismatchDot color={t.amber} /> : null}
       {!iconOnly ? (
