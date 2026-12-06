@@ -87,10 +87,11 @@ fn is_only_tool_results(entry: &Value) -> bool {
 }
 
 fn is_chain_entry(entry: &Value) -> bool {
-    entry
-        .get("type")
-        .and_then(Value::as_str)
-        .is_some_and(|t| CHAIN_TYPES.contains(&t))
+    entry["isSidechain"].as_bool() != Some(true)
+        && entry
+            .get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|t| CHAIN_TYPES.contains(&t))
 }
 
 #[cfg(test)]
