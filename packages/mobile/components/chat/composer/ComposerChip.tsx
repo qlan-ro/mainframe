@@ -39,17 +39,20 @@ export function ComposerChip({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={testID === 'composer-chip-plan' ? 'Plan mode' : undefined}
+      accessibilityLabel={
+        testID === 'composer-chip-plan' ? 'Plan mode' : touch ? [label, suffix].filter(Boolean).join(' ') : undefined
+      }
       onPress={onPress}
       className="flex-row items-center"
       style={{
         gap: iconOnly ? 0 : 5,
         height: touch ? 44 : 30,
-        flexShrink: 0,
+        flexShrink: touch && !iconOnly ? 1 : 0,
+        minWidth: touch ? 44 : undefined,
         width: iconOnly ? (touch ? 44 : 30) : undefined,
         justifyContent: 'center',
-        paddingLeft: iconOnly ? 0 : 8,
-        paddingRight: iconOnly ? 0 : 9,
+        paddingLeft: iconOnly ? 0 : touch ? 6 : 8,
+        paddingRight: iconOnly ? 0 : touch ? 6 : 9,
         borderRadius: iconOnly ? 15 : 9,
         backgroundColor: active ? `rgba(${t.accentRGB},0.12)` : t.chipBg,
         borderWidth: 0.5,
@@ -61,12 +64,19 @@ export function ComposerChip({
       {label ? (
         <Text
           numberOfLines={1}
-          style={{ color: active ? t.accent : t.text, fontSize: 13, fontWeight: '600', letterSpacing: -0.1 }}
+          style={{
+            flexShrink: touch ? 1 : 0,
+            color: active ? t.accent : t.text,
+            fontSize: 13,
+            fontWeight: '600',
+            letterSpacing: -0.1,
+          }}
         >
           {label}
+          {touch && suffix ? ` ${suffix}` : null}
         </Text>
       ) : null}
-      {suffix ? (
+      {!touch && suffix ? (
         <Text numberOfLines={1} style={{ color: t.text3, fontSize: 13, fontWeight: '500' }}>
           {suffix}
         </Text>
@@ -78,7 +88,9 @@ export function ComposerChip({
           style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.amber }}
         />
       ) : null}
-      {!iconOnly ? <ChevronDown size={12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} /> : null}
+      {!iconOnly && !touch ? (
+        <ChevronDown size={12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} />
+      ) : null}
     </Pressable>
   );
 }

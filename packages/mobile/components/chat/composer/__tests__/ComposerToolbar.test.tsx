@@ -106,3 +106,11 @@ it.each([false, true])('routes Steer and Queue message separately (disabled: %s)
   expect(onSend).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
   expect(onSteer).toHaveBeenCalledTimes(sendDisabled ? 0 : 1);
 });
+
+it('keeps context usage with the primary action on touch layouts', () => {
+  const { getByTestId, getByText } = toolbar({ touch: true, contextPercent: 28.4 });
+
+  const actions = getByTestId('composer-primary-actions');
+  expect(actions.contains(getByText('28%'))).toBe(true);
+  expect(actions.contains(getByTestId('composer-send'))).toBe(true);
+});

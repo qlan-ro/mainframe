@@ -131,6 +131,14 @@
       "x": 0,
       "y": 0
     },
+    "Chat-ComposerMobile.dc.html": {
+      "h": 710,
+      "page": "composer",
+      "title": "Chat — iOS composer",
+      "w": 865,
+      "x": 3800,
+      "y": 2600
+    },
     "Chat-ComposerFlow.dc.html": {
       "h": 751,
       "page": "composer",
@@ -726,6 +734,7 @@
     "Chat-States-Failures.dc.html",
     "Chat-States-Live.dc.html",
     "Chat-Composer.dc.html",
+    "Chat-ComposerMobile.dc.html",
     "Chat-ComposerFocus.dc.html",
     "Chat-Composer-Questions.dc.html",
     "Chat-ComposerSteer.dc.html",

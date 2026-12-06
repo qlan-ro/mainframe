@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat — iOS composer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px system-ui, sans-serif; color: #1f1f1f; background: #f1f1f3; }
+main { display: flex; align-items: flex-start; gap: 20px; padding: 20px; }
+section { height: 670px; display: flex; flex: none; flex-direction: column; background: #fafafa; }
+header { padding: 18px 14px; border-bottom: 1px solid #e6e6e8; font-weight: 600; }
+article { flex: 1; padding: 16px; }
+article p { margin: 0 0 16px; }
+.card { margin: 6px 8px 10px; border: 1px solid #cfcfd4; border-radius: 16px; background: white; }
+.focused { border-color: #5c5c61; }
+.input { padding: 8px 16px 2px; font-size: 17px; line-height: 22px; }
+.placeholder { color: #77777c; }
+.toolbar, .config, .actions { display: flex; align-items: center; gap: 4px; }
+.toolbar { padding: 4px 6px; }
+.config { flex: 1; min-width: 0; }
+.chip, .actions { height: 44px; background: #f4f4f4; border-radius: 9px; }
+.chip { min-width: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 6px; font-size: 13px; font-weight: 600; }
+.model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c76b4a; }
+.actions { flex: none; gap: 5px; padding-left: 7px; border-radius: 16px; font-size: 12px; }
+.icon { flex: none; width: 44px; border-radius: 15px; font-size: 18px; }
+.send { background: #0a84ff; color: white; }
+.keyboard { height: 228px; background: #d3d5db; padding: 30px 6px 0; display: grid; align-content: start; gap: 8px; }
+.keys { display: flex; justify-content: center; gap: 4px; }
+.keys span { display: grid; place-items: center; width: 9%; height: 38px; border-radius: 5px; background: white; }
+</style>
+</helmet>
+<main>
+<section style="width: 375px" aria-label="375 point idle chat">
+<header>‹ &nbsp; Market schedule</header>
+<article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
+<div class="card">
+<div class="input placeholder">Reply to Mainframe…</div>
+<div class="toolbar">
+<div class="chip icon">+</div>
+<div class="config"><div class="chip"><i class="dot"></i><span class="model">Claude Sonnet 4.6 Extended · High</span></div><div class="chip">♧ Unattended</div></div>
+<div class="actions">28% <div class="chip icon">↑</div></div>
+</div>
+</div>
+</section>
+<section style="width: 430px" aria-label="430 point focused chat">
+<header>‹ &nbsp; Market schedule</header>
+<article><p>Draft a weekend market schedule.</p><p>The vendor setup starts at 8 a.m. and the market opens at 10 a.m.</p></article>
+<div class="card focused">
+<div class="input">Add a note about the rain plan.<br>Include the indoor stall map.</div>
+<div class="toolbar">
+<div class="chip icon">+</div>
+<div class="config"><div class="chip"><i class="dot"></i><span class="model">Claude Sonnet 4.6 Extended · High</span></div><div class="chip">♧ Unattended</div></div>
+<div class="actions">28% <div class="chip icon send">↑</div></div>
+</div>
+</div>
+<div class="keyboard" aria-hidden="true">
+<div class="keys"><span>Q</span><span>W</span><span>E</span><span>R</span><span>T</span><span>Y</span><span>U</span><span>I</span><span>O</span><span>P</span></div>
+<div class="keys"><span>A</span><span>S</span><span>D</span><span>F</span><span>G</span><span>H</span><span>J</span><span>K</span><span>L</span></div>
+<div class="keys"><span>Z</span><span>X</span><span>C</span><span>V</span><span>B</span><span>N</span><span>M</span></div>
+<div class="keys"><span style="width: 58%">space</span><span style="width: 18%">return</span></div>
+</div>
+</section>
+</main>
+</x-dc>
+</body>
+</html>
