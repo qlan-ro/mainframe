@@ -1,3 +1,4 @@
+import { ApiRequestError } from '../../../lib/api';
 import { setComposerQuote } from '../../../store/composer-quote';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
@@ -7,7 +8,7 @@ import { decodeEmbedEvent, embedExternalLink } from '../../../lib/transcript-bri
 
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 type Command = ChatCommand | { type: 'init'; config: object } | { type: 'open-chat'; chatId: string };
-type CommandOutcome = 'accepted' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
+type CommandOutcome = 'accepted' | 'queued_message_gone' | 'rejected' | 'timeout' | 'page-reset' | 'unavailable';
 
 function commandDiagnostic(command: Command, outcome: CommandOutcome, started: number) {
   if (process.env.EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS === '1') {
@@ -80,8 +81,8 @@ export function useTranscriptBridge(
       setReadyGeneration(generation);
     }
     if (event.type === 'error') setFailed(true);
-    if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : 'rejected');
-    if (event.type === 'chat-state') {
+    if (event.type === 'result') acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
+    if (event.type === 'chat-state' && event.chatId === chatId) {
       setState({
         chatId: event.chatId,
         load: event.load,
@@ -167,9 +168,11 @@ async function daemonConnection() {
 function useBridgeRequests(document: string, generation: string) {
   const web = useRef<WebView>(null);
   const sequence = useRef(0);
-  const pending = useRef<{ id: string; resolve: (outcome: CommandOutcome) => void; done: Promise<boolean> } | null>(
-    null,
-  );
+  const pending = useRef<{
+    id: string;
+    resolve: (outcome: CommandOutcome) => void;
+    done: Promise<CommandOutcome>;
+  } | null>(null);
 
   useEffect(
     () => () => {
@@ -193,23 +196,32 @@ function useBridgeRequests(document: string, generation: string) {
       if (!web.current || !active()) return commandDiagnostic(command, 'unavailable', started);
       const id = String(++sequence.current);
       const message = JSON.stringify({ ...command, version: 1, requestId: id });
-      let finish!: (ok: boolean) => void;
-      const done = new Promise<boolean>((resolve) => {
+      let finish!: (outcome: CommandOutcome) => void;
+      const done = new Promise<CommandOutcome>((resolve) => {
         finish = resolve;
       });
-      const timeout = setTimeout(() => acknowledge(id, 'timeout'), 35000);
+      const inject = () =>
+        web.current?.injectJavaScript(
+          `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
+        );
+      const retry = command.type === 'send' ? setInterval(inject, 35000) : undefined;
+      const timeout = command.type === 'send' ? undefined : setTimeout(() => acknowledge(id, 'timeout'), 35000);
       pending.current = {
         id,
         done,
         resolve: (outcome) => {
           clearTimeout(timeout);
-          finish(commandDiagnostic(command, outcome, started));
+          clearInterval(retry);
+          finish(outcome);
         },
       };
-      web.current.injectJavaScript(
-        `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptReceive?.(${message}); true;`,
-      );
-      return done;
+      inject();
+      const outcome = await done;
+      if (outcome === 'queued_message_gone') throw new ApiRequestError(409, 'Conflict', outcome);
+      if (outcome === 'page-reset' && command.type === 'send') {
+        throw new Error('Delivery could not be confirmed. Check the conversation before sending again.');
+      }
+      return commandDiagnostic(command, outcome, started);
     },
     [document],
   );

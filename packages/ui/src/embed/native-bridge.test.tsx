@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@/lib/api/http';
 import { installBridge } from './native-bridge';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 
@@ -75,7 +76,7 @@ it('sends image-only steers and guards queued edits against the wrong chat', asy
   installBridge({ init: () => controller, openChat: () => controller });
   const receive = window.mainframeTranscriptReceive!;
   await receive({ version: 1, requestId: 'init', type: 'init', config });
-  await receive({
+  const send = {
     version: 1,
     requestId: 'send',
     type: 'send',
@@ -83,7 +84,10 @@ it('sends image-only steers and guards queued edits against the wrong chat', asy
     text: '',
     steer: true,
     images: [{ name: 'fixture.png', mediaType: 'image/png', base64: 'AAAA' }],
-  });
+  };
+  await Promise.all([receive(send), receive(send)]);
+  await receive(send);
+  expect(sendMessage).toHaveBeenCalledOnce();
   expect(sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({
       attachments: [
@@ -101,4 +105,22 @@ it('sends image-only steers and guards queued edits against the wrong chat', asy
   expect(controller.editQueued).not.toHaveBeenCalled();
   await receive({ ...edit, chatId: 'first' });
   expect(controller.editQueued).toHaveBeenCalledWith('queued', 'Updated');
+  const publish = vi.fn();
+  window.ReactNativeWebView = { postMessage: (json) => publish(JSON.parse(json)) };
+  controller.editQueued.mockRejectedValueOnce(new ApiRequestError('Conflict', [], 409, 'queued_message_gone'));
+  await receive({ ...edit, chatId: 'first' });
+  expect(publish).toHaveBeenLastCalledWith({
+    version: 1,
+    type: 'result',
+    requestId: 'edit',
+    ok: false,
+    code: 'queued_message_gone',
+  });
+  const remove = { version: 1, requestId: 'remove', type: 'remove-queued', messageId: 'queued' };
+  await receive({ ...remove, chatId: 'second' });
+  expect(controller.cancelQueued).not.toHaveBeenCalled();
+  await receive({ ...remove, chatId: 'first' });
+  expect(controller.cancelQueued).toHaveBeenCalledWith('queued');
+  await receive({ ...send, requestId: 'queue', text: 'Follow up', steer: false, images: [] });
+  expect(sendMessage).toHaveBeenLastCalledWith(expect.objectContaining({ runConfig: undefined }), undefined);
 });

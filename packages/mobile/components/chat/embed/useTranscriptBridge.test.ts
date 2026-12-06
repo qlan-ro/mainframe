@@ -3,6 +3,18 @@ import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
 import { useTranscriptBridge } from './useTranscriptBridge';
 
+vi.mock('../../../lib/api', () => ({
+  ApiRequestError: class extends Error {
+    constructor(
+      readonly status: number,
+      message: string,
+      readonly code: string,
+    ) {
+      super(message);
+    }
+  },
+}));
+
 vi.mock('expo-secure-store', () => {
   const values = new Map<string, string>();
   return {
@@ -18,7 +30,7 @@ vi.mock('../../../lib/auth', () => ({
   getActiveToken: async () => (await getToken('paired-daemon')) ?? 'fixture-token',
 }));
 
-it('keeps the transcript after a command times out and opens another chat in the same page', async () => {
+it('replays the same send after an ACK timeout and accepts a late result', async () => {
   vi.useFakeTimers();
   try {
     const { result, rerender, unmount } = renderHook(
@@ -39,13 +51,35 @@ it('keeps the transcript after a command times out and opens another chat in the
     await act(async () => vi.advanceTimersByTimeAsync(34_999));
     expect(vi.getTimerCount()).toBe(1);
     await act(async () => vi.advanceTimersByTimeAsync(1));
-    expect(await delivery).toBe(false);
+    expect(injectJavaScript.mock.calls[2]).toEqual(injectJavaScript.mock.calls[1]);
+    await act(async () => emit({ type: 'result', requestId: '2', ok: true }));
+    expect(await delivery).toBe(true);
     expect(result.current.failed).toBe(false);
     expect(result.current.state.canSend).toBe(true);
+    await act(async () =>
+      emit({
+        type: 'chat-state',
+        chatId: 'stale',
+        load: 'ready',
+        runState: 'idle',
+        canSend: false,
+        queuedCount: 0,
+      }),
+    );
+    expect(result.current.state.chatId).toBe('first');
+    const edit = result.current.chatRequest('first', {
+      type: 'edit-queued',
+      chatId: 'first',
+      messageId: 'q1',
+      text: 'Keep my edit',
+    });
+    const conflict = expect(edit).rejects.toMatchObject({ status: 409, code: 'queued_message_gone' });
+    await act(async () => emit({ type: 'result', requestId: '3', ok: false, code: 'queued_message_gone' }));
+    await conflict;
 
     await act(async () => rerender({ chatId: 'second' }));
-    expect(injectJavaScript.mock.calls[2][0]).toContain('"type":"open-chat","chatId":"second"');
-    await act(async () => emit({ type: 'result', requestId: '3', ok: true }));
+    expect(injectJavaScript.mock.calls[4][0]).toContain('"type":"open-chat","chatId":"second"');
+    await act(async () => emit({ type: 'result', requestId: '4', ok: true }));
     unmount();
   } finally {
     vi.useRealTimers();

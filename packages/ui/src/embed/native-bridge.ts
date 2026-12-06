@@ -5,6 +5,7 @@ import {
   type EmbedEvent,
   type EmbedComposerCommand,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { ApiRequestError } from '@/lib/api/http';
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
@@ -21,6 +22,8 @@ type EventPayload<T = EmbedEvent> = T extends EmbedEvent ? Omit<T, 'version'> : 
 export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
+
+type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
 
 type Controller = Pick<
   AcpChatController,
@@ -118,16 +121,27 @@ export function installBridge({
     controller = next;
     unsubscribe = observe(next);
   };
+  let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
     const id = embedRequestId.safeParse(
       input && typeof input === 'object' && 'requestId' in input ? input.requestId : undefined,
     );
     if (!id.success) return;
     const parsed = embedCommand.safeParse(input);
+    const command = parsed.success ? parsed.data : undefined;
+    if (command?.type === 'send') {
+      if (lastSend?.id !== id.data) lastSend = { id: id.data, result: execute(command) };
+      post({ type: 'result', requestId: id.data, ...(await lastSend.result) });
+      return;
+    }
+    post({ type: 'result', requestId: id.data, ...(await execute(command)) });
+  };
+  if (initialConfig) attach(init(initialConfig));
+
+  async function execute(command: z.output<typeof embedCommand> | undefined): Promise<Result> {
     let ok = false;
     try {
-      if (parsed.success) {
-        const command = parsed.data;
+      if (command) {
         if (command.type === 'init' && !controller) {
           attach(init(command.config));
           ok = true;
@@ -138,11 +152,11 @@ export function installBridge({
           ok = await act(controller, command);
         }
       }
-    } catch {
-      ok = false;
-    } finally {
-      post({ type: 'result', requestId: id.data, ok });
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 409 && error.code === 'queued_message_gone') {
+        return { ok: false, code: 'queued_message_gone' };
+      }
     }
-  };
-  if (initialConfig) attach(init(initialConfig));
+    return { ok };
+  }
 }

@@ -6,6 +6,7 @@ import { useColorScheme } from 'nativewind';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 
 interface ComposerChipProps {
+  touch?: boolean;
   dot?: string;
   icon?: LucideIcon;
   iconColor?: string;
@@ -19,6 +20,7 @@ interface ComposerChipProps {
 
 /** A single toolbar selector chip: dot/icon + label + optional dim suffix (VCChip). */
 export function ComposerChip({
+  touch,
   dot,
   icon: Icon,
   iconColor,
@@ -36,13 +38,15 @@ export function ComposerChip({
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={testID === 'composer-chip-plan' ? 'Plan mode' : undefined}
       onPress={onPress}
       className="flex-row items-center"
       style={{
         gap: iconOnly ? 0 : 5,
-        height: 30,
+        height: touch ? 44 : 30,
         flexShrink: 0,
-        width: iconOnly ? 30 : undefined,
+        width: iconOnly ? (touch ? 44 : 30) : undefined,
         justifyContent: 'center',
         paddingLeft: iconOnly ? 0 : 8,
         paddingRight: iconOnly ? 0 : 9,

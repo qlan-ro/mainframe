@@ -252,6 +252,7 @@ export const Composer = memo(function Composer({
 
             <ComposerToolbar
               config={config}
+              touch={shared}
               hasContent={hasContent}
               isEditing={!!isEditing}
               onAttach={() => {

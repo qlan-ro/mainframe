@@ -29,7 +29,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
               </Text>
               <Pressable
                 accessibilityRole="button"
-                className="min-h-11 justify-center px-2"
+                className="min-h-11 min-w-11 items-center justify-center px-2"
                 onPress={() => {
                   setEditing(row);
                   setPrefill(row.content);
@@ -39,7 +39,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                className="min-h-11 justify-center px-2"
+                className="min-h-11 min-w-11 items-center justify-center px-2"
                 onPress={() => {
                   void issue({ type: 'remove-queued', chatId, messageId: row.messageId }).catch(() =>
                     Alert.alert('Could not remove queued message'),
@@ -55,7 +55,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
       <Composer
         shared
         contextPercent={current ? state.contextPercent : undefined}
-        queuedCount={current ? state.queueRows.length : 0}
+        queuedCount={current ? state.queuedCount : 0}
         chatId={chatId}
         projectId={chat?.projectId}
         projectPath={project?.path}

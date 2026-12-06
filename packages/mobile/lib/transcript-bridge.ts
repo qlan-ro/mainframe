@@ -19,7 +19,7 @@ export function embedExternalLink(value: string, document: string, endpoint: str
 
 type BridgeEvent =
   | { type: 'ready' | 'error' }
-  | { type: 'result'; requestId: string; ok: boolean }
+  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -46,7 +46,11 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'open-link':
         return typeof event.url === 'string' ? event : undefined;
       case 'result':
-        return typeof event.requestId === 'string' && typeof event.ok === 'boolean' ? event : undefined;
+        return typeof event.requestId === 'string' &&
+          typeof event.ok === 'boolean' &&
+          (event.code === undefined || (!event.ok && event.code === 'queued_message_gone'))
+          ? event
+          : undefined;
       case 'chat-state':
         return typeof event.chatId === 'string' &&
           typeof event.canSend === 'boolean' &&

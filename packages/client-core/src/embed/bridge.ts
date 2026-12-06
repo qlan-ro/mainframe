@@ -64,7 +64,7 @@ export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean }
+  | { type: 'result'; requestId: string; ok: boolean; code?: 'queued_message_gone' }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
