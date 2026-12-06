@@ -32,7 +32,9 @@ pub async fn create_skill(
         &input.content,
     );
     let file_path = skill_dir.join("SKILL.md");
-    fs::write(&file_path, &content).await?;
+    mainframe_runtime::fs::write_atomic(&file_path, content.as_bytes(), false)
+        .await
+        .map_err(std::io::Error::other)?;
 
     let id = format!(
         "{ADAPTER_ID}:{}:{}",
@@ -64,7 +66,9 @@ pub async fn update_skill(
         .find(|s| s.id == skill_id)
         .ok_or_else(|| SkillsError::SkillNotFound(skill_id.to_string()))?;
 
-    fs::write(&skill.file_path, content).await?;
+    mainframe_runtime::fs::write_atomic(Path::new(&skill.file_path), content.as_bytes(), false)
+        .await
+        .map_err(std::io::Error::other)?;
 
     let attributes = parse_frontmatter(content).attributes;
     Ok(Skill {

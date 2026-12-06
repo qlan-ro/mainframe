@@ -104,7 +104,9 @@ pub async fn update_agent(
         .find(|a| a.id == agent_id)
         .ok_or_else(|| SkillsError::AgentNotFound(agent_id.to_string()))?;
 
-    fs::write(&agent.file_path, content).await?;
+    mainframe_runtime::fs::write_atomic(Path::new(&agent.file_path), content.as_bytes(), false)
+        .await
+        .map_err(std::io::Error::other)?;
 
     let derived = derive_agent_description(content);
     Ok(AgentConfig {
@@ -131,3 +133,7 @@ pub async fn delete_agent(agent_id: &str, project_path: &str) -> Result<(), Skil
 #[cfg(test)]
 #[path = "agents_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_tests_atomic.rs"]
+mod atomic_tests;
