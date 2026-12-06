@@ -111,7 +111,7 @@ impl ClaudeSession {
                 tool_name = ?response.tool_name,
                 "stdin unavailable, response dropped"
             );
-            return Ok(());
+            return Err(AdapterError::NotSpawned(self.id.clone()));
         };
         let behavior_str = if response.behavior == ControlBehavior::Allow {
             "allow"

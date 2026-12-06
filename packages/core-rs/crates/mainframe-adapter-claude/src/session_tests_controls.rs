@@ -224,3 +224,7 @@ async fn leaving_planning_tracks_the_auto_response() {
     assert_eq!(s.effective_permission_mode(), Some(PermissionMode::Plan));
     assert_eq!(sink.auto_refusals(), 1);
 }
+
+#[cfg(test)]
+#[path = "session_tests_controls_tests_permission_delivery.rs"]
+mod tests_permission_delivery;
