@@ -70,7 +70,7 @@ it('offers no diff for a denied edit: the change never happened', () => {
   expect(toggle).toHaveAccessibleName('Done: Edited 2 files, 1 denied');
   fireEvent.click(toggle);
   expect(screen.getByTestId('chat-row-e2-toggle')).toHaveAccessibleName(/^Denied editing .*e2\.ts$/);
-  expect(screen.getByTestId('chat-row-open-diff-e1')).toBeInTheDocument();
+  expect(screen.getByTestId('chat-row-open-diff-e1')).toHaveAttribute('data-transcript-desktop-action');
   expect(screen.queryByTestId('chat-row-open-diff-e2')).toBeNull();
 });
 

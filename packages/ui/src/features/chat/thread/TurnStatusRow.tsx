@@ -170,7 +170,12 @@ export function TurnStatusRow() {
   const finished = useFinishedFlash(count);
   if (!isRunning && !waiting && !count && !finished) return null;
   return (
-    <div data-testid="chat-turn-status" role="status" className="flex h-7 min-w-0 items-center gap-2 px-1 text-sm">
+    <div
+      data-transcript-turn-status
+      data-testid="chat-turn-status"
+      role="status"
+      className="flex h-7 min-w-0 items-center gap-2 px-1 text-sm"
+    >
       {isRunning && <RunningStatus />}
       {waiting && <WaitingStatus />}
       {(isRunning || waiting) && (count > 0 || finished > 0) && <Separator />}

@@ -120,7 +120,7 @@ export function DiffBody({
         <CodeBlockActions>
           <WrapToggle wrap={wrap} onToggle={toggle} testId={`${testId}-wrap`} />
           {onOpenDiff && (
-            <CodeAction label="Open in the diff editor" testId={`${testId}-open-diff`} onClick={onOpenDiff}>
+            <CodeAction desktopOnly label="Open in the diff editor" testId={`${testId}-open-diff`} onClick={onOpenDiff}>
               <GitCompare />
             </CodeAction>
           )}

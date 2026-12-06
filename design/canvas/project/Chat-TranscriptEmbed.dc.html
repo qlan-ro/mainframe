@@ -20,6 +20,10 @@
 .work-steps { border-left: 1px solid var(--border); padding-left: 10px; }
 summary { cursor: pointer; list-style: none; }
 summary::after { content: ' ›'; }
+.tool-output { margin: 0; border: 1px solid var(--border); border-radius: 6px; }
+.tool-output pre { margin: 0; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-output footer { display: flex; justify-content: flex-end; padding: 4px 8px; }
+.tool-output button { min-width: 44px; min-height: 44px; font: inherit; }
 .answer { margin-top: 12px; }
 .gate { margin-top: 24px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); overflow-wrap: anywhere; }
 .gate h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
@@ -45,7 +49,13 @@ summary::after { content: ' ›'; }
         <details open>
           <summary class="work-row">Read 2 files</summary>
           <div class="work-steps">
-            <details><summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary><p>Plant two seeds.</p></details>
+            <details open>
+              <summary class="work-row">Searched garden/north-bed/planting-calendar.txt</summary>
+              <div class="tool-output">
+                <pre>Plant two seeds.</pre>
+                <footer><button>Copy</button></footer>
+              </div>
+            </details>
           </div>
         </details>
       </div>
@@ -94,7 +104,13 @@ summary::after { content: ' ›'; }
         <details open>
           <summary class="work-row">Read 2 files</summary>
           <div class="work-steps">
-            <details><summary class="work-row">Read garden/north-bed/planting-calendar.txt</summary><p>Plant two seeds.</p></details>
+            <details open>
+              <summary class="work-row">Searched garden/north-bed/planting-calendar.txt</summary>
+              <div class="tool-output">
+                <pre>Plant two seeds.</pre>
+                <footer><button>Copy</button></footer>
+              </div>
+            </details>
           </div>
         </details>
       </div>

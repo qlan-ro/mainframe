@@ -69,6 +69,7 @@ it('opens as an agent tab in the workspace, once, by its call', () => {
   render(<TurnFixture rootId="opens" messages={[user('Hi'), assistant([agent(), text('Done')], 'm')]} />);
   fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
   const action = screen.getByTestId('chat-task-open-agent');
+  expect(action).toHaveAttribute('data-transcript-desktop-action');
   expect(action).toHaveAccessibleName('Open Inspect files in the workspace');
   fireEvent.click(action);
   fireEvent.click(action);
@@ -112,7 +113,9 @@ it('opens its own agents and files as its parent’s, not as the conversation’
   expect(tabs().map(({ chatId }) => chatId)).toEqual(['parent']);
   expect(tab.getByTestId('chat-row-read')).toHaveTextContent(/src\/a\.ts/);
   expect(tab.getByTestId('chat-row-read')).not.toHaveTextContent('/wt/parent');
-  fireEvent.click(tab.getByTestId('chat-row-open-file-read'));
+  const openFile = tab.getByTestId('chat-row-open-file-read');
+  expect(openFile).toHaveAttribute('data-transcript-desktop-action');
+  fireEvent.click(openFile);
   // Opening a file reveals the workspace first (#439), then opens it there.
   expect(intents).toEqual([
     { type: 'activate-surface', surface: 'workspace' },

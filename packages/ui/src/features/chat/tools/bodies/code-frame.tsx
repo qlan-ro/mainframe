@@ -107,6 +107,7 @@ export function CodeAction({
   testId,
   onClick,
   className,
+  desktopOnly = false,
   children,
   'aria-pressed': pressed,
 }: {
@@ -114,6 +115,7 @@ export function CodeAction({
   testId: string;
   onClick: () => void;
   className?: string;
+  desktopOnly?: boolean;
   children: ReactNode;
   'aria-pressed'?: boolean;
 }) {
@@ -122,6 +124,7 @@ export function CodeAction({
       type="button"
       variant="ghost"
       size="icon-xs"
+      data-transcript-desktop-action={desktopOnly || undefined}
       aria-label={label}
       aria-pressed={pressed}
       title={label}

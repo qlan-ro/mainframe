@@ -202,6 +202,7 @@ export function RowAction({
   onClick,
   hoverOnly = false,
   busy = false,
+  desktopOnly = false,
   ref,
   children,
 }: {
@@ -212,6 +213,7 @@ export function RowAction({
   hoverOnly?: boolean;
   /** Under way: it keeps its place and focus, and takes no second click. */
   busy?: boolean;
+  desktopOnly?: boolean;
   ref?: Ref<HTMLButtonElement>;
   children: ReactNode;
 }) {
@@ -220,6 +222,8 @@ export function RowAction({
       ref={ref}
       type="button"
       data-testid={testId}
+      data-transcript-row-action
+      data-transcript-desktop-action={desktopOnly || undefined}
       aria-label={label}
       title={label}
       aria-disabled={busy || undefined}

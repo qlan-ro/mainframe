@@ -22,6 +22,9 @@ it('is a Trace row that stays collapsed until the viewer opens it', () => {
   show('Check the package managers first.');
   const toggle = screen.getByTestId('chat-thought-a-0-toggle');
   expect(toggle).toHaveAttribute('data-slot', 'trace-collapsible-trigger');
+  expect(toggle.parentElement).toHaveAttribute('data-transcript-row-line');
+  const workToggle = screen.getByTestId(/^chat-work-toggle-/);
+  expect(workToggle.parentElement).toHaveAttribute('data-transcript-work-line');
   expect(toggle).toHaveAccessibleName(/^Thought/);
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('Check the package managers first.')).toBeNull();

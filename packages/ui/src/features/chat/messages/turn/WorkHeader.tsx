@@ -79,6 +79,7 @@ function AgentsCount({ turn, live }: { turn: Turn; live: LiveChildren }) {
     <button
       type="button"
       data-testid={`chat-work-agents-${encodeURIComponent(turn.key)}`}
+      data-transcript-work-agents
       aria-label={`${[counts.who, needs].filter(Boolean).join(' · ')}: show ${target}`}
       onClick={() => reveal(first.toolCallId)}
       className={COUNT_CLASS}
@@ -112,7 +113,7 @@ export function WorkHeader({ turn }: { turn: Turn }) {
       onOpenChange={() => toggle(turn.key)}
       retain={false}
     >
-      <div className="flex min-h-7 w-full min-w-0 items-center gap-1">
+      <div data-transcript-work-line className="flex min-h-7 w-full min-w-0 items-center gap-1">
         <TraceCollapsibleTrigger
           data-testid={`chat-work-toggle-${encodeURIComponent(turn.key)}`}
           // The steps are in their own messages, not in a content of this collapsible.

@@ -165,6 +165,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
             )}
             <RowAction
               label={`Open ${title} in the workspace`}
+              desktopOnly
               testId={`chat-task-open-${part.toolCallId}`}
               onClick={open}
             >
