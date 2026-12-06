@@ -90,7 +90,7 @@ async fn copied_history_from_another_session_reads_the_whole_file() {
 }
 
 #[tokio::test]
-async fn a_line_that_is_not_utf8_reads_the_whole_file() {
+async fn invalid_utf8_in_tail_falls_back_to_full_read_that_keeps_later_lines() {
     let mut bytes = Builder::default().turns(4).text().into_bytes();
     bytes.extend_from_slice(b"\xff\xfe broken\n");
     bytes.extend(Builder::default().turns(3).text().into_bytes());
@@ -98,7 +98,15 @@ async fn a_line_that_is_not_utf8_reads_the_whole_file() {
     let path = dir.path().join("session.jsonl");
     std::fs::write(&path, bytes).unwrap();
     let path = path.to_str().unwrap();
-    // The cut would sit past the bad line, where the full read never gets.
+    let mut rows = Vec::new();
+    crate::history::reader::visit_lines(path, |line| rows.push(line.to_owned())).unwrap();
+    let later = Builder::default().turns(3).text();
+    assert!(
+        rows.iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .ends_with(&later.lines().collect::<Vec<_>>(),)
+    );
     let found = read_tail(
         path,
         SESSION,

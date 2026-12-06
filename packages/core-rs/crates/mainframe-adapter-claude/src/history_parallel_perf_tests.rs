@@ -50,8 +50,10 @@ async fn parse_speedup_on_large_transcript() {
             let start = std::time::Instant::now();
             let reader = reader::open_reader(&files.primary_path).unwrap();
             let mut count = 0usize;
-            super::parallel::read_parsed(reader, mode, |_, v| count += usize::from(v.is_some()))
-                .unwrap();
+            super::parallel::read_parsed(reader, "test", mode, |_, v| {
+                count += usize::from(v.is_some())
+            })
+            .unwrap();
             println!(
                 "parse only x{}: {:.0} ms ({count} lines)",
                 mode.threads,

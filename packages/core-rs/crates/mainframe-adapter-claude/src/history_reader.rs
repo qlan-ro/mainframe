@@ -33,14 +33,16 @@ pub(super) fn open_reader(path: &str) -> std::io::Result<BufReader<std::fs::File
 }
 
 pub(super) fn visit_lines(path: &str, visit: impl FnMut(&str)) -> std::io::Result<()> {
-    read_chunks(open_reader(path)?, visit)
+    read_chunks(open_reader(path)?, path, visit)
 }
 
 pub(super) fn read_chunks(
     mut reader: impl BufRead,
+    path: &str,
     mut visit: impl FnMut(&str),
 ) -> std::io::Result<()> {
     let mut carry = Vec::new();
+    let mut skipped = SkippedLines { path, count: 0 };
     loop {
         let bytes = reader.fill_buf()?;
         if bytes.is_empty() {
@@ -63,10 +65,10 @@ pub(super) fn read_chunks(
                 carry.extend_from_slice(part);
                 &carry
             };
-            let Ok(line) = std::str::from_utf8(line) else {
-                return Ok(());
-            };
-            visit(line.strip_suffix('\r').unwrap_or(line));
+            match std::str::from_utf8(line) {
+                Ok(line) => visit(line.strip_suffix('\r').unwrap_or(line)),
+                Err(_) => skipped.count += 1,
+            }
             carry.clear();
             if carry.capacity() > CHUNK_SIZE {
                 carry = Vec::new();
@@ -115,7 +117,7 @@ pub(super) fn carry_fingerprint(last: &mut Vec<u8>, newer: Vec<u8>) {
 }
 
 /// Visits each newline-terminated line from byte `start`, as [`visit_lines`]
-/// does from the start: invalid UTF-8 ends the read before that line.
+/// does from the start, skipping invalid UTF-8.
 pub(super) fn visit_lines_from(
     path: &str,
     start: u64,
@@ -123,6 +125,7 @@ pub(super) fn visit_lines_from(
 ) -> std::io::Result<Lines> {
     let mut reader = open_reader(path)?;
     reader.seek(SeekFrom::Start(start))?;
+    let mut skipped = SkippedLines { path, count: 0 };
     let mut lines = Lines {
         end: start,
         last: Vec::new(),
@@ -137,10 +140,10 @@ pub(super) fn visit_lines_from(
             lines.tail = std::mem::take(&mut line);
             return Ok(lines);
         }
-        let Ok(text) = std::str::from_utf8(&line[..read - 1]) else {
-            return Ok(lines);
-        };
-        visit(text.strip_suffix('\r').unwrap_or(text));
+        match std::str::from_utf8(&line[..read - 1]) {
+            Ok(text) => visit(text.strip_suffix('\r').unwrap_or(text)),
+            Err(_) => skipped.count += 1,
+        }
         lines.end += read as u64;
         keep_fingerprint(&mut lines.last, &line);
     }
@@ -199,6 +202,7 @@ mod tests {
         let mut actual = Vec::<String>::new();
         read_chunks(
             std::io::BufReader::with_capacity(8, std::fs::File::open(path).unwrap()),
+            path.to_str().unwrap(),
             |line| actual.push(line.to_owned()),
         )
         .unwrap();
@@ -223,7 +227,7 @@ mod tests {
         std::fs::write(&path, "      \"é\"").unwrap();
         compare(&path).await;
         for size in [8191, 8192, 8193, 100_000] {
-            for tail in [b"42".as_slice(), b"{", b"\xff\n42", b"\xef\xbb\xbf{}\n42"] {
+            for tail in [b"42".as_slice(), b"{", b"\xff", b"\xef\xbb\xbf{}\n42"] {
                 let mut bytes = vec![b' '; size];
                 bytes.extend_from_slice(b"1\r\n\ninvalid\n2\n");
                 bytes.extend_from_slice(tail);
@@ -251,3 +255,24 @@ mod tests {
         }
     }
 }
+
+pub(super) struct SkippedLines<'a> {
+    pub(super) path: &'a str,
+    pub(super) count: usize,
+}
+
+impl Drop for SkippedLines<'_> {
+    fn drop(&mut self) {
+        if self.count > 0 {
+            tracing::debug!(
+                path = self.path,
+                count = self.count,
+                "skipped invalid UTF-8 lines"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "history_reader_tests_incremental.rs"]
+mod incremental_tests;

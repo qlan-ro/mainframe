@@ -19,7 +19,7 @@ use std::sync::mpsc::sync_channel;
 use serde_json::Value;
 
 use super::budget::{Budget, global};
-use super::reader::{CHUNK_SIZE, read_chunks};
+use super::reader::{CHUNK_SIZE, SkippedLines, read_chunks};
 
 /// Largest worker count; parsing stops scaling long before core counts do.
 const MAX_THREADS: usize = 8;
@@ -75,12 +75,11 @@ impl ParseMode {
     }
 }
 
-/// A batch of validated text and its parsed lines, as ranges into the text.
+/// A batch of bytes and parsed lines, as ranges into the bytes.
 struct Batch {
-    text: String,
+    bytes: Vec<u8>,
     lines: Vec<(Range<usize>, Option<Value>)>,
-    /// A line that is not UTF-8 ended the read after these lines.
-    stopped: bool,
+    skipped: usize,
     tail: Tail,
 }
 
@@ -92,17 +91,15 @@ enum Tail {
 /// One worker's share of a batch.
 struct Piece {
     lines: Vec<(Range<usize>, Option<Value>)>,
-    /// Bytes of the piece before an invalid line.
-    valid_len: usize,
-    stopped: bool,
+    skipped: usize,
 }
 
-/// Visits every line with its parsed JSON, in file order. A line that is not
-/// valid UTF-8 ends the read, as in [`read_chunks`]. Workers come from
+/// Visits valid UTF-8 lines with their parsed JSON in file order. Workers come from
 /// `mode.budget`; with fewer than two, or for a small file, the serial reader
 /// runs and holds none.
 pub(super) fn read_parsed<R: BufRead + Send>(
     reader: R,
+    path: &str,
     mut mode: ParseMode,
     mut visit: impl FnMut(&str, Option<Value>),
 ) -> std::io::Result<()> {
@@ -114,20 +111,21 @@ pub(super) fn read_parsed<R: BufRead + Send>(
         Some(permit) if permit.workers() >= 2 => mode.threads = permit.workers(),
         _ => {
             drop(permit);
-            return read_chunks(reader, |line| {
+            return read_chunks(reader, path, |line| {
                 visit(line, serde_json::from_slice(line.as_bytes()).ok());
             });
         }
     }
+    let mut skipped = SkippedLines { path, count: 0 };
     std::thread::scope(|scope| {
         let (send, receive) = sync_channel::<Batch>(0);
         scope.spawn(move || produce(reader, mode, |batch| send.send(batch).is_ok()));
         for batch in receive {
+            skipped.count += batch.skipped;
             for (range, value) in batch.lines {
-                visit(&batch.text[range], value);
-            }
-            if batch.stopped {
-                return Ok(());
+                if let Ok(line) = std::str::from_utf8(&batch.bytes[range]) {
+                    visit(line, value);
+                }
             }
             if let Tail::End(result) = batch.tail {
                 return result;
@@ -138,7 +136,7 @@ pub(super) fn read_parsed<R: BufRead + Send>(
 }
 
 /// Reads batches and hands each to `emit` until the end of input, a read
-/// error, an invalid line, or `emit` returning false.
+/// error, or `emit` returning false.
 fn produce<R: BufRead>(mut reader: R, mode: ParseMode, emit: impl Fn(Batch) -> bool) {
     let mut buf: Vec<u8> = Vec::new();
     loop {
@@ -162,28 +160,17 @@ fn produce<R: BufRead>(mut reader: R, mode: ParseMode, emit: impl Fn(Batch) -> b
         next.extend_from_slice(&buf[end..]);
         buf.truncate(end);
         let region = std::mem::replace(&mut buf, next);
-        let (text, lines, stopped) = match parse_region(region, tail_is_line, mode) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                emit(Batch {
-                    text: String::new(),
-                    lines: Vec::new(),
-                    stopped: false,
-                    tail: Tail::End(Err(error)),
-                });
-                return;
-            }
-        };
+        let Piece { lines, skipped } = parse_region(&region, tail_is_line, mode);
         let tail = match read {
             Err(error) => Tail::End(Err(error)),
             Ok(_) if eof => Tail::End(Ok(())),
             Ok(_) => Tail::More,
         };
-        let done = stopped || matches!(tail, Tail::End(_));
+        let done = matches!(tail, Tail::End(_));
         let batch = Batch {
-            text,
+            bytes: region,
             lines,
-            stopped,
+            skipped,
             tail,
         };
         if !emit(batch) || done {
@@ -192,18 +179,11 @@ fn produce<R: BufRead>(mut reader: R, mode: ParseMode, emit: impl Fn(Batch) -> b
     }
 }
 
-type Parsed = (String, Vec<(Range<usize>, Option<Value>)>, bool);
-
-/// Parses a region on the workers and hands its text over without copying.
-fn parse_region(
-    mut region: Vec<u8>,
-    tail_is_line: bool,
-    mode: ParseMode,
-) -> std::io::Result<Parsed> {
+fn parse_region(region: &[u8], tail_is_line: bool, mode: ParseMode) -> Piece {
     let ranges = if region.len() < mode.min_parallel_bytes {
         std::iter::once(0..region.len()).collect()
     } else {
-        split_aligned(&region, mode.threads)
+        split_aligned(region, mode.threads)
     };
     #[cfg(test)]
     if let Some(probe) = mode.probe {
@@ -211,7 +191,7 @@ fn parse_region(
     }
     let last = ranges.len() - 1;
     let pieces: Vec<Piece> = std::thread::scope(|scope| {
-        let bytes = &region;
+        let bytes = region;
         let handles: Vec<_> = ranges[..last]
             .iter()
             .map(|range| {
@@ -232,19 +212,15 @@ fn parse_region(
         pieces.push(tail);
         pieces
     });
-    let mut lines = Vec::new();
-    let mut stopped = false;
-    for (piece, range) in pieces.into_iter().zip(&ranges) {
-        lines.extend(piece.lines);
-        if piece.stopped {
-            region.truncate(range.start + piece.valid_len);
-            stopped = true;
-            break;
-        }
+    let mut batch = Piece {
+        lines: Vec::new(),
+        skipped: 0,
+    };
+    for piece in pieces {
+        batch.lines.extend(piece.lines);
+        batch.skipped += piece.skipped;
     }
-    let text = String::from_utf8(region)
-        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
-    Ok((text, lines, stopped))
+    batch
 }
 
 /// Cuts `region` into at most `parts` ranges that each end after a newline.
@@ -270,39 +246,32 @@ fn split_aligned(region: &[u8], parts: usize) -> Vec<Range<usize>> {
 /// `unterminated_last` marks a final line with no newline, which the serial
 /// reader passes on without stripping `\r`.
 fn parse_piece(piece: &[u8], base: usize, unterminated_last: bool) -> Piece {
-    let text = match std::str::from_utf8(piece) {
-        Ok(text) => text,
-        Err(error) => {
-            // Keep the lines before the invalid one; it ends the read (when it
-            // is the unterminated tail the read is over anyway).
-            let good = &piece[..error.valid_up_to()];
-            let line_start = good.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-            let text = std::str::from_utf8(&piece[..line_start]).unwrap_or_default();
-            return lines_of(text, base, true, false);
-        }
+    let mut parsed = Piece {
+        lines: Vec::new(),
+        skipped: 0,
     };
-    lines_of(text, base, false, unterminated_last)
-}
-
-fn lines_of(text: &str, base: usize, stopped: bool, unterminated_last: bool) -> Piece {
-    let mut lines = Vec::new();
-    let mut start = 0;
-    while start < text.len() {
-        let (mut end, next) = match text[start..].find('\n') {
-            Some(i) => (start + i, start + i + 1),
-            None => (text.len(), text.len()),
+    let mut start = base;
+    for raw in piece.split_inclusive(|&byte| byte == b'\n') {
+        let terminated = raw.ends_with(b"\n");
+        let text = match std::str::from_utf8(raw) {
+            Ok(text) => text,
+            Err(_) => {
+                parsed.skipped += usize::from(terminated);
+                start += raw.len();
+                continue;
+            }
         };
-        let unterminated = unterminated_last && next == text.len() && !text.ends_with('\n');
-        if !unterminated && text[start..end].ends_with('\r') {
-            end -= 1;
-        }
-        let value = serde_json::from_str(&text[start..end]).ok();
-        lines.push((base + start..base + end, value));
-        start = next;
+        let line = if terminated {
+            let line = &text[..text.len() - 1];
+            line.strip_suffix('\r').unwrap_or(line)
+        } else if unterminated_last {
+            text
+        } else {
+            break;
+        };
+        let value = serde_json::from_str(line).ok();
+        parsed.lines.push((start..start + line.len(), value));
+        start += raw.len();
     }
-    Piece {
-        lines,
-        valid_len: text.len(),
-        stopped,
-    }
+    parsed
 }

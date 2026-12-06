@@ -79,12 +79,13 @@ async fn tool_results_join_across_chunks() {
 }
 
 #[tokio::test]
-async fn invalid_utf8_ends_the_read_in_both_modes() {
+async fn invalid_utf8_is_skipped_in_both_modes() {
     let mut bytes = synthetic(3);
     let at = bytes.len() / 2;
     let cut = bytes[at..].iter().position(|&b| b == b'\n').unwrap() + at + 1;
     bytes.splice(cut..cut, b"\xff\xfe broken\n".iter().copied());
-    let expected = load(bytes.clone(), ParseMode::serial()).await;
+    let expected = load(synthetic(3), ParseMode::serial()).await;
+    assert_eq!(load(bytes.clone(), ParseMode::serial()).await, expected);
     for batch in [64, 4096] {
         assert_eq!(load(bytes.clone(), tiny(4, batch)).await, expected);
     }
@@ -217,6 +218,7 @@ fn read_failure_is_reported_by_both_modes() {
             let mut seen = Vec::new();
             let result = super::parallel::read_parsed(
                 BufReader::with_capacity(97, drip),
+                "test",
                 mode,
                 |line, _| seen.push(line.to_owned()),
             );
@@ -237,7 +239,7 @@ fn empty_and_newline_only_inputs_match() {
     for bytes in [&b""[..], b"\n", b"\n\n\n", b"{}", b"{}\r\n{}\r", b"\r\n"] {
         let collect = |mode| {
             let mut seen = Vec::new();
-            super::parallel::read_parsed(Cursor::new(bytes.to_vec()), mode, |line, v| {
+            super::parallel::read_parsed(Cursor::new(bytes.to_vec()), "test", mode, |line, v| {
                 seen.push((line.to_owned(), v));
             })
             .unwrap();
