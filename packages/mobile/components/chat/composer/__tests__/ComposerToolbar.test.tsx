@@ -128,7 +128,7 @@ it.each(['Opus 5.5', 'Claude Sonnet 4.6 Extended'])(
     };
     const { getByRole, getByText, onOpenSheet } = toolbar({ config, touch: true, contextPercent: 28 });
     const model = getByRole('button', { name: `${modelLabel} · High` });
-    const permission = getByRole('button', { name: 'Unattended · Requested: Auto' });
+    const permission = getByRole('button', { name: 'Permission mode: Unattended · Requested: Auto' });
 
     expect(model.style.flexShrink).toBe('1');
     expect(permission.style.width).toBe('44px');

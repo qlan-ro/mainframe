@@ -56,14 +56,14 @@ export function ComposerChip(props: ComposerChipProps) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const iconOnly = hideLabel || !label;
+  const prefix = testID === 'composer-chip-permission' && hideLabel ? 'Permission mode:' : undefined;
+  const touchLabel = [prefix, label, suffix].filter(Boolean).join(' ');
 
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={
-        testID === 'composer-chip-plan' ? 'Plan mode' : touch ? [label, suffix].filter(Boolean).join(' ') : undefined
-      }
+      accessibilityLabel={testID === 'composer-chip-plan' ? 'Plan mode' : touch ? touchLabel : undefined}
       onPress={onPress}
       className="flex-row items-center"
       style={chipStyle(t, props, iconOnly)}
