@@ -42,7 +42,6 @@ function chipStyle(t: ChipTokens, { touch, shrink, active, hideLabel }: Composer
 export function ComposerChip(props: ComposerChipProps) {
   const {
     touch,
-    shrink,
     hideLabel,
     dot,
     icon: Icon,
@@ -57,8 +56,6 @@ export function ComposerChip(props: ComposerChipProps) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const iconOnly = hideLabel || !label;
-  const canShrink = touch && shrink;
-  const suffixStyle = { color: t.text3, fontSize: 13, fontWeight: '500' as const };
 
   return (
     <Pressable
@@ -73,7 +70,39 @@ export function ComposerChip(props: ComposerChipProps) {
     >
       {dot ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} /> : null}
       {Icon ? <Icon size={iconOnly ? 16 : 13} color={active ? t.accent : (iconColor ?? t.text2)} /> : null}
+      <ChipLabel {...props} tokens={t} />
+      {permissionMismatch ? <MismatchDot color={t.amber} /> : null}
       {!iconOnly ? (
+        <ChevronDown size={touch ? 10 : 12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} />
+      ) : null}
+    </Pressable>
+  );
+}
+
+function MismatchDot({ color }: { color: string }) {
+  return (
+    <View
+      testID="permission-mode-mismatch"
+      accessible={false}
+      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }}
+    />
+  );
+}
+
+function ChipLabel({
+  touch,
+  shrink,
+  hideLabel,
+  active,
+  label,
+  suffix,
+  tokens: t,
+}: ComposerChipProps & { tokens: ChipTokens }) {
+  const canShrink = touch && shrink;
+  const suffixStyle = { color: t.text3, fontSize: 13, fontWeight: '500' as const };
+  return (
+    <>
+      {label && !hideLabel ? (
         <Text
           numberOfLines={1}
           style={{
@@ -93,20 +122,6 @@ export function ComposerChip(props: ComposerChipProps) {
           {suffix}
         </Text>
       ) : null}
-      {permissionMismatch ? <MismatchDot color={t.amber} /> : null}
-      {!iconOnly ? (
-        <ChevronDown size={touch ? 10 : 12} color={active ? t.accent : t.text3} style={{ marginLeft: -1 }} />
-      ) : null}
-    </Pressable>
-  );
-}
-
-function MismatchDot({ color }: { color: string }) {
-  return (
-    <View
-      testID="permission-mode-mismatch"
-      accessible={false}
-      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }}
-    />
+    </>
   );
 }
