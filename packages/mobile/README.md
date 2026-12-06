@@ -118,6 +118,14 @@ git fetch origin
 git merge-base --is-ancestor origin/main HEAD
 ```
 
+For a simulator smoke test of the store configuration, run these two commands
+from `packages/mobile` before prebuild:
+
+```bash
+export EXPO_PUBLIC_TRANSCRIPT_EMBED=1
+pnpm run eas-build-post-install
+```
+
 Before uploading, build Release for a booted iOS 27 simulator and check
 that it survives startup, then inspect the screen for rendered content:
 
@@ -183,6 +191,6 @@ pnpm --filter @qlan-ro/mainframe-ui build:embed
 python3 packages/mobile/scripts/pin-transcript-embed.py packages/ui/dist/transcript-embed "$(git rev-parse HEAD)"
 ```
 
-Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. The archive and checksum manifest are generated locally.
+Set `EXPO_PUBLIC_TRANSCRIPT_EMBED=1` when prebuilding and bundling the app to enable the preview. Both production EAS profiles set this flag and regenerate the archive and checksum manifest after dependency installation. The regular app uses the native transcript by default. Opt in under **Settings → Shared transcript**.
 
 The manual Mobile release workflow uses the repository's Expo token. The local TestFlight upload script is `scripts/upload-testflight.mjs`.

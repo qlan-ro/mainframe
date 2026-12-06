@@ -11,7 +11,7 @@
     "ios:release": "./scripts/run-ios.sh release",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "eas-build-post-install": "pnpm -w build:types"
+    "eas-build-post-install": "bash scripts/eas-post-install.sh"
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "2.40.4",

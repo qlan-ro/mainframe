@@ -5,16 +5,16 @@
 Record the phone model, iOS version, installed version and build number, and
 installation source before changing the daily app. TestFlight's Mainframe
 entry lists the installed TestFlight build. A build installed with
-`npm run ios:device` uses Debug and loads JS from Metro. The Expo development
+`pnpm ios:device` uses Debug and loads JS from Metro. The Expo development
 launcher, dev menu or a Metro connection prompt are signs of that build.
-`npm run ios:release` embeds JS in a Release binary and uses development
+`pnpm ios:release` embeds JS in a Release binary and uses development
 signing. A TestFlight build uses distribution signing and also embeds JS.
 Use the install or build record to distinguish the two Release sources. The
 icon and version alone are insufficient. Record unknown if provenance is missing.
 
 ## Get the merged code
 
-From a clean mobile clone, after Todo #582 Phase 0 and Phase 1 have landed:
+From the Mainframe monorepo, after Todo #582 Phase 0 and Phase 1 have landed:
 
 ```sh
 git fetch origin main
@@ -22,17 +22,19 @@ git worktree add --detach ../mobile-582-iphone origin/main
 cd ../mobile-582-iphone
 git rev-parse HEAD
 git log --oneline
-npm ci --include=dev
-npm ls @qlan-ro/mainframe-types
-npm run typecheck
-npm test -- gallery/transcript-bench/replay.test.ts \
+pnpm install --frozen-lockfile
+pnpm build:types
+cd packages/mobile
+pnpm list @qlan-ro/mainframe-types
+pnpm typecheck
+pnpm test gallery/transcript-bench/replay.test.ts \
   lib/__tests__/daemon-client-resume.test.ts \
   lib/acp/__tests__/facade-wake-recovery.test.ts \
   lib/acp/__tests__/rpc-connection-lifecycle.test.ts
 ```
 
-Record the SHA. Check that the installed `@qlan-ro/mainframe-types` version
-is `2.16.0` and that `git log` includes the five Phase 1 fixes.
+Record the SHA. Check that mobile links to the workspace copy of
+`@qlan-ro/mainframe-types` and that `git log` includes the five Phase 1 fixes.
 
 - #71 Throttle mobile live transcript refreshes
 - #72 Reuse settled mobile transcript rows during streaming
@@ -63,7 +65,7 @@ team in the new workspace. The benchmark installs alongside the daily app as
 ```sh
 export EXPO_PUBLIC_TRANSCRIPT_BENCH=1
 unset EXPO_PUBLIC_SESSIONS_BENCH
-npx expo prebuild --clean --platform ios
+pnpm exec expo prebuild --clean --platform ios
 open ios/MainframeTranscriptBench.xcworkspace
 # Set the team and automatic signing for MainframeTranscriptBench.
 xcodebuild -workspace ios/MainframeTranscriptBench.xcworkspace \
@@ -143,16 +145,16 @@ Read the individual runs as well as the medians.
   for that check. Reuse an existing TestFlight build only when its build
   record confirms the tested SHA. This runbook needs no upload.
 
-For the owner-run daily install, run from the worktree root. Clean prebuild
+For the owner-run daily install, run from `packages/mobile`. Clean prebuild
 replaces the generated benchmark project. Select the signing team again.
 
 ```sh
 unset EXPO_PUBLIC_TRANSCRIPT_BENCH EXPO_PUBLIC_SESSIONS_BENCH
 unset TRANSCRIPT_LAB EXPO_PUBLIC_TRANSCRIPT_DIAGNOSTICS TRANSCRIPT_ANDROID_LAB_HTTP
-npx expo prebuild --clean --platform ios
+pnpm exec expo prebuild --clean --platform ios
 open ios/Mainframe.xcworkspace
 # Set the team and automatic signing in Xcode before proceeding.
-npm run ios:release -- "$IPHONE_ID"
+pnpm ios:release "$IPHONE_ID"
 ```
 
 If Expo reports it cannot determine the Simulator app ID, use the direct
