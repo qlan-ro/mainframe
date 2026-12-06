@@ -20,6 +20,7 @@ on:
   # push:
   #   branches: [main]
   workflow_dispatch: # ad-hoc run on any ref (reports as "e2e-mock", not the gate name)
+  # nightly.yml uses nightly: true to isolate concurrency and disable cache writes.
   # Invoked by release.yml (auto-publish gate) and pr-release-gate.yml (every PR; the
   # suite runs when a PR gets the `run-e2e` label). `mode` exists for pr-release-gate.yml: a
   # caller job skipped by its own `if:` reports a check named after the caller
