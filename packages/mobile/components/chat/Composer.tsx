@@ -199,7 +199,7 @@ export const Composer = memo(function Composer({
               borderRadius: shared ? 16 : 18,
               backgroundColor: t.content,
               borderWidth: shared ? 1 : 0.5,
-              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? t.text3 : t.borderH,
+              borderColor: isEditing ? hexAlpha(t.amber, 0.67) : shared && focused ? hexAlpha(t.text, 0.28) : t.borderH,
               shadowColor: shadow.shadowColor,
               shadowOffset: { width: 0, height: 8 },
               shadowOpacity: shadow.shadowOpacity * 0.5,
@@ -221,7 +221,7 @@ export const Composer = memo(function Composer({
               <AttachmentThumbs images={images} onPreview={setPreviewIndex} onRemove={removeImage} />
             ) : null}
 
-            <View style={{ paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 2 : 7 }}>
+            <View style={{ paddingHorizontal: 16, paddingTop: shared ? 8 : 11, paddingBottom: shared ? 0 : 7 }}>
               <PasteInputWrapper onPaste={handlePaste}>
                 <TextInput
                   ref={inputRef}

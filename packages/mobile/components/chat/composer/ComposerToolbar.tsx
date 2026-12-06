@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react';
+import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
-import { ArrowUp, Check, Plus, Shield, ClipboardList, Square } from 'lucide-react-native';
+import { ArrowUp, Check, Plus, Shield, ClipboardCheck, ClipboardList, Square } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { MV_DARK, MV_LIGHT, hexAlpha } from '../../../theme/tokens';
 import { ComposerChip } from './ComposerChip';
@@ -46,29 +46,55 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       accessibilityRole="button"
       onPress={onSteer}
       disabled={sendDisabled}
-      className="min-h-11 justify-center px-2"
+      className="min-h-11 min-w-11 items-center justify-center"
     >
       <Text className="text-mv-text">Steer</Text>
     </Pressable>
   );
 
   return (
-    <View>
-      {touch && steer ? <View className="items-end px-2">{steer}</View> : null}
-      <View
-        className="flex-row items-center"
-        style={{
-          gap: touch ? 4 : 7,
-          paddingHorizontal: touch ? 6 : 10,
-          paddingVertical: touch ? 4 : 8,
-        }}
-      >
-        <ToolbarControls {...props} />
-
-        {!touch && contextUsage}
-        {!touch && steer}
-        <PrimaryActions {...props}>{touch && contextUsage}</PrimaryActions>
+    <View
+      className="flex-row items-center"
+      style={{ gap: touch ? 2 : 7, paddingHorizontal: touch ? 4 : 10, paddingVertical: touch ? 0 : 8 }}
+    >
+      <ToolbarControls {...props} compactModel={Boolean(steer)} />
+      {steer}
+      {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
+      <View testID="composer-primary-actions">
+        <PrimaryAction {...props} />
       </View>
+    </View>
+  );
+}
+
+function ContextGauge({ percent }: { percent: number }) {
+  const { colorScheme } = useColorScheme();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const circumference = 2 * Math.PI * 7;
+  const usage = Math.max(0, Math.min(100, percent));
+  return (
+    <View
+      accessible
+      accessibilityRole="text"
+      accessibilityLabel={`Context used: ${Math.round(usage)} percent`}
+      style={{ flexShrink: 0, paddingHorizontal: 4 }}
+    >
+      <Svg width={18} height={18} viewBox="0 0 18 18">
+        <Circle cx={9} cy={9} r={7} fill="none" stroke={t.borderH} strokeWidth={2} />
+        {usage > 0 && (
+          <Circle
+            cx={9}
+            cy={9}
+            r={7}
+            fill="none"
+            stroke={usage >= 95 ? t.red : usage >= 80 ? t.amber : t.text2}
+            strokeWidth={2}
+            strokeDasharray={`${(circumference * usage) / 100} ${circumference}`}
+            rotation={-90}
+            origin="9,9"
+          />
+        )}
+      </Svg>
     </View>
   );
 }
@@ -78,7 +104,8 @@ function ToolbarControls({
   touch,
   onAttach,
   onOpenSheet,
-}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'>) {
+  compactModel,
+}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onAttach' | 'onOpenSheet'> & { compactModel: boolean }) {
   const { colorScheme } = useColorScheme();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   return (
@@ -94,16 +121,16 @@ function ToolbarControls({
           width: touch ? 44 : 30,
           height: touch ? 44 : 30,
           borderRadius: 15,
-          backgroundColor: t.chipBg,
+          backgroundColor: touch ? undefined : t.chipBg,
           flexShrink: 0,
         }}
       >
-        <Plus size={18} color={t.text2} />
+        <Plus size={touch ? 22 : 18} color={t.text2} />
       </Pressable>
 
       {touch ? (
         <View className="flex-1 flex-row items-center" style={{ minWidth: 0, gap: 4 }}>
-          <ConfigChips config={config} touch={touch} onOpenSheet={onOpenSheet} />
+          <ConfigChips config={config} touch={touch} compactModel={compactModel} onOpenSheet={onOpenSheet} />
         </View>
       ) : (
         <ScrollView
@@ -120,39 +147,20 @@ function ToolbarControls({
   );
 }
 
-function PrimaryActions({ children, ...props }: ComposerToolbarProps & { children: ReactNode }) {
-  const { colorScheme } = useColorScheme();
-  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  return (
-    <View
-      testID="composer-primary-actions"
-      className="flex-row items-center"
-      style={
-        children
-          ? {
-              flexShrink: 0,
-              gap: 5,
-              paddingStart: 7,
-              borderRadius: 16,
-              backgroundColor: t.chipBg,
-            }
-          : undefined
-      }
-    >
-      {children}
-      <PrimaryAction {...props} />
-    </View>
-  );
-}
-
-function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onOpenSheet'>) {
+function ConfigChips({
+  config,
+  touch,
+  onOpenSheet,
+  compactModel,
+}: Pick<ComposerToolbarProps, 'config' | 'touch' | 'onOpenSheet'> & { compactModel?: boolean }) {
   return (
     <>
       <ComposerChip
         touch={touch}
         shrink
+        hideSuffix={compactModel}
         testID="composer-chip-model"
-        dot={config.providerColor}
+        dot={touch ? undefined : config.providerColor}
         label={config.modelLabel}
         suffix={config.effortLabel ? `· ${config.effortLabel}` : null}
         onPress={() => onOpenSheet('model')}
@@ -161,7 +169,7 @@ function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 
         touch={touch}
         testID="composer-chip-permission"
         icon={Shield}
-        hideLabel={touch && config.planSupported}
+        hideLabel={touch}
         label={config.effectivePermissionLabel ?? (touch ? config.perm?.label : undefined)}
         permissionMismatch={Boolean(config.requestedPermissionLabel)}
         suffix={config.requestedPermissionLabel ? `· Requested: ${config.requestedPermissionLabel}` : null}
@@ -171,7 +179,7 @@ function ConfigChips({ config, touch, onOpenSheet }: Pick<ComposerToolbarProps, 
         <ComposerChip
           touch={touch}
           testID="composer-chip-plan"
-          icon={ClipboardList}
+          icon={touch && config.planMode ? ClipboardCheck : ClipboardList}
           active={config.planMode}
           onPress={config.togglePlan}
         />
@@ -196,7 +204,37 @@ function PrimaryAction({
   const showStop = isWorking && !hasContent && !isEditing;
   const size = touch ? 44 : 32;
   const style = { width: size, height: size, borderRadius: 16, flexShrink: 0 };
-  return showStop ? (
+  const disabled = !hasContent || sendDisabled;
+  const glyphColor = disabled ? t.text4 : isEditing ? t.green : t.accent;
+  if (showStop) return <StopAction touch={touch} isStopping={isStopping} onStop={onStop} />;
+  return (
+    <Pressable
+      testID="composer-send"
+      accessibilityRole="button"
+      accessibilityLabel={isWorking && onSteer && !isEditing ? 'Queue message' : 'Send message'}
+      hitSlop={touch ? 0 : 6}
+      onPress={onSend}
+      disabled={disabled}
+      className="items-center justify-center"
+      style={{
+        ...style,
+        backgroundColor: touch ? undefined : isEditing ? t.green : hasContent ? t.accent : t.chipBg,
+      }}
+    >
+      {isEditing ? (
+        <Check size={touch ? 22 : 17} color={touch ? glyphColor : 'white'} />
+      ) : (
+        <ArrowUp size={touch ? 22 : 17} color={touch ? glyphColor : hasContent ? 'white' : t.text3} />
+      )}
+    </Pressable>
+  );
+}
+
+function StopAction({ touch, isStopping, onStop }: Pick<ComposerToolbarProps, 'touch' | 'isStopping' | 'onStop'>) {
+  const { colorScheme } = useColorScheme();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  const size = touch ? 44 : 32;
+  return (
     <Pressable
       testID={isStopping ? 'composer-stopping' : 'composer-stop'}
       accessibilityRole="button"
@@ -205,27 +243,14 @@ function PrimaryAction({
       disabled={isStopping}
       className="items-center justify-center"
       style={{
-        ...style,
-        backgroundColor: hexAlpha(t.red, 0.12),
+        width: size,
+        height: size,
+        borderRadius: 16,
+        flexShrink: 0,
+        backgroundColor: touch ? undefined : hexAlpha(t.red, 0.12),
       }}
     >
-      {isStopping ? <Spin size={15} color={t.red} /> : <Square size={13} color={t.red} fill={t.red} />}
-    </Pressable>
-  ) : (
-    <Pressable
-      testID="composer-send"
-      accessibilityRole="button"
-      accessibilityLabel={isWorking && onSteer && !isEditing ? 'Queue message' : 'Send message'}
-      hitSlop={touch ? 0 : 6}
-      onPress={onSend}
-      disabled={!hasContent || sendDisabled}
-      className="items-center justify-center"
-      style={{
-        ...style,
-        backgroundColor: isEditing ? t.green : hasContent ? t.accent : t.chipBg,
-      }}
-    >
-      {isEditing ? <Check size={17} color="white" /> : <ArrowUp size={17} color={hasContent ? 'white' : t.text3} />}
+      {isStopping ? <Spin size={touch ? 20 : 15} color={t.red} /> : <Square size={touch ? 19 : 13} color={t.red} fill={t.red} />}
     </Pressable>
   );
 }
